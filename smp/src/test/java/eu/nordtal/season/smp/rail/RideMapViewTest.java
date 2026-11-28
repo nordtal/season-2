@@ -19,19 +19,19 @@ class RideMapViewTest {
         assertTrue(corner.canPanDown());
         assertFalse(corner.canZoomIn());
         assertTrue(corner.canZoomOut());
-        assertEquals("nordtal:map_8", corner.mapFont());
-        assertEquals(Character.toString(0xF0000), corner.tileGlyph(0, 0, false));
-        assertEquals(Character.toString(0xF1000), corner.tileGlyph(0, 0, true));
+        assertEquals("nordtal:terrain_8", corner.mapFont());
+        assertEquals(Character.toString(0xF0000), corner.tileGlyph(0, 0, 0));
+        assertEquals(Character.toString(0xF3000 + 39 + 1), corner.tileGlyph(1, 1, 3));
 
         final RideMapView.Viewport far = corner.zoomed(RideMapView.SCALE_FAR);
         assertEquals(RideMapView.SCALE_FAR, far.scale());
         assertTrue(far.canZoomIn());
         assertFalse(far.canZoomOut());
-        assertEquals("nordtal:map_16", far.mapFont());
+        assertEquals("nordtal:terrain_16", far.mapFont());
 
         final RideMapView.Viewport max = new RideMapView.Viewport(RideMapView.SCALE_FAR, 99, 99);
-        assertEquals(7, max.tileX());
-        assertEquals(9, max.tileY());
+        assertEquals(14, max.tileX());
+        assertEquals(17, max.tileY());
         assertFalse(max.canPanRight());
         assertFalse(max.canPanDown());
     }
@@ -96,18 +96,63 @@ class RideMapViewTest {
     }
 
     @Test
-    void clampsDestinationLabelInsideTheViewportNearCorners() {
-        final RideMapView.LabelBox topLeft = RideMapView.destinationLabel("Harbour", 2, 2);
-        assertTrue(topLeft.x() >= 2);
-        assertTrue(topLeft.y() >= 2);
-        assertTrue(topLeft.x() + topLeft.width() <= RideMapView.VIEW_WIDTH - 2);
-        assertTrue(topLeft.y() + topLeft.height() <= RideMapView.VIEW_HEIGHT - 2);
+    void zoomingKeepsTheViewsCentreWithinHalfAGlyph() {
+        for (int tileX = 6; tileX <= 30; tileX += 3) {
+            final RideMapView.Viewport close = new RideMapView.Viewport(RideMapView.SCALE_CLOSE, tileX, tileX);
+            final int centre =
+                    close.tileX() * RideMapView.TILE_PX * close.scale() + RideMapView.VIEW_WIDTH / 2 * close.scale();
+            final RideMapView.Viewport far = close.zoomed(RideMapView.SCALE_FAR);
+            final int farCentre =
+                    far.tileX() * RideMapView.TILE_PX * far.scale() + RideMapView.VIEW_WIDTH / 2 * far.scale();
+            assertTrue(
+                    Math.abs(farCentre - centre) <= RideMapView.TILE_PX / 2 * far.scale(),
+                    "tile " + tileX + ": centre " + centre + " became " + farCentre);
+        }
+    }
 
-        final RideMapView.LabelBox bottomRight =
-                RideMapView.destinationLabel("Bernsteinbucht", RideMapView.VIEW_WIDTH - 1, RideMapView.VIEW_HEIGHT - 1);
-        assertTrue(bottomRight.x() >= 2);
-        assertTrue(bottomRight.y() >= 2);
-        assertTrue(bottomRight.x() + bottomRight.width() <= RideMapView.VIEW_WIDTH - 2);
-        assertTrue(bottomRight.y() + bottomRight.height() <= RideMapView.VIEW_HEIGHT - 2);
+    @Test
+    void theDestinationAlwaysGetsALabelAndNoLabelCoversAnotherOrLeavesTheView() {
+        final List<RideMapView.Marker> markers = List.of(
+                new RideMapView.Marker(170, 105, "Bernsteinbucht am Nordfjordhafen"),
+                new RideMapView.Marker(40, 40, "Mill"),
+                new RideMapView.Marker(52, 40, "North Gate"),
+                new RideMapView.Marker(46, 50, "Quarry"),
+                new RideMapView.Marker(46, 30, "Market"),
+                new RideMapView.Marker(100, 60, ""));
+
+        final List<RideMapView.LabelBox> boxes = RideMapView.labels(markers, List.of(new int[] {0, 0, 17, 13}));
+
+        assertTrue(
+                boxes.getFirst().text().startsWith("Bernstein"),
+                boxes.getFirst().text());
+        assertTrue(boxes.getFirst().text().endsWith("…"), boxes.getFirst().text());
+        for (final RideMapView.LabelBox box : boxes) {
+            assertTrue(box.x() >= 0 && box.y() >= 0, box.toString());
+            assertTrue(box.x() + box.width() <= RideMapView.VIEW_WIDTH, box.toString());
+            assertTrue(box.y() + RideMapView.LabelBox.HEIGHT <= RideMapView.VIEW_HEIGHT, box.toString());
+            for (final RideMapView.LabelBox other : boxes) {
+                if (!other.equals(box)) {
+                    assertFalse(
+                            box.overlaps(other.x(), other.y(), other.width(), RideMapView.LabelBox.HEIGHT),
+                            box + " covers " + other);
+                }
+            }
+        }
+        assertTrue(boxes.size() < markers.size(), "a crowded or unnamed station shows no label");
+    }
+
+    @Test
+    void aLabelInACornerMovesInsideTheViewAndNeverCoversItsOwnMarker() {
+        final List<RideMapView.LabelBox> corner =
+                RideMapView.labels(List.of(new RideMapView.Marker(175, 109, "Harbour")), List.of());
+        final RideMapView.LabelBox destination = corner.getFirst();
+        assertFalse(destination.overlaps(
+                RideMapView.markerX(175), RideMapView.markerY(109), RideMapView.MARKER, RideMapView.MARKER));
+
+        final List<RideMapView.LabelBox> origin = RideMapView.labels(
+                List.of(new RideMapView.Marker(100, 60, "Market"), new RideMapView.Marker(0, 0, "Mill")), List.of());
+        assertEquals(2, origin.size(), "a lone station in the corner keeps its name");
+        assertEquals(RideMapView.MARKER + 1, origin.get(1).x());
+        assertEquals(0, origin.get(1).y());
     }
 }

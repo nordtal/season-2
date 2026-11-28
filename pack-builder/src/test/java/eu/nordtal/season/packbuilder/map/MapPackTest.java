@@ -56,17 +56,27 @@ class MapPackTest {
     }
 
     @Test
-    void everyGlyphOfBothImagesIsInThePackEvenWhereNoTileExists() throws IOException {
+    void everyGlyphOfBothImagesIsInThePackFourTimesLowerEachRow() throws IOException {
         final Map<String, byte[]> files = MapPack.files(MapRender.draw(tiles, MapArea.PLAY, MapPack.SCALES));
 
-        assertEquals(400, textures(files, 8));
-        assertEquals(100, textures(files, 16));
-        assertEquals(800, count(text(files, "assets/nordtal/font/map_8.json"), "\"type\":\"bitmap\""));
-        assertEquals(200, count(text(files, "assets/nordtal/font/map_16.json"), "\"type\":\"bitmap\""));
+        assertEquals(39 * 39, textures(files, 8));
+        assertEquals(20 * 20, textures(files, 16));
+        final String font = text(files, "assets/nordtal/font/terrain_8.json");
+        assertEquals(39 * 39 * MapPack.ROWS, count(font, "\"type\":\"bitmap\""));
+        assertTrue(font.contains("\"ascent\":-96"), font.substring(0, 300));
+    }
+
+    @Test
+    void aPixelNoBlockCoversIsOpaqueSoEveryGlyphAdvancesItsFullWidth() throws IOException {
+        final Map<String, byte[]> files = MapPack.files(MapRender.draw(tiles, MapArea.PLAY, MapPack.SCALES));
+
         final BufferedImage corner =
-                ImageIO.read(new ByteArrayInputStream(files.get("assets/nordtal/textures/map/8/19_19.png")));
+                ImageIO.read(new ByteArrayInputStream(files.get("assets/nordtal/textures/map/8/38_38.png")));
         assertEquals(MapPack.GLYPH, corner.getWidth());
-        assertEquals(0, corner.getRGB(0, 0) >>> 24);
+        assertEquals(MapPack.EMPTY, corner.getRGB(0, 0));
+        final BufferedImage padded =
+                ImageIO.read(new ByteArrayInputStream(files.get("assets/nordtal/textures/map/16/19_19.png")));
+        assertEquals(MapPack.EMPTY, padded.getRGB(MapPack.GLYPH - 1, MapPack.GLYPH - 1));
     }
 
     @Test

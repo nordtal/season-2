@@ -31,7 +31,10 @@ public final class MapPacks {
     static final LocalTime AT = LocalTime.of(5, 15);
     /** The time a build may take before it counts as failed; it reads 400 tiles. */
     static final Duration TIMEOUT = Duration.ofMinutes(10);
-    /** The wait at the agent's start before a missing map pack is built, so the start itself stays quick. */
+    /**
+     * The wait at the agent's start before the map pack is built, so the start itself stays quick.
+     * Each start builds, since a new release may change how the pack draws the same tiles.
+     */
     static final Duration SOON = Duration.ofMinutes(1);
 
     private final Path tiles;
@@ -93,9 +96,9 @@ public final class MapPacks {
                 clock);
     }
 
-    /** Schedules the nightly builds; the first runs soon when the proxy offers no map pack the shelf holds. */
+    /** Schedules a build soon after the start and then one each night. */
     public void start() {
-        schedule(missing() ? SOON : untilNext(clock.instant(), zone, AT));
+        schedule(SOON);
     }
 
     private void schedule(final Duration delay) {
@@ -151,17 +154,6 @@ public final class MapPacks {
             if (work != null) {
                 PackShelf.deleteQuietly(work);
             }
-        }
-    }
-
-    /** Returns whether the proxy offers no map pack the shelf holds, which a fresh stack or a lost shelf leaves. */
-    private boolean missing() {
-        try {
-            final String sha1 = PackState.readMap(settings).sha1();
-            return sha1 == null || !shelf.has(sha1);
-        } catch (final RuntimeException unreadable) {
-            log.warn("active map pack unreadable, build selected: cause={}", unreadable.getMessage());
-            return true;
         }
     }
 }

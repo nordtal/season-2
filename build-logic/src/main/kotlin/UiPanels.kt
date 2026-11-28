@@ -55,10 +55,9 @@ object UiPanelGeometry {
     const val NPC_PORTRAIT_FRAME = NPC_PORTRAIT_WELL + 2 * NPC_PORTRAIT_RIM
     const val NPC_PORTRAIT_HEIGHT = 64
 
-    /** All 18 dialog panel sizes declared in `glyphs.json`. */
+    /** All 17 dialog panel sizes declared in `glyphs.json`. */
     val DIALOGS =
         listOf(
-            DialogSpec("ride_list_146", 280, 146),
             DialogSpec("ride_list_42", 280, 42),
             DialogSpec("ride_list_62", 280, 62),
             DialogSpec("ride_list_82", 280, 82),
@@ -81,7 +80,7 @@ object UiPanelGeometry {
 
 /**
  * Draws every vanilla UI and NPC panel texture into [textures] from Minecraft's `generic_54.png`.
- * Produces all 18 dialog panels, the 18 x 18 slot sprite, `ui/gui/panel_1..6` and plain variants,
+ * Produces all 17 dialog panels, the 18 x 18 slot sprite, `ui/gui/panel_1..6` and plain variants,
  * the `ui/board` frame corners and edges, the 16 NPC dialogue panels and `npc/portrait.png`.
  */
 @CacheableTask

@@ -5,7 +5,6 @@ import java.util.List;
 
 /** The dialog panels of the design system's Panels table, each in tiles of at most 256 columns. */
 public enum DialogPanel {
-    RIDE_LIST_146(280, 146, Glyphs.UI_DIALOG_RIDE_LIST_146),
     RIDE_LIST_42(280, 42, Glyphs.UI_DIALOG_RIDE_LIST_42),
     RIDE_LIST_62(280, 62, Glyphs.UI_DIALOG_RIDE_LIST_62),
     RIDE_LIST_82(280, 82, Glyphs.UI_DIALOG_RIDE_LIST_82),

@@ -37,6 +37,14 @@ class DialogCanvasTest {
     }
 
     @Test
+    void everySymbolAdvancesWhatThePenCounts() {
+        for (final Symbol symbol : Symbol.values()) {
+            final Component drawn = Pen.start().symbol(0, symbol, Colours.INK).build();
+            assertEquals(Symbol.ADVANCE, Advances.of(drawn), symbol.name());
+        }
+    }
+
+    @Test
     void aSingleRowFocusRingFitsInOneLineAndAdvancesToTheBoxWidth() {
         for (final FocusRing.Ground ground : FocusRing.Ground.values()) {
             final Component framed = FocusRing.frame(Pen.start().move(60).build(), 60, FocusRing.SINGLE_ROW, ground);

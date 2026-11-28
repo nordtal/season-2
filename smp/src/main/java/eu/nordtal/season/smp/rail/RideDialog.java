@@ -41,23 +41,39 @@ final class RideDialog {
             @Example("Harbour") String name,
             @Example("8925") long distance) {}
 
-    /** Interactive view state preserved across pan, zoom, selection and list-toggle redraws. */
-    record State(boolean listMode, int page, @Nullable UUID selected, RideMapView.@Nullable Viewport viewport) {
+    /**
+     * Interactive view state preserved across pan, zoom, selection and list-toggle redraws.
+     * {@code zoomedFrom} is the view before the last zoom, so zooming back returns to it exactly.
+     */
+    record State(
+            boolean listMode,
+            int page,
+            @Nullable UUID selected,
+            RideMapView.@Nullable Viewport viewport,
+            RideMapView.@Nullable Viewport zoomedFrom) {
 
         static State initial() {
-            return new State(false, 0, null, null);
+            return new State(false, 0, null, null, null);
         }
 
         State withListMode(final boolean nextList, final int nextPage) {
-            return new State(nextList, nextPage, selected, viewport);
+            return new State(nextList, nextPage, selected, viewport, zoomedFrom);
         }
 
         State withSelection(final UUID nextSelected, final RideMapView.@Nullable Viewport nextViewport) {
-            return new State(false, page, nextSelected, nextViewport);
+            return new State(false, page, nextSelected, nextViewport, null);
         }
 
         State withViewport(final RideMapView.Viewport nextViewport) {
-            return new State(false, page, selected, nextViewport);
+            return new State(false, page, selected, nextViewport, null);
+        }
+
+        /** Zooms {@code view} to {@code scale}, back to the view before the last zoom when nothing moved since. */
+        State zoomedTo(final RideMapView.Viewport view, final int scale) {
+            final RideMapView.@Nullable Viewport back = zoomedFrom;
+            final RideMapView.Viewport next =
+                    back != null && back.scale() == scale && view.equals(viewport) ? back : view.zoomed(scale);
+            return new State(false, page, selected, next, view);
         }
     }
 
@@ -93,7 +109,7 @@ final class RideDialog {
                     Slot.label("list"),
                     Slot.label("map"),
                     Slot.label("select-hint"))
-            .titled("Where to");
+            .titled("Ride");
 
     /** What the rider's clicks do: ride to the selected stop, star it, select a stop or update pan/zoom/list state. */
     interface Answers {
@@ -122,29 +138,47 @@ final class RideDialog {
     static final int MAP_OUTER_H = 112;
     static final int MAP_INNER_X = 1;
     static final int MAP_INNER_Y = 2;
-    static final int CONTROLS_Y = 119;
-    static final int LIST_PLATE_W = 50;
 
-    /** Itinerary column geometry right of the map (7 px gap after the 178 px map). */
+    /** The bottom row of pan, zoom and list or map buttons, the same in both views. */
+    static final int CONTROLS_Y = 119;
+
+    /** The itinerary column right of the map, 7 px clear of its frame, and the star and ride plates under it. */
     static final int ITIN_X = 185;
 
     static final int ITIN_LINE_X = 187;
     static final int ITIN_TEXT_X = 195;
     static final int ITIN_TEXT_W = WIDTH - ITIN_TEXT_X;
-    static final int RIDE_PLATE_W = WIDTH - ITIN_X - BodyLine.PLATE - BodyLine.SIDE_GAP;
+    static final int ACTION_Y = MAP_Y + MAP_OUTER_H - BodyLine.PLATE;
+    static final int RIDE_X = ITIN_X + BodyLine.PLATE + BodyLine.SIDE_GAP;
+    static final int RIDE_PLATE_W = WIDTH - RIDE_X;
+    static final int TOGGLE_W = WIDTH - ITIN_X;
+
+    /** The zoom plates end flush with the map frame's right edge. */
+    static final int ZOOM_OUT_X = MAP_OUTER_W - BodyLine.PLATE;
+
+    static final int ZOOM_IN_X = ZOOM_OUT_X - BodyLine.PLATE - BodyLine.SIDE_GAP;
 
     private static final int ORIGIN_Y = 2;
     private static final int LINE_TOP_Y = 11;
-    private static final int LINE_BOTTOM_Y = 99;
-    private static final int DEST_DIST_Y = 99;
-    private static final int DEST_PIN_Y = 102;
-    private static final int DEST_NAME_Y = 106;
-    private static final int[] ITIN_SLOTS = {16, 30, 44, 58, 72, 86};
+    static final int DEST_DIST_Y = 72;
+    static final int DEST_NAME_Y = 80;
 
-    private static final int PAGER_Y = EACH * BodyLine.PLATE + (EACH - 1) * BodyLine.SIDE_GAP + 7;
-    private static final int MAP_BACK_W = 56;
+    /** The itinerary entries centre on this row between the origin and the destination's distance. */
+    private static final int ENTRIES_CENTRE = 40;
+
+    private static final int ENTRY_STEP = 10;
+    private static final int ENTRY_STEP_FULL = 9;
+    private static final int MAX_ENTRIES = 6;
+    private static final int ENTRY_HEIGHT = 5;
+
+    private static final int LIST_Y = 1;
     private static final int TEXT_TOP = 50;
     private static final int EMPTY_TEXT = BodyColumn.BODY_TOP + 5;
+
+    /** The cart badge's size on the map. */
+    private static final int BADGE_W = 17;
+
+    private static final int BADGE_H = 13;
 
     private sealed interface ItinEntry permits SwitchEntry, StopEntry, MoreEntry {}
 
@@ -212,7 +246,7 @@ final class RideDialog {
         final RideMapView.Viewport viewport = state.viewport() != null
                 ? state.viewport()
                 : RideMapView.initial(context.origin(), selectedRow == null ? null : selectedRow.pos(), selectedHidden);
-        final State resolved = new State(false, state.page(), selected.station(), viewport);
+        final State resolved = new State(false, state.page(), selected.station(), viewport, state.zoomedFrom());
         final Optional<RideItinerary.Plan> plan = RideItinerary.of(
                 context.graph(),
                 context.origin(),
@@ -229,7 +263,7 @@ final class RideDialog {
                 context.graph(),
                 plan.map(RideItinerary.Plan::routeRails).orElse(List.of()),
                 viewport);
-        drawMapMarkers(canvas, document, context, byId, selected, selectedHidden, resolved, viewport, send, answers);
+        drawMapMarkers(canvas, document, context, selected, resolved, viewport, send, answers);
         drawMapControls(canvas, document, context.stops().size(), resolved, viewport, send, answers);
         drawItinerary(canvas, document, selected, plan.orElse(null), resolved, send, answers);
         return canvas;
@@ -249,18 +283,17 @@ final class RideDialog {
     private static void drawTerrainAndFrame(final DialogCanvas canvas, final RideMapView.Viewport view) {
         canvas.place(MAP_X, MAP_Y, true, line -> line.art(Glyphs.UI_MAP_BG, MAP_OUTER_W));
         final String font = view.mapFont();
-        for (int row = 0; row < 2; row++) {
+        for (int row = 0; row < RideMapView.TILE_ROWS; row++) {
             final int ty = view.tileY() + row;
             if (ty >= view.rows()) {
                 continue;
             }
-            final boolean secondRow = row == 1;
-            for (int col = 0; col < 3; col++) {
+            for (int col = 0; col < RideMapView.TILE_COLUMNS; col++) {
                 final int tx = view.tileX() + col;
                 if (tx >= view.columns()) {
                     continue;
                 }
-                final String glyph = view.tileGlyph(tx, ty, secondRow);
+                final String glyph = view.tileGlyph(tx, ty, row);
                 final int x = MAP_INNER_X + col * RideMapView.TILE_PX;
                 canvas.place(x, MAP_INNER_Y, true, line -> line.externalTile(font, glyph, RideMapView.TILE_PX));
             }
@@ -298,113 +331,131 @@ final class RideDialog {
         };
     }
 
+    /** A station drawn on the map: where, whether a click selects it, and the name its label shows. */
+    private record Placed(
+            StationRow row,
+            int px,
+            int py,
+            RideList.@Nullable Stop stop,
+            @Nullable String name) {}
+
     private static void drawMapMarkers(
             final DialogCanvas canvas,
             final GameDocument document,
             final Context context,
-            final Map<UUID, StationRow> byId,
             final RideList.Stop selected,
-            final boolean selectedHidden,
             final State state,
             final RideMapView.Viewport view,
             final Dialogs.Send send,
             final Answers answers) {
+        final List<Placed> ordered = visibleStations(context, selected, view);
+        final boolean atStation =
+                ordered.stream().anyMatch(station -> station.row().pos().equals(context.origin()));
+        final int[] badge = badgeBox(context.origin(), atStation, view);
+        final List<RideMapView.Marker> markers = new ArrayList<>();
+        for (final Placed station : ordered) {
+            markers.add(
+                    new RideMapView.Marker(station.px(), station.py(), station.name() == null ? "" : station.name()));
+        }
+        final List<RideMapView.LabelBox> boxes =
+                RideMapView.labels(markers, badge == null ? List.of() : List.of(badge));
+        final boolean destinationShown =
+                !ordered.isEmpty() && ordered.getFirst().row().id().equals(selected.station());
+
         final String selectHint = document.label("select-hint");
-        for (final RideList.Stop stop : context.stops()) {
-            if (context.hidden().contains(stop.station()) || stop.station().equals(selected.station())) {
-                continue;
+        for (final Placed station : ordered) {
+            final boolean isDestination = station.row().id().equals(selected.station());
+            final int dx = RideMapView.markerX(station.px());
+            final int dy = RideMapView.markerY(station.py());
+            final RideList.@Nullable Stop stop = station.stop();
+            final BodyLine.Press press;
+            if (stop == null) {
+                press = BodyLine.Press.NONE;
+            } else {
+                final String dist = distance(document, stop.name(), stop.distance());
+                press = new BodyLine.Press(
+                        isDestination ? null : send.click(player -> answers.select(player, stop.station(), state)),
+                        Tooltip.hover(stop.name(), dist, isDestination ? null : selectHint));
             }
-            final @Nullable StationRow row = byId.get(stop.station());
-            if (row == null) {
-                continue;
-            }
-            final int px = view.pixelX(row.x());
-            final int py = view.pixelY(row.z());
-            if (!view.visible(px, py)) {
-                continue;
-            }
-            final int dx = Math.clamp(px - 2, 0, RideMapView.VIEW_WIDTH - 5);
-            final int dy = Math.clamp(py - 2, 0, RideMapView.VIEW_HEIGHT - 5);
-            final String dist = document.label("distance", new Stop(stop.name(), stop.distance()));
-            final BodyLine.Press press = new BodyLine.Press(
-                    send.click(player -> answers.select(player, stop.station(), state)),
-                    Tooltip.hover(stop.name(), dist, selectHint));
+            final String glyph = isDestination ? Glyphs.UI_MAP_DISC_ACCENT : Glyphs.UI_MAP_DISC;
             canvas.place(
                     MAP_INNER_X + dx,
                     MAP_INNER_Y + dy,
                     true,
-                    line -> line.button(press, part -> part.mapArt(Glyphs.UI_MAP_DISC, 5)));
+                    line -> line.button(press, part -> part.mapArt(glyph, RideMapView.MARKER)));
         }
-        drawCartBadge(canvas, context.origin(), view);
-        if (!selectedHidden) {
-            final @Nullable StationRow destRow = byId.get(selected.station());
-            if (destRow != null) {
-                drawDestinationPinAndLabel(canvas, document, selected, destRow, view);
-            }
+        for (int index = 0; index < boxes.size(); index++) {
+            final RideMapView.LabelBox box = boxes.get(index);
+            final boolean accent = index == 0 && destinationShown;
+            drawLabel(canvas, box, accent);
+        }
+        if (badge != null) {
+            canvas.place(
+                    MAP_INNER_X + badge[0],
+                    MAP_INNER_Y + badge[1],
+                    true,
+                    line -> line.mapArt(Glyphs.UI_MAP_CART_BADGE, BADGE_W));
         }
     }
 
-    private static void drawCartBadge(
-            final DialogCanvas canvas, final RailPos origin, final RideMapView.Viewport view) {
+    /** Returns the stations not hidden inside {@code view}, the selected one first. */
+    private static List<Placed> visibleStations(
+            final Context context, final RideList.Stop selected, final RideMapView.Viewport view) {
+        final Map<UUID, RideList.Stop> stops = new HashMap<>();
+        context.stops().forEach(stop -> stops.put(stop.station(), stop));
+        final List<Placed> ordered = new ArrayList<>();
+        for (final StationRow row : context.stations()) {
+            final int px = view.pixelX(row.x());
+            final int py = view.pixelY(row.z());
+            if (context.hidden().contains(row.id()) || !view.visible(px, py)) {
+                continue;
+            }
+            final Placed station =
+                    new Placed(row, px, py, stops.get(row.id()), RideItinerary.displayName(row, context.spawnName()));
+            if (row.id().equals(selected.station())) {
+                ordered.addFirst(station);
+            } else {
+                ordered.add(station);
+            }
+        }
+        return ordered;
+    }
+
+    /**
+     * Returns the cart badge's box inside the viewport, or {@code null} when the cart is off the map.
+     * At a station the badge stands up and left of it, so the station's marker stays in sight.
+     */
+    private static int @Nullable [] badgeBox(
+            final RailPos origin, final boolean atStation, final RideMapView.Viewport view) {
         final int ox = view.pixelX(origin.x());
         final int oy = view.pixelY(origin.z());
         if (!view.visible(ox, oy)) {
-            return;
+            return null;
         }
-        final int dx = Math.clamp(ox - 4, 0, RideMapView.VIEW_WIDTH - 9);
-        final int dy = Math.clamp(oy - 4, 0, RideMapView.VIEW_HEIGHT - 9);
-        canvas.place(MAP_INNER_X + dx, MAP_INNER_Y + dy, true, line -> line.mapArt(Glyphs.UI_MAP_CART_BADGE, 9));
+        final int cx = atStation ? ox - RideMapView.MARKER : ox;
+        final int cy = atStation ? oy - RideMapView.MARKER : oy;
+        final int x = Math.clamp(cx - BADGE_W / 2, 0, RideMapView.VIEW_WIDTH - BADGE_W);
+        final int y = Math.clamp(cy - BADGE_H / 2, 0, RideMapView.VIEW_HEIGHT - BADGE_H);
+        return new int[] {x, y, BADGE_W, BADGE_H};
     }
 
-    private static void drawDestinationPinAndLabel(
-            final DialogCanvas canvas,
-            final GameDocument document,
-            final RideList.Stop selected,
-            final StationRow row,
-            final RideMapView.Viewport view) {
-        final int px = view.pixelX(row.x());
-        final int py = view.pixelY(row.z());
-        if (!view.visible(px, py)) {
-            return;
+    private static void drawLabel(final DialogCanvas canvas, final RideMapView.LabelBox box, final boolean accent) {
+        final int x = MAP_INNER_X + box.x();
+        final int y = MAP_INNER_Y + box.y();
+        for (int row = 0; row < RideMapView.LabelBox.HEIGHT; row++) {
+            canvas.place(x, y + row, true, line -> {
+                if (accent) {
+                    line.mapRuns(box.width(), Colours.ACCENT);
+                } else {
+                    line.mapShade(box.width());
+                }
+            });
         }
-        final int dx = Math.clamp(px - 3, 0, RideMapView.VIEW_WIDTH - 7);
-        final int dy = Math.clamp(py - 3, 0, RideMapView.VIEW_HEIGHT - 7);
-        final String dist = document.label("distance", new Stop(selected.name(), selected.distance()));
-        final BodyLine.Press hover = new BodyLine.Press(null, Tooltip.hover(selected.name(), dist, null));
-        canvas.place(
-                MAP_INNER_X + dx,
-                MAP_INNER_Y + dy,
-                true,
-                line -> line.button(hover, part -> part.mapArt(Glyphs.UI_MAP_DISC_ACCENT, 7)));
-
-        final RideMapView.LabelBox box = RideMapView.destinationLabel(selected.name(), px, py);
-        final int pillY = box.small()
-                ? MAP_INNER_Y + box.y()
-                : Math.clamp(nearestTextY(MAP_INNER_Y + box.y() + 2) - 2, MAP_INNER_Y + 2, MAP_INNER_Y + 97);
-        for (int r = 0; r < box.height(); r++) {
-            final int rowY = pillY + r;
-            canvas.place(MAP_INNER_X + box.x(), rowY, true, line -> line.mapRuns(box.width(), Colours.ACCENT));
-        }
-        if (box.small()) {
-            canvas.small(MAP_INNER_X + box.x() + 3, pillY + 1, box.text(), Colours.ON_ACCENT);
-        } else {
-            canvas.text(MAP_INNER_X + box.x() + 3, pillY + 2, box.text(), Colours.ON_ACCENT);
-        }
+        canvas.text(x + 1, y + 1, box.text(), Colours.ON_ACCENT);
     }
 
-    private static int nearestTextY(final int desiredY) {
-        final int shiftBase = DialogCanvas.of(DialogPanel.WIDE_161).top() - 4;
-        final int wantedShift = shiftBase + desiredY;
-        int bestShift = wantedShift;
-        int bestDist = Integer.MAX_VALUE;
-        for (final int available : Glyphs.FONT_UI_TEXT.keySet()) {
-            final int dist = Math.abs(available - wantedShift);
-            if (dist < bestDist) {
-                bestDist = dist;
-                bestShift = available;
-            }
-        }
-        return bestShift - shiftBase;
+    private static String distance(final GameDocument document, final String name, final long metres) {
+        return document.label("distance", new Stop(name, metres));
     }
 
     private static void drawMapControls(
@@ -415,6 +466,7 @@ final class RideDialog {
             final RideMapView.Viewport view,
             final Dialogs.Send send,
             final Answers answers) {
+        final int step = BodyLine.PLATE + BodyLine.SIDE_GAP;
         controlPlate(
                 canvas,
                 0,
@@ -425,7 +477,7 @@ final class RideDialog {
                 player -> answers.update(player, state.withViewport(view.pan(-1, 0))));
         controlPlate(
                 canvas,
-                20,
+                step,
                 Symbol.UP,
                 view.canPanUp(),
                 document.label("pan-up"),
@@ -433,7 +485,7 @@ final class RideDialog {
                 player -> answers.update(player, state.withViewport(view.pan(0, -1))));
         controlPlate(
                 canvas,
-                40,
+                2 * step,
                 Symbol.DOWN,
                 view.canPanDown(),
                 document.label("pan-down"),
@@ -441,7 +493,7 @@ final class RideDialog {
                 player -> answers.update(player, state.withViewport(view.pan(0, 1))));
         controlPlate(
                 canvas,
-                60,
+                3 * step,
                 Symbol.RIGHT,
                 view.canPanRight(),
                 document.label("pan-right"),
@@ -449,25 +501,25 @@ final class RideDialog {
                 player -> answers.update(player, state.withViewport(view.pan(1, 0))));
         controlPlate(
                 canvas,
-                84,
+                ZOOM_IN_X,
                 Symbol.PLUS,
                 view.canZoomIn(),
                 document.label("zoom-in"),
                 send,
-                player -> answers.update(player, state.withViewport(view.zoomed(RideMapView.SCALE_CLOSE))));
+                player -> answers.update(player, state.zoomedTo(view, RideMapView.SCALE_CLOSE)));
         controlPlate(
                 canvas,
-                104,
+                ZOOM_OUT_X,
                 Symbol.MINUS,
                 view.canZoomOut(),
                 document.label("zoom-out"),
                 send,
-                player -> answers.update(player, state.withViewport(view.zoomed(RideMapView.SCALE_FAR))));
+                player -> answers.update(player, state.zoomedTo(view, RideMapView.SCALE_FAR)));
 
         final BodyLine.Press listPress = new BodyLine.Press(
-                send.click(player -> answers.update(player, state.withListMode(true, 0))),
+                send.click(player -> answers.update(player, state.withListMode(true, state.page()))),
                 Tooltip.hover(document.label("list"), null, null));
-        canvas.plate(128, CONTROLS_Y, LIST_PLATE_W, Symbol.LIST, Integer.toString(stopCount), Look.NORMAL, listPress);
+        canvas.plate(ITIN_X, CONTROLS_Y, TOGGLE_W, Symbol.LIST, Integer.toString(stopCount), Look.NORMAL, listPress);
     }
 
     private static void controlPlate(
@@ -494,10 +546,10 @@ final class RideDialog {
             final Dialogs.Send send,
             final Answers answers) {
         final String originName = plan != null ? plan.originName() : document.label("origin-track");
-        canvas.symbol(ITIN_X, ORIGIN_Y, Symbol.CART, Colours.INK);
+        canvas.symbol(ITIN_X, ORIGIN_Y, Symbol.CART, Colours.ACCENT);
         canvas.text(ITIN_TEXT_X, ORIGIN_Y, Letters.cut(originName, ITIN_TEXT_W), Colours.INK);
 
-        for (int y = LINE_TOP_Y; y <= LINE_BOTTOM_Y; y++) {
+        for (int y = LINE_TOP_Y; y < DEST_NAME_Y; y++) {
             canvas.place(ITIN_LINE_X, y, true, line -> line.mapRuns(3, Colours.ACCENT));
         }
 
@@ -505,9 +557,13 @@ final class RideDialog {
             drawItineraryEntries(canvas, buildEntries(plan));
         }
 
-        final int distance = plan != null ? plan.distance() : selected.distance();
-        canvas.symbol(ITIN_X, DEST_PIN_Y, Symbol.PIN, Colours.ACCENT);
-        canvas.small(ITIN_TEXT_X, DEST_DIST_Y, RideItinerary.smallMetres(distance), Colours.SOFT);
+        final int metres = plan != null ? plan.distance() : selected.distance();
+        canvas.small(
+                ITIN_TEXT_X,
+                DEST_DIST_Y,
+                RideItinerary.smallMetres(distance(document, selected.name(), metres)),
+                Colours.SOFT);
+        canvas.symbol(ITIN_X, DEST_NAME_Y, Symbol.PIN, Colours.ACCENT);
         canvas.text(ITIN_TEXT_X, DEST_NAME_Y, Letters.cut(selected.name(), ITIN_TEXT_W), Colours.INK);
 
         final BodyLine.Press starPress = new BodyLine.Press(
@@ -515,21 +571,14 @@ final class RideDialog {
                 Tooltip.hover(document.label(selected.favourite() ? "remove" : "add"), null, null));
         canvas.star(
                 ITIN_X,
-                CONTROLS_Y,
+                ACTION_Y,
                 selected.favourite(),
                 selected.favourite() ? document.label("favourite") : null,
                 starPress);
 
         final BodyLine.Press ridePress =
                 new BodyLine.Press(send.click(player -> answers.ride(player, selected.station(), state)), null);
-        canvas.plate(
-                ITIN_X + BodyLine.PLATE + BodyLine.SIDE_GAP,
-                CONTROLS_Y,
-                RIDE_PLATE_W,
-                null,
-                document.label("ride"),
-                Look.PRIMARY,
-                ridePress);
+        canvas.plate(RIDE_X, ACTION_Y, RIDE_PLATE_W, null, document.label("ride"), Look.PRIMARY, ridePress);
     }
 
     private static List<ItinEntry> buildEntries(final RideItinerary.Plan plan) {
@@ -543,24 +592,23 @@ final class RideDialog {
         if (plan.switchesBeforeDestination() > 0) {
             entries.add(new SwitchEntry(plan.switchesBeforeDestination()));
         }
-        if (entries.size() <= ITIN_SLOTS.length) {
+        if (entries.size() <= MAX_ENTRIES) {
             return entries;
         }
-        final List<ItinEntry> fitted = new ArrayList<>(ITIN_SLOTS.length);
-        fitted.addAll(entries.subList(0, ITIN_SLOTS.length - 2));
-        final int omitted = entries.size() - (ITIN_SLOTS.length - 1);
+        final List<ItinEntry> fitted = new ArrayList<>(MAX_ENTRIES);
+        fitted.addAll(entries.subList(0, MAX_ENTRIES - 2));
+        final int omitted = entries.size() - (MAX_ENTRIES - 1);
         fitted.add(new MoreEntry(omitted));
         fitted.add(entries.getLast());
         return fitted;
     }
 
     private static void drawItineraryEntries(final DialogCanvas canvas, final List<ItinEntry> entries) {
-        if (entries.isEmpty()) {
-            return;
-        }
-        final int[] slots = pickSlots(entries.size());
-        for (int i = 0; i < entries.size(); i++) {
-            final int y = slots[i];
+        final int count = entries.size();
+        final int step = count == MAX_ENTRIES ? ENTRY_STEP_FULL : ENTRY_STEP;
+        final int first = ENTRIES_CENTRE - ((count - 1) * step + ENTRY_HEIGHT) / 2;
+        for (int i = 0; i < count; i++) {
+            final int y = first + i * step;
             final ItinEntry entry = entries.get(i);
             if (entry instanceof SwitchEntry sw) {
                 canvas.place(ITIN_TEXT_X, y + 1, true, line -> line.mapArt(Glyphs.UI_MAP_SWITCH, 7, Colours.SOFT));
@@ -568,28 +616,34 @@ final class RideDialog {
             } else if (entry instanceof MoreEntry more) {
                 canvas.small(ITIN_TEXT_X, y, "+" + more.omitted(), Colours.SOFT);
             } else if (entry instanceof StopEntry stop) {
-                canvas.place(ITIN_LINE_X - 1, y + 1, true, line -> line.mapArt(Glyphs.UI_MAP_DISC, 5));
+                canvas.place(ITIN_X, y - 1, true, line -> line.mapArt(Glyphs.UI_MAP_STOP, 7));
                 if (RideItinerary.fitsSmallFont(stop.name())) {
-                    canvas.small(ITIN_TEXT_X, y, MenuFont.fit(stop.name(), ITIN_TEXT_W), Colours.INK);
+                    canvas.small(ITIN_TEXT_X, y, MenuFont.fit(stop.name(), ITIN_TEXT_W), Colours.SOFT);
                 } else {
-                    canvas.text(ITIN_TEXT_X, y, Letters.cut(stop.name(), ITIN_TEXT_W), Colours.INK);
+                    canvas.text(ITIN_TEXT_X, y - 1, Letters.cut(stop.name(), ITIN_TEXT_W), Colours.SOFT);
                 }
             }
         }
     }
 
-    private static int[] pickSlots(final int count) {
-        return switch (count) {
-            case 1 -> new int[] {ITIN_SLOTS[2]};
-            case 2 -> new int[] {ITIN_SLOTS[1], ITIN_SLOTS[4]};
-            case 3 -> new int[] {ITIN_SLOTS[1], ITIN_SLOTS[3], ITIN_SLOTS[5]};
-            case 4 -> new int[] {ITIN_SLOTS[0], ITIN_SLOTS[2], ITIN_SLOTS[3], ITIN_SLOTS[5]};
-            case 5 -> new int[] {ITIN_SLOTS[0], ITIN_SLOTS[1], ITIN_SLOTS[2], ITIN_SLOTS[4], ITIN_SLOTS[5]};
-            default -> ITIN_SLOTS;
-        };
+    private static Dialog listDialog(
+            final GameDocument document,
+            final Context context,
+            final State state,
+            final Dialogs.Send send,
+            final Answers answers) {
+        final DialogCanvas canvas = buildListCanvas(document, context, state, send, answers);
+        final DialogTitle title = DialogTitle.of(DialogPanel.WIDE_161, canvas.panelTop())
+                .header(Symbol.RAIL, Dialogs.plain(document.title()), List.of());
+        return Dialog.create(builder -> builder.empty()
+                .base(Dialogs.base(title.build())
+                        .body(List.of(Dialogs.line(canvas, FocusRing.Ground.BEVEL_FOOT, title)))
+                        .build())
+                .type(Dialogs.bodyOnly()));
     }
 
-    private static Dialog listDialog(
+    /** Builds the paged station list on {@link DialogPanel#WIDE_161}, the map's panel, for {@code state}. */
+    static DialogCanvas buildListCanvas(
             final GameDocument document,
             final Context context,
             final State state,
@@ -599,20 +653,20 @@ final class RideDialog {
         final Paging paging = Paging.of(stops.size(), EACH);
         final int page = Math.clamp(state.page(), 0, Math.max(0, paging.pages() - 1));
         final List<RideList.Stop> shown = paging.slice(stops, page);
-        final DialogCanvas canvas = DialogCanvas.of(DialogPanel.RIDE_LIST_146);
+        final DialogCanvas canvas = DialogCanvas.of(DialogPanel.WIDE_161);
         for (int index = 0; index < shown.size(); index++) {
             final RideList.Stop stop = shown.get(index);
-            canvas.place(0, index * BodyColumn.STEP, true, line -> listRow(line, document, stop, state, send, answers));
+            canvas.place(
+                    0,
+                    LIST_Y + index * BodyColumn.STEP,
+                    true,
+                    line -> listRow(line, document, stop, state, send, answers));
         }
-        final BodyLine.Press mapPress =
-                new BodyLine.Press(send.click(player -> answers.update(player, state.withListMode(false, page))), null);
-        canvas.plate(0, PAGER_Y, MAP_BACK_W, Symbol.MAP, document.label("map"), Look.NORMAL, mapPress);
         if (paging.paged()) {
             final String words = document.label("pager", paging.page(page));
-            final int pagerX = (WIDTH - Dialogs.pagerWidth(paging, page)) / 2;
             canvas.place(
-                    pagerX,
-                    PAGER_Y,
+                    0,
+                    CONTROLS_Y,
                     true,
                     line -> send.pager(
                             line,
@@ -621,13 +675,10 @@ final class RideDialog {
                             words,
                             (player, nextPage) -> answers.update(player, state.withListMode(true, nextPage))));
         }
-        final DialogTitle title = DialogTitle.of(DialogPanel.RIDE_LIST_146, canvas.panelTop())
-                .header(Symbol.RAIL, Dialogs.plain(document.title()), List.of());
-        return Dialog.create(builder -> builder.empty()
-                .base(Dialogs.base(title.build())
-                        .body(List.of(Dialogs.line(canvas, FocusRing.Ground.BEVEL_FOOT, title)))
-                        .build())
-                .type(Dialogs.bodyOnly()));
+        final BodyLine.Press mapPress =
+                new BodyLine.Press(send.click(player -> answers.update(player, state.withListMode(false, page))), null);
+        canvas.plate(ITIN_X, CONTROLS_Y, TOGGLE_W, Symbol.MAP, document.label("map"), Look.NORMAL, mapPress);
+        return canvas;
     }
 
     private static void listRow(
@@ -637,7 +688,7 @@ final class RideDialog {
             final State state,
             final Dialogs.Send send,
             final Answers answers) {
-        final String distance = document.label("distance", new Stop(stop.name(), stop.distance()));
+        final String distance = distance(document, stop.name(), stop.distance());
         final BodyLine.Press pick =
                 new BodyLine.Press(send.click(player -> answers.select(player, stop.station(), state)), null);
         final BodyLine.Press star = new BodyLine.Press(

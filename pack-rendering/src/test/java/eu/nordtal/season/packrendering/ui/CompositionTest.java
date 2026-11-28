@@ -262,6 +262,20 @@ class CompositionTest {
     }
 
     @Test
+    void aPagerArrowWithoutAClickIsDrawnDisabledInTheSameSpace() {
+        final Component enabled =
+                BodyLine.start().pager(1, 3, NEXT, PREVIOUS, "Seite").build();
+        final Component first =
+                BodyLine.start().pager(1, 3, NEXT, BodyLine.Press.NONE, "Seite").build();
+        final List<ClickEvent> clicks = new ArrayList<>();
+        collectClicks(first, clicks);
+
+        assertEquals(List.of(NEXT.click()), clicks);
+        assertNotEquals(text(enabled), text(first));
+        assertEquals(Advances.of(enabled), Advances.of(first));
+    }
+
+    @Test
     void aButtonCarriesItsClickAndTooltipOverWhatItDraws() {
         final Component line =
                 BodyLine.start().button(PREVIOUS, part -> part.star(false)).build();

@@ -97,6 +97,7 @@ dependencies {
 
     testFixturesImplementation(testFixtures(project(":common")))
     testFixturesImplementation(libs.gson)
+    testFixturesImplementation(libs.adventure.api)
 
     "previewImplementation"(libs.adventure.api)
     "previewImplementation"(libs.adventure.minimessage)

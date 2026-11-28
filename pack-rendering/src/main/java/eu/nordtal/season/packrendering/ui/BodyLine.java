@@ -217,6 +217,14 @@ public final class BodyLine {
         return this;
     }
 
+    /** Draws a 1 px tall translucent black run of {@code width} columns in the lowered map font. */
+    public BodyLine mapShade(final int width) {
+        if (width > 0) {
+            pen.runs(Pen.mapFont(down), Glyphs.UI_MAP_SHADE, width, Colours.ART);
+        }
+        return this;
+    }
+
     /**
      * Draws a standalone glyph from a font that does not reference {@code nordtal:ui_space}, such as a map tile font.
      * Flushes the pen around it so adjacent cursor moves stay in {@code nordtal:ui_space}.
@@ -492,18 +500,20 @@ public final class BodyLine {
     /**
      * Draws the pager: previous, {@code page}/{@code pages} in soft, next, 3 px apart.
      * Next is drawn first, so it is the line's first click and Enter turns the page. {@code words} follow it for the
-     * narrator.
+     * narrator. An arrow whose press has no click is drawn disabled.
      */
     public BodyLine pager(final int page, final int pages, final Press next, final Press previous, final String words) {
         final String label = page + "/" + pages;
         final int x = pen.x();
         final int nextX = x + pagerWidth(page, pages) - PLATE;
         pen.moveTo(nextX);
-        button(next, line -> line.symbolPlate(Symbol.RIGHT, Look.NORMAL.ink(), Look.NORMAL));
+        final Look nextLook = next.click() == null ? Look.DISABLED : Look.NORMAL;
+        button(next, line -> line.symbolPlate(Symbol.RIGHT, nextLook.ink(), nextLook));
         // After the first art: the client wraps a line at a space in words that lead it.
         words(words);
         pen.moveTo(x);
-        button(previous, line -> line.symbolPlate(Symbol.LEFT, Look.NORMAL.ink(), Look.NORMAL));
+        final Look previousLook = previous.click() == null ? Look.DISABLED : Look.NORMAL;
+        button(previous, line -> line.symbolPlate(Symbol.LEFT, previousLook.ink(), previousLook));
         pen.move(SIDE_GAP).text(down + LABEL, label, Look.NORMAL.soft());
         pen.moveTo(nextX + PLATE);
         return this;

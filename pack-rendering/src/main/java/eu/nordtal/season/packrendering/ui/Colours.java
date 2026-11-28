@@ -81,10 +81,10 @@ public final class Colours {
     public static final TextColor HINT = TextColor.color(0x9DB4EE);
 
     /** Unselected rail track on the ride map. */
-    public static final TextColor MAP_RAIL = TextColor.color(0xE8E8E8);
+    public static final TextColor MAP_RAIL = TextColor.color(0xD8C8A0);
 
     /** Dark casing around unselected rails on the ride map. */
-    public static final TextColor MAP_RAIL_EDGE = TextColor.color(0x202020);
+    public static final TextColor MAP_RAIL_EDGE = TextColor.color(0x101010);
 
     /** Light casing around the selected accent route on the ride map. */
     public static final TextColor MAP_ROUTE_EDGE = TextColor.color(0xFFFFFF);

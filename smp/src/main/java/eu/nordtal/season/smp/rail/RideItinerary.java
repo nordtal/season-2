@@ -127,12 +127,13 @@ final class RideItinerary {
         return true;
     }
 
-    /** Formats {@code distance} in metres using the five-pixel font's small m glyph. */
-    static String smallMetres(final int distance) {
-        return distance + " " + MenuFont.METRE;
+    /** Returns the distance {@code label}, such as "1,200 m", with the five-pixel font's small m for its unit. */
+    static String smallMetres(final String label) {
+        return label.replace('m', MenuFont.METRE);
     }
 
-    private static @Nullable String displayName(final StationRow row, final String spawnName) {
+    /** Returns the name the ride shows for {@code row}: {@code spawnName} for the spawn, else its own, if any. */
+    static @Nullable String displayName(final StationRow row, final String spawnName) {
         return row.spawn() ? spawnName : row.name();
     }
 }

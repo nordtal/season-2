@@ -160,13 +160,17 @@ class MapPacksTest {
     }
 
     @Test
-    void aStartWithItsMapPackOnTheShelfWaitsForTheNight() throws IOException {
+    void aStartWithItsMapPackOnTheShelfBuildsSoonAndKeepsTheSamePack() throws IOException {
         tile(0xFF336699);
         maps().build();
+        final PackState before = offered();
 
         maps().start();
 
-        assertEquals(List.of(Duration.ofMinutes(75)), delays());
+        assertEquals(List.of(MapPacks.SOON), delays());
+        scheduler.runPending();
+        assertEquals(before, offered());
+        assertEquals(List.of(before.sha1() + ".zip"), shelved());
     }
 
     @Test

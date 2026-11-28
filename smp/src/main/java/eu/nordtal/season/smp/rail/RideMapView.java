@@ -49,7 +49,7 @@ final class RideMapView {
     static final int VIEW_HEIGHT = 110;
 
     /** The widest name a map label shows before it is cut with an ellipsis. */
-    static final int LABEL_TEXT = 84;
+    static final int LABEL_TEXT = 97;
 
     /** A station marker's side in pixels, centred on its station. */
     static final int MARKER = 9;
@@ -348,46 +348,60 @@ final class RideMapView {
     }
 
     /**
-     * Labels {@code markers}: each takes its first free side, right, left, above or below, pushed inside the viewport.
-     * Free means clear of every marker, of {@code avoid} and of earlier labels. The first, the destination, always
-     * gets one beside its own marker. A marker with no free side or no name gets none.
+     * Places labels for {@code markers} clear of markers, {@code avoid} with 1 px margin, earlier labels and the route.
+     * Prefers spots clear of rails too; falls back to minimum rail overlap before dropping a non-destination label.
      */
-    static List<LabelBox> labels(final List<Marker> markers, final List<int[]> avoid) {
+    static List<LabelBox> labels(final List<Marker> markers, final List<int[]> avoid, final List<Run> runs) {
         final List<LabelBox> placed = new ArrayList<>();
         for (int index = 0; index < markers.size(); index++) {
             final Marker marker = markers.get(index);
             if (marker.name().isEmpty()) {
                 continue;
             }
-            final String text = Letters.cut(marker.name(), LABEL_TEXT);
-            final int width = Letters.visibleWidth(text) + 2;
-            LabelBox chosen = null;
-            LabelBox fallback = null;
-            for (final int[] spot : sides(marker, width)) {
-                final LabelBox box = new LabelBox(
-                        Math.clamp(spot[0], 0, VIEW_WIDTH - width),
-                        Math.clamp(spot[1], 0, VIEW_HEIGHT - LabelBox.HEIGHT),
-                        width,
-                        text);
-                if (box.overlaps(markerX(marker.px()), markerY(marker.py()), MARKER, MARKER)) {
-                    continue;
-                }
-                if (fallback == null) {
-                    fallback = box;
-                }
-                if (clear(box, markers, avoid, placed)) {
-                    chosen = box;
-                    break;
-                }
-            }
-            if (chosen == null && index == 0) {
-                chosen = fallback;
-            }
+            final LabelBox chosen = pickLabel(marker, index == 0, markers, avoid, placed, runs);
             if (chosen != null) {
                 placed.add(chosen);
             }
         }
         return placed;
+    }
+
+    private static @Nullable LabelBox pickLabel(
+            final Marker marker,
+            final boolean required,
+            final List<Marker> markers,
+            final List<int[]> avoid,
+            final List<LabelBox> placed,
+            final List<Run> runs) {
+        final String text = Letters.cut(marker.name(), LABEL_TEXT);
+        final int width = Letters.visibleWidth(text) + 2;
+        LabelBox best = null;
+        long bestCost = Long.MAX_VALUE;
+        for (final int[] spot : sides(marker, width)) {
+            final LabelBox box = new LabelBox(
+                    Math.clamp(spot[0], 0, VIEW_WIDTH - width),
+                    Math.clamp(spot[1], 0, VIEW_HEIGHT - LabelBox.HEIGHT),
+                    width,
+                    text);
+            if (box.overlaps(markerX(marker.px()), markerY(marker.py()), MARKER, MARKER)) {
+                continue;
+            }
+            final int hard = hardOverlaps(box, markers, avoid, placed);
+            final int routePx = overlapPixels(box, runs, true);
+            final int railPx = overlapPixels(box, runs, false);
+            if (hard == 0 && routePx == 0 && railPx == 0) {
+                return box;
+            }
+            if (!required && (hard > 0 || routePx > 0)) {
+                continue;
+            }
+            final long cost = (long) hard * 1_000_000L + (long) routePx * 1_000L + railPx;
+            if (cost < bestCost) {
+                bestCost = cost;
+                best = box;
+            }
+        }
+        return best;
     }
 
     /** Returns the left edge of a marker centred on viewport x {@code px}, kept inside the viewport. */
@@ -400,34 +414,71 @@ final class RideMapView {
         return Math.clamp(py - MARKER / 2, 0, VIEW_HEIGHT - MARKER);
     }
 
-    /** The sides of a marker's box a label may take: right, left, above and below, 1 px clear. */
+    /** Candidate positions around a marker: sides, aligned above and below, and diagonal corners, 1 px clear. */
     private static int[][] sides(final Marker marker, final int width) {
         final int x = markerX(marker.px());
         final int y = markerY(marker.py());
         final int top = y + MARKER / 2 - LabelBox.HEIGHT / 2;
         final int centre = x + MARKER / 2 - width / 2;
+        final int above = y - 1 - LabelBox.HEIGHT;
+        final int below = y + MARKER + 1;
+        final int right = x + MARKER + 1;
+        final int left = x - 1 - width;
         return new int[][] {
-            {x + MARKER + 1, top}, {x - 1 - width, top}, {centre, y - 1 - LabelBox.HEIGHT}, {centre, y + MARKER + 1}
+            {right, top},
+            {left, top},
+            {centre, above},
+            {centre, below},
+            {x, above},
+            {x + MARKER - width, above},
+            {x, below},
+            {x + MARKER - width, below},
+            {right, above},
+            {left, above},
+            {right, below},
+            {left, below}
         };
     }
 
-    private static boolean clear(
+    private static int hardOverlaps(
             final LabelBox box, final List<Marker> markers, final List<int[]> avoid, final List<LabelBox> placed) {
+        int hits = 0;
         for (final Marker other : markers) {
             if (box.overlaps(markerX(other.px()), markerY(other.py()), MARKER, MARKER)) {
-                return false;
+                hits++;
             }
         }
         for (final int[] rect : avoid) {
-            if (box.overlaps(rect[0], rect[1], rect[2], rect[3])) {
-                return false;
+            if (box.overlaps(rect[0] - 1, rect[1] - 1, rect[2] + 2, rect[3] + 2)) {
+                hits++;
             }
         }
         for (final LabelBox other : placed) {
             if (box.overlaps(other.x(), other.y(), other.width(), LabelBox.HEIGHT)) {
-                return false;
+                hits++;
             }
         }
-        return true;
+        return hits;
+    }
+
+    private static int overlapPixels(final LabelBox box, final List<Run> runs, final boolean routeOnly) {
+        int pixels = 0;
+        final int boxBottom = box.y() + LabelBox.HEIGHT;
+        final int boxRight = box.x() + box.width();
+        for (final Run run : runs) {
+            if (run.y() < box.y() || run.y() >= boxBottom) {
+                continue;
+            }
+            final boolean isRoute = run.layer() == Layer.ROUTE || run.layer() == Layer.ROUTE_EDGE;
+            if (routeOnly != isRoute) {
+                continue;
+            }
+            final int start = Math.max(box.x(), run.x());
+            final int end = Math.min(boxRight, run.x() + run.width());
+            if (end > start) {
+                pixels += end - start;
+            }
+        }
+        return pixels;
     }
 }

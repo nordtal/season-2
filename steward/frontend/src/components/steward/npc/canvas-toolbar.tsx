@@ -191,6 +191,8 @@ export type CanvasToolbarProps = {
   onRedo: () => void
   onLanguage: (language: Language) => void
   onFit: () => void
+  /** The least zoom Zoom out reaches, below `MIN_ZOOM` after a fit went there. */
+  leastZoom: number
 }
 
 export function CanvasToolbar({
@@ -204,6 +206,7 @@ export function CanvasToolbar({
   onRedo,
   onLanguage,
   onFit,
+  leastZoom,
 }: CanvasToolbarProps) {
   const { zoomIn, zoomOut } = useReactFlow()
   const { zoom } = useViewport()
@@ -279,7 +282,7 @@ export function CanvasToolbar({
             type="button"
             variant="ghost"
             size="icon-sm"
-            disabled={zoom <= MIN_ZOOM + 0.01}
+            disabled={zoom <= leastZoom + 0.01}
             aria-label={t("steward.npcs.zoom-out")}
             onClick={() => void zoomOut({ duration })}
           >

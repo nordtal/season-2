@@ -365,6 +365,9 @@ function StepCanvasInner({
   )
   if (syncedFlowNodes !== flowNodes) setFlowNodes(syncedFlowNodes)
 
+  // A card measured here may grow while the narrow list shows instead, so no measurement outlives the canvas.
+  useEffect(() => () => sizes.clear(), [sizes])
+
   const handleNodesChange = useCallback(
     (changes: NodeChangeset<StepFlowNode>) => {
       for (const change of changes.getByType("dimensions")) {
@@ -725,6 +728,7 @@ function StepCanvasInner({
           onRedo={onRedo}
           onLanguage={onLanguage}
           onFit={() => fitFreeArea(true, true)}
+          leastZoom={leastZoom}
         />
         <ReactFlow
           nodes={syncedFlowNodes}

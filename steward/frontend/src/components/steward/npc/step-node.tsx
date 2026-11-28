@@ -194,12 +194,14 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
         ? t("steward.npcs.step-number", { number: thenTargetNumber ?? 1 })
         : t("steward.npcs.end")
 
-  const prevAnswersRef = useRef(step.answers.length)
+  // A wrapped answer moves the ports below it without resizing the card, so React Flow must measure them again.
+  const rowsShown = step.answers.map((answer) => answer.text[language]).join("\n")
+  const shownRef = useRef(rowsShown)
   useLayoutEffect(() => {
-    if (prevAnswersRef.current === step.answers.length) return
-    prevAnswersRef.current = step.answers.length
+    if (shownRef.current === rowsShown) return
+    shownRef.current = rowsShown
     updateNodeInternals(step.id)
-  }, [step.answers.length, step.id, updateNodeInternals])
+  }, [rowsShown, step.id, updateNodeInternals])
 
   return (
     <div

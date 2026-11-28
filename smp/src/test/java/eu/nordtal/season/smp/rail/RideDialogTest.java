@@ -93,8 +93,16 @@ class RideDialogTest {
 
     @Test
     void theDestinationsDistanceStandsClearAboveItsNameAndPin() {
-        assertTrue(RideDialog.DEST_NAME_Y - (RideDialog.DEST_DIST_Y + MenuFont.HEIGHT) >= 3);
-        assertTrue(RideDialog.DEST_NAME_Y + 9 <= RideDialog.ACTION_Y - 3);
+        assertEquals(0, RideDialog.MAP_Y);
+        assertEquals(95, RideDialog.ACTION_Y);
+        assertEquals(189, RideDialog.ITIN_LINE_X);
+        assertEquals(201, RideDialog.ITIN_TEXT_X);
+        assertEquals(65, RideDialog.ITIN_TEXT_W);
+        assertEquals(71, RideDialog.DEST_DIST_Y);
+        assertEquals(80, RideDialog.DEST_NAME_Y);
+        assertEquals(2, RideDialog.DEST_NAME_Y - RideDialog.LINE_BOTTOM_Y);
+        assertEquals(3, RideDialog.DEST_NAME_Y - (RideDialog.DEST_DIST_Y + 1 + MenuFont.HEIGHT));
+        assertTrue(RideDialog.DEST_NAME_Y + 8 <= RideDialog.ACTION_Y - 7);
     }
 
     @Test
@@ -149,6 +157,8 @@ class RideDialogTest {
         assertEquals(visibleCanvas.panelTop(), listCanvas.panelTop(), "map and list share one panel");
         assertBodyRowsAdvanceAsComposed(listCanvas);
         assertTrue(containsGlyph(visibleBuilt, Glyphs.UI_MAP_DISC_ACCENT), "visible destination is pinned on the map");
+        assertTrue(containsGlyph(visibleBuilt, Glyphs.UI_MAP_ITIN_CART), "itinerary origin uses 11x7 cart glyph");
+        assertTrue(containsGlyph(visibleBuilt, Glyphs.UI_MAP_ITIN_PIN), "itinerary destination uses 7x8 pin glyph");
         assertTrue(containsFont(visibleBuilt, "nordtal:terrain_8"), "terrain map font is drawn");
 
         final RideDialog.Context hiddenCtx =

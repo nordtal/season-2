@@ -1790,7 +1790,7 @@
       "shifts": [
         -7, -3, -2, 0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 17, 20, 21, 22, 23, 24, 25, 26, 28, 29, 30, 34, 36, 37, 40, 41,
         42, 43, 44, 46, 47, 48, 49, 50, 51, 55, 56, 57, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 71, 75, 77, 79, 80, 82,
-        83, 84, 86, 87, 88, 91, 92, 95, 99, 101, 102, 103, 106, 107, 111, 115, 118, 119, 120, 124
+        83, 84, 86, 87, 88, 91, 92, 95, 99, 100, 101, 102, 103, 106, 107, 111, 115, 117, 118, 119, 120, 124
       ],
       "constant": "FONT_UI_ART",
       "references": ["nordtal:ui_space"],
@@ -8177,13 +8177,13 @@
       "font": "nordtal:ui_map_{shift}",
       "constant": "FONT_UI_MAP",
       "references": ["nordtal:ui_space"],
-      "about": "Ride map overlay pixel runs, label shade, station discs, cart badge, itinerary stop and switch pictogram lowered by shift pixels.",
+      "about": "Ride map overlay pixel runs, label shade, station discs, cart badge and itinerary icons lowered by shift pixels.",
       "shifts": [
-        6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,
-        35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62,
-        63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90,
-        91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114,
-        115, 116
+        5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33,
+        34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61,
+        62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89,
+        90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113,
+        114, 115, 116
       ],
       "lists": [
         {
@@ -8300,6 +8300,26 @@
               "ascent": 7,
               "status": "keep",
               "about": "7 x 7 white stop on the itinerary line with an accent outline."
+            },
+            {
+              "code": "FE915",
+              "title": "Itinerary cart",
+              "constant": "UI_MAP_ITIN_CART",
+              "texture": "nordtal:ui/kit/map_itin_cart.png",
+              "height": 7,
+              "ascent": 7,
+              "status": "keep",
+              "about": "11 x 7 white tintable minecart matching the map badge, for the itinerary origin."
+            },
+            {
+              "code": "FE916",
+              "title": "Itinerary pin",
+              "constant": "UI_MAP_ITIN_PIN",
+              "texture": "nordtal:ui/kit/map_itin_pin.png",
+              "height": 8,
+              "ascent": 7,
+              "status": "keep",
+              "about": "7 x 8 white tintable destination pin for the itinerary destination row."
             }
           ]
         },

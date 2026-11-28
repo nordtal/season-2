@@ -155,4 +155,48 @@ class RideMapViewTest {
         assertEquals(RideMapView.MARKER + 1, origin.get(1).x());
         assertEquals(0, origin.get(1).y());
     }
+
+    @Test
+    void labelWidthCapMatchesReferenceAndLabelsKeepClearanceFromCartBadge() {
+        assertEquals(97, RideMapView.LABEL_TEXT);
+        final int[] badge = {60, 44, 17, 13};
+        final List<RideMapView.LabelBox> boxes =
+                RideMapView.labels(List.of(new RideMapView.Marker(55, 50, "Spawn")), List.of(badge));
+        final RideMapView.LabelBox box = boxes.getFirst();
+        assertFalse(
+                box.overlaps(badge[0] - 1, badge[1] - 1, badge[2] + 2, badge[3] + 2),
+                box + " must keep 1 px clearance from cart badge");
+    }
+
+    @Test
+    void labelsAvoidChosenRouteAndRails() {
+        final RailPos origin = new RailPos(320, 64, 480);
+        final RailPos elbow = new RailPos(640, 64, 480);
+        final RailPos dest = new RailPos(640, 64, 320);
+        final RailPos north = new RailPos(320, 64, 240);
+        final RailGraph graph = new RailGraph(
+                List.of(origin, dest, north),
+                List.of(),
+                List.of(RailEdge.of(origin, dest, List.of(elbow)), RailEdge.of(origin, north, List.of())));
+        final RideMapView.Viewport view = RideMapView.initial(origin, dest, false);
+        final List<RideMapView.Run> runs = RideMapView.rasterize(graph, List.of(origin, elbow, dest), view);
+        final List<RideMapView.Marker> markers = List.of(
+                new RideMapView.Marker(
+                        view.pixelX(dest.x()), view.pixelY(dest.z()), "Ferry Landing at Saltmarsh Point"),
+                new RideMapView.Marker(view.pixelX(origin.x()), view.pixelY(origin.z()), "Spawn"),
+                new RideMapView.Marker(view.pixelX(north.x()), view.pixelY(north.z()), "North Gate"));
+        final int[] badge = {view.pixelX(origin.x()) - 17, view.pixelY(origin.z()) - 15, 17, 13};
+
+        final List<RideMapView.LabelBox> boxes = RideMapView.labels(markers, List.of(badge), runs);
+
+        assertEquals(3, boxes.size());
+        for (final RideMapView.LabelBox box : boxes) {
+            assertFalse(
+                    box.overlaps(badge[0] - 1, badge[1] - 1, badge[2] + 2, badge[3] + 2),
+                    box + " must stay clear of cart badge");
+            for (final RideMapView.Run run : runs) {
+                assertFalse(box.overlaps(run.x(), run.y(), run.width(), 1), box + " must not cover " + run);
+            }
+        }
+    }
 }

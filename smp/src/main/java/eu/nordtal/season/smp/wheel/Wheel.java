@@ -547,6 +547,15 @@ public final class Wheel {
     }
 
     private WheelDialog.Texts texts(final Locale locale, final int spinsLeft) {
+        return texts(renderer, documents, locale, spinsLeft);
+    }
+
+    /** The wheel's words in {@code locale} with {@code spinsLeft} spins left after the shown one. */
+    static WheelDialog.Texts texts(
+            final MessageRenderer renderer,
+            final AppliedDocuments documents,
+            final Locale locale,
+            final int spinsLeft) {
         final GameDocument document = new GameDocument(
                 renderer,
                 documents.applied(WheelDialog.DOCUMENT),

@@ -21,9 +21,12 @@ import org.junit.jupiter.api.Test;
 
 class WheelTextTest {
 
+    private static final AppliedDocuments DOCUMENTS =
+            new AppliedDocuments(WheelTextTest.class.getClassLoader(), Set.of("smp"));
+
     private static final MessageRenderer RENDERER = MessageRenderer.of(
                     Messages.load("messages/database", Locale.ENGLISH, Locale.GERMAN))
-            .reading(new AppliedDocuments(WheelTextTest.class.getClassLoader(), Set.of("smp")));
+            .reading(DOCUMENTS);
 
     @Test
     void theWheelNamesItsPrizeInTheClientsOwnLanguage() {
@@ -84,6 +87,25 @@ class WheelTextTest {
         assertEquals("You have no spins.", plain(Wheel.AVAILABLE.with(new Wheel.Available(0))));
         assertEquals("You have 1 spin.", plain(Wheel.AVAILABLE.with(new Wheel.Available(1))));
         assertEquals("You have 5 spins.", plain(Wheel.AVAILABLE.with(new Wheel.Available(5))));
+    }
+
+    @Test
+    void theDialogCountsTheSpinsLeftDownInNaturalWords() {
+        assertEquals(
+                "Noch 3 Spins",
+                Wheel.texts(RENDERER, DOCUMENTS, Locale.GERMAN, 3).spins());
+        assertEquals(
+                "Noch 1 Spin",
+                Wheel.texts(RENDERER, DOCUMENTS, Locale.GERMAN, 1).spins());
+        assertEquals(
+                "Keine Spins mehr",
+                Wheel.texts(RENDERER, DOCUMENTS, Locale.GERMAN, 0).spins());
+        assertEquals(
+                "2 spins left",
+                Wheel.texts(RENDERER, DOCUMENTS, Locale.ENGLISH, 2).spins());
+        assertEquals(
+                "No spins left",
+                Wheel.texts(RENDERER, DOCUMENTS, Locale.ENGLISH, 0).spins());
     }
 
     private static String plain(final Sent<?> sent) {

@@ -85,6 +85,17 @@ class GroundsTest {
     }
 
     @Test
+    void emptyVoidColumnsKeepIslandHeightsCompleteAndReturnCacheableVoidOverOpenVoid() {
+        final Panel panel = new Panel(10.5, 0.03, 0f);
+
+        assertEquals(new Grounds.Surface(60, 60, true), Grounds.surfaceAt(panel, (x, z) -> z < 0 ? Grounds.EMPTY : 60));
+        assertEquals(
+                new Grounds.Surface(60, 60, true), Grounds.surfaceAt(panel, (x, z) -> z >= 1.0 ? 60 : Grounds.EMPTY));
+        assertEquals(Grounds.Surface.VOID, Grounds.surfaceAt(panel, (x, z) -> Grounds.EMPTY));
+        assertNull(Grounds.surfaceAt(panel, (x, z) -> z >= 1.0 ? Grounds.EMPTY : Grounds.UNLOADED));
+    }
+
+    @Test
     void onOpenGroundTheWallStandsOnItAndDoesNotRise() {
         assertEquals(new Band.Ground(64, 0), shaped(50, x -> 64));
     }

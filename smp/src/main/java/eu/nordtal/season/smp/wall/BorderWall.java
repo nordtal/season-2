@@ -196,7 +196,7 @@ public final class BorderWall implements Listener {
             walls = Map.of();
             return;
         }
-        applyRead(Walls.read(spec, overworld, open, stages, readAt, speed.getAsDouble()));
+        applyRead(Walls.read(spec, overworld, BorderWall::environment, open, stages, readAt, speed.getAsDouble()));
     }
 
     private void readOverworld() {
@@ -205,7 +205,14 @@ public final class BorderWall implements Listener {
             walls = Map.of();
             return;
         }
-        applyRead(Walls.readOverworld(spec, overworld, walls, open, stages, readAt, speed.getAsDouble()));
+        applyRead(Walls.readOverworld(
+                spec, overworld, BorderWall::environment, walls, open, stages, readAt, speed.getAsDouble()));
+    }
+
+    /** The environment of the loaded world {@code name}, or the overworld's for a world that is not loaded. */
+    private static World.Environment environment(final String name) {
+        final World world = Bukkit.getServer() == null ? null : Bukkit.getWorld(name);
+        return world == null ? World.Environment.NORMAL : world.getEnvironment();
     }
 
     private void applyRead(final Walls.Read read) {

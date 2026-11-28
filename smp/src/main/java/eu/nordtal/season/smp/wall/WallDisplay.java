@@ -53,6 +53,7 @@ final class WallDisplay {
     boolean changed(final Map<String, Walls.Drawn> walls, final Block block) {
         final Walls.Drawn drawn = walls.get(block.getWorld().getName());
         if (drawn == null
+                || !drawn.look().field()
                 || drawn.wall()
                         .near(block.getX() + 0.5, block.getZ() + 0.5, Grounds.INVALIDATE_RADIUS)
                         .isEmpty()) {
@@ -103,7 +104,7 @@ final class WallDisplay {
         final Band.Change change = Band.change(viewer.seen(), seen);
         packets.remove(id, viewer.forget(change.removed()));
         change.remodelled().forEach((panel, after) -> packets.remodel(id, viewer.remodel(panel, after), after));
-        if (look == Look.FIELD) {
+        if (look.field()) {
             showField(id, viewer, change, at.getWorld());
         } else {
             showPixel(id, viewer, change, Band.base(at.getY()));
@@ -114,7 +115,7 @@ final class WallDisplay {
     void stretch(final Map<String, Walls.Drawn> walls, final Player player) {
         final Viewer viewer = viewers.get(player.getUniqueId());
         final Walls.Drawn drawn = walls.get(player.getWorld().getName());
-        if (viewer == null || drawn == null || drawn.look() != Look.FIELD) {
+        if (viewer == null || drawn == null || !drawn.look().field()) {
             return;
         }
         final World world = player.getWorld();

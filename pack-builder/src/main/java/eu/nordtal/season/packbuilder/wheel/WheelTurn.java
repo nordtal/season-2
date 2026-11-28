@@ -39,7 +39,7 @@ public final class WheelTurn {
     public static final int CRUISE = 30;
 
     /** The ticks every variant shares: the acceleration, the top speed and the start of the slowing. */
-    public static final int SHARED = ACCELERATION + CRUISE + 10;
+    public static final int SHARED = ACCELERATION + CRUISE + 30;
 
     /**
      * The slowing in degrees a tick squared that is left once the wheel is slow: the hub's friction.
@@ -76,6 +76,9 @@ public final class WheelTurn {
 
     private static final double DT = 0.02;
 
+    /** The ticks over which the rebound's slowing eases away from the direct ending's after they part. */
+    private static final double EASE = 10.0;
+
     /** How far the acceleration takes the wheel. */
     private static final double SPED_UP =
             START_SPEED * ACCELERATION + (TOP_SPEED - START_SPEED) * ACCELERATION * 2.0 / 3.0;
@@ -83,8 +86,8 @@ public final class WheelTurn {
     /** How far the wheel has turned when it starts to slow. */
     private static final double ACCELERATED = SPED_UP + TOP_SPEED * CRUISE;
 
-    /** The drag of the shared slowing: the middle variant's, with which it slows from top speed onto its winner. */
-    private static final double DRAG = drag(TOP_SPEED, distance(PLACES / 2) - ACCELERATED);
+    /** The drag of the shared slowing: the farthest variant's, so every other variant only adds drag of its own. */
+    private static final double DRAG = drag(TOP_SPEED, distance(PLACES - 1) - ACCELERATED);
 
     private static final Map<Key, Motion> MOTIONS = new ConcurrentHashMap<>();
 
@@ -320,19 +323,20 @@ public final class WheelTurn {
             angles.add(direct.angles().get(i));
         }
         final double contact = winner + CONTACT;
-        final double friction = (speed * speed - CONTACT_SPEED * CONTACT_SPEED) / (2 * (contact - from));
-        double t = splitTick;
-        double x = from;
-        double v = speed;
-        while (contact - x > 1e-9) {
-            times.add(t);
-            angles.add(x);
-            final double left = v * v - 2 * friction * (contact - x);
-            final double dt = left > 0 && v - Math.sqrt(left) < friction * DT ? (v - Math.sqrt(left)) / friction : DT;
-            x += (v - friction * dt / 2) * dt;
-            v -= friction * dt;
-            t += dt;
+        final double slowing = speed
+                - (interpolate(direct.times(), direct.angles(), splitTick + 1.5)
+                        - interpolate(direct.times(), direct.angles(), splitTick + 0.5));
+        double lo = -1.0;
+        double hi = 1.0;
+        for (int i = 0; i < 80; i++) {
+            final double mid = (lo + hi) / 2;
+            if (approach(from, speed, slowing, mid, contact, null, null, splitTick) > CONTACT_SPEED) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
         }
+        final double t = approach(from, speed, slowing, (lo + hi) / 2, contact, times, angles, splitTick);
         final double omega = CONTACT_SPEED / (PEAK - CONTACT);
         final int bounce = (int) Math.ceil(Math.PI / omega / DT);
         for (int i = 0; i < bounce; i++) {
@@ -340,14 +344,56 @@ public final class WheelTurn {
             times.add(t + s);
             angles.add(contact + (PEAK - CONTACT) * Math.sin(omega * s));
         }
-        t += Math.PI / omega;
+        final double backFrom = t + Math.PI / omega;
         final int back = (int) Math.ceil(BACK / DT);
         for (int i = 0; i <= back; i++) {
             final double u = 1.0 - (double) i / back;
-            times.add(t + BACK * i / back);
+            times.add(backFrom + BACK * i / back);
             angles.add(winner + CONTACT * u * u);
         }
         return new Motion(List.copyOf(times), List.copyOf(angles), splitTick);
+    }
+
+    /**
+     * The rebound's approach from {@code from} at {@code speed} until the peg meets the flap at {@code contact}.
+     * Its slowing eases from the direct ending's {@code slowing} to {@code friction} over {@link #EASE} ticks.
+     * It writes each step into {@code times} and {@code angles} when they are given and returns the speed at the
+     * contact, or with the lists given, the time of the contact.
+     */
+    private static double approach(
+            final double from,
+            final double speed,
+            final double slowing,
+            final double friction,
+            final double contact,
+            final @Nullable List<Double> times,
+            final @Nullable List<Double> angles,
+            final double start) {
+        double t = 0.0;
+        double x = from;
+        double v = speed;
+        while (x < contact) {
+            if (times != null && angles != null) {
+                times.add(start + t);
+                angles.add(x);
+            }
+            final double u = Math.min((t + DT / 2) / EASE, 1.0);
+            final double d = slowing + (friction - slowing) * u * u * (3 - 2 * u);
+            final double next = x + (v - d * DT / 2) * DT;
+            if (v - d * DT <= 0) {
+                return times == null ? 0.0 : start + t;
+            }
+            if (next >= contact) {
+                final double part = DT * (contact - x) / (next - x);
+                t += part;
+                v -= d * part;
+                break;
+            }
+            x = next;
+            v -= d * DT;
+            t += DT;
+        }
+        return times == null ? v : start + t;
     }
 
     /** The direct ending: from the shared start, the drag moves over {@link #RAMP} ticks to the one that stops it. */
@@ -389,7 +435,8 @@ public final class WheelTurn {
             if (v <= 0) {
                 return x;
             }
-            final double k = DRAG + (drag - DRAG) * Math.min((t + DT / 2) / RAMP, 1.0);
+            final double u = Math.min((t + DT / 2) / RAMP, 1.0);
+            final double k = DRAG + (drag - DRAG) * u * u * (3 - 2 * u);
             final double d = FRICTION + k * v * v;
             if (v <= d * DT) {
                 t += v / d;

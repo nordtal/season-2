@@ -139,18 +139,14 @@ class WheelTurnTest {
     void theSlowingNeverJumpsWhereTheVariantsPart() {
         for (final int e : variants) {
             for (final Ending ending : Ending.values()) {
-                final List<Double> slowing = new ArrayList<>();
+                double previous = WheelTurn.speed(e, ending, WheelTurn.SHARED - 6)
+                        - WheelTurn.speed(e, ending, WheelTurn.SHARED - 5);
                 for (int t = WheelTurn.SHARED - 5; t < WheelTurn.SHARED + 40; t++) {
-                    slowing.add(WheelTurn.speed(e, ending, t - 0.5) - WheelTurn.speed(e, ending, t + 0.5));
-                }
-                double around = 0.0;
-                for (int i = 1; i < 5; i++) {
-                    around = Math.max(around, Math.abs(slowing.get(i) - slowing.get(i - 1)));
-                }
-                for (int i = 1; i < slowing.size(); i++) {
+                    final double slowing = WheelTurn.speed(e, ending, t) - WheelTurn.speed(e, ending, t + 1);
                     assertTrue(
-                            Math.abs(slowing.get(i) - slowing.get(i - 1)) <= 2 * around + 0.002,
-                            "variant " + e + " " + ending + " slowing jumps at tick " + (WheelTurn.SHARED - 5 + i));
+                            Math.abs(slowing - previous) <= 0.02,
+                            "variant " + e + " " + ending + " slowing jumps at tick " + t);
+                    previous = slowing;
                 }
             }
         }

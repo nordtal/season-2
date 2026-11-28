@@ -68,23 +68,24 @@ export type StepFlowEdge = Edge<StepEdgeData, "step">
 
 /** Worst-state status badge: missing texts first, then too long, then not linked. At most one badge renders. */
 export function StepBadge({ missing, tooLong, linked }: { missing: number; tooLong: boolean; linked: boolean }) {
+  // The destructive red on its own tint is too faint for a small label, so the word takes the foreground colour.
   if (missing > 0) {
     return (
-      <StatusBadge tone="down" className="px-1.5 text-badge">
+      <StatusBadge tone="down" className="border-destructive px-1.5 text-sm text-foreground">
         {t("steward.npcs.missing-count", { count: missing })}
       </StatusBadge>
     )
   }
   if (tooLong) {
     return (
-      <StatusBadge tone="warn" className="px-1.5 text-badge">
+      <StatusBadge tone="warn" className="px-1.5 text-sm">
         {t("steward.npcs.too-long-short")}
       </StatusBadge>
     )
   }
   if (!linked) {
     return (
-      <StatusBadge tone="idle" className="px-1.5 text-badge">
+      <StatusBadge tone="idle" className="px-1.5 text-sm">
         {t("steward.npcs.unlinked")}
       </StatusBadge>
     )
@@ -92,7 +93,10 @@ export function StepBadge({ missing, tooLong, linked }: { missing: number; tooLo
   return null
 }
 
-/** A 12px port dot inside a 32px hit area on the right edge of a row, plus a 32px add button when open. */
+/**
+ * A 12px port dot inside a 32px hit area on the right edge of a row, filled only while it leads to another step, plus a
+ * 32px add button when `onAdd` is given.
+ */
 function OutputPort({ id, open, onAdd }: { id: string; open: boolean; onAdd?: () => void }) {
   return (
     <div className="nodrag relative flex shrink-0 items-center">
@@ -126,23 +130,25 @@ function OutputPort({ id, open, onAdd }: { id: string; open: boolean; onAdd?: ()
   )
 }
 
-/** Single-line label that shows its full text in a tooltip only when it actually truncates. */
+/** A label of one line, or two with `wrap`, that shows its full text in a tooltip only when it is cut. */
 function TruncatedLabel({
   text,
   tip,
   lang,
+  wrap = false,
   className,
 }: {
   text: string
   tip?: string
   lang?: Language
+  wrap?: boolean
   className?: string
 }) {
   const ref = useRef<HTMLSpanElement>(null)
   const [truncated, setTruncated] = useState(false)
   const check = () => {
     const el = ref.current
-    const over = el !== null && el.scrollWidth > el.clientWidth
+    const over = el !== null && (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)
     setTruncated((prev) => (prev === over ? prev : over))
   }
   return (
@@ -150,7 +156,7 @@ function TruncatedLabel({
       <span
         ref={ref}
         lang={lang}
-        className={cn("min-w-0 flex-1 truncate", className)}
+        className={cn("min-w-0 flex-1", wrap ? "line-clamp-2 break-words" : "truncate", className)}
         onPointerEnter={check}
         onFocus={check}
       >
@@ -213,7 +219,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
         )}
       />
       <div className="flex items-center gap-1.5 px-3 pt-3 pb-1.5">
-        <span className="shrink-0 text-sm font-medium font-heading text-muted-foreground tnum">
+        <span className="shrink-0 text-base font-medium font-heading text-muted-foreground tnum">
           {t("steward.npcs.step-number", { number })}
         </span>
         {isStart ? (
@@ -224,15 +230,15 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
               onPointerDown={(event) => onStartDrag(step.id, event)}
               className="nodrag -mx-1 -my-2 inline-flex min-h-8 min-w-8 cursor-grab items-center justify-center px-1 py-2 active:cursor-grabbing"
             >
-              <span className="inline-flex items-center gap-1 rounded-sm bg-secondary px-1.5 py-0.5 text-badge font-medium text-secondary-foreground">
-                <TERM_ICON.start aria-hidden className="size-3 shrink-0 text-primary" />
+              <span className="inline-flex items-center gap-1 rounded-sm bg-secondary px-1.5 py-0.5 text-sm font-medium text-secondary-foreground">
+                <TERM_ICON.start aria-hidden className="size-3.5 shrink-0 text-primary" />
                 {t("steward.npcs.start")}
               </span>
             </div>
           </Hint>
         ) : null}
         {step.pages.length > 1 ? (
-          <Badge variant="outline" className="px-1.5 text-badge tnum">
+          <Badge variant="outline" className="px-1.5 text-sm tnum">
             {t("steward.npcs.page-count", { count: step.pages.length })}
           </Badge>
         ) : null}
@@ -242,10 +248,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
       </div>
 
       <div className="px-3 pb-2.5">
-        <p
-          lang={language}
-          className={cn("line-clamp-3 text-base leading-snug", body === "" && "text-muted-foreground")}
-        >
+        <p lang={language} className={cn("line-clamp-3 text-lg leading-snug", body === "" && "text-muted-foreground")}>
           {body || t("steward.npcs.no-text")}
         </p>
       </div>
@@ -259,21 +262,22 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
               <div
                 key={index}
                 data-row-kind="answer"
-                className="flex min-h-8 items-center justify-between gap-2 rounded-md bg-secondary pr-1 pl-2 text-sm text-secondary-foreground"
+                className="flex min-h-8 items-center justify-between gap-2 rounded-md bg-secondary py-1 pr-1 pl-2 text-base leading-snug text-secondary-foreground"
               >
-                <span className="flex size-5 shrink-0 items-center justify-center rounded-sm bg-muted text-xs font-medium text-muted-foreground tnum">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-sm bg-muted text-sm font-medium text-muted-foreground tnum">
                   {index + 1}
                 </span>
                 <TruncatedLabel
                   text={text || t("steward.npcs.no-text")}
                   tip={text || undefined}
                   lang={language}
+                  wrap
                   className={cn(text === "" && "text-muted-foreground")}
                 />
                 {open ? (
                   <>
                     <span className="sr-only">, </span>
-                    <span className="shrink-0 text-xs text-muted-foreground">{t("steward.npcs.end")}</span>
+                    <span className="shrink-0 text-sm text-muted-foreground">{t("steward.npcs.end")}</span>
                   </>
                 ) : null}
                 <OutputPort id={`answer-${index}`} open={open} onAdd={() => onAddLinked(step.id, index)} />
@@ -283,21 +287,21 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
         ) : step.menu !== undefined ? (
           <div
             data-row-kind="action"
-            className="flex min-h-8 items-center justify-between gap-2 rounded-md bg-accent pr-1 pl-2 text-sm font-medium text-accent-foreground"
+            className="flex min-h-8 items-center justify-between gap-2 rounded-md bg-accent pr-1 pl-2 text-base font-medium text-accent-foreground"
           >
-            <ArrowSquareOutIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+            <ArrowSquareOutIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
             <TruncatedLabel text={thenLabel} tip={thenLabel} />
-            <OutputPort id="then" open={false} />
+            <OutputPort id="then" open />
           </div>
         ) : (
           <div
             data-row-kind={thenOpen ? "end" : "continue"}
-            className="flex min-h-8 items-center justify-between gap-2 pr-1 pl-1 text-sm text-muted-foreground"
+            className="flex min-h-8 items-center justify-between gap-2 pr-1 pl-1 text-base text-muted-foreground"
           >
             {thenOpen ? (
-              <SquareIcon aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
+              <SquareIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground/70" />
             ) : (
-              <ArrowRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+              <ArrowRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
             )}
             <TruncatedLabel text={thenLabel} tip={thenLabel} className="tnum" />
             <OutputPort id="then" open={thenOpen} onAdd={() => onAddLinked(step.id, "then")} />

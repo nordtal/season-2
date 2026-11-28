@@ -19,7 +19,6 @@ import {
   MOST_PAGES,
   addAnswer,
   addPage,
-  addStep,
   labelOf,
   missingCount,
   ordered,
@@ -38,6 +37,7 @@ import { measureKey } from "@/lib/queries-npcs"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 import { DialoguePreview, useKept } from "@/components/steward/npc/preview"
+import type { SourcePort } from "@/components/steward/npc/step-node"
 export { useKept }
 import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
@@ -68,19 +68,36 @@ export function Heading({ children, actions }: { children: string; actions?: Rea
   )
 }
 
-/** How much of the panel's room a text takes, and the sentence that says what the panel cuts or refuses. */
+/**
+ * How much of the panel's room a text takes, and the sentence that says what the panel cuts or refuses. A text of one
+ * line shows the width of that line; a text of several lines shows one segment per line beside the count of lines.
+ */
 export function Room({ measurement }: { measurement: NpcTextMeasurement | undefined }) {
   if (measurement === undefined) return <div className="h-1 rounded-full bg-muted" />
   const tall = measurement.lines.length > measurement.lineLimit
+  const tone = measurement.fits ? "bg-success" : "bg-warning"
   const share = tall ? 1 : Math.min(1, measurement.room === 0 ? 0 : measurement.width / measurement.room)
   return (
     <>
-      <div className="h-1 overflow-hidden rounded-full bg-muted">
-        <div
-          className={cn("h-full rounded-full", measurement.fits ? "bg-success" : "bg-warning")}
-          style={{ width: `${share * 100}%` }}
-        />
-      </div>
+      {measurement.lineLimit > 1 ? (
+        <div className="flex items-center gap-3">
+          <div className="flex flex-1 gap-0.5" aria-hidden>
+            {Array.from({ length: measurement.lineLimit }, (_, line) => (
+              <div
+                key={line}
+                className={cn("h-1 flex-1 rounded-full", line < measurement.lines.length ? tone : "bg-muted")}
+              />
+            ))}
+          </div>
+          <span className={cn("shrink-0 text-xs tnum", tall ? "text-warning" : "text-muted-foreground")}>
+            {t("steward.npcs.lines", { lines: measurement.lines.length, limit: measurement.lineLimit })}
+          </span>
+        </div>
+      ) : (
+        <div className="h-1 overflow-hidden rounded-full bg-muted">
+          <div className={cn("h-full rounded-full", tone)} style={{ width: `${share * 100}%` }} />
+        </div>
+      )}
       {tall ? (
         <p role="status" className="text-xs text-warning">
           {t("steward.npcs.too-tall", { limit: measurement.lineLimit })}
@@ -126,24 +143,9 @@ function StepPageText({
   }
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-baseline justify-between gap-2">
-        <Label htmlFor={id} className="text-xs font-normal text-muted-foreground">
-          {t("steward.npcs.language", { language })}
-        </Label>
-        {measurement ? (
-          <span
-            className={cn(
-              "text-xs tnum",
-              measurement.lines.length > measurement.lineLimit ? "text-warning" : "text-muted-foreground",
-            )}
-          >
-            {t("steward.npcs.lines", {
-              lines: measurement.lines.length,
-              limit: measurement.lineLimit,
-            })}
-          </span>
-        ) : null}
-      </div>
+      <Label htmlFor={id} className="text-xs font-normal text-muted-foreground">
+        {t("steward.npcs.language", { language })}
+      </Label>
       <Textarea
         id={id}
         lang={language}
@@ -292,7 +294,7 @@ function AnswerInput({
     }
   }
   return (
-    <div className="flex flex-col gap-0.5">
+    <>
       <Label htmlFor={id} className="text-xs font-normal text-muted-foreground">
         {t("steward.npcs.language", { language })}
       </Label>
@@ -303,7 +305,7 @@ function AnswerInput({
         aria-label={t("steward.npcs.answer-text", { index: index + 1, language })}
         value={answer.text[language]}
         maxLength={LONGEST_TEXT}
-        className={cn("h-8", wide && "border-warning")}
+        className={cn("h-8 min-w-0", wide && "border-warning")}
         onKeyDown={onKeyDown}
         onChange={(event) =>
           edit((draft) => setAnswerText(draft, step.id, index, language, event.target.value), {
@@ -311,7 +313,7 @@ function AnswerInput({
           })
         }
       />
-    </div>
+    </>
   )
 }
 
@@ -324,7 +326,7 @@ function AnswerCard({
   measured,
   edit,
   onQuickNext,
-  onCreatedStep,
+  onAddLinked,
 }: {
   npc: Npc
   step: NpcStep
@@ -333,7 +335,7 @@ function AnswerCard({
   measured: Measured
   edit: Edit
   onQuickNext?: () => void
-  onCreatedStep?: (id: string) => void
+  onAddLinked: (stepId: string, port: SourcePort) => void
 }) {
   const fitsEn =
     answer.text.en === "" ? true : measured?.get(measureKey({ text: answer.text.en, kind: "ANSWER", answers: 0 }))?.fits
@@ -360,7 +362,7 @@ function AnswerCard({
           </Button>
         </Hint>
       </div>
-      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5">
         <AnswerInput
           step={step}
           answer={answer}
@@ -379,24 +381,14 @@ function AnswerCard({
           edit={edit}
           onQuickNext={onQuickNext}
         />
-      </div>
-      <div className="flex items-center gap-2">
-        <span className="shrink-0 text-xs text-muted-foreground">{t("steward.npcs.leads-to")}</span>
+        <span className="text-xs text-muted-foreground">{t("steward.npcs.leads-to")}</span>
         <ThenPicker
           label={t("steward.npcs.answer-then", { index: index + 1 })}
           then={answer.next === undefined ? { to: "end" } : { to: "step", step: answer.next }}
           npc={npc}
           className="h-8"
           onThen={(then) => edit((draft) => setAnswerThen(draft, step.id, index, then))}
-          onNew={() => {
-            let createdId = ""
-            edit((draft) => {
-              const added = addStep(draft, step.id)
-              createdId = added.id
-              return setAnswerThen(added.npc, step.id, index, { to: "step", step: added.id })
-            })
-            if (createdId && onCreatedStep) onCreatedStep(createdId)
-          }}
+          onNew={() => onAddLinked(step.id, index)}
         />
       </div>
       {wideEn || wideDe ? (
@@ -414,7 +406,7 @@ function Answers({
   measured,
   edit,
   onQuickNext,
-  onCreatedStep,
+  onAddLinked,
   onFocusField,
 }: {
   npc: Npc
@@ -422,7 +414,7 @@ function Answers({
   measured: Measured
   edit: Edit
   onQuickNext?: () => void
-  onCreatedStep?: (id: string) => void
+  onAddLinked: (stepId: string, port: SourcePort) => void
   onFocusField?: (selectorKey: string) => void
 }) {
   const full = step.answers.length >= MOST_ANSWERS
@@ -439,7 +431,7 @@ function Answers({
           measured={measured}
           edit={edit}
           onQuickNext={onQuickNext}
-          onCreatedStep={onCreatedStep}
+          onAddLinked={onAddLinked}
         />
       ))}
       <div className="flex items-center gap-3">
@@ -473,7 +465,7 @@ export function StepPanel({
   edit,
   onSelectPage,
   onQuickNext,
-  onCreatedStep,
+  onAddLinked,
   onFocusField,
 }: {
   npc: Npc
@@ -483,7 +475,8 @@ export function StepPanel({
   edit: Edit
   onSelectPage: (pageIndex: number) => void
   onQuickNext?: () => void
-  onCreatedStep?: (id: string) => void
+  /** Adds a step after `port` of the step and opens it. */
+  onAddLinked: (stepId: string, port: SourcePort) => void
   onFocusField?: (selectorKey: string) => void
 }) {
   const multiPage = step.pages.length > 1
@@ -511,7 +504,7 @@ export function StepPanel({
                 </Hint>
               </div>
             ) : null}
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
               {LANGUAGES.map((language) => (
                 <StepPageText
                   key={language}
@@ -558,15 +551,7 @@ export function StepPanel({
               except={step.id}
               focusField={`step-then:${step.id}`}
               onThen={(then) => edit((draft) => setThen(draft, step.id, then))}
-              onNew={() => {
-                let createdId = ""
-                edit((draft) => {
-                  const added = addStep(draft, step.id)
-                  createdId = added.id
-                  return setThen(added.npc, step.id, { to: "step", step: added.id })
-                })
-                if (createdId && onCreatedStep) onCreatedStep(createdId)
-              }}
+              onNew={() => onAddLinked(step.id, "then")}
             />
           </div>
         )}
@@ -577,7 +562,7 @@ export function StepPanel({
         measured={measured}
         edit={edit}
         onQuickNext={onQuickNext}
-        onCreatedStep={onCreatedStep}
+        onAddLinked={onAddLinked}
         onFocusField={onFocusField}
       />
     </div>
@@ -591,12 +576,15 @@ export function InspectorHeader({
   number,
   edit,
   onDeleteStep,
+  onClose,
 }: {
   npc: Npc
   step: NpcStep
   number: number
   edit: Edit
   onDeleteStep: (id: string) => void
+  /** Closes the dialog the inspector sits in, beside the step-level actions. */
+  onClose?: () => void
 }) {
   return (
     <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2">
@@ -615,6 +603,13 @@ export function InspectorHeader({
             {t("steward.npcs.delete-step")}
           </Button>
         )}
+        {onClose ? (
+          <Hint tip={t("steward.form.close")}>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={t("steward.form.close")} onClick={onClose}>
+              <XIcon aria-hidden />
+            </Button>
+          </Hint>
+        ) : null}
       </div>
     </div>
   )

@@ -41,15 +41,18 @@ export function NpcVersions({
           {(list) => (
             <ol className="flex max-h-list flex-col divide-y overflow-y-auto">
               {list.map((version, index) => (
-                <li key={version.number} className="flex min-h-10 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                  <span className="shrink-0 text-sm font-medium tabular-nums">
-                    {t("steward.npcs.version", { number: version.number })}
-                  </span>
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{dateTime(version.saved)}</span>
-                  <span className="min-w-0 truncate text-xs text-muted-foreground">
-                    <Actor kind={version.actor.kind} id={version.actor.person ?? ""} />
-                  </span>
-                  <span className="flex-1" />
+                <li key={version.number} className="flex min-h-10 min-w-0 items-center gap-3 py-2">
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="text-sm font-medium tabular-nums">
+                      {t("steward.npcs.version", { number: version.number })}
+                    </span>
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+                      <span className="shrink-0 tabular-nums">{dateTime(version.saved)}</span>
+                      <span className="min-w-0 truncate">
+                        <Actor kind={version.actor.kind} id={version.actor.person ?? ""} />
+                      </span>
+                    </span>
+                  </div>
                   {version.removal ? (
                     <Badge variant="outline" className="shrink-0">
                       {t("steward.npcs.removed")}

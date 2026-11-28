@@ -1873,6 +1873,10 @@ export type TextArgs = {
   "steward.npcs.problems": {
     count: Arg["number"]
   }
+  "steward.npcs.problems-and-warnings": {
+    problems: Arg["number"]
+    warnings: Arg["number"]
+  }
   "steward.npcs.problems-heading": Record<string, never>
   "steward.npcs.publish": Record<string, never>
   "steward.npcs.published": {

@@ -738,6 +738,7 @@
     "steward.npcs.problem-step-tall": ["services"],
     "steward.npcs.problem-step-text": ["services"],
     "steward.npcs.problems": ["services"],
+    "steward.npcs.problems-and-warnings": ["services"],
     "steward.npcs.problems-heading": ["services"],
     "steward.npcs.publish": ["services"],
     "steward.npcs.published": ["services"],

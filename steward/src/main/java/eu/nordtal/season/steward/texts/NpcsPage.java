@@ -101,6 +101,10 @@ public interface NpcsPage {
     @Name("Warning count")
     MessageRef warnings(@Arg("count") @Example("1") int count);
 
+    @Name("Problem and warning count")
+    MessageRef problemsAndWarnings(
+            @Arg("problems") @Example("2") int problems, @Arg("warnings") @Example("1") int warnings);
+
     @Name("Problems heading")
     MessageRef problemsHeading();
 

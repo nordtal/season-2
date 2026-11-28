@@ -248,8 +248,9 @@ export function NarrowDialogueView({
       />
       <ResponsiveDialog open={inspectorOpen && selected !== null} onOpenChange={onInspectorOpenChange}>
         <ResponsiveDialogContent
-          className="flex h-[calc(var(--app-height)*0.85)] max-h-[calc(var(--app-height)*0.85)] flex-col overflow-hidden p-0 pt-6 sm:max-w-lg"
+          className="flex h-[calc(var(--app-height)*0.85)] max-h-[calc(var(--app-height)*0.85)] flex-col overflow-hidden p-0 max-sm:pt-6 sm:max-w-lg"
           aria-describedby={undefined}
+          showCloseButton={false}
         >
           <ResponsiveDialogHeader className="sr-only">
             <ResponsiveDialogTitle>{t("steward.npcs.step-number", { number: selectedNumber })}</ResponsiveDialogTitle>

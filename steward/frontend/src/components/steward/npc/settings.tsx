@@ -21,6 +21,11 @@ import { gameKey, nameOfId } from "@/lib/references"
 import { choice, t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { GameIcon } from "@/components/steward/game-icon"
+import {
+  CaptureBlockedNote,
+  captureBlockedBy,
+  useCaptureReadiness,
+} from "@/components/steward/game-groups/in-game-capture"
 import { TakeInButton } from "@/components/steward/game-groups/take-in"
 import { FixedPlace } from "@/components/steward/game-groups/places"
 import { SettingsService } from "@/components/steward/reference-picker"
@@ -183,9 +188,11 @@ function Place({ npc, edit }: { npc: Npc; edit: Edit }) {
 function Items({ npc, edit }: { npc: Npc; edit: Edit }) {
   const game = useGameData()
   const names = game.data?.registries.item ?? []
+  const blocked = captureBlockedBy(useCaptureReadiness().data)
   return (
     <section className="flex flex-col gap-3">
       <Heading>{t("steward.npcs.items")}</Heading>
+      <CaptureBlockedNote blocked={blocked} disabled={false} />
       <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {SLOTS.map((slot) => {
           const held = npc.equipment[slot]
@@ -193,7 +200,7 @@ function Items({ npc, edit }: { npc: Npc; edit: Edit }) {
           return (
             <li key={slot} className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
               <div className="flex min-w-0 items-center gap-2">
-                <GameIcon icons={game.data?.icons} item={key} size={32} />
+                {key === undefined ? null : <GameIcon icons={game.data?.icons} item={key} size={32} />}
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="text-xs text-muted-foreground">
                     {t("steward.npcs.slot", { slot: choice(slot) })}
@@ -227,6 +234,7 @@ function Items({ npc, edit }: { npc: Npc; edit: Edit }) {
               <TakeInButton
                 purpose="NPC_ITEM"
                 disabled={false}
+                note={false}
                 onTaken={(taken) => edit((draft) => ({ ...draft, equipment: { ...draft.equipment, [slot]: taken } }))}
               />
             </li>

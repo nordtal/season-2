@@ -28,10 +28,10 @@ import {
   type Language,
   NODE_WIDTH,
   type NodeSize,
-  type NodeSizes,
   missingCount,
   nodeHeight,
   ordered,
+  sizeOf,
   stepNumbers,
   stepOf,
 } from "@/lib/npc"
@@ -62,7 +62,9 @@ import { TERM_ICON } from "@/components/steward/term-icons"
  * The dialogue steps on a pan/zoom React Flow canvas on desktop (`xl` and up) and as an indented list below `xl`.
  */
 
+// The first fit shows the start step at this zoom when the whole dialogue would be smaller.
 const FIT_MIN_ZOOM = 0.6
+const FIT_PADDING = 16
 const DEFAULT_TOOLBAR_CLEARANCE = 56
 const FREE_MARGIN = 16
 const MIN_PORT_DRAG_PX = 8
@@ -85,17 +87,19 @@ export type StepCanvasProps = {
   canRedo: boolean
   fitSignal: number
   panSignal: number
+  /** The measured size of each step's card, which the canvas keeps up to date for the editor's placement. */
+  sizes: Map<string, NodeSize>
   onSelect: (id: string | null) => void
   onSelectEdge: (edgeId: string | null) => void
   onFocusSelectedText: (stepId: string) => void
-  onPlace: (id: string, x: number, y: number, sizes: NodeSizes) => void
+  onPlace: (id: string, x: number, y: number) => void
   onLink: (sourceId: string, port: SourcePort, targetId: string) => void
-  onCreateFromPort: (sourceId: string, port: SourcePort, x: number, y: number, sizes: NodeSizes) => void
+  onCreateFromPort: (sourceId: string, port: SourcePort, x: number, y: number) => void
   onAddLinked: (sourceId: string, port: SourcePort) => void
-  onCreateAt: (x: number, y: number, sizes: NodeSizes) => void
+  onCreateAt: (x: number, y: number) => void
   onMoveStart: (targetId: string) => void
   onAddStep: () => void
-  onArrange: (sizes: NodeSizes) => void
+  onArrange: () => void
   onUndo: () => void
   onRedo: () => void
   onLanguage: (language: Language) => void
@@ -189,6 +193,7 @@ function StepCanvasInner({
   canRedo,
   fitSignal,
   panSignal,
+  sizes,
   onSelect,
   onSelectEdge,
   onFocusSelectedText,
@@ -227,7 +232,6 @@ function StepCanvasInner({
   } | null>(null)
   const didConnectRef = useRef(false)
   const fittedOnceRef = useRef(false)
-  const measuredSizesRef = useRef<Map<string, NodeSize>>(new Map())
 
   const setHover = useCallback((id: string | null) => {
     hoverTargetRef.current = id
@@ -360,25 +364,22 @@ function StepCanvasInner({
   )
   if (syncedFlowNodes !== flowNodes) setFlowNodes(syncedFlowNodes)
 
-  const getNodeSize = useCallback((stepId: string, fallbackStep?: Dialogue["steps"][number]): NodeSize => {
-    const measured = measuredSizesRef.current.get(stepId)
-    if (measured && measured.width > 0 && measured.height > 0) return measured
-    return { width: NODE_WIDTH, height: fallbackStep ? nodeHeight(fallbackStep) : 124 }
-  }, [])
-
-  const handleNodesChange = useCallback((changes: NodeChangeset<StepFlowNode>) => {
-    for (const change of changes.getByType("dimensions")) {
-      if (change.dimensions) {
-        measuredSizesRef.current.set(change.id, {
-          width: change.dimensions.width,
-          height: change.dimensions.height,
-        })
+  const handleNodesChange = useCallback(
+    (changes: NodeChangeset<StepFlowNode>) => {
+      for (const change of changes.getByType("dimensions")) {
+        if (change.dimensions) {
+          sizes.set(change.id, {
+            width: change.dimensions.width,
+            height: change.dimensions.height,
+          })
+        }
       }
-    }
-    const allowed = changes.toArray().filter((change) => change.type !== "remove")
-    if (allowed.length === 0) return
-    setFlowNodes((prev) => new NodeChangeset(allowed).applyTo(prev))
-  }, [])
+      const allowed = changes.toArray().filter((change) => change.type !== "remove")
+      if (allowed.length === 0) return
+      setFlowNodes((prev) => new NodeChangeset(allowed).applyTo(prev))
+    },
+    [sizes],
+  )
 
   const edges = useMemo(
     () => buildFlowEdges(dialogue, numbers, selected, selectedEdge),
@@ -421,7 +422,7 @@ function StepCanvasInner({
       let maxX = -Infinity
       let maxY = -Infinity
       for (const step of dialogue.steps) {
-        const size = getNodeSize(step.id, step)
+        const size = sizeOf(step, sizes)
         minX = Math.min(minX, step.x)
         minY = Math.min(minY, step.y)
         maxX = Math.max(maxX, step.x + size.width)
@@ -430,34 +431,35 @@ function StepCanvasInner({
       // Reserve 28px above the highest node so compact back-link and self-link lanes stay below the toolbar.
       const edgeTopAllowance = 28
       const boundsMinY = minY - edgeTopAllowance
-      const pad = 24
-      const freeW = Math.max(240, box.width - pad * 2)
-      const freeH = Math.max(200, box.height - toolbarClearance - pad * 2)
+      const freeW = Math.max(240, box.width - FIT_PADDING * 2)
+      const freeH = Math.max(200, box.height - toolbarClearance - FIT_PADDING * 2)
       const contentW = Math.max(NODE_WIDTH, maxX - minX)
       const contentH = Math.max(120, maxY - boundsMinY)
       const rawZoom = Math.min(MAX_ZOOM, Math.min(freeW / contentW, freeH / contentH))
       const duration = animate && !prefersReducedMotion() ? 200 : 0
+      const top = toolbarClearance + FIT_PADDING
 
       if (rawZoom >= FIT_MIN_ZOOM || fitAll) {
         const fitZoom = Math.max(MIN_ZOOM, rawZoom)
-        const x = pad + (freeW - contentW * fitZoom) / 2 - minX * fitZoom
-        const y = toolbarClearance + pad + (freeH - contentH * fitZoom) / 2 - boundsMinY * fitZoom
+        const x = FIT_PADDING + (freeW - contentW * fitZoom) / 2 - minX * fitZoom
+        const y = top - boundsMinY * fitZoom
         void setViewport({ x, y, zoom: fitZoom }, { duration })
         return
       }
       const startStep = stepOf(dialogue, dialogue.start) ?? dialogue.steps[0]
-      const x = pad - startStep.x * FIT_MIN_ZOOM
-      const y = toolbarClearance + pad - (startStep.y - edgeTopAllowance) * FIT_MIN_ZOOM
+      const x = FIT_PADDING - startStep.x * FIT_MIN_ZOOM
+      const y = top - (startStep.y - edgeTopAllowance) * FIT_MIN_ZOOM
       void setViewport({ x, y, zoom: FIT_MIN_ZOOM }, { duration })
     },
-    [dialogue, getNodeSize, setViewport, toolbarClearance],
+    [dialogue, setViewport, sizes, toolbarClearance],
   )
 
   const lastFitSignalRef = useRef(-1)
   const runFit = useEffectEvent((signal: number) => {
     if (fittedOnceRef.current && signal === lastFitSignalRef.current) return
     lastFitSignalRef.current = signal
-    fitFreeArea(fittedOnceRef.current)
+    // The first fit keeps text legible; a fit asked for later, by Arrange or a loaded version, shows every step.
+    fitFreeArea(fittedOnceRef.current, fittedOnceRef.current)
     fittedOnceRef.current = true
   })
 
@@ -473,7 +475,7 @@ function StepCanvasInner({
     const target = stepOf(dialogue, selected)
     const box = containerRef.current?.getBoundingClientRect()
     if (!target || !box || box.width === 0 || box.height === 0) return
-    const size = getNodeSize(target.id, target)
+    const size = sizeOf(target, sizes)
     const vp = getViewport()
     const left = target.x * vp.zoom + vp.x
     const top = target.y * vp.zoom + vp.y
@@ -593,7 +595,7 @@ function StepCanvasInner({
       const pos = screenToFlowPosition({ x: client.x, y: client.y })
       const sourceStep = stepOf(dialogue, started.nodeId)
       if (sourceStep) {
-        const sourceSize = getNodeSize(sourceStep.id, sourceStep)
+        const sourceSize = sizeOf(sourceStep, sizes)
         if (
           pos.x >= sourceStep.x &&
           pos.x <= sourceStep.x + sourceSize.width &&
@@ -609,25 +611,16 @@ function StepCanvasInner({
         onLink(started.nodeId, port, targetStep)
         return
       }
-      onCreateFromPort(started.nodeId, port, pos.x, pos.y, measuredSizesRef.current)
+      onCreateFromPort(started.nodeId, port, pos.x, pos.y)
     },
-    [
-      dialogue,
-      findStepAtPoint,
-      getNodeSize,
-      isInsideFreeCanvas,
-      onCreateFromPort,
-      onLink,
-      screenToFlowPosition,
-      setHover,
-    ],
+    [dialogue, findStepAtPoint, isInsideFreeCanvas, onCreateFromPort, onLink, screenToFlowPosition, setHover, sizes],
   )
 
   const handlePaneClick = useCallback(
     (event: ReactMouseEvent) => {
       if (event.detail === 2) {
         const pos = screenToFlowPosition({ x: event.clientX, y: event.clientY })
-        onCreateAt(pos.x, pos.y, measuredSizesRef.current)
+        onCreateAt(pos.x, pos.y)
         return
       }
       onSelect(null)
@@ -639,7 +632,7 @@ function StepCanvasInner({
   useLayoutEffect(() => {
     if (dialogue.steps.length === 0 || containerSize.width === 0 || containerSize.height === 0) return
     const rects = dialogue.steps.map((step) => {
-      const size = getNodeSize(step.id, step)
+      const size = sizeOf(step, sizes)
       return { x: step.x, y: step.y, width: size.width, height: size.height }
     })
     const clamped = clampViewportToNodes({ x: viewportX, y: viewportY, zoom }, rects, {
@@ -653,8 +646,8 @@ function StepCanvasInner({
     containerSize.height,
     containerSize.width,
     dialogue.steps,
-    getNodeSize,
     setViewport,
+    sizes,
     toolbarClearance,
     viewportX,
     viewportY,
@@ -725,7 +718,7 @@ function StepCanvasInner({
           canUndo={canUndo}
           canRedo={canRedo}
           onAddStep={onAddStep}
-          onArrange={() => onArrange(measuredSizesRef.current)}
+          onArrange={onArrange}
           onUndo={onUndo}
           onRedo={onRedo}
           onLanguage={onLanguage}
@@ -759,7 +752,7 @@ function StepCanvasInner({
             onSelect(node.id)
           }}
           onNodeDragStop={(_event, node) => {
-            onPlace(node.id, node.position.x, node.position.y, measuredSizesRef.current)
+            onPlace(node.id, node.position.x, node.position.y)
             onSelectEdge(null)
             onSelect(node.id)
           }}

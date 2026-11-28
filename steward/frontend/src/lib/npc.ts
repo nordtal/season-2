@@ -156,17 +156,27 @@ export type NodeSize = { width: number; height: number }
 export type NodeSizes = ReadonlyMap<string, NodeSize>
 
 /** The canvas: every step is a card of one width, and its height follows from its rows when unmeasured. */
-export const NODE_WIDTH = 248
+export const NODE_WIDTH = 224
 export const MARGIN = 24
-export const GAP_X = 56
+export const GAP_X = 40
 export const GAP_Y = 24
-const HEADER_BODY_HEIGHT = 76
-const ROW_HEIGHT = 36
+const HEADER_HEIGHT = 42
+const BODY_LINE_HEIGHT = 25
+const BODY_PADDING = 10
+const MOST_BODY_LINES = 3
+const BODY_LINE_CHARACTERS = 20
+const ROWS_PADDING = 17
+const ROW_HEIGHT = 32
 const ROW_GAP = 4
 
+/** The height a step's card takes before it is measured: header, up to three lines of text, and its rows. */
 export function nodeHeight(step: NpcStep): number {
+  const text = step.pages[0]?.en.trim() ?? ""
+  const lines = Math.min(MOST_BODY_LINES, Math.max(1, Math.ceil(text.length / BODY_LINE_CHARACTERS)))
   const rows = Math.max(1, step.answers.length)
-  return HEADER_BODY_HEIGHT + rows * (ROW_HEIGHT + ROW_GAP) + 8
+  return (
+    HEADER_HEIGHT + lines * BODY_LINE_HEIGHT + BODY_PADDING + ROWS_PADDING + rows * ROW_HEIGHT + (rows - 1) * ROW_GAP
+  )
 }
 
 export function sizeOf(step: NpcStep, sizes?: NodeSizes): NodeSize {
@@ -330,9 +340,20 @@ export function ordered(dialogue: Dialogue): Ordered[] {
   return found
 }
 
-/** Maps each step id to its 1-based reading-order number. */
+/**
+ * Maps each step id to its 1-based number: its place in the order the steps were added, so linking or adding a step
+ * never renumbers another. `inReadingOrder` renumbers them all.
+ */
 export function stepNumbers(dialogue: Dialogue): Map<string, number> {
-  return new Map(ordered(dialogue).map((entry, index) => [entry.step.id, index + 1]))
+  return new Map(dialogue.steps.map((step, index) => [step.id, index + 1]))
+}
+
+/** Puts the steps in the order a player meets them, so their numbers follow that order. */
+export function inReadingOrder(npc: Npc): Npc {
+  return withSteps(
+    npc,
+    ordered(npc.dialogue).map((entry) => entry.step),
+  )
 }
 
 /** Blocking problems that keep a draft from publishing or playing. */

@@ -165,6 +165,7 @@ describe("step validation and preview consistency", () => {
           measured={measured}
           edit={() => undefined}
           onSelectPage={() => undefined}
+          onAddLinked={() => undefined}
         />
         <DialoguePreview npc={npc} step={step} pageIndex={0} language="en" measured={measured} />
       </>,

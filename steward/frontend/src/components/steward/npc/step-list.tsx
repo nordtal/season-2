@@ -1,4 +1,10 @@
-import { ArrowCounterClockwiseIcon, PlusIcon } from "@/components/ui/icons"
+import {
+  ArrowCounterClockwiseIcon,
+  ArrowRightIcon,
+  ArrowSquareOutIcon,
+  PlusIcon,
+  SquareIcon,
+} from "@/components/ui/icons"
 import type { ReactNode } from "react"
 
 import type { Dialogue, NpcMenu } from "@/lib/api"
@@ -99,10 +105,16 @@ export function StepList({
                     const text = answer.text[language].trim()
                     const nextNum = answer.next ? numbers.get(answer.next) : undefined
                     return (
-                      <div key={index} className="flex items-center justify-between gap-2 text-xs">
+                      <div
+                        key={index}
+                        className="flex items-center justify-between gap-2 rounded-md bg-secondary px-2 py-1 text-xs text-secondary-foreground"
+                      >
+                        <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-badge font-medium text-muted-foreground tnum">
+                          {index + 1}
+                        </span>
                         <span
                           lang={language}
-                          className={cn("min-w-0 truncate", text === "" && "text-muted-foreground")}
+                          className={cn("min-w-0 flex-1 truncate", text === "" && "text-muted-foreground")}
                         >
                           {text || t("steward.npcs.no-text")}
                         </span>
@@ -115,9 +127,19 @@ export function StepList({
                     )
                   })}
                 </div>
+              ) : step.menu !== undefined ? (
+                <div className="flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
+                  <ArrowSquareOutIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                  <span className="truncate">{thenLabel}</span>
+                </div>
               ) : (
-                <div className="flex items-center justify-between border-t border-border/60 pt-2 text-xs text-muted-foreground">
-                  <span>{thenLabel}</span>
+                <div className="flex items-center gap-1.5 border-t border-border/60 pt-2 text-xs text-muted-foreground">
+                  {step.next === undefined ? (
+                    <SquareIcon aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
+                  ) : (
+                    <ArrowRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                  )}
+                  <span className="tnum">{thenLabel}</span>
                 </div>
               )}
             </button>
@@ -165,7 +187,7 @@ export function NarrowDialogueView({
   onLanguage: (language: Language) => void
 }) {
   return (
-    <div className="flex flex-col gap-2 sm:gap-3">
+    <div className="flex flex-col gap-2 pb-6 sm:gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" size="sm" onClick={onAddStep}>
           <PlusIcon aria-hidden />

@@ -1,4 +1,4 @@
-import { PlusIcon } from "@/components/ui/icons"
+import { ArrowRightIcon, ArrowSquareOutIcon, PlusIcon, SquareIcon } from "@/components/ui/icons"
 import {
   BaseEdge,
   type Edge,
@@ -200,7 +200,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
       data-step={step.id}
       className={cn(
         "relative flex w-npc-node flex-col rounded-lg border bg-card text-left text-card-foreground shadow-sm transition-shadow",
-        selected && "border-primary ring-1 ring-primary",
+        selected && "border-primary bg-accent/30 shadow-md",
         dropTarget && "border-primary ring-2 ring-primary",
       )}
     >
@@ -213,7 +213,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
         )}
       />
       <div className="flex items-center gap-1.5 px-3 pt-3 pb-1.5">
-        <span className="shrink-0 text-xs font-medium font-heading text-muted-foreground tnum">
+        <span className="shrink-0 text-sm font-medium font-heading text-muted-foreground tnum">
           {t("steward.npcs.step-number", { number })}
         </span>
         {isStart ? (
@@ -242,7 +242,10 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
       </div>
 
       <div className="px-3 pb-2.5">
-        <p lang={language} className={cn("line-clamp-3 text-sm leading-snug", body === "" && "text-muted-foreground")}>
+        <p
+          lang={language}
+          className={cn("line-clamp-3 text-base leading-snug", body === "" && "text-muted-foreground")}
+        >
           {body || t("steward.npcs.no-text")}
         </p>
       </div>
@@ -255,8 +258,12 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
             return (
               <div
                 key={index}
-                className="flex min-h-8 items-center justify-between gap-2 rounded-md bg-muted/50 pr-1 pl-2.5 text-sm"
+                data-row-kind="answer"
+                className="flex min-h-8 items-center justify-between gap-2 rounded-md bg-secondary pr-1 pl-2 text-sm text-secondary-foreground"
               >
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-sm bg-muted text-xs font-medium text-muted-foreground tnum">
+                  {index + 1}
+                </span>
                 <TruncatedLabel
                   text={text || t("steward.npcs.no-text")}
                   tip={text || undefined}
@@ -273,13 +280,26 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
               </div>
             )
           })
+        ) : step.menu !== undefined ? (
+          <div
+            data-row-kind="action"
+            className="flex min-h-8 items-center justify-between gap-2 rounded-md bg-accent pr-1 pl-2 text-sm font-medium text-accent-foreground"
+          >
+            <ArrowSquareOutIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+            <TruncatedLabel text={thenLabel} tip={thenLabel} />
+            <OutputPort id="then" open={false} />
+          </div>
         ) : (
-          <div className="flex min-h-8 items-center justify-between gap-2 rounded-md bg-muted/40 pr-1 pl-2.5 text-xs">
-            <TruncatedLabel
-              text={thenLabel}
-              tip={thenLabel}
-              className={cn("tnum", thenOpen && "text-muted-foreground")}
-            />
+          <div
+            data-row-kind={thenOpen ? "end" : "continue"}
+            className="flex min-h-8 items-center justify-between gap-2 pr-1 pl-1 text-sm text-muted-foreground"
+          >
+            {thenOpen ? (
+              <SquareIcon aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
+            ) : (
+              <ArrowRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+            )}
+            <TruncatedLabel text={thenLabel} tip={thenLabel} className="tnum" />
             <OutputPort id="then" open={thenOpen} onAdd={() => onAddLinked(step.id, "then")} />
           </div>
         )}

@@ -156,9 +156,9 @@ export type NodeSize = { width: number; height: number }
 export type NodeSizes = ReadonlyMap<string, NodeSize>
 
 /** The canvas: every step is a card of one width, and its height follows from its rows when unmeasured. */
-export const NODE_WIDTH = 280
+export const NODE_WIDTH = 248
 export const MARGIN = 24
-export const GAP_X = 80
+export const GAP_X = 56
 export const GAP_Y = 24
 const HEADER_BODY_HEIGHT = 76
 const ROW_HEIGHT = 36

@@ -472,7 +472,6 @@ export function StepPanel({
   measured,
   edit,
   onSelectPage,
-  onDeleteStep,
   onQuickNext,
   onCreatedStep,
   onFocusField,
@@ -483,43 +482,14 @@ export function StepPanel({
   measured: Measured
   edit: Edit
   onSelectPage: (pageIndex: number) => void
-  onDeleteStep: (id: string) => void
   onQuickNext?: () => void
   onCreatedStep?: (id: string) => void
   onFocusField?: (selectorKey: string) => void
 }) {
-  const numbers = stepNumbers(npc.dialogue)
-  const number = numbers.get(step.id) ?? 1
-  const start = npc.dialogue.start === step.id
-  const only = npc.dialogue.steps.length <= 1
   const multiPage = step.pages.length > 1
   return (
-    <div className="flex flex-col gap-1.5">
-      <section className="flex flex-col gap-1.5">
-        <Heading
-          actions={
-            <>
-              {start ? null : (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => edit((draft) => setStart(draft, step.id))}
-                >
-                  {t("steward.npcs.start-here")}
-                </Button>
-              )}
-              {only ? null : (
-                <Button type="button" variant="ghost" size="sm" onClick={() => onDeleteStep(step.id)}>
-                  <TrashIcon aria-hidden />
-                  {t("steward.npcs.delete-step")}
-                </Button>
-              )}
-            </>
-          }
-        >
-          {t("steward.npcs.step-number", { number })}
-        </Heading>
+    <div className="flex flex-col gap-3">
+      <section className="flex flex-col gap-2">
         {step.pages.map((_, pageIndex) => (
           <div key={pageIndex} className={cn("flex flex-col gap-2.5", multiPage && "rounded-md bg-secondary/40 p-3")}>
             {multiPage ? (
@@ -614,15 +584,53 @@ export function StepPanel({
   )
 }
 
+/** Header bar at the top of the inspector naming the selected step and its step-level actions. */
+export function InspectorHeader({
+  npc,
+  step,
+  number,
+  edit,
+  onDeleteStep,
+}: {
+  npc: Npc
+  step: NpcStep
+  number: number
+  edit: Edit
+  onDeleteStep: (id: string) => void
+}) {
+  return (
+    <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2">
+      <h2 className="truncate text-base font-semibold font-heading text-foreground tnum">
+        {t("steward.npcs.step-number", { number })}
+      </h2>
+      <div className="flex shrink-0 items-center gap-1">
+        {npc.dialogue.start === step.id ? null : (
+          <Button type="button" variant="ghost" size="sm" onClick={() => edit((draft) => setStart(draft, step.id))}>
+            {t("steward.npcs.start-here")}
+          </Button>
+        )}
+        {npc.dialogue.steps.length <= 1 ? null : (
+          <Button type="button" variant="ghost" size="sm" onClick={() => onDeleteStep(step.id)}>
+            <TrashIcon aria-hidden />
+            {t("steward.npcs.delete-step")}
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 /** Shown in the inspector when no step is selected: dialogue counts only. */
 export function InspectorEmpty({ npc }: { npc: Npc }) {
   const entries = ordered(npc.dialogue)
   const missing = entries.reduce((sum, { step }) => sum + missingCount(step), 0)
   const unlinked = entries.filter((entry) => !entry.linked).length
   return (
-    <div className="flex flex-col gap-4 p-4">
-      <h2 className="text-sm font-medium font-heading text-muted-foreground">{t("steward.npcs.graph")}</h2>
-      <dl className="grid grid-cols-3 gap-3">
+    <div className="flex flex-col">
+      <div className="flex shrink-0 items-center border-b px-3 py-2.5">
+        <h2 className="text-base font-semibold font-heading text-foreground">{t("steward.npcs.graph")}</h2>
+      </div>
+      <dl className="grid grid-cols-3 gap-3 p-3">
         <div className="flex flex-col gap-1 rounded-md bg-secondary/50 p-3">
           <dt className="text-xs font-heading text-muted-foreground">{t("steward.npcs.steps")}</dt>
           <dd className="font-mono text-lg tnum">{entries.length}</dd>

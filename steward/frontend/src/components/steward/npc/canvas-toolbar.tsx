@@ -151,7 +151,6 @@ export function buildFlowEdges(
 export function computeTranslateExtent(
   dialogue: Dialogue,
   containerSize: { width: number; height: number },
-  inspectorWidth: number,
   toolbarClearance: number,
   zoom: number,
   getNodeSize: (stepId: string, fallbackStep?: Dialogue["steps"][number]) => NodeSize,
@@ -169,7 +168,7 @@ export function computeTranslateExtent(
     maxY = Math.max(maxY, step.y + size.height)
   }
   const z = Math.max(MIN_ZOOM, zoom)
-  const visibleW = Math.max(160, containerSize.width - inspectorWidth)
+  const visibleW = Math.max(160, containerSize.width)
   const visibleH = Math.max(160, containerSize.height - toolbarClearance)
   const keepVisible = 96
   const padLeft = Math.max(80, (visibleW - keepVisible) / z)
@@ -214,7 +213,7 @@ export function CanvasToolbar({
     <div
       ref={toolbarRef}
       data-canvas-toolbar
-      className="absolute top-3 left-3 z-10 flex max-w-[calc(100%-var(--spacing-npc-inspector)-(--spacing(6)))] flex-nowrap items-center gap-0.5 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
+      className="absolute top-3 left-3 z-10 flex max-w-[calc(100%-(--spacing(6)))] flex-nowrap items-center gap-0.5 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
     >
       <div className="flex shrink-0 items-center gap-0.5">
         <Button type="button" variant="ghost" size="sm" className="gap-1 px-1.5" onClick={onAddStep}>

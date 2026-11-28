@@ -1,6 +1,5 @@
 package eu.nordtal.season.smp.rail;
 
-import eu.nordtal.season.packrendering.menu.MenuFont;
 import eu.nordtal.season.packrendering.ui.Letters;
 import java.util.ArrayList;
 import java.util.List;
@@ -8,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Computes the ride map's tile viewport, panning, zooming and clipped rail pixel runs.
- * Supports 8 and 16 blocks per pixel over the play area inside the 176 by 110 viewport.
+ * Supports 8 and 16 blocks per pixel over the play area inside the 176 by 110 viewport, and places station labels.
  */
 final class RideMapView {
 
@@ -24,18 +23,33 @@ final class RideMapView {
     static final int SCALE_FAR = 16;
 
     /** Pixels along one side of a map pack glyph, matching {@code MapPack.GLYPH}. */
-    static final int TILE_PX = 64;
+    static final int TILE_PX = 32;
+
+    /** The glyph rows one text line draws, each lowered by {@link #TILE_PX}, matching {@code MapPack.ROWS}. */
+    static final int TILE_ROWS = 4;
+
+    /** The glyph columns drawn across the viewport; the panel mask hides what passes its right edge. */
+    static final int TILE_COLUMNS = 6;
+
+    /** The glyphs one pan moves the view, a third of its width. */
+    static final int PAN_TILES = 2;
 
     /** First codepoint of each map font, matching {@code MapPack.FIRST_CODEPOINT}. */
     static final int FIRST_CODEPOINT = 0xF0000;
 
-    /** Codepoint offset for the second vertical row ({@code ascent = -TILE_PX}), matching {@code MapPack}. */
-    static final int SECOND_ROW_OFFSET = 0x1000;
+    /** Codepoint offset from one glyph row to the next lower one, matching {@code MapPack.ROW_OFFSET}. */
+    static final int ROW_OFFSET = 0x1000;
 
     /** Inner terrain viewport dimensions inside the 178 by 112 dark frame. */
     static final int VIEW_WIDTH = 176;
 
     static final int VIEW_HEIGHT = 110;
+
+    /** The widest name a map label shows before it is cut with an ellipsis. */
+    static final int LABEL_TEXT = 84;
+
+    /** How far a marker reaches from its centre pixel, so a label beside it starts one column clear. */
+    private static final int MARKER_REACH = 4;
 
     /** Rasterized layer priority, painted in ascending order. */
     enum Layer {
@@ -64,8 +78,19 @@ final class RideMapView {
     /** One contiguous horizontal pixel run inside the viewport, in viewport coordinates (0..175, 0..109). */
     record Run(int x, int y, int width, Layer layer) {}
 
-    /** Placement of the accent destination label pill inside the viewport. */
-    record LabelBox(int x, int y, int width, int height, String text, boolean small) {}
+    /** A station name's box inside the viewport, its text 1 px in from the top left corner. */
+    record LabelBox(int x, int y, int width, String text) {
+
+        /** The box's height: a 7 px line of capitals with 1 px above and below. */
+        static final int HEIGHT = 9;
+
+        boolean overlaps(final int ox, final int oy, final int ow, final int oh) {
+            return x < ox + ow && ox < x + width && y < oy + oh && oy < y + HEIGHT;
+        }
+    }
+
+    /** A station on the map at viewport pixel ({@code px}, {@code py}) with the name its label shows. */
+    record Marker(int px, int py, String name) {}
 
     /** One viewport state: zoom scale (8 or 16 blocks/px) and top-left terrain tile indices. */
     record Viewport(int scale, int tileX, int tileY) {
@@ -122,7 +147,7 @@ final class RideMapView {
         }
 
         Viewport pan(final int dx, final int dy) {
-            return new Viewport(scale, tileX + dx, tileY + dy);
+            return new Viewport(scale, tileX + dx * PAN_TILES, tileY + dy * PAN_TILES);
         }
 
         /** Switches to {@code nextScale}, keeping the current viewport centre inside the new view. */
@@ -147,10 +172,9 @@ final class RideMapView {
             return px >= 0 && px < VIEW_WIDTH && py >= 0 && py < VIEW_HEIGHT;
         }
 
-        /** Returns the glyph for tile ({@code tx}, {@code ty}); {@code secondRow} selects the lowered row. */
-        String tileGlyph(final int tx, final int ty, final boolean secondRow) {
-            final int base = FIRST_CODEPOINT + ty * columns() + tx;
-            return Character.toString(secondRow ? base + SECOND_ROW_OFFSET : base);
+        /** Returns the glyph for tile ({@code tx}, {@code ty}) drawn {@code row} glyph rows below the text line. */
+        String tileGlyph(final int tx, final int ty, final int row) {
+            return Character.toString(FIRST_CODEPOINT + ty * columns() + tx + row * ROW_OFFSET);
         }
 
         String mapFont() {
@@ -200,11 +224,11 @@ final class RideMapView {
     private static void plotEdge(final byte[][] grid, final RailEdge edge, final Viewport view) {
         int prevX = view.pixelX(edge.from().x());
         int prevY = view.pixelY(edge.from().z());
-        paintPoint(grid, prevX, prevY, Layer.RAIL.priority);
+        paintSquare(grid, prevX, prevY, 2, Layer.RAIL.priority);
         for (final RailPos pos : edge.rails()) {
             final int px = view.pixelX(pos.x());
             final int py = view.pixelY(pos.z());
-            plotSegment(grid, prevX, prevY, px, py, 1, Layer.RAIL.priority);
+            plotSegment(grid, prevX, prevY, px, py, 2, Layer.RAIL.priority);
             prevX = px;
             prevY = py;
         }
@@ -214,7 +238,7 @@ final class RideMapView {
                 prevY,
                 view.pixelX(edge.to().x()),
                 view.pixelY(edge.to().z()),
-                1,
+                2,
                 Layer.RAIL.priority);
     }
 
@@ -320,17 +344,78 @@ final class RideMapView {
         return runs;
     }
 
-    /** Places the destination's accent label pill near ({@code px}, {@code py}), clamped inside the viewport. */
-    static LabelBox destinationLabel(final String name, final int px, final int py) {
-        final boolean small = RideItinerary.fitsSmallFont(name);
-        final int maxTextWidth = 84;
-        final String text = small ? MenuFont.fit(name, maxTextWidth) : Letters.cut(name, maxTextWidth);
-        final int textWidth = small ? MenuFont.visible(text) : Letters.visibleWidth(text);
-        final int width = textWidth + 6;
-        final int height = small ? 9 : 11;
-        final int x = Math.clamp(px - width / 2, 2, VIEW_WIDTH - width - 2);
-        final int aboveY = py - 5 - height;
-        final int y = aboveY >= 2 ? aboveY : Math.min(VIEW_HEIGHT - height - 2, py + 6);
-        return new LabelBox(x, y, width, height, text, small);
+    /**
+     * Labels {@code markers}: each takes its first free side, right, left, above or below, inside the viewport.
+     * Free means clear of every marker, of {@code avoid} and of earlier labels. The first, the destination, always
+     * gets one. A marker with no free side or no name gets none.
+     */
+    static List<LabelBox> labels(final List<Marker> markers, final List<int[]> avoid) {
+        final List<LabelBox> placed = new ArrayList<>();
+        for (int index = 0; index < markers.size(); index++) {
+            final Marker marker = markers.get(index);
+            if (marker.name().isEmpty()) {
+                continue;
+            }
+            final String text = Letters.cut(marker.name(), LABEL_TEXT);
+            final int width = Letters.visibleWidth(text) + 2;
+            LabelBox chosen = null;
+            for (final int[] spot : sides(marker, width)) {
+                final LabelBox box = new LabelBox(spot[0], spot[1], width, text);
+                if (fits(box) && clear(box, markers, avoid, placed)) {
+                    chosen = box;
+                    break;
+                }
+            }
+            if (chosen == null && index == 0) {
+                final int[] right = sides(marker, width)[0];
+                chosen = new LabelBox(
+                        Math.clamp(right[0], 0, VIEW_WIDTH - width),
+                        Math.clamp(right[1], 0, VIEW_HEIGHT - LabelBox.HEIGHT),
+                        width,
+                        text);
+            }
+            if (chosen != null) {
+                placed.add(chosen);
+            }
+        }
+        return placed;
+    }
+
+    private static int[][] sides(final Marker marker, final int width) {
+        final int top = marker.py() - LabelBox.HEIGHT / 2;
+        return new int[][] {
+            {marker.px() + MARKER_REACH + 2, top},
+            {marker.px() - MARKER_REACH - 1 - width, top},
+            {marker.px() - width / 2, marker.py() - MARKER_REACH - 1 - LabelBox.HEIGHT},
+            {marker.px() - width / 2, marker.py() + MARKER_REACH + 2}
+        };
+    }
+
+    private static boolean fits(final LabelBox box) {
+        return box.x() >= 0
+                && box.y() >= 0
+                && box.x() + box.width() <= VIEW_WIDTH
+                && box.y() + LabelBox.HEIGHT <= VIEW_HEIGHT;
+    }
+
+    private static boolean clear(
+            final LabelBox box, final List<Marker> markers, final List<int[]> avoid, final List<LabelBox> placed) {
+        final int disc = 2 * MARKER_REACH + 1;
+        for (final Marker other : markers) {
+            if (box.overlaps(other.px() - MARKER_REACH, other.py() - MARKER_REACH, disc, disc)) {
+                return false;
+            }
+        }
+        for (final int[] rect : avoid) {
+            if (box.overlaps(rect[0], rect[1], rect[2], rect[3])) {
+                return false;
+            }
+        }
+        for (final LabelBox other : placed) {
+            if (box.overlaps(other.x(), other.y(), other.width(), LabelBox.HEIGHT)) {
+                return false;
+            }
+        }
+        return true;
     }
 }

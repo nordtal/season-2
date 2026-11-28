@@ -6,8 +6,8 @@
         {
           "style": "TITLE",
           "text": {
-            "en": "Where to?",
-            "de": "Wohin?"
+            "en": "Ride",
+            "de": "Fahrt"
           }
         }
       ]
@@ -90,7 +90,7 @@
       "lines": [
         {
           "text": {
-            "en": "Ride",
+            "en": "Depart",
             "de": "Fahren"
           }
         }

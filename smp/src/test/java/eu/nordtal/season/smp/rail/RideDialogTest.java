@@ -11,18 +11,21 @@ import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.Viewer;
 import eu.nordtal.season.messages.document.DocumentSpec;
 import eu.nordtal.season.packrendering.Glyphs;
-import eu.nordtal.season.packrendering.ui.BodyColumn;
+import eu.nordtal.season.packrendering.menu.MenuFont;
+import eu.nordtal.season.packrendering.ui.Advances;
 import eu.nordtal.season.packrendering.ui.BodyLine;
 import eu.nordtal.season.packrendering.ui.DialogCanvas;
 import eu.nordtal.season.packrendering.ui.DialogPanel;
 import eu.nordtal.season.packrendering.ui.DialogTitle;
 import eu.nordtal.season.packrendering.ui.FocusRing;
 import eu.nordtal.season.packrendering.ui.Letters;
+import eu.nordtal.season.packrendering.ui.Symbol;
 import eu.nordtal.season.papercommon.dialog.Dialogs;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
@@ -66,11 +69,16 @@ class RideDialogTest {
     @Test
     void theRideDialogPanelsHaveExact280PxWidthsAndFitContent() {
         assertEquals(280, DialogPanel.RIDE_LIST_33.width());
-        assertEquals(280, DialogPanel.RIDE_LIST_146.width());
         assertEquals(280, DialogPanel.WIDE_161.width());
-        assertEquals(DialogPanel.RIDE_LIST_146.contentWidth(), RideDialog.WIDTH);
         assertEquals(DialogPanel.WIDE_161.contentWidth(), RideDialog.WIDTH);
         assertEquals(DialogPanel.WIDE_161.contentHeight(), RideDialog.CONTROLS_Y + BodyLine.PLATE);
+        assertEquals(RideDialog.MAP_Y + RideDialog.MAP_OUTER_H, RideDialog.ACTION_Y + BodyLine.PLATE);
+    }
+
+    @Test
+    void theDestinationsDistanceStandsClearAboveItsNameAndPin() {
+        assertTrue(RideDialog.DEST_NAME_Y - (RideDialog.DEST_DIST_Y + MenuFont.HEIGHT) >= 3);
+        assertTrue(RideDialog.DEST_NAME_Y + 9 <= RideDialog.ACTION_Y - 3);
     }
 
     @Test
@@ -79,16 +87,6 @@ class RideDialogTest {
         assertEquals(32, longest.length());
         final int room = BodyLine.rowRoom(RideDialog.ROW, false, "12,400 m");
         assertTrue(Letters.visibleWidth(longest) <= room, "room " + room + " for " + Letters.visibleWidth(longest));
-    }
-
-    @Test
-    void thePagedCanvasEndsItsBoxOnThePanelsBlackFootBorder() {
-        final DialogCanvas canvas = DialogCanvas.of(DialogPanel.RIDE_LIST_146);
-        final int boxTop = BodyColumn.PANEL_TO_CONTENT - canvas.top();
-        final int boxHeight = 9 * canvas.rows() + 8;
-
-        assertEquals(DialogPanel.RIDE_LIST_146.height(), boxTop + boxHeight);
-        assertTrue(DialogTitle.TOPS.contains(canvas.panelTop()));
     }
 
     @Test
@@ -129,6 +127,11 @@ class RideDialogTest {
         final DialogCanvas visibleCanvas =
                 RideDialog.buildMapCanvas(rideDocument(), visibleCtx, RideDialog.State.initial(), fakeSend(), NOOP);
         final Component visibleBuilt = visibleCanvas.build(FocusRing.Ground.BEVEL_FOOT);
+        assertBodyRowsAdvanceAsComposed(visibleCanvas);
+        final DialogCanvas listCanvas = RideDialog.buildListCanvas(
+                rideDocument(), visibleCtx, RideDialog.State.initial().withListMode(true, 0), fakeSend(), NOOP);
+        assertEquals(visibleCanvas.panelTop(), listCanvas.panelTop(), "map and list share one panel");
+        assertBodyRowsAdvanceAsComposed(listCanvas);
         assertTrue(containsGlyph(visibleBuilt, Glyphs.UI_MAP_DISC_ACCENT), "visible destination is pinned on the map");
         assertTrue(containsFont(visibleBuilt, "nordtal:map_8"), "terrain map font is drawn");
 
@@ -181,6 +184,16 @@ class RideDialogTest {
 
         assertTrue(containsGlyph(built, "+2"), "overflowing itinerary must show omitted count");
         assertTrue(containsGlyph(built, "Station ★"), "non-small destination label falls back to vanilla text");
+    }
+
+    /** The client centres the first row by its advance, so any row but the box's text row must advance 0. */
+    private static void assertBodyRowsAdvanceAsComposed(final DialogCanvas canvas) {
+        final DialogTitle title =
+                DialogTitle.of(DialogPanel.WIDE_161, canvas.panelTop()).header(Symbol.RAIL, "Ride", List.of());
+        final List<Integer> rows = Advances.rows(
+                canvas.build(FocusRing.Ground.BEVEL_FOOT, title),
+                Map.of("nordtal:map_8", RideMapView.TILE_PX + 1, "nordtal:map_16", RideMapView.TILE_PX + 1));
+        assertEquals(0, rows.getFirst(), "first row " + rows);
     }
 
     private static boolean containsGlyph(final Component component, final String glyph) {

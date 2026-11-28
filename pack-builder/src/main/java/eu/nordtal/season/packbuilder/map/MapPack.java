@@ -24,13 +24,22 @@ public final class MapPack {
     public static final List<Integer> SCALES = List.of(8, 16);
 
     /** The pixels along each side of one glyph's texture. */
-    public static final int GLYPH = 64;
+    public static final int GLYPH = 32;
+
+    /** The rows of glyphs the client draws below one another from one text line, each lowered by {@link #GLYPH}. */
+    public static final int ROWS = 4;
 
     /** The codepoint of the glyph in the north-west corner; the others follow row by row. */
     public static final int FIRST_CODEPOINT = 0xF0000;
 
-    /** Codepoint offset for the same tiles lowered by one tile height ({@code ascent = -GLYPH}). */
-    public static final int SECOND_ROW_OFFSET = 0x1000;
+    /** The codepoint offset from one row of glyphs to the same glyphs lowered by one more {@link #GLYPH}. */
+    public static final int ROW_OFFSET = 0x1000;
+
+    /**
+     * The colour of a pixel no block covers.
+     * The client advances a glyph by its rightmost column with alpha, so every glyph stays opaque to its edge.
+     */
+    static final int EMPTY = 0xFF2B2B2B;
 
     private MapPack() {}
 
@@ -54,8 +63,9 @@ public final class MapPack {
                     final String texture = "map/" + scale + "/" + tx + "_" + ty + ".png";
                     files.put("assets/nordtal/textures/" + texture, Png.png(glyph(whole, tx, ty)));
                     final int code = codepoint(columns, tx, ty);
-                    providers.add(provider("nordtal:" + texture, 0, code));
-                    providers.add(provider("nordtal:" + texture, -GLYPH, code + SECOND_ROW_OFFSET));
+                    for (int row = 0; row < ROWS; row++) {
+                        providers.add(provider("nordtal:" + texture, -row * GLYPH, code + row * ROW_OFFSET));
+                    }
                 }
             }
             files.put("assets/nordtal/font/map_" + scale + ".json", Json.bytes(Map.of("providers", providers)));
@@ -63,7 +73,7 @@ public final class MapPack {
         return files;
     }
 
-    /** Returns the glyphs along a side of {@code pixels}; the last one is padded with transparency. */
+    /** Returns the glyphs along a side of {@code pixels}; the last one is padded with {@link #EMPTY}. */
     static int glyphs(final int pixels) {
         return Math.ceilDiv(pixels, GLYPH);
     }
@@ -75,10 +85,14 @@ public final class MapPack {
 
     private static BufferedImage glyph(final BufferedImage whole, final int tx, final int ty) {
         final BufferedImage glyph = new BufferedImage(GLYPH, GLYPH, BufferedImage.TYPE_INT_ARGB);
-        final int width = Math.min(GLYPH, whole.getWidth() - tx * GLYPH);
-        final int height = Math.min(GLYPH, whole.getHeight() - ty * GLYPH);
-        final int[] pixels = whole.getRGB(tx * GLYPH, ty * GLYPH, width, height, null, 0, width);
-        glyph.setRGB(0, 0, width, height, pixels, 0, width);
+        for (int y = 0; y < GLYPH; y++) {
+            for (int x = 0; x < GLYPH; x++) {
+                final int wx = tx * GLYPH + x;
+                final int wy = ty * GLYPH + y;
+                final int rgb = wx < whole.getWidth() && wy < whole.getHeight() ? whole.getRGB(wx, wy) : 0;
+                glyph.setRGB(x, y, rgb >>> 24 == 0 ? EMPTY : rgb);
+            }
+        }
         return glyph;
     }
 

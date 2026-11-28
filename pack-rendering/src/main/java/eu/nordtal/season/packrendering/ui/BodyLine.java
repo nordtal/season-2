@@ -217,6 +217,14 @@ public final class BodyLine {
         return this;
     }
 
+    /** Draws a 1 px tall translucent black run of {@code width} columns in the lowered map font. */
+    public BodyLine mapShade(final int width) {
+        if (width > 0) {
+            pen.runs(Pen.mapFont(down), Glyphs.UI_MAP_SHADE, width, Colours.ART);
+        }
+        return this;
+    }
+
     /**
      * Draws a standalone glyph from a font that does not reference {@code nordtal:ui_space}, such as a map tile font.
      * Flushes the pen around it so adjacent cursor moves stay in {@code nordtal:ui_space}.

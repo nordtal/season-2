@@ -35,7 +35,7 @@ class WheelTurnTest {
     }
 
     @Test
-    void theWheelSpeedsUpHoldsItsTopSpeedThenOnlySlowsAndComesToRestWithinFiveToTenSeconds() {
+    void theWheelSpeedsUpHoldsItsTopSpeedThenOnlySlowsAndComesToRestWithinFiveToThirteenSeconds() {
         final int slows = WheelTurn.ACCELERATION + WheelTurn.CRUISE;
         for (final int e : variants) {
             for (final Ending ending : Ending.values()) {
@@ -51,27 +51,67 @@ class WheelTurnTest {
                             1e-3,
                             "variant " + e + " " + ending + " cruises at tick " + t);
                 }
-                final double target = WheelTurn.distance(e) + (ending == Ending.REBOUND ? WheelTurn.PIN : 0.0);
-                final double dips = target - 120.0;
-                final List<Double> speeds = new ArrayList<>();
-                int t = slows;
-                for (; WheelTurn.angle(e, ending, t + 0.5) < dips; t++) {
-                    speeds.add(WheelTurn.speed(e, ending, t));
+                final double until = WheelTurn.distance(e) + (ending == Ending.REBOUND ? WheelTurn.CONTACT : 0.0);
+                double previous = WheelTurn.TOP_SPEED;
+                for (int t = slows; WheelTurn.angle(e, ending, t + 0.5) < until - 1e-6; t++) {
+                    final double speed = WheelTurn.speed(e, ending, t);
+                    assertTrue(speed <= previous + 1e-9, "variant " + e + " " + ending + " speeds up at tick " + t);
+                    previous = speed;
                 }
-                for (int i = 1; i < speeds.size(); i++) {
-                    assertTrue(
-                            speeds.get(i) <= speeds.get(i - 1) + 1e-9,
-                            "variant " + e + " " + ending + " speeds up at tick " + i);
-                }
-                while (WheelTurn.angle(e, ending, t) < target - 1e-6) {
-                    t++;
-                }
-                final int slowing = t - slows;
+                final int length = WheelTurn.length(e, ending);
                 assertTrue(
-                        slowing >= 95 && slowing <= 200,
-                        "variant " + e + " " + ending + " slows for " + slowing + " ticks");
+                        length >= 5 * 20 && length <= 13 * 20,
+                        "variant " + e + " " + ending + " turns for " + length + " ticks");
             }
         }
+    }
+
+    @Test
+    void theTurnStartsFromAlmostStandingSoItsFirstTicksShowTheSpinUp() {
+        final List<WheelTurn.Tick> ticks = WheelTurn.ticks(variants.getFirst(), Ending.DIRECT);
+        for (int t = 1; t <= 3; t++) {
+            assertTrue(
+                    ticks.get(t).angle() - ticks.get(t - 1).angle() <= WheelTurn.STEP + 1e-9,
+                    "the wheel jumps at tick " + t);
+        }
+        assertTrue(ticks.get(5).angle() < 30.0, "the first five ticks pass a whole field");
+    }
+
+    @Test
+    void theLastFieldPassesEverSlowerOnEveryVariant() {
+        for (final int e : variants) {
+            final List<WheelTurn.Tick> ticks = WheelTurn.ticks(e, Ending.DIRECT);
+            final double target = WheelTurn.distance(e);
+            int t = 0;
+            while (ticks.get(t).angle() < target - 30.0) {
+                t++;
+            }
+            final List<Integer> holds = new ArrayList<>();
+            int hold = 1;
+            for (t++; t < ticks.size(); t++) {
+                if (ticks.get(t).angle() == ticks.get(t - 1).angle()) {
+                    hold++;
+                } else {
+                    holds.add(hold);
+                    hold = 1;
+                }
+            }
+            for (int i = 1; i < holds.size(); i++) {
+                assertTrue(holds.get(i) >= holds.get(i - 1) - 1, "variant " + e + " hitches: " + holds);
+            }
+            assertTrue(holds.getLast() >= 2 * holds.getFirst(), "variant " + e + " ends as fast as it came: " + holds);
+            assertTrue(
+                    ticks.size() - 1 - indexOf(ticks, target - 30.0) >= 25,
+                    "variant " + e + " passes its last field in under 1.25 s");
+        }
+    }
+
+    private static int indexOf(final List<WheelTurn.Tick> ticks, final double angle) {
+        int t = 0;
+        while (ticks.get(t).angle() < angle) {
+            t++;
+        }
+        return t;
     }
 
     @Test
@@ -99,18 +139,14 @@ class WheelTurnTest {
     void theSlowingNeverJumpsWhereTheVariantsPart() {
         for (final int e : variants) {
             for (final Ending ending : Ending.values()) {
-                final List<Double> slowing = new ArrayList<>();
+                double previous = WheelTurn.speed(e, ending, WheelTurn.SHARED - 6)
+                        - WheelTurn.speed(e, ending, WheelTurn.SHARED - 5);
                 for (int t = WheelTurn.SHARED - 5; t < WheelTurn.SHARED + 40; t++) {
-                    slowing.add(WheelTurn.speed(e, ending, t - 0.5) - WheelTurn.speed(e, ending, t + 0.5));
-                }
-                double around = 0.0;
-                for (int i = 1; i < 5; i++) {
-                    around = Math.max(around, Math.abs(slowing.get(i) - slowing.get(i - 1)));
-                }
-                for (int i = 1; i < slowing.size(); i++) {
+                    final double slowing = WheelTurn.speed(e, ending, t) - WheelTurn.speed(e, ending, t + 1);
                     assertTrue(
-                            Math.abs(slowing.get(i) - slowing.get(i - 1)) <= 2 * around + 0.002,
-                            "variant " + e + " " + ending + " slowing jumps at tick " + (WheelTurn.SHARED - 5 + i));
+                            Math.abs(slowing - previous) <= 0.02,
+                            "variant " + e + " " + ending + " slowing jumps at tick " + t);
+                    previous = slowing;
                 }
             }
         }
@@ -137,25 +173,36 @@ class WheelTurnTest {
     }
 
     @Test
-    void theReboundEndingStopsAgainstTheFarPinAndRocksBackWithoutCrossingIt() {
+    void theReboundEndingBouncesOffTheFlapAndRocksBackWithoutPassingThePeg() {
         for (final int e : variants) {
             final List<WheelTurn.Tick> ticks = WheelTurn.ticks(e, Ending.REBOUND);
-            final double pin = WheelTurn.distance(e) + WheelTurn.PIN;
-            assertTrue(ticks.stream().allMatch(t -> t.angle() <= pin + 1e-9), "variant " + e + " passes the pin");
-            int top = 0;
-            while (ticks.get(top).angle() < pin - 1e-9) {
-                top++;
+            final double winner = WheelTurn.distance(e);
+            for (int t = 0; t <= ticks.size(); t++) {
+                assertTrue(
+                        WheelTurn.angle(e, Ending.REBOUND, t) < winner + 15.0,
+                        "variant " + e + " passes the peg at tick " + t);
             }
-            assertEquals(WheelTurn.Pointer.TICK1, ticks.get(top).pointer(), "variant " + e + " bends on the pin");
+            int top = 0;
+            for (int t = 1; t < ticks.size(); t++) {
+                if (ticks.get(t).angle() > ticks.get(top).angle()) {
+                    top = t;
+                }
+            }
+            assertEquals(winner + 4 * WheelTurn.STEP, ticks.get(top).angle(), 1e-9, "variant " + e + " peg at flap");
+            assertEquals(WheelTurn.Pointer.TICK2, ticks.get(top).pointer(), "variant " + e + " bends on the peg");
             for (int i = top + 1; i < ticks.size(); i++) {
                 assertTrue(ticks.get(i).angle() <= ticks.get(i - 1).angle() + 1e-9, "variant " + e + " rocks forward");
             }
+            final long bent = ticks.stream()
+                    .filter(t -> t.angle() > winner && t.pointer() != WheelTurn.Pointer.REST)
+                    .count();
+            assertTrue(bent <= 10, "variant " + e + " holds the pointer bent for " + bent + " ticks");
             assertEquals(WheelTurn.Pointer.REST, ticks.getLast().pointer());
         }
     }
 
     @Test
-    void ordinaryPegPassesClickAndFarPinContactOnReboundIsSuppressed() {
+    void ordinaryPegPassesClickAndTheFlapContactOnReboundIsSilent() {
         for (final int e : variants) {
             final int expectedPegs = WheelTurn.TURNS * WheelLayout.PLACES + e;
             final List<Integer> directClicks = WheelTurn.clicks(e, Ending.DIRECT);
@@ -164,22 +211,16 @@ class WheelTurnTest {
             assertEquals(List.copyOf(new TreeSet<>(reboundClicks)), reboundClicks);
             assertEquals(expectedPegs, directClicks.size(), "direct peg clicks for variant " + e);
             assertEquals(expectedPegs, reboundClicks.size(), "rebound peg clicks for variant " + e);
-
-            final List<WheelTurn.Tick> reboundTicks = WheelTurn.ticks(e, Ending.REBOUND);
-            final double pin = WheelTurn.distance(e) + WheelTurn.PIN;
-            int firstPinTick = 0;
-            while (reboundTicks.get(firstPinTick).angle() < pin - 1e-9) {
-                firstPinTick++;
+            int contact = 0;
+            while (WheelTurn.angle(e, Ending.REBOUND, contact) < WheelTurn.distance(e) + WheelTurn.CONTACT) {
+                contact++;
             }
-            assertFalse(
-                    reboundClicks.contains(firstPinTick),
-                    "variant " + e + " must suppress far-pin contact click at tick " + firstPinTick);
             assertTrue(
-                    reboundClicks.getLast() < firstPinTick,
-                    "variant " + e + " has no click at or after far-pin contact: last="
+                    reboundClicks.getLast() < contact,
+                    "variant " + e + " clicks at or after the flap contact: last="
                             + reboundClicks.getLast()
-                            + ", pinTick="
-                            + firstPinTick);
+                            + ", contact="
+                            + contact);
         }
     }
 
@@ -193,18 +234,16 @@ class WheelTurnTest {
                     Math.abs(reboundAfter - directAfter) <= 0.05,
                     "variant " + e + " speed jumps at split: direct=" + directAfter + ", rebound=" + reboundAfter);
             for (final Ending ending : Ending.values()) {
-                final double target = WheelTurn.distance(e) + (ending == Ending.REBOUND ? WheelTurn.PIN : 0.0);
-                final int end = WheelTurn.length(e, ending);
+                final double target = WheelTurn.distance(e) + (ending == Ending.REBOUND ? WheelTurn.CONTACT : 0.0);
                 double maxFinalDrop = 0.0;
-                for (int t = split; t < end - 1; t++) {
-                    final double angle = WheelTurn.angle(e, ending, t);
-                    if (angle > target - 10.0 && WheelTurn.speed(e, ending, t) > 0.0) {
+                for (int t = split; WheelTurn.angle(e, ending, t + 1.5) < target - 1e-6; t++) {
+                    if (WheelTurn.angle(e, ending, t) > target - 10.0) {
                         final double drop = WheelTurn.speed(e, ending, t) - WheelTurn.speed(e, ending, t + 1);
                         maxFinalDrop = Math.max(maxFinalDrop, drop);
                     }
                 }
                 assertTrue(
-                        maxFinalDrop <= 0.14,
+                        maxFinalDrop <= 0.1,
                         "variant " + e + " " + ending + " brakes too sharply near stop: maxFinalDrop=" + maxFinalDrop);
             }
         }

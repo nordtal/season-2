@@ -41,23 +41,39 @@ final class RideDialog {
             @Example("Harbour") String name,
             @Example("8925") long distance) {}
 
-    /** Interactive view state preserved across pan, zoom, selection and list-toggle redraws. */
-    record State(boolean listMode, int page, @Nullable UUID selected, RideMapView.@Nullable Viewport viewport) {
+    /**
+     * Interactive view state preserved across pan, zoom, selection and list-toggle redraws.
+     * {@code zoomedFrom} is the view before the last zoom, so zooming back returns to it exactly.
+     */
+    record State(
+            boolean listMode,
+            int page,
+            @Nullable UUID selected,
+            RideMapView.@Nullable Viewport viewport,
+            RideMapView.@Nullable Viewport zoomedFrom) {
 
         static State initial() {
-            return new State(false, 0, null, null);
+            return new State(false, 0, null, null, null);
         }
 
         State withListMode(final boolean nextList, final int nextPage) {
-            return new State(nextList, nextPage, selected, viewport);
+            return new State(nextList, nextPage, selected, viewport, zoomedFrom);
         }
 
         State withSelection(final UUID nextSelected, final RideMapView.@Nullable Viewport nextViewport) {
-            return new State(false, page, nextSelected, nextViewport);
+            return new State(false, page, nextSelected, nextViewport, null);
         }
 
         State withViewport(final RideMapView.Viewport nextViewport) {
-            return new State(false, page, selected, nextViewport);
+            return new State(false, page, selected, nextViewport, null);
+        }
+
+        /** Zooms {@code view} to {@code scale}, back to the view before the last zoom when nothing moved since. */
+        State zoomedTo(final RideMapView.Viewport view, final int scale) {
+            final RideMapView.@Nullable Viewport back = zoomedFrom;
+            final RideMapView.Viewport next =
+                    back != null && back.scale() == scale && view.equals(viewport) ? back : view.zoomed(scale);
+            return new State(false, page, selected, next, view);
         }
     }
 
@@ -159,11 +175,10 @@ final class RideDialog {
     private static final int TEXT_TOP = 50;
     private static final int EMPTY_TEXT = BodyColumn.BODY_TOP + 5;
 
-    /** The cart badge's size and a station marker's side on the map. */
+    /** The cart badge's size on the map. */
     private static final int BADGE_W = 17;
 
     private static final int BADGE_H = 13;
-    private static final int MARKER = 9;
 
     private sealed interface ItinEntry permits SwitchEntry, StopEntry, MoreEntry {}
 
@@ -231,7 +246,7 @@ final class RideDialog {
         final RideMapView.Viewport viewport = state.viewport() != null
                 ? state.viewport()
                 : RideMapView.initial(context.origin(), selectedRow == null ? null : selectedRow.pos(), selectedHidden);
-        final State resolved = new State(false, state.page(), selected.station(), viewport);
+        final State resolved = new State(false, state.page(), selected.station(), viewport, state.zoomedFrom());
         final Optional<RideItinerary.Plan> plan = RideItinerary.of(
                 context.graph(),
                 context.origin(),
@@ -350,8 +365,8 @@ final class RideDialog {
         final String selectHint = document.label("select-hint");
         for (final Placed station : ordered) {
             final boolean isDestination = station.row().id().equals(selected.station());
-            final int dx = Math.clamp(station.px() - MARKER / 2, 0, RideMapView.VIEW_WIDTH - MARKER);
-            final int dy = Math.clamp(station.py() - MARKER / 2, 0, RideMapView.VIEW_HEIGHT - MARKER);
+            final int dx = RideMapView.markerX(station.px());
+            final int dy = RideMapView.markerY(station.py());
             final RideList.@Nullable Stop stop = station.stop();
             final BodyLine.Press press;
             if (stop == null) {
@@ -367,7 +382,7 @@ final class RideDialog {
                     MAP_INNER_X + dx,
                     MAP_INNER_Y + dy,
                     true,
-                    line -> line.button(press, part -> part.mapArt(glyph, MARKER)));
+                    line -> line.button(press, part -> part.mapArt(glyph, RideMapView.MARKER)));
         }
         for (int index = 0; index < boxes.size(); index++) {
             final RideMapView.LabelBox box = boxes.get(index);
@@ -417,8 +432,8 @@ final class RideDialog {
         if (!view.visible(ox, oy)) {
             return null;
         }
-        final int cx = atStation ? ox - MARKER : ox;
-        final int cy = atStation ? oy - MARKER : oy;
+        final int cx = atStation ? ox - RideMapView.MARKER : ox;
+        final int cy = atStation ? oy - RideMapView.MARKER : oy;
         final int x = Math.clamp(cx - BADGE_W / 2, 0, RideMapView.VIEW_WIDTH - BADGE_W);
         final int y = Math.clamp(cy - BADGE_H / 2, 0, RideMapView.VIEW_HEIGHT - BADGE_H);
         return new int[] {x, y, BADGE_W, BADGE_H};
@@ -491,7 +506,7 @@ final class RideDialog {
                 view.canZoomIn(),
                 document.label("zoom-in"),
                 send,
-                player -> answers.update(player, state.withViewport(view.zoomed(RideMapView.SCALE_CLOSE))));
+                player -> answers.update(player, state.zoomedTo(view, RideMapView.SCALE_CLOSE)));
         controlPlate(
                 canvas,
                 ZOOM_OUT_X,
@@ -499,7 +514,7 @@ final class RideDialog {
                 view.canZoomOut(),
                 document.label("zoom-out"),
                 send,
-                player -> answers.update(player, state.withViewport(view.zoomed(RideMapView.SCALE_FAR))));
+                player -> answers.update(player, state.zoomedTo(view, RideMapView.SCALE_FAR)));
 
         final BodyLine.Press listPress = new BodyLine.Press(
                 send.click(player -> answers.update(player, state.withListMode(true, state.page()))),

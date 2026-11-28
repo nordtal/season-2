@@ -19,7 +19,7 @@ class RideMapViewTest {
         assertTrue(corner.canPanDown());
         assertFalse(corner.canZoomIn());
         assertTrue(corner.canZoomOut());
-        assertEquals("nordtal:map_8", corner.mapFont());
+        assertEquals("nordtal:terrain_8", corner.mapFont());
         assertEquals(Character.toString(0xF0000), corner.tileGlyph(0, 0, 0));
         assertEquals(Character.toString(0xF3000 + 39 + 1), corner.tileGlyph(1, 1, 3));
 
@@ -27,7 +27,7 @@ class RideMapViewTest {
         assertEquals(RideMapView.SCALE_FAR, far.scale());
         assertTrue(far.canZoomIn());
         assertFalse(far.canZoomOut());
-        assertEquals("nordtal:map_16", far.mapFont());
+        assertEquals("nordtal:terrain_16", far.mapFont());
 
         final RideMapView.Viewport max = new RideMapView.Viewport(RideMapView.SCALE_FAR, 99, 99);
         assertEquals(14, max.tileX());
@@ -139,5 +139,20 @@ class RideMapViewTest {
             }
         }
         assertTrue(boxes.size() < markers.size(), "a crowded or unnamed station shows no label");
+    }
+
+    @Test
+    void aLabelInACornerMovesInsideTheViewAndNeverCoversItsOwnMarker() {
+        final List<RideMapView.LabelBox> corner =
+                RideMapView.labels(List.of(new RideMapView.Marker(175, 109, "Harbour")), List.of());
+        final RideMapView.LabelBox destination = corner.getFirst();
+        assertFalse(destination.overlaps(
+                RideMapView.markerX(175), RideMapView.markerY(109), RideMapView.MARKER, RideMapView.MARKER));
+
+        final List<RideMapView.LabelBox> origin = RideMapView.labels(
+                List.of(new RideMapView.Marker(100, 60, "Market"), new RideMapView.Marker(0, 0, "Mill")), List.of());
+        assertEquals(2, origin.size(), "a lone station in the corner keeps its name");
+        assertEquals(RideMapView.MARKER + 1, origin.get(1).x());
+        assertEquals(0, origin.get(1).y());
     }
 }

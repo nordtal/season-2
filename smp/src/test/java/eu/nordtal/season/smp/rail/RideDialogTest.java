@@ -76,6 +76,22 @@ class RideDialogTest {
     }
 
     @Test
+    void zoomingOutAndBackInReturnsToTheSameView() {
+        final RideMapView.Viewport close = new RideMapView.Viewport(RideMapView.SCALE_CLOSE, 10, 7);
+        final RideDialog.State start = RideDialog.State.initial().withViewport(close);
+
+        final RideDialog.State out = start.zoomedTo(close, RideMapView.SCALE_FAR);
+        final RideDialog.State back = out.zoomedTo(out.viewport(), RideMapView.SCALE_CLOSE);
+
+        assertEquals(RideMapView.SCALE_FAR, out.viewport().scale());
+        assertEquals(close, back.viewport());
+        final RideDialog.State panned = out.withViewport(out.viewport().pan(1, 0));
+        assertEquals(
+                panned.viewport().zoomed(RideMapView.SCALE_CLOSE),
+                panned.zoomedTo(panned.viewport(), RideMapView.SCALE_CLOSE).viewport());
+    }
+
+    @Test
     void theDestinationsDistanceStandsClearAboveItsNameAndPin() {
         assertTrue(RideDialog.DEST_NAME_Y - (RideDialog.DEST_DIST_Y + MenuFont.HEIGHT) >= 3);
         assertTrue(RideDialog.DEST_NAME_Y + 9 <= RideDialog.ACTION_Y - 3);
@@ -133,14 +149,14 @@ class RideDialogTest {
         assertEquals(visibleCanvas.panelTop(), listCanvas.panelTop(), "map and list share one panel");
         assertBodyRowsAdvanceAsComposed(listCanvas);
         assertTrue(containsGlyph(visibleBuilt, Glyphs.UI_MAP_DISC_ACCENT), "visible destination is pinned on the map");
-        assertTrue(containsFont(visibleBuilt, "nordtal:map_8"), "terrain map font is drawn");
+        assertTrue(containsFont(visibleBuilt, "nordtal:terrain_8"), "terrain map font is drawn");
 
         final RideDialog.Context hiddenCtx =
                 new RideDialog.Context(graph, origin, stations, Set.of(destId), stops, "Spawn");
         final DialogCanvas hiddenCanvas = RideDialog.buildMapCanvas(
                 rideDocument(),
                 hiddenCtx,
-                new RideDialog.State(false, 0, destId, new RideMapView.Viewport(RideMapView.SCALE_CLOSE, 0, 0)),
+                new RideDialog.State(false, 0, destId, new RideMapView.Viewport(RideMapView.SCALE_CLOSE, 0, 0), null),
                 fakeSend(),
                 NOOP);
         final Component hiddenBuilt = hiddenCanvas.build(FocusRing.Ground.BEVEL_FOOT);
@@ -192,7 +208,7 @@ class RideDialogTest {
                 DialogTitle.of(DialogPanel.WIDE_161, canvas.panelTop()).header(Symbol.RAIL, "Ride", List.of());
         final List<Integer> rows = Advances.rows(
                 canvas.build(FocusRing.Ground.BEVEL_FOOT, title),
-                Map.of("nordtal:map_8", RideMapView.TILE_PX + 1, "nordtal:map_16", RideMapView.TILE_PX + 1));
+                Map.of("nordtal:terrain_8", RideMapView.TILE_PX + 1, "nordtal:terrain_16", RideMapView.TILE_PX + 1));
         assertEquals(0, rows.getFirst(), "first row " + rows);
     }
 

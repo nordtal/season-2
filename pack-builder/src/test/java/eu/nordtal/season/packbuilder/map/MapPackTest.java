@@ -61,7 +61,7 @@ class MapPackTest {
 
         assertEquals(39 * 39, textures(files, 8));
         assertEquals(20 * 20, textures(files, 16));
-        final String font = text(files, "assets/nordtal/font/map_8.json");
+        final String font = text(files, "assets/nordtal/font/terrain_8.json");
         assertEquals(39 * 39 * MapPack.ROWS, count(font, "\"type\":\"bitmap\""));
         assertTrue(font.contains("\"ascent\":-96"), font.substring(0, 300));
     }

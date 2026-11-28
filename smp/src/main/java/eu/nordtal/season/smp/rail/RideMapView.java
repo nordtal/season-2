@@ -34,6 +34,9 @@ final class RideMapView {
     /** The glyphs one pan moves the view, a third of its width. */
     static final int PAN_TILES = 2;
 
+    /** The map fonts' name before the blocks per pixel, matching {@code MapPack.FONT}. */
+    static final String FONT = "nordtal:terrain_";
+
     /** First codepoint of each map font, matching {@code MapPack.FIRST_CODEPOINT}. */
     static final int FIRST_CODEPOINT = 0xF0000;
 
@@ -48,8 +51,8 @@ final class RideMapView {
     /** The widest name a map label shows before it is cut with an ellipsis. */
     static final int LABEL_TEXT = 84;
 
-    /** How far a marker reaches from its centre pixel, so a label beside it starts one column clear. */
-    private static final int MARKER_REACH = 4;
+    /** A station marker's side in pixels, centred on its station. */
+    static final int MARKER = 9;
 
     /** Rasterized layer priority, painted in ascending order. */
     enum Layer {
@@ -178,7 +181,7 @@ final class RideMapView {
         }
 
         String mapFont() {
-            return "nordtal:map_" + scale;
+            return FONT + scale;
         }
     }
 
@@ -345,9 +348,9 @@ final class RideMapView {
     }
 
     /**
-     * Labels {@code markers}: each takes its first free side, right, left, above or below, inside the viewport.
+     * Labels {@code markers}: each takes its first free side, right, left, above or below, pushed inside the viewport.
      * Free means clear of every marker, of {@code avoid} and of earlier labels. The first, the destination, always
-     * gets one. A marker with no free side or no name gets none.
+     * gets one beside its own marker. A marker with no free side or no name gets none.
      */
     static List<LabelBox> labels(final List<Marker> markers, final List<int[]> avoid) {
         final List<LabelBox> placed = new ArrayList<>();
@@ -359,20 +362,26 @@ final class RideMapView {
             final String text = Letters.cut(marker.name(), LABEL_TEXT);
             final int width = Letters.visibleWidth(text) + 2;
             LabelBox chosen = null;
+            LabelBox fallback = null;
             for (final int[] spot : sides(marker, width)) {
-                final LabelBox box = new LabelBox(spot[0], spot[1], width, text);
-                if (fits(box) && clear(box, markers, avoid, placed)) {
+                final LabelBox box = new LabelBox(
+                        Math.clamp(spot[0], 0, VIEW_WIDTH - width),
+                        Math.clamp(spot[1], 0, VIEW_HEIGHT - LabelBox.HEIGHT),
+                        width,
+                        text);
+                if (box.overlaps(markerX(marker.px()), markerY(marker.py()), MARKER, MARKER)) {
+                    continue;
+                }
+                if (fallback == null) {
+                    fallback = box;
+                }
+                if (clear(box, markers, avoid, placed)) {
                     chosen = box;
                     break;
                 }
             }
             if (chosen == null && index == 0) {
-                final int[] right = sides(marker, width)[0];
-                chosen = new LabelBox(
-                        Math.clamp(right[0], 0, VIEW_WIDTH - width),
-                        Math.clamp(right[1], 0, VIEW_HEIGHT - LabelBox.HEIGHT),
-                        width,
-                        text);
+                chosen = fallback;
             }
             if (chosen != null) {
                 placed.add(chosen);
@@ -381,28 +390,31 @@ final class RideMapView {
         return placed;
     }
 
-    private static int[][] sides(final Marker marker, final int width) {
-        final int top = marker.py() - LabelBox.HEIGHT / 2;
-        return new int[][] {
-            {marker.px() + MARKER_REACH + 2, top},
-            {marker.px() - MARKER_REACH - 1 - width, top},
-            {marker.px() - width / 2, marker.py() - MARKER_REACH - 1 - LabelBox.HEIGHT},
-            {marker.px() - width / 2, marker.py() + MARKER_REACH + 2}
-        };
+    /** Returns the left edge of a marker centred on viewport x {@code px}, kept inside the viewport. */
+    static int markerX(final int px) {
+        return Math.clamp(px - MARKER / 2, 0, VIEW_WIDTH - MARKER);
     }
 
-    private static boolean fits(final LabelBox box) {
-        return box.x() >= 0
-                && box.y() >= 0
-                && box.x() + box.width() <= VIEW_WIDTH
-                && box.y() + LabelBox.HEIGHT <= VIEW_HEIGHT;
+    /** Returns the top edge of a marker centred on viewport y {@code py}, kept inside the viewport. */
+    static int markerY(final int py) {
+        return Math.clamp(py - MARKER / 2, 0, VIEW_HEIGHT - MARKER);
+    }
+
+    /** The sides of a marker's box a label may take: right, left, above and below, 1 px clear. */
+    private static int[][] sides(final Marker marker, final int width) {
+        final int x = markerX(marker.px());
+        final int y = markerY(marker.py());
+        final int top = y + MARKER / 2 - LabelBox.HEIGHT / 2;
+        final int centre = x + MARKER / 2 - width / 2;
+        return new int[][] {
+            {x + MARKER + 1, top}, {x - 1 - width, top}, {centre, y - 1 - LabelBox.HEIGHT}, {centre, y + MARKER + 1}
+        };
     }
 
     private static boolean clear(
             final LabelBox box, final List<Marker> markers, final List<int[]> avoid, final List<LabelBox> placed) {
-        final int disc = 2 * MARKER_REACH + 1;
         for (final Marker other : markers) {
-            if (box.overlaps(other.px() - MARKER_REACH, other.py() - MARKER_REACH, disc, disc)) {
+            if (box.overlaps(markerX(other.px()), markerY(other.py()), MARKER, MARKER)) {
                 return false;
             }
         }

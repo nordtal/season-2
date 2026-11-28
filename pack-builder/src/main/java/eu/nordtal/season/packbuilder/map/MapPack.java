@@ -29,6 +29,12 @@ public final class MapPack {
     /** The rows of glyphs the client draws below one another from one text line, each lowered by {@link #GLYPH}. */
     public static final int ROWS = 4;
 
+    /**
+     * The name of each scale's font, followed by its blocks per pixel.
+     * A new glyph layout takes a new name, so a client that still holds an older map pack draws nothing wrong.
+     */
+    public static final String FONT = "nordtal:terrain_";
+
     /** The codepoint of the glyph in the north-west corner; the others follow row by row. */
     public static final int FIRST_CODEPOINT = 0xF0000;
 
@@ -68,7 +74,8 @@ public final class MapPack {
                     }
                 }
             }
-            files.put("assets/nordtal/font/map_" + scale + ".json", Json.bytes(Map.of("providers", providers)));
+            final String font = FONT.replace(":", "/font/") + scale + ".json";
+            files.put("assets/" + font, Json.bytes(Map.of("providers", providers)));
         }
         return files;
     }

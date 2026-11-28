@@ -64,8 +64,6 @@ import { TERM_ICON } from "@/components/steward/term-icons"
 
 // The first fit shows the start step at this zoom when the whole dialogue would be smaller, so its text stays legible.
 const FIT_MIN_ZOOM = 0.7
-// The least zoom a fit asked for goes to, below the zoom buttons' least, so Arrange shows every step of a wide dialogue.
-const FIT_LEAST_ZOOM = 0.1
 const FIT_PADDING = 16
 const DEFAULT_TOOLBAR_CLEARANCE = 56
 const FREE_MARGIN = 16
@@ -443,11 +441,11 @@ function StepCanvasInner({
       const top = toolbarClearance + FIT_PADDING
 
       if (rawZoom >= FIT_MIN_ZOOM || fitAll) {
-        const fitZoom = Math.max(FIT_LEAST_ZOOM, rawZoom)
-        setLeastZoom(Math.min(MIN_ZOOM, fitZoom))
-        const x = FIT_PADDING + (freeW - contentW * fitZoom) / 2 - minX * fitZoom
-        const y = top - boundsMinY * fitZoom
-        void setViewport({ x, y, zoom: fitZoom }, { duration })
+        // A fit asked for goes below the zoom buttons' least, so Arrange shows every step of a wide dialogue.
+        setLeastZoom(Math.min(MIN_ZOOM, rawZoom))
+        const x = FIT_PADDING + (freeW - contentW * rawZoom) / 2 - minX * rawZoom
+        const y = top - boundsMinY * rawZoom
+        void setViewport({ x, y, zoom: rawZoom }, { duration })
         return
       }
       const startStep = stepOf(dialogue, dialogue.start) ?? dialogue.steps[0]

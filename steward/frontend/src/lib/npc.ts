@@ -161,37 +161,18 @@ export const MARGIN = 24
 export const GAP_X = 40
 export const GAP_Y = 24
 const HEADER_HEIGHT = 42
-const BODY_LINE_HEIGHT = 25
-const BODY_PADDING = 10
-const MOST_BODY_LINES = 3
-const BODY_LINE_CHARACTERS = 20
+const BODY_HEIGHT = 85
 const ROWS_PADDING = 17
-const ROW_HEIGHT = 32
-const WRAPPED_ROW_HEIGHT = 52
-const ROW_LINE_CHARACTERS = 14
+const MOST_ROW_HEIGHT = 52
 const ROW_GAP = 4
 
-/** The longer of a text's two languages, as the card grows to whichever the canvas shows. */
-function longest(words: Words): number {
-  return Math.max(words.en.trim().length, words.de.trim().length)
-}
-
-/** The height a step's card takes before it is measured: header, up to three lines of text, and its rows. */
+/**
+ * The most a step's card can take before it is measured: header, the three lines its text is clamped to, and rows of
+ * the two lines an answer is clamped to. An upper bound, so a step placed from it never covers the rendered card.
+ */
 export function nodeHeight(step: NpcStep): number {
-  const page = step.pages[0]
-  const lines = Math.min(MOST_BODY_LINES, Math.max(1, Math.ceil((page ? longest(page) : 0) / BODY_LINE_CHARACTERS)))
-  const rows =
-    step.answers.length === 0
-      ? [ROW_HEIGHT]
-      : step.answers.map((answer) => (longest(answer.text) > ROW_LINE_CHARACTERS ? WRAPPED_ROW_HEIGHT : ROW_HEIGHT))
-  return (
-    HEADER_HEIGHT +
-    lines * BODY_LINE_HEIGHT +
-    BODY_PADDING +
-    ROWS_PADDING +
-    rows.reduce((sum, row) => sum + row, 0) +
-    (rows.length - 1) * ROW_GAP
-  )
+  const rows = Math.max(1, step.answers.length)
+  return HEADER_HEIGHT + BODY_HEIGHT + ROWS_PADDING + rows * MOST_ROW_HEIGHT + (rows - 1) * ROW_GAP
 }
 
 export function sizeOf(step: NpcStep, sizes?: NodeSizes): NodeSize {

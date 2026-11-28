@@ -117,13 +117,14 @@ describe("adding, moving, placing and deleting steps", () => {
     expect(placed.y).toBeGreaterThanOrEqual(260)
   })
 
-  it("estimates a card taller when an answer wraps or the longer language needs more lines", () => {
+  it("estimates an unmeasured card at its tallest, whatever its texts", () => {
     const short = step("a", { pages: [{ en: "Hi", de: "x" }], answers: [{ text: { en: "Yes", de: "x" } }] })
-    const long = step("b", {
-      pages: [{ en: "Hi", de: "x".repeat(30) }],
-      answers: [{ text: { en: "Tell me about the harbor", de: "x" } }],
+    const wide = step("b", {
+      pages: [{ en: "W".repeat(90), de: "x" }],
+      answers: [{ text: { en: "W".repeat(14), de: "x" } }],
     })
-    expect(nodeHeight(long) - nodeHeight(short)).toBe(25 + 20)
+    expect(nodeHeight(short)).toBe(nodeHeight(wide))
+    expect(nodeHeight(wide)).toBe(42 + 85 + 17 + 52)
   })
 
   it("adds a step at given coordinates without overlapping existing steps", () => {

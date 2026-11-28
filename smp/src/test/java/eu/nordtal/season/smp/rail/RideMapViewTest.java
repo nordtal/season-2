@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -120,7 +121,8 @@ class RideMapViewTest {
                 new RideMapView.Marker(46, 30, "Market"),
                 new RideMapView.Marker(100, 60, ""));
 
-        final List<RideMapView.LabelBox> boxes = RideMapView.labels(markers, List.of(new int[] {0, 0, 17, 13}));
+        final List<RideMapView.LabelBox> boxes =
+                RideMapView.labels(markers, List.of(new int[] {0, 0, 17, 13}), List.of());
 
         assertTrue(
                 boxes.getFirst().text().startsWith("Bernstein"),
@@ -144,13 +146,15 @@ class RideMapViewTest {
     @Test
     void aLabelInACornerMovesInsideTheViewAndNeverCoversItsOwnMarker() {
         final List<RideMapView.LabelBox> corner =
-                RideMapView.labels(List.of(new RideMapView.Marker(175, 109, "Harbour")), List.of());
+                RideMapView.labels(List.of(new RideMapView.Marker(175, 109, "Harbour")), List.of(), List.of());
         final RideMapView.LabelBox destination = corner.getFirst();
         assertFalse(destination.overlaps(
                 RideMapView.markerX(175), RideMapView.markerY(109), RideMapView.MARKER, RideMapView.MARKER));
 
         final List<RideMapView.LabelBox> origin = RideMapView.labels(
-                List.of(new RideMapView.Marker(100, 60, "Market"), new RideMapView.Marker(0, 0, "Mill")), List.of());
+                List.of(new RideMapView.Marker(100, 60, "Market"), new RideMapView.Marker(0, 0, "Mill")),
+                List.of(),
+                List.of());
         assertEquals(2, origin.size(), "a lone station in the corner keeps its name");
         assertEquals(RideMapView.MARKER + 1, origin.get(1).x());
         assertEquals(0, origin.get(1).y());
@@ -161,7 +165,7 @@ class RideMapViewTest {
         assertEquals(97, RideMapView.LABEL_TEXT);
         final int[] badge = {60, 44, 17, 13};
         final List<RideMapView.LabelBox> boxes =
-                RideMapView.labels(List.of(new RideMapView.Marker(55, 50, "Spawn")), List.of(badge));
+                RideMapView.labels(List.of(new RideMapView.Marker(55, 50, "Spawn")), List.of(badge), List.of());
         final RideMapView.LabelBox box = boxes.getFirst();
         assertFalse(
                 box.overlaps(badge[0] - 1, badge[1] - 1, badge[2] + 2, badge[3] + 2),
@@ -169,7 +173,7 @@ class RideMapViewTest {
     }
 
     @Test
-    void labelsAvoidChosenRouteAndRails() {
+    void labelsAvoidChosenRouteAndRailsAtBothZoomScalesAndKeepDenseStationLabels() {
         final RailPos origin = new RailPos(320, 64, 480);
         final RailPos elbow = new RailPos(640, 64, 480);
         final RailPos dest = new RailPos(640, 64, 320);
@@ -178,25 +182,41 @@ class RideMapViewTest {
                 List.of(origin, dest, north),
                 List.of(),
                 List.of(RailEdge.of(origin, dest, List.of(elbow)), RailEdge.of(origin, north, List.of())));
-        final RideMapView.Viewport view = RideMapView.initial(origin, dest, false);
-        final List<RideMapView.Run> runs = RideMapView.rasterize(graph, List.of(origin, elbow, dest), view);
-        final List<RideMapView.Marker> markers = List.of(
-                new RideMapView.Marker(
-                        view.pixelX(dest.x()), view.pixelY(dest.z()), "Ferry Landing at Saltmarsh Point"),
-                new RideMapView.Marker(view.pixelX(origin.x()), view.pixelY(origin.z()), "Spawn"),
-                new RideMapView.Marker(view.pixelX(north.x()), view.pixelY(north.z()), "North Gate"));
-        final int[] badge = {view.pixelX(origin.x()) - 17, view.pixelY(origin.z()) - 15, 17, 13};
+        for (final int scale : List.of(RideMapView.SCALE_CLOSE, RideMapView.SCALE_FAR)) {
+            final RideMapView.Viewport view = RideMapView.centredOn(scale, 480, 400);
+            final List<RideMapView.Run> runs = RideMapView.rasterize(graph, List.of(origin, elbow, dest), view);
+            final List<RideMapView.Marker> markers = List.of(
+                    new RideMapView.Marker(
+                            view.pixelX(dest.x()), view.pixelY(dest.z()), "Ferry Landing at Saltmarsh Point"),
+                    new RideMapView.Marker(view.pixelX(origin.x()), view.pixelY(origin.z()), "Spawn"),
+                    new RideMapView.Marker(view.pixelX(north.x()), view.pixelY(north.z()), "North Gate"));
+            final int[] badge = {view.pixelX(origin.x()) - 17, view.pixelY(origin.z()) - 15, 17, 13};
 
-        final List<RideMapView.LabelBox> boxes = RideMapView.labels(markers, List.of(badge), runs);
+            final List<RideMapView.LabelBox> boxes = RideMapView.labels(markers, List.of(badge), runs);
 
-        assertEquals(3, boxes.size());
-        for (final RideMapView.LabelBox box : boxes) {
-            assertFalse(
-                    box.overlaps(badge[0] - 1, badge[1] - 1, badge[2] + 2, badge[3] + 2),
-                    box + " must stay clear of cart badge");
-            for (final RideMapView.Run run : runs) {
-                assertFalse(box.overlaps(run.x(), run.y(), run.width(), 1), box + " must not cover " + run);
+            assertEquals(3, boxes.size(), "all stations keep labels at scale " + scale);
+            for (final RideMapView.LabelBox box : boxes) {
+                assertFalse(
+                        box.overlaps(badge[0] - 1, badge[1] - 1, badge[2] + 2, badge[3] + 2),
+                        box + " must stay clear of cart badge at scale " + scale);
+                for (final RideMapView.Run run : runs) {
+                    if (run.layer() == RideMapView.Layer.ROUTE || run.layer() == RideMapView.Layer.ROUTE_EDGE) {
+                        assertFalse(
+                                box.overlaps(run.x(), run.y(), run.width(), 1),
+                                box + " must not cover chosen route " + run + " at scale " + scale);
+                    }
+                }
             }
         }
+
+        final List<RideMapView.Run> denseRails = new ArrayList<>();
+        for (int y = 0; y < RideMapView.VIEW_HEIGHT; y += 3) {
+            denseRails.add(new RideMapView.Run(0, y, RideMapView.VIEW_WIDTH, RideMapView.Layer.RAIL));
+        }
+        final List<RideMapView.LabelBox> dense = RideMapView.labels(
+                List.of(new RideMapView.Marker(120, 80, "Dest"), new RideMapView.Marker(40, 40, "Junction")),
+                List.of(),
+                denseRails);
+        assertEquals(2, dense.size(), "a station on dense non-route rails still keeps a label");
     }
 }

@@ -348,16 +348,8 @@ final class RideMapView {
     }
 
     /**
-     * Labels {@code markers}: each takes its first free side pushed inside the viewport.
-     * Free means clear of every marker, of {@code avoid} (with 1 px clearance), of earlier labels and of rails.
-     */
-    static List<LabelBox> labels(final List<Marker> markers, final List<int[]> avoid) {
-        return labels(markers, avoid, List.of());
-    }
-
-    /**
-     * Labels {@code markers} avoiding markers, {@code avoid} with 1 px clearance, earlier labels, route and rails.
-     * The first marker, the destination, always gets a label beside its own marker choosing the least obstructed side.
+     * Places labels for {@code markers} clear of markers, {@code avoid} with 1 px margin, earlier labels and the route.
+     * Prefers spots clear of rails too; falls back to minimum rail overlap before dropping a non-destination label.
      */
     static List<LabelBox> labels(final List<Marker> markers, final List<int[]> avoid, final List<Run> runs) {
         final List<LabelBox> placed = new ArrayList<>();
@@ -400,12 +392,13 @@ final class RideMapView {
             if (hard == 0 && routePx == 0 && railPx == 0) {
                 return box;
             }
-            if (required) {
-                final long cost = (long) routePx * 1_000_000L + (long) hard * 10_000L + railPx;
-                if (cost < bestCost) {
-                    bestCost = cost;
-                    best = box;
-                }
+            if (!required && (hard > 0 || routePx > 0)) {
+                continue;
+            }
+            final long cost = (long) hard * 1_000_000L + (long) routePx * 1_000L + railPx;
+            if (cost < bestCost) {
+                bestCost = cost;
+                best = box;
             }
         }
         return best;
@@ -421,7 +414,7 @@ final class RideMapView {
         return Math.clamp(py - MARKER / 2, 0, VIEW_HEIGHT - MARKER);
     }
 
-    /** Candidate positions around a marker: sides, aligned above/below and diagonal corners, 1 px clear. */
+    /** Candidate positions around a marker: sides, aligned above and below, and diagonal corners, 1 px clear. */
     private static int[][] sides(final Marker marker, final int width) {
         final int x = markerX(marker.px());
         final int y = markerY(marker.py());

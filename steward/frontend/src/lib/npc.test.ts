@@ -9,6 +9,7 @@ import {
   arranged,
   blankNpc,
   deleteStep,
+  inReadingOrder,
   missingCount,
   moveStep,
   NODE_WIDTH,
@@ -104,6 +105,34 @@ describe("adding, moving, placing and deleting steps", () => {
     expect(kept.dialogue.steps[1].y).toBe(232)
   })
 
+  it("adds a linked step below a measured step taller than its estimate", () => {
+    const base = npcOf([step("a", { x: 0, y: 0 }), step("b", { x: NODE_WIDTH + 40, y: 0 })])
+    const sizes = new Map([
+      ["a", { width: NODE_WIDTH, height: 140 }],
+      ["b", { width: NODE_WIDTH, height: 260 }],
+    ])
+    const added = addStep(base, "a", sizes)
+    const placed = added.npc.dialogue.steps[2]
+    expect(placed.x).toBe(NODE_WIDTH + 40)
+    expect(placed.y).toBeGreaterThanOrEqual(260)
+  })
+
+  it("estimates an unmeasured card at its tallest, whatever its texts", () => {
+    const short = step("a", { pages: [{ en: "Hi", de: "x" }], answers: [{ text: { en: "Yes", de: "x" } }] })
+    const wide = step("b", {
+      pages: [{ en: "W".repeat(90), de: "x" }],
+      answers: [{ text: { en: "W".repeat(14), de: "x" } }],
+    })
+    expect(nodeHeight(short)).toBe(nodeHeight(wide))
+    expect(nodeHeight(wide)).toBe(44 + 85 + 17 + 52)
+  })
+
+  it("leaves a saved layout that only an unmeasured estimate would overlap", () => {
+    const saved = npcOf([step("a", { x: 24, y: 24 }), step("b", { x: 24, y: 184 })])
+    expect(overlapping(saved.dialogue)).toBe(false)
+    expect(overlapping(npcOf([step("a"), step("b")]).dialogue)).toBe(true)
+  })
+
   it("adds a step at given coordinates without overlapping existing steps", () => {
     const base = npcOf([step("a", { x: 0, y: 0 })])
     const added = addStepAt(base, -400.2, 20.6)
@@ -138,7 +167,7 @@ describe("the order and arrangement of the steps", () => {
     "hello",
   )
 
-  it("follows the dialogue from its start, numbers steps in reading order, and lists unlinked steps last", () => {
+  it("follows the dialogue from its start and lists unlinked steps last", () => {
     expect(ordered(npc.dialogue).map((entry) => [entry.step.id, entry.linked])).toEqual([
       ["hello", true],
       ["ask", true],
@@ -146,7 +175,19 @@ describe("the order and arrangement of the steps", () => {
       ["valley", true],
       ["lost", false],
     ])
+  })
+
+  it("numbers steps in the order they were added until they are put in reading order", () => {
     expect([...stepNumbers(npc.dialogue).entries()]).toEqual([
+      ["lost", 1],
+      ["ask", 2],
+      ["valley", 3],
+      ["work", 4],
+      ["hello", 5],
+    ])
+    const linked = setThen(npc, "lost", { to: "step", step: "work" })
+    expect(stepNumbers(linked.dialogue)).toEqual(stepNumbers(npc.dialogue))
+    expect([...stepNumbers(inReadingOrder(npc).dialogue).entries()]).toEqual([
       ["hello", 1],
       ["ask", 2],
       ["work", 3],

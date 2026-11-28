@@ -8,11 +8,12 @@ import { api, ApiError, errorMessage, type CommandAsked, type Npc, type NpcView 
 import {
   type Language,
   LANGUAGES,
-  type NodeSizes,
+  type NodeSize,
   addStep,
   addStepAt,
   arranged,
   deleteStep,
+  inReadingOrder,
   ordered,
   overlapping,
   placeStep,
@@ -25,6 +26,7 @@ import {
   stepOf,
   warningsOf,
 } from "@/lib/npc"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { readNpcDraft, setNpcDraft, useNpcDraft } from "@/lib/npc-drafts"
 import {
   everyNpcText,
@@ -51,7 +53,7 @@ import { NarrowDialogueView } from "@/components/steward/npc/step-list"
 import { InspectorEmpty, InspectorHeader, InspectorPreview, StepPanel } from "@/components/steward/npc/step-panel"
 import { NpcVersions } from "@/components/steward/npc/versions"
 import { QueryState, Skeleton } from "@/components/steward/query-state"
-import { Hint, StatusBadge } from "@/components/steward/status"
+import { StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -133,6 +135,8 @@ function Editor({
   const client = useQueryClient()
   const navigate = useNavigate()
   const isDesktop = useIsDesktopCanvas()
+  // A sheet closes by flicking it away, so only the dialog between the sheet and the canvas gets a close button.
+  const sheet = useIsMobile()
   const menus = useNpcMenus()
   const publish = usePublishNpc()
   const remove = useRemoveNpc()
@@ -152,6 +156,8 @@ function Editor({
   const [panSignal, setPanSignal] = useState(0)
   const play = useRef<string | null>(null)
   const sending = useRef(false)
+  // The canvas writes each card's measured size here, so a new or moved step is placed clear of the real cards.
+  const [sizes] = useState(() => new Map<string, NodeSize>())
 
   const { edit, applyEdit, undo, redo, clearHistory, canUndo, canRedo, npcRef } = useNpcHistory({
     npc,
@@ -277,62 +283,33 @@ function Editor({
     [edit],
   )
 
-  const handleCreateFromPort = useCallback(
-    (sourceId: string, port: SourcePort, x: number, y: number, sizes?: NodeSizes) => {
+  /** Adds a step where `place` puts it, links the port `from` names to it, and opens it. */
+  const addAndOpen = useCallback(
+    (place: (draft: Npc) => { npc: Npc; id: string }, from?: { sourceId: string; port: SourcePort }) => {
       let createdId = ""
       edit((draft) => {
-        const baseDraft = overlapping(draft.dialogue, sizes) ? arranged(draft, sizes) : draft
-        const added = addStepAt(baseDraft, x, y, sizes)
+        const added = place(overlapping(draft.dialogue, sizes) ? arranged(draft, sizes) : draft)
         createdId = added.id
-        return port === "then"
-          ? setThen(added.npc, sourceId, { to: "step", step: added.id })
-          : setAnswerThen(added.npc, sourceId, port, { to: "step", step: added.id })
+        if (from === undefined) return added.npc
+        const then = { to: "step", step: added.id } as const
+        return from.port === "then"
+          ? setThen(added.npc, from.sourceId, then)
+          : setAnswerThen(added.npc, from.sourceId, from.port, then)
       })
       if (createdId) selectAndFocusStep(createdId, `step-text:${createdId}:0:en`, true)
     },
-    [edit, selectAndFocusStep],
+    [edit, selectAndFocusStep, sizes],
   )
 
   const handleAddLinked = useCallback(
-    (sourceId: string, port: SourcePort) => {
-      let createdId = ""
-      edit((draft) => {
-        const baseDraft = overlapping(draft.dialogue) ? arranged(draft) : draft
-        const added = addStep(baseDraft, sourceId)
-        createdId = added.id
-        return port === "then"
-          ? setThen(added.npc, sourceId, { to: "step", step: added.id })
-          : setAnswerThen(added.npc, sourceId, port, { to: "step", step: added.id })
-      })
-      if (createdId) selectAndFocusStep(createdId, `step-text:${createdId}:0:en`, true)
-    },
-    [edit, selectAndFocusStep],
+    (sourceId: string, port: SourcePort) => addAndOpen((draft) => addStep(draft, sourceId, sizes), { sourceId, port }),
+    [addAndOpen, sizes],
   )
 
-  const handleCreateAt = useCallback(
-    (x: number, y: number, sizes?: NodeSizes) => {
-      let createdId = ""
-      edit((draft) => {
-        const baseDraft = overlapping(draft.dialogue, sizes) ? arranged(draft, sizes) : draft
-        const added = addStepAt(baseDraft, x, y, sizes)
-        createdId = added.id
-        return added.npc
-      })
-      if (createdId) selectAndFocusStep(createdId, `step-text:${createdId}:0:en`, true)
-    },
-    [edit, selectAndFocusStep],
+  const handleAddStepToolbar = useCallback(
+    () => addAndOpen((draft) => addStep(draft, picked ?? draft.dialogue.start, sizes)),
+    [addAndOpen, picked, sizes],
   )
-
-  const handleAddStepToolbar = useCallback(() => {
-    let createdId = ""
-    edit((draft) => {
-      const baseDraft = overlapping(draft.dialogue) ? arranged(draft) : draft
-      const added = addStep(baseDraft, picked ?? baseDraft.dialogue.start)
-      createdId = added.id
-      return added.npc
-    })
-    if (createdId) selectAndFocusStep(createdId, `step-text:${createdId}:0:en`, true)
-  }, [edit, picked, selectAndFocusStep])
 
   const handleQuickNext = useCallback(() => {
     if (!selectedStep) return
@@ -531,6 +508,7 @@ function Editor({
         number={selectedNumber}
         edit={edit}
         onDeleteStep={handleDeleteStep}
+        onClose={isDesktop || sheet ? undefined : () => setMobileInspectorOpen(false)}
       />
       <ScrollArea className="min-h-0 flex-1">
         <div className="px-3 py-2.5">
@@ -542,7 +520,7 @@ function Editor({
             edit={edit}
             onSelectPage={setPreviewPage}
             onQuickNext={handleQuickNext}
-            onCreatedStep={(id) => selectAndFocusStep(id, `step-text:${id}:0:en`, true)}
+            onAddLinked={handleAddLinked}
             onFocusField={focusField}
           />
         </div>
@@ -597,19 +575,10 @@ function Editor({
               />
             ) : null}
             {live > 0 ? (
-              <Hint tip={t("steward.npcs.versions")}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label={t("steward.npcs.versions")}
-                  className="shrink-0 max-sm:px-2"
-                  onClick={() => setVersions(true)}
-                >
-                  <ClockCounterClockwiseIcon aria-hidden />
-                  <span className="max-sm:sr-only">{t("steward.npcs.versions")}</span>
-                </Button>
-              </Hint>
+              <Button type="button" variant="ghost" size="sm" className="shrink-0" onClick={() => setVersions(true)}>
+                <ClockCounterClockwiseIcon aria-hidden />
+                {t("steward.npcs.versions")}
+              </Button>
             ) : null}
             {playing === null ? (
               <Button
@@ -629,6 +598,10 @@ function Editor({
                 {t("steward.npcs.cancel-play")}
               </Button>
             )}
+          </>
+        }
+        primary={
+          <>
             <ProblemsPopover
               npc={npc}
               problems={problems}
@@ -639,7 +612,7 @@ function Editor({
             />
             <Button
               type="button"
-              variant={dirty ? "default" : "secondary"}
+              variant={dirty && problems.length === 0 ? "default" : "secondary"}
               size="sm"
               className={cn("shrink-0", !dirty && "border-border disabled:text-muted-foreground disabled:opacity-100")}
               disabled={!dirty || publish.isPending}
@@ -673,6 +646,7 @@ function Editor({
                   canRedo={canRedo}
                   fitSignal={fitSignal}
                   panSignal={panSignal}
+                  sizes={sizes}
                   onSelect={(id) => {
                     setPicked(id)
                     setPreviewPage(0)
@@ -680,19 +654,21 @@ function Editor({
                   }}
                   onSelectEdge={setSelectedEdge}
                   onFocusSelectedText={(id) => focusField(`step-text:${id}:0:en`)}
-                  onPlace={(id, x, y, sizes) =>
+                  onPlace={(id, x, y) =>
                     edit((draft) =>
                       placeStep(overlapping(draft.dialogue, sizes) ? arranged(draft, sizes) : draft, id, x, y, sizes),
                     )
                   }
                   onLink={handleLinkPort}
-                  onCreateFromPort={handleCreateFromPort}
+                  onCreateFromPort={(sourceId, port, x, y) =>
+                    addAndOpen((draft) => addStepAt(draft, x, y, sizes), { sourceId, port })
+                  }
                   onAddLinked={handleAddLinked}
-                  onCreateAt={handleCreateAt}
+                  onCreateAt={(x, y) => addAndOpen((draft) => addStepAt(draft, x, y, sizes))}
                   onMoveStart={(targetId) => edit((draft) => setStart(draft, targetId))}
                   onAddStep={handleAddStepToolbar}
-                  onArrange={(sizes) => {
-                    edit((draft) => arranged(draft, sizes))
+                  onArrange={() => {
+                    edit((draft) => inReadingOrder(arranged(draft, sizes)))
                     setFitSignal((n) => n + 1)
                   }}
                   onUndo={undo}

@@ -35,14 +35,17 @@ function takenOf(run: CommandRun): TakenItem | undefined {
 /**
  * Asks the admin's player on smp to put in an item for `purpose`, and closes the picker it sits in once one arrives.
  * While the request waits the button withdraws it, and so does leaving the picker; a withdrawn request is never answered.
+ * `note` false leaves out why the button is disabled, for a list of buttons that says it once.
  */
 export function TakeInButton({
   purpose,
   disabled,
+  note = true,
   onTaken,
 }: {
   purpose: TakeInPurpose
   disabled: boolean
+  note?: boolean
   onTaken: (taken: TakenItem) => void
 }) {
   const client = useQueryClient()
@@ -134,7 +137,7 @@ export function TakeInButton({
       ) : (
         <CaptureSessionControls cancelLabel={t("steward.game.cancel-take-in")} onCancel={cancel} />
       )}
-      <CaptureBlockedNote blocked={blocked} disabled={disabled} />
+      {note ? <CaptureBlockedNote blocked={blocked} disabled={disabled} /> : null}
     </div>
   )
 }

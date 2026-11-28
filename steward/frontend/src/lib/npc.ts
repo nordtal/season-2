@@ -156,17 +156,31 @@ export type NodeSize = { width: number; height: number }
 export type NodeSizes = ReadonlyMap<string, NodeSize>
 
 /** The canvas: every step is a card of one width, and its height follows from its rows when unmeasured. */
-export const NODE_WIDTH = 248
+export const NODE_WIDTH = 224
 export const MARGIN = 24
-export const GAP_X = 56
+export const GAP_X = 40
 export const GAP_Y = 24
-const HEADER_BODY_HEIGHT = 76
-const ROW_HEIGHT = 36
+const HEADER_HEIGHT = 44
+const BODY_HEIGHT = 85
+const LEAST_BODY_HEIGHT = 35
+const ROWS_PADDING = 17
+const MOST_ROW_HEIGHT = 52
+const LEAST_ROW_HEIGHT = 32
 const ROW_GAP = 4
 
+/**
+ * The most a step's card can take before it is measured: header, the three lines its text is clamped to, and rows of
+ * the two lines an answer is clamped to. An upper bound, so a step placed from it never covers the rendered card.
+ */
 export function nodeHeight(step: NpcStep): number {
   const rows = Math.max(1, step.answers.length)
-  return HEADER_BODY_HEIGHT + rows * (ROW_HEIGHT + ROW_GAP) + 8
+  return HEADER_HEIGHT + BODY_HEIGHT + ROWS_PADDING + rows * MOST_ROW_HEIGHT + (rows - 1) * ROW_GAP
+}
+
+/** The least a step's card can take: one line of text and rows of one line. */
+function leastHeight(step: NpcStep): number {
+  const rows = Math.max(1, step.answers.length)
+  return HEADER_HEIGHT + LEAST_BODY_HEIGHT + ROWS_PADDING + rows * LEAST_ROW_HEIGHT + (rows - 1) * ROW_GAP
 }
 
 export function sizeOf(step: NpcStep, sizes?: NodeSizes): NodeSize {
@@ -330,9 +344,20 @@ export function ordered(dialogue: Dialogue): Ordered[] {
   return found
 }
 
-/** Maps each step id to its 1-based reading-order number. */
+/**
+ * Maps each step id to its 1-based number: its place in the order the steps were added, so linking or adding a step
+ * never renumbers another. `inReadingOrder` renumbers them all.
+ */
 export function stepNumbers(dialogue: Dialogue): Map<string, number> {
-  return new Map(ordered(dialogue).map((entry, index) => [entry.step.id, index + 1]))
+  return new Map(dialogue.steps.map((step, index) => [step.id, index + 1]))
+}
+
+/** Puts the steps in the order a player meets them, so their numbers follow that order. */
+export function inReadingOrder(npc: Npc): Npc {
+  return withSteps(
+    npc,
+    ordered(npc.dialogue).map((entry) => entry.step),
+  )
 }
 
 /** Blocking problems that keep a draft from publishing or playing. */
@@ -441,10 +466,12 @@ export function labelOf(step: NpcStep): string {
 
 /** Whether two steps cover each other on the canvas, as steps saved without a place do. */
 export function overlapping(dialogue: Dialogue, sizes?: NodeSizes): boolean {
+  // An unmeasured card counts at its least, so a layout that only might overlap is left as it was saved.
+  const sizeFor = (step: NpcStep) => sizes?.get(step.id) ?? { width: NODE_WIDTH, height: leastHeight(step) }
   return dialogue.steps.some((a, index) => {
-    const aSize = sizeOf(a, sizes)
+    const aSize = sizeFor(a)
     return dialogue.steps.slice(index + 1).some((b) => {
-      const bSize = sizeOf(b, sizes)
+      const bSize = sizeFor(b)
       return rectsOverlap(a.x, a.y, aSize.width, aSize.height, b.x, b.y, bSize.width, bSize.height)
     })
   })

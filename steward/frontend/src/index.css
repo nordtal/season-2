@@ -181,7 +181,7 @@
   /* The NPC dialogue workspace: full viewport below the editor head, docked inspector and step card widths. */
   --spacing-npc-canvas: calc(var(--app-height) - var(--content-top, 0px) - var(--content-bottom, 1.5rem) - 8rem);
   --spacing-npc-inspector: 25rem;
-  --spacing-npc-node: 15.5rem;
+  --spacing-npc-node: 14rem;
 
   /* A small label: the line under the brand, a console line on a phone, the details of a network node. */
   --text-caption: 0.6875rem;

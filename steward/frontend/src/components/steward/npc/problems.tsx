@@ -84,9 +84,11 @@ export function ProblemsPopover({
           )}
         >
           <TERM_ICON.warning aria-hidden className="size-3.5 shrink-0" />
-          {hasBlocking
-            ? t("steward.npcs.problems", { count: problems.length })
-            : t("steward.npcs.warnings", { count: warnings.length })}
+          {!hasBlocking
+            ? t("steward.npcs.warnings", { count: warnings.length })
+            : warnings.length === 0
+              ? t("steward.npcs.problems", { count: problems.length })
+              : t("steward.npcs.problems-and-warnings", { problems: problems.length, warnings: warnings.length })}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-0">

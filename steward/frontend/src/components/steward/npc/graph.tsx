@@ -62,8 +62,10 @@ import { TERM_ICON } from "@/components/steward/term-icons"
  * The dialogue steps on a pan/zoom React Flow canvas on desktop (`xl` and up) and as an indented list below `xl`.
  */
 
-// The first fit shows the start step at this zoom when the whole dialogue would be smaller.
-const FIT_MIN_ZOOM = 0.6
+// The first fit shows the start step at this zoom when the whole dialogue would be smaller, so its text stays legible.
+const FIT_MIN_ZOOM = 0.7
+// The least zoom a fit asked for goes to, below the zoom buttons' least, so Arrange shows every step of a wide dialogue.
+const FIT_LEAST_ZOOM = 0.1
 const FIT_PADDING = 16
 const DEFAULT_TOOLBAR_CLEARANCE = 56
 const FREE_MARGIN = 16
@@ -217,6 +219,7 @@ function StepCanvasInner({
 
   const [toolbarClearance, setToolbarClearance] = useState(DEFAULT_TOOLBAR_CLEARANCE)
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 })
+  const [leastZoom, setLeastZoom] = useState(MIN_ZOOM)
   const [hoverTarget, setHoverTarget] = useState<string | null>(null)
   const [connectingFrom, setConnectingFrom] = useState<string | null>(null)
   const [startGhost, setStartGhost] = useState<{ x: number; y: number } | null>(null)
@@ -440,7 +443,8 @@ function StepCanvasInner({
       const top = toolbarClearance + FIT_PADDING
 
       if (rawZoom >= FIT_MIN_ZOOM || fitAll) {
-        const fitZoom = Math.max(MIN_ZOOM, rawZoom)
+        const fitZoom = Math.max(FIT_LEAST_ZOOM, rawZoom)
+        setLeastZoom(Math.min(MIN_ZOOM, fitZoom))
         const x = FIT_PADDING + (freeW - contentW * fitZoom) / 2 - minX * fitZoom
         const y = top - boundsMinY * fitZoom
         void setViewport({ x, y, zoom: fitZoom }, { duration })
@@ -729,7 +733,7 @@ function StepCanvasInner({
           edges={readyEdges}
           nodeTypes={NODE_TYPES}
           edgeTypes={EDGE_TYPES}
-          minZoom={MIN_ZOOM}
+          minZoom={leastZoom}
           maxZoom={MAX_ZOOM}
           translateExtent={translateExtent}
           autoPanOnConnect={false}

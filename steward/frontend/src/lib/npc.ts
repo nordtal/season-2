@@ -167,15 +167,30 @@ const MOST_BODY_LINES = 3
 const BODY_LINE_CHARACTERS = 20
 const ROWS_PADDING = 17
 const ROW_HEIGHT = 32
+const WRAPPED_ROW_HEIGHT = 52
+const ROW_LINE_CHARACTERS = 14
 const ROW_GAP = 4
+
+/** The longer of a text's two languages, as the card grows to whichever the canvas shows. */
+function longest(words: Words): number {
+  return Math.max(words.en.trim().length, words.de.trim().length)
+}
 
 /** The height a step's card takes before it is measured: header, up to three lines of text, and its rows. */
 export function nodeHeight(step: NpcStep): number {
-  const text = step.pages[0]?.en.trim() ?? ""
-  const lines = Math.min(MOST_BODY_LINES, Math.max(1, Math.ceil(text.length / BODY_LINE_CHARACTERS)))
-  const rows = Math.max(1, step.answers.length)
+  const page = step.pages[0]
+  const lines = Math.min(MOST_BODY_LINES, Math.max(1, Math.ceil((page ? longest(page) : 0) / BODY_LINE_CHARACTERS)))
+  const rows =
+    step.answers.length === 0
+      ? [ROW_HEIGHT]
+      : step.answers.map((answer) => (longest(answer.text) > ROW_LINE_CHARACTERS ? WRAPPED_ROW_HEIGHT : ROW_HEIGHT))
   return (
-    HEADER_HEIGHT + lines * BODY_LINE_HEIGHT + BODY_PADDING + ROWS_PADDING + rows * ROW_HEIGHT + (rows - 1) * ROW_GAP
+    HEADER_HEIGHT +
+    lines * BODY_LINE_HEIGHT +
+    BODY_PADDING +
+    ROWS_PADDING +
+    rows.reduce((sum, row) => sum + row, 0) +
+    (rows.length - 1) * ROW_GAP
   )
 }
 

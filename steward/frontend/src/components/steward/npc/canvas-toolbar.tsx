@@ -167,14 +167,13 @@ export function computeTranslateExtent(
     maxX = Math.max(maxX, step.x + size.width)
     maxY = Math.max(maxY, step.y + size.height)
   }
-  const z = Math.max(MIN_ZOOM, zoom)
   const visibleW = Math.max(160, containerSize.width)
   const visibleH = Math.max(160, containerSize.height - toolbarClearance)
   const keepVisible = 96
-  const padLeft = Math.max(80, (visibleW - keepVisible) / z)
-  const padRight = Math.max(80, (containerSize.width - keepVisible) / z)
-  const padTop = Math.max(80, (containerSize.height - keepVisible) / z)
-  const padBottom = Math.max(80, (visibleH - keepVisible) / z)
+  const padLeft = Math.max(80, (visibleW - keepVisible) / zoom)
+  const padRight = Math.max(80, (containerSize.width - keepVisible) / zoom)
+  const padTop = Math.max(80, (containerSize.height - keepVisible) / zoom)
+  const padBottom = Math.max(80, (visibleH - keepVisible) / zoom)
   return [
     [minX - padLeft, minY - padTop],
     [maxX + padRight, maxY + padBottom],

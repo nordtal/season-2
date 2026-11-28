@@ -117,6 +117,15 @@ describe("adding, moving, placing and deleting steps", () => {
     expect(placed.y).toBeGreaterThanOrEqual(260)
   })
 
+  it("estimates a card taller when an answer wraps or the longer language needs more lines", () => {
+    const short = step("a", { pages: [{ en: "Hi", de: "x" }], answers: [{ text: { en: "Yes", de: "x" } }] })
+    const long = step("b", {
+      pages: [{ en: "Hi", de: "x".repeat(30) }],
+      answers: [{ text: { en: "Tell me about the harbor", de: "x" } }],
+    })
+    expect(nodeHeight(long) - nodeHeight(short)).toBe(25 + 20)
+  })
+
   it("adds a step at given coordinates without overlapping existing steps", () => {
     const base = npcOf([step("a", { x: 0, y: 0 })])
     const added = addStepAt(base, -400.2, 20.6)

@@ -41,7 +41,6 @@ import type { SourcePort } from "@/components/steward/npc/step-node"
 export { useKept }
 import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -287,30 +286,34 @@ function AnswerInput({
   onQuickNext?: () => void
 }) {
   const id = useId()
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && onQuickNext) {
-      event.preventDefault()
-      onQuickNext()
-    }
+  // An answer is one line in the game, so the field wraps a long text to show it whole but takes no line break.
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Enter") return
+    event.preventDefault()
+    if ((event.metaKey || event.ctrlKey) && onQuickNext) onQuickNext()
   }
   return (
     <>
       <Label htmlFor={id} className="text-xs font-normal text-muted-foreground">
         {t("steward.npcs.language", { language })}
       </Label>
-      <Input
+      <Textarea
         id={id}
         lang={language}
+        rows={1}
         data-focus-field={`answer-text:${step.id}:${index}:${language}`}
         aria-label={t("steward.npcs.answer-text", { index: index + 1, language })}
         value={answer.text[language]}
         maxLength={LONGEST_TEXT}
-        className={cn("h-8 min-w-0", wide && "border-warning")}
+        className={cn("min-h-8 min-w-0 resize-none py-1", wide && "border-warning")}
         onKeyDown={onKeyDown}
         onChange={(event) =>
-          edit((draft) => setAnswerText(draft, step.id, index, language, event.target.value), {
-            coalesce: `answer-text:${step.id}:${index}:${language}`,
-          })
+          edit(
+            (draft) => setAnswerText(draft, step.id, index, language, event.target.value.replace(/\s*\n\s*/g, " ")),
+            {
+              coalesce: `answer-text:${step.id}:${index}:${language}`,
+            },
+          )
         }
       />
     </>

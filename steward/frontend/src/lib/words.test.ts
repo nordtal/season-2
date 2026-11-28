@@ -3,14 +3,15 @@ import { describe, expect, it } from "vitest"
 import { fileTitle, serviceTitle } from "@/lib/words"
 
 describe("file names", () => {
-  it("are Capital Case and never say a segment twice", () => {
-    expect(fileTitle("voicechat/voicechat-server.properties")).toBe("Voicechat Server")
-    expect(fileTitle("journeymap/journeymap-server.toml")).toBe("Journeymap Server")
-    expect(fileTitle("bStats/config.yml")).toBe("bStats Config")
-    expect(fileTitle("spark/config.json")).toBe("Spark Config")
+  it("are sentence case and never say a segment twice", () => {
+    expect(fileTitle("voicechat/voicechat-server.properties")).toBe("Voicechat server")
+    expect(fileTitle("journeymap/journeymap-server.toml")).toBe("Journeymap server")
+    expect(fileTitle("bStats/config.yml")).toBe("bStats config")
+    expect(fileTitle("spark/config.json")).toBe("Spark config")
     expect(fileTitle("npc")).toBe("NPC")
-    expect(fileTitle("deaths-and-graves")).toBe("Deaths and Graves")
-    expect(fileTitle("language-and-time")).toBe("Language and Time")
+    expect(fileTitle("deaths-and-graves")).toBe("Deaths and graves")
+    expect(fileTitle("language-and-time")).toBe("Language and time")
+    expect(fileTitle("spawn-exceptions")).toBe("Spawn exceptions")
   })
 })
 

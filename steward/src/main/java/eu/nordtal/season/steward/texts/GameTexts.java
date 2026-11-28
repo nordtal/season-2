@@ -371,6 +371,9 @@ public interface GameTexts {
     @Name("Select spawn exceptions in the game")
     MessageRef selectSpawnExceptions();
 
+    @Name("Starting capture")
+    MessageRef startingCapture();
+
     @Name("Selecting spawn exceptions")
     MessageRef selectingSpawnExceptions();
 

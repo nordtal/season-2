@@ -1,6 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { toast } from "sonner"
 import { afterEach, describe, expect, it, vi } from "vitest"
+
+vi.mock("sonner", () => ({
+  toast: {
+    error: vi.fn<(...args: unknown[]) => void>(),
+    success: vi.fn<(...args: unknown[]) => void>(),
+    warning: vi.fn<(...args: unknown[]) => void>(),
+  },
+}))
 
 import type { ConfigDocument, ConfigEntry, SpawnExceptionBlock } from "@/lib/api"
 import { customEditor } from "@/components/steward/config-editors"
@@ -133,5 +142,75 @@ describe("SpawnExceptionsEditor", () => {
     )
     expect(screen.getByRole("button", { name: "Select in the game" })).toBeTruthy()
     expect(screen.getByText("No door or trapdoor exceptions configured.")).toBeTruthy()
+  })
+
+  it("shows a waiting indicator while capture starts and distinguishes expired and failed runs", async () => {
+    vi.mocked(toast.error).mockClear()
+    let resolveAsk!: (value: Response) => void
+    const pendingAsk = new Promise<Response>((resolve) => {
+      resolveAsk = resolve
+    })
+    let startCount = 0
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
+        if (url.endsWith("/api/smp/capture")) {
+          return Promise.resolve(new Response(JSON.stringify({ taker: "READY" }), { status: 200 }))
+        }
+        if (url.endsWith("/api/smp/spawn-exceptions-editor")) {
+          startCount += 1
+          if (startCount === 1) return pendingAsk
+          return Promise.resolve(new Response(JSON.stringify({ id: "smp:run-2" }), { status: 200 }))
+        }
+        if (url.endsWith("/api/smp/spawn-exceptions-draft")) {
+          return Promise.resolve(new Response(JSON.stringify({ id: "smp:probe-1" }), { status: 200 }))
+        }
+        if (url.includes("/api/commands/smp:probe-1")) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ id: "smp:probe-1", status: "REFUSED", reason: "NO_SPAWN_EXCEPTION_DRAFT" }), {
+              status: 200,
+            }),
+          )
+        }
+        if (url.includes("/api/commands/smp:run-1")) {
+          return Promise.resolve(new Response(JSON.stringify({ id: "smp:run-1", status: "EXPIRED" }), { status: 200 }))
+        }
+        if (url.includes("/api/commands/smp:run-2")) {
+          return Promise.resolve(new Response(JSON.stringify({ id: "smp:run-2", status: "FAILED" }), { status: 200 }))
+        }
+        return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }))
+      }),
+    )
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <SpawnExceptionsEditor file="smp/spawn-exceptions" document={DOC} target={null} />
+      </QueryClientProvider>,
+    )
+
+    const start = screen.getByRole("button", { name: "Select in the game" })
+    fireEvent.click(start)
+
+    const waiting = await screen.findByRole("button", { name: "Starting capture…" })
+    expect(waiting.getAttribute("aria-busy")).toBe("true")
+    expect(waiting.hasAttribute("disabled")).toBe(true)
+
+    resolveAsk(new Response(JSON.stringify({ id: "smp:run-1" }), { status: 200 }))
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith("In-game capture failed", {
+        description: "smp did not respond within two minutes.",
+      })
+    })
+
+    fireEvent.click(screen.getByRole("button", { name: "Select in the game" }))
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith("In-game capture failed", {
+        description: "smp could not complete the action.",
+      })
+    })
   })
 })

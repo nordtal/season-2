@@ -58,19 +58,6 @@ export function sentenceOf(parts: string[], keepBrands = false): string {
   return brandFirst ? joined : joined.charAt(0).toUpperCase() + joined.slice(1)
 }
 
-/** Short words that title case keeps lower case after the first word, as in "Deaths and Graves". */
-const MINOR_WORDS = new Set(["a", "an", "and", "at", "by", "for", "in", "of", "on", "or", "the", "to"])
-
-/** Returns "smp config" as "SMP Config", and "deaths and graves" as "Deaths and Graves". */
-function capitalCase(sentence: string): string {
-  return sentence
-    .split(" ")
-    .map((word, index) =>
-      BRAND.test(word) || (index > 0 && MINOR_WORDS.has(word)) ? word : word.charAt(0).toUpperCase() + word.slice(1),
-    )
-    .join(" ")
-}
-
 /**
  * Drops a word that only repeats the one before it, so `voicechat/voicechat-server` is one name.
  */
@@ -89,5 +76,5 @@ export function serviceTitle(service: string): string {
 export function fileTitle(path: string): string {
   const withoutExtension = path.replace(/\.[a-z0-9]+$/i, "")
   const sentence = sentenceOf(withoutExtension.split(/[-_./]+/), true)
-  return sentence ? capitalCase(withoutRepeats(sentence)) : path
+  return sentence ? withoutRepeats(sentence) : path
 }

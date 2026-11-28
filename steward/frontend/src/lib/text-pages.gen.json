@@ -419,6 +419,7 @@
     "steward.game.start": ["services"],
     "steward.game.start-ask": ["services"],
     "steward.game.start-round": ["services"],
+    "steward.game.starting-capture": ["services"],
     "steward.game.stay-in-new-state": ["services"],
     "steward.game.take-block": ["services"],
     "steward.game.take-corner": ["services"],

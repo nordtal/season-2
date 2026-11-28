@@ -1,4 +1,4 @@
-import { CursorClickIcon, XIcon } from "@/components/ui/icons"
+import { CursorClickIcon, SpinnerIcon, XIcon } from "@/components/ui/icons"
 import { useQuery, type UseQueryResult } from "@tanstack/react-query"
 import type { ReactNode } from "react"
 
@@ -30,17 +30,26 @@ export function captureBlockedBy(readiness: CaptureReadiness | undefined): strin
 export function CaptureStartButton({
   label,
   disabled,
+  busy = false,
   icon,
   onStart,
 }: {
   label: string
   disabled: boolean
+  busy?: boolean
   icon?: ReactNode
   onStart: () => void
 }) {
   return (
-    <Button type="button" variant="outline" disabled={disabled} className="max-sm:w-full" onClick={onStart}>
-      {icon ?? <CursorClickIcon aria-hidden />}
+    <Button
+      type="button"
+      variant="outline"
+      disabled={disabled}
+      aria-busy={busy || undefined}
+      className="max-sm:w-full"
+      onClick={onStart}
+    >
+      {busy ? <SpinnerIcon className="animate-spin" aria-hidden /> : (icon ?? <CursorClickIcon aria-hidden />)}
       {label}
     </Button>
   )
@@ -50,6 +59,7 @@ export function CaptureStartButton({
 export function CaptureSessionControls({
   notice = t("steward.game.capture-waiting"),
   disabled,
+  busyAction = null,
   cancelLabel,
   doneLabel,
   onCancel,
@@ -57,31 +67,44 @@ export function CaptureSessionControls({
 }: {
   notice?: string
   disabled?: boolean
+  busyAction?: "cancel" | "done" | null
   cancelLabel: string
   doneLabel?: string
   onCancel: () => void
   onDone?: () => void
 }) {
   return (
-    <div className="flex flex-col gap-2">
-      <p className="text-xs text-muted-foreground">{notice}</p>
-      <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
         <Button
           type="button"
           variant={onDone ? "secondary" : "destructive"}
-          className="max-sm:w-full"
+          className={onDone ? "max-sm:flex-1" : "max-sm:w-full"}
           disabled={disabled}
+          aria-busy={busyAction === "cancel" || undefined}
           onClick={onCancel}
         >
-          {onDone ? null : <XIcon aria-hidden />}
+          {busyAction === "cancel" ? (
+            <SpinnerIcon className="animate-spin" aria-hidden />
+          ) : onDone ? null : (
+            <XIcon aria-hidden />
+          )}
           {cancelLabel}
         </Button>
         {onDone && doneLabel ? (
-          <Button type="button" className="max-sm:w-full" disabled={disabled} onClick={onDone}>
+          <Button
+            type="button"
+            className="max-sm:flex-1"
+            disabled={disabled}
+            aria-busy={busyAction === "done" || undefined}
+            onClick={onDone}
+          >
+            {busyAction === "done" ? <SpinnerIcon className="animate-spin" aria-hidden /> : null}
             {doneLabel}
           </Button>
         ) : null}
       </div>
+      <p className="text-xs text-muted-foreground">{notice}</p>
     </div>
   )
 }

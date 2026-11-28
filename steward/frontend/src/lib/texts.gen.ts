@@ -1377,6 +1377,7 @@ export type TextArgs = {
     anyway: Arg["choice"]
   }
   "steward.game.start-round": Record<string, never>
+  "steward.game.starting-capture": Record<string, never>
   "steward.game.stay-in-new-state": Record<string, never>
   "steward.game.take-block": Record<string, never>
   "steward.game.take-corner": {

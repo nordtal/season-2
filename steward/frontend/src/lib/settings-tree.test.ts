@@ -100,9 +100,9 @@ describe("humanise", () => {
 
 describe("humanFileName", () => {
   it("reads a file name by the same word rule", () => {
-    expect(humanFileName("bStats/config.yml")).toBe("bStats Config")
-    expect(humanFileName("spark/config.json")).toBe("Spark Config")
-    expect(humanFileName("discordSRV/config.yml")).toBe("Discord SRV Config")
+    expect(humanFileName("bStats/config.yml")).toBe("bStats config")
+    expect(humanFileName("spark/config.json")).toBe("Spark config")
+    expect(humanFileName("discordSRV/config.yml")).toBe("Discord SRV config")
   })
 })
 

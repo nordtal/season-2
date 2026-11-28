@@ -200,7 +200,7 @@ class WheelTurnTest {
             final long bent = ticks.stream()
                     .filter(t -> t.angle() > winner && t.pointer() != WheelTurn.Pointer.REST)
                     .count();
-            assertTrue(bent <= 14, "variant " + e + " holds the pointer bent for " + bent + " ticks");
+            assertTrue(bent <= 10, "variant " + e + " holds the pointer bent for " + bent + " ticks");
             assertEquals(WheelTurn.Pointer.REST, ticks.getLast().pointer());
         }
     }

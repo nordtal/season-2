@@ -133,7 +133,13 @@ public final class WheelTurn {
         for (int t = 0; t < length; t++) {
             final double raw = angle(e, ending, t);
             final double angle = snapped(raw);
-            out.add(new Tick(angle, pointerAt(angle, t > 0 && pegPassed(previous, raw))));
+            final Pointer pointer;
+            if (raw < previous) {
+                pointer = released(e, raw, previous);
+            } else {
+                pointer = pointerAt(angle, t > 0 && pegPassed(previous, raw));
+            }
+            out.add(new Tick(angle, pointer));
             previous = raw;
         }
         return out;
@@ -177,6 +183,18 @@ public final class WheelTurn {
 
     private static boolean pegPassed(final double previous, final double current) {
         return Math.floor((current - 15.0) / 30.0) > Math.floor((previous - 15.0) / 30.0);
+    }
+
+    /**
+     * The pointer while the wheel rolls back from the flap: bent while the peg still presses it, half bent on the
+     * first tick after the peg let go, then straight.
+     */
+    private static Pointer released(final int e, final double raw, final double previous) {
+        final double contact = distance(e) + CONTACT;
+        if (raw >= contact) {
+            return Pointer.TICK2;
+        }
+        return previous >= contact ? Pointer.TICK1 : Pointer.REST;
     }
 
     /** The pixel artist's rule, plus a deflection whenever a fast step crosses a peg between two ticks. */

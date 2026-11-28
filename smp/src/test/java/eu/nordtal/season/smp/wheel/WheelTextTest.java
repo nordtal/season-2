@@ -90,7 +90,7 @@ class WheelTextTest {
     }
 
     @Test
-    void theDialogCountsTheSpinsLeftDownInNaturalWords() {
+    void theSpinCounterNamesEachCountInNaturalWords() {
         assertEquals(
                 "Noch 3 Spins",
                 Wheel.texts(RENDERER, DOCUMENTS, Locale.GERMAN, 3).spins());

@@ -185,9 +185,8 @@ public final class Dialogs {
         }
 
         /**
-         * Draws the pager of {@code paging} at {@code page} on {@code line}.
-         *
-         * Each arrow answers {@code turn} with its page; {@code words} are what the narrator says.
+         * Draws the pager of {@code paging} at {@code page} on {@code line}, {@code words} for the narrator.
+         * Each arrow answers {@code turn} with its page. The arrow past the first or the last page is disabled.
          */
         public BodyLine pager(
                 final BodyLine line,
@@ -196,12 +195,13 @@ public final class Dialogs {
                 final String words,
                 final BiConsumer<Player, Integer> turn) {
             final int shown = paging.clamp(page);
-            return line.pager(
-                    shown + 1,
-                    paging.pages(),
-                    new BodyLine.Press(click(player -> turn.accept(player, paging.next(shown))), null),
-                    new BodyLine.Press(click(player -> turn.accept(player, paging.previous(shown))), null),
-                    words);
+            final BodyLine.Press next = shown + 1 < paging.pages()
+                    ? new BodyLine.Press(click(player -> turn.accept(player, shown + 1)), null)
+                    : BodyLine.Press.NONE;
+            final BodyLine.Press previous = shown > 0
+                    ? new BodyLine.Press(click(player -> turn.accept(player, shown - 1)), null)
+                    : BodyLine.Press.NONE;
+            return line.pager(shown + 1, paging.pages(), next, previous, words);
         }
 
         /** The action of a native button, which answers {@code answer} with the player and what the inputs hold. */

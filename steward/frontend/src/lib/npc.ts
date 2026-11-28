@@ -160,10 +160,12 @@ export const NODE_WIDTH = 224
 export const MARGIN = 24
 export const GAP_X = 40
 export const GAP_Y = 24
-const HEADER_HEIGHT = 42
+const HEADER_HEIGHT = 44
 const BODY_HEIGHT = 85
+const LEAST_BODY_HEIGHT = 35
 const ROWS_PADDING = 17
 const MOST_ROW_HEIGHT = 52
+const LEAST_ROW_HEIGHT = 32
 const ROW_GAP = 4
 
 /**
@@ -173,6 +175,12 @@ const ROW_GAP = 4
 export function nodeHeight(step: NpcStep): number {
   const rows = Math.max(1, step.answers.length)
   return HEADER_HEIGHT + BODY_HEIGHT + ROWS_PADDING + rows * MOST_ROW_HEIGHT + (rows - 1) * ROW_GAP
+}
+
+/** The least a step's card can take: one line of text and rows of one line. */
+function leastHeight(step: NpcStep): number {
+  const rows = Math.max(1, step.answers.length)
+  return HEADER_HEIGHT + LEAST_BODY_HEIGHT + ROWS_PADDING + rows * LEAST_ROW_HEIGHT + (rows - 1) * ROW_GAP
 }
 
 export function sizeOf(step: NpcStep, sizes?: NodeSizes): NodeSize {
@@ -458,10 +466,12 @@ export function labelOf(step: NpcStep): string {
 
 /** Whether two steps cover each other on the canvas, as steps saved without a place do. */
 export function overlapping(dialogue: Dialogue, sizes?: NodeSizes): boolean {
+  // An unmeasured card counts at its least, so a layout that only might overlap is left as it was saved.
+  const sizeFor = (step: NpcStep) => sizes?.get(step.id) ?? { width: NODE_WIDTH, height: leastHeight(step) }
   return dialogue.steps.some((a, index) => {
-    const aSize = sizeOf(a, sizes)
+    const aSize = sizeFor(a)
     return dialogue.steps.slice(index + 1).some((b) => {
-      const bSize = sizeOf(b, sizes)
+      const bSize = sizeFor(b)
       return rectsOverlap(a.x, a.y, aSize.width, aSize.height, b.x, b.y, bSize.width, bSize.height)
     })
   })

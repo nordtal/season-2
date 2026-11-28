@@ -124,7 +124,13 @@ describe("adding, moving, placing and deleting steps", () => {
       answers: [{ text: { en: "W".repeat(14), de: "x" } }],
     })
     expect(nodeHeight(short)).toBe(nodeHeight(wide))
-    expect(nodeHeight(wide)).toBe(42 + 85 + 17 + 52)
+    expect(nodeHeight(wide)).toBe(44 + 85 + 17 + 52)
+  })
+
+  it("leaves a saved layout that only an unmeasured estimate would overlap", () => {
+    const saved = npcOf([step("a", { x: 24, y: 24 }), step("b", { x: 24, y: 184 })])
+    expect(overlapping(saved.dialogue)).toBe(false)
+    expect(overlapping(npcOf([step("a"), step("b")]).dialogue)).toBe(true)
   })
 
   it("adds a step at given coordinates without overlapping existing steps", () => {

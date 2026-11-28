@@ -14,33 +14,45 @@ import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.TextDecoration;
 
 /** Measures a composed component against the assembled pack's fonts, as the client advances through it. */
-final class Advances {
+public final class Advances {
 
     /** How far the client advances an object such as a sprite or a face. */
-    static final int OBJECT = 8;
+    public static final int OBJECT = 8;
 
     private static final Map<String, Map<Integer, Integer>> TABLES = new HashMap<>();
 
     private Advances() {}
 
     /** An object's text row, counted from 0, and the cursor's advance from the row's start where it begins. */
-    record Spot(int row, int x) {}
+    public record Spot(int row, int x) {}
 
     /** Returns how far each text row of {@code component} moves the cursor, a row ending at each line break. */
-    static List<Integer> rows(final Component component) {
+    public static List<Integer> rows(final Component component) {
+        return rows(component, Map.of());
+    }
+
+    /**
+     * As {@link #rows(Component)}, with {@code outside} giving each font outside the pack one advance for all glyphs.
+     * The nightly map pack's fonts are such fonts.
+     */
+    public static List<Integer> rows(final Component component, final Map<String, Integer> outside) {
         final List<Integer> rows = new ArrayList<>(List.of(0));
-        walk(component, rows, new ArrayList<>());
+        walk(component, rows, new ArrayList<>(), outside);
         return rows;
     }
 
     /** Returns where each object of {@code component} begins, in the order the client draws them. */
-    static List<Spot> objects(final Component component) {
+    public static List<Spot> objects(final Component component) {
         final List<Spot> spots = new ArrayList<>();
-        walk(component, new ArrayList<>(List.of(0)), spots);
+        walk(component, new ArrayList<>(List.of(0)), spots, Map.of());
         return spots;
     }
 
-    private static void walk(final Component component, final List<Integer> rows, final List<Spot> spots) {
+    private static void walk(
+            final Component component,
+            final List<Integer> rows,
+            final List<Spot> spots,
+            final Map<String, Integer> outside) {
         if (component instanceof ObjectComponent) {
             spots.add(new Spot(rows.size() - 1, rows.getLast()));
             rows.set(rows.size() - 1, rows.getLast() + OBJECT);
@@ -52,17 +64,17 @@ final class Advances {
                 if (codePoint == '\n') {
                     rows.add(0);
                 } else {
-                    rows.set(rows.size() - 1, rows.getLast() + advance(id, codePoint) + bold(component));
+                    rows.set(rows.size() - 1, rows.getLast() + advance(id, codePoint, outside) + bold(component));
                 }
             }
         }
         for (final Component child : component.children()) {
-            walk(child, rows, spots);
+            walk(child, rows, spots, outside);
         }
     }
 
     /** Returns where the first text component whose content equals {@code target} begins on row 0. */
-    static int firstTextX(final Component component, final String target) {
+    public static int firstTextX(final Component component, final String target) {
         final int[] found = {Integer.MIN_VALUE};
         findText(component, target, new int[] {0}, found);
         if (found[0] == Integer.MIN_VALUE) {
@@ -90,7 +102,7 @@ final class Advances {
                 if (codePoint == '\n') {
                     return;
                 }
-                cursor[0] += advance(id, codePoint) + bold(component);
+                cursor[0] += advance(id, codePoint, Map.of()) + bold(component);
             }
         }
         for (final Component child : component.children()) {
@@ -99,13 +111,13 @@ final class Advances {
     }
 
     /** Returns how far {@code component} moves the cursor. */
-    static int of(final Component component) {
+    public static int of(final Component component) {
         int total = component instanceof ObjectComponent ? OBJECT : 0;
         if (component instanceof final TextComponent text) {
             final Key font = component.style().font();
             final String id = font == null ? "minecraft:default" : font.asString();
             for (final int codePoint : text.content().codePoints().toArray()) {
-                total += advance(id, codePoint) + bold(component);
+                total += advance(id, codePoint, Map.of()) + bold(component);
             }
         }
         for (final Component child : component.children()) {
@@ -119,7 +131,11 @@ final class Advances {
         return component.style().decoration(TextDecoration.BOLD) == TextDecoration.State.TRUE ? 1 : 0;
     }
 
-    private static int advance(final String font, final int codePoint) {
+    private static int advance(final String font, final int codePoint, final Map<String, Integer> outside) {
+        final Integer fixed = outside.get(font);
+        if (fixed != null) {
+            return fixed;
+        }
         final boolean letters = Glyphs.FONT_UI_TEXT.containsValue(font) || "minecraft:default".equals(font);
         if (letters && !Character.isSupplementaryCodePoint(codePoint)) {
             // Vanilla's letters, which the pack does not hold: the build's measured table.

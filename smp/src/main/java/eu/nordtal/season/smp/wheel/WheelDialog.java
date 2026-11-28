@@ -59,6 +59,9 @@ final class WheelDialog {
     /** The item group whose cooldown plays the spin. */
     static final Key GROUP = Key.key("nordtal", "wheel");
 
+    /** The item group whose cooldown plays the pop-in. */
+    static final Key OPEN_GROUP = Key.key("nordtal", "wheel_open");
+
     static final int BODIES = 2;
     private static final int BASE_BODY = 0;
     private static final int FOIL_BODY = 1;
@@ -121,12 +124,13 @@ final class WheelDialog {
             final @Nullable ClickEvent click,
             final DialogAction close) {
         final List<Boolean> foil = prizes.stream().map(WheelDialog::glints).toList();
+        final @Nullable Key group = group(plan, resting);
         final ItemStack paper = named(texts.heading());
         final ItemStack shining = paper.clone();
         shining.setData(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true);
         final List<DialogBody> bodies = List.of(
-                lone(stack(paper, "base", plan.base(foil)), rows),
-                DialogBody.item(stack(shining, "foil", plan.foil(foil)))
+                lone(stack(paper, "base", plan.base(foil), group), rows),
+                DialogBody.item(stack(shining, "foil", plan.foil(foil), group))
                         .showDecorations(false)
                         .showTooltip(false)
                         .width(rows.itemWidth())
@@ -296,16 +300,30 @@ final class WheelDialog {
         return stack;
     }
 
-    /** One of {@code item}, drawn by the wheel model {@code model} from {@code strings}, in the wheel's group. */
-    static ItemStack stack(final ItemStack item, final String model, final List<String> strings) {
+    /**
+     * The cooldown group the dialog of {@code plan} plays on, or null for a rested wheel, which plays nothing.
+     * The client applies a cooldown a frame before it replaces the dialog, so the dialog still open has to ignore it.
+     */
+    static @Nullable Key group(final WheelPlan plan, final @Nullable List<ItemStack> resting) {
+        if (plan.variant() == WheelPlan.WAITING) {
+            return OPEN_GROUP;
+        }
+        return resting == null ? GROUP : null;
+    }
+
+    /** One of {@code item}, drawn by the wheel model {@code model} from {@code strings}, in {@code group} if any. */
+    static ItemStack stack(
+            final ItemStack item, final String model, final List<String> strings, final @Nullable Key group) {
         final ItemStack stack = item.asOne();
         stack.setData(DataComponentTypes.ITEM_MODEL, Key.key("nordtal", "wheel/" + model));
         stack.setData(
                 DataComponentTypes.CUSTOM_MODEL_DATA,
                 CustomModelData.customModelData().addStrings(strings).build());
-        stack.setData(
-                DataComponentTypes.USE_COOLDOWN,
-                UseCooldown.useCooldown(1).cooldownGroup(GROUP).build());
+        if (group != null) {
+            stack.setData(
+                    DataComponentTypes.USE_COOLDOWN,
+                    UseCooldown.useCooldown(1).cooldownGroup(group).build());
+        }
         return stack;
     }
 }

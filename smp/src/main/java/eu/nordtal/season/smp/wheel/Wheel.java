@@ -168,7 +168,7 @@ public final class Wheel {
                 }
                 final Dialogs.Send send = dialogs.send();
                 final ClickEvent press = count > 0 ? send.clickUnless(() -> turning.containsKey(id), this::spin) : null;
-                player.setCooldown(WheelDialog.GROUP, timetable.open());
+                player.setCooldown(WheelDialog.OPEN_GROUP, timetable.open());
                 player.showDialog(WheelDialog.of(
                         plan, stacks, stacks, timetable.rows(), texts(locale, count), count > 0, press, closing(send)));
                 stopPopping(id);
@@ -407,7 +407,7 @@ public final class Wheel {
             final List<ItemStack> stacks,
             final Locale locale,
             final int spinsLeft) {
-        player.setCooldown(WheelDialog.GROUP, timetable.open());
+        player.setCooldown(WheelDialog.OPEN_GROUP, timetable.open());
         player.showDialog(WheelDialog.of(
                 WheelPlan.waiting(face),
                 stacks,

@@ -101,6 +101,9 @@ class WheelTextTest {
                 "Keine Spins mehr",
                 Wheel.texts(RENDERER, DOCUMENTS, Locale.GERMAN, 0).spins());
         assertEquals(
+                "Keine Spins mehr",
+                Wheel.texts(RENDERER, DOCUMENTS, Locale.GERMAN, 0).none());
+        assertEquals(
                 "2 spins left",
                 Wheel.texts(RENDERER, DOCUMENTS, Locale.ENGLISH, 2).spins());
         assertEquals(

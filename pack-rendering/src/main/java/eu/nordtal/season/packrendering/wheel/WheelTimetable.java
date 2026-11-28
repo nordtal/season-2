@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.Properties;
 
 /**
- * The wooden wheel's timetable in cooldown ticks of the item group {@code nordtal:wheel}.
+ * The wooden wheel's timetable in cooldown ticks, of {@code nordtal:wheel} and the pop-in's {@code nordtal:wheel_open}.
  * The build writes it with the pack's turn. Each variant {@code e} has a direct and a rebound ending.
  *
  * @param cooldown the turn's cooldown, as long as the longest variant's turn

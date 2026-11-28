@@ -1358,7 +1358,6 @@ export type TextArgs = {
     from: Arg["text"]
     to: Arg["text"]
   }
-  "steward.game.spawn-exceptions-capture-expired": Record<string, never>
   "steward.game.spawn-exceptions-capture-failed": Record<string, never>
   "steward.game.spawn-exceptions-saved": Record<string, never>
   "steward.game.spins-awarded": {

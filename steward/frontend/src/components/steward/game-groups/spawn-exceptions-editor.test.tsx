@@ -144,12 +144,13 @@ describe("SpawnExceptionsEditor", () => {
     expect(screen.getByText("No door or trapdoor exceptions configured.")).toBeTruthy()
   })
 
-  it("shows a waiting indicator while capture starts and reports a cause and next step when capture expires", async () => {
+  it("shows a waiting indicator while capture starts and distinguishes expired and failed runs", async () => {
     vi.mocked(toast.error).mockClear()
     let resolveAsk!: (value: Response) => void
     const pendingAsk = new Promise<Response>((resolve) => {
       resolveAsk = resolve
     })
+    let startCount = 0
     vi.stubGlobal(
       "fetch",
       vi.fn((input: RequestInfo | URL) => {
@@ -158,20 +159,25 @@ describe("SpawnExceptionsEditor", () => {
           return Promise.resolve(new Response(JSON.stringify({ taker: "READY" }), { status: 200 }))
         }
         if (url.endsWith("/api/smp/spawn-exceptions-editor")) {
-          return pendingAsk
+          startCount += 1
+          if (startCount === 1) return pendingAsk
+          return Promise.resolve(new Response(JSON.stringify({ id: "smp:run-2" }), { status: 200 }))
         }
         if (url.endsWith("/api/smp/spawn-exceptions-draft")) {
-          return Promise.resolve(new Response(JSON.stringify({ id: "probe-1" }), { status: 200 }))
+          return Promise.resolve(new Response(JSON.stringify({ id: "smp:probe-1" }), { status: 200 }))
         }
-        if (url.includes("/api/commands/probe-1")) {
+        if (url.includes("/api/commands/smp:probe-1")) {
           return Promise.resolve(
-            new Response(JSON.stringify({ id: "probe-1", status: "REFUSED", reason: "NO_SPAWN_EXCEPTION_DRAFT" }), {
+            new Response(JSON.stringify({ id: "smp:probe-1", status: "REFUSED", reason: "NO_SPAWN_EXCEPTION_DRAFT" }), {
               status: 200,
             }),
           )
         }
-        if (url.includes("/api/commands/run-1")) {
-          return Promise.resolve(new Response(JSON.stringify({ id: "run-1", status: "EXPIRED" }), { status: 200 }))
+        if (url.includes("/api/commands/smp:run-1")) {
+          return Promise.resolve(new Response(JSON.stringify({ id: "smp:run-1", status: "EXPIRED" }), { status: 200 }))
+        }
+        if (url.includes("/api/commands/smp:run-2")) {
+          return Promise.resolve(new Response(JSON.stringify({ id: "smp:run-2", status: "FAILED" }), { status: 200 }))
         }
         return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }))
       }),
@@ -191,11 +197,19 @@ describe("SpawnExceptionsEditor", () => {
     expect(waiting.getAttribute("aria-busy")).toBe("true")
     expect(waiting.hasAttribute("disabled")).toBe(true)
 
-    resolveAsk(new Response(JSON.stringify({ id: "run-1" }), { status: 200 }))
+    resolveAsk(new Response(JSON.stringify({ id: "smp:run-1" }), { status: 200 }))
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("In-game capture failed", {
-        description: "SMP did not answer in time. Check that SMP is running and try again.",
+        description: "smp did not respond within two minutes.",
+      })
+    })
+
+    fireEvent.click(screen.getByRole("button", { name: "Select in the game" }))
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith("In-game capture failed", {
+        description: "smp could not complete the action.",
       })
     })
   })

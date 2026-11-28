@@ -18,7 +18,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme="dark"
-      className="toaster group font-sans"
+      className="toaster group"
       icons={{
         success: <CheckCircleIcon className="size-4 text-success" />,
         info: <InfoIcon className="size-4" />,
@@ -29,7 +29,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       style={TOAST_VARS}
       toastOptions={{
         classNames: {
-          toast: "cn-toast font-sans",
+          toast: "cn-toast",
           error: "border-destructive/50",
           description: "text-muted-foreground",
         },

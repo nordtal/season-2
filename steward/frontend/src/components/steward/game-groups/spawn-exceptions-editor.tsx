@@ -13,10 +13,10 @@ import {
   type SpawnExceptionBlock,
 } from "@/lib/api"
 import { announceSave } from "@/lib/announce-save"
-import { finalRun } from "@/lib/queries-commands"
+import { askUntilDone, finalRun, RunNotDone } from "@/lib/queries-commands"
 import { keys } from "@/lib/query-keys"
 import { useSaveConfig } from "@/lib/queries"
-import { message, t } from "@/lib/texts"
+import { t } from "@/lib/texts"
 import { draftSections } from "@/components/steward/configuration"
 import type { CustomEditorProps } from "@/components/steward/config-editors"
 import type { SectionValues } from "@/components/steward/repeatable-cards"
@@ -211,15 +211,15 @@ export function SpawnExceptionsEditor({ file, document }: CustomEditorProps) {
   ): Promise<CommandRun | undefined> => {
     setPending(action)
     try {
-      const done = await ask(client, path, body)
-      if (done.status === "DONE") return done
-      if (done.status === "REFUSED" && done.reason === "NO_SPAWN_EXCEPTION_DRAFT") setCapturing(false)
-      void client.invalidateQueries({ queryKey: keys.captureReadiness })
-      toast.error(t("steward.game.spawn-exceptions-capture-failed"), {
-        description: done.result ? message(done.result) : t("steward.game.spawn-exceptions-capture-expired"),
-      })
+      return await askUntilDone(client, path, body)
     } catch (error) {
-      toast.error(t("steward.game.spawn-exceptions-capture-failed"), { description: errorMessage(error) })
+      if (error instanceof RunNotDone) {
+        if (error.run.status === "REFUSED" && error.run.reason === "NO_SPAWN_EXCEPTION_DRAFT") setCapturing(false)
+        void client.invalidateQueries({ queryKey: keys.captureReadiness })
+        toast.error(t("steward.game.spawn-exceptions-capture-failed"), { description: error.message })
+      } else {
+        toast.error(t("steward.game.spawn-exceptions-capture-failed"), { description: errorMessage(error) })
+      }
     } finally {
       setPending(null)
     }
@@ -297,7 +297,7 @@ export function SpawnExceptionsEditor({ file, document }: CustomEditorProps) {
           <CaptureSessionControls
             notice={t("steward.game.selecting-spawn-exceptions")}
             disabled={off}
-            busyAction={pending === "save" ? "done" : pending === "discard" ? "cancel" : null}
+            busyAction={pending === "save" || save.isPending ? "done" : pending === "discard" ? "cancel" : null}
             cancelLabel={t("steward.game.discard-areas")}
             doneLabel={t("steward.game.save-areas")}
             onCancel={() => void cancelCapture()}

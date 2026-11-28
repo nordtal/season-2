@@ -1213,7 +1213,6 @@
     "steward.game.side-top": [["Top"]],
     "steward.game.side-west": [["West"]],
     "steward.game.span": [[{"v":"from"}," to ",{"v":"to"}]],
-    "steward.game.spawn-exceptions-capture-expired": [["SMP did not answer in time. Check that SMP is running and try again."]],
     "steward.game.spawn-exceptions-capture-failed": [["In-game capture failed"]],
     "steward.game.spawn-exceptions-saved": [["The spawn exceptions are saved and apply now"]],
     "steward.game.spins-awarded": [[{"v":"total","k":"number"}," ",{"b":"terms.spin","with":{"n":"total"}}," in total"]],

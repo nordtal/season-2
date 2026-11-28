@@ -67,7 +67,7 @@ final class WheelDialog {
      * The panel's top, which the header draws from.
      * It leaves as much room between the header's ink and the pointer as between the base and the panel's border.
      */
-    private static final int TOP = 49;
+    private static final int TOP = 50;
 
     /** The panel's one margin around the header, the wheel and the plate. */
     private static final int MARGIN = 7;

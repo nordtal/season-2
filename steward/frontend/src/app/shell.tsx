@@ -61,7 +61,7 @@ function SignedIn({ me, isMobile }: { me: Me; isMobile: boolean }) {
       >
         <AppFrame me={me} />
         {/* On a phone the toasts are at the bottom centre, where a corner toast would cover a control. One Toaster serves every `toast()` call. */}
-        <Toaster position={isMobile ? "bottom-center" : "bottom-right"} richColors closeButton />
+        <Toaster position={isMobile ? "bottom-center" : "bottom-right"} closeButton />
         <CommandPalette />
         {/* It is inside the shell, because the setup and key pages call nothing that could ask for a step-up. */}
         <StepUp />

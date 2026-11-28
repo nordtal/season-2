@@ -1358,6 +1358,7 @@ export type TextArgs = {
     from: Arg["text"]
     to: Arg["text"]
   }
+  "steward.game.spawn-exceptions-capture-expired": Record<string, never>
   "steward.game.spawn-exceptions-capture-failed": Record<string, never>
   "steward.game.spawn-exceptions-saved": Record<string, never>
   "steward.game.spins-awarded": {
@@ -1377,6 +1378,7 @@ export type TextArgs = {
     anyway: Arg["choice"]
   }
   "steward.game.start-round": Record<string, never>
+  "steward.game.starting-capture": Record<string, never>
   "steward.game.stay-in-new-state": Record<string, never>
   "steward.game.take-block": Record<string, never>
   "steward.game.take-corner": {

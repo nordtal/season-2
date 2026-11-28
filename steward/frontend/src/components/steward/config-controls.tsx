@@ -19,7 +19,7 @@ import { useBreach, useBreaches } from "@/components/steward/breach-context"
 /** `configuration.tsx` and `repeatable-cards.tsx` share it, so neither imports the other. */
 
 /**
- * Built like `Labels.of`: no extension, words split, Capital Case. It is here so that `config-search.tsx` can import it without a cycle.
+ * Built like `Labels.of`: no extension, words split, sentence case. It is here so that `config-search.tsx` can import it without a cycle.
  */
 export function humanFileName(name: string): string {
   return fileTitle(name)

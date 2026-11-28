@@ -21,6 +21,7 @@ import { draftSections } from "@/components/steward/configuration"
 import type { CustomEditorProps } from "@/components/steward/config-editors"
 import type { SectionValues } from "@/components/steward/repeatable-cards"
 import { SaveDraft, noticeOf, useGroupDraft } from "@/components/steward/group-draft"
+import { PinnedRow } from "@/components/steward/settings-view"
 import {
   CaptureBlockedNote,
   CaptureSessionControls,
@@ -162,7 +163,7 @@ export function SpawnExceptionsEditor({ file, document }: CustomEditorProps) {
   const { draft, count, invalid, set, submit, discard, save } = useGroupDraft(file, document, mutation)
   const readiness = useCaptureReadiness()
   const [capturing, setCapturing] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<"start" | "save" | "discard" | null>(null)
   const probed = useRef(false)
 
   const sections = useMemo(() => (entry ? draftSections(draft, entry) : []), [draft, entry])
@@ -203,32 +204,36 @@ export function SpawnExceptionsEditor({ file, document }: CustomEditorProps) {
 
   if (entry === undefined) return null
 
-  const run = async (path: string, body: unknown): Promise<CommandRun | undefined> => {
-    setBusy(true)
+  const run = async (
+    action: "start" | "save" | "discard",
+    path: string,
+    body: unknown,
+  ): Promise<CommandRun | undefined> => {
+    setPending(action)
     try {
       const done = await ask(client, path, body)
       if (done.status === "DONE") return done
       if (done.status === "REFUSED" && done.reason === "NO_SPAWN_EXCEPTION_DRAFT") setCapturing(false)
       void client.invalidateQueries({ queryKey: keys.captureReadiness })
       toast.error(t("steward.game.spawn-exceptions-capture-failed"), {
-        description: done.result ? message(done.result) : undefined,
+        description: done.result ? message(done.result) : t("steward.game.spawn-exceptions-capture-expired"),
       })
     } catch (error) {
       toast.error(t("steward.game.spawn-exceptions-capture-failed"), { description: errorMessage(error) })
     } finally {
-      setBusy(false)
+      setPending(null)
     }
     return undefined
   }
 
   const startCapture = async () => {
-    if (await run("/api/smp/spawn-exceptions-editor", { entries: blocksFromSections(sections) })) {
+    if (await run("start", "/api/smp/spawn-exceptions-editor", { entries: blocksFromSections(sections) })) {
       setCapturing(true)
     }
   }
 
   const doneCapture = async () => {
-    const read = await run("/api/smp/spawn-exceptions-draft", { step: "READ" })
+    const read = await run("save", "/api/smp/spawn-exceptions-draft", { step: "READ" })
     const blocks = read ? blocksOf(read) : undefined
     if (blocks === undefined) return
     const merged = mergeCaptured(sections, blocks)
@@ -239,14 +244,14 @@ export function SpawnExceptionsEditor({ file, document }: CustomEditorProps) {
         onSuccess: (saved) => {
           set("entries", undefined)
           announceSave(t("steward.game.spawn-exceptions-saved"), saved.reload)
-          void run("/api/smp/spawn-exceptions-draft", { step: "CLOSE" }).then(() => setCapturing(false))
+          void run("save", "/api/smp/spawn-exceptions-draft", { step: "CLOSE" }).then(() => setCapturing(false))
         },
       },
     )
   }
 
   const cancelCapture = async () => {
-    if (await run("/api/smp/spawn-exceptions-draft", { step: "CLOSE" })) {
+    if (await run("discard", "/api/smp/spawn-exceptions-draft", { step: "CLOSE" })) {
       setCapturing(false)
       discard()
     }
@@ -267,6 +272,7 @@ export function SpawnExceptionsEditor({ file, document }: CustomEditorProps) {
   }
 
   const blocked = captureBlockedBy(readiness.data)
+  const busy = pending !== null
   const off = !document.writable || save.isPending || busy || blocked !== null
   const notice = noticeOf(document)
 
@@ -279,8 +285,11 @@ export function SpawnExceptionsEditor({ file, document }: CustomEditorProps) {
         {!capturing ? (
           <div className="flex flex-wrap items-center gap-2">
             <CaptureStartButton
-              label={t("steward.game.select-spawn-exceptions")}
+              label={
+                pending === "start" ? t("steward.game.starting-capture") : t("steward.game.select-spawn-exceptions")
+              }
               disabled={off}
+              busy={pending === "start"}
               onStart={() => void startCapture()}
             />
           </div>
@@ -288,6 +297,7 @@ export function SpawnExceptionsEditor({ file, document }: CustomEditorProps) {
           <CaptureSessionControls
             notice={t("steward.game.selecting-spawn-exceptions")}
             disabled={off}
+            busyAction={pending === "save" ? "done" : pending === "discard" ? "cancel" : null}
             cancelLabel={t("steward.game.discard-areas")}
             doneLabel={t("steward.game.save-areas")}
             onCancel={() => void cancelCapture()}
@@ -300,7 +310,7 @@ export function SpawnExceptionsEditor({ file, document }: CustomEditorProps) {
       {sections.length === 0 ? (
         <Empty title={t("steward.game.no-spawn-exceptions")} />
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-4">
           {sections.map((row, index) => {
             const world = text(row, "world")
             const x = text(row, "x")
@@ -328,7 +338,8 @@ export function SpawnExceptionsEditor({ file, document }: CustomEditorProps) {
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-sm"
+                    size="icon"
+                    className="mr-px"
                     disabled={!document.writable}
                     aria-label={t("steward.game.remove-it")}
                     onClick={() => removeRow(index)}
@@ -437,14 +448,16 @@ export function SpawnExceptionsEditor({ file, document }: CustomEditorProps) {
       )}
 
       {!capturing ? (
-        <SaveDraft
-          count={count}
-          invalid={invalid}
-          writable={document.writable}
-          pending={save.isPending}
-          onDiscard={discard}
-          onSave={submit}
-        />
+        <PinnedRow>
+          <SaveDraft
+            count={count}
+            invalid={invalid}
+            writable={document.writable}
+            pending={save.isPending}
+            onDiscard={discard}
+            onSave={submit}
+          />
+        </PinnedRow>
       ) : null}
     </div>
   )

@@ -1,9 +1,11 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import type { NpcMenu } from "@/lib/api"
-import { blankNpc } from "@/lib/npc"
-import { InspectorHeader, ThenPicker } from "@/components/steward/npc/step-panel"
+import type { NpcMenu, NpcTextMeasurement } from "@/lib/api"
+import { blankNpc, problemsOf, warningsOf } from "@/lib/npc"
+import { measureKey } from "@/lib/queries-npcs"
+import { DialoguePreview } from "@/components/steward/npc/preview"
+import { InspectorHeader, StepPanel, ThenPicker } from "@/components/steward/npc/step-panel"
 
 const menus: NpcMenu[] = [
   { key: "objectives", hint: { en: "Open objectives", de: "German objectives hint" } },
@@ -94,5 +96,88 @@ describe("the inspector header", () => {
     expect(screen.getByRole("button", { name: "Start here" })).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Delete step" }))
     expect(onDelete).toHaveBeenCalledWith("b")
+  })
+})
+
+describe("step validation and preview consistency", () => {
+  afterEach(cleanup)
+
+  it("reports consistent line counts and zero truncation warnings when a body fits the dialogue preview", () => {
+    const en = "Welcome to Nordtal Harbor! Check your gear."
+    const de = "Willkommen im Hafen von Nordtal!"
+    const npc = {
+      ...blankNpc("00000000-0000-0000-0000-000000000001"),
+      name: { en: "Runa", de: "Runa" },
+      place: { world: "world", x: 0, y: 64, z: 0, yaw: 0 },
+      dialogue: {
+        start: "a",
+        steps: [
+          {
+            id: "a",
+            x: 0,
+            y: 0,
+            pages: [{ en, de }],
+            answers: [{ text: { en: "Continue", de: "Weiter" } }],
+          },
+        ],
+      },
+    }
+    const measured = new Map<string, NpcTextMeasurement>([
+      [
+        measureKey({ text: en, kind: "BODY", answers: 1 }),
+        {
+          lines: ["Welcome to Nordtal Harbor!", "Check your gear."],
+          fitted: ["Welcome to Nordtal Harbor!", "Check your gear."],
+          width: 140,
+          room: 226,
+          lineLimit: 4,
+          fits: true,
+        },
+      ],
+      [
+        measureKey({ text: de, kind: "BODY", answers: 1 }),
+        {
+          lines: ["Willkommen im Hafen von Nordtal!"],
+          fitted: ["Willkommen im Hafen von Nordtal!"],
+          width: 165,
+          room: 226,
+          lineLimit: 4,
+          fits: true,
+        },
+      ],
+      [
+        measureKey({ text: "Continue", kind: "ANSWER", answers: 0 }),
+        { lines: ["Continue"], fitted: ["Continue"], width: 50, room: 213, lineLimit: 1, fits: true },
+      ],
+      [
+        measureKey({ text: "Weiter", kind: "ANSWER", answers: 0 }),
+        { lines: ["Weiter"], fitted: ["Weiter"], width: 42, room: 213, lineLimit: 1, fits: true },
+      ],
+    ])
+
+    const step = npc.dialogue.steps[0]
+    const { container } = render(
+      <>
+        <StepPanel
+          npc={npc}
+          step={step}
+          menus={menus}
+          measured={measured}
+          edit={() => undefined}
+          onSelectPage={() => undefined}
+        />
+        <DialoguePreview npc={npc} step={step} pageIndex={0} language="en" measured={measured} />
+      </>,
+    )
+
+    expect(screen.getByText("2 of 4 lines")).toBeTruthy()
+    expect(screen.getByText("1 of 4 lines")).toBeTruthy()
+    expect(screen.queryByText(/The panel is narrower/)).toBeNull()
+    expect(screen.queryByText(/more than/)).toBeNull()
+    expect(problemsOf(npc, measured, menus)).toEqual([])
+    expect(warningsOf(npc, measured)).toEqual([])
+    const previewLines = [...container.querySelectorAll("svg[role='img'] text")].map((node) => node.textContent)
+    expect(previewLines).toContain("Welcome to Nordtal Harbor!")
+    expect(previewLines).toContain("Check your gear.")
   })
 })

@@ -80,7 +80,7 @@ export function requestsOf(npc: Npc, step: NpcStep, language: Language): NpcText
     ...step.pages.map((page, index) => ({
       text: page[language],
       kind: "BODY" as const,
-      answers: index === step.pages.length - 1 ? Math.min(step.answers.length, MOST_ANSWERS) : 0,
+      answers: index === step.pages.length - 1 ? step.answers.length : 0,
     })),
     ...step.answers.map((answer) => ({ text: answer.text[language], kind: "ANSWER" as const, answers: 0 })),
   ]

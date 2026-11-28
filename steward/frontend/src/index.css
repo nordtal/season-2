@@ -366,9 +366,8 @@
 /* Unlayered, so it beats React Flow's unlayered `.react-flow__node:focus-visible { outline: none }`. */
 .npc-flow .react-flow__node:focus-visible {
   outline: 2px solid var(--ring);
-  outline-offset: 4px;
+  outline-offset: 3px;
   border-radius: var(--radius-lg);
-  box-shadow: 0 0 0 2px var(--background);
 }
 
 /* Unlayered, so it beats shadcn's utility classes on the cells that it overrides. */

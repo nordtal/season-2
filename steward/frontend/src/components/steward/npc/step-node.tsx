@@ -70,21 +70,21 @@ export type StepFlowEdge = Edge<StepEdgeData, "step">
 export function StepBadge({ missing, tooLong, linked }: { missing: number; tooLong: boolean; linked: boolean }) {
   if (missing > 0) {
     return (
-      <StatusBadge tone="down" className="px-1.5 text-xs">
+      <StatusBadge tone="down" className="px-1.5 text-badge">
         {t("steward.npcs.missing-count", { count: missing })}
       </StatusBadge>
     )
   }
   if (tooLong) {
     return (
-      <StatusBadge tone="warn" className="px-1.5 text-xs">
+      <StatusBadge tone="warn" className="px-1.5 text-badge">
         {t("steward.npcs.too-long-short")}
       </StatusBadge>
     )
   }
   if (!linked) {
     return (
-      <StatusBadge tone="idle" className="px-1.5 text-xs">
+      <StatusBadge tone="idle" className="px-1.5 text-badge">
         {t("steward.npcs.unlinked")}
       </StatusBadge>
     )
@@ -224,7 +224,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
               onPointerDown={(event) => onStartDrag(step.id, event)}
               className="nodrag -mx-1 -my-2 inline-flex min-h-8 min-w-8 cursor-grab items-center justify-center px-1 py-2 active:cursor-grabbing"
             >
-              <span className="inline-flex items-center gap-1 rounded-sm bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground">
+              <span className="inline-flex items-center gap-1 rounded-sm bg-secondary px-1.5 py-0.5 text-badge font-medium text-secondary-foreground">
                 <TERM_ICON.start aria-hidden className="size-3 shrink-0 text-primary" />
                 {t("steward.npcs.start")}
               </span>
@@ -232,7 +232,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
           </Hint>
         ) : null}
         {step.pages.length > 1 ? (
-          <Badge variant="outline" className="px-1.5 text-xs tnum">
+          <Badge variant="outline" className="px-1.5 text-badge tnum">
             {t("steward.npcs.page-count", { count: step.pages.length })}
           </Badge>
         ) : null}
@@ -244,7 +244,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
       <div className="px-3 pb-2.5">
         <p
           lang={language}
-          className={cn("line-clamp-3 text-sm leading-normal", body === "" && "text-muted-foreground")}
+          className={cn("line-clamp-3 text-base leading-snug", body === "" && "text-muted-foreground")}
         >
           {body || t("steward.npcs.no-text")}
         </p>
@@ -259,7 +259,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
               <div
                 key={index}
                 data-row-kind="answer"
-                className="flex min-h-8 items-center justify-between gap-2 rounded-md border border-border/60 bg-secondary/70 pr-1 pl-2 text-sm"
+                className="flex min-h-8 items-center justify-between gap-2 rounded-md bg-secondary pr-1 pl-2 text-sm text-secondary-foreground"
               >
                 <span className="flex size-5 shrink-0 items-center justify-center rounded-sm bg-muted text-xs font-medium text-muted-foreground tnum">
                   {index + 1}
@@ -283,9 +283,9 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
         ) : step.menu !== undefined ? (
           <div
             data-row-kind="action"
-            className="flex min-h-8 items-center justify-between gap-2 rounded-md border border-dashed border-primary/50 bg-primary/10 pr-1 pl-2 text-sm text-foreground"
+            className="flex min-h-8 items-center justify-between gap-2 rounded-md bg-accent pr-1 pl-2 text-sm font-medium text-accent-foreground"
           >
-            <ArrowSquareOutIcon aria-hidden className="size-3.5 shrink-0 text-primary" />
+            <ArrowSquareOutIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
             <TruncatedLabel text={thenLabel} tip={thenLabel} />
             <OutputPort id="then" open={false} />
           </div>

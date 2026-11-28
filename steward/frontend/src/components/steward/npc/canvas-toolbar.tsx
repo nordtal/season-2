@@ -151,7 +151,6 @@ export function buildFlowEdges(
 export function computeTranslateExtent(
   dialogue: Dialogue,
   containerSize: { width: number; height: number },
-  inspectorWidth: number,
   toolbarClearance: number,
   zoom: number,
   getNodeSize: (stepId: string, fallbackStep?: Dialogue["steps"][number]) => NodeSize,
@@ -169,7 +168,7 @@ export function computeTranslateExtent(
     maxY = Math.max(maxY, step.y + size.height)
   }
   const z = Math.max(MIN_ZOOM, zoom)
-  const visibleW = Math.max(160, containerSize.width - inspectorWidth)
+  const visibleW = Math.max(160, containerSize.width)
   const visibleH = Math.max(160, containerSize.height - toolbarClearance)
   const keepVisible = 96
   const padLeft = Math.max(80, (visibleW - keepVisible) / z)

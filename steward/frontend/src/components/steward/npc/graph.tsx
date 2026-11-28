@@ -62,7 +62,7 @@ import { TERM_ICON } from "@/components/steward/term-icons"
  * The dialogue steps on a pan/zoom React Flow canvas on desktop (`xl` and up) and as an indented list below `xl`.
  */
 
-const FIT_MIN_ZOOM = 0.55
+const FIT_MIN_ZOOM = 0.6
 const DEFAULT_TOOLBAR_CLEARANCE = 56
 const FREE_MARGIN = 16
 const MIN_PORT_DRAG_PX = 8
@@ -453,7 +453,10 @@ function StepCanvasInner({
     [dialogue, getNodeSize, setViewport, toolbarClearance],
   )
 
-  const runFit = useEffectEvent((_signal: number) => {
+  const lastFitSignalRef = useRef(-1)
+  const runFit = useEffectEvent((signal: number) => {
+    if (fittedOnceRef.current && signal === lastFitSignalRef.current) return
+    lastFitSignalRef.current = signal
     fitFreeArea(fittedOnceRef.current)
     fittedOnceRef.current = true
   })
@@ -515,7 +518,7 @@ function StepCanvasInner({
     }
     const sizeFor = (stepId: string, fallbackStep?: Dialogue["steps"][number]): NodeSize =>
       measuredById.get(stepId) ?? { width: NODE_WIDTH, height: fallbackStep ? nodeHeight(fallbackStep) : 124 }
-    return computeTranslateExtent(dialogue, containerSize, 0, toolbarClearance, zoom, sizeFor)
+    return computeTranslateExtent(dialogue, containerSize, toolbarClearance, zoom, sizeFor)
   }, [containerSize, dialogue, syncedFlowNodes, toolbarClearance, zoom])
 
   const handleConnect = useCallback(

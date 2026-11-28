@@ -107,7 +107,7 @@ export function StepList({
                     return (
                       <div
                         key={index}
-                        className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-secondary/70 px-2 py-1 text-xs"
+                        className="flex items-center justify-between gap-2 rounded-md bg-secondary px-2 py-1 text-xs text-secondary-foreground"
                       >
                         <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-badge font-medium text-muted-foreground tnum">
                           {index + 1}
@@ -128,8 +128,8 @@ export function StepList({
                   })}
                 </div>
               ) : step.menu !== undefined ? (
-                <div className="flex items-center gap-1.5 rounded-md border border-dashed border-primary/50 bg-primary/10 px-2 py-1 text-xs text-foreground">
-                  <ArrowSquareOutIcon aria-hidden className="size-3.5 shrink-0 text-primary" />
+                <div className="flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
+                  <ArrowSquareOutIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
                   <span className="truncate">{thenLabel}</span>
                 </div>
               ) : (

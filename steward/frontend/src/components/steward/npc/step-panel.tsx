@@ -113,7 +113,7 @@ function StepPageText({
 }) {
   const id = useId()
   const text = step.pages[pageIndex]?.[language] ?? ""
-  const answers = pageIndex === step.pages.length - 1 ? Math.min(step.answers.length, MOST_ANSWERS) : 0
+  const answers = pageIndex === step.pages.length - 1 ? step.answers.length : 0
   const measurement = useKept(
     text === "" ? undefined : measured?.get(measureKey({ text, kind: "BODY", answers })),
     text === "" ? "" : `${step.id}:${pageIndex}:${language}:${answers}`,
@@ -584,7 +584,7 @@ export function StepPanel({
   )
 }
 
-/** Sticky header bar at the top of the inspector naming the selected step and its step-level actions. */
+/** Header bar at the top of the inspector naming the selected step and its step-level actions. */
 export function InspectorHeader({
   npc,
   step,

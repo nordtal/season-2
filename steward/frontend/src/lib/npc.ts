@@ -363,7 +363,7 @@ export function problemsOf(npc: Npc, measured?: Map<string, NpcTextMeasurement>,
   const menuKeys = menus === undefined ? undefined : new Set(menus.map((menu) => menu.key))
   for (const { step } of ordered(npc.dialogue)) {
     step.pages.forEach((page, index) => {
-      const answers = index === step.pages.length - 1 ? Math.min(step.answers.length, MOST_ANSWERS) : 0
+      const answers = index === step.pages.length - 1 ? step.answers.length : 0
       for (const language of LANGUAGES) {
         if (page[language].trim() === "") {
           problems.push({ problem: "step-text", language, step: step.id, page: index })
@@ -395,7 +395,7 @@ export function warningsOf(npc: Npc, measured?: Map<string, NpcTextMeasurement>)
   for (const { step, linked } of ordered(npc.dialogue)) {
     if (!linked) warnings.push({ warning: "unlinked", step: step.id })
     step.pages.forEach((page, index) => {
-      const answers = index === step.pages.length - 1 ? Math.min(step.answers.length, MOST_ANSWERS) : 0
+      const answers = index === step.pages.length - 1 ? step.answers.length : 0
       for (const language of LANGUAGES) {
         if (page[language].trim() === "") continue
         const check = measured?.get(measureKey({ text: page[language], kind: "BODY", answers }))

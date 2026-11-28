@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { NpcMenu } from "@/lib/api"
 import { blankNpc } from "@/lib/npc"
-import { ThenPicker } from "@/components/steward/npc/step-panel"
+import { InspectorHeader, ThenPicker } from "@/components/steward/npc/step-panel"
 
 const menus: NpcMenu[] = [
   { key: "objectives", hint: { en: "Open objectives", de: "German objectives hint" } },
@@ -63,5 +63,36 @@ describe("the Then picker", () => {
     expect(options).toContain("Go to “Step 2: Trade goods”")
     expect(options).toContain("Go to “Step 3”")
     expect(options.join(" ")).not.toContain("No text")
+  })
+})
+
+describe("the inspector header", () => {
+  afterEach(cleanup)
+
+  it("renders a prominent step heading with Start here and Delete step actions for non-start steps", () => {
+    const npc = {
+      ...blankNpc("00000000-0000-0000-0000-000000000001"),
+      dialogue: {
+        start: "a",
+        steps: [
+          { id: "a", x: 0, y: 0, pages: [{ en: "Hello", de: "Hallo" }], answers: [] },
+          { id: "b", x: 300, y: 0, pages: [{ en: "Bye", de: "Tschüss" }], answers: [] },
+        ],
+      },
+    }
+    const onDelete = vi.fn<(id: string) => void>()
+    render(
+      <InspectorHeader
+        npc={npc}
+        step={npc.dialogue.steps[1]}
+        number={2}
+        edit={() => undefined}
+        onDeleteStep={onDelete}
+      />,
+    )
+    expect(screen.getByRole("heading", { level: 2, name: "Step 2" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Start here" })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Delete step" }))
+    expect(onDelete).toHaveBeenCalledWith("b")
   })
 })

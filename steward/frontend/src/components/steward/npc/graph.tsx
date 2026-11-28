@@ -62,8 +62,7 @@ import { TERM_ICON } from "@/components/steward/term-icons"
  * The dialogue steps on a pan/zoom React Flow canvas on desktop (`xl` and up) and as an indented list below `xl`.
  */
 
-const FIT_MIN_ZOOM = 0.75
-const INSPECTOR_WIDTH = 400
+const FIT_MIN_ZOOM = 0.55
 const DEFAULT_TOOLBAR_CLEARANCE = 56
 const FREE_MARGIN = 16
 const MIN_PORT_DRAG_PX = 8
@@ -272,7 +271,6 @@ function StepCanvasInner({
     const box = containerRef.current?.getBoundingClientRect()
     if (!box) return false
     if (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom) return false
-    if (clientX >= box.right - INSPECTOR_WIDTH) return false
     const toolbarBox = toolbarRef.current?.getBoundingClientRect()
     if (
       toolbarBox &&
@@ -415,7 +413,7 @@ function StepCanvasInner({
   }, [edges, sourceHandleSignature])
 
   const fitFreeArea = useCallback(
-    (animate = true) => {
+    (animate = true, fitAll = false) => {
       const box = containerRef.current?.getBoundingClientRect()
       if (!box || box.width === 0 || box.height === 0 || dialogue.steps.length === 0) return
       let minX = Infinity
@@ -433,14 +431,14 @@ function StepCanvasInner({
       const edgeTopAllowance = 28
       const boundsMinY = minY - edgeTopAllowance
       const pad = 24
-      const freeW = Math.max(240, box.width - INSPECTOR_WIDTH - pad * 2)
+      const freeW = Math.max(240, box.width - pad * 2)
       const freeH = Math.max(200, box.height - toolbarClearance - pad * 2)
       const contentW = Math.max(NODE_WIDTH, maxX - minX)
       const contentH = Math.max(120, maxY - boundsMinY)
       const rawZoom = Math.min(MAX_ZOOM, Math.min(freeW / contentW, freeH / contentH))
       const duration = animate && !prefersReducedMotion() ? 200 : 0
 
-      if (rawZoom >= FIT_MIN_ZOOM) {
+      if (rawZoom >= FIT_MIN_ZOOM || fitAll) {
         const fitZoom = Math.max(MIN_ZOOM, rawZoom)
         const x = pad + (freeW - contentW * fitZoom) / 2 - minX * fitZoom
         const y = toolbarClearance + pad + (freeH - contentH * fitZoom) / 2 - boundsMinY * fitZoom
@@ -460,10 +458,12 @@ function StepCanvasInner({
     fittedOnceRef.current = true
   })
 
+  const hasContainer = containerSize.width > 0 && containerSize.height > 0
   useEffect(() => {
+    if (!hasContainer) return undefined
     const id = requestAnimationFrame(() => runFit(fitSignal))
     return () => cancelAnimationFrame(id)
-  }, [fitSignal])
+  }, [fitSignal, hasContainer])
 
   const runPan = useEffectEvent(() => {
     if (!selected) return
@@ -477,7 +477,7 @@ function StepCanvasInner({
     const right = (target.x + size.width) * vp.zoom + vp.x
     const bottom = (target.y + size.height) * vp.zoom + vp.y
     const freeLeft = FREE_MARGIN
-    const freeRight = Math.max(freeLeft + 160, box.width - INSPECTOR_WIDTH - FREE_MARGIN)
+    const freeRight = Math.max(freeLeft + 160, box.width - FREE_MARGIN)
     const freeTop = toolbarClearance + FREE_MARGIN
     const freeBottom = box.height - FREE_MARGIN
     if (left >= freeLeft && right <= freeRight && top >= freeTop && bottom <= freeBottom) return
@@ -515,7 +515,7 @@ function StepCanvasInner({
     }
     const sizeFor = (stepId: string, fallbackStep?: Dialogue["steps"][number]): NodeSize =>
       measuredById.get(stepId) ?? { width: NODE_WIDTH, height: fallbackStep ? nodeHeight(fallbackStep) : 124 }
-    return computeTranslateExtent(dialogue, containerSize, INSPECTOR_WIDTH, toolbarClearance, zoom, sizeFor)
+    return computeTranslateExtent(dialogue, containerSize, 0, toolbarClearance, zoom, sizeFor)
   }, [containerSize, dialogue, syncedFlowNodes, toolbarClearance, zoom])
 
   const handleConnect = useCallback(
@@ -641,7 +641,7 @@ function StepCanvasInner({
     })
     const clamped = clampViewportToNodes({ x: viewportX, y: viewportY, zoom }, rects, {
       left: 0,
-      right: Math.max(160, containerSize.width - INSPECTOR_WIDTH),
+      right: Math.max(160, containerSize.width),
       top: toolbarClearance,
       bottom: Math.max(toolbarClearance + 120, containerSize.height),
     })
@@ -726,7 +726,7 @@ function StepCanvasInner({
           onUndo={onUndo}
           onRedo={onRedo}
           onLanguage={onLanguage}
-          onFit={() => fitFreeArea(true)}
+          onFit={() => fitFreeArea(true, true)}
         />
         <ReactFlow
           nodes={syncedFlowNodes}

@@ -40,6 +40,7 @@ import { keys } from "@/lib/query-keys"
 import { measureKey, useNpc, useNpcMeasurements, useNpcMenus, usePublishNpc, useRemoveNpc } from "@/lib/queries-npcs"
 import { message, t } from "@/lib/texts"
 import { useDebounced } from "@/lib/use-debounced"
+import { cn } from "@/lib/utils"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { EditorHead } from "@/components/steward/npc/editor-head"
 import { type SourcePort, StepCanvas, type TooLong, parseEdgeId } from "@/components/steward/npc/graph"
@@ -47,7 +48,7 @@ import { requestsOf } from "@/components/steward/npc/preview"
 import { type IssueTarget, ProblemsPopover } from "@/components/steward/npc/problems"
 import { NpcSettings } from "@/components/steward/npc/settings"
 import { NarrowDialogueView } from "@/components/steward/npc/step-list"
-import { InspectorEmpty, InspectorPreview, StepPanel } from "@/components/steward/npc/step-panel"
+import { InspectorEmpty, InspectorHeader, InspectorPreview, StepPanel } from "@/components/steward/npc/step-panel"
 import { NpcVersions } from "@/components/steward/npc/versions"
 import { QueryState, Skeleton } from "@/components/steward/query-state"
 import { Hint, StatusBadge } from "@/components/steward/status"
@@ -524,8 +525,15 @@ function Editor({
 
   const inspectorBody = selectedStep ? (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <InspectorHeader
+        npc={npc}
+        step={selectedStep}
+        number={selectedNumber}
+        edit={edit}
+        onDeleteStep={handleDeleteStep}
+      />
       <ScrollArea className="min-h-0 flex-1">
-        <div className="px-3 py-1.5">
+        <div className="px-3 py-2.5">
           <StepPanel
             npc={npc}
             step={selectedStep}
@@ -533,7 +541,6 @@ function Editor({
             measured={measured}
             edit={edit}
             onSelectPage={setPreviewPage}
-            onDeleteStep={handleDeleteStep}
             onQuickNext={handleQuickNext}
             onCreatedStep={(id) => selectAndFocusStep(id, `step-text:${id}:0:en`, true)}
             onFocusField={focusField}
@@ -632,8 +639,9 @@ function Editor({
             />
             <Button
               type="button"
+              variant={dirty ? "default" : "secondary"}
               size="sm"
-              className="shrink-0"
+              className={cn("shrink-0", !dirty && "border-border disabled:text-muted-foreground disabled:opacity-100")}
               disabled={!dirty || publish.isPending}
               onClick={() => send(base)}
             >
@@ -652,49 +660,51 @@ function Editor({
 
         <TabsContent value="dialogue" className="mt-2 sm:mt-3">
           {isDesktop ? (
-            <div className="relative h-npc-canvas min-h-96 w-full overflow-hidden rounded-lg border bg-background">
-              <StepCanvas
-                dialogue={displayDialogue}
-                menus={menus.data ?? []}
-                selected={selectedStep?.id ?? null}
-                selectedEdge={selectedEdge}
-                tooLong={tooLong}
-                language={language}
-                canUndo={canUndo}
-                canRedo={canRedo}
-                fitSignal={fitSignal}
-                panSignal={panSignal}
-                onSelect={(id) => {
-                  setPicked(id)
-                  setPreviewPage(0)
-                  if (id !== null) setPanSignal((n) => n + 1)
-                }}
-                onSelectEdge={setSelectedEdge}
-                onFocusSelectedText={(id) => focusField(`step-text:${id}:0:en`)}
-                onPlace={(id, x, y, sizes) =>
-                  edit((draft) =>
-                    placeStep(overlapping(draft.dialogue, sizes) ? arranged(draft, sizes) : draft, id, x, y, sizes),
-                  )
-                }
-                onLink={handleLinkPort}
-                onCreateFromPort={handleCreateFromPort}
-                onAddLinked={handleAddLinked}
-                onCreateAt={handleCreateAt}
-                onMoveStart={(targetId) => edit((draft) => setStart(draft, targetId))}
-                onAddStep={handleAddStepToolbar}
-                onArrange={(sizes) => {
-                  edit((draft) => arranged(draft, sizes))
-                  setFitSignal((n) => n + 1)
-                }}
-                onUndo={undo}
-                onRedo={redo}
-                onLanguage={setLanguage}
-              />
+            <div className="flex h-npc-canvas min-h-96 w-full overflow-hidden rounded-lg border bg-background">
+              <div className="relative min-w-0 flex-1">
+                <StepCanvas
+                  dialogue={displayDialogue}
+                  menus={menus.data ?? []}
+                  selected={selectedStep?.id ?? null}
+                  selectedEdge={selectedEdge}
+                  tooLong={tooLong}
+                  language={language}
+                  canUndo={canUndo}
+                  canRedo={canRedo}
+                  fitSignal={fitSignal}
+                  panSignal={panSignal}
+                  onSelect={(id) => {
+                    setPicked(id)
+                    setPreviewPage(0)
+                    if (id !== null) setPanSignal((n) => n + 1)
+                  }}
+                  onSelectEdge={setSelectedEdge}
+                  onFocusSelectedText={(id) => focusField(`step-text:${id}:0:en`)}
+                  onPlace={(id, x, y, sizes) =>
+                    edit((draft) =>
+                      placeStep(overlapping(draft.dialogue, sizes) ? arranged(draft, sizes) : draft, id, x, y, sizes),
+                    )
+                  }
+                  onLink={handleLinkPort}
+                  onCreateFromPort={handleCreateFromPort}
+                  onAddLinked={handleAddLinked}
+                  onCreateAt={handleCreateAt}
+                  onMoveStart={(targetId) => edit((draft) => setStart(draft, targetId))}
+                  onAddStep={handleAddStepToolbar}
+                  onArrange={(sizes) => {
+                    edit((draft) => arranged(draft, sizes))
+                    setFitSignal((n) => n + 1)
+                  }}
+                  onUndo={undo}
+                  onRedo={redo}
+                  onLanguage={setLanguage}
+                />
+              </div>
               <aside
                 aria-label={
                   selectedStep ? t("steward.npcs.step-number", { number: selectedNumber }) : t("steward.npcs.graph")
                 }
-                className="absolute inset-y-0 right-0 z-10 flex w-npc-inspector max-w-full flex-col border-l bg-popover text-popover-foreground shadow-lg"
+                className="flex w-npc-inspector shrink-0 flex-col border-l bg-popover text-popover-foreground"
               >
                 {inspectorBody}
               </aside>

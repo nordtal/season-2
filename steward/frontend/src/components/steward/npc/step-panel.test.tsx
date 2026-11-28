@@ -77,8 +77,8 @@ describe("the inspector header", () => {
       dialogue: {
         start: "a",
         steps: [
-          { id: "a", x: 0, y: 0, pages: [{ en: "Hello", de: "Hallo" }], answers: [] },
-          { id: "b", x: 300, y: 0, pages: [{ en: "Bye", de: "Tschüss" }], answers: [] },
+          { id: "a", x: 0, y: 0, pages: [{ en: "Hello", de: "German hello" }], answers: [] },
+          { id: "b", x: 300, y: 0, pages: [{ en: "Bye", de: "German bye" }], answers: [] },
         ],
       },
     }
@@ -104,7 +104,7 @@ describe("step validation and preview consistency", () => {
 
   it("reports consistent line counts and zero truncation warnings when a body fits the dialogue preview", () => {
     const en = "Welcome to Nordtal Harbor! Check your gear."
-    const de = "Willkommen im Hafen von Nordtal!"
+    const de = "German harbor greeting line."
     const npc = {
       ...blankNpc("00000000-0000-0000-0000-000000000001"),
       name: { en: "Runa", de: "Runa" },
@@ -117,7 +117,7 @@ describe("step validation and preview consistency", () => {
             x: 0,
             y: 0,
             pages: [{ en, de }],
-            answers: [{ text: { en: "Continue", de: "Weiter" } }],
+            answers: [{ text: { en: "Continue", de: "German continue" } }],
           },
         ],
       },
@@ -137,8 +137,8 @@ describe("step validation and preview consistency", () => {
       [
         measureKey({ text: de, kind: "BODY", answers: 1 }),
         {
-          lines: ["Willkommen im Hafen von Nordtal!"],
-          fitted: ["Willkommen im Hafen von Nordtal!"],
+          lines: ["German harbor greeting line."],
+          fitted: ["German harbor greeting line."],
           width: 165,
           room: 226,
           lineLimit: 4,
@@ -150,8 +150,8 @@ describe("step validation and preview consistency", () => {
         { lines: ["Continue"], fitted: ["Continue"], width: 50, room: 213, lineLimit: 1, fits: true },
       ],
       [
-        measureKey({ text: "Weiter", kind: "ANSWER", answers: 0 }),
-        { lines: ["Weiter"], fitted: ["Weiter"], width: 42, room: 213, lineLimit: 1, fits: true },
+        measureKey({ text: "German continue", kind: "ANSWER", answers: 0 }),
+        { lines: ["German continue"], fitted: ["German continue"], width: 72, room: 213, lineLimit: 1, fits: true },
       ],
     ])
 

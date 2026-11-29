@@ -55,11 +55,18 @@ class RideDialogTest {
 
         @Override
         public void update(final Player player, final RideDialog.State state) {}
+
+        @Override
+        public void close(final Player player) {}
     };
 
     static GameDocument rideDocument() {
+        return rideDocument(Locale.ENGLISH);
+    }
+
+    static GameDocument rideDocument(final Locale locale) {
         return new GameDocument(
-                RENDERER, DOCUMENTS.applied(RideDialog.DOCUMENT), Viewer.of(Locale.ENGLISH), new DocumentSpec.None());
+                RENDERER, DOCUMENTS.applied(RideDialog.DOCUMENT), Viewer.of(locale), new DocumentSpec.None());
     }
 
     static Dialogs.Send fakeSend() {
@@ -67,46 +74,49 @@ class RideDialogTest {
     }
 
     @Test
-    void theRideDialogPanelsHaveExact280PxWidthsAndFitContent() {
+    void theRideDialogPanelsHaveExact512PxWidthAndFitContent() {
         assertEquals(280, DialogPanel.RIDE_LIST_33.width());
-        assertEquals(280, DialogPanel.WIDE_161.width());
-        assertEquals(DialogPanel.WIDE_161.contentWidth(), RideDialog.WIDTH);
-        assertEquals(DialogPanel.WIDE_161.contentHeight(), RideDialog.CONTROLS_Y + BodyLine.PLATE);
+        assertEquals(512, DialogPanel.RIDE_243.width());
+        assertEquals(243, DialogPanel.RIDE_243.height());
+        assertEquals(DialogPanel.RIDE_243.contentWidth(), RideDialog.WIDTH);
+        assertEquals(DialogPanel.RIDE_243.contentHeight(), RideDialog.CONTROLS_Y + BodyLine.PLATE);
         assertEquals(RideDialog.MAP_Y + RideDialog.MAP_OUTER_H, RideDialog.ACTION_Y + BodyLine.PLATE);
     }
 
     @Test
     void zoomingOutAndBackInReturnsToTheSameView() {
-        final RideMapView.Viewport close = new RideMapView.Viewport(RideMapView.SCALE_CLOSE, 10, 7);
+        final RideMapView.Viewport close = new RideMapView.Viewport(RideMapView.SCALE_DEFAULT, 10, 7);
         final RideDialog.State start = RideDialog.State.initial().withViewport(close);
 
-        final RideDialog.State out = start.zoomedTo(close, RideMapView.SCALE_FAR);
-        final RideDialog.State back = out.zoomedTo(out.viewport(), RideMapView.SCALE_CLOSE);
+        final RideDialog.State out = start.zoomedTo(close, 16);
+        final RideDialog.State back = out.zoomedTo(out.viewport(), RideMapView.SCALE_DEFAULT);
 
-        assertEquals(RideMapView.SCALE_FAR, out.viewport().scale());
+        assertEquals(16, out.viewport().scale());
         assertEquals(close, back.viewport());
         final RideDialog.State panned = out.withViewport(out.viewport().pan(1, 0));
         assertEquals(
-                panned.viewport().zoomed(RideMapView.SCALE_CLOSE),
-                panned.zoomedTo(panned.viewport(), RideMapView.SCALE_CLOSE).viewport());
+                panned.viewport().zoomed(RideMapView.SCALE_DEFAULT),
+                panned.zoomedTo(panned.viewport(), RideMapView.SCALE_DEFAULT).viewport());
     }
 
     @Test
     void theDestinationsDistanceStandsClearAboveItsNameAndPin() {
         assertEquals(0, RideDialog.MAP_Y);
-        assertEquals(95, RideDialog.ACTION_Y);
-        assertEquals(189, RideDialog.ITIN_LINE_X);
-        assertEquals(201, RideDialog.ITIN_TEXT_X);
-        assertEquals(65, RideDialog.ITIN_TEXT_W);
-        assertEquals(71, RideDialog.DEST_DIST_Y);
-        assertEquals(80, RideDialog.DEST_NAME_Y);
+        assertEquals(177, RideDialog.ACTION_Y);
+        assertEquals(333, RideDialog.ITIN_LINE_X);
+        assertEquals(345, RideDialog.ITIN_TEXT_X);
+        assertEquals(153, RideDialog.ITIN_TEXT_W);
+        assertEquals(151, RideDialog.DEST_DIST_Y);
+        assertEquals(160, RideDialog.DEST_NAME_Y);
         assertEquals(2, RideDialog.DEST_NAME_Y - RideDialog.LINE_BOTTOM_Y);
         assertEquals(3, RideDialog.DEST_NAME_Y - (RideDialog.DEST_DIST_Y + 1 + MenuFont.HEIGHT));
         assertTrue(RideDialog.DEST_NAME_Y + 8 <= RideDialog.ACTION_Y - 7);
     }
 
     @Test
-    void aThirtyTwoCharacterStationNameAndFiveDigitDistanceFitInOneRow() {
+    void longStationNamesFitInSmallFontInTheItineraryAndThirtyTwoCharsFitInOneListRow() {
+        final String longName = "Ferry Landing at Saltmarsh";
+        assertEquals(MenuFont.fold(longName), MenuFont.fit(longName, RideDialog.ITIN_TEXT_W));
         final String longest = "Bernsteinbucht am Nordfjordhafen";
         assertEquals(32, longest.length());
         final int room = BodyLine.rowRoom(RideDialog.ROW, false, "12,400 m");
@@ -114,16 +124,25 @@ class RideDialogTest {
     }
 
     @Test
-    void theMapCanvasFitsWide161AndLeavesHiddenDestinationsUnpinned() {
+    void offStationOriginReadsHereInEnglishAndHierInGerman() {
+        assertEquals("Here", rideDocument(Locale.ENGLISH).label("origin-track"));
+        assertEquals("Hier", rideDocument(Locale.GERMAN).label("origin-track"));
+        assertEquals("Recenter", rideDocument(Locale.ENGLISH).label("recenter"));
+        assertEquals("Zentrieren", rideDocument(Locale.GERMAN).label("recenter"));
+        assertEquals("Close", rideDocument(Locale.ENGLISH).label("close"));
+        assertEquals("Schließen", rideDocument(Locale.GERMAN).label("close"));
+    }
+
+    @Test
+    void theMapCanvasFitsRide243AndLeavesHiddenDestinationsUnpinned() {
         final RailPos origin = new RailPos(400, 64, 400);
         final RailPos junction = new RailPos(560, 64, 400);
         final RailPos mid = new RailPos(720, 64, 400);
         final RailPos dest = new RailPos(880, 64, 400);
-        final UUID originId = new UUID(0, 1);
         final UUID midId = new UUID(0, 2);
         final UUID destId = new UUID(0, 3);
         final List<StationRow> stations = List.of(
-                new StationRow(originId, "world", origin.x(), 64, origin.z(), "EAST_WEST", null, null, null),
+                new StationRow(new UUID(0, 1), "world", origin.x(), 64, origin.z(), "EAST_WEST", null, null, null),
                 new StationRow(
                         midId, "world", mid.x(), 64, mid.z(), "EAST_WEST", UUID.randomUUID(), "Market", Instant.EPOCH),
                 new StationRow(
@@ -159,14 +178,15 @@ class RideDialogTest {
         assertTrue(containsGlyph(visibleBuilt, Glyphs.UI_MAP_DISC_ACCENT), "visible destination is pinned on the map");
         assertTrue(containsGlyph(visibleBuilt, Glyphs.UI_MAP_ITIN_CART), "itinerary origin uses 11x7 cart glyph");
         assertTrue(containsGlyph(visibleBuilt, Glyphs.UI_MAP_ITIN_PIN), "itinerary destination uses 7x8 pin glyph");
-        assertTrue(containsFont(visibleBuilt, "nordtal:terrain_v2_8"), "terrain map font is drawn");
+        assertTrue(containsFont(visibleBuilt, "nordtal:terrain_v3_8"), "terrain map font is drawn");
+        assertFalse(containsGlyph(visibleBuilt, "Recenter"), "recenter stays hidden when cart is visible");
 
         final RideDialog.Context hiddenCtx =
                 new RideDialog.Context(graph, origin, stations, Set.of(destId), stops, "Spawn");
         final DialogCanvas hiddenCanvas = RideDialog.buildMapCanvas(
                 rideDocument(),
                 hiddenCtx,
-                new RideDialog.State(false, 0, destId, new RideMapView.Viewport(RideMapView.SCALE_CLOSE, 0, 0), null),
+                new RideDialog.State(false, 0, destId, new RideMapView.Viewport(RideMapView.SCALE_DEFAULT, 0, 0), null),
                 fakeSend(),
                 NOOP);
         final Component hiddenBuilt = hiddenCanvas.build(FocusRing.Ground.BEVEL_FOOT);
@@ -176,14 +196,36 @@ class RideDialogTest {
     }
 
     @Test
+    void recenterButtonAppearsOnlyWhenOriginIsOutsideViewport() {
+        final RailPos origin = new RailPos(400, 64, 400);
+        final UUID destId = new UUID(0, 3);
+        final RideDialog.Context ctx = new RideDialog.Context(
+                new RailGraph(List.of(origin), List.of(), List.of()),
+                origin,
+                List.of(),
+                Set.of(),
+                List.of(new RideList.Stop(destId, "Harbour", 480, true)),
+                "Spawn");
+        final Component pannedBuilt = RideDialog.buildMapCanvas(
+                        rideDocument(),
+                        ctx,
+                        RideDialog.State.initial()
+                                .withViewport(new RideMapView.Viewport(RideMapView.SCALE_MIN, 40, 40)),
+                        fakeSend(),
+                        NOOP)
+                .build(FocusRing.Ground.BEVEL_FOOT);
+        assertTrue(containsGlyph(pannedBuilt, "Recenter"), "recenter appears when cart leaves viewport");
+    }
+
+    @Test
     void itineraryOverflowShowsOmittedCountAndNonSmallDestinationUsesVanillaFallback() {
         final List<RailPos> nodes = new ArrayList<>();
         final List<StationRow> stations = new ArrayList<>();
         final List<RailEdge> edges = new ArrayList<>();
-        for (int i = 0; i <= 8; i++) {
+        for (int i = 0; i <= 12; i++) {
             final RailPos pos = new RailPos(400 + i * 80, 64, 400);
             nodes.add(pos);
-            final String name = i == 8 ? "Station ★" : "Stop " + i;
+            final String name = i == 12 ? "Station ★" : "Stop " + i;
             stations.add(new StationRow(
                     new UUID(0, i + 1L),
                     "world",
@@ -198,9 +240,9 @@ class RideDialogTest {
                 edges.add(RailEdge.of(nodes.get(i - 1), pos, List.of()));
             }
         }
-        final UUID destId = new UUID(0, 9);
+        final UUID destId = new UUID(0, 13);
         final RailGraph graph = new RailGraph(nodes, List.of(), edges);
-        final List<RideList.Stop> stops = List.of(new RideList.Stop(destId, "Station ★", 640, false));
+        final List<RideList.Stop> stops = List.of(new RideList.Stop(destId, "Station ★", 960, false));
         final RideDialog.Context ctx =
                 new RideDialog.Context(graph, nodes.getFirst(), stations, Set.of(), stops, "Spawn");
 
@@ -215,14 +257,15 @@ class RideDialogTest {
     /** The client centres the first row by its advance, so any row but the box's text row must advance 0. */
     private static void assertBodyRowsAdvanceAsComposed(final DialogCanvas canvas) {
         final DialogTitle title =
-                DialogTitle.of(DialogPanel.WIDE_161, canvas.panelTop()).header(Symbol.RAIL, "Ride", List.of());
+                DialogTitle.of(DialogPanel.RIDE_243, canvas.panelTop()).header(Symbol.RAIL, "Ride", List.of());
         final List<Integer> rows = Advances.rows(
                 canvas.build(FocusRing.Ground.BEVEL_FOOT, title),
                 Map.of(
-                        "nordtal:terrain_v2_8",
-                        RideMapView.TILE_PX + 1,
-                        "nordtal:terrain_v2_16",
-                        RideMapView.TILE_PX + 1));
+                        "nordtal:terrain_v3_4", RideMapView.TILE_PX + 1,
+                        "nordtal:terrain_v3_8", RideMapView.TILE_PX + 1,
+                        "nordtal:terrain_v3_16", RideMapView.TILE_PX + 1,
+                        "nordtal:terrain_v3_32", RideMapView.TILE_PX + 1,
+                        "nordtal:terrain_v3_64", RideMapView.TILE_PX + 1));
         assertEquals(0, rows.getFirst(), "first row " + rows);
     }
 

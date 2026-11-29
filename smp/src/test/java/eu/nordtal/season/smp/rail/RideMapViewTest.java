@@ -16,34 +16,47 @@ import org.junit.jupiter.api.Timeout;
 class RideMapViewTest {
 
     @Test
-    void pansAndZoomsWithinThePlayAreaAndDisablesOutOfBoundsEdges() {
-        final RideMapView.Viewport corner = new RideMapView.Viewport(RideMapView.SCALE_CLOSE, 0, 0);
-        assertFalse(corner.canPanLeft());
-        assertFalse(corner.canPanUp());
-        assertTrue(corner.canPanRight());
-        assertTrue(corner.canPanDown());
-        assertFalse(corner.canZoomIn());
-        assertTrue(corner.canZoomOut());
-        assertEquals("nordtal:terrain_v2_8", corner.mapFont());
-        assertEquals(Character.toString(0xF0000), corner.tileGlyph(0, 0, 0));
-        assertEquals(Character.toString(0xF3000 + 39 + 1), corner.tileGlyph(1, 1, 3));
+    void pansAndZoomsAcrossAllFiveScalesAndDisablesOutOfBoundsEdges() {
+        final RideMapView.Viewport close = new RideMapView.Viewport(RideMapView.SCALE_MIN, 0, 0);
+        assertFalse(close.canPanLeft());
+        assertFalse(close.canPanUp());
+        assertTrue(close.canPanRight());
+        assertTrue(close.canPanDown());
+        assertFalse(close.canZoomIn());
+        assertTrue(close.canZoomOut());
+        assertEquals(8, close.zoomOutScale());
+        assertEquals("nordtal:terrain_v3_4", close.mapFont());
+        assertEquals(Character.toString(0xF0000), close.tileGlyph(0, 0, 0));
+        assertEquals(Character.toString(0xF0000 + 5 * 0x2000 + 78 + 1), close.tileGlyph(1, 1, 5));
 
-        final RideMapView.Viewport far = corner.zoomed(RideMapView.SCALE_FAR);
-        assertEquals(RideMapView.SCALE_FAR, far.scale());
-        assertTrue(far.canZoomIn());
-        assertFalse(far.canZoomOut());
-        assertEquals("nordtal:terrain_v2_16", far.mapFont());
+        final RideMapView.Viewport mid = close.zoomed(16);
+        assertEquals(16, mid.scale());
+        assertTrue(mid.canZoomIn());
+        assertTrue(mid.canZoomOut());
+        assertEquals(8, mid.zoomInScale());
+        assertEquals(32, mid.zoomOutScale());
+        assertEquals("nordtal:terrain_v3_16", mid.mapFont());
 
-        final RideMapView.Viewport max = new RideMapView.Viewport(RideMapView.SCALE_FAR, 99, 99);
-        assertEquals(14, max.tileX());
-        assertEquals(17, max.tileY());
+        final RideMapView.Viewport full = mid.zoomed(RideMapView.SCALE_MAX);
+        assertEquals(RideMapView.SCALE_MAX, full.scale());
+        assertTrue(full.canZoomIn());
+        assertFalse(full.canZoomOut());
+        assertFalse(full.canPanLeft());
+        assertFalse(full.canPanRight());
+        assertFalse(full.canPanUp());
+        assertFalse(full.canPanDown());
+        assertEquals(82, full.offsetX());
+
+        final RideMapView.Viewport max = new RideMapView.Viewport(16, 99, 99);
+        assertEquals(10, max.tileX());
+        assertEquals(14, max.tileY());
         assertFalse(max.canPanRight());
         assertFalse(max.canPanDown());
     }
 
     @Test
     void everyCoordinateInThePlayAreaIsReachableWithZeroVerticalOrHorizontalDeadZones() {
-        for (final int scale : List.of(RideMapView.SCALE_CLOSE, RideMapView.SCALE_FAR)) {
+        for (final int scale : RideMapView.SCALES) {
             for (int z = 0; z < RideMapView.PLAY_SIZE; z += scale) {
                 final RideMapView.Viewport view = RideMapView.centredOn(scale, 5000, z);
                 assertTrue(
@@ -60,20 +73,28 @@ class RideMapViewTest {
     }
 
     @Test
-    void initialViewportFramesNearbyStationsAtCloseScaleAndDistantStationsAtFarScale() {
+    void initialViewportFramesNearbyStationsAtDefaultScaleAndDistantStationsAtWiderScales() {
         final RailPos origin = new RailPos(400, 64, 400);
         final RailPos nearby = new RailPos(800, 64, 560);
         final RideMapView.Viewport close = RideMapView.initial(origin, nearby, false);
-        assertEquals(RideMapView.SCALE_CLOSE, close.scale());
+        assertEquals(RideMapView.SCALE_DEFAULT, close.scale());
         assertTrue(close.visible(close.pixelX(origin.x()), close.pixelY(origin.z())));
         assertTrue(close.visible(close.pixelX(nearby.x()), close.pixelY(nearby.z())));
 
-        final RailPos distant = new RailPos(4000, 64, 4000);
-        final RideMapView.Viewport far = RideMapView.initial(origin, distant, false);
-        assertEquals(RideMapView.SCALE_FAR, far.scale());
+        final RailPos regional = new RailPos(4000, 64, 2400);
+        final RideMapView.Viewport mid = RideMapView.initial(origin, regional, false);
+        assertEquals(16, mid.scale());
+        assertTrue(mid.visible(mid.pixelX(origin.x()), mid.pixelY(origin.z())));
+        assertTrue(mid.visible(mid.pixelX(regional.x()), mid.pixelY(regional.z())));
 
-        final RideMapView.Viewport hiddenDest = RideMapView.initial(origin, distant, true);
-        assertEquals(RideMapView.SCALE_CLOSE, hiddenDest.scale());
+        final RailPos acrossWorld = new RailPos(9000, 64, 9000);
+        final RideMapView.Viewport world = RideMapView.initial(origin, acrossWorld, false);
+        assertEquals(64, world.scale());
+        assertTrue(world.visible(world.pixelX(origin.x()), world.pixelY(origin.z())));
+        assertTrue(world.visible(world.pixelX(acrossWorld.x()), world.pixelY(acrossWorld.z())));
+
+        final RideMapView.Viewport hiddenDest = RideMapView.initial(origin, acrossWorld, true);
+        assertEquals(RideMapView.SCALE_DEFAULT, hiddenDest.scale());
         assertTrue(hiddenDest.visible(hiddenDest.pixelX(origin.x()), hiddenDest.pixelY(origin.z())));
     }
 
@@ -84,7 +105,7 @@ class RideMapViewTest {
         final RailPos off = new RailPos(9000, 64, 9000);
         final RailGraph graph = new RailGraph(
                 List.of(a, b, off), List.of(), List.of(RailEdge.of(a, b, List.of()), RailEdge.of(b, off, List.of())));
-        final RideMapView.Viewport view = new RideMapView.Viewport(RideMapView.SCALE_CLOSE, 0, 0);
+        final RideMapView.Viewport view = new RideMapView.Viewport(RideMapView.SCALE_DEFAULT, 0, 0);
 
         final List<RideMapView.Run> runs = RideMapView.rasterize(graph, List.of(a, b), view);
 
@@ -102,11 +123,11 @@ class RideMapViewTest {
 
     @Test
     void zoomingKeepsTheViewsCentreWithinHalfAGlyph() {
-        for (int tileX = 6; tileX <= 30; tileX += 3) {
-            final RideMapView.Viewport close = new RideMapView.Viewport(RideMapView.SCALE_CLOSE, tileX, tileX);
+        for (int tileX = 6; tileX <= 24; tileX += 3) {
+            final RideMapView.Viewport close = new RideMapView.Viewport(RideMapView.SCALE_DEFAULT, tileX, tileX);
             final int centre =
                     close.tileX() * RideMapView.TILE_PX * close.scale() + RideMapView.VIEW_WIDTH / 2 * close.scale();
-            final RideMapView.Viewport far = close.zoomed(RideMapView.SCALE_FAR);
+            final RideMapView.Viewport far = close.zoomed(16);
             final int farCentre =
                     far.tileX() * RideMapView.TILE_PX * far.scale() + RideMapView.VIEW_WIDTH / 2 * far.scale();
             assertTrue(
@@ -179,7 +200,7 @@ class RideMapViewTest {
 
     @Test
     void aCrowdedDestinationLabelShortensToClearRailsAndMarkersAtBothZooms() {
-        for (final int scale : List.of(RideMapView.SCALE_CLOSE, RideMapView.SCALE_FAR)) {
+        for (final int scale : List.of(8, 16)) {
             final RideMapView.Viewport view = new RideMapView.Viewport(scale, 0, 0);
             final RailPos destination = new RailPos(40 * scale, 64, 20 * scale);
             final RailPos origin = new RailPos(40 * scale, 64, 65 * scale);
@@ -309,7 +330,7 @@ class RideMapViewTest {
 
     @Test
     void theCartBadgeMatchesTheReferenceOffsetAtAnUncrowdedStation() {
-        final RideMapView.Viewport view = new RideMapView.Viewport(RideMapView.SCALE_CLOSE, 0, 0);
+        final RideMapView.Viewport view = new RideMapView.Viewport(RideMapView.SCALE_DEFAULT, 0, 0);
         final RailPos origin = new RailPos(80 * view.scale(), 64, 50 * view.scale());
         final List<RideMapView.Marker> markers = List.of(new RideMapView.Marker(80, 50, "Spawn"));
 
@@ -318,14 +339,14 @@ class RideMapViewTest {
 
     @Test
     void theCartBadgeClearsNearbyMarkersAndClampedViewportEdges() {
-        final RideMapView.Viewport view = new RideMapView.Viewport(RideMapView.SCALE_CLOSE, 0, 0);
-        for (final int[] point : new int[][] {{80, 50}, {5, 50}, {80, 2}, {0, 0}, {175, 109}}) {
+        final RideMapView.Viewport view = new RideMapView.Viewport(RideMapView.SCALE_DEFAULT, 0, 0);
+        for (final int[] point : new int[][] {{80, 50}, {5, 50}, {80, 2}, {0, 0}, {319, 191}}) {
             final int x = point[0];
             final int y = point[1];
             final RailPos origin = new RailPos(x * view.scale(), 64, y * view.scale());
             final List<RideMapView.Marker> markers = List.of(
                     new RideMapView.Marker(x, y, "Spawn"),
-                    new RideMapView.Marker(Math.clamp(x - 17, 0, 175), Math.clamp(y - 10, 0, 109), ""));
+                    new RideMapView.Marker(Math.clamp(x - 17, 0, 319), Math.clamp(y - 10, 0, 191), ""));
             final int[] badge = RideMapView.badgeBox(origin, true, view, markers);
 
             assertNotNull(badge);
@@ -399,7 +420,7 @@ class RideMapViewTest {
                 List.of(origin, dest, north),
                 List.of(),
                 List.of(RailEdge.of(origin, dest, List.of(elbow)), RailEdge.of(origin, north, List.of())));
-        for (final int scale : List.of(RideMapView.SCALE_CLOSE, RideMapView.SCALE_FAR)) {
+        for (final int scale : List.of(8, 16)) {
             final RideMapView.Viewport view = RideMapView.centredOn(scale, 480, 400);
             final List<RideMapView.Run> runs = RideMapView.rasterize(graph, List.of(origin, elbow, dest), view);
             final List<RideMapView.Marker> markers = List.of(

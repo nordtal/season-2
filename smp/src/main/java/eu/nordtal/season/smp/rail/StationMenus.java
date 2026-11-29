@@ -158,6 +158,14 @@ public final class StationMenus implements Listener {
         public void update(final Player player, final RideDialog.State state) {
             redrawRide(player, state);
         }
+
+        @Override
+        public void close(final Player player) {
+            player.closeDialog();
+            if (player.getVehicle() instanceof RideableMinecart cart && !rides.driving(cart)) {
+                cart.removePassenger(player);
+            }
+        }
     };
 
     public StationMenus(
@@ -233,6 +241,11 @@ public final class StationMenus implements Listener {
             @Override
             public void update(final Player player, final RideDialog.State at) {
                 showRideExample(player, drafted, at);
+            }
+
+            @Override
+            public void close(final Player player) {
+                player.closeDialog();
             }
         }));
     }
@@ -362,19 +375,6 @@ public final class StationMenus implements Listener {
         final Optional<Dialog> dialog = ride(player, RideDialog.State.initial());
         dialog.ifPresent(player::showDialog);
         return dialog.isPresent();
-    }
-
-    /**
-     * Returns whether the ride list holds a station to pick.
-     * It answers for a rider whose cart stands on a network with no ride driving it, and is empty for anyone else.
-     */
-    public Optional<Boolean> waiting(final Player player) {
-        if (!(player.getVehicle() instanceof RideableMinecart cart) || rides.driving(cart)) {
-            return Optional.empty();
-        }
-        return networkUnder(cart)
-                .map(ride -> !RideList.of(ride.graph(), ride.at(), ride.stations(), Set.of(), near.getAsInt(), "")
-                        .isEmpty());
     }
 
     private Optional<RailNetworks.Ride> networkUnder(final RideableMinecart cart) {

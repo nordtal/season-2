@@ -5,10 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import eu.nordtal.season.packrendering.Glyphs;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.event.ClickEvent;
 import org.junit.jupiter.api.Test;
 
@@ -22,7 +24,7 @@ class DialogCanvasTest {
 
     @Test
     void theWideAndCompactPanelsFitTheirFullContentAndLandOnTheBlackBorder() {
-        for (final DialogPanel panel : List.of(DialogPanel.WIDE_161, DialogPanel.COMPACT_116)) {
+        for (final DialogPanel panel : List.of(DialogPanel.WIDE_161, DialogPanel.RIDE_243, DialogPanel.COMPACT_116)) {
             final DialogCanvas canvas = DialogCanvas.of(panel);
             final DialogTitle title = DialogTitle.of(panel, canvas.panelTop()).header(Symbol.MEDAL, "Ziele", List.of());
             final Component framed = canvas.build(FocusRing.Ground.BEVEL_FOOT, title);
@@ -284,6 +286,35 @@ class DialogCanvasTest {
         assertTrue(bottomClicks.contains(PAGE_UP));
         assertFalse(bottomClicks.contains(DOWN), "disabled down arrow must carry no callback");
         assertFalse(bottomClicks.contains(PAGE_DOWN), "no track space below the strip at bottom");
+    }
+
+    @Test
+    void interactiveButtonLeavesSpaceMovesUnstyledSoNoPhantomHitboxAppearsOnRowZero() {
+        final BodyLine.Press press = new BodyLine.Press(UP, Tooltip.hover("All Stations", null, null));
+        final Component built = BodyLine.start(120)
+                .button(press, part -> part.plate(80, Symbol.LIST, "All Stations", Look.NORMAL))
+                .build();
+        assertEquals(80, Advances.of(built));
+        final int[] counts = {0, 0};
+        checkSpaceEvents(built, false, counts);
+        assertTrue(counts[0] > 0, "drawn glyphs must keep click and hover events");
+        assertTrue(counts[1] > 0, "space moves must exist inside the plate");
+    }
+
+    private static void checkSpaceEvents(final Component component, final boolean inheritedEvent, final int[] counts) {
+        final boolean hasEvent = inheritedEvent || component.clickEvent() != null || component.hoverEvent() != null;
+        if (component instanceof final TextComponent text && !text.content().isEmpty()) {
+            final String font = text.font() == null ? "" : text.font().asString();
+            if (Glyphs.FONT_UI_SPACE.equals(font) || Glyphs.FONT_UI_SILENT.equals(font)) {
+                assertFalse(hasEvent, "space component must carry no click or hover event: " + font);
+                counts[1]++;
+            } else {
+                assertFalse(text.content().contains(" "), "interactive text run must not contain raw space");
+                assertTrue(hasEvent, "drawn glyph must carry click or hover event");
+                counts[0]++;
+            }
+        }
+        component.children().forEach(child -> checkSpaceEvents(child, hasEvent, counts));
     }
 
     private static void collectClicks(final Component component, final List<ClickEvent> clicks) {

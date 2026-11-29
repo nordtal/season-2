@@ -45,25 +45,32 @@ class MapPackTest {
     }
 
     @Test
-    void theWholePlayAreaGivesAnImageOf1248PixelsAt8AndOf624At16() throws IOException {
+    void theWholePlayAreaGivesImagesForAllFiveScales() throws IOException {
         final Map<Integer, BufferedImage> images = MapRender.draw(tiles, MapArea.PLAY, MapPack.SCALES);
 
-        assertEquals(List.of(8, 16), List.copyOf(images.keySet()));
+        assertEquals(List.of(4, 8, 16, 32, 64), List.copyOf(images.keySet()));
+        assertEquals(2496, images.get(4).getWidth());
+        assertEquals(2496, images.get(4).getHeight());
         assertEquals(1248, images.get(8).getWidth());
-        assertEquals(1248, images.get(8).getHeight());
         assertEquals(624, images.get(16).getWidth());
-        assertEquals(624, images.get(16).getHeight());
+        assertEquals(312, images.get(32).getWidth());
+        assertEquals(156, images.get(64).getWidth());
     }
 
     @Test
-    void everyGlyphOfBothImagesIsInThePackFourTimesLowerEachRow() throws IOException {
+    void everySheetOfAllFiveScalesIsInThePackSixTimesLowerEachRow() throws IOException {
         final Map<String, byte[]> files = MapPack.files(MapRender.draw(tiles, MapArea.PLAY, MapPack.SCALES));
 
-        assertEquals(39 * 39, textures(files, 8));
-        assertEquals(20 * 20, textures(files, 16));
-        final String font = text(files, "assets/nordtal/font/terrain_v2_8.json");
-        assertEquals(39 * 39 * MapPack.ROWS, count(font, "\"type\":\"bitmap\""));
-        assertTrue(font.contains("\"ascent\":-95"), font.substring(0, 300));
+        assertEquals(5 * 5, textures(files, 4));
+        assertEquals(3 * 3, textures(files, 8));
+        assertEquals(2 * 2, textures(files, 16));
+        assertEquals(1, textures(files, 32));
+        assertEquals(1, textures(files, 64));
+        final String font = text(files, "assets/nordtal/font/terrain_v3_8.json");
+        assertEquals(3 * 3 * MapPack.ROWS, count(font, "\"type\":\"bitmap\""));
+        assertTrue(font.contains("\"ascent\":-158"), font.substring(0, 300));
+        final String closeFont = text(files, "assets/nordtal/font/terrain_v3_4.json");
+        assertEquals(5 * 5 * MapPack.ROWS, count(closeFont, "\"type\":\"bitmap\""));
     }
 
     @Test
@@ -71,12 +78,12 @@ class MapPackTest {
         final Map<String, byte[]> files = MapPack.files(MapRender.draw(tiles, MapArea.PLAY, MapPack.SCALES));
 
         final BufferedImage corner =
-                ImageIO.read(new ByteArrayInputStream(files.get("assets/nordtal/textures/map/8/38_38.png")));
-        assertEquals(MapPack.GLYPH, corner.getWidth());
+                ImageIO.read(new ByteArrayInputStream(files.get("assets/nordtal/textures/map/8/2_2.png")));
+        assertEquals(7 * MapPack.GLYPH, corner.getWidth());
         assertEquals(MapPack.EMPTY, corner.getRGB(0, 0));
         final BufferedImage padded =
-                ImageIO.read(new ByteArrayInputStream(files.get("assets/nordtal/textures/map/16/19_19.png")));
-        assertEquals(MapPack.EMPTY, padded.getRGB(MapPack.GLYPH - 1, MapPack.GLYPH - 1));
+                ImageIO.read(new ByteArrayInputStream(files.get("assets/nordtal/textures/map/16/1_1.png")));
+        assertEquals(MapPack.EMPTY, padded.getRGB(padded.getWidth() - 1, padded.getHeight() - 1));
     }
 
     @Test

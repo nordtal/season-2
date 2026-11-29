@@ -29,13 +29,13 @@ import org.junit.jupiter.api.Test;
 class RideTerrainTest {
 
     private static final int TERRAIN = 0xFF329C4B;
-    private static final List<String> FRAME =
-            List.of(Glyphs.UI_MAP_BG, Glyphs.UI_MAP_BORDER, Glyphs.UI_MAP_MASK_RIGHT, Glyphs.UI_MAP_MASK_BOTTOM);
+    private static final List<String> FRAME = List.of(
+            Glyphs.UI_MAP_BG_LEFT, Glyphs.UI_MAP_BG_RIGHT, Glyphs.UI_MAP_BORDER_LEFT, Glyphs.UI_MAP_BORDER_RIGHT);
 
     private record Glyph(int x, JsonObject provider, BufferedImage image) {}
 
     @Test
-    void terrainCoversTheTopInteriorRowAndStaysOutOfTheFooterAtBothZooms() throws IOException {
+    void terrainCoversTheTopInteriorRowAndStaysOutOfTheFooterAtAllFiveZooms() throws IOException {
         for (final int scale : MapPack.SCALES) {
             final RideMapView.Viewport view = new RideMapView.Viewport(scale, 0, 0);
             final RailPos origin = new RailPos(400, 64, 400);
@@ -56,30 +56,35 @@ class RideTerrainTest {
                     .build(FocusRing.Ground.BEVEL_FOOT);
 
             final BufferedImage content = composite(body, view.mapFont(), MapPack.files(Map.of(scale, terrain(scale))));
-            assertAll(() -> assertTopTerrainRow(content, scale), () -> assertFooterGap(content, scale));
+            final int startX = 1 + view.offsetX();
+            final int width = Math.min(RideMapView.VIEW_WIDTH, RideMapView.PLAY_SIZE / scale);
+            assertAll(() -> assertTopTerrainRow(content, startX, width, scale), () -> assertFooterGap(content, scale));
         }
     }
 
     private static BufferedImage terrain(final int scale) {
         final int size = RideMapView.PLAY_SIZE / scale;
         final BufferedImage terrain = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-        for (int y = 0; y < 128; y++) {
-            for (int x = 0; x < 192; x++) {
+        final int w = Math.min(size, RideMapView.VIEW_WIDTH);
+        final int h = Math.min(size, RideMapView.VIEW_HEIGHT);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
                 terrain.setRGB(x, y, TERRAIN);
             }
         }
         return terrain;
     }
 
-    private static void assertTopTerrainRow(final BufferedImage content, final int scale) {
-        for (int x = 1; x <= 176; x++) {
+    private static void assertTopTerrainRow(
+            final BufferedImage content, final int startX, final int width, final int scale) {
+        for (int x = startX; x < startX + width; x++) {
             assertEquals(TERRAIN, content.getRGB(x, 1), "top terrain row at " + x + ", scale " + scale);
         }
     }
 
     private static void assertFooterGap(final BufferedImage content, final int scale) {
-        for (int x = 178; x <= 184; x++) {
-            assertEquals(0, content.getRGB(x, 129), "footer gap at " + (x + 7) + ", scale " + scale);
+        for (int x = RideDialog.MAP_OUTER_W; x < RideDialog.ITIN_X; x++) {
+            assertEquals(0, content.getRGB(x, RideDialog.CONTROLS_Y), "footer gap at " + x + ", scale " + scale);
         }
     }
 
@@ -92,7 +97,8 @@ class RideTerrainTest {
         readRow(body, terrainFont, tiles, pack, glyphs, new int[] {0});
         final Glyph frame = glyphs.getFirst();
         final int frameAscent = frame.provider().get("ascent").getAsInt();
-        final BufferedImage content = new BufferedImage(266, 136, BufferedImage.TYPE_INT_ARGB);
+        final BufferedImage content =
+                new BufferedImage(RideDialog.WIDTH, RideDialog.CONTROLS_Y + 17, BufferedImage.TYPE_INT_ARGB);
         final Graphics2D canvas = content.createGraphics();
         try {
             for (final Glyph glyph : glyphs) {
@@ -119,10 +125,13 @@ class RideTerrainTest {
             }
             final String font = text.font() == null ? "" : text.font().asString();
             if (font.equals(terrainFont)) {
-                final JsonObject provider = provider(tiles, text.content());
-                final String texture = provider.get("file").getAsString().replace(":", "/textures/");
-                final BufferedImage tile = ImageIO.read(new ByteArrayInputStream(pack.get("assets/" + texture)));
-                glyphs.add(new Glyph(cursor[0], provider, tile));
+                final TileMatch match = tileProvider(tiles, text.content());
+                final String texture =
+                        match.provider().get("file").getAsString().replace(":", "/textures/");
+                final BufferedImage sheet = ImageIO.read(new ByteArrayInputStream(pack.get("assets/" + texture)));
+                final BufferedImage tile = sheet.getSubimage(
+                        match.col() * MapPack.GLYPH, match.row() * MapPack.GLYPH, MapPack.GLYPH, MapPack.GLYPH);
+                glyphs.add(new Glyph(cursor[0], match.provider(), tile));
                 cursor[0] += tile.getWidth() + 1;
             } else {
                 for (final int code : text.content().codePoints().toArray()) {
@@ -151,6 +160,28 @@ class RideTerrainTest {
 
     private static String fontPath(final String font) {
         return font.replace(":", "/font/") + ".json";
+    }
+
+    private record TileMatch(JsonObject provider, int row, int col) {}
+
+    private static TileMatch tileProvider(final JsonObject font, final String character) {
+        final int target = character.codePointAt(0);
+        for (final var entry : font.getAsJsonArray("providers")) {
+            final JsonObject provider = entry.getAsJsonObject();
+            if (!provider.has("chars")) {
+                continue;
+            }
+            final var rows = provider.getAsJsonArray("chars");
+            for (int r = 0; r < rows.size(); r++) {
+                final int[] codes = rows.get(r).getAsString().codePoints().toArray();
+                for (int c = 0; c < codes.length; c++) {
+                    if (codes[c] == target) {
+                        return new TileMatch(provider, r, c);
+                    }
+                }
+            }
+        }
+        throw new AssertionError("missing bitmap for " + character);
     }
 
     private static JsonObject provider(final JsonObject font, final String character) {

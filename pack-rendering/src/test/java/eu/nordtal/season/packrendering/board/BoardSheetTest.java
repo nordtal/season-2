@@ -60,6 +60,19 @@ class BoardSheetTest {
     }
 
     @Test
+    void aLineUnderTheTitleShrinksToTheSheet() {
+        final Cell fits = BoardSheet.aura("Aura", "Nobody yet", List.of(), Locale.ENGLISH)
+                .texts()
+                .get(1);
+        final Cell wide = BoardSheet.aura("Aura", "Nobody has earned any aura yet", List.of(), Locale.ENGLISH)
+                .texts()
+                .get(1);
+        assertEquals(0.52f, fits.scaleX());
+        assertTrue(wide.scaleX() < fits.scaleX());
+        assertTrue(wide.scaleX() * Letters.width("Nobody has earned any aura yet") <= 70.01f);
+    }
+
+    @Test
     void aNameTooWideForItsRowIsCutBeforeTheAmount() {
         final String wide = "W".repeat(16);
         final List<AuraLine> lines = List.of(new AuraLine(new UUID(0, 1), wide, 100_000), lines(5).get(0));
@@ -136,14 +149,15 @@ class BoardSheetTest {
     }
 
     @Test
-    void manyObjectivesMoveCloserInsteadOfLeavingTheSheet() {
+    void manyObjectivesMoveCloserAndShrinkInsteadOfLeavingTheSheet() {
         final List<ObjectiveLine> lines = new ArrayList<>();
         for (int index = 0; index < 8; index++) {
             lines.add(new ObjectiveLine("Objective " + index, "1 / 2", 0.5, false));
         }
         final Sheet sheet = BoardSheet.objectives("Objectives", "Milestone", null, lines);
-        final double last = sheet.texts().get(sheet.texts().size() - 1).y();
-        assertEquals(1.0 - 0.145, last, 1e-6);
+        final Cell last = sheet.texts().get(sheet.texts().size() - 1);
+        assertTrue(last.scaleY() < 0.58f);
+        assertEquals(1.18 - 0.25 * last.scaleY(), last.y(), 1e-6);
     }
 
     @Test

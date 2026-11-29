@@ -57,6 +57,9 @@ public final class Boards {
     /** The reach of a board and its figures to either side, whose chunks stay loaded with it. */
     private static final double[] REACH = {-7, 0, 7};
 
+    /** The lights and the figures stand up to this far before and behind the board. */
+    private static final double[] DEPTH = {-1.5, 0, 1.5};
+
     record Milestone(MilestoneContext milestone) {}
 
     /** A {@code done} row reads as finished. */
@@ -144,34 +147,38 @@ public final class Boards {
             entry.getValue().values().forEach(Boards::remove);
             return true;
         });
-        final Set<BoardKind> standing = new HashSet<>();
+        final Map<BoardKind, BoardPlace> places = new EnumMap<>(BoardKind.class);
         for (final BoardSpec spec : config.boards()) {
             final Optional<BoardKind> kind = BoardKind.parse(spec.kind());
             final World world = Bukkit.getWorld(spec.world());
-            if (kind.isEmpty() || world == null || !standing.add(kind.get())) {
-                continue;
-            }
-            final BoardPlace place = BoardPlace.of(world, spec);
-            stand(kind.get(), place);
-            for (final Player player : world.getPlayers()) {
-                final BoardSheet.Sheet sheet = sheet(kind.get(), identities.languageOf(player.getUniqueId()));
-                write(player, kind.get(), place, sheet.texts());
-                drawBars(kind.get(), place, sheet.bars());
+            if (kind.isPresent() && world != null) {
+                places.putIfAbsent(kind.get(), BoardPlace.of(world, spec));
             }
         }
+        // A board that moved or lost a part takes everything with it, before any board is drawn.
+        if (scenery.entrySet().stream()
+                .anyMatch(entry ->
+                        !entry.getValue().intact() || !entry.getValue().place().equals(places.get(entry.getKey())))) {
+            stop();
+        }
+        places.forEach((kind, place) -> {
+            stand(kind, place);
+            for (final Player player : place.world().getPlayers()) {
+                final BoardSheet.Sheet sheet = sheet(kind, identities.languageOf(player.getUniqueId()));
+                write(player, kind, place, sheet.texts());
+                drawBars(kind, place, sheet.bars());
+            }
+        });
     }
 
     private void stand(final BoardKind kind, final BoardPlace place) {
-        final BoardScenery standing = scenery.get(kind);
-        if (standing == null || !standing.place().equals(place) || !standing.intact()) {
-            if (standing != null) {
-                // A board that moved takes everything with it.
-                stop();
-            }
+        if (!scenery.containsKey(kind)) {
             for (final double reach : REACH) {
-                final Chunk chunk = place.at(reach, 0, 0).getChunk();
-                if (tickets.add(chunk)) {
-                    chunk.addPluginChunkTicket(plugin);
+                for (final double depth : DEPTH) {
+                    final Chunk chunk = place.at(reach, 0, depth).getChunk();
+                    if (tickets.add(chunk)) {
+                        chunk.addPluginChunkTicket(plugin);
+                    }
                 }
             }
             scenery.put(kind, new BoardScenery(place));

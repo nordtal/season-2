@@ -78,6 +78,10 @@ public final class BoardSheet {
     private static final double TITLE_Y = 2.765;
     private static final double SUBTITLE_Y = 2.50;
     private static final float SUBTITLE_SCALE = 0.52f;
+
+    /** The font pixels at scale 1 a line under the title has between the sheet's borders. */
+    private static final float SUBTITLE_ROOM = 70f;
+
     private static final float ROW_SCALE = 0.58f;
 
     private static final double AURA_BOTTOM = 1.12;
@@ -97,10 +101,13 @@ public final class BoardSheet {
     private static final double OBJECTIVE_EDGE = 0.95;
     private static final double OBJECTIVE_TOP = 2.17;
     private static final double OBJECTIVE_STEP = 0.33;
-    private static final double OBJECTIVE_BOTTOM = 1.0;
+    private static final double OBJECTIVE_BOTTOM = 1.18;
     private static final int OBJECTIVE_SPACES = 34;
     private static final int LABEL_SPACES = 14;
     private static final double BAR_DROP = 0.085;
+
+    /** The room a row of full size needs, below which the rows of a dense board shrink. */
+    private static final double ROW_ROOM = 0.24;
 
     private BoardSheet() {}
 
@@ -159,22 +166,21 @@ public final class BoardSheet {
             texts.add(subtitle(note, FADED));
         }
         final double step = lines.size() < 5 ? OBJECTIVE_STEP : (OBJECTIVE_TOP - OBJECTIVE_BOTTOM) / (lines.size() - 1);
+        final double dense = Math.min(1.0, step / ROW_ROOM);
+        final float scale = (float) (ROW_SCALE * dense);
         double y = OBJECTIVE_TOP;
         for (final ObjectiveLine line : lines) {
             final TextColor colour = line.done() ? GREEN : INK;
-            texts.add(column(
-                    -OBJECTIVE_EDGE, y, List.of(Component.text(line.name(), colour)), OBJECTIVE_SPACES, Align.LEFT));
-            texts.add(column(
-                    OBJECTIVE_EDGE,
-                    y,
-                    List.of(Component.text(line.label(), colour).decoration(TextDecoration.BOLD, line.done())),
-                    LABEL_SPACES,
-                    Align.RIGHT));
-            bars.add(bar(-OBJECTIVE_EDGE, OBJECTIVE_EDGE, y - BAR_DROP, BAR_EMPTY, 0));
+            final Component name = Component.text(line.name(), colour);
+            final Component label = Component.text(line.label(), colour).decoration(TextDecoration.BOLD, line.done());
+            texts.add(column(-OBJECTIVE_EDGE, y, List.of(name), OBJECTIVE_SPACES, Align.LEFT, scale));
+            texts.add(column(OBJECTIVE_EDGE, y, List.of(label), LABEL_SPACES, Align.RIGHT, scale));
+            final double barY = y - BAR_DROP * dense;
+            bars.add(bar(-OBJECTIVE_EDGE, OBJECTIVE_EDGE, barY, BAR_EMPTY, 0));
             final double ratio = Math.clamp(line.ratio(), 0.0, 1.0);
             if (ratio > 0) {
                 final double end = -OBJECTIVE_EDGE + 2 * OBJECTIVE_EDGE * ratio;
-                bars.add(bar(-OBJECTIVE_EDGE, end, y - BAR_DROP, line.done() ? BAR_DONE : BAR_FILLING, BAR_LIFT));
+                bars.add(bar(-OBJECTIVE_EDGE, end, barY, line.done() ? BAR_DONE : BAR_FILLING, BAR_LIFT));
             }
             y -= step;
         }
@@ -201,7 +207,9 @@ public final class BoardSheet {
 
     private static Cell subtitle(final String words, final TextColor colour) {
         final Component text = Component.text(words, colour);
-        return new Cell(0, SUBTITLE_Y, FACE, text, SUBTITLE_SCALE, SUBTITLE_SCALE, Align.CENTER, 0);
+        // A line wider than the sheet shrinks until it fits.
+        final float scale = Math.min(SUBTITLE_SCALE, SUBTITLE_ROOM / Math.max(1, Letters.width(words)));
+        return new Cell(0, SUBTITLE_Y, FACE, text, scale, scale, Align.CENTER, 0);
     }
 
     /**
@@ -210,7 +218,17 @@ public final class BoardSheet {
      */
     static Cell column(
             final double edge, final double y, final List<Component> lines, final int spaces, final Align align) {
-        final double width = spaces * SPACE * ROW_SCALE;
+        return column(edge, y, lines, spaces, align, ROW_SCALE);
+    }
+
+    private static Cell column(
+            final double edge,
+            final double y,
+            final List<Component> lines,
+            final int spaces,
+            final Align align,
+            final float scale) {
+        final double width = spaces * SPACE * scale;
         final double centre = align == Align.LEFT ? edge + width / 2 : edge - width / 2;
         // An empty root keeps a bold first line from passing its style to the spaces, which would widen the cell.
         final TextComponent.Builder text = Component.text();
@@ -218,7 +236,7 @@ public final class BoardSheet {
             text.append(line).append(Component.newline());
         }
         text.append(Component.text(" ".repeat(spaces)));
-        return new Cell(centre, y - LINE * ROW_SCALE, FACE, text.build(), ROW_SCALE, ROW_SCALE, align, 0);
+        return new Cell(centre, y - LINE * scale, FACE, text.build(), scale, scale, align, 0);
     }
 
     /** Returns a bar from {@code from} to {@code to}: one space whose background is stretched to the bar. */

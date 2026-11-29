@@ -42,7 +42,7 @@ import org.joml.Vector3f;
 
 /**
  * Stands the two boards at spawn and the first three of the aura board beside it.
- * Sign, bars and figures are one set of entities. A text is one entity per reader, in that reader's language.
+ * Readers share the board models and figures. Each sees their own localized text and matching bars.
  */
 public final class Boards {
 
@@ -59,6 +59,9 @@ public final class Boards {
 
     /** The lights and the figures stand up to this far before and behind the board. */
     private static final double[] DEPTH = {-1.5, 0, 1.5};
+
+    /** The texts one reader sees on a board, and the cells they show. */
+    private record Written(List<BoardSheet.Cell> cells, List<TextDisplay> displays) {}
 
     record Milestone(MilestoneContext milestone) {}
 
@@ -94,9 +97,7 @@ public final class Boards {
     private final TopThree figures;
 
     private final Map<BoardKind, BoardScenery> scenery = new EnumMap<>(BoardKind.class);
-    private final Map<BoardKind, List<BoardSheet.Cell>> barCells = new EnumMap<>(BoardKind.class);
-    private final Map<BoardKind, List<TextDisplay>> bars = new EnumMap<>(BoardKind.class);
-    private final Map<UUID, Map<BoardKind, List<TextDisplay>>> texts = new HashMap<>();
+    private final Map<UUID, Map<BoardKind, Written>> texts = new HashMap<>();
     private final Set<Chunk> tickets = new HashSet<>();
 
     private volatile List<AuraRow> leaderboard = List.of();
@@ -120,10 +121,7 @@ public final class Boards {
         figures.stop();
         scenery.values().forEach(BoardScenery::remove);
         scenery.clear();
-        bars.values().forEach(Boards::remove);
-        bars.clear();
-        barCells.clear();
-        texts.values().forEach(byKind -> byKind.values().forEach(Boards::remove));
+        texts.values().forEach(byKind -> byKind.values().forEach(written -> remove(written.displays())));
         texts.clear();
         tickets.forEach(chunk -> chunk.removePluginChunkTicket(plugin));
         tickets.clear();
@@ -144,7 +142,7 @@ public final class Boards {
             if (Bukkit.getPlayer(entry.getKey()) != null) {
                 return false;
             }
-            entry.getValue().values().forEach(Boards::remove);
+            entry.getValue().values().forEach(written -> remove(written.displays()));
             return true;
         });
         final Map<BoardKind, BoardPlace> places = new EnumMap<>(BoardKind.class);
@@ -165,8 +163,10 @@ public final class Boards {
             stand(kind, place);
             for (final Player player : place.world().getPlayers()) {
                 final BoardSheet.Sheet sheet = sheet(kind, identities.languageOf(player.getUniqueId()));
-                write(player, kind, place, sheet.texts());
-                drawBars(kind, place, sheet.bars());
+                final List<BoardSheet.Cell> cells = new ArrayList<>(sheet.texts());
+                // The bars follow the geometry of the reader's localized rows.
+                cells.addAll(sheet.bars());
+                write(player, kind, place, cells);
             }
         });
     }
@@ -193,69 +193,65 @@ public final class Boards {
 
     private void write(
             final Player reader, final BoardKind kind, final BoardPlace place, final List<BoardSheet.Cell> cells) {
-        final Map<BoardKind, List<TextDisplay>> byKind =
+        final Map<BoardKind, Written> byKind =
                 texts.computeIfAbsent(reader.getUniqueId(), key -> new EnumMap<>(BoardKind.class));
-        List<TextDisplay> shown = byKind.get(kind);
+        final Written shown = byKind.get(kind);
         // A reader who joined again is a new player to the server and sees none of the old texts.
         if (shown == null
-                || shown.size() != cells.size()
-                || !shown.stream().allMatch(text -> text.isValid() && reader.canSee(text))) {
+                || shown.displays().size() != cells.size()
+                || !shown.displays().stream().allMatch(text -> text.isValid() && reader.canSee(text))) {
             if (shown != null) {
-                remove(shown);
+                remove(shown.displays());
             }
-            shown = new ArrayList<>();
+            final List<TextDisplay> displays = new ArrayList<>();
             for (final BoardSheet.Cell cell : cells) {
                 // A text is hidden from everybody but its reader, so nobody sees it in another language.
-                final TextDisplay display = spawn(place, cell, false);
+                final TextDisplay display = spawn(place, cell);
                 reader.showEntity(plugin, display);
-                shown.add(display);
+                displays.add(display);
             }
-            byKind.put(kind, shown);
+            byKind.put(kind, new Written(cells, displays));
             return;
         }
         for (int index = 0; index < cells.size(); index++) {
-            shown.get(index).text(cells.get(index).text());
+            final BoardSheet.Cell cell = cells.get(index);
+            if (!cell.equals(shown.cells().get(index))) {
+                final TextDisplay display = shown.displays().get(index);
+                display.teleport(place.at(cell.x(), cell.y(), cell.z()));
+                frame(display, cell);
+            }
         }
+        byKind.put(kind, new Written(cells, shown.displays()));
     }
 
-    private void drawBars(final BoardKind kind, final BoardPlace place, final List<BoardSheet.Cell> cells) {
-        final List<TextDisplay> shown = bars.get(kind);
-        if (shown != null && cells.equals(barCells.get(kind)) && shown.stream().allMatch(Entity::isValid)) {
-            return;
-        }
-        if (shown != null) {
-            remove(shown);
-        }
-        bars.put(kind, cells.stream().map(cell -> spawn(place, cell, true)).toList());
-        barCells.put(kind, cells);
-    }
-
-    private static TextDisplay spawn(final BoardPlace place, final BoardSheet.Cell cell, final boolean forEverybody) {
+    private static TextDisplay spawn(final BoardPlace place, final BoardSheet.Cell cell) {
         final Location at = place.at(cell.x(), cell.y(), cell.z());
         return place.world().spawn(at, TextDisplay.class, entity -> {
-            entity.setVisibleByDefault(forEverybody);
+            entity.setVisibleByDefault(false);
             entity.setBillboard(Display.Billboard.FIXED);
             entity.setSeeThrough(false);
             entity.setPersistent(false);
             entity.setViewRange(1.0f);
             entity.setShadowed(false);
             entity.setDefaultBackground(false);
-            entity.setBackgroundColor(Color.fromARGB(cell.background()));
-            entity.setAlignment(
-                    switch (cell.align()) {
-                        case LEFT -> TextDisplay.TextAlignment.LEFT;
-                        case CENTER -> TextDisplay.TextAlignment.CENTER;
-                        case RIGHT -> TextDisplay.TextAlignment.RIGHT;
-                    });
             // A wrapped line would leave its column.
             entity.setLineWidth(NO_WRAPPING);
-            entity.setTransformation(new Transformation(
-                    new Vector3f(),
-                    new Quaternionf(),
-                    new Vector3f(cell.scaleX(), cell.scaleY(), 1f),
-                    new Quaternionf()));
-            entity.text(cell.text());
+            frame(entity, cell);
         });
+    }
+
+    /** Gives a text everything of its cell but its place. */
+    private static void frame(final TextDisplay entity, final BoardSheet.Cell cell) {
+        entity.setBackgroundColor(Color.fromARGB(cell.background()));
+        entity.setAlignment(
+                switch (cell.align()) {
+                    case LEFT -> TextDisplay.TextAlignment.LEFT;
+                    case CENTER -> TextDisplay.TextAlignment.CENTER;
+                    case RIGHT -> TextDisplay.TextAlignment.RIGHT;
+                });
+        entity.setTransformation(new Transformation(
+                new Vector3f(), new Quaternionf(), new Vector3f(cell.scaleX(), cell.scaleY(), 1f), new Quaternionf()));
+        entity.text(cell.text());
     }
 
     private static void remove(final List<TextDisplay> displays) {

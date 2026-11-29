@@ -1,9 +1,16 @@
 package eu.nordtal.season.smp.board;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.bukkit.profile.PlayerTextures;
 import org.jspecify.annotations.Nullable;
 
@@ -13,8 +20,10 @@ import org.jspecify.annotations.Nullable;
  */
 record RigSkin(UUID id, PlayerProfile profile, String skin, boolean slim, String cape) {
 
+    private static final String CAPES_RESOURCE = "/rig/rig-capes.txt";
+
     /** The cape designs the pack holds a model for, each named by the first 16 digits of its texture's hash. */
-    static final Set<String> CAPES = Set.of("2340c0e03dd24a11", "5786fe99be377dfb", "9e507afc56359978");
+    static final Set<String> CAPES = loadCapes();
 
     static final String NO_CAPE = "none";
 
@@ -52,5 +61,20 @@ record RigSkin(UUID id, PlayerProfile profile, String skin, boolean slim, String
                 && skin.equals(other.skin)
                 && slim == other.slim
                 && cape.equals(other.cape);
+    }
+
+    private static Set<String> loadCapes() {
+        try (InputStream stream = RigSkin.class.getResourceAsStream(CAPES_RESOURCE)) {
+            if (stream == null) {
+                throw new IllegalStateException(CAPES_RESOURCE + " is missing from the jar");
+            }
+            return new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))
+                    .lines()
+                    .map(String::trim)
+                    .filter(line -> !line.isEmpty() && !line.startsWith("#"))
+                    .collect(Collectors.toUnmodifiableSet());
+        } catch (final IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
     }
 }

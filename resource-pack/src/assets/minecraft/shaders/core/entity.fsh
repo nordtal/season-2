@@ -30,6 +30,7 @@ layout(location = 2) in vec4 vertexColor;
 
 #ifndef EMISSIVE
 layout(location = 4) in vec4 lightMapColor;
+layout(location = 11) in vec4 rigLightMapColor; // rig
 #endif
 
 #ifndef NO_OVERLAY
@@ -45,13 +46,13 @@ layout(location = 7) in vec2 texCoordGlint;
 layout(location = 0) out vec4 fragColor;
 #endif
 
-vec4 calculateFinalColor(vec4 color) {
+vec4 calculateFinalColor(vec4 color, bool rigConfirmed) { // rig
     #ifndef NO_OVERLAY
     color.rgb = mix(overlayColor.rgb, color.rgb, overlayColor.a);
     #endif
 
     #ifndef EMISSIVE
-    color *= lightMapColor;
+    color *= rigConfirmed ? rigLightMapColor : lightMapColor; // rig
     #endif
 
     #ifdef GLINT
@@ -71,11 +72,12 @@ vec4 calculateFinalColor(vec4 color) {
 }
 
 void main() {
-    vec4 color = rigCode >= 0 ? rigColor(Sampler0, texCoord0) : texture(Sampler0, texCoord0); // rig
+    bool rigConfirmed = rigCode >= 0 && (gl_FrontFacing != (dot(rigViewNormal, rigViewPos) < 0.0)); // rig
+    vec4 color = rigConfirmed ? rigColor(Sampler0, texCoord0) : texture(Sampler0, texCoord0); // rig
     // On Mesa radeonsi a discard of rig fragments in the passes of improved transparency drops other fragments of
     // the same draw, in blocks of pixels and in single passes. There an empty rig fragment stays and writes what
     // leaves the target of each pass unchanged. // rig
-    bool rigEmpty = rigCode >= 0 && color.a < RIG_CUTOUT; // rig
+    bool rigEmpty = rigConfirmed && color.a < RIG_CUTOUT; // rig
     #ifdef OIT // rig
     if (rigEmpty) { // rig
         color = vec4(0.0); // rig
@@ -97,7 +99,7 @@ void main() {
     #endif
 
     #ifdef PER_FACE_LIGHTING
-    vec4 faceVertexColor = gl_FrontFacing ? vertexPerFaceColorFront : vertexPerFaceColorBack;
+    vec4 faceVertexColor = (gl_FrontFacing != rigConfirmed) ? vertexPerFaceColorFront : vertexPerFaceColorBack; // rig
     #else
     vec4 faceVertexColor = vertexColor;
     #endif
@@ -125,6 +127,6 @@ void main() {
     #endif // rig
     executeAlphaOnlyPhase(gl_FragCoord.z, color.a);
     #else
-    fragColor = calculateFinalColor(color);
+    fragColor = calculateFinalColor(color, rigConfirmed); // rig
     #endif
 }

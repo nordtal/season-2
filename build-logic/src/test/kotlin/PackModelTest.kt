@@ -362,45 +362,53 @@ class PackModelTest {
             .forEach { assertTrue((it["width"] as Int) > 0, "${it["png"]} has a pixel size") }
         val overrides = model.list("overrides").flatMap { it.list("entries") }.map { it.map("texture")["id"] }
         assertTrue("minecraft:gui/sprites/boss_bar/white_progress.png" in overrides)
+        val capes =
+            root
+                .resolve("src/assets/nordtal/textures/item/rig/cape")
+                .listFiles { file -> file.extension == "png" }
+                .orEmpty()
+                .map { "nordtal:rig/cape/${it.nameWithoutExtension}" }
+                .sorted()
         assertEquals(
-            listOf(
-                "nordtal:blank",
-                "nordtal:board/sign",
-                "nordtal:border/end",
-                "nordtal:border/field",
-                "nordtal:border/nether",
-                "nordtal:border/pixel",
-                "nordtal:border/pixel_fade_1",
-                "nordtal:border/pixel_fade_2",
-                "nordtal:border/pixel_fade_3",
-                "nordtal:rig/cape/2340c0e03dd24a11",
-                "nordtal:rig/cape/5786fe99be377dfb",
-                "nordtal:rig/cape/9e507afc56359978",
-                "nordtal:rig/cape/none",
-                "nordtal:rig/segment",
-                "nordtal:station_rail",
-                "nordtal:tunnel_miner/bottom",
-                "nordtal:tunnel_miner/bottom_aimed",
-                "nordtal:tunnel_miner/bottom_disabled",
-                "nordtal:tunnel_miner/center",
-                "nordtal:tunnel_miner/center_aimed",
-                "nordtal:tunnel_miner/center_disabled",
-                "nordtal:tunnel_miner/left",
-                "nordtal:tunnel_miner/left_aimed",
-                "nordtal:tunnel_miner/left_disabled",
-                "nordtal:tunnel_miner/right",
-                "nordtal:tunnel_miner/right_aimed",
-                "nordtal:tunnel_miner/right_disabled",
-                "nordtal:tunnel_miner/start",
-                "nordtal:tunnel_miner/top",
-                "nordtal:tunnel_miner/top_aimed",
-                "nordtal:tunnel_miner/top_disabled",
-                "nordtal:tunnel_miner/turn_left",
-                "nordtal:tunnel_miner/turn_left_aimed",
-                "nordtal:tunnel_miner/turn_left_disabled",
-                "nordtal:tunnel_miner/turn_right",
-                "nordtal:tunnel_miner/turn_right_aimed",
-                "nordtal:tunnel_miner/turn_right_disabled",
+            (
+                listOf(
+                    "nordtal:blank",
+                    "nordtal:board/sign",
+                    "nordtal:border/end",
+                    "nordtal:border/field",
+                    "nordtal:border/nether",
+                    "nordtal:border/pixel",
+                    "nordtal:border/pixel_fade_1",
+                    "nordtal:border/pixel_fade_2",
+                    "nordtal:border/pixel_fade_3",
+                ) + capes +
+                    listOf(
+                        "nordtal:rig/cape/none",
+                        "nordtal:rig/segment",
+                        "nordtal:station_rail",
+                        "nordtal:tunnel_miner/bottom",
+                        "nordtal:tunnel_miner/bottom_aimed",
+                        "nordtal:tunnel_miner/bottom_disabled",
+                        "nordtal:tunnel_miner/center",
+                        "nordtal:tunnel_miner/center_aimed",
+                        "nordtal:tunnel_miner/center_disabled",
+                        "nordtal:tunnel_miner/left",
+                        "nordtal:tunnel_miner/left_aimed",
+                        "nordtal:tunnel_miner/left_disabled",
+                        "nordtal:tunnel_miner/right",
+                        "nordtal:tunnel_miner/right_aimed",
+                        "nordtal:tunnel_miner/right_disabled",
+                        "nordtal:tunnel_miner/start",
+                        "nordtal:tunnel_miner/top",
+                        "nordtal:tunnel_miner/top_aimed",
+                        "nordtal:tunnel_miner/top_disabled",
+                        "nordtal:tunnel_miner/turn_left",
+                        "nordtal:tunnel_miner/turn_left_aimed",
+                        "nordtal:tunnel_miner/turn_left_disabled",
+                        "nordtal:tunnel_miner/turn_right",
+                        "nordtal:tunnel_miner/turn_right_aimed",
+                        "nordtal:tunnel_miner/turn_right_disabled",
+                    )
             ),
             model.list("items").flatMap { it.list("entries") }.map { it["id"] },
         )

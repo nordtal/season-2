@@ -31,6 +31,21 @@ repositoryRootTestInputs {
     readsTree("smp/src/main/resources/documents/smp")
     reads("resource-pack/src/assets/nordtal/shaders/include/rig_table.glsl")
     readsTree("resource-pack/src/assets/nordtal/items/rig/cape")
+    readsTree("resource-pack/src/assets/nordtal/models/item/rig/cape")
+    readsTree("resource-pack/src/assets/nordtal/textures/item/rig/cape")
+}
+
+// The rig generator writes rig-poses.tsv, rig_table.glsl and the cape models from RigSkeleton and the pack's cape PNGs.
+val rigGenerator =
+    sourceSets.create("rigGenerator") {
+        compileClasspath += sourceSets.main.get().compileClasspath
+        runtimeClasspath += sourceSets.main.get().compileClasspath + sourceSets.main.get().runtimeClasspath
+    }
+tasks.register<JavaExec>("generateRig") {
+    description = "Writes the top-three rig poses, shader table and cape models into the repository."
+    classpath = rigGenerator.runtimeClasspath
+    mainClass.set("eu.nordtal.season.smp.board.RigGenerator")
+    args(rootProject.projectDir.path)
 }
 
 // The default wheel prizes for the pack's wheel, written from DefaultSmp on the plugin's classpath without Paper.
@@ -80,6 +95,7 @@ dependencies {
     testImplementation(testFixtures(project(":common")))
     testImplementation(testFixtures(project(":pack-rendering")))
     testImplementation(project(":pack-builder"))
+    testImplementation(rigGenerator.output)
 
     // :database and :settings only compile against JDBI.
     implementation(libs.jdbi.core)

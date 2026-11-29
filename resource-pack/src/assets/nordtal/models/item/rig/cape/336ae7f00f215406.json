@@ -1,0 +1,7 @@
+{
+  "parent": "nordtal:item/rig/cape/base",
+  "textures": {
+    "skin": "nordtal:item/rig/cape/336ae7f00f215406",
+    "particle": "nordtal:item/rig/cape/336ae7f00f215406"
+  }
+}

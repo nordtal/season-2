@@ -42,14 +42,16 @@ public final class BoardSheet {
     /** {@code label} stands at the row's right end, and {@code ratio} fills its bar from 0 to 1. */
     public record ObjectiveLine(String name, String label, double ratio, boolean done) {}
 
-    static final TextColor INK = TextColor.color(0x1D1A16);
-    static final TextColor GREEN = TextColor.color(0x1C7C1C);
-    static final TextColor RED = TextColor.color(0xB3261E);
-    static final TextColor FADED = TextColor.color(0x3A3632);
+    static final TextColor INK = TextColor.color(0x16120E);
+    static final TextColor TITLE_INK = TextColor.color(0x241B14);
+    static final TextColor MILESTONE = TextColor.color(0x4A2B16);
+    static final TextColor GREEN = TextColor.color(0x144D1C);
+    static final TextColor RED = TextColor.color(0x7A1814);
+    static final TextColor FADED = TextColor.color(0x3E2F23);
 
-    static final int BAR_EMPTY = 0xFF4A3524;
-    static final int BAR_FILLING = 0xFF2E8B2E;
-    static final int BAR_DONE = 0xFFE0B020;
+    static final int BAR_EMPTY = 0xFF8C7456;
+    static final int BAR_FILLING = 0xFF3A2414;
+    static final int BAR_DONE = 0xFF1A5220;
 
     private static final Key FONT = Key.key(Glyphs.FONT_BOARD);
     private static final String[] SHIELDS = {
@@ -71,10 +73,8 @@ public final class BoardSheet {
 
     private static final double BAR_SHIFT = -0.0125;
 
-    /** A bold text's ink lies half a pixel right of its box, so a centred bold text moves back by it. */
-    private static final double BOLD_SHIFT = -0.0125;
-
-    private static final double TITLE_Y = 2.765;
+    private static final double TITLE_Y = 2.79;
+    private static final float TITLE_SCALE = 0.78f;
     private static final double SUBTITLE_Y = 2.50;
     private static final float SUBTITLE_SCALE = 0.52f;
 
@@ -188,7 +188,7 @@ public final class BoardSheet {
         final List<Cell> bars = new ArrayList<>();
         texts.add(title(title));
         if (milestone != null) {
-            texts.add(subtitle(milestone, RED));
+            texts.add(subtitle(milestone, MILESTONE));
         } else if (note != null) {
             texts.add(subtitle(note, FADED));
         }
@@ -336,8 +336,8 @@ public final class BoardSheet {
     }
 
     private static Cell title(final String words) {
-        final Component text = Component.text(words, INK, TextDecoration.BOLD);
-        return new Cell(BOLD_SHIFT, TITLE_Y, FACE, text, 1f, 1f, Align.CENTER, 0);
+        final Component text = Component.text(words, TITLE_INK);
+        return new Cell(0, TITLE_Y, FACE, text, TITLE_SCALE, TITLE_SCALE, Align.CENTER, 0);
     }
 
     private static Cell subtitle(final String words, final TextColor colour) {

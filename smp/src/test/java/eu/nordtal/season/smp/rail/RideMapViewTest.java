@@ -8,6 +8,7 @@ import eu.nordtal.season.packrendering.ui.Letters;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /** Tests map viewport panning, zooming, full-area coverage, rail interpolation, and destination label clamping. */
 class RideMapViewTest {
@@ -254,6 +255,19 @@ class RideMapViewTest {
         for (final RideMapView.Run run : route) {
             assertFalse(label.overlaps(run.x(), run.y(), run.width(), 1), label + " covers " + run);
         }
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void anEllipsisStationNameCanFallBackToRouteOverlap() {
+        final List<RideMapView.Run> route = railsOutsideBox(RideMapView.Layer.ROUTE, 46, 51, 1);
+        final List<RideMapView.Marker> markers = List.of(new RideMapView.Marker(40, 55, Letters.ELLIPSIS));
+
+        final RideMapView.LabelBox label =
+                RideMapView.labels(markers, true, List.of(), route).getFirst();
+
+        assertTrue(label.destination());
+        assertEquals(Letters.ELLIPSIS, label.text());
     }
 
     private static List<RideMapView.Run> railsOutsideBox(

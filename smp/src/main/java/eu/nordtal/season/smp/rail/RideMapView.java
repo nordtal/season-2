@@ -401,7 +401,8 @@ final class RideMapView {
         int room = LABEL_TEXT;
         while (room > 0) {
             final String text = Letters.cut(marker.name(), room);
-            if (text.equals(Letters.ELLIPSIS) && !text.equals(marker.name())) {
+            final int width = Letters.visibleWidth(text);
+            if (width > room || (text.equals(Letters.ELLIPSIS) && !text.equals(marker.name()))) {
                 break;
             }
             final LabelBox box = pickLabel(marker, text, true, markers, avoid, placed, railCosts);
@@ -415,7 +416,7 @@ final class RideMapView {
                     bestCost = cost;
                 }
             }
-            room = Letters.visibleWidth(text) - 1;
+            room = width - 1;
         }
         return best;
     }

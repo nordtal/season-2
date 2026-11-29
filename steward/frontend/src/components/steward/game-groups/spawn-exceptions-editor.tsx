@@ -216,7 +216,11 @@ export function SpawnExceptionsEditor({ file, document }: CustomEditorProps) {
       if (error instanceof RunNotDone) {
         if (error.run.status === "REFUSED" && error.run.reason === "NO_SPAWN_EXCEPTION_DRAFT") setCapturing(false)
         void client.invalidateQueries({ queryKey: keys.captureReadiness })
-        toast.error(t("steward.game.spawn-exceptions-capture-failed"), { description: error.message })
+        const description =
+          action === "start" && error.run.status === "EXPIRED"
+            ? t("steward.game.spawn-exceptions-capture-timeout")
+            : error.message
+        toast.error(t("steward.game.spawn-exceptions-capture-failed"), { description })
       } else {
         toast.error(t("steward.game.spawn-exceptions-capture-failed"), { description: errorMessage(error) })
       }
@@ -282,8 +286,8 @@ export function SpawnExceptionsEditor({ file, document }: CustomEditorProps) {
       {save.error ? <Failure error={save.error} write /> : null}
 
       <section className="flex flex-col gap-2">
-        {!capturing ? (
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-1 items-start">
+          <div className={`col-start-1 row-start-1 ${capturing ? "invisible" : ""}`} aria-hidden={capturing}>
             <CaptureStartButton
               label={
                 pending === "start" ? t("steward.game.starting-capture") : t("steward.game.select-spawn-exceptions")
@@ -293,17 +297,18 @@ export function SpawnExceptionsEditor({ file, document }: CustomEditorProps) {
               onStart={() => void startCapture()}
             />
           </div>
-        ) : (
-          <CaptureSessionControls
-            notice={t("steward.game.selecting-spawn-exceptions")}
-            disabled={off}
-            busyAction={pending === "save" || save.isPending ? "done" : pending === "discard" ? "cancel" : null}
-            cancelLabel={t("steward.game.discard-areas")}
-            doneLabel={t("steward.game.save-areas")}
-            onCancel={() => void cancelCapture()}
-            onDone={() => void doneCapture()}
-          />
-        )}
+          <div className={`col-start-1 row-start-1 ${capturing ? "" : "invisible"}`} aria-hidden={!capturing}>
+            <CaptureSessionControls
+              notice={t("steward.game.selecting-spawn-exceptions")}
+              disabled={off}
+              busyAction={pending === "save" || save.isPending ? "done" : pending === "discard" ? "cancel" : null}
+              cancelLabel={t("steward.game.discard-areas")}
+              doneLabel={t("steward.game.save-areas")}
+              onCancel={() => void cancelCapture()}
+              onDone={() => void doneCapture()}
+            />
+          </div>
+        </div>
         <CaptureBlockedNote blocked={blocked} disabled={!document.writable} />
       </section>
 

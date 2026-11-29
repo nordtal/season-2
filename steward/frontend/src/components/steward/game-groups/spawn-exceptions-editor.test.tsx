@@ -201,7 +201,8 @@ describe("SpawnExceptionsEditor", () => {
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("In-game capture failed", {
-        description: "smp did not respond within two minutes.",
+        description:
+          "SMP did not respond within two minutes. Check that SMP is running, then choose Select in the game to retry.",
       })
     })
 

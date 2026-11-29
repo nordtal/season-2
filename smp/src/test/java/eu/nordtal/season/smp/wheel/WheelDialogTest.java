@@ -2,11 +2,15 @@ package eu.nordtal.season.smp.wheel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.packrendering.Glyphs;
 import eu.nordtal.season.packrendering.wheel.WheelTimetable;
+import eu.nordtal.season.smp.config.WheelPrizeSpec;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
@@ -75,6 +79,18 @@ class WheelDialogTest {
         assertFalse(hasClickEvent(desc));
         assertTrue(hasHoverEvent(lines.get(5)));
         assertTrue(hasHoverEvent(lines.get(6)));
+    }
+
+    @Test
+    void eachDialogPlaysOnACooldownThatTheNextDialogsCooldownLeavesAlone() {
+        final WheelPrizeSpec dirt = new WheelPrizeSpec() {};
+        final WheelPlan.Face face = new WheelPlan.Face(Collections.nCopies(WheelPlan.PLACES, dirt), 0);
+        final WheelPlan turning = WheelPlan.turning(face, 3, true);
+        assertNotEquals(WheelDialog.GROUP, WheelDialog.OPEN_GROUP);
+        assertEquals(WheelDialog.GROUP, WheelDialog.group(turning, null));
+        assertEquals(WheelDialog.OPEN_GROUP, WheelDialog.group(WheelPlan.waiting(face), null));
+        assertEquals(WheelDialog.OPEN_GROUP, WheelDialog.group(WheelPlan.waiting(face), List.of()));
+        assertNull(WheelDialog.group(turning, List.of()));
     }
 
     private static List<Component> splitLines(final Component root) {

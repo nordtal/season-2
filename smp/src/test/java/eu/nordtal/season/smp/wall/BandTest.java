@@ -76,12 +76,14 @@ class BandTest {
     @Test
     void theTintCarriesTheGroundAndTheShaderReadsItBack() {
         for (final int foot : new int[] {Band.LOWEST, -1, 0, 63, 64, 319, Band.HIGHEST}) {
-            for (final int rise : new int[] {0, 1, 31, 32, Band.HIGHEST_RISE}) {
-                final Band.Ground ground = new Band.Ground(foot, rise);
-                final int rgb = Band.tint(ground);
-                assertEquals(ground, decodeGround(rgb), "ground " + ground);
-                assertEquals(ground, decodeGround(rgb + 0x010101), "high " + ground);
-                assertEquals(ground, decodeGround(rgb - 0x010101), "low " + ground);
+            for (final int rise : new int[] {0, 1, 15, 20, Band.HIGHEST_RISE}) {
+                for (final int left : new int[] {-Band.MAX_SEAM_DELTA, -3, -1, 0, 1, 3, Band.MAX_SEAM_DELTA}) {
+                    for (final int right : new int[] {-Band.MAX_SEAM_DELTA, -3, -1, 0, 1, 3, Band.MAX_SEAM_DELTA}) {
+                        final Band.Ground ground = new Band.Ground(foot, rise, left, right);
+                        final int rgb = Band.tint(ground);
+                        assertEquals(ground, decodeGround(rgb), "ground " + ground);
+                    }
+                }
             }
         }
     }
@@ -89,29 +91,30 @@ class BandTest {
     @Test
     void aGroundBeyondWhatTheTintCarriesIsSentAsTheNearestItCarries() {
         assertEquals(
-                new Band.Ground(Band.HIGHEST, Band.HIGHEST_RISE), decodeGround(Band.tint(new Band.Ground(2000, 90))));
-        assertEquals(new Band.Ground(Band.LOWEST, 0), decodeGround(Band.tint(new Band.Ground(-100, -1))));
+                new Band.Ground(Band.HIGHEST, Band.HIGHEST_RISE, Band.MAX_SEAM_DELTA, -Band.MAX_SEAM_DELTA),
+                decodeGround(Band.tint(new Band.Ground(2000, 90, 25, -25))));
+        assertEquals(new Band.Ground(Band.LOWEST, 0, 0, 0), decodeGround(Band.tint(new Band.Ground(-100, -1, 0, 0))));
     }
 
     @Test
     void anUnknownGroundEncodesAsWhite() {
         assertEquals(0xFFFFFF, Band.tint(Band.Ground.UNKNOWN));
         assertEquals(Band.Ground.UNKNOWN, decodeGround(Band.tint(Band.Ground.UNKNOWN)));
-        assertEquals(Band.Ground.UNKNOWN, decodeGround(Band.tint(Band.Ground.UNKNOWN) - 0x010101));
     }
 
     /** What item.vsh reads from the tint for the ground. */
     private static Band.Ground decodeGround(final int rgb) {
-        final int rRaw = (rgb >> 16) & 255;
-        final int gRaw = (rgb >> 8) & 255;
-        final int bRaw = rgb & 255;
-        if (rRaw >= 254 && gRaw >= 254 && bRaw >= 254) {
+        final int r = (rgb >> 16) & 255;
+        final int g = (rgb >> 8) & 255;
+        final int b = rgb & 255;
+        if (r == 255 && g == 255 && b == 255) {
             return Band.Ground.UNKNOWN;
         }
-        final int r = (rRaw - 128) >> 2;
-        final int g = (gRaw - 128) >> 2;
-        final int b = (bRaw - 128) >> 2;
-        final int value = r << 10 | g << 5 | b;
-        return new Band.Ground((value >> 6) + Band.LOWEST, value & 63);
+        final int value = r << 16 | g << 8 | b;
+        return new Band.Ground(
+                (value >> 15) + Band.LOWEST,
+                (value >> 10) & 31,
+                ((value >> 5) & 31) - Band.MAX_SEAM_DELTA,
+                (value & 31) - Band.MAX_SEAM_DELTA);
     }
 }

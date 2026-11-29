@@ -25,8 +25,8 @@ final class Grounds {
     /** How far from a placed or broken block the surfaces read for a panel may have changed, in blocks. */
     static final double INVALIDATE_RADIUS = 4.0;
 
-    /** How far along the wall a panel's ground is the lowest surface, in blocks. */
-    static final double FOOT = 8;
+    /** How far along the wall a panel's ground stays flat at the lowest surface before ramping up 1:1. */
+    static final double FOOT_FLAT = 4;
 
     /** The narrowest and the widest bell, in blocks to each side: a bell is twice as wide as its obstacle is high. */
     static final double NARROW = 6;
@@ -52,24 +52,25 @@ final class Grounds {
         }
         final Map<Panel, Read> reads = surfaces.computeIfAbsent(world.getName(), ignored -> new HashMap<>());
         final boolean[] complete = {true};
-        final Band.Ground ground = shape(
+        final Function<Panel, @Nullable Surface> reader = near -> {
+            final Read read = reads.get(near);
+            final Surface surface;
+            if (read != null && read.fromY() == height && now - read.at() < FRESH) {
+                surface = read.surface();
+            } else {
+                surface = surfaceAt(near, (x, z) -> surface(world, x, z, fromY));
+                if (surface != null && surface.complete()) {
+                    reads.put(near, new Read(surface, height, now));
+                } else {
+                    complete[0] = false;
+                }
+            }
+            return surface == null || surface.empty() ? null : surface;
+        };
+        final Band.Ground ground = shapeWithSeams(
                 panel,
-                wall.near(panel.x(), panel.z(), SPREAD),
-                near -> {
-                    final Read read = reads.get(near);
-                    final Surface surface;
-                    if (read != null && read.fromY() == height && now - read.at() < FRESH) {
-                        surface = read.surface();
-                    } else {
-                        surface = surfaceAt(near, (x, z) -> surface(world, x, z, fromY));
-                        if (surface != null && surface.complete()) {
-                            reads.put(near, new Read(surface, height, now));
-                        } else {
-                            complete[0] = false;
-                        }
-                    }
-                    return surface == null || surface.empty() ? null : surface;
-                },
+                wall.near(panel.x(), panel.z(), SPREAD + 2),
+                reader,
                 (near, ceiling) -> cappedHighAt(near, ceiling, world));
         if (complete[0]) {
             shapes.put(panel, new Shaped(ground, height, now));
@@ -87,7 +88,7 @@ final class Grounds {
         }
         final Map<Panel, Shaped> shapes = worlds.get(world);
         if (shapes != null) {
-            shapes.keySet().removeIf(panel -> panel.distance(cx, cz) <= INVALIDATE_RADIUS + SPREAD);
+            shapes.keySet().removeIf(panel -> panel.distance(cx, cz) <= INVALIDATE_RADIUS + SPREAD + 2);
         }
     }
 
@@ -103,12 +104,92 @@ final class Grounds {
 
     /**
      * The ground of {@code panel} among the panels {@code near} it, or {@link Band.Ground#UNKNOWN} without its surface.
-     * The foot is the lowest surface within {@link #FOOT} blocks, and every higher surface nearby raises the wall by
-     * a bell capped at {@link #MAX_RISE} blocks above the foot.
+     * The foot stays at the lowest surface within {@link #FOOT_FLAT} blocks and ramps upward beyond it, and every
+     * higher surface nearby raises the wall by a bell capped at {@link #MAX_RISE} blocks above the foot.
      */
     static Band.Ground shape(
             final Panel panel, final Collection<Panel> near, final Function<Panel, @Nullable Surface> surfaces) {
         return shape(panel, near, surfaces, (ignored, ceiling) -> ceiling);
+    }
+
+    /** Shapes {@code panel}'s ground band with left and right seam deltas from its immediate same-edge neighbours. */
+    static Band.Ground shapeWithSeams(
+            final Panel panel,
+            final Collection<Panel> allNear,
+            final Function<Panel, @Nullable Surface> surfaces,
+            final ToIntBiFunction<Panel, Integer> cappedHigh) {
+        final Band.Ground own = shape(panel, within(panel, allNear, SPREAD), surfaces, cappedHigh);
+        if (own.equals(Band.Ground.UNKNOWN)) {
+            return Band.Ground.UNKNOWN;
+        }
+        final double[] tangent = tangent(panel.yaw());
+        Panel leftNeighbor = null;
+        double leftBest = Double.MAX_VALUE;
+        Panel rightNeighbor = null;
+        double rightBest = Double.MAX_VALUE;
+        for (final Panel other : allNear) {
+            if (other.equals(panel) || Math.abs(other.yaw() - panel.yaw()) > 0.5f) {
+                continue;
+            }
+            final double dx = other.x() - panel.x();
+            final double dz = other.z() - panel.z();
+            final double perp = Math.abs(-dx * tangent[1] + dz * tangent[0]);
+            if (perp > 0.25) {
+                continue;
+            }
+            final double along = dx * tangent[0] + dz * tangent[1];
+            if (along < -0.25 && along > -1.5) {
+                final double err = Math.abs(along + 1.0);
+                if (err < leftBest) {
+                    leftBest = err;
+                    leftNeighbor = other;
+                }
+            } else if (along > 0.25 && along < 1.5) {
+                final double err = Math.abs(along - 1.0);
+                if (err < rightBest) {
+                    rightBest = err;
+                    rightNeighbor = other;
+                }
+            }
+        }
+        final int ownTop = own.foot() + own.rise();
+        final int left = seamDelta(leftNeighbor, ownTop, allNear, surfaces, cappedHigh);
+        final int right = seamDelta(rightNeighbor, ownTop, allNear, surfaces, cappedHigh);
+        return new Band.Ground(own.foot(), own.rise(), left, right);
+    }
+
+    private static int seamDelta(
+            final @Nullable Panel neighbor,
+            final int ownTop,
+            final Collection<Panel> allNear,
+            final Function<Panel, @Nullable Surface> surfaces,
+            final ToIntBiFunction<Panel, Integer> cappedHigh) {
+        if (neighbor == null) {
+            return 0;
+        }
+        final Band.Ground other = shape(neighbor, within(neighbor, allNear, SPREAD), surfaces, cappedHigh);
+        if (other.equals(Band.Ground.UNKNOWN)) {
+            return 0;
+        }
+        return Math.clamp((other.foot() + other.rise()) - ownTop, -Band.MAX_SEAM_DELTA, Band.MAX_SEAM_DELTA);
+    }
+
+    private static Collection<Panel> within(final Panel center, final Collection<Panel> panels, final double radius) {
+        return panels.stream()
+                .filter(p -> p.distance(center.x(), center.z()) <= radius)
+                .toList();
+    }
+
+    /** Canonical unit tangent matching {@code item.vsh} for a panel with {@code yaw}. */
+    static double[] tangent(final float yaw) {
+        final double rad = Math.toRadians(yaw);
+        double tx = Math.cos(rad);
+        double tz = Math.sin(rad);
+        if (tx < -1e-4 || (Math.abs(tx) <= 1e-4 && tz < 0)) {
+            tx = -tx;
+            tz = -tz;
+        }
+        return new double[] {tx, tz};
     }
 
     /**
@@ -130,8 +211,12 @@ final class Grounds {
             final Surface surface = other.equals(panel) ? own : surfaces.apply(other);
             if (surface != null) {
                 known.put(other, surface);
-                if (panel.distance(other.x(), other.z()) <= FOOT) {
-                    foot = Math.min(foot, surface.low());
+                final double distance = panel.distance(other.x(), other.z());
+                if (distance <= SPREAD) {
+                    final int excess = Math.max(0, own.low() - surface.low() - MAX_RISE);
+                    final double slope = Math.max(1.0, excess / (SPREAD - FOOT_FLAT));
+                    final int lowered = surface.low() + (int) Math.round(Math.max(0, distance - FOOT_FLAT) * slope);
+                    foot = Math.min(foot, lowered);
                 }
             }
         }

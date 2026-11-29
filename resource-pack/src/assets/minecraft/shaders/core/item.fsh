@@ -32,7 +32,7 @@ layout(location = 6) in vec2 texCoordGlint;
 #endif
 layout(location = 7) in vec4 wallCoord; // nordtal, from item.vsh
 layout(location = 8) in vec3 wallView;  // nordtal, from item.vsh
-layout(location = 9) flat in vec2 wallGround; // nordtal, from item.vsh
+layout(location = 9) in vec2 wallGround; // nordtal, from item.vsh
 layout(location = 10) in vec3 wallSpan; // nordtal, from item.vsh
 
 #ifndef OIT_ALPHA_ONLY

@@ -46,8 +46,8 @@ layout(location = 6) out vec2 texCoordGlint;
 layout(location = 7) out vec4 wallCoord;
 // nordtal: the vertex seen from the camera, in blocks: x along the wall, y up, z at a right angle to the wall.
 layout(location = 8) out vec3 wallView;
-// nordtal: x = ground under the panel in blocks, or below -100000 when unknown, y = blocks the wall rises over it.
-layout(location = 9) flat out vec2 wallGround;
+// nordtal: x = ground under the panel in blocks, or below -100000 when unknown, y = rise tilted across seams.
+layout(location = 9) out vec2 wallGround;
 // nordtal: x = 1 at the panel's upper end and 0 at its lower end, y = x times the upper end's height,
 // z = 1 - x times the lower end's, so a fragment divides both heights out again.
 layout(location = 10) out vec3 wallSpan;
@@ -86,13 +86,19 @@ void main() {
     wallCoord = vec4(dot(world.xz, tangent), world.y, Position.xz);
     // nordtal: all three are linear in Position, so they are exact between the vertices
     wallView = vec3(dot(Position.xz, tangent), Position.y, dot(Position.xz, vec2(tangent.y, -tangent.x)));
-    // nordtal: the server sends the ground plus 64 (9 bits) and the rise (6 bits) in the item's tint,
-    // 5 bits a channel, each stored as 130 + 4 times its bits, so a channel read one off still decodes.
+    // nordtal: the server packs 24 bits into Color.rgb:
+    // 9 bits for ground + 64, 5 bits for rise, 5 bits for left seam delta + 15, 5 bits for right seam delta + 15.
     ivec3 channel = ivec3(round(Color.rgb * 255.0));
-    bool unknown = all(greaterThanEqual(channel, ivec3(254)));
-    ivec3 bits = (channel - 128) >> 2;
-    int ground = bits.r << 10 | bits.g << 5 | bits.b;
-    wallGround = unknown ? vec2(-1000000.0, 0.0) : vec2(float((ground >> 6) - 64), float(ground & 63));
+    bool unknown = all(equal(channel, ivec3(255)));
+    int ground = channel.r << 16 | channel.g << 8 | channel.b;
+    int foot = (ground >> 15) - 64;
+    int rise = (ground >> 10) & 31;
+    int leftDelta = ((ground >> 5) & 31) - 15;
+    int rightDelta = (ground & 31) - 15;
+    bool sameDir = dot(vec2(Normal.z, -Normal.x), tangent) > 0.0;
+    bool plusTangent = ((gl_VertexIndex & 2) != 0) == sameDir;
+    float slopeOffset = plusTangent ? 0.5 * float(rightDelta) : 0.5 * float(leftDelta);
+    wallGround = unknown ? vec2(-1000000.0, 0.0) : vec2(float(foot), float(rise) + slopeOffset);
     // nordtal: a vertex sits on a corner of its texture, so one of the four texels around it is the
     // panel's own, and that texel's alpha names the end. Any other item has no marker and no span.
     ivec2 atlas = textureSize(Sampler0, 0);

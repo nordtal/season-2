@@ -44,6 +44,7 @@ import {
   clampViewportToNodes,
   computeTranslateExtent,
   eventPoint,
+  fitDialogueViewport,
   parseEdgeId,
   parseSourcePort,
   prefersReducedMotion,
@@ -62,9 +63,6 @@ import { TERM_ICON } from "@/components/steward/term-icons"
  * The dialogue steps on a pan/zoom React Flow canvas on desktop (`xl` and up) and as an indented list below `xl`.
  */
 
-// Opening and arranging a dialogue keep the start step legible when the whole graph needs a smaller zoom.
-const FIT_MIN_ZOOM = 0.7
-const FIT_PADDING = 16
 const DEFAULT_TOOLBAR_CLEARANCE = 56
 const FREE_MARGIN = 16
 const MIN_PORT_DRAG_PX = 8
@@ -420,43 +418,12 @@ function StepCanvasInner({
     (animate = true, fitAll = false) => {
       const box = containerRef.current?.getBoundingClientRect()
       if (!box || box.width === 0 || box.height === 0 || dialogue.steps.length === 0) return
-      let minX = Infinity
-      let minY = Infinity
-      let maxX = -Infinity
-      let maxY = -Infinity
-      for (const step of dialogue.steps) {
-        const size = sizeOf(step, sizes)
-        minX = Math.min(minX, step.x)
-        minY = Math.min(minY, step.y)
-        maxX = Math.max(maxX, step.x + size.width)
-        maxY = Math.max(maxY, step.y + size.height)
-      }
-      // Reserve 28px above the highest node so compact back-link and self-link lanes stay below the toolbar.
-      const edgeTopAllowance = 28
-      const boundsMinY = minY - edgeTopAllowance
-      const freeW = Math.max(240, box.width - FIT_PADDING * 2)
-      const freeH = Math.max(200, box.height - toolbarClearance - FIT_PADDING * 2)
-      const contentW = Math.max(NODE_WIDTH, maxX - minX)
-      const contentH = Math.max(120, maxY - boundsMinY)
-      const rawZoom = Math.min(MAX_ZOOM, Math.min(freeW / contentW, freeH / contentH))
+      const viewport = fitDialogueViewport(dialogue, sizes, box, toolbarClearance, selected, fitAll)
+      setLeastZoom(Math.min(MIN_ZOOM, viewport.zoom))
       const duration = animate && !prefersReducedMotion() ? 200 : 0
-      const top = toolbarClearance + FIT_PADDING
-
-      if (rawZoom >= FIT_MIN_ZOOM || fitAll) {
-        // Fit view and loaded versions can zoom out past the usual limit to show every step.
-        setLeastZoom(Math.min(MIN_ZOOM, rawZoom))
-        const x = FIT_PADDING + (freeW - contentW * rawZoom) / 2 - minX * rawZoom
-        const y = top - boundsMinY * rawZoom
-        void setViewport({ x, y, zoom: rawZoom }, { duration })
-        return
-      }
-      setLeastZoom(MIN_ZOOM)
-      const startStep = stepOf(dialogue, dialogue.start) ?? dialogue.steps[0]
-      const x = FIT_PADDING - startStep.x * FIT_MIN_ZOOM
-      const y = top - (startStep.y - edgeTopAllowance) * FIT_MIN_ZOOM
-      void setViewport({ x, y, zoom: FIT_MIN_ZOOM }, { duration })
+      void setViewport(viewport, { duration })
     },
-    [dialogue, setViewport, sizes, toolbarClearance],
+    [dialogue, selected, setViewport, sizes, toolbarClearance],
   )
 
   const lastFitSignalRef = useRef<typeof fitSignal | null>(null)

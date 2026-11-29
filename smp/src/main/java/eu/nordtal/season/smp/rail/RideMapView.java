@@ -51,7 +51,11 @@ final class RideMapView {
     /** The widest name a map label shows before it is cut with an ellipsis. */
     static final int LABEL_TEXT = 97;
 
+    private static final int BADGE_W = 17;
+    private static final int BADGE_H = 13;
+
     private static final int MAX_LABEL_SHIFT = 4;
+    private static final int LABEL_MARKER_ADVANTAGE = 2;
     private static final int ROUTE_PIXEL_COST = (LABEL_TEXT + 2) * LabelBox.HEIGHT + 1;
 
     /** A station marker's side in pixels, centred on its station. */
@@ -480,6 +484,47 @@ final class RideMapView {
         return Math.clamp(py - MARKER / 2, 0, VIEW_HEIGHT - MARKER);
     }
 
+    /** Finds the nearest clear box to the cart badge's preferred position inside the viewport. */
+    static int @Nullable [] badgeBox(
+            final RailPos origin, final boolean atStation, final Viewport view, final List<Marker> markers) {
+        final int ox = view.pixelX(origin.x());
+        final int oy = view.pixelY(origin.z());
+        if (!view.visible(ox, oy)) {
+            return null;
+        }
+        final int maxX = VIEW_WIDTH - BADGE_W;
+        final int maxY = VIEW_HEIGHT - BADGE_H;
+        final int preferredX = Math.clamp(atStation ? markerX(ox) - BADGE_W : ox - BADGE_W / 2, 0, maxX);
+        final int preferredY = Math.clamp(atStation ? markerY(oy) - BADGE_H - 2 : oy - BADGE_H / 2, 0, maxY);
+        for (int distance = 0; distance <= maxX + maxY; distance++) {
+            final int left = Math.max(0, preferredX - distance);
+            final int right = Math.min(maxX, preferredX + distance);
+            for (int x = left; x <= right; x++) {
+                final int dy = distance - Math.abs(x - preferredX);
+                final int top = preferredY - dy;
+                if (top >= 0 && badgeClearsMarkers(x, top, markers)) {
+                    return new int[] {x, top, BADGE_W, BADGE_H};
+                }
+                final int bottom = preferredY + dy;
+                if (dy > 0 && bottom <= maxY && badgeClearsMarkers(x, bottom, markers)) {
+                    return new int[] {x, bottom, BADGE_W, BADGE_H};
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean badgeClearsMarkers(final int x, final int y, final List<Marker> markers) {
+        for (final Marker marker : markers) {
+            final int left = markerX(marker.px());
+            final int top = markerY(marker.py());
+            if (x + BADGE_W >= left && left + MARKER >= x && y + BADGE_H >= top && top + MARKER >= y) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Candidate positions around a marker: sides, aligned above and below, and diagonal corners, 1 px clear. */
     private static int[][] sides(final Marker marker, final int width) {
         final int x = markerX(marker.px());
@@ -513,13 +558,14 @@ final class RideMapView {
             final List<int[]> avoid,
             final List<LabelBox> placed) {
         final Marker marker = markers.get(markerIndex);
-        final int ownDistance = markerDistanceSquared(box, markerX(marker.px()), markerY(marker.py()));
+        final double minOtherDistance =
+                markerDistance(box, markerX(marker.px()), markerY(marker.py())) + LABEL_MARKER_ADVANTAGE;
         for (int index = 0; index < markers.size(); index++) {
             final Marker other = markers.get(index);
             final int x = markerX(other.px());
             final int y = markerY(other.py());
             if (box.overlaps(x - 1, y - 1, MARKER + 2, MARKER + 2)
-                    || (index != markerIndex && markerDistanceSquared(box, x, y) <= ownDistance)) {
+                    || (index != markerIndex && markerDistance(box, x, y) < minOtherDistance)) {
                 return true;
             }
         }
@@ -537,12 +583,12 @@ final class RideMapView {
     }
 
     /** Measures from the rendered marker centre to the nearest pixel of the label box. */
-    private static int markerDistanceSquared(final LabelBox box, final int markerX, final int markerY) {
+    private static double markerDistance(final LabelBox box, final int markerX, final int markerY) {
         final int x = markerX + MARKER / 2;
         final int y = markerY + MARKER / 2;
         final int dx = x - Math.clamp(x, box.x(), box.x() + box.width() - 1);
         final int dy = y - Math.clamp(y, box.y(), box.y() + LabelBox.HEIGHT - 1);
-        return dx * dx + dy * dy;
+        return Math.sqrt(dx * dx + dy * dy);
     }
 
     /** Sums the visible rail costs so a label can measure any rectangle with four lookups. */

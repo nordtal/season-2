@@ -178,11 +178,6 @@ final class RideDialog {
     private static final int TEXT_TOP = 50;
     private static final int EMPTY_TEXT = BodyColumn.BODY_TOP + 5;
 
-    /** The cart badge's size on the map. */
-    private static final int BADGE_W = 17;
-
-    private static final int BADGE_H = 13;
-
     private sealed interface ItinEntry permits SwitchEntry, StopEntry, MoreEntry {}
 
     private record SwitchEntry(int count) implements ItinEntry {}
@@ -349,12 +344,12 @@ final class RideDialog {
         final List<Placed> ordered = visibleStations(context, selected, view);
         final boolean atStation =
                 ordered.stream().anyMatch(station -> station.row().pos().equals(context.origin()));
-        final int[] badge = badgeBox(context.origin(), atStation, view);
         final List<RideMapView.Marker> markers = new ArrayList<>();
         for (final Placed station : ordered) {
             markers.add(
                     new RideMapView.Marker(station.px(), station.py(), station.name() == null ? "" : station.name()));
         }
+        final int[] badge = RideMapView.badgeBox(context.origin(), atStation, view, markers);
         final boolean destinationShown =
                 !ordered.isEmpty() && ordered.getFirst().row().id().equals(selected.station());
         final List<RideMapView.LabelBox> boxes =
@@ -390,7 +385,7 @@ final class RideDialog {
                     MAP_INNER_X + badge[0],
                     MAP_INNER_Y + badge[1],
                     true,
-                    line -> line.mapArt(Glyphs.UI_MAP_CART_BADGE, BADGE_W));
+                    line -> line.mapArt(Glyphs.UI_MAP_CART_BADGE, badge[2]));
         }
     }
 
@@ -415,24 +410,6 @@ final class RideDialog {
             }
         }
         return ordered;
-    }
-
-    /**
-     * Returns the cart badge's box inside the viewport, or {@code null} when the cart is off the map.
-     * At a station the badge stands up and left of it, so the station's marker stays in sight.
-     */
-    private static int @Nullable [] badgeBox(
-            final RailPos origin, final boolean atStation, final RideMapView.Viewport view) {
-        final int ox = view.pixelX(origin.x());
-        final int oy = view.pixelY(origin.z());
-        if (!view.visible(ox, oy)) {
-            return null;
-        }
-        final int cx = atStation ? ox - RideMapView.MARKER : ox;
-        final int cy = atStation ? oy - RideMapView.MARKER : oy;
-        final int x = Math.clamp(cx - BADGE_W / 2, 0, RideMapView.VIEW_WIDTH - BADGE_W);
-        final int y = Math.clamp(cy - BADGE_H / 2, 0, RideMapView.VIEW_HEIGHT - BADGE_H);
-        return new int[] {x, y, BADGE_W, BADGE_H};
     }
 
     private static void drawLabel(final DialogCanvas canvas, final RideMapView.LabelBox box, final boolean accent) {

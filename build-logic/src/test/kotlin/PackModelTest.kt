@@ -365,11 +365,17 @@ class PackModelTest {
         assertEquals(
             listOf(
                 "nordtal:blank",
+                "nordtal:board/sign",
                 "nordtal:border/field",
                 "nordtal:border/pixel",
                 "nordtal:border/pixel_fade_1",
                 "nordtal:border/pixel_fade_2",
                 "nordtal:border/pixel_fade_3",
+                "nordtal:rig/cape/2340c0e03dd24a11",
+                "nordtal:rig/cape/5786fe99be377dfb",
+                "nordtal:rig/cape/9e507afc56359978",
+                "nordtal:rig/cape/none",
+                "nordtal:rig/segment",
                 "nordtal:station_rail",
                 "nordtal:tunnel_miner/bottom",
                 "nordtal:tunnel_miner/bottom_aimed",

@@ -50,12 +50,38 @@ class GroundsTest {
     }
 
     @Test
-    void anUnloadedChunkAtAnySampleReturnsNoSurface() {
+    void anUnloadedOutsideChunkKeepsLoadedInsideGroundHeights() {
         final Panel panel = new Panel(10.5, 0.03, 0f);
 
-        assertNull(Grounds.surfaceAt(panel, (x, z) -> z < 0 ? Grounds.UNLOADED : 80));
-        assertNull(Grounds.surfaceAt(panel, (x, z) -> z > 0 && z < 1.0 ? Grounds.UNLOADED : 80));
-        assertNull(Grounds.surfaceAt(panel, (x, z) -> z >= 1.0 ? Grounds.UNLOADED : 64));
+        assertEquals(
+                new Grounds.Surface(80, 64, false),
+                Grounds.surfaceAt(panel, (x, z) -> z < 0 ? Grounds.UNLOADED : z >= 1.0 ? 80 : 64));
+    }
+
+    @Test
+    void aSingleLoadedInsideChunkIsUsedWhenTheOtherInsideChunkIsUnloaded() {
+        final Panel panel = new Panel(10.5, 0.03, 0f);
+
+        assertEquals(
+                new Grounds.Surface(80, 80, false),
+                Grounds.surfaceAt(panel, (x, z) -> z >= 1.0 ? 80 : Grounds.UNLOADED));
+        assertEquals(
+                new Grounds.Surface(80, 64, false),
+                Grounds.surfaceAt(panel, (x, z) -> z > 0 && z < 1.0 ? Grounds.UNLOADED : z < 0 ? 64 : 80));
+        assertEquals(
+                new Grounds.Surface(70, 70, false),
+                Grounds.surfaceAt(panel, (x, z) -> z > 0 && z < 1.0 ? 70 : Grounds.UNLOADED));
+        assertEquals(
+                new Grounds.Surface(70, 64, false),
+                Grounds.surfaceAt(panel, (x, z) -> z >= 1.0 ? Grounds.UNLOADED : z < 0 ? 64 : 70));
+    }
+
+    @Test
+    void whenBothInsideChunksAreUnloadedNoSurfaceIsReturned() {
+        final Panel panel = new Panel(10.5, 0.03, 0f);
+
+        assertNull(Grounds.surfaceAt(panel, (x, z) -> z < 0 ? 64 : Grounds.UNLOADED));
+        assertNull(Grounds.surfaceAt(panel, (x, z) -> Grounds.UNLOADED));
     }
 
     @Test

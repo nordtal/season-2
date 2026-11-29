@@ -171,8 +171,8 @@ describe("step validation and preview consistency", () => {
       </>,
     )
 
-    expect(screen.getByText("2 of 4 lines")).toBeTruthy()
-    expect(screen.getByText("1 of 4 lines")).toBeTruthy()
+    expect(screen.getByText("2 in-game lines (max 4)")).toBeTruthy()
+    expect(screen.getByText("1 in-game line (max 4)")).toBeTruthy()
     expect(screen.queryByText(/The panel is narrower/)).toBeNull()
     expect(screen.queryByText(/more than/)).toBeNull()
     expect(problemsOf(npc, measured, menus)).toEqual([])

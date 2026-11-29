@@ -286,6 +286,7 @@ function AnswerInput({
   onQuickNext?: () => void
 }) {
   const id = useId()
+  const warningId = `${id}-warning`
   // An answer is one line in the game, so the field wraps a long text to show it whole but takes no line break.
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== "Enter") return
@@ -299,6 +300,7 @@ function AnswerInput({
       </Label>
       <Textarea
         id={id}
+        aria-describedby={wide ? warningId : undefined}
         lang={language}
         rows={1}
         data-focus-field={`answer-text:${step.id}:${index}:${language}`}
@@ -316,6 +318,11 @@ function AnswerInput({
           )
         }
       />
+      {wide ? (
+        <p id={warningId} role="status" className="col-start-2 text-xs text-warning">
+          {t("steward.npcs.cut-width")}
+        </p>
+      ) : null}
     </>
   )
 }
@@ -394,11 +401,6 @@ function AnswerCard({
           onNew={() => onAddLinked(step.id, index)}
         />
       </div>
-      {wideEn || wideDe ? (
-        <p role="status" className="text-xs text-warning">
-          {t("steward.npcs.cut-width")}
-        </p>
-      ) : null}
     </div>
   )
 }

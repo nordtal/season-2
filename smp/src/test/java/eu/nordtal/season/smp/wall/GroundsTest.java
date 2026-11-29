@@ -157,6 +157,86 @@ class GroundsTest {
     }
 
     @Test
+    void aSteepIslandRimDropDoesNotCreateAMultiBlockStepAtTheFootRadius() {
+        final IntUnaryOperator rim = x -> x <= 12 ? 40 : 63;
+
+        int previousTop = top(shaped(13, rim));
+        for (int x = 14; x <= 30; x++) {
+            final int currentTop = top(shaped(x, rim));
+            assertTrue(
+                    Math.abs(currentTop - previousTop) <= 1,
+                    "step at x=" + x + " from " + previousTop + " to " + currentTop);
+            previousTop = currentTop;
+        }
+        assertEquals(63, previousTop);
+    }
+
+    @Test
+    void aDeepDropDoesNotJumpWhenLeavingTheSampleRadius() {
+        final IntUnaryOperator drop = x -> x == 50 ? 40 : 90;
+        final List<Panel> panels = row();
+
+        assertEquals(90, top(shaped(66, drop)));
+        assertEquals(90, top(shaped(67, drop)));
+        for (int x = 50; x < 70; x++) {
+            final Band.Ground left = Grounds.shapeWithSeams(
+                    new Panel(x + 0.5, 0.03, 0f),
+                    panels,
+                    near -> {
+                        final int surface = drop.applyAsInt((int) Math.floor(near.x()));
+                        return new Grounds.Surface(surface, surface);
+                    },
+                    (ignored, ceiling) -> ceiling);
+            final Band.Ground right = Grounds.shapeWithSeams(
+                    new Panel(x + 1.5, 0.03, 0f),
+                    panels,
+                    near -> {
+                        final int surface = drop.applyAsInt((int) Math.floor(near.x()));
+                        return new Grounds.Surface(surface, surface);
+                    },
+                    (ignored, ceiling) -> ceiling);
+            assertEquals(
+                    top(left) + 0.5 * left.right(),
+                    top(right) + 0.5 * right.left(),
+                    1e-9,
+                    "deep drop seam mismatch between " + x + " and " + (x + 1));
+        }
+    }
+
+    @Test
+    void adjacentPanelsOnASlopeCarryMatchingSeamDeltas() {
+        final IntUnaryOperator rim = x -> x <= 12 ? 40 : 63;
+        final List<Panel> panels = row();
+        for (int x = 13; x < 30; x++) {
+            final Band.Ground left = Grounds.shapeWithSeams(
+                    new Panel(x + 0.5, 0.03, 0f),
+                    panels,
+                    near -> {
+                        final int surface = rim.applyAsInt((int) Math.floor(near.x()));
+                        return new Grounds.Surface(surface, surface);
+                    },
+                    (ignored, ceiling) -> ceiling);
+            final Band.Ground right = Grounds.shapeWithSeams(
+                    new Panel(x + 1.5, 0.03, 0f),
+                    panels,
+                    near -> {
+                        final int surface = rim.applyAsInt((int) Math.floor(near.x()));
+                        return new Grounds.Surface(surface, surface);
+                    },
+                    (ignored, ceiling) -> ceiling);
+            assertEquals(
+                    top(left) + 0.5 * left.right(),
+                    top(right) + 0.5 * right.left(),
+                    1e-9,
+                    "seam mismatch between " + x + " and " + (x + 1));
+        }
+    }
+
+    private static int top(final Band.Ground ground) {
+        return ground.foot() + ground.rise();
+    }
+
+    @Test
     void aTallSolidPillarCapsItsGroundBandRiseAtMaxRise() {
         final Band.Ground ground = shaped(50, x -> x == 50 ? 200 : 64);
 

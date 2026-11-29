@@ -55,8 +55,8 @@ final class Band {
 
     static final int HIGHEST = LOWEST + (1 << 9) - 1;
 
-    /** The highest rise the tint carries: one more with the highest foot is the tint of an unknown ground. */
-    static final int HIGHEST_RISE = (1 << 6) - 2;
+    /** The highest rise the tint carries (5 bits; {@link Grounds#MAX_RISE} is 20). */
+    static final int HIGHEST_RISE = (1 << 5) - 1;
 
     private Band() {}
 
@@ -100,22 +100,22 @@ final class Band {
         return flying || (!held && freeBelow.test(before ? SINK : RISE));
     }
 
+    /** The highest seam delta the tint carries in either direction (5 bits signed around 15, excluding 31). */
+    static final int MAX_SEAM_DELTA = 15;
+
     /**
-     * The tint that carries a panel's ground to the shader, as RGB.
-     * The foot above {@link #LOWEST} uses 9 bits and the rise 6 (five per channel, each stored as 130 + 4 times its
-     * bits).
+     * The tint carrying a panel's ground and seam deltas as 24-bit RGB.
+     * Packs 9 bits foot above {@link #LOWEST}, 5 rise, 5 {@code left + 15} and 5 {@code right + 15}.
      */
     static int tint(final Ground ground) {
         if (ground.equals(Ground.UNKNOWN)) {
             return 0xFFFFFF;
         }
-        final int value =
-                (Math.clamp(ground.foot(), LOWEST, HIGHEST) - LOWEST) << 6 | Math.clamp(ground.rise(), 0, HIGHEST_RISE);
-        return channel(value >> 10) << 16 | channel(value >> 5) << 8 | channel(value);
-    }
-
-    private static int channel(final int bits) {
-        return 130 + 4 * (bits & 31);
+        final int foot = Math.clamp(ground.foot(), LOWEST, HIGHEST) - LOWEST;
+        final int rise = Math.clamp(ground.rise(), 0, HIGHEST_RISE);
+        final int left = Math.clamp(ground.left(), -MAX_SEAM_DELTA, MAX_SEAM_DELTA) + MAX_SEAM_DELTA;
+        final int right = Math.clamp(ground.right(), -MAX_SEAM_DELTA, MAX_SEAM_DELTA) + MAX_SEAM_DELTA;
+        return foot << 15 | rise << 10 | left << 5 | right;
     }
 
     /** The height the pixel look's panels stand at for a player whose feet are at {@code feetY}. */
@@ -149,12 +149,17 @@ final class Band {
 
     /**
      * The ground under a panel, where the band's foot stands.
-     * The band's upper end is {@code rise} blocks higher than over open ground.
+     * The band's upper end is {@code rise} blocks higher than over open ground, and {@code left} and {@code right}
+     * (-15 to +15) tilt its edges halfway toward adjacent panels along the canonical tangent so seams stay smooth.
      */
-    record Ground(int foot, int rise) {
+    record Ground(int foot, int rise, int left, int right) {
 
         /** A panel whose ground is unknown: follows feet on the ground and extends down while flying. */
-        static final Ground UNKNOWN = new Ground(Integer.MIN_VALUE, 0);
+        static final Ground UNKNOWN = new Ground(Integer.MIN_VALUE, 0, 0, 0);
+
+        Ground(final int foot, final int rise) {
+            this(foot, rise, 0, 0);
+        }
     }
 
     /**

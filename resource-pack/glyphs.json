@@ -395,7 +395,7 @@
     {
       "font": "nordtal:board",
       "constant": "FONT_BOARD",
-      "about": "The frame of the objective board and the aura leaderboard, which are Text Display entities, drawn by BoardFrame in smp.",
+      "about": "The rank shields of the boards at spawn, and the frame that the glyph preview draws.",
       "spaces": [
         {
           "code": "FF001",
@@ -686,6 +686,58 @@
               "constant": "BOARD_EDGE_B_128",
               "texture": "nordtal:ui/board/edge_b_128.png",
               "about": "Bottom horizontal edge, 128 pixels."
+            }
+          ]
+        },
+        {
+          "range": "FE0A0-FE0AF",
+          "title": "Rank shields",
+          "height": 13,
+          "ascent": 13,
+          "glyphs": [
+            {
+              "code": "FE0A0",
+              "title": "Rank 1 shield",
+              "constant": "BOARD_SHIELD_1",
+              "texture": "nordtal:board/shield_1.png"
+            },
+            {
+              "code": "FE0A1",
+              "title": "Rank 2 shield",
+              "constant": "BOARD_SHIELD_2",
+              "texture": "nordtal:board/shield_2.png"
+            },
+            {
+              "code": "FE0A2",
+              "title": "Rank 3 shield",
+              "constant": "BOARD_SHIELD_3",
+              "texture": "nordtal:board/shield_3.png"
+            }
+          ]
+        },
+        {
+          "range": "FE0B0-FE0BF",
+          "title": "Small rank shields",
+          "height": 10,
+          "ascent": 8,
+          "glyphs": [
+            {
+              "code": "FE0B0",
+              "title": "Rank 1 shield, small",
+              "constant": "BOARD_SHIELD_SMALL_1",
+              "texture": "nordtal:board/shield_small_1.png"
+            },
+            {
+              "code": "FE0B1",
+              "title": "Rank 2 shield, small",
+              "constant": "BOARD_SHIELD_SMALL_2",
+              "texture": "nordtal:board/shield_small_2.png"
+            },
+            {
+              "code": "FE0B2",
+              "title": "Rank 3 shield, small",
+              "constant": "BOARD_SHIELD_SMALL_3",
+              "texture": "nordtal:board/shield_small_3.png"
             }
           ]
         }

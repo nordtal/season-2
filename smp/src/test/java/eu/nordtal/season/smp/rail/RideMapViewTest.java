@@ -1,7 +1,9 @@
 package eu.nordtal.season.smp.rail;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.packrendering.ui.Letters;
@@ -270,6 +272,76 @@ class RideMapViewTest {
         assertEquals(1, labels.size());
         final RideMapView.LabelBox label = labels.getFirst();
         assertFalse(label.x() == clearX && label.y() == clearY, "the rail-free box is six pixels from both markers");
+    }
+
+    @Test
+    void aLabelRejectsANearTieEvenWhenItsOwnMarkerIsCloser() {
+        final String name = "Mill";
+        final int clearX = 56;
+        final int clearY = 36;
+        final int clearWidth = Letters.visibleWidth(name) + 2;
+        final List<RideMapView.Run> rails = railsOutsideBox(RideMapView.Layer.RAIL, clearX, clearY, clearWidth);
+        final List<RideMapView.Marker> markers =
+                List.of(new RideMapView.Marker(50, 40, name), new RideMapView.Marker(62, 29, ""));
+
+        final RideMapView.LabelBox label =
+                RideMapView.labels(markers, false, List.of(), rails).getFirst();
+
+        assertFalse(label.x() == clearX && label.y() == clearY, "six versus seven pixels is ambiguous");
+    }
+
+    @Test
+    void aLabelAcceptsATwoPixelDistanceAdvantage() {
+        final String name = "Mill";
+        final int clearX = 56;
+        final int clearY = 36;
+        final int clearWidth = Letters.visibleWidth(name) + 2;
+        final List<RideMapView.Run> rails = railsOutsideBox(RideMapView.Layer.RAIL, clearX, clearY, clearWidth);
+        final List<RideMapView.Marker> markers =
+                List.of(new RideMapView.Marker(50, 40, name), new RideMapView.Marker(62, 28, ""));
+
+        final RideMapView.LabelBox label =
+                RideMapView.labels(markers, false, List.of(), rails).getFirst();
+
+        assertEquals(clearX, label.x());
+        assertEquals(clearY, label.y());
+    }
+
+    @Test
+    void theCartBadgeMatchesTheReferenceOffsetAtAnUncrowdedStation() {
+        final RideMapView.Viewport view = new RideMapView.Viewport(RideMapView.SCALE_CLOSE, 0, 0);
+        final RailPos origin = new RailPos(80 * view.scale(), 64, 50 * view.scale());
+        final List<RideMapView.Marker> markers = List.of(new RideMapView.Marker(80, 50, "Spawn"));
+
+        assertArrayEquals(new int[] {59, 31, 17, 13}, RideMapView.badgeBox(origin, true, view, markers));
+    }
+
+    @Test
+    void theCartBadgeClearsNearbyMarkersAndClampedViewportEdges() {
+        final RideMapView.Viewport view = new RideMapView.Viewport(RideMapView.SCALE_CLOSE, 0, 0);
+        for (final int[] point : new int[][] {{80, 50}, {5, 50}, {80, 2}, {0, 0}, {175, 109}}) {
+            final int x = point[0];
+            final int y = point[1];
+            final RailPos origin = new RailPos(x * view.scale(), 64, y * view.scale());
+            final List<RideMapView.Marker> markers = List.of(
+                    new RideMapView.Marker(x, y, "Spawn"),
+                    new RideMapView.Marker(Math.clamp(x - 17, 0, 175), Math.clamp(y - 10, 0, 109), ""));
+            final int[] badge = RideMapView.badgeBox(origin, true, view, markers);
+
+            assertNotNull(badge);
+            assertTrue(badge[0] >= 0 && badge[0] + badge[2] <= RideMapView.VIEW_WIDTH);
+            assertTrue(badge[1] >= 0 && badge[1] + badge[3] <= RideMapView.VIEW_HEIGHT);
+            for (final RideMapView.Marker marker : markers) {
+                final int left = RideMapView.markerX(marker.px());
+                final int top = RideMapView.markerY(marker.py());
+                assertTrue(
+                        badge[0] + badge[2] < left
+                                || left + RideMapView.MARKER < badge[0]
+                                || badge[1] + badge[3] < top
+                                || top + RideMapView.MARKER < badge[1],
+                        "badge must leave a pixel clear of " + marker);
+            }
+        }
     }
 
     @Test

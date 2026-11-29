@@ -90,6 +90,7 @@ describe("ColourControl", () => {
     expect(preview.style.backgroundColor).toBe(MINECRAFT_CHAT_BACKGROUND)
 
     const sample = screen.getByText(SAMPLE_TEXT)
+    expect(sample.className).toMatch(/\bfont-mono\b/)
     /** jsdom normalises an inline `color` to `rgb(...)`. "#8ba888" is (139, 168, 136). */
     expect(sample.style.color).toBe("rgb(139, 168, 136)")
   })

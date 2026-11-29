@@ -348,6 +348,7 @@ export function VisualEditor({
           "min-h-12 w-full min-w-0 px-2.5 py-2 break-words whitespace-pre-wrap outline-none",
           "data-[empty]:before:text-muted-foreground data-[empty]:before:content-[attr(data-placeholder)]",
           nested && "rounded-md",
+          format === "MINIMESSAGE" && "font-mono",
           format === "PLAIN" && "text-sm max-md:text-base",
           format === "DISCORD_MARKDOWN" && "text-[15px] leading-[1.375] max-md:text-base",
         )}

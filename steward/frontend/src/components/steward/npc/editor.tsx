@@ -152,7 +152,7 @@ function Editor({
   const [conflict, setConflict] = useState(false)
   const [playing, setPlaying] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
-  const [fitSignal, setFitSignal] = useState(0)
+  const [fitSignal, setFitSignal] = useState({ fitAll: false })
   const [panSignal, setPanSignal] = useState(0)
   const play = useRef<string | null>(null)
   const sending = useRef(false)
@@ -510,8 +510,14 @@ function Editor({
         onDeleteStep={handleDeleteStep}
         onClose={isDesktop || sheet ? undefined : () => setMobileInspectorOpen(false)}
       />
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="px-3 py-2.5">
+      <ScrollArea
+        className={cn(
+          "min-h-0 flex-1",
+          previewOpen &&
+            "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-4 after:bg-linear-to-t after:from-popover after:to-transparent",
+        )}
+      >
+        <div className={cn("px-3 py-2.5", previewOpen && "pb-4")}>
           <StepPanel
             npc={npc}
             step={selectedStep}
@@ -669,7 +675,7 @@ function Editor({
                   onAddStep={handleAddStepToolbar}
                   onArrange={() => {
                     edit((draft) => inReadingOrder(arranged(draft, sizes)))
-                    setFitSignal((n) => n + 1)
+                    setFitSignal({ fitAll: false })
                   }}
                   onUndo={undo}
                   onRedo={redo}
@@ -744,7 +750,7 @@ function Editor({
             setSelectedEdge(null)
             setPreviewPage(0)
             setVersions(false)
-            setFitSignal((n) => n + 1)
+            setFitSignal({ fitAll: true })
             toast.success(t("steward.npcs.loaded", { number: version.number }))
           }}
         />

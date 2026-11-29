@@ -62,7 +62,7 @@ import { TERM_ICON } from "@/components/steward/term-icons"
  * The dialogue steps on a pan/zoom React Flow canvas on desktop (`xl` and up) and as an indented list below `xl`.
  */
 
-// The first fit shows the start step at this zoom when the whole dialogue would be smaller, so its text stays legible.
+// Opening and arranging a dialogue keep the start step legible when the whole graph needs a smaller zoom.
 const FIT_MIN_ZOOM = 0.7
 const FIT_PADDING = 16
 const DEFAULT_TOOLBAR_CLEARANCE = 56
@@ -85,7 +85,7 @@ export type StepCanvasProps = {
   language: Language
   canUndo: boolean
   canRedo: boolean
-  fitSignal: number
+  fitSignal: { fitAll: boolean }
   panSignal: number
   /** The measured size of each step's card, which the canvas keeps up to date for the editor's placement. */
   sizes: Map<string, NodeSize>
@@ -232,7 +232,6 @@ function StepCanvasInner({
     cleanup: () => void
   } | null>(null)
   const didConnectRef = useRef(false)
-  const fittedOnceRef = useRef(false)
 
   const setHover = useCallback((id: string | null) => {
     hoverTargetRef.current = id
@@ -444,13 +443,14 @@ function StepCanvasInner({
       const top = toolbarClearance + FIT_PADDING
 
       if (rawZoom >= FIT_MIN_ZOOM || fitAll) {
-        // A fit asked for goes below the zoom buttons' least, so Arrange shows every step of a wide dialogue.
+        // Fit view and loaded versions can zoom out past the usual limit to show every step.
         setLeastZoom(Math.min(MIN_ZOOM, rawZoom))
         const x = FIT_PADDING + (freeW - contentW * rawZoom) / 2 - minX * rawZoom
         const y = top - boundsMinY * rawZoom
         void setViewport({ x, y, zoom: rawZoom }, { duration })
         return
       }
+      setLeastZoom(MIN_ZOOM)
       const startStep = stepOf(dialogue, dialogue.start) ?? dialogue.steps[0]
       const x = FIT_PADDING - startStep.x * FIT_MIN_ZOOM
       const y = top - (startStep.y - edgeTopAllowance) * FIT_MIN_ZOOM
@@ -459,13 +459,12 @@ function StepCanvasInner({
     [dialogue, setViewport, sizes, toolbarClearance],
   )
 
-  const lastFitSignalRef = useRef(-1)
-  const runFit = useEffectEvent((signal: number) => {
-    if (fittedOnceRef.current && signal === lastFitSignalRef.current) return
+  const lastFitSignalRef = useRef<typeof fitSignal | null>(null)
+  const runFit = useEffectEvent((signal: typeof fitSignal) => {
+    const previous = lastFitSignalRef.current
+    if (signal === previous) return
     lastFitSignalRef.current = signal
-    // The first fit keeps text legible; a fit asked for later, by Arrange or a loaded version, shows every step.
-    fitFreeArea(fittedOnceRef.current, fittedOnceRef.current)
-    fittedOnceRef.current = true
+    fitFreeArea(previous !== null, signal.fitAll)
   })
 
   const hasContainer = containerSize.width > 0 && containerSize.height > 0

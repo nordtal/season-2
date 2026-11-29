@@ -78,7 +78,7 @@ export function ColourControl({
         >
           <span
             style={valid ? { color: valid } : undefined}
-            className={`block truncate text-sm ${valid ? "" : "text-muted-foreground"}`}
+            className={`block truncate font-mono text-sm ${valid ? "" : "text-muted-foreground"}`}
           >
             {SAMPLE_TEXT}
           </span>

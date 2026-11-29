@@ -369,9 +369,12 @@ final class RideMapView {
                     ? destinationLabel(marker, markers, avoid, placed, railCosts)
                     : pickLabel(
                             marker, Letters.cut(marker.name(), LABEL_TEXT), false, markers, avoid, placed, railCosts);
-            if (!destination && (label == null || boxCost(railCosts, label.x(), label.y(), label.width()) > 0)) {
+            if (label == null) {
+                continue;
+            }
+            if (!destination && boxCost(railCosts, label.x(), label.y(), label.width()) > 0) {
                 deferred.add(marker);
-            } else if (label != null) {
+            } else {
                 placed.add(label);
             }
         }
@@ -386,26 +389,35 @@ final class RideMapView {
         return placed;
     }
 
-    /** Shortens the destination only when its normal label has no eligible position. */
+    /** Shortens the destination when its normal label cannot clear the route. */
     private static @Nullable LabelBox destinationLabel(
             final Marker marker,
             final List<Marker> markers,
             final List<int[]> avoid,
             final List<LabelBox> placed,
             final int[][] railCosts) {
+        LabelBox best = null;
+        int bestCost = Integer.MAX_VALUE;
         int room = LABEL_TEXT;
         while (room > 0) {
             final String text = Letters.cut(marker.name(), room);
-            if (text.equals("…")) {
+            if (text.equals(Letters.ELLIPSIS) && !text.equals(marker.name())) {
                 break;
             }
             final LabelBox box = pickLabel(marker, text, true, markers, avoid, placed, railCosts);
             if (box != null) {
-                return box;
+                final int cost = boxCost(railCosts, box.x(), box.y(), box.width());
+                if (cost < ROUTE_PIXEL_COST) {
+                    return box;
+                }
+                if (cost < bestCost) {
+                    best = box;
+                    bestCost = cost;
+                }
             }
             room = Letters.visibleWidth(text) - 1;
         }
-        return null;
+        return best;
     }
 
     private static @Nullable LabelBox pickLabel(

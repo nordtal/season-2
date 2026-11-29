@@ -227,18 +227,8 @@ class RideMapViewTest {
         final String name = "Mill";
         final int clearX = 57;
         final int clearY = 37;
-        final int clearRight = clearX + Letters.visibleWidth(name) + 2;
-        final int clearBottom = clearY + RideMapView.LabelBox.HEIGHT;
-        final List<RideMapView.Run> rails = new ArrayList<>();
-        for (int y = 0; y < RideMapView.VIEW_HEIGHT; y++) {
-            if (y >= clearY && y < clearBottom) {
-                rails.add(new RideMapView.Run(0, y, clearX, RideMapView.Layer.RAIL));
-                rails.add(new RideMapView.Run(
-                        clearRight, y, RideMapView.VIEW_WIDTH - clearRight, RideMapView.Layer.RAIL));
-            } else {
-                rails.add(new RideMapView.Run(0, y, RideMapView.VIEW_WIDTH, RideMapView.Layer.RAIL));
-            }
-        }
+        final int clearWidth = Letters.visibleWidth(name) + 2;
+        final List<RideMapView.Run> rails = railsOutsideBox(RideMapView.Layer.RAIL, clearX, clearY, clearWidth);
         final List<RideMapView.Marker> markers =
                 List.of(new RideMapView.Marker(50, 40, name), new RideMapView.Marker(65, 31, ""));
 
@@ -247,6 +237,38 @@ class RideMapViewTest {
         assertEquals(1, labels.size());
         final RideMapView.LabelBox label = labels.getFirst();
         assertFalse(label.x() == clearX && label.y() == clearY, "the rail-free box is closer to the unnamed marker");
+    }
+
+    @Test
+    void aShorterDestinationLabelKeepsTheChosenRouteVisible() {
+        final int clearWidth = Letters.visibleWidth("Ferry" + Letters.ELLIPSIS) + 2;
+        final List<RideMapView.Run> route = railsOutsideBox(RideMapView.Layer.ROUTE, 46, 51, clearWidth);
+        final List<RideMapView.Marker> markers =
+                List.of(new RideMapView.Marker(40, 55, "Ferry Landing at Saltmarsh Point"));
+
+        final RideMapView.LabelBox label =
+                RideMapView.labels(markers, true, List.of(), route).getFirst();
+
+        assertTrue(label.destination());
+        assertTrue(label.text().startsWith("Ferry"));
+        for (final RideMapView.Run run : route) {
+            assertFalse(label.overlaps(run.x(), run.y(), run.width(), 1), label + " covers " + run);
+        }
+    }
+
+    private static List<RideMapView.Run> railsOutsideBox(
+            final RideMapView.Layer layer, final int left, final int top, final int width) {
+        final List<RideMapView.Run> rails = new ArrayList<>();
+        final int right = left + width;
+        for (int y = 0; y < RideMapView.VIEW_HEIGHT; y++) {
+            if (y >= top && y < top + RideMapView.LabelBox.HEIGHT) {
+                rails.add(new RideMapView.Run(0, y, left, layer));
+                rails.add(new RideMapView.Run(right, y, RideMapView.VIEW_WIDTH - right, layer));
+            } else {
+                rails.add(new RideMapView.Run(0, y, RideMapView.VIEW_WIDTH, layer));
+            }
+        }
+        return rails;
     }
 
     @Test

@@ -58,6 +58,10 @@ class PlayerTextRulesTest {
                     "placeholders in a game name rendered for Steward, never shown to a player"),
             Map.entry("eu.nordtal.season.packrendering.board.BoardFrame", "pack glyphs around lines already rendered"),
             Map.entry(
+                    "eu.nordtal.season.packrendering.board.BoardSheet",
+                    "ranks, names, amounts and bars around lines already rendered, in the sheet's own inks"),
+            Map.entry("eu.nordtal.season.smp.board.TopThree", "a rank shield, one pack glyph"),
+            Map.entry(
                     "eu.nordtal.season.packrendering.menu.MenuTitle",
                     "pack glyphs and spacing around a title already rendered"),
             Map.entry(

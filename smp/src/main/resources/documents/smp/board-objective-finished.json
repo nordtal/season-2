@@ -5,8 +5,8 @@
       "lines": [
         {
           "text": {
-            "en": "<muted>All {@terms.milestone, n=2} completed.</muted>",
-            "de": "<muted>Alle {@terms.milestone, n=2} sind geschafft.</muted>"
+            "en": "All {@terms.milestone, n=2} completed.",
+            "de": "Alle {@terms.milestone, n=2} sind geschafft."
           }
         }
       ]

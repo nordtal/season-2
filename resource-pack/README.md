@@ -684,9 +684,8 @@ names its font. `:architecture` lets only `BossBarLine` name a boss bar. Every c
 surrogate pair in UTF-16: `Glyphs` writes `cp(0xFE004)`, and no message bundle holds one
 (`TabListTest`). A glyph reaches a bundle as a `{parameter}` or as `<glyph:name>`.
 
-- **`nordtal:board`:** a row draws its left edge, advances by the configured width
-  (`boards[].width` in the `boards` group of `smp`, 32 to 240 px), draws the right edge and goes back.
-  Only the client knows the width of a text line.
+- **`nordtal:board`:** the rank shields of the boards at spawn, 12 by 13 px above a figure and 9 by 10 px
+  in a row of the aura board. The frame glyphs are drawn by the glyph preview only.
 - **`nordtal:gui`:** menu panels, drawn from the inventory title. A title holds a bitmap as large as
   the window on a high `ascent`, over the emptied `generic_54.png`. A title needs **-8** to reach the left edge of
   the window and **-169** to go back from the 177 px advance of the panel. The positive spaces are the
@@ -779,6 +778,22 @@ into the pack, and none of these generated textures is committed. `ChestPanelGeo
 so moving it is a change to one constant there. The header's row is `ChestTitle.CAPS_Y`, which must be
 a shift that `nordtal:ui_text_{shift}` has.
 
+## The boards at spawn
+
+smp shows both boards and the three figures beside the aura board with these files.
+
+- `items/board/sign.json` and its model are the hanging sign, at half size. `textures/block/board/sheet.png` is its
+  sheet. The texts and bars on it are Text Displays that `BoardSheet` of `:pack-rendering` lays out.
+- `items/rig/segment.json` is a player head as a unit cube. A figure is 17 of them, and the pack's `core/entity`
+  shaders redraw each as one body part in the skin of the head's account, so a figure changes its skin in place.
+- `shaders/include/rig_table.glsl` names the body part of each marker. The rig generator writes it together with
+  smp's `rig/rig-poses.tsv`, which holds the key poses and the marker of each part. Both files change together,
+  and `RigPosesTest` holds one against the other.
+- `core/entity.vsh` and `entity.fsh` are the vanilla shaders plus the lines marked `// rig`. A Minecraft version
+  that changes the vanilla files needs the marked lines put into the new files.
+- `items/rig/cape/<hash>.json` is the cape of one design, named by the first 16 digits of its texture's hash.
+  `RigSkin.CAPES` of smp lists the designs. An account with another cape shows none.
+
 ## Vanilla overrides
 
 | file                                                           | effect                                                                                                                                                                                                     |
@@ -792,6 +807,7 @@ a shift that `nordtal:ui_text_{shift}` has.
 | `minecraft/textures/gui/sprites/widget/checkbox*.png`          | the four checkbox states at 17 px with the tick centred                                                                                                                                                    |
 | `minecraft/lang/en_*.json`, `de_*.json`                        | `menu.custom_screen_info.tooltip`, the Nordtal menu's tooltip, in 8 files                                                                                                                                  |
 | `minecraft/shaders/core/item.vsh`, `item.fsh`                  | draw the border wall's field where a texel is the marker `#4A63D9`: a band on the ground its tint carries, up to the build limit as far as the server has stretched the panel; every other item as vanilla |
+| `minecraft/shaders/core/entity.vsh`, `entity.fsh`              | redraw a player head whose display lies far below its place as one body part of a figure at the aura board, in the skin of the head's account; every other entity as vanilla                               |
 
 A vanilla override starts as a copy from the client jar of the season's Minecraft version, the version
 of `paper` in the catalog. It is the jar that Fabric Loom downloads for `:bridge-mod` once, checks

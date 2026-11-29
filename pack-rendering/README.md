@@ -2,8 +2,8 @@
 
 `pack-rendering` draws from the resource pack: the glyph constants in `Glyphs`, the `<glyph:name>`
 tag, the boss bar and tab list layers in `hud`, the chest menus, dialogs and tooltips in `ui`, the
-chest menu title of the menus not yet in `ui` in `menu` and the frame of a
-Text Display board in `board`. Only the Minecraft plugins depend on it.
+chest menu title of the menus not yet in `ui` in `menu` and the sheets of the
+boards at spawn in `board`. Only the Minecraft plugins depend on it.
 
 `:resource-pack`'s `generateGlyphs` writes `Glyphs` and the advance table of the menu rows from
 `resource-pack/glyphs.json` on every build. They are never committed. The build
@@ -36,7 +36,7 @@ does.
 ## Glyph previews
 
 `renderGlyphPreviews` draws one glyph in the places the plugins compose: the chest menu panel and
-the board. It calls `MenuTitle` and `BoardFrame`, so a preview is what a player sees. Nordtal
+the board. It calls `MenuTitle` and `BoardFrame`. The menu preview is what a player sees. No board at spawn draws `BoardFrame`. Nordtal
 Designer runs it and hands each component to the bridge mod.
 
 ```bash

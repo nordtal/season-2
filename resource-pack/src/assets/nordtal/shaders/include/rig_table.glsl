@@ -1,0 +1,52 @@
+// Written by the rig generator together with smp's rig-poses.tsv. A marker names a row of RIG_PART.
+#define RIG_GRID 7
+#define RIG_STEP 128.0
+#define RIG_BASE 328.0
+#define RIG_RISE 128.0
+#define RIG_BELOW 264.0
+#define RIG_REACH 56.0
+#define RIG_COUNT 42
+// Kind, and the quarter skin pixels the box runs past its top and its bottom joint.
+const ivec3 RIG_PART[42] = ivec3[42](
+    ivec3(0, 0, 0),
+    ivec3(0, 2, 1),
+    ivec3(0, 3, 2),
+    ivec3(1, 2, 1),
+    ivec3(1, 3, 0),
+    ivec3(1, 3, 3),
+    ivec3(2, 0, 1),
+    ivec3(2, 1, 3),
+    ivec3(2, 2, 0),
+    ivec3(3, 0, 2),
+    ivec3(3, 1, 2),
+    ivec3(3, 3, 0),
+    ivec3(4, 0, 0),
+    ivec3(4, 0, 1),
+    ivec3(5, 0, 0),
+    ivec3(5, 1, 0),
+    ivec3(6, 0, 1),
+    ivec3(6, 0, 2),
+    ivec3(7, 0, 2),
+    ivec3(7, 0, 3),
+    ivec3(8, 0, 1),
+    ivec3(8, 0, 2),
+    ivec3(9, 0, 2),
+    ivec3(9, 0, 3),
+    ivec3(10, 1, 0),
+    ivec3(10, 2, 0),
+    ivec3(11, 2, 0),
+    ivec3(11, 3, 0),
+    ivec3(12, 1, 0),
+    ivec3(12, 2, 0),
+    ivec3(13, 2, 0),
+    ivec3(13, 3, 0),
+    ivec3(14, 0, 0),
+    ivec3(14, 1, 0),
+    ivec3(14, 3, 0),
+    ivec3(15, 0, 0),
+    ivec3(15, 2, 0),
+    ivec3(16, 0, 0),
+    ivec3(17, 0, 0),
+    ivec3(18, 0, 0),
+    ivec3(19, 0, 0),
+    ivec3(20, 0, 0));

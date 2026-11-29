@@ -5,8 +5,8 @@
       "lines": [
         {
           "text": {
-            "en": "<emphasis>{milestone.name}</emphasis>",
-            "de": "<emphasis>{milestone.name}</emphasis>"
+            "en": "{milestone.name}",
+            "de": "{milestone.name}"
           }
         }
       ]

@@ -48,8 +48,10 @@ final class DefaultSmp {
             region("Spawn", "nordtal", 7, 40, 56, 138, 140, 120),
             region("Nether spawn", "nordtal_nether", -32, 20, -32, 32, 120, 32));
 
+    /** Both face north on the village plaza, the objectives to the reader's left of the aura board and its figures. */
     static final List<BoardSpec> BOARDS = List.of(
-            board("OBJECTIVE", "nordtal", 106 - 4, 68, 88 + 6, 0f), board("AURA", "nordtal", 106 + 4, 68, 88 + 6, 0f));
+            board("OBJECTIVE", "nordtal", 3985.25, 84, 2194.5, 180f),
+            board("AURA", "nordtal", 3978.75, 84, 2194.5, 180f));
 
     static final List<DuelAreaSpec> DUEL_NEGOTIATION_AREA =
             List.of(area("Negotiation", "nordtal", 99, 68, 87, 101, 69, 89));
@@ -160,7 +162,6 @@ final class DefaultSmp {
         values.put("y", y);
         values.put("z", z);
         values.put("yaw", yaw);
-        values.put("width", 180);
         return Specs.createUnsafe(BoardSpec.class, values);
     }
 

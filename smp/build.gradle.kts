@@ -29,6 +29,8 @@ repositoryRootTestInputs {
     reads("compose.yml")
     reads("deploy/minecraft/entrypoint.sh")
     readsTree("smp/src/main/resources/documents/smp")
+    reads("resource-pack/src/assets/nordtal/shaders/include/rig_table.glsl")
+    readsTree("resource-pack/src/assets/nordtal/items/rig/cape")
 }
 
 // The default wheel prizes for the pack's wheel, written from DefaultSmp on the plugin's classpath without Paper.

@@ -241,6 +241,38 @@ class RideMapViewTest {
     }
 
     @Test
+    void neighbouringStationLabelsLeaveOnePixelBetweenTheirBoxes() {
+        final List<RideMapView.Marker> markers =
+                List.of(new RideMapView.Marker(50, 40, "Mill"), new RideMapView.Marker(50, 49, "Quarry"));
+
+        final List<RideMapView.LabelBox> labels = RideMapView.labels(markers, true, List.of(), List.of());
+
+        assertEquals(2, labels.size());
+        final RideMapView.LabelBox first = labels.getFirst();
+        final RideMapView.LabelBox second = labels.getLast();
+        assertFalse(
+                second.overlaps(first.x() - 1, first.y() - 1, first.width() + 2, RideMapView.LabelBox.HEIGHT + 2),
+                second + " touches " + first);
+    }
+
+    @Test
+    void aLabelUsesOrdinaryRailBeforeTyingWithAnotherStationsMarker() {
+        final String name = "Mill";
+        final int clearX = 56;
+        final int clearY = 36;
+        final int clearWidth = Letters.visibleWidth(name) + 2;
+        final List<RideMapView.Run> rails = railsOutsideBox(RideMapView.Layer.RAIL, clearX, clearY, clearWidth);
+        final List<RideMapView.Marker> markers =
+                List.of(new RideMapView.Marker(50, 40, name), new RideMapView.Marker(62, 30, ""));
+
+        final List<RideMapView.LabelBox> labels = RideMapView.labels(markers, false, List.of(), rails);
+
+        assertEquals(1, labels.size());
+        final RideMapView.LabelBox label = labels.getFirst();
+        assertFalse(label.x() == clearX && label.y() == clearY, "the rail-free box is six pixels from both markers");
+    }
+
+    @Test
     void aShorterDestinationLabelKeepsTheChosenRouteVisible() {
         final int clearWidth = Letters.visibleWidth("Ferry" + Letters.ELLIPSIS) + 2;
         final List<RideMapView.Run> route = railsOutsideBox(RideMapView.Layer.ROUTE, 46, 51, clearWidth);

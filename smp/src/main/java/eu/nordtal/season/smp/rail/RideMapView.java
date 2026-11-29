@@ -357,7 +357,7 @@ final class RideMapView {
     static List<LabelBox> labels(
             final List<Marker> markers, final boolean destinationShown, final List<int[]> avoid, final List<Run> runs) {
         final List<LabelBox> placed = new ArrayList<>();
-        final List<Marker> deferred = new ArrayList<>();
+        final List<Integer> deferred = new ArrayList<>();
         final int[][] railCosts = railCosts(runs);
         for (int index = 0; index < markers.size(); index++) {
             final Marker marker = markers.get(index);
@@ -366,22 +366,23 @@ final class RideMapView {
             }
             final boolean destination = index == 0 && destinationShown;
             final LabelBox label = destination
-                    ? destinationLabel(marker, markers, avoid, placed, railCosts)
+                    ? destinationLabel(markers, avoid, placed, railCosts)
                     : pickLabel(
-                            marker, Letters.cut(marker.name(), LABEL_TEXT), false, markers, avoid, placed, railCosts);
+                            index, Letters.cut(marker.name(), LABEL_TEXT), false, markers, avoid, placed, railCosts);
             if (label == null) {
                 continue;
             }
             if (!destination && boxCost(railCosts, label.x(), label.y(), label.width()) > 0) {
-                deferred.add(marker);
+                deferred.add(index);
             } else {
                 placed.add(label);
             }
         }
         // Place rail-free labels before allowing crowded stations to cover ordinary rails.
-        for (final Marker marker : deferred) {
+        for (final int index : deferred) {
+            final Marker marker = markers.get(index);
             final LabelBox label =
-                    pickLabel(marker, Letters.cut(marker.name(), LABEL_TEXT), false, markers, avoid, placed, railCosts);
+                    pickLabel(index, Letters.cut(marker.name(), LABEL_TEXT), false, markers, avoid, placed, railCosts);
             if (label != null) {
                 placed.add(label);
             }
@@ -391,21 +392,18 @@ final class RideMapView {
 
     /** Shortens the destination when its normal label cannot clear the route. */
     private static @Nullable LabelBox destinationLabel(
-            final Marker marker,
-            final List<Marker> markers,
-            final List<int[]> avoid,
-            final List<LabelBox> placed,
-            final int[][] railCosts) {
+            final List<Marker> markers, final List<int[]> avoid, final List<LabelBox> placed, final int[][] railCosts) {
         LabelBox best = null;
         int bestCost = Integer.MAX_VALUE;
+        final String name = markers.getFirst().name();
         int room = LABEL_TEXT;
         while (room > 0) {
-            final String text = Letters.cut(marker.name(), room);
+            final String text = Letters.cut(name, room);
             final int width = Letters.visibleWidth(text);
-            if (width > room || (text.equals(Letters.ELLIPSIS) && !text.equals(marker.name()))) {
+            if (width > room || (text.equals(Letters.ELLIPSIS) && !text.equals(name))) {
                 break;
             }
-            final LabelBox box = pickLabel(marker, text, true, markers, avoid, placed, railCosts);
+            final LabelBox box = pickLabel(0, text, true, markers, avoid, placed, railCosts);
             if (box != null) {
                 final int cost = boxCost(railCosts, box.x(), box.y(), box.width());
                 if (cost < ROUTE_PIXEL_COST) {
@@ -422,7 +420,7 @@ final class RideMapView {
     }
 
     private static @Nullable LabelBox pickLabel(
-            final Marker marker,
+            final int markerIndex,
             final String text,
             final boolean destination,
             final List<Marker> markers,
@@ -432,7 +430,7 @@ final class RideMapView {
         final int width = Letters.visibleWidth(text) + 2;
         final int maxX = VIEW_WIDTH - width;
         final int maxY = VIEW_HEIGHT - LabelBox.HEIGHT;
-        final int[][] anchors = sides(marker, width);
+        final int[][] anchors = sides(markers.get(markerIndex), width);
         for (final int[] anchor : anchors) {
             anchor[0] = Math.clamp(anchor[0], 0, maxX);
             anchor[1] = Math.clamp(anchor[1], 0, maxY);
@@ -457,7 +455,7 @@ final class RideMapView {
                             continue;
                         }
                         final LabelBox box = new LabelBox(x, y, width, text, destination);
-                        if (blocked(box, marker, markers, avoid, placed)) {
+                        if (blocked(box, markerIndex, markers, avoid, placed)) {
                             continue;
                         }
                         if (cost == 0) {
@@ -510,15 +508,18 @@ final class RideMapView {
 
     private static boolean blocked(
             final LabelBox box,
-            final Marker marker,
+            final int markerIndex,
             final List<Marker> markers,
             final List<int[]> avoid,
             final List<LabelBox> placed) {
+        final Marker marker = markers.get(markerIndex);
         final int ownDistance = markerDistanceSquared(box, markerX(marker.px()), markerY(marker.py()));
-        for (final Marker other : markers) {
+        for (int index = 0; index < markers.size(); index++) {
+            final Marker other = markers.get(index);
             final int x = markerX(other.px());
             final int y = markerY(other.py());
-            if (box.overlaps(x - 1, y - 1, MARKER + 2, MARKER + 2) || markerDistanceSquared(box, x, y) < ownDistance) {
+            if (box.overlaps(x - 1, y - 1, MARKER + 2, MARKER + 2)
+                    || (index != markerIndex && markerDistanceSquared(box, x, y) <= ownDistance)) {
                 return true;
             }
         }
@@ -528,7 +529,7 @@ final class RideMapView {
             }
         }
         for (final LabelBox other : placed) {
-            if (box.overlaps(other.x(), other.y(), other.width(), LabelBox.HEIGHT)) {
+            if (box.overlaps(other.x() - 1, other.y() - 1, other.width() + 2, LabelBox.HEIGHT + 2)) {
                 return true;
             }
         }

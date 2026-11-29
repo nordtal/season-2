@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import eu.nordtal.season.packrendering.ui.Letters;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -174,7 +175,7 @@ class RideMapViewTest {
     }
 
     @Test
-    void labelsSlidePastTheRouteOrdinaryRailsAndAnUnnamedMarkerAtBothZooms() {
+    void aCrowdedDestinationLabelShortensToClearRailsAndMarkersAtBothZooms() {
         for (final int scale : List.of(RideMapView.SCALE_CLOSE, RideMapView.SCALE_FAR)) {
             final RideMapView.Viewport view = new RideMapView.Viewport(scale, 0, 0);
             final RailPos destination = new RailPos(40 * scale, 64, 20 * scale);
@@ -197,6 +198,11 @@ class RideMapViewTest {
             final List<RideMapView.LabelBox> labels = RideMapView.labels(markers, true, List.of(), runs);
 
             assertEquals(2, labels.size(), "both named stations keep labels at scale " + scale);
+            final RideMapView.LabelBox selected = labels.getFirst();
+            assertTrue(selected.destination());
+            assertTrue(selected.text().startsWith("Ferry"));
+            assertTrue(selected.width()
+                    < Letters.visibleWidth(Letters.cut(markers.getFirst().name(), RideMapView.LABEL_TEXT)) + 2);
             for (final RideMapView.LabelBox label : labels) {
                 for (final RideMapView.Marker marker : markers) {
                     assertFalse(
@@ -214,6 +220,33 @@ class RideMapViewTest {
                 }
             }
         }
+    }
+
+    @Test
+    void aLabelUsesOrdinaryRailBeforeMovingCloserToAnotherStationsMarker() {
+        final String name = "Mill";
+        final int clearX = 57;
+        final int clearY = 37;
+        final int clearRight = clearX + Letters.visibleWidth(name) + 2;
+        final int clearBottom = clearY + RideMapView.LabelBox.HEIGHT;
+        final List<RideMapView.Run> rails = new ArrayList<>();
+        for (int y = 0; y < RideMapView.VIEW_HEIGHT; y++) {
+            if (y >= clearY && y < clearBottom) {
+                rails.add(new RideMapView.Run(0, y, clearX, RideMapView.Layer.RAIL));
+                rails.add(new RideMapView.Run(
+                        clearRight, y, RideMapView.VIEW_WIDTH - clearRight, RideMapView.Layer.RAIL));
+            } else {
+                rails.add(new RideMapView.Run(0, y, RideMapView.VIEW_WIDTH, RideMapView.Layer.RAIL));
+            }
+        }
+        final List<RideMapView.Marker> markers =
+                List.of(new RideMapView.Marker(50, 40, name), new RideMapView.Marker(65, 31, ""));
+
+        final List<RideMapView.LabelBox> labels = RideMapView.labels(markers, false, List.of(), rails);
+
+        assertEquals(1, labels.size());
+        final RideMapView.LabelBox label = labels.getFirst();
+        assertFalse(label.x() == clearX && label.y() == clearY, "the rail-free box is closer to the unnamed marker");
     }
 
     @Test

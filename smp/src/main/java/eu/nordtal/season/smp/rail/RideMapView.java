@@ -51,8 +51,7 @@ final class RideMapView {
     /** The widest name a map label shows before it is cut with an ellipsis. */
     static final int LABEL_TEXT = 97;
 
-    private static final int NEAR_LABEL_SHIFT = 18;
-    private static final int MAX_LABEL_SHIFT = 40;
+    private static final int MAX_LABEL_SHIFT = 4;
     private static final int ROUTE_PIXEL_COST = (LABEL_TEXT + 2) * LabelBox.HEIGHT + 1;
 
     /** A station marker's side in pixels, centred on its station. */
@@ -366,23 +365,20 @@ final class RideMapView {
                 continue;
             }
             final boolean destination = index == 0 && destinationShown;
-            final LabelBox label = pickLabel(
-                    marker,
-                    destination,
-                    markers,
-                    avoid,
-                    placed,
-                    railCosts,
-                    destination ? MAX_LABEL_SHIFT : NEAR_LABEL_SHIFT);
+            final LabelBox label = destination
+                    ? destinationLabel(marker, markers, avoid, placed, railCosts)
+                    : pickLabel(
+                            marker, Letters.cut(marker.name(), LABEL_TEXT), false, markers, avoid, placed, railCosts);
             if (!destination && (label == null || boxCost(railCosts, label.x(), label.y(), label.width()) > 0)) {
                 deferred.add(marker);
             } else if (label != null) {
                 placed.add(label);
             }
         }
-        // Give other stations their nearby clear spots before trying a wider search for crowded stations.
+        // Place rail-free labels before allowing crowded stations to cover ordinary rails.
         for (final Marker marker : deferred) {
-            final LabelBox label = pickLabel(marker, false, markers, avoid, placed, railCosts, MAX_LABEL_SHIFT);
+            final LabelBox label =
+                    pickLabel(marker, Letters.cut(marker.name(), LABEL_TEXT), false, markers, avoid, placed, railCosts);
             if (label != null) {
                 placed.add(label);
             }
@@ -390,15 +386,36 @@ final class RideMapView {
         return placed;
     }
 
+    /** Shortens the destination only when its normal label has no eligible position. */
+    private static @Nullable LabelBox destinationLabel(
+            final Marker marker,
+            final List<Marker> markers,
+            final List<int[]> avoid,
+            final List<LabelBox> placed,
+            final int[][] railCosts) {
+        int room = LABEL_TEXT;
+        while (room > 0) {
+            final String text = Letters.cut(marker.name(), room);
+            if (text.equals("…")) {
+                break;
+            }
+            final LabelBox box = pickLabel(marker, text, true, markers, avoid, placed, railCosts);
+            if (box != null) {
+                return box;
+            }
+            room = Letters.visibleWidth(text) - 1;
+        }
+        return null;
+    }
+
     private static @Nullable LabelBox pickLabel(
             final Marker marker,
+            final String text,
             final boolean destination,
             final List<Marker> markers,
             final List<int[]> avoid,
             final List<LabelBox> placed,
-            final int[][] railCosts,
-            final int maxShift) {
-        final String text = Letters.cut(marker.name(), LABEL_TEXT);
+            final int[][] railCosts) {
         final int width = Letters.visibleWidth(text) + 2;
         final int maxX = VIEW_WIDTH - width;
         final int maxY = VIEW_HEIGHT - LabelBox.HEIGHT;
@@ -411,7 +428,7 @@ final class RideMapView {
         LabelBox best = null;
         int bestCost = destination ? Integer.MAX_VALUE : ROUTE_PIXEL_COST;
         // Search the anchors first, then increasing Manhattan shifts from each anchor.
-        for (int distance = 0; distance <= maxShift; distance++) {
+        for (int distance = 0; distance <= MAX_LABEL_SHIFT; distance++) {
             for (final int[] anchor : anchors) {
                 for (int dx = -distance; dx <= distance; dx++) {
                     final int dy = distance - Math.abs(dx);
@@ -427,7 +444,7 @@ final class RideMapView {
                             continue;
                         }
                         final LabelBox box = new LabelBox(x, y, width, text, destination);
-                        if (blocked(box, markers, avoid, placed)) {
+                        if (blocked(box, marker, markers, avoid, placed)) {
                             continue;
                         }
                         if (cost == 0) {
@@ -479,9 +496,16 @@ final class RideMapView {
     }
 
     private static boolean blocked(
-            final LabelBox box, final List<Marker> markers, final List<int[]> avoid, final List<LabelBox> placed) {
+            final LabelBox box,
+            final Marker marker,
+            final List<Marker> markers,
+            final List<int[]> avoid,
+            final List<LabelBox> placed) {
+        final int ownDistance = markerDistanceSquared(box, markerX(marker.px()), markerY(marker.py()));
         for (final Marker other : markers) {
-            if (box.overlaps(markerX(other.px()) - 1, markerY(other.py()) - 1, MARKER + 2, MARKER + 2)) {
+            final int x = markerX(other.px());
+            final int y = markerY(other.py());
+            if (box.overlaps(x - 1, y - 1, MARKER + 2, MARKER + 2) || markerDistanceSquared(box, x, y) < ownDistance) {
                 return true;
             }
         }
@@ -496,6 +520,15 @@ final class RideMapView {
             }
         }
         return false;
+    }
+
+    /** Measures from the rendered marker centre to the nearest pixel of the label box. */
+    private static int markerDistanceSquared(final LabelBox box, final int markerX, final int markerY) {
+        final int x = markerX + MARKER / 2;
+        final int y = markerY + MARKER / 2;
+        final int dx = x - Math.clamp(x, box.x(), box.x() + box.width() - 1);
+        final int dy = y - Math.clamp(y, box.y(), box.y() + LabelBox.HEIGHT - 1);
+        return dx * dx + dy * dy;
     }
 
     /** Sums the visible rail costs so a label can measure any rectangle with four lookups. */

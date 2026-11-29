@@ -155,7 +155,7 @@ final class Band {
      */
     record Ground(int foot, int rise) {
 
-        /** A panel whose ground is not known: its chunk is not loaded. The shader then follows the feet. */
+        /** A panel whose ground is unknown: follows feet on the ground and extends down while flying. */
         static final Ground UNKNOWN = new Ground(Integer.MIN_VALUE, 0);
     }
 

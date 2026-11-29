@@ -40,7 +40,7 @@ final class Grounds {
     private final Map<String, Map<Panel, Shaped>> worlds = new HashMap<>();
 
     /**
-     * The ground for a panel of {@code wall}, or {@link Band.Ground#UNKNOWN} while a chunk there is not loaded.
+     * The ground for a panel of {@code wall}, or {@link Band.Ground#UNKNOWN} while both inside chunks are unloaded.
      * In a world with a ceiling, scans downward from {@code fromY} instead of reading the roof.
      */
     Band.Ground at(final World world, final Wall wall, final Panel panel, final int fromY, final long now) {
@@ -51,6 +51,7 @@ final class Grounds {
             return before.ground();
         }
         final Map<Panel, Read> reads = surfaces.computeIfAbsent(world.getName(), ignored -> new HashMap<>());
+        final boolean[] complete = {true};
         final Band.Ground ground = shape(
                 panel,
                 wall.near(panel.x(), panel.z(), SPREAD),
@@ -60,13 +61,15 @@ final class Grounds {
                         return read.surface();
                     }
                     final Surface surface = surfaceAt(near, (x, z) -> surface(world, x, z, fromY));
-                    if (surface != null) {
+                    if (surface != null && surface.complete()) {
                         reads.put(near, new Read(surface, height, now));
+                    } else {
+                        complete[0] = false;
                     }
                     return surface;
                 },
                 (near, ceiling) -> cappedHighAt(near, ceiling, world));
-        if (!ground.equals(Band.Ground.UNKNOWN)) {
+        if (!ground.equals(Band.Ground.UNKNOWN) && complete[0]) {
             shapes.put(panel, new Shaped(ground, height, now));
         }
         return ground;
@@ -183,22 +186,35 @@ final class Grounds {
 
     /**
      * The surfaces at a panel: 0.5 and 1.5 blocks inside the edge and 0.5 outside, where no player builds.
-     * Null when a chunk there is not loaded.
+     * Uses loaded inside columns and an optional outside column, or returns null when both inside chunks are unloaded.
      */
     static @Nullable Surface surfaceAt(final Panel panel, final SurfaceReader reader) {
         final double yaw = Math.toRadians(panel.yaw());
         // Panel yaw is oriented so (-sin(yaw), cos(yaw)) points inward from the edge.
         final double inwardX = -Math.sin(yaw);
         final double inwardZ = Math.cos(yaw);
-        final int[] read = new int[3];
-        final double[] inside = {0.5, 1.5, -0.5};
-        for (int i = 0; i < inside.length; i++) {
-            read[i] = reader.surface(panel.x() + inwardX * inside[i], panel.z() + inwardZ * inside[i]);
-            if (read[i] == UNLOADED) {
-                return null;
-            }
+        final int in0 = reader.surface(panel.x() + inwardX * 0.5, panel.z() + inwardZ * 0.5);
+        final int in1 = reader.surface(panel.x() + inwardX * 1.5, panel.z() + inwardZ * 1.5);
+        if (in0 == UNLOADED && in1 == UNLOADED) {
+            return null;
         }
-        return new Surface(Math.max(read[0], read[1]), Math.min(Math.min(read[0], read[1]), read[2]));
+        final int high;
+        int low;
+        if (in0 == UNLOADED) {
+            high = in1;
+            low = in1;
+        } else if (in1 == UNLOADED) {
+            high = in0;
+            low = in0;
+        } else {
+            high = Math.max(in0, in1);
+            low = Math.min(in0, in1);
+        }
+        final int out = reader.surface(panel.x() - inwardX * 0.5, panel.z() - inwardZ * 0.5);
+        if (out != UNLOADED) {
+            low = Math.min(low, out);
+        }
+        return new Surface(high, low, in0 != UNLOADED && in1 != UNLOADED && out != UNLOADED);
     }
 
     /** What a {@link SurfaceReader} returns where the chunk is not loaded. */
@@ -243,8 +259,13 @@ final class Grounds {
         return block.isLiquid() || (!block.isPassable() && !Tag.LEAVES.isTagged(block.getType()));
     }
 
-    /** The surfaces at one panel: the higher of the two inside the edge, and the lowest of all. */
-    record Surface(int high, int low) {}
+    /** The surfaces at one panel: the higher inside surface, the lowest overall and whether all columns loaded. */
+    record Surface(int high, int low, boolean complete) {
+
+        Surface(final int high, final int low) {
+            this(high, low, true);
+        }
+    }
 
     private record Read(Surface surface, int fromY, long at) {}
 

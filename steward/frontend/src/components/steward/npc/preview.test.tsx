@@ -33,6 +33,11 @@ describe("the NPC's plate and dialogue preview", () => {
     expect(symbols(container)).toEqual(["49"])
   })
 
+  it("renders the plate sketch name in Monocraft (font-mono)", () => {
+    const { getByText } = render(<PlateSketch npc={npc({ plate: { colour: "BLUE", icon: "STAR" } })} />)
+    expect(getByText("Smith").className).toMatch(/\bfont-mono\b/)
+  })
+
   it("draws a plate without a symbol without one", () => {
     const { container } = render(<PlateSketch npc={npc({ plate: { colour: "TEAL" } })} />)
     expect(symbols(container)).toEqual([])

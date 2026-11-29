@@ -379,10 +379,10 @@ const float WALL_FLOAT_FAR = 48.0;   // blocks from the camera where the floatin
 vec4 wallBand(vec4 coord, vec3 view, vec2 ground, vec3 span, float gameTime) {
     float camera = coord.y - view.y;
     float feet = camera - WALL_EYE;
-    float under = ground.x > -100000.0 ? ground.x : feet;
+    bool knownGround = ground.x > -100000.0;
+    float under = knownGround ? ground.x : feet;
 
     float groundTop = under + WALL_ABOVE + ground.y;
-    float groundBottom = under - WALL_BELOW;
     float fadeEnd = WALL_FADE_END;
 
     float upperEnd = span.y / max(span.x, 0.0001);
@@ -390,6 +390,9 @@ vec4 wallBand(vec4 coord, vec3 view, vec2 ground, vec3 span, float gameTime) {
     float sky = wallEase(WALL_GROUNDED, WALL_SKYWARD, upperEnd - lowerEnd);
     // The first blocks above the band fill a near view, so the top leaves the band slowly.
     float top = mix(groundTop, max(groundTop, upperEnd - WALL_OVER), sky * sky * sky);
+    // When ground is unknown in flight, extend down to lowerEnd so unloaded panels never float in mid-air.
+    float knownBottom = under - WALL_BELOW;
+    float groundBottom = knownGround ? knownBottom : mix(knownBottom, min(knownBottom, lowerEnd), sky);
 
     vec4 field = vec4(0.0);
     float fromTop = top - coord.y;

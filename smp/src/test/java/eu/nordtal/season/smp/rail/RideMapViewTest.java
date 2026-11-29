@@ -4,9 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import eu.nordtal.season.packrendering.ui.Letters;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /** Tests map viewport panning, zooming, full-area coverage, rail interpolation, and destination label clamping. */
 class RideMapViewTest {
@@ -174,7 +176,7 @@ class RideMapViewTest {
     }
 
     @Test
-    void labelsSlidePastTheRouteOrdinaryRailsAndAnUnnamedMarkerAtBothZooms() {
+    void aCrowdedDestinationLabelShortensToClearRailsAndMarkersAtBothZooms() {
         for (final int scale : List.of(RideMapView.SCALE_CLOSE, RideMapView.SCALE_FAR)) {
             final RideMapView.Viewport view = new RideMapView.Viewport(scale, 0, 0);
             final RailPos destination = new RailPos(40 * scale, 64, 20 * scale);
@@ -197,6 +199,11 @@ class RideMapViewTest {
             final List<RideMapView.LabelBox> labels = RideMapView.labels(markers, true, List.of(), runs);
 
             assertEquals(2, labels.size(), "both named stations keep labels at scale " + scale);
+            final RideMapView.LabelBox selected = labels.getFirst();
+            assertTrue(selected.destination());
+            assertTrue(selected.text().startsWith("Ferry"));
+            assertTrue(selected.width()
+                    < Letters.visibleWidth(Letters.cut(markers.getFirst().name(), RideMapView.LABEL_TEXT)) + 2);
             for (final RideMapView.LabelBox label : labels) {
                 for (final RideMapView.Marker marker : markers) {
                     assertFalse(
@@ -214,6 +221,100 @@ class RideMapViewTest {
                 }
             }
         }
+    }
+
+    @Test
+    void aLabelUsesOrdinaryRailBeforeMovingCloserToAnotherStationsMarker() {
+        final String name = "Mill";
+        final int clearX = 57;
+        final int clearY = 37;
+        final int clearWidth = Letters.visibleWidth(name) + 2;
+        final List<RideMapView.Run> rails = railsOutsideBox(RideMapView.Layer.RAIL, clearX, clearY, clearWidth);
+        final List<RideMapView.Marker> markers =
+                List.of(new RideMapView.Marker(50, 40, name), new RideMapView.Marker(65, 31, ""));
+
+        final List<RideMapView.LabelBox> labels = RideMapView.labels(markers, false, List.of(), rails);
+
+        assertEquals(1, labels.size());
+        final RideMapView.LabelBox label = labels.getFirst();
+        assertFalse(label.x() == clearX && label.y() == clearY, "the rail-free box is closer to the unnamed marker");
+    }
+
+    @Test
+    void neighbouringStationLabelsLeaveOnePixelBetweenTheirBoxes() {
+        final List<RideMapView.Marker> markers =
+                List.of(new RideMapView.Marker(50, 40, "Mill"), new RideMapView.Marker(50, 49, "Quarry"));
+
+        final List<RideMapView.LabelBox> labels = RideMapView.labels(markers, true, List.of(), List.of());
+
+        assertEquals(2, labels.size());
+        final RideMapView.LabelBox first = labels.getFirst();
+        final RideMapView.LabelBox second = labels.getLast();
+        assertFalse(
+                second.overlaps(first.x() - 1, first.y() - 1, first.width() + 2, RideMapView.LabelBox.HEIGHT + 2),
+                second + " touches " + first);
+    }
+
+    @Test
+    void aLabelUsesOrdinaryRailBeforeTyingWithAnotherStationsMarker() {
+        final String name = "Mill";
+        final int clearX = 56;
+        final int clearY = 36;
+        final int clearWidth = Letters.visibleWidth(name) + 2;
+        final List<RideMapView.Run> rails = railsOutsideBox(RideMapView.Layer.RAIL, clearX, clearY, clearWidth);
+        final List<RideMapView.Marker> markers =
+                List.of(new RideMapView.Marker(50, 40, name), new RideMapView.Marker(62, 30, ""));
+
+        final List<RideMapView.LabelBox> labels = RideMapView.labels(markers, false, List.of(), rails);
+
+        assertEquals(1, labels.size());
+        final RideMapView.LabelBox label = labels.getFirst();
+        assertFalse(label.x() == clearX && label.y() == clearY, "the rail-free box is six pixels from both markers");
+    }
+
+    @Test
+    void aShorterDestinationLabelKeepsTheChosenRouteVisible() {
+        final int clearWidth = Letters.visibleWidth("Ferry" + Letters.ELLIPSIS) + 2;
+        final List<RideMapView.Run> route = railsOutsideBox(RideMapView.Layer.ROUTE, 46, 51, clearWidth);
+        final List<RideMapView.Marker> markers =
+                List.of(new RideMapView.Marker(40, 55, "Ferry Landing at Saltmarsh Point"));
+
+        final RideMapView.LabelBox label =
+                RideMapView.labels(markers, true, List.of(), route).getFirst();
+
+        assertTrue(label.destination());
+        assertTrue(label.text().startsWith("Ferry"));
+        for (final RideMapView.Run run : route) {
+            assertFalse(label.overlaps(run.x(), run.y(), run.width(), 1), label + " covers " + run);
+        }
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void anEllipsisStationNameCanFallBackToRouteOverlap() {
+        final List<RideMapView.Run> route = railsOutsideBox(RideMapView.Layer.ROUTE, 46, 51, 1);
+        final List<RideMapView.Marker> markers = List.of(new RideMapView.Marker(40, 55, Letters.ELLIPSIS));
+
+        final RideMapView.LabelBox label =
+                RideMapView.labels(markers, true, List.of(), route).getFirst();
+
+        assertTrue(label.destination());
+        assertEquals(Letters.ELLIPSIS, label.text());
+    }
+
+    private static List<RideMapView.Run> railsOutsideBox(
+            final RideMapView.Layer layer, final int left, final int top, final int width) {
+        final List<RideMapView.Run> rails = new ArrayList<>();
+        final int right = left + width;
+        for (int y = 0; y < RideMapView.VIEW_HEIGHT; y++) {
+            if (y >= top && y < top + RideMapView.LabelBox.HEIGHT) {
+                rails.add(new RideMapView.Run(0, y, left, layer));
+                rails.add(new RideMapView.Run(right, y, RideMapView.VIEW_WIDTH - right, layer));
+            } else {
+                rails.add(new RideMapView.Run(0, y, RideMapView.VIEW_WIDTH, layer));
+            }
+        }
+        return rails;
     }
 
     @Test

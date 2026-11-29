@@ -1494,7 +1494,7 @@
     "steward.npcs.items": [["Items"]],
     "steward.npcs.language": [[{"c":"language","plural":false,"cases":{"de":["German"],"en":["English"],"other":[{"v":"language"}]}}]],
     "steward.npcs.leads-to": [["Leads to"]],
-    "steward.npcs.lines": [[{"v":"lines","k":"number"}," of ",{"v":"limit","k":"number"}," lines"]],
+    "steward.npcs.lines": [[{"c":"lines","plural":true,"cases":{"one":[{"pound":"lines"}," in-game line"],"other":[{"pound":"lines"}," in-game lines"]}}," (max ",{"v":"limit","k":"number"},")"]],
     "steward.npcs.link-removed": [["Link removed."]],
     "steward.npcs.live": [["Version ",{"v":"version","k":"number"}," live"]],
     "steward.npcs.load": [["Load into draft"]],

@@ -68,8 +68,8 @@ export function Heading({ children, actions }: { children: string; actions?: Rea
 }
 
 /**
- * How much of the panel's room a text takes, and the sentence that says what the panel cuts or refuses. A text of one
- * line shows the width of that line; a text of several lines shows one segment per line beside the count of lines.
+ * Shows how much room the text takes and warns if the panel cuts or refuses it.
+ * A single-line field shows its used width. A multiline field shows one segment per available line above the count.
  */
 export function Room({ measurement }: { measurement: NpcTextMeasurement | undefined }) {
   if (measurement === undefined) return <div className="h-1 rounded-full bg-muted" />
@@ -79,16 +79,16 @@ export function Room({ measurement }: { measurement: NpcTextMeasurement | undefi
   return (
     <>
       {measurement.lineLimit > 1 ? (
-        <div className="flex items-center gap-3">
-          <div className="flex flex-1 gap-0.5" aria-hidden>
+        <div className="flex flex-col gap-1">
+          <div className="flex gap-0.5" aria-hidden>
             {Array.from({ length: measurement.lineLimit }, (_, line) => (
               <div
                 key={line}
-                className={cn("h-1 flex-1 rounded-full", line < measurement.lines.length ? tone : "bg-muted")}
+                className={cn("h-1 flex-1 rounded-full", line < measurement.lines.length ? tone : "bg-input")}
               />
             ))}
           </div>
-          <span className={cn("shrink-0 text-xs tnum", tall ? "text-warning" : "text-muted-foreground")}>
+          <span className={cn("text-xs tnum", tall ? "text-warning" : "text-muted-foreground")}>
             {t("steward.npcs.lines", { lines: measurement.lines.length, limit: measurement.lineLimit })}
           </span>
         </div>
@@ -286,6 +286,7 @@ function AnswerInput({
   onQuickNext?: () => void
 }) {
   const id = useId()
+  const warningId = `${id}-warning`
   // An answer is one line in the game, so the field wraps a long text to show it whole but takes no line break.
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== "Enter") return
@@ -299,6 +300,7 @@ function AnswerInput({
       </Label>
       <Textarea
         id={id}
+        aria-describedby={wide ? warningId : undefined}
         lang={language}
         rows={1}
         data-focus-field={`answer-text:${step.id}:${index}:${language}`}
@@ -316,6 +318,11 @@ function AnswerInput({
           )
         }
       />
+      {wide ? (
+        <p id={warningId} role="status" className="col-start-2 text-xs text-warning">
+          {t("steward.npcs.cut-width")}
+        </p>
+      ) : null}
     </>
   )
 }
@@ -394,11 +401,6 @@ function AnswerCard({
           onNew={() => onAddLinked(step.id, index)}
         />
       </div>
-      {wideEn || wideDe ? (
-        <p role="status" className="text-xs text-warning">
-          {t("steward.npcs.cut-width")}
-        </p>
-      ) : null}
     </div>
   )
 }

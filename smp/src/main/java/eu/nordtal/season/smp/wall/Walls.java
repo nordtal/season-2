@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import org.bukkit.World;
 
 /** Reads the {@code custom-border} group into the wall of each world where it is on. */
 final class Walls {
@@ -17,6 +19,7 @@ final class Walls {
      * Returns the wall and look by world name; off or empty worlds are omitted.
      * Only milestone-opened regions are playable in {@code overworld}; every other world holds all its areas.
      *
+     * @param environments the environment of each world by name, which chooses the world's look
      * @param open the overworld's regions that are fully playable, by name
      * @param stages the overworld's openings whose front still spreads
      * @param speed how far a front travels, in blocks per second
@@ -24,6 +27,7 @@ final class Walls {
     static Read read(
             final CustomBorderSpec spec,
             final String overworld,
+            final Function<String, World.Environment> environments,
             final Set<String> open,
             final List<Front.Stage> stages,
             final long now,
@@ -46,7 +50,7 @@ final class Walls {
                 wall = new Wall(regions.values().stream().flatMap(List::stream).toList());
             }
             if (wall.hasOutline()) {
-                walls.put(world.world(), new Drawn(wall, Look.FIELD));
+                walls.put(world.world(), new Drawn(wall, Look.of(environments.apply(world.world()))));
             }
         }
         return new Read(Map.copyOf(walls), spreading, overworldEvaluated);
@@ -56,6 +60,7 @@ final class Walls {
     static Read readOverworld(
             final CustomBorderSpec spec,
             final String overworld,
+            final Function<String, World.Environment> environments,
             final Map<String, Drawn> existing,
             final Set<String> open,
             final List<Front.Stage> stages,
@@ -74,7 +79,7 @@ final class Walls {
             spreading = shape.spreading();
             final Wall wall = new Wall(shape.region(), shape.lattice());
             if (wall.hasOutline()) {
-                walls.put(overworld, new Drawn(wall, Look.FIELD));
+                walls.put(overworld, new Drawn(wall, Look.of(environments.apply(overworld))));
             }
         }
         return new Read(Map.copyOf(walls), spreading, overworldEvaluated);

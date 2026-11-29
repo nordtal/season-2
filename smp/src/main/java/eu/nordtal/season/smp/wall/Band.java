@@ -67,9 +67,7 @@ final class Band {
         for (final Panel panel : wall.near(x, z, reach(look))) {
             seen.put(
                     panel,
-                    new Seen(
-                            look.model(panel.distance(x, z)),
-                            look == Look.FIELD ? ground.apply(panel) : Ground.UNKNOWN));
+                    new Seen(look.model(panel.distance(x, z)), look.field() ? ground.apply(panel) : Ground.UNKNOWN));
         }
         return seen;
     }
@@ -80,7 +78,7 @@ final class Band {
      * The field's reach from a camera up to {@link #CAMERA} beside the eye, for a player {@link #LEAD} farther on.
      */
     static double reach(final Look look) {
-        return look == Look.FIELD ? FAR + CAMERA + LEAD : RADIUS;
+        return look.field() ? FAR + CAMERA + LEAD : RADIUS;
     }
 
     /**

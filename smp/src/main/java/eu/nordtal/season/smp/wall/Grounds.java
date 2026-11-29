@@ -19,7 +19,7 @@ import org.jspecify.annotations.Nullable;
  */
 final class Grounds {
 
-    /** How long a known ground is used before it is read again, in milliseconds; an unknown one is read each time. */
+    /** How long a complete read (including loaded open void) is cached, in ms; unloaded chunks retry each time. */
     static final long FRESH = 5000;
 
     /** How far from a placed or broken block the surfaces read for a panel may have changed, in blocks. */
@@ -57,19 +57,21 @@ final class Grounds {
                 wall.near(panel.x(), panel.z(), SPREAD),
                 near -> {
                     final Read read = reads.get(near);
+                    final Surface surface;
                     if (read != null && read.fromY() == height && now - read.at() < FRESH) {
-                        return read.surface();
-                    }
-                    final Surface surface = surfaceAt(near, (x, z) -> surface(world, x, z, fromY));
-                    if (surface != null && surface.complete()) {
-                        reads.put(near, new Read(surface, height, now));
+                        surface = read.surface();
                     } else {
-                        complete[0] = false;
+                        surface = surfaceAt(near, (x, z) -> surface(world, x, z, fromY));
+                        if (surface != null && surface.complete()) {
+                            reads.put(near, new Read(surface, height, now));
+                        } else {
+                            complete[0] = false;
+                        }
                     }
-                    return surface;
+                    return surface == null || surface.empty() ? null : surface;
                 },
                 (near, ceiling) -> cappedHighAt(near, ceiling, world));
-        if (!ground.equals(Band.Ground.UNKNOWN) && complete[0]) {
+        if (complete[0]) {
             shapes.put(panel, new Shaped(ground, height, now));
         }
         return ground;
@@ -186,7 +188,7 @@ final class Grounds {
 
     /**
      * The surfaces at a panel: 0.5 and 1.5 blocks inside the edge and 0.5 outside, where no player builds.
-     * Uses loaded inside columns and an optional outside column, or returns null when both inside chunks are unloaded.
+     * Returns {@link Surface#VOID} for loaded open void, or null when no loaded inside column has ground.
      */
     static @Nullable Surface surfaceAt(final Panel panel, final SurfaceReader reader) {
         final double yaw = Math.toRadians(panel.yaw());
@@ -195,15 +197,17 @@ final class Grounds {
         final double inwardZ = Math.cos(yaw);
         final int in0 = reader.surface(panel.x() + inwardX * 0.5, panel.z() + inwardZ * 0.5);
         final int in1 = reader.surface(panel.x() + inwardX * 1.5, panel.z() + inwardZ * 1.5);
-        if (in0 == UNLOADED && in1 == UNLOADED) {
-            return null;
+        final boolean hasIn0 = in0 != UNLOADED && in0 != EMPTY;
+        final boolean hasIn1 = in1 != UNLOADED && in1 != EMPTY;
+        if (!hasIn0 && !hasIn1) {
+            return in0 == EMPTY && in1 == EMPTY ? Surface.VOID : null;
         }
         final int high;
         int low;
-        if (in0 == UNLOADED) {
+        if (!hasIn0) {
             high = in1;
             low = in1;
-        } else if (in1 == UNLOADED) {
+        } else if (!hasIn1) {
             high = in0;
             low = in0;
         } else {
@@ -211,14 +215,17 @@ final class Grounds {
             low = Math.min(in0, in1);
         }
         final int out = reader.surface(panel.x() - inwardX * 0.5, panel.z() - inwardZ * 0.5);
-        if (out != UNLOADED) {
+        if (out != UNLOADED && out != EMPTY) {
             low = Math.min(low, out);
         }
-        return new Surface(high, low, in0 != UNLOADED && in1 != UNLOADED && out != UNLOADED);
+        return new Surface(high, low, in0 != UNLOADED && in1 != UNLOADED && out != UNLOADED, false);
     }
 
     /** What a {@link SurfaceReader} returns where the chunk is not loaded. */
     static final int UNLOADED = Integer.MIN_VALUE;
+
+    /** What a {@link SurfaceReader} returns where a loaded chunk has no solid or liquid blocks. */
+    static final int EMPTY = Integer.MIN_VALUE + 1;
 
     @FunctionalInterface
     interface SurfaceReader {
@@ -239,7 +246,8 @@ final class Grounds {
                     world.getMaxHeight(),
                     y -> blocksSurface(world.getBlockAt(blockX, y, blockZ)));
         }
-        return world.getHighestBlockYAt(blockX, blockZ, HeightMap.MOTION_BLOCKING_NO_LEAVES) + 1;
+        final int highest = world.getHighestBlockYAt(blockX, blockZ, HeightMap.MOTION_BLOCKING_NO_LEAVES);
+        return highest < world.getMinHeight() ? EMPTY : highest + 1;
     }
 
     /**
@@ -259,11 +267,17 @@ final class Grounds {
         return block.isLiquid() || (!block.isPassable() && !Tag.LEAVES.isTagged(block.getType()));
     }
 
-    /** The surfaces at one panel: the higher inside surface, the lowest overall and whether all columns loaded. */
-    record Surface(int high, int low, boolean complete) {
+    /** The surfaces at one panel: higher inside, lowest overall, whether all columns loaded, and whether open void. */
+    record Surface(int high, int low, boolean complete, boolean empty) {
+
+        static final Surface VOID = new Surface(EMPTY, EMPTY, true, true);
 
         Surface(final int high, final int low) {
-            this(high, low, true);
+            this(high, low, true, false);
+        }
+
+        Surface(final int high, final int low, final boolean complete) {
+            this(high, low, complete, false);
         }
     }
 

@@ -13,6 +13,7 @@ import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -88,7 +89,8 @@ class WallTest {
                                                                 Specs.createUnsafe(
                                                                         CustomBorderSpec.Corner.class,
                                                                         Map.of("x", 0, "z", 10)))))))))));
-        final Wall wall = Walls.read(spec, "nordtal", Set.of("Spawn"), List.of(), 0, 1)
+        final Wall wall = Walls.read(
+                        spec, "nordtal", ignored -> World.Environment.NORMAL, Set.of("Spawn"), List.of(), 0, 1)
                 .walls()
                 .get("nordtal")
                 .wall();
@@ -128,15 +130,22 @@ class WallTest {
                                                 "polygons",
                                                 List.of(squareSpec("Nether", -50, -50, 50, 50)))))));
 
-        final Walls.Read noneOpen = Walls.read(spec, "nordtal", Set.of(), List.of(), 0, 1);
+        final Walls.Read noneOpen =
+                Walls.read(spec, "nordtal", ignored -> World.Environment.NORMAL, Set.of(), List.of(), 0, 1);
         assertFalse(noneOpen.walls().containsKey("nordtal"));
         assertTrue(noneOpen.walls().get("nordtal_nether").wall().inside(0, 0));
 
-        final Walls.Read footholdOpen = Walls.read(spec, "nordtal", Set.of("foothold"), List.of(), 0, 1);
+        final Walls.Read footholdOpen =
+                Walls.read(spec, "nordtal", ignored -> World.Environment.NORMAL, Set.of("foothold"), List.of(), 0, 1);
         final Wall overworld = footholdOpen.walls().get("nordtal").wall();
         assertFalse(overworld.inside(5, 5));
         assertTrue(overworld.inside(25, 5));
         assertTrue(overworld.inside(35, 5));
+    }
+
+    private static CustomBorderSpec.World worldSpec(final String world, final CustomBorderSpec.Polygon polygon) {
+        return Specs.createUnsafe(
+                CustomBorderSpec.World.class, Map.of("world", world, "enabled", true, "polygons", List.of(polygon)));
     }
 
     private static CustomBorderSpec.Polygon squareSpec(
@@ -417,6 +426,63 @@ class WallTest {
         assertEquals("border/pixel_fade_2", Look.PIXEL.model(28.5));
         assertEquals("border/pixel_fade_1", Look.PIXEL.model(29.5));
         assertEquals("border/field", Look.FIELD.model(29.5));
+    }
+
+    @Test
+    void aWorldsEnvironmentChoosesItsFieldAndItsModel() {
+        assertEquals(Look.FIELD, Look.of(World.Environment.NORMAL));
+        assertEquals(Look.FIELD, Look.of(World.Environment.CUSTOM));
+        assertEquals(Look.NETHER, Look.of(World.Environment.NETHER));
+        assertEquals(Look.END, Look.of(World.Environment.THE_END));
+        assertEquals("border/nether", Look.NETHER.model(29.5));
+        assertEquals("border/end", Look.END.model(29.5));
+    }
+
+    @Test
+    void theWallOfEachWorldIsDrawnInTheLookOfItsEnvironment() {
+        final CustomBorderSpec spec = Specs.createUnsafe(
+                CustomBorderSpec.class,
+                Map.of(
+                        "worlds",
+                        List.of(
+                                worldSpec("nordtal", squareSpec("Spawn", 0, 0, 10, 10)),
+                                worldSpec("nordtal_nether", squareSpec("Nether", 0, 0, 10, 10)),
+                                worldSpec("nordtal_the_end", squareSpec("End", 0, 0, 10, 10)))));
+        final Map<String, World.Environment> environments = Map.of(
+                "nordtal", World.Environment.NORMAL,
+                "nordtal_nether", World.Environment.NETHER,
+                "nordtal_the_end", World.Environment.THE_END);
+
+        final Map<String, Walls.Drawn> walls = Walls.read(
+                        spec, "nordtal", environments::get, Set.of("Spawn"), List.of(), 0, 1)
+                .walls();
+
+        assertEquals(Look.FIELD, walls.get("nordtal").look());
+        assertEquals(Look.NETHER, walls.get("nordtal_nether").look());
+        assertEquals(Look.END, walls.get("nordtal_the_end").look());
+    }
+
+    @Test
+    void allFieldLooksReadTheGroundUnderTheirPanelsWhilePixelDoesNot() {
+        final Wall wall = new Wall(List.of(area(0, 0, 100, 0, 100, 10, 0, 10)));
+        final Band.Ground ground = new Band.Ground(64, 2);
+
+        for (final Look look : List.of(Look.FIELD, Look.NETHER, Look.END)) {
+            final Map<Panel, Band.Seen> seen = Band.seen(wall, look, 50, 0, panel -> ground);
+            assertFalse(seen.isEmpty());
+            assertTrue(seen.values().stream().allMatch(panel -> panel.ground().equals(ground)));
+            assertEquals(Band.seen(wall, Look.FIELD, 50, 0, panel -> ground).keySet(), seen.keySet());
+        }
+        assertTrue(Band.seen(wall, Look.PIXEL, 50, 0, panel -> ground).values().stream()
+                .allMatch(panel -> panel.ground().equals(Band.Ground.UNKNOWN)));
+    }
+
+    @Test
+    void allFieldLooksUseTheShaderFieldAndPixelDoesNot() {
+        assertTrue(Look.FIELD.field());
+        assertTrue(Look.NETHER.field());
+        assertTrue(Look.END.field());
+        assertFalse(Look.PIXEL.field());
     }
 
     @Test

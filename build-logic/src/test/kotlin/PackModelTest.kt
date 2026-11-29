@@ -366,7 +366,9 @@ class PackModelTest {
             listOf(
                 "nordtal:blank",
                 "nordtal:board/sign",
+                "nordtal:border/end",
                 "nordtal:border/field",
+                "nordtal:border/nether",
                 "nordtal:border/pixel",
                 "nordtal:border/pixel_fade_1",
                 "nordtal:border/pixel_fade_2",

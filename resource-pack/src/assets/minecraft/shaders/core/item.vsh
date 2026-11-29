@@ -101,7 +101,7 @@ void main() {
     for (int i = 0; i < 4; i++) {
         ivec2 at = clamp(ivec2(floor(corner + vec2(i & 1, i >> 1) - 0.5)), ivec2(0), atlas - 1);
         vec4 texel = texelFetch(Sampler0, at, 0);
-        if (wallIsMarker(texel)) {
+        if (wallLook(texel) != WALL_NONE) {
             float upper = texel.a > WALL_UPPER ? 1.0 : 0.0;
             wallSpan = vec3(upper, upper * world.y, (1.0 - upper) * world.y);
         }

@@ -43,7 +43,7 @@ class RideDialogTest {
                     Messages.load("messages/database", Locale.ENGLISH, Locale.GERMAN))
             .reading(DOCUMENTS);
 
-    private static final RideDialog.Answers NOOP = new RideDialog.Answers() {
+    static final RideDialog.Answers NOOP = new RideDialog.Answers() {
         @Override
         public void ride(final Player player, final UUID station, final RideDialog.State state) {}
 
@@ -57,12 +57,12 @@ class RideDialogTest {
         public void update(final Player player, final RideDialog.State state) {}
     };
 
-    private static GameDocument rideDocument() {
+    static GameDocument rideDocument() {
         return new GameDocument(
                 RENDERER, DOCUMENTS.applied(RideDialog.DOCUMENT), Viewer.of(Locale.ENGLISH), new DocumentSpec.None());
     }
 
-    private static Dialogs.Send fakeSend() {
+    static Dialogs.Send fakeSend() {
         return new Dialogs(Runnable::run, (player, feedback) -> {}).send();
     }
 
@@ -159,7 +159,7 @@ class RideDialogTest {
         assertTrue(containsGlyph(visibleBuilt, Glyphs.UI_MAP_DISC_ACCENT), "visible destination is pinned on the map");
         assertTrue(containsGlyph(visibleBuilt, Glyphs.UI_MAP_ITIN_CART), "itinerary origin uses 11x7 cart glyph");
         assertTrue(containsGlyph(visibleBuilt, Glyphs.UI_MAP_ITIN_PIN), "itinerary destination uses 7x8 pin glyph");
-        assertTrue(containsFont(visibleBuilt, "nordtal:terrain_8"), "terrain map font is drawn");
+        assertTrue(containsFont(visibleBuilt, "nordtal:terrain_v2_8"), "terrain map font is drawn");
 
         final RideDialog.Context hiddenCtx =
                 new RideDialog.Context(graph, origin, stations, Set.of(destId), stops, "Spawn");
@@ -218,7 +218,11 @@ class RideDialogTest {
                 DialogTitle.of(DialogPanel.WIDE_161, canvas.panelTop()).header(Symbol.RAIL, "Ride", List.of());
         final List<Integer> rows = Advances.rows(
                 canvas.build(FocusRing.Ground.BEVEL_FOOT, title),
-                Map.of("nordtal:terrain_8", RideMapView.TILE_PX + 1, "nordtal:terrain_16", RideMapView.TILE_PX + 1));
+                Map.of(
+                        "nordtal:terrain_v2_8",
+                        RideMapView.TILE_PX + 1,
+                        "nordtal:terrain_v2_16",
+                        RideMapView.TILE_PX + 1));
         assertEquals(0, rows.getFirst(), "first row " + rows);
     }
 

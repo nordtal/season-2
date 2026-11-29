@@ -35,7 +35,7 @@ final class RideMapView {
     static final int PAN_TILES = 2;
 
     /** The map fonts' name before the blocks per pixel, matching {@code MapPack.FONT}. */
-    static final String FONT = "nordtal:terrain_";
+    static final String FONT = "nordtal:terrain_v2_";
 
     /** First codepoint of each map font, matching {@code MapPack.FIRST_CODEPOINT}. */
     static final int FIRST_CODEPOINT = 0xF0000;
@@ -50,6 +50,10 @@ final class RideMapView {
 
     /** The widest name a map label shows before it is cut with an ellipsis. */
     static final int LABEL_TEXT = 97;
+
+    private static final int NEAR_LABEL_SHIFT = 18;
+    private static final int MAX_LABEL_SHIFT = 40;
+    private static final int ROUTE_PIXEL_COST = (LABEL_TEXT + 2) * LabelBox.HEIGHT + 1;
 
     /** A station marker's side in pixels, centred on its station. */
     static final int MARKER = 9;
@@ -82,7 +86,7 @@ final class RideMapView {
     record Run(int x, int y, int width, Layer layer) {}
 
     /** A station name's box inside the viewport, its text 1 px in from the top left corner. */
-    record LabelBox(int x, int y, int width, String text) {
+    record LabelBox(int x, int y, int width, String text, boolean destination) {
 
         /** The box's height: a 7 px line of capitals with 1 px above and below. */
         static final int HEIGHT = 9;
@@ -348,19 +352,39 @@ final class RideMapView {
     }
 
     /**
-     * Places labels for {@code markers} clear of markers, {@code avoid} with 1 px margin, earlier labels and the route.
-     * Prefers spots clear of rails too; falls back to minimum rail overlap before dropping a non-destination label.
+     * Places station labels near their markers, preferring boxes clear of all rail pixels.
+     * A destination can cover route pixels if none of its candidates clears the route.
      */
-    static List<LabelBox> labels(final List<Marker> markers, final List<int[]> avoid, final List<Run> runs) {
+    static List<LabelBox> labels(
+            final List<Marker> markers, final boolean destinationShown, final List<int[]> avoid, final List<Run> runs) {
         final List<LabelBox> placed = new ArrayList<>();
+        final List<Marker> deferred = new ArrayList<>();
+        final int[][] railCosts = railCosts(runs);
         for (int index = 0; index < markers.size(); index++) {
             final Marker marker = markers.get(index);
             if (marker.name().isEmpty()) {
                 continue;
             }
-            final LabelBox chosen = pickLabel(marker, index == 0, markers, avoid, placed, runs);
-            if (chosen != null) {
-                placed.add(chosen);
+            final boolean destination = index == 0 && destinationShown;
+            final LabelBox label = pickLabel(
+                    marker,
+                    destination,
+                    markers,
+                    avoid,
+                    placed,
+                    railCosts,
+                    destination ? MAX_LABEL_SHIFT : NEAR_LABEL_SHIFT);
+            if (!destination && (label == null || boxCost(railCosts, label.x(), label.y(), label.width()) > 0)) {
+                deferred.add(marker);
+            } else if (label != null) {
+                placed.add(label);
+            }
+        }
+        // Give other stations their nearby clear spots before trying a wider search for crowded stations.
+        for (final Marker marker : deferred) {
+            final LabelBox label = pickLabel(marker, false, markers, avoid, placed, railCosts, MAX_LABEL_SHIFT);
+            if (label != null) {
+                placed.add(label);
             }
         }
         return placed;
@@ -368,37 +392,51 @@ final class RideMapView {
 
     private static @Nullable LabelBox pickLabel(
             final Marker marker,
-            final boolean required,
+            final boolean destination,
             final List<Marker> markers,
             final List<int[]> avoid,
             final List<LabelBox> placed,
-            final List<Run> runs) {
+            final int[][] railCosts,
+            final int maxShift) {
         final String text = Letters.cut(marker.name(), LABEL_TEXT);
         final int width = Letters.visibleWidth(text) + 2;
+        final int maxX = VIEW_WIDTH - width;
+        final int maxY = VIEW_HEIGHT - LabelBox.HEIGHT;
+        final int[][] anchors = sides(marker, width);
+        for (final int[] anchor : anchors) {
+            anchor[0] = Math.clamp(anchor[0], 0, maxX);
+            anchor[1] = Math.clamp(anchor[1], 0, maxY);
+        }
+        final boolean[][] tried = new boolean[maxY + 1][maxX + 1];
         LabelBox best = null;
-        long bestCost = Long.MAX_VALUE;
-        for (final int[] spot : sides(marker, width)) {
-            final LabelBox box = new LabelBox(
-                    Math.clamp(spot[0], 0, VIEW_WIDTH - width),
-                    Math.clamp(spot[1], 0, VIEW_HEIGHT - LabelBox.HEIGHT),
-                    width,
-                    text);
-            if (box.overlaps(markerX(marker.px()), markerY(marker.py()), MARKER, MARKER)) {
-                continue;
-            }
-            final int hard = hardOverlaps(box, markers, avoid, placed);
-            final int routePx = overlapPixels(box, runs, true);
-            final int railPx = overlapPixels(box, runs, false);
-            if (hard == 0 && routePx == 0 && railPx == 0) {
-                return box;
-            }
-            if (!required && (hard > 0 || routePx > 0)) {
-                continue;
-            }
-            final long cost = (long) hard * 1_000_000L + (long) routePx * 1_000L + railPx;
-            if (cost < bestCost) {
-                bestCost = cost;
-                best = box;
+        int bestCost = destination ? Integer.MAX_VALUE : ROUTE_PIXEL_COST;
+        // Search the anchors first, then increasing Manhattan shifts from each anchor.
+        for (int distance = 0; distance <= maxShift; distance++) {
+            for (final int[] anchor : anchors) {
+                for (int dx = -distance; dx <= distance; dx++) {
+                    final int dy = distance - Math.abs(dx);
+                    for (int offsetY = -dy; offsetY <= dy; offsetY += Math.max(1, 2 * dy)) {
+                        final int x = Math.clamp(anchor[0] + dx, 0, maxX);
+                        final int y = Math.clamp(anchor[1] + offsetY, 0, maxY);
+                        if (tried[y][x]) {
+                            continue;
+                        }
+                        tried[y][x] = true;
+                        final int cost = boxCost(railCosts, x, y, width);
+                        if (cost >= bestCost) {
+                            continue;
+                        }
+                        final LabelBox box = new LabelBox(x, y, width, text, destination);
+                        if (blocked(box, markers, avoid, placed)) {
+                            continue;
+                        }
+                        if (cost == 0) {
+                            return box;
+                        }
+                        best = box;
+                        bestCost = cost;
+                    }
+                }
             }
         }
         return best;
@@ -440,45 +478,49 @@ final class RideMapView {
         };
     }
 
-    private static int hardOverlaps(
+    private static boolean blocked(
             final LabelBox box, final List<Marker> markers, final List<int[]> avoid, final List<LabelBox> placed) {
-        int hits = 0;
         for (final Marker other : markers) {
-            if (box.overlaps(markerX(other.px()), markerY(other.py()), MARKER, MARKER)) {
-                hits++;
+            if (box.overlaps(markerX(other.px()) - 1, markerY(other.py()) - 1, MARKER + 2, MARKER + 2)) {
+                return true;
             }
         }
         for (final int[] rect : avoid) {
             if (box.overlaps(rect[0] - 1, rect[1] - 1, rect[2] + 2, rect[3] + 2)) {
-                hits++;
+                return true;
             }
         }
         for (final LabelBox other : placed) {
             if (box.overlaps(other.x(), other.y(), other.width(), LabelBox.HEIGHT)) {
-                hits++;
+                return true;
             }
         }
-        return hits;
+        return false;
     }
 
-    private static int overlapPixels(final LabelBox box, final List<Run> runs, final boolean routeOnly) {
-        int pixels = 0;
-        final int boxBottom = box.y() + LabelBox.HEIGHT;
-        final int boxRight = box.x() + box.width();
+    /** Sums the visible rail costs so a label can measure any rectangle with four lookups. */
+    private static int[][] railCosts(final List<Run> runs) {
+        final int[][] summed = new int[VIEW_HEIGHT + 1][VIEW_WIDTH + 1];
         for (final Run run : runs) {
-            if (run.y() < box.y() || run.y() >= boxBottom) {
-                continue;
-            }
-            final boolean isRoute = run.layer() == Layer.ROUTE || run.layer() == Layer.ROUTE_EDGE;
-            if (routeOnly != isRoute) {
-                continue;
-            }
-            final int start = Math.max(box.x(), run.x());
-            final int end = Math.min(boxRight, run.x() + run.width());
-            if (end > start) {
-                pixels += end - start;
+            final boolean route = run.layer() == Layer.ROUTE || run.layer() == Layer.ROUTE_EDGE;
+            final int cost = route ? ROUTE_PIXEL_COST : 1;
+            for (int x = run.x(); x < run.x() + run.width(); x++) {
+                summed[run.y() + 1][x + 1] = cost;
             }
         }
-        return pixels;
+        for (int y = 1; y <= VIEW_HEIGHT; y++) {
+            int row = 0;
+            for (int x = 1; x <= VIEW_WIDTH; x++) {
+                row += summed[y][x];
+                summed[y][x] = row + summed[y - 1][x];
+            }
+        }
+        return summed;
+    }
+
+    private static int boxCost(final int[][] summed, final int x, final int y, final int width) {
+        final int right = x + width;
+        final int bottom = y + LabelBox.HEIGHT;
+        return summed[bottom][right] - summed[bottom][x] - summed[y][right] + summed[y][x];
     }
 }

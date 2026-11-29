@@ -355,10 +355,10 @@ final class RideDialog {
             markers.add(
                     new RideMapView.Marker(station.px(), station.py(), station.name() == null ? "" : station.name()));
         }
-        final List<RideMapView.LabelBox> boxes =
-                RideMapView.labels(markers, badge == null ? List.of() : List.of(badge), runs);
         final boolean destinationShown =
                 !ordered.isEmpty() && ordered.getFirst().row().id().equals(selected.station());
+        final List<RideMapView.LabelBox> boxes =
+                RideMapView.labels(markers, destinationShown, badge == null ? List.of() : List.of(badge), runs);
 
         final String selectHint = document.label("select-hint");
         for (final Placed station : ordered) {
@@ -382,10 +382,8 @@ final class RideDialog {
                     true,
                     line -> line.button(press, part -> part.mapArt(glyph, RideMapView.MARKER)));
         }
-        for (int index = 0; index < boxes.size(); index++) {
-            final RideMapView.LabelBox box = boxes.get(index);
-            final boolean accent = index == 0 && destinationShown;
-            drawLabel(canvas, box, accent);
+        for (final RideMapView.LabelBox box : boxes) {
+            drawLabel(canvas, box, box.destination());
         }
         if (badge != null) {
             canvas.place(

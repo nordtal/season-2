@@ -77,6 +77,7 @@ dependencies {
 
     testImplementation(testFixtures(project(":common")))
     testImplementation(testFixtures(project(":pack-rendering")))
+    testImplementation(project(":pack-builder"))
 
     // :database and :settings only compile against JDBI.
     implementation(libs.jdbi.core)

@@ -33,7 +33,10 @@ public final class MapPack {
      * The name of each scale's font, followed by its blocks per pixel.
      * A new glyph layout takes a new name, so a client that still holds an older map pack draws nothing wrong.
      */
-    public static final String FONT = "nordtal:terrain_";
+    public static final String FONT = "nordtal:terrain_v2_";
+
+    /** Aligns the first terrain row with the ride dialog's map interior. */
+    private static final int ASCENT = 1;
 
     /** The codepoint of the glyph in the north-west corner; the others follow row by row. */
     public static final int FIRST_CODEPOINT = 0xF0000;
@@ -70,7 +73,7 @@ public final class MapPack {
                     files.put("assets/nordtal/textures/" + texture, Png.png(glyph(whole, tx, ty)));
                     final int code = codepoint(columns, tx, ty);
                     for (int row = 0; row < ROWS; row++) {
-                        providers.add(provider("nordtal:" + texture, -row * GLYPH, code + row * ROW_OFFSET));
+                        providers.add(provider("nordtal:" + texture, ASCENT - row * GLYPH, code + row * ROW_OFFSET));
                     }
                 }
             }

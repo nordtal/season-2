@@ -189,7 +189,10 @@ public final class Boards {
         final Map<BoardKind, List<TextDisplay>> byKind =
                 texts.computeIfAbsent(reader.getUniqueId(), key -> new EnumMap<>(BoardKind.class));
         List<TextDisplay> shown = byKind.get(kind);
-        if (shown == null || shown.size() != cells.size() || !shown.stream().allMatch(Entity::isValid)) {
+        // A reader who joined again is a new player to the server and sees none of the old texts.
+        if (shown == null
+                || shown.size() != cells.size()
+                || !shown.stream().allMatch(text -> text.isValid() && reader.canSee(text))) {
             if (shown != null) {
                 remove(shown);
             }

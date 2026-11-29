@@ -98,11 +98,14 @@ final class BoardScenery {
         lights.clear();
     }
 
-    // A light block a stopped server left behind is taken over, so it leaves with the board.
+    // A light of the board's own level is one a stopped server left behind. Any other light is a builder's.
     private void light(final Location at, final String light) {
         final Block block = at.getBlock();
-        if (block.getType().isAir() || block.getType() == Material.LIGHT) {
-            block.setBlockData(Bukkit.createBlockData(light), false);
+        final BlockData data = Bukkit.createBlockData(light);
+        if (block.getType().isAir()) {
+            block.setBlockData(data, false);
+            lights.add(block);
+        } else if (block.getBlockData().matches(data)) {
             lights.add(block);
         }
     }

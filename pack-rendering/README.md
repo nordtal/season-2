@@ -36,7 +36,7 @@ does.
 ## Glyph previews
 
 `renderGlyphPreviews` draws one glyph in the places the plugins compose: the chest menu panel and
-the board. It calls `MenuTitle` and `BoardFrame`, so a preview is what a player sees. Nordtal
+the board. It calls `MenuTitle` and `BoardFrame`. The menu preview is what a player sees. No board at spawn draws `BoardFrame`. Nordtal
 Designer runs it and hands each component to the bridge mod.
 
 ```bash

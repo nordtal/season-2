@@ -9,6 +9,7 @@ import eu.nordtal.season.packrendering.board.BoardSheet.AuraLine;
 import eu.nordtal.season.packrendering.board.BoardSheet.Cell;
 import eu.nordtal.season.packrendering.board.BoardSheet.ObjectiveLine;
 import eu.nordtal.season.packrendering.board.BoardSheet.Sheet;
+import eu.nordtal.season.packrendering.ui.Letters;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -56,6 +57,20 @@ class BoardSheetTest {
         assertEquals(Glyphs.BOARD_SHIELD_SMALL_1 + Glyphs.BOARD_SPACE_MINUS_1, ranks[0]);
         assertEquals(Glyphs.BOARD_SHIELD_SMALL_3 + Glyphs.BOARD_SPACE_MINUS_1, ranks[2]);
         assertEquals("4.", ranks[3]);
+    }
+
+    @Test
+    void aNameTooWideForItsRowIsCutBeforeTheAmount() {
+        final String wide = "W".repeat(16);
+        final List<AuraLine> lines = List.of(new AuraLine(new UUID(0, 1), wide, 100_000), lines(5).get(0));
+        final String[] names = plain(BoardSheet.aura("Aura", "nobody", lines, Locale.ENGLISH)
+                        .texts()
+                        .get(2)
+                        .text())
+                .split("\n", -1);
+        assertTrue(names[0].endsWith(Letters.ELLIPSIS));
+        assertTrue(names[0].length() < wide.length());
+        assertEquals(" Player0", names[1]);
     }
 
     @Test

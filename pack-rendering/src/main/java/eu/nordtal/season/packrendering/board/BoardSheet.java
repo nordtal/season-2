@@ -1,6 +1,7 @@
 package eu.nordtal.season.packrendering.board;
 
 import eu.nordtal.season.packrendering.Glyphs;
+import eu.nordtal.season.packrendering.ui.Letters;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -87,6 +88,12 @@ public final class BoardSheet {
     private static final int NAME_SPACES = 30;
     private static final int AMOUNT_SPACES = 14;
 
+    /** The font pixels from the name column's left edge to the amount column's right edge. */
+    private static final int ROW_PIXELS = 111;
+
+    /** The font pixels of a row's head, the space after it and the least gap before the amount. */
+    private static final int HEAD_PIXELS = 17;
+
     private static final double OBJECTIVE_EDGE = 0.95;
     private static final double OBJECTIVE_TOP = 2.17;
     private static final double OBJECTIVE_STEP = 0.33;
@@ -119,10 +126,14 @@ public final class BoardSheet {
             final AuraLine line = lines.get(index);
             final boolean top = index < SHIELDS.length;
             ranks.add(top ? shield(index) : Component.text((index + 1) + ".", INK));
+            final TextComponent amount = amount(line.aura(), locale);
+            final int taken = top ? Letters.boldWidth(amount.content()) : Letters.width(amount.content());
+            final int room = ROW_PIXELS - HEAD_PIXELS - taken;
+            final String name = top ? Letters.boldCut(line.name(), room) : Letters.cut(line.name(), room);
             names.add(Component.textOfChildren(
                     Component.object(ObjectContents.playerHead(line.player())),
-                    Component.text(" " + line.name(), INK).decoration(TextDecoration.BOLD, top)));
-            amounts.add(amount(line.aura(), locale).decoration(TextDecoration.BOLD, top));
+                    Component.text(" " + name, INK).decoration(TextDecoration.BOLD, top)));
+            amounts.add(amount.decoration(TextDecoration.BOLD, top));
         }
         texts.add(column(RANK_EDGE, AURA_BOTTOM, ranks, RANK_SPACES, Align.RIGHT));
         texts.add(column(NAME_EDGE, AURA_BOTTOM, names, NAME_SPACES, Align.LEFT));

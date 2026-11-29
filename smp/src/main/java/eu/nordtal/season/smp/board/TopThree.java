@@ -89,6 +89,11 @@ final class TopThree {
             }
             final Optional<RigSkin> skin = skins.of(ranks.get(slot));
             if (skin.isEmpty()) {
+                final RigSkin shown = slots[slot].shown;
+                if (shown != null && !shown.id().equals(ranks.get(slot))) {
+                    // A rank never stands as another account while its own look is asked for.
+                    clear(slots[slot]);
+                }
                 continue;
             }
             if (slots[slot].parts.isEmpty()) {

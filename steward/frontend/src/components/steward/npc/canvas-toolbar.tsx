@@ -3,7 +3,7 @@ import { type CoordinateExtent, MarkerType, useReactFlow, useViewport } from "@x
 import type { RefObject } from "react"
 
 import type { Dialogue } from "@/lib/api"
-import { type Language, LANGUAGES, type NodeSize, stepOf } from "@/lib/npc"
+import { type Language, LANGUAGES, NODE_WIDTH, type NodeSize, sizeOf, stepOf } from "@/lib/npc"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 import type { SourcePort, StepFlowEdge } from "@/components/steward/npc/step-node"
@@ -48,6 +48,64 @@ export function eventPoint(event: MouseEvent | TouchEvent): { x: number; y: numb
 export type CanvasRect = { x: number; y: number; width: number; height: number }
 
 export type FreeArea = { left: number; right: number; top: number; bottom: number }
+
+const FIT_MIN_ZOOM = 0.7
+const FIT_PADDING = 16
+
+/** Fits the dialogue or keeps the selected step legible when fitting every step would zoom too far out. */
+export function fitDialogueViewport(
+  dialogue: Dialogue,
+  sizes: Map<string, NodeSize>,
+  box: NodeSize,
+  toolbarClearance: number,
+  selected: string | null,
+  fitAll: boolean,
+): { x: number; y: number; zoom: number } {
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const step of dialogue.steps) {
+    const size = sizeOf(step, sizes)
+    minX = Math.min(minX, step.x)
+    minY = Math.min(minY, step.y)
+    maxX = Math.max(maxX, step.x + size.width)
+    maxY = Math.max(maxY, step.y + size.height)
+  }
+  // Reserve 28px above the highest node so compact back-link and self-link lanes stay below the toolbar.
+  const edgeTopAllowance = 28
+  const boundsMinY = minY - edgeTopAllowance
+  const freeW = Math.max(240, box.width - FIT_PADDING * 2)
+  const freeH = Math.max(200, box.height - toolbarClearance - FIT_PADDING * 2)
+  const contentW = Math.max(NODE_WIDTH, maxX - minX)
+  const contentH = Math.max(120, maxY - boundsMinY)
+  const rawZoom = Math.min(MAX_ZOOM, Math.min(freeW / contentW, freeH / contentH))
+  const top = toolbarClearance + FIT_PADDING
+
+  if (rawZoom >= FIT_MIN_ZOOM || fitAll) {
+    // Fit view and loaded versions can zoom out past the usual limit to show every step.
+    const x = FIT_PADDING + (freeW - contentW * rawZoom) / 2 - minX * rawZoom
+    const y = top - boundsMinY * rawZoom
+    return { x, y, zoom: rawZoom }
+  }
+  const zoom = FIT_MIN_ZOOM
+  const target = stepOf(dialogue, selected ?? undefined)
+  if (target) {
+    const size = sizeOf(target, sizes)
+    const minOffsetX = FIT_PADDING - target.x * zoom
+    const maxOffsetX = box.width - FIT_PADDING - (target.x + size.width) * zoom
+    const minOffsetY = top - (target.y - edgeTopAllowance) * zoom
+    const maxOffsetY = box.height - FIT_PADDING - (target.y + size.height) * zoom
+    // Keep as much of the arranged graph to the left and above the selection as the canvas has room for.
+    const x = Math.max(minOffsetX, Math.min(maxOffsetX, FIT_PADDING - minX * zoom))
+    const y = Math.max(minOffsetY, Math.min(maxOffsetY, top - boundsMinY * zoom))
+    return { x, y, zoom }
+  }
+  const startStep = stepOf(dialogue, dialogue.start) ?? dialogue.steps[0]
+  const x = FIT_PADDING - startStep.x * zoom
+  const y = top - (startStep.y - edgeTopAllowance) * zoom
+  return { x, y, zoom }
+}
 
 /**
  * Clamps a viewport so at least one node intersects the free canvas area by `minOverlap` pixels.

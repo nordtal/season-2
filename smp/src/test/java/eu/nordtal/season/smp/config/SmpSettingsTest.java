@@ -422,7 +422,6 @@ class SmpSettingsTest {
     @Test
     void theRulesOnListEntriesRefuseWhatTheChecksRefused() {
         final Map<String, Object> award = Map.of("advancement", "minecraft:story/mine_stone", "aura", 1);
-        final Map<String, Object> board = Map.of("kind", "OBJECTIVE", "world", "nordtal", "width", 241);
         final Map<String, Object> prize = Map.of("item", "minecraft:diamond", "amount", 1, "weight", 0);
         final Map<String, Object> area = Map.of("world", "", "min-y", 0, "max-y", 10);
         assertAll(
@@ -456,10 +455,9 @@ class SmpSettingsTest {
                         Group.of("wheel", WheelSpec.class),
                         Map.of("wheel-prizes", List.of(prize)),
                         "wheel-prizes[0].weight must be greater than zero"),
-                () -> assertRefused(BOARDS, Map.of("boards", List.of(board)), "boards[0].width must be at most 240"),
                 () -> assertRefused(
                         BOARDS,
-                        Map.of("boards", List.of(Map.of("kind", "OBJECTIVE", "world", "", "width", 64))),
+                        Map.of("boards", List.of(Map.of("kind", "OBJECTIVE", "world", ""))),
                         "boards[0].world must not be empty"),
                 () -> assertRefused(SPAWN, Map.of("nordtal-spawn.world", ""), "nordtal-spawn.world must not be empty"),
                 () -> assertRefused(

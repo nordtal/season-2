@@ -111,6 +111,7 @@ final class SmpStart {
         final Boards boards =
                 new Boards(plugin, plugin.boardSettings.get(), plugin.season, plugin.renderer(), plugin.identities());
         plugin.hud().every(Boards.REFRESH, boards::renderAll);
+        final var _ = PaperScheduler.of(plugin).onMainEvery(PaperScheduler.TICK, PaperScheduler.TICK, boards::tick);
         return new Surfaces(effects, composition, surfaces, boards);
     }
 

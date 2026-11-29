@@ -1,13 +1,11 @@
 package eu.nordtal.season.smp.board;
 
-import eu.nordtal.season.common.id.PlayerId;
 import eu.nordtal.season.messagerendering.MessageRenderer;
 import eu.nordtal.season.messages.context.MilestoneContext;
-import eu.nordtal.season.messages.context.PlayerContext;
 import eu.nordtal.season.messages.document.DocumentSpec;
 import eu.nordtal.season.messages.document.Sent;
 import eu.nordtal.season.messages.value.Example;
-import eu.nordtal.season.packrendering.board.BoardFrame;
+import eu.nordtal.season.packrendering.board.BoardSheet;
 import eu.nordtal.season.papercommon.player.Identities;
 import eu.nordtal.season.smp.aura.AuraRow;
 import eu.nordtal.season.smp.config.BoardSpec;
@@ -19,50 +17,50 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
+import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Display;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.util.Transformation;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
- * Shows the two boards at the spawn to each player in the language of that player.
- * A Text Display shows one text to everyone, so each board is one non-persistent entity per viewer.
+ * Stands the two boards at spawn and the first three of the aura board beside it.
+ * Sign, bars and figures are one set of entities. A text is one entity per reader, in that reader's language.
  */
 public final class Boards {
 
     public static final Duration REFRESH = Duration.ofSeconds(5);
 
-    private static final int BAR_WIDTH = 20;
-
     /** The line width that prevents wrapping. It encodes as an ordinary varint, unlike {@code Integer.MAX_VALUE}. */
     private static final int NO_WRAPPING = 10_000;
 
-    private static final int LEADERBOARD_SIZE = 10;
+    /** The accounts the figures need: three to show and four whose skins a client fetches ahead. */
+    private static final int FIGURE_RANKS = 7;
+
+    /** The reach of a board and its figures to either side, whose chunks stay loaded with it. */
+    private static final double[] REACH = {-7, 0, 7};
 
     record Milestone(MilestoneContext milestone) {}
 
-    /** {@code bar} is the progress bar's text; a {@code done} row reads as finished. */
-    record Row(
-            @Example("Mine 64 diamonds") String objective,
-            @Example("████████████░░░░░░░░") String bar,
-            @Example("40") long amount,
-            @Example("64") long target,
-            boolean done) {}
-
-    /** A player without aura, or below zero, is shown fainter. */
-    record AuraLine(
-            @Example("1") long place,
-            PlayerContext player,
-            @Example("4200") long aura) {}
+    /** A {@code done} row reads as finished. */
+    record Row(@Example("40") long amount, @Example("64") long target, boolean done) {}
 
     static final DocumentSpec<DocumentSpec.None> OBJECTIVE_TITLE =
             board("board-objective-title").titled("Objective board title");
@@ -71,13 +69,11 @@ public final class Boards {
     static final DocumentSpec<Milestone> OBJECTIVE_MILESTONE =
             board("board-objective-milestone", Milestone.class).titled("Objective board milestone");
     static final DocumentSpec<Row> OBJECTIVE_ROW =
-            board("board-objective-row", Row.class).titled("Objective board row");
+            board("board-objective-row", Row.class).titled("Objective board, progress of a row");
     static final DocumentSpec<DocumentSpec.None> AURA_TITLE =
             board("board-aura-title").titled("Aura board title");
     static final DocumentSpec<DocumentSpec.None> AURA_EMPTY =
             board("board-aura-empty").titled("Aura board, nobody yet");
-    static final DocumentSpec<AuraLine> AURA_ROW =
-            board("board-aura-row", AuraLine.class).titled("Aura board row");
 
     private static DocumentSpec<DocumentSpec.None> board(final String name) {
         return DocumentSpec.game("smp", name, "Boards", DocumentSpec.Shape.HOLOGRAM);
@@ -92,8 +88,13 @@ public final class Boards {
     private final SeasonState season;
     private final MessageRenderer renderer;
     private final Identities identities;
+    private final TopThree figures;
 
-    private final Map<UUID, Map<BoardKind, TextDisplay>> displays = new HashMap<>();
+    private final Map<BoardKind, BoardScenery> scenery = new EnumMap<>(BoardKind.class);
+    private final Map<BoardKind, List<BoardSheet.Cell>> barCells = new EnumMap<>(BoardKind.class);
+    private final Map<BoardKind, List<TextDisplay>> bars = new EnumMap<>(BoardKind.class);
+    private final Map<UUID, Map<BoardKind, List<TextDisplay>>> texts = new HashMap<>();
+    private final Set<Chunk> tickets = new HashSet<>();
 
     private volatile List<AuraRow> leaderboard = List.of();
     private final Map<UUID, String> namesByUuid = new HashMap<>();
@@ -109,125 +110,200 @@ public final class Boards {
         this.season = season;
         this.renderer = renderer;
         this.identities = identities;
+        this.figures = new TopThree(new RigSkins(plugin));
     }
 
     public void stop() {
-        displays.values().forEach(byKind -> byKind.values().forEach(TextDisplay::remove));
-        displays.clear();
+        figures.stop();
+        scenery.values().forEach(BoardScenery::remove);
+        scenery.clear();
+        bars.values().forEach(Boards::remove);
+        bars.clear();
+        barCells.clear();
+        texts.values().forEach(byKind -> byKind.values().forEach(Boards::remove));
+        texts.clear();
+        tickets.forEach(chunk -> chunk.removePluginChunkTicket(plugin));
+        tickets.clear();
     }
 
     public void setLeaderboard(final List<AuraRow> rows) {
         this.leaderboard = List.copyOf(rows);
     }
 
-    public void forget(final Player player) {
-        final Map<BoardKind, TextDisplay> byKind = displays.remove(player.getUniqueId());
-        if (byKind != null) {
-            byKind.values().forEach(TextDisplay::remove);
-        }
+    /** Moves the figures' breath on. Main thread only, once per server tick. */
+    public void tick() {
+        figures.tick();
     }
 
     /** Draws both boards for each player in their world. Main thread only. */
     public void renderAll() {
-        for (final Player player : Bukkit.getOnlinePlayers()) {
-            for (final BoardSpec spec : config.boards()) {
-                final Optional<BoardKind> kind = BoardKind.parse(spec.kind());
-                if (kind.isEmpty()) {
-                    continue;
-                }
-                render(player, spec, kind.get());
+        texts.entrySet().removeIf(entry -> {
+            if (Bukkit.getPlayer(entry.getKey()) != null) {
+                return false;
+            }
+            entry.getValue().values().forEach(Boards::remove);
+            return true;
+        });
+        final Set<BoardKind> standing = new HashSet<>();
+        for (final BoardSpec spec : config.boards()) {
+            final Optional<BoardKind> kind = BoardKind.parse(spec.kind());
+            final World world = Bukkit.getWorld(spec.world());
+            if (kind.isEmpty() || world == null || !standing.add(kind.get())) {
+                continue;
+            }
+            final BoardPlace place = BoardPlace.of(world, spec);
+            stand(kind.get(), place);
+            for (final Player player : world.getPlayers()) {
+                final BoardSheet.Sheet sheet = sheet(kind.get(), identities.languageOf(player.getUniqueId()));
+                write(player, kind.get(), place, sheet.texts());
+                drawBars(kind.get(), place, sheet.bars());
             }
         }
     }
 
-    private void render(final Player player, final BoardSpec spec, final BoardKind kind) {
-        final World world = Bukkit.getWorld(spec.world());
-        if (world == null) {
-            return;
+    private void stand(final BoardKind kind, final BoardPlace place) {
+        final BoardScenery standing = scenery.get(kind);
+        if (standing == null || !standing.place().equals(place) || !standing.intact()) {
+            if (standing != null) {
+                // A board that moved takes everything with it.
+                stop();
+            }
+            for (final double reach : REACH) {
+                final Chunk chunk = place.at(reach, 0, 0).getChunk();
+                if (tickets.add(chunk)) {
+                    chunk.addPluginChunkTicket(plugin);
+                }
+            }
+            scenery.put(kind, new BoardScenery(place));
         }
-        if (!player.getWorld().equals(world)) {
-            return;
+        if (kind == BoardKind.AURA) {
+            final List<AuraRow> rows = leaderboard;
+            figures.show(
+                    place,
+                    rows.stream().limit(FIGURE_RANKS).map(AuraRow::mcUuid).toList());
         }
-
-        final Location at = new Location(world, spec.x(), spec.y(), spec.z(), spec.yaw(), 0f);
-        final TextDisplay display = displays.computeIfAbsent(
-                        player.getUniqueId(), key -> new EnumMap<>(BoardKind.class))
-                .computeIfAbsent(kind, key -> spawn(player, at));
-
-        display.text(text(kind, identities.languageOf(player.getUniqueId()), spec.width()));
     }
 
-    private TextDisplay spawn(final Player owner, final Location at) {
-        final TextDisplay display = at.getWorld().spawn(at, TextDisplay.class, entity -> {
+    private void write(
+            final Player reader, final BoardKind kind, final BoardPlace place, final List<BoardSheet.Cell> cells) {
+        final Map<BoardKind, List<TextDisplay>> byKind =
+                texts.computeIfAbsent(reader.getUniqueId(), key -> new EnumMap<>(BoardKind.class));
+        List<TextDisplay> shown = byKind.get(kind);
+        if (shown == null || shown.size() != cells.size() || !shown.stream().allMatch(Entity::isValid)) {
+            if (shown != null) {
+                remove(shown);
+            }
+            shown = new ArrayList<>();
+            for (final BoardSheet.Cell cell : cells) {
+                // A text is hidden from everybody but its reader, so nobody sees it in another language.
+                final TextDisplay display = spawn(place, cell, false);
+                reader.showEntity(plugin, display);
+                shown.add(display);
+            }
+            byKind.put(kind, shown);
+            return;
+        }
+        for (int index = 0; index < cells.size(); index++) {
+            shown.get(index).text(cells.get(index).text());
+        }
+    }
+
+    private void drawBars(final BoardKind kind, final BoardPlace place, final List<BoardSheet.Cell> cells) {
+        final List<TextDisplay> shown = bars.get(kind);
+        if (shown != null && cells.equals(barCells.get(kind)) && shown.stream().allMatch(Entity::isValid)) {
+            return;
+        }
+        if (shown != null) {
+            remove(shown);
+        }
+        bars.put(kind, cells.stream().map(cell -> spawn(place, cell, true)).toList());
+        barCells.put(kind, cells);
+    }
+
+    private static TextDisplay spawn(final BoardPlace place, final BoardSheet.Cell cell, final boolean forEverybody) {
+        final Location at = place.at(cell.x(), cell.y(), cell.z());
+        return place.world().spawn(at, TextDisplay.class, entity -> {
+            entity.setVisibleByDefault(forEverybody);
             entity.setBillboard(Display.Billboard.FIXED);
             entity.setSeeThrough(false);
             entity.setPersistent(false);
             entity.setViewRange(1.0f);
-            entity.setAlignment(TextDisplay.TextAlignment.LEFT);
-            // A wrapped line would lack the frame, see BoardFrame.
+            entity.setShadowed(false);
+            entity.setDefaultBackground(false);
+            entity.setBackgroundColor(Color.fromARGB(cell.background()));
+            entity.setAlignment(
+                    switch (cell.align()) {
+                        case LEFT -> TextDisplay.TextAlignment.LEFT;
+                        case CENTER -> TextDisplay.TextAlignment.CENTER;
+                        case RIGHT -> TextDisplay.TextAlignment.RIGHT;
+                    });
+            // A wrapped line would leave its column.
             entity.setLineWidth(NO_WRAPPING);
+            entity.setTransformation(new Transformation(
+                    new Vector3f(),
+                    new Quaternionf(),
+                    new Vector3f(cell.scaleX(), cell.scaleY(), 1f),
+                    new Quaternionf()));
+            entity.text(cell.text());
         });
-        // The board is hidden from everybody and then shown to its owner, so nobody sees it in the wrong language.
-        for (final Player other : Bukkit.getOnlinePlayers()) {
-            if (!other.equals(owner)) {
-                other.hideEntity(plugin, display);
-            }
-        }
-        return display;
     }
 
-    private Component text(final BoardKind kind, final Locale locale, final int width) {
+    private static void remove(final List<TextDisplay> displays) {
+        displays.forEach(Entity::remove);
+    }
+
+    private BoardSheet.Sheet sheet(final BoardKind kind, final Locale locale) {
         return switch (kind) {
-            case OBJECTIVE -> objectiveText(locale, width);
-            case AURA -> auraText(locale, width);
+            case OBJECTIVE -> objectiveSheet(locale);
+            case AURA -> auraSheet(locale);
         };
     }
 
-    // Names are message parameters, so MessageRenderer escapes them.
-    private Component objectiveText(final Locale locale, final int width) {
-        final Component title = renderer.format(locale, Sent.of(OBJECTIVE_TITLE));
-        final List<Component> lines = new ArrayList<>();
-
+    private BoardSheet.Sheet objectiveSheet(final Locale locale) {
+        final String title = plain(renderer.format(locale, Sent.of(OBJECTIVE_TITLE)));
         // A single read keeps the name and the rows of one milestone together.
         final SeasonState.Active active = season.active();
         if (active.unread()) {
-            return BoardFrame.render(width, title, lines);
+            return BoardSheet.objectives(title, null, null, List.of());
         }
-        if (active.key() == null) {
-            lines.add(renderer.format(locale, Sent.of(OBJECTIVE_FINISHED)));
-            return BoardFrame.render(width, title, lines);
+        final String key = active.key();
+        if (key == null) {
+            final String finished = plain(renderer.format(locale, Sent.of(OBJECTIVE_FINISHED)));
+            return BoardSheet.objectives(title, null, finished, List.of());
         }
-
-        lines.add(renderer.format(
+        final String milestone = plain(renderer.format(
                 locale,
                 OBJECTIVE_MILESTONE.with(
-                        new Milestone(new MilestoneContext(MilestoneNames.of(renderer, locale, active.key()))))));
+                        new Milestone(new MilestoneContext(MilestoneNames.of(renderer, locale, key))))));
+        final List<BoardSheet.ObjectiveLine> lines = new ArrayList<>();
         for (final ObjectiveRow objective : active.objectives()) {
-            lines.add(renderer.format(
-                    locale, row(MilestoneNames.objective(renderer, locale, active.key(), objective.key()), objective)));
+            final String label = plain(renderer.format(
+                    locale,
+                    OBJECTIVE_ROW.with(new Row(objective.amount(), objective.target(), objective.completed()))));
+            lines.add(new BoardSheet.ObjectiveLine(
+                    MilestoneNames.objective(renderer, locale, key, objective.key()),
+                    label,
+                    objective.ratio(),
+                    objective.completed()));
         }
-        return BoardFrame.render(width, title, lines);
+        return BoardSheet.objectives(title, milestone, null, lines);
     }
 
-    private Component auraText(final Locale locale, final int width) {
-        final Component title = renderer.format(locale, Sent.of(AURA_TITLE));
-        final List<Component> lines = new ArrayList<>();
-
-        final List<AuraRow> rows = leaderboard;
-        if (rows.isEmpty()) {
-            lines.add(renderer.format(locale, Sent.of(AURA_EMPTY)));
-            return BoardFrame.render(width, title, lines);
+    private BoardSheet.Sheet auraSheet(final Locale locale) {
+        final List<BoardSheet.AuraLine> lines = new ArrayList<>();
+        for (final AuraRow row : leaderboard) {
+            lines.add(new BoardSheet.AuraLine(row.mcUuid(), nameOf(row.mcUuid()), row.aura()));
         }
+        return BoardSheet.aura(
+                plain(renderer.format(locale, Sent.of(AURA_TITLE))),
+                plain(renderer.format(locale, Sent.of(AURA_EMPTY))),
+                lines,
+                locale);
+    }
 
-        int place = 1;
-        for (final AuraRow row : rows.subList(0, Math.min(LEADERBOARD_SIZE, rows.size()))) {
-            lines.add(renderer.format(
-                    locale,
-                    AURA_ROW.with(new AuraLine(
-                            place, PlayerContext.of(PlayerId.of(row.mcUuid()), nameOf(row.mcUuid())), row.aura()))));
-            place++;
-        }
-        return BoardFrame.render(width, title, lines);
+    // The sheet is printed in its own inks, so a rendered line gives its words and no colour.
+    private static String plain(final Component line) {
+        return PlainTextComponentSerializer.plainText().serialize(line);
     }
 
     private String nameOf(final UUID uuid) {
@@ -235,10 +311,5 @@ public final class Boards {
             final String name = Bukkit.getOfflinePlayer(key).getName();
             return name == null ? key.toString().substring(0, 8) : name;
         });
-    }
-
-    private static Sent<Row> row(final String name, final ObjectiveRow objective) {
-        final String bar = ProgressBar.of(objective.ratio(), BAR_WIDTH);
-        return OBJECTIVE_ROW.with(new Row(name, bar, objective.amount(), objective.target(), objective.completed()));
     }
 }

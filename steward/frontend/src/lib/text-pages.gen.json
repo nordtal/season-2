@@ -411,6 +411,7 @@
     "steward.game.side-west": ["services"],
     "steward.game.span": ["services"],
     "steward.game.spawn-exceptions-capture-failed": ["services"],
+    "steward.game.spawn-exceptions-capture-timeout": ["services"],
     "steward.game.spawn-exceptions-saved": ["services"],
     "steward.game.spins-awarded": ["services"],
     "steward.game.spins-of": ["services"],

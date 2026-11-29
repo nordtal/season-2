@@ -1214,6 +1214,7 @@
     "steward.game.side-west": [["West"]],
     "steward.game.span": [[{"v":"from"}," to ",{"v":"to"}]],
     "steward.game.spawn-exceptions-capture-failed": [["In-game capture failed"]],
+    "steward.game.spawn-exceptions-capture-timeout": [["SMP did not respond within two minutes. Check that SMP is running, then choose Select in the game to retry."]],
     "steward.game.spawn-exceptions-saved": [["The spawn exceptions are saved and apply now"]],
     "steward.game.spins-awarded": [[{"v":"total","k":"number"}," ",{"b":"terms.spin","with":{"n":"total"}}," in total"]],
     "steward.game.spins-of": [[{"v":"name"}," ",{"b":"terms.spin","with":{"n":"2"}}]],

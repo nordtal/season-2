@@ -380,6 +380,9 @@ public interface GameTexts {
     @Name("Spawn exception capture failed")
     MessageRef spawnExceptionsCaptureFailed();
 
+    @Name("Spawn exception capture timed out")
+    MessageRef spawnExceptionsCaptureTimeout();
+
     @Name("Spawn exceptions saved")
     MessageRef spawnExceptionsSaved();
 

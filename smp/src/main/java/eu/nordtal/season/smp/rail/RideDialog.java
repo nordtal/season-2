@@ -133,11 +133,11 @@ final class RideDialog {
     /** Map frame geometry in content coordinates on {@link DialogPanel#WIDE_161}. */
     static final int MAP_X = 0;
 
-    static final int MAP_Y = 1;
+    static final int MAP_Y = 0;
     static final int MAP_OUTER_W = 178;
     static final int MAP_OUTER_H = 112;
     static final int MAP_INNER_X = 1;
-    static final int MAP_INNER_Y = 2;
+    static final int MAP_INNER_Y = 1;
 
     /** The bottom row of pan, zoom and list or map buttons, the same in both views. */
     static final int CONTROLS_Y = 119;
@@ -145,8 +145,10 @@ final class RideDialog {
     /** The itinerary column right of the map, 7 px clear of its frame, and the star and ride plates under it. */
     static final int ITIN_X = 185;
 
-    static final int ITIN_LINE_X = 187;
-    static final int ITIN_TEXT_X = 195;
+    static final int ITIN_LINE_X = 189;
+    static final int ITIN_STOP_X = 187;
+    static final int ITIN_PIN_X = 187;
+    static final int ITIN_TEXT_X = 201;
     static final int ITIN_TEXT_W = WIDTH - ITIN_TEXT_X;
     static final int ACTION_Y = MAP_Y + MAP_OUTER_H - BodyLine.PLATE;
     static final int RIDE_X = ITIN_X + BodyLine.PLATE + BodyLine.SIDE_GAP;
@@ -158,9 +160,10 @@ final class RideDialog {
 
     static final int ZOOM_IN_X = ZOOM_OUT_X - BodyLine.PLATE - BodyLine.SIDE_GAP;
 
-    private static final int ORIGIN_Y = 2;
-    private static final int LINE_TOP_Y = 11;
-    static final int DEST_DIST_Y = 72;
+    private static final int ORIGIN_Y = 0;
+    private static final int LINE_TOP_Y = 9;
+    static final int LINE_BOTTOM_Y = 78;
+    static final int DEST_DIST_Y = 71;
     static final int DEST_NAME_Y = 80;
 
     /** The itinerary entries centre on this row between the origin and the destination's distance. */
@@ -258,12 +261,10 @@ final class RideDialog {
 
         final DialogCanvas canvas = DialogCanvas.of(DialogPanel.WIDE_161);
         drawTerrainAndFrame(canvas, viewport);
-        drawRails(
-                canvas,
-                context.graph(),
-                plan.map(RideItinerary.Plan::routeRails).orElse(List.of()),
-                viewport);
-        drawMapMarkers(canvas, document, context, selected, resolved, viewport, send, answers);
+        final List<RideMapView.Run> runs = RideMapView.rasterize(
+                context.graph(), plan.map(RideItinerary.Plan::routeRails).orElse(List.of()), viewport);
+        drawRails(canvas, runs);
+        drawMapMarkers(canvas, document, context, selected, resolved, viewport, runs, send, answers);
         drawMapControls(canvas, document, context.stops().size(), resolved, viewport, send, answers);
         drawItinerary(canvas, document, selected, plan.orElse(null), resolved, send, answers);
         return canvas;
@@ -303,13 +304,9 @@ final class RideDialog {
         canvas.place(MAP_X, MAP_Y, true, line -> line.art(Glyphs.UI_MAP_BORDER, MAP_OUTER_W));
     }
 
-    private static void drawRails(
-            final DialogCanvas canvas,
-            final RailGraph graph,
-            final List<RailPos> routeRails,
-            final RideMapView.Viewport view) {
+    private static void drawRails(final DialogCanvas canvas, final List<RideMapView.Run> runs) {
         final Map<Integer, List<RideMapView.Run>> byRow = new TreeMap<>();
-        for (final RideMapView.Run run : RideMapView.rasterize(graph, routeRails, view)) {
+        for (final RideMapView.Run run : runs) {
             byRow.computeIfAbsent(run.y(), ignored -> new ArrayList<>()).add(run);
         }
         for (final Map.Entry<Integer, List<RideMapView.Run>> entry : byRow.entrySet()) {
@@ -346,6 +343,7 @@ final class RideDialog {
             final RideList.Stop selected,
             final State state,
             final RideMapView.Viewport view,
+            final List<RideMapView.Run> runs,
             final Dialogs.Send send,
             final Answers answers) {
         final List<Placed> ordered = visibleStations(context, selected, view);
@@ -358,7 +356,7 @@ final class RideDialog {
                     new RideMapView.Marker(station.px(), station.py(), station.name() == null ? "" : station.name()));
         }
         final List<RideMapView.LabelBox> boxes =
-                RideMapView.labels(markers, badge == null ? List.of() : List.of(badge));
+                RideMapView.labels(markers, badge == null ? List.of() : List.of(badge), runs);
         final boolean destinationShown =
                 !ordered.isEmpty() && ordered.getFirst().row().id().equals(selected.station());
 
@@ -546,10 +544,10 @@ final class RideDialog {
             final Dialogs.Send send,
             final Answers answers) {
         final String originName = plan != null ? plan.originName() : document.label("origin-track");
-        canvas.symbol(ITIN_X, ORIGIN_Y, Symbol.CART, Colours.ACCENT);
+        canvas.place(ITIN_X, ORIGIN_Y, true, line -> line.mapArt(Glyphs.UI_MAP_ITIN_CART, 11, Colours.ACCENT));
         canvas.text(ITIN_TEXT_X, ORIGIN_Y, Letters.cut(originName, ITIN_TEXT_W), Colours.INK);
 
-        for (int y = LINE_TOP_Y; y < DEST_NAME_Y; y++) {
+        for (int y = LINE_TOP_Y; y < LINE_BOTTOM_Y; y++) {
             canvas.place(ITIN_LINE_X, y, true, line -> line.mapRuns(3, Colours.ACCENT));
         }
 
@@ -563,7 +561,7 @@ final class RideDialog {
                 DEST_DIST_Y,
                 RideItinerary.smallMetres(distance(document, selected.name(), metres)),
                 Colours.SOFT);
-        canvas.symbol(ITIN_X, DEST_NAME_Y, Symbol.PIN, Colours.ACCENT);
+        canvas.place(ITIN_PIN_X, DEST_NAME_Y, true, line -> line.mapArt(Glyphs.UI_MAP_ITIN_PIN, 7, Colours.ACCENT));
         canvas.text(ITIN_TEXT_X, DEST_NAME_Y, Letters.cut(selected.name(), ITIN_TEXT_W), Colours.INK);
 
         final BodyLine.Press starPress = new BodyLine.Press(
@@ -616,7 +614,7 @@ final class RideDialog {
             } else if (entry instanceof MoreEntry more) {
                 canvas.small(ITIN_TEXT_X, y, "+" + more.omitted(), Colours.SOFT);
             } else if (entry instanceof StopEntry stop) {
-                canvas.place(ITIN_X, y - 1, true, line -> line.mapArt(Glyphs.UI_MAP_STOP, 7));
+                canvas.place(ITIN_STOP_X, y, true, line -> line.mapArt(Glyphs.UI_MAP_STOP, 7));
                 if (RideItinerary.fitsSmallFont(stop.name())) {
                     canvas.small(ITIN_TEXT_X, y, MenuFont.fit(stop.name(), ITIN_TEXT_W), Colours.SOFT);
                 } else {

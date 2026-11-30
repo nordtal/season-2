@@ -2755,6 +2755,71 @@ export type TextArgs = {
     state: Arg["choice"]
   }
   "steward.service.unhealthy": Record<string, never>
+  "steward.settings-kit.border-add-area": Record<string, never>
+  "steward.settings-kit.border-add-corners": Record<string, never>
+  "steward.settings-kit.border-add-world": Record<string, never>
+  "steward.settings-kit.border-corner-axis": {
+    index: Arg["number"]
+    axis: Arg["text"]
+  }
+  "steward.settings-kit.border-corners": {
+    count: Arg["number"]
+  }
+  "steward.settings-kit.border-no-corners": Record<string, never>
+  "steward.settings-kit.border-no-worlds": Record<string, never>
+  "steward.settings-kit.border-plan": {
+    world: Arg["text"]
+  }
+  "steward.settings-kit.border-vanilla": Record<string, never>
+  "steward.settings-kit.border-wall": {
+    world: Arg["text"]
+  }
+  "steward.settings-kit.duplicate": {
+    name: Arg["text"]
+  }
+  "steward.settings-kit.gameplay-add-board": Record<string, never>
+  "steward.settings-kit.gameplay-board-at": {
+    world: Arg["text"]
+    x: Arg["number"]
+    y: Arg["number"]
+    z: Arg["number"]
+  }
+  "steward.settings-kit.gameplay-deaths": Record<string, never>
+  "steward.settings-kit.gameplay-no-boards": Record<string, never>
+  "steward.settings-kit.gameplay-rails": Record<string, never>
+  "steward.settings-kit.gameplay-set-station": Record<string, never>
+  "steward.settings-kit.gameplay-tunnel-miner": Record<string, never>
+  "steward.settings-kit.not-published": {
+    service: Arg["text"]
+  }
+  "steward.settings-kit.plan-corner": {
+    index: Arg["number"]
+    area: Arg["text"]
+    x: Arg["number"]
+    z: Arg["number"]
+  }
+  "steward.settings-kit.plan-fit": Record<string, never>
+  "steward.settings-kit.plan-view": Record<string, never>
+  "steward.settings-kit.plan-zoom-in": Record<string, never>
+  "steward.settings-kit.plan-zoom-out": Record<string, never>
+  "steward.settings-kit.position": Record<string, never>
+  "steward.settings-kit.reset": {
+    setting: Arg["text"]
+  }
+  "steward.settings-kit.restart-band": {
+    service: Arg["text"]
+  }
+  "steward.settings-kit.row-actions": Record<string, never>
+  "steward.settings-kit.topic-awards": Record<string, never>
+  "steward.settings-kit.topic-border": Record<string, never>
+  "steward.settings-kit.topic-gameplay": Record<string, never>
+  "steward.settings-kit.topics": Record<string, never>
+  "steward.settings-kit.unit-aura": Record<string, never>
+  "steward.settings-kit.unit-blocks": Record<string, never>
+  "steward.settings-kit.unit-blocks-per-second": Record<string, never>
+  "steward.settings-kit.unit-blocks-per-second-squared": Record<string, never>
+  "steward.settings-kit.unit-degrees": Record<string, never>
+  "steward.settings-kit.unit-hours": Record<string, never>
   "steward.settings.add": Record<string, never>
   "steward.settings.add-country": Record<string, never>
   "steward.settings.add-entry": Record<string, never>

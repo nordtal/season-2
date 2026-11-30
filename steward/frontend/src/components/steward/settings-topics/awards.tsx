@@ -1,0 +1,202 @@
+import { useMemo, useState } from "react"
+
+import { FilterBar, SearchField } from "@/components/steward/filter-bar"
+import { AddPicker } from "@/components/steward/game-groups/parts"
+import { Pill } from "@/components/steward/milestones/parts"
+import { Mark, useChoices } from "@/components/steward/reference-picker"
+import { NumberBox } from "@/components/steward/settings-kit/fields"
+import { ListEditor } from "@/components/steward/settings-kit/list-editor"
+import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
+import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
+import { TERM_ICON } from "@/components/steward/term-icons"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import type { ConfigReference, GameIcons } from "@/lib/api"
+import { type Choice, choiceFor, matching, nameOfId } from "@/lib/references"
+import { fieldId } from "@/lib/setting-groups"
+import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
+import { t } from "@/lib/texts"
+
+const LIST = "advancement-awards"
+
+const NO_REFERENCE: ConfigReference = { to: "ADVANCEMENT", optional: false }
+
+/** What each advancement pays in aura and spins, as one table that edits in place. */
+export function AwardsSettings({ title, focus }: TopicViewProps) {
+  const group = useSettingGroup("smp/advancement-awards")
+  return (
+    <SettingsWorkspace title={title} groups={[group]} focus={focus} fill>
+      <Awards group={group} />
+    </SettingsWorkspace>
+  )
+}
+
+function Awards({ group }: { group: SettingGroupState<"smp/advancement-awards"> }) {
+  const awards = group.get(LIST)
+  const [query, setQuery] = useState("")
+  const list = group.node(LIST)
+  const reference = useMemo(
+    () => group.group.schema.children?.[LIST]?.children?.advancement?.refers ?? NO_REFERENCE,
+    [group.group],
+  )
+  const { choices, icons } = useChoices(reference, undefined)
+  const unawarded: ConfigReference = useMemo(
+    () => ({ ...reference, except: [...(reference.except ?? []), ...awards.map((award) => award.advancement)] }),
+    [reference, awards],
+  )
+  const rows = useMemo(
+    () =>
+      awards.map((award, index) => {
+        const choice = choiceFor(choices.choices, award.advancement)
+        return { award, index, choice, name: choice?.name ?? nameOfId(award.advancement) }
+      }),
+    [awards, choices.choices],
+  )
+  const shown = useMemo(() => {
+    if (query.trim() === "") return rows
+    const hits = new Set(
+      matching(
+        rows.map((row) => ({ id: row.award.advancement, name: row.name })),
+        query,
+      ).map((hit) => hit.id),
+    )
+    return rows.filter((row) => hits.has(row.award.advancement))
+  }, [rows, query])
+  const total = (key: "aura" | "spins") => awards.reduce((sum, award) => sum + award[key], 0)
+
+  const amount = (key: "aura" | "spins") => ({
+    key,
+    header: group.node(`${LIST}.${key}`).label,
+    // A fifth of a phone's width at most, so the advancement keeps room for its name.
+    track: "min(var(--spacing-field-xs), 22%)",
+    render: (row: Row) => <Amount group={group} row={row} amount={key} />,
+  })
+
+  return (
+    <>
+      <FilterBar className="shrink-0 border-b border-border px-4 py-2">
+        <Pill tip={t("steward.game.awarded", { count: awards.length })}>
+          <TERM_ICON.advancement
+            aria-label={t("steward.game.awarded", { count: awards.length })}
+            className="size-3.5 shrink-0"
+          />
+          {awards.length.toLocaleString("en")}
+        </Pill>
+        <Pill tip={t("steward.game.aura-awarded", { total: total("aura") })}>
+          <TERM_ICON.aura
+            aria-label={t("steward.game.aura-awarded", { total: total("aura") })}
+            className="size-3.5 shrink-0"
+          />
+          {total("aura").toLocaleString("en")}
+        </Pill>
+        <Pill tip={t("steward.game.spins-awarded", { total: total("spins") })}>
+          <TERM_ICON.spins
+            aria-label={t("steward.game.spins-awarded", { total: total("spins") })}
+            className="size-3.5 shrink-0"
+          />
+          {total("spins").toLocaleString("en")}
+        </Pill>
+        <SearchField
+          value={query}
+          onValueChange={setQuery}
+          label={t("steward.settings.search-in", { what: list.label })}
+        />
+        <AddPicker
+          id={`${fieldId(group.id, LIST)}-add`}
+          label={t("steward.game.advancement")}
+          reference={unawarded}
+          disabled={!group.writable}
+          onPick={(advancement) => {
+            setQuery("")
+            group.write(LIST, [...awards, { ...list.defaults, advancement }])
+          }}
+        />
+      </FilterBar>
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="px-4 py-3">
+          <ListEditor
+            id={fieldId(group.id, LIST)}
+            label={list.label}
+            rows={shown}
+            rowKey={(row) => `${row.award.advancement}-${row.index}`}
+            rowName={(row) => row.name}
+            disabled={!group.writable}
+            empty={awards.length === 0 ? t("steward.game.no-awards") : t("steward.settings.no-match")}
+            columns={[
+              {
+                key: "advancement",
+                header: group.node(`${LIST}.advancement`).label,
+                track: "minmax(0,1fr)",
+                render: (row) => <Advancement row={row} icons={icons} registry={choices.registry} />,
+              },
+              amount("aura"),
+              amount("spins"),
+            ]}
+            onRemove={(shownIndex) => {
+              const removed = shown[shownIndex]?.index
+              group.write(
+                LIST,
+                awards.filter((_, index) => index !== removed),
+              )
+            }}
+          />
+        </div>
+      </ScrollArea>
+    </>
+  )
+}
+
+type Row = { award: { advancement: string; aura: number; spins: number }; index: number; choice?: Choice; name: string }
+
+function Advancement({
+  row,
+  icons,
+  registry,
+}: {
+  row: Row
+  icons: GameIcons | undefined
+  registry: string | undefined
+}) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      {row.choice ? (
+        <Mark choice={row.choice} icons={icons} registry={registry} size={24} />
+      ) : (
+        <TERM_ICON.warning aria-hidden className="size-6 shrink-0 text-warning" />
+      )}
+      <span className="line-clamp-2 min-w-0 sm:line-clamp-1">{row.name}</span>
+    </span>
+  )
+}
+
+/** One award's aura or spins, with the rule it breaks below it. */
+function Amount({
+  group,
+  row,
+  amount,
+}: {
+  group: SettingGroupState<"smp/advancement-awards">
+  row: Row
+  amount: "aura" | "spins"
+}) {
+  const path = `${LIST}.${row.index}.${amount}`
+  const error = group.errorAt(path)
+  return (
+    <div className="flex flex-col gap-1">
+      <NumberBox
+        id={fieldId(group.id, path)}
+        aria-label={t(amount === "aura" ? "steward.game.aura-of" : "steward.game.spins-of", { name: row.name })}
+        aria-invalid={error !== undefined}
+        value={row.award[amount]}
+        whole
+        disabled={!group.writable}
+        onChange={(value) => group.write(path, value)}
+        onProblem={(problem) => group.unread(path, problem)}
+      />
+      {error ? (
+        <p role="alert" className="text-caption text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  )
+}

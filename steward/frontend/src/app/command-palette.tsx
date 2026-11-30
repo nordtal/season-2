@@ -27,6 +27,7 @@ import {
   useTranslationSearch,
 } from "@/lib/queries"
 import { Skeleton, SkeletonText } from "@/components/steward/query-state"
+import { topicLink, topicOfGroup } from "@/lib/settings-registry"
 import { entryHaystack, rankHits, rankValue, searchAcross, searchValue, setPendingJump } from "@/lib/settings-search"
 import { TranslationHits } from "@/app/translation-hits"
 import { DIALOGUE_FILE, NETWORK, NETWORK_PAGE } from "@/components/steward/settings"
@@ -34,7 +35,7 @@ import { pluginFileId, pluginLabel } from "@/lib/settings-tree"
 import { runKind, runStatus } from "@/components/steward/status"
 import { hasOpenModal, useShortcut } from "@/lib/shortcuts"
 import { t } from "@/lib/texts"
-import { serviceTitle } from "@/lib/words"
+import { fileTitle, serviceTitle } from "@/lib/words"
 
 const WAITING_HITS = [0, 1, 2, 3]
 
@@ -295,6 +296,8 @@ export function CommandPalette() {
               ))}
               {settingsHits.slice(0, MAX_SETTINGS_HITS).map((hit) => {
                 const service = hit.location.service || "steward"
+                const topic = topicOfGroup(hit.location.path)
+                const group = topic ? topic.title() : fileTitle(hit.location.name)
                 return (
                   <CommandItem
                     key={`setting-${hit.location.path}-${hit.entry.path}`}
@@ -306,6 +309,14 @@ export function CommandPalette() {
                       if (hit.location.path === DIALOGUE_FILE) {
                         setPendingJump(DIALOGUE_FILE, jump)
                         void navigate({ to: "/npcs" })
+                        return
+                      }
+                      if (topic) {
+                        void navigate({
+                          to: "/services/$name",
+                          params: { name: topic.service },
+                          search: { tab: "settings", ...topicLink(topic, hit.location.path, hit.entry.path) },
+                        })
                         return
                       }
                       if (service === NETWORK || service === NETWORK_PAGE) {
@@ -324,7 +335,7 @@ export function CommandPalette() {
                   >
                     <TERM_ICON.settings aria-hidden className="text-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate">{hit.entry.label}</span>
-                    <HitDetail where={serviceTitle(service)} text={hit.entry.value} />
+                    <HitDetail where={`${serviceTitle(service)}, ${group}`} text={hit.entry.value} />
                   </CommandItem>
                 )
               })}

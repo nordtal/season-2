@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import { ApiError, type ConfigLocation, type PluginDescriptor, type PluginFile } from "@/lib/api"
 import { setOpened, useDirtyFiles, useOpened } from "@/lib/drafts"
 import { useConfigs, useDescriptors, usePluginFiles, useService } from "@/lib/queries"
+import { topicFile, topicOfFile, topicOfGroup, topicsOf, type SettingsTopic } from "@/lib/settings-registry"
 import { onPendingJump, takePendingJump } from "@/lib/settings-search"
 import {
   ancestorsOf,
@@ -21,6 +22,7 @@ import { Empty, Failure, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
 import { DraftDot, type FileItem, NodeList, type Target, useWide } from "@/components/steward/settings-view"
 import { ConfigFile } from "@/components/steward/settings-config"
+import { TOPIC_VIEWS } from "@/components/steward/settings-topics/topic-views"
 import { PluginFileEditor } from "@/components/steward/settings-plugin-file"
 import { SettingsService } from "@/components/steward/reference-picker"
 import { Thumbnail } from "@/components/steward/plugins"
@@ -38,18 +40,22 @@ export const NETWORK_PAGE = "proxy"
 export const DIALOGUE_FILE = `${NETWORK}/npc-dialogue`
 
 /**
- * The open file is the page's `?file=`. The page passes it in and receives changes through a callback.
- * The files of `also` share the list, as the network's do on the proxy's page.
+ * The open topic or file is the page's `?file=`. The page passes it in and receives changes through a callback.
+ * The files of `also` share the list, as the network's do on the proxy's page. A topic is a dedicated UI of the
+ * registry. A group no topic edits yet is still drawn as the form its schema gives.
  */
 export function ServiceSettings({
   service,
   also,
   file,
+  field,
   onFile,
 }: {
   service: string
   also?: string
   file: string | undefined
+  /** The control of an open topic that a link leads to. */
+  field?: string
   /**
    * `replace` is set for a choice that nobody made, so Back does not return to a list that chose itself.
    */
@@ -72,6 +78,14 @@ export function ServiceSettings({
     () => filesOf([service, ...(also ? [also] : [])], configs.data ?? [], descriptors.data ?? []),
     [service, also, configs.data, descriptors.data],
   )
+  /** A topic is listed once the service has published one of its groups. */
+  const topics = useMemo(
+    () =>
+      [service, ...(also ? [also] : [])]
+        .flatMap(topicsOf)
+        .filter((entry) => (configs.data ?? []).some((location) => Object.hasOwn(entry.fields, location.path))),
+    [service, also, configs.data],
+  )
   const ownService = useService(service)
   const pluginFiles = usePluginFiles(service, ownService.data?.hasPlugins === true)
   const plugins = useMemo(() => pluginFileTree(pluginFiles.data?.files ?? []), [pluginFiles.data])
@@ -84,8 +98,12 @@ export function ServiceSettings({
   const shown =
     file ??
     (wide && !loading
-      ? (files.find((item) => item.readable)?.id ?? pluginLeaves.find((leaf) => leaf.file.readable)?.id)
+      ? (topics.map((topic) => topicFile(topic.id))[0] ??
+        files.find((item) => item.readable)?.id ??
+        pluginLeaves.find((leaf) => leaf.file.readable)?.id)
       : undefined)
+  const topic = topicOfFile(shown)
+  const TopicView = topic ? TOPIC_VIEWS[topic.id] : undefined
   const selected = files.find((item) => item.id === shown)
   const selectedPlugin = pluginLeaves.find((leaf) => leaf.id === shown)
   const openedPlugins = useOpened(pluginsKey(service))
@@ -119,8 +137,8 @@ export function ServiceSettings({
       <nav
         aria-label={t("steward.settings.files")}
         className={cn(
-          // Capped like the Translations column, so a list taller than the window scrolls on its own and keeps its bottom room.
-          "flex flex-col gap-0.5 lg:sticky lg:top-[calc(var(--content-top,0px)+(--spacing(4)))] lg:-mx-0.5 lg:max-h-[calc(100dvh-var(--content-top,0px)-var(--content-bottom,0px)-(--spacing(8)))] lg:overflow-y-auto lg:p-0.5",
+          // As tall as a topic's frame, so a list taller than the window scrolls on its own and the page stays still.
+          "flex flex-col gap-0.5 lg:sticky lg:top-[calc(var(--content-top,0px)+(--spacing(4)))] lg:-mx-0.5 lg:max-h-settings-workspace lg:overflow-y-auto lg:p-0.5",
           file !== undefined && "max-lg:hidden",
         )}
       >
@@ -131,30 +149,46 @@ export function ServiceSettings({
               <SkeletonText className="text-sm" width="medium" />
             </div>
           ))
-        ) : files.length === 0 && plugins.length === 0 && !failure ? (
+        ) : files.length === 0 && plugins.length === 0 && topics.length === 0 && !failure ? (
           <Empty title={t("steward.settings.no-files")} />
         ) : (
-          [
-            { live: true, heading: t("steward.settings.applies-on-save") },
-            { live: false, heading: t("steward.settings.applies-after-restart") },
-          ].map(({ live, heading }) => {
-            const section = files.filter((item) => item.location.live === live)
-            return section.length === 0 ? null : (
-              <section key={heading} className="flex flex-col gap-0.5 not-first:mt-3">
-                <h2 className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{heading}</h2>
-                {section.map((item) => (
+          <>
+            {topics.length > 0 ? (
+              <section aria-label={t("steward.settings-kit.topics")} className="flex flex-col gap-0.5">
+                {topics.map((entry) => (
                   <FileRow
-                    key={item.id}
-                    item={item}
-                    selected={item.id === shown}
-                    dirty={dirty.includes(item.id)}
+                    key={entry.id}
+                    item={{ label: entry.title(), readable: true, writable: true }}
+                    selected={topicFile(entry.id) === shown}
+                    dirty={groupsOf(entry).some((group) => dirtyIds.has(group))}
                     icon={<StewardMark className="size-4 shrink-0" />}
-                    onSelect={() => onFile(item.id)}
+                    onSelect={() => onFile(topicFile(entry.id))}
                   />
                 ))}
               </section>
-            )
-          })
+            ) : null}
+            {[
+              { live: true, heading: t("steward.settings.applies-on-save") },
+              { live: false, heading: t("steward.settings.applies-after-restart") },
+            ].map(({ live, heading }) => {
+              const section = files.filter((item) => item.location.live === live)
+              return section.length === 0 ? null : (
+                <section key={heading} className="flex flex-col gap-0.5 not-first:mt-3">
+                  <h2 className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{heading}</h2>
+                  {section.map((item) => (
+                    <FileRow
+                      key={item.id}
+                      item={item}
+                      selected={item.id === shown}
+                      dirty={dirtyIds.has(item.id)}
+                      icon={<StewardMark className="size-4 shrink-0" />}
+                      onSelect={() => onFile(item.id)}
+                    />
+                  ))}
+                </section>
+              )
+            })}
+          </>
         )}
         {plugins.length > 0 ? (
           <section className="flex flex-col gap-0.5 not-first:mt-3">
@@ -191,7 +225,12 @@ export function ServiceSettings({
 
       <div className={cn("min-w-0", file === undefined && "max-lg:hidden")}>
         <SettingsService value={selected?.location.service ?? service}>
-          {selected ? (
+          {topic && TopicView ? (
+            <>
+              <BackRow label={topic.title()} onFile={onFile} />
+              <TopicView key={topic.id} title={topic.title()} focus={field} />
+            </>
+          ) : selected ? (
             <>
               <BackRow label={selected.label} onFile={onFile} />
               <ConfigFile key={selected.id} item={selected} target={target} />
@@ -281,6 +320,10 @@ function firstLeaf(branch: TreeBranch<PluginFileLeaf>): TreeLeaf<PluginFileLeaf>
   return undefined
 }
 
+function groupsOf(topic: SettingsTopic): string[] {
+  return Object.keys(topic.fields)
+}
+
 /** A counter and not state, because the number only has to differ from the last one. */
 let jumps = 0
 
@@ -309,7 +352,7 @@ export function fileItemOf(location: ConfigLocation, descriptors: PluginDescript
 
 function filesOf(services: string[], configs: ConfigLocation[], descriptors: PluginDescriptor[]): FileItem[] {
   const settings: FileItem[] = configs
-    .filter((file) => services.includes(file.service) && file.path !== DIALOGUE_FILE)
+    .filter((file) => services.includes(file.service) && file.path !== DIALOGUE_FILE && !topicOfGroup(file.path))
     .map((location) => fileItemOf(location, descriptors))
   return settings.toSorted(byLabel)
 }

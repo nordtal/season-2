@@ -32,6 +32,7 @@ import {
   type GameData,
 } from "@/lib/api"
 import { live } from "@/lib/live"
+import type { Json } from "@/lib/setting-rules"
 import { SECOND, keys } from "@/lib/query-keys"
 import { useDebounced } from "@/lib/use-debounced"
 
@@ -61,7 +62,7 @@ function encodePath(file: string): string {
 export function useSaveConfig(file: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ revision, changes }: { revision: string; changes: ConfigChanges }) =>
+    mutationFn: ({ revision, changes }: { revision: string; changes: ConfigChanges | Record<string, Json> }) =>
       api<ConfigSaved>(`/api/setting-groups/${encodePath(file)}`, {
         method: "PUT",
         body: { revision, changes },

@@ -19,12 +19,15 @@ import { fileTitle, serviceTitle } from "@/lib/words"
 export type SystemSearch = {
   tab?: "settings" | "index"
   file?: string
+  /** The control of an open settings topic that a link leads to. */
+  field?: string
 }
 
 export function systemSearch(search: Record<string, unknown>): SystemSearch {
   const answer: SystemSearch = {}
   if (search.tab === "settings" || search.tab === "index") answer.tab = search.tab
   if (typeof search.file === "string" && search.file !== "") answer.file = search.file
+  if (typeof search.field === "string" && search.field !== "") answer.field = search.field
   return answer
 }
 
@@ -265,6 +268,7 @@ export function SystemPage() {
           service="steward"
           also="steward-agent"
           file={search.file}
+          field={search.field}
           onFile={(file, replace) =>
             void navigate({ search: file ? { tab: "settings", file } : { tab: "settings" }, replace })
           }

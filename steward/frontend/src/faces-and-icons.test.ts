@@ -36,6 +36,7 @@ const OWN_SVG = new Set([
   "components/steward/npc/graph.tsx",
   "components/steward/npc/preview.tsx",
   "components/steward/qr-code.tsx",
+  "components/steward/settings-kit/plan-view.tsx",
 ])
 
 /** A face or an icon fetched while Steward runs, instead of bundled. */

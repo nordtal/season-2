@@ -45,7 +45,7 @@ describe("the settings sidebar", () => {
     }
   })
 
-  it("lists the live groups under Applies on save and the others under Applies after a restart", async () => {
+  it("lists the topics first, then the live groups under Applies on save and the others under Applies after a restart", async () => {
     vi.stubGlobal(
       "fetch",
       backend({
@@ -61,7 +61,7 @@ describe("the settings sidebar", () => {
     const nav = screen.getByRole("navigation", { name: "Files" })
     expect(
       Array.from(nav.querySelectorAll("h2, button")).map((node) => `${node.tagName} ${node.textContent?.trim()}`),
-    ).toEqual(["H2 Applies on save", "BUTTON Border", "BUTTON Wheel", "H2 Applies after a restart", "BUTTON Worlds"])
+    ).toEqual(["BUTTON Border", "H2 Applies on save", "BUTTON Wheel", "H2 Applies after a restart", "BUTTON Worlds"])
   })
 
   it("shows no restart note on a group that applies after a restart", async () => {

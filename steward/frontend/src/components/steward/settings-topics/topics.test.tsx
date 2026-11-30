@@ -1,0 +1,258 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import type { ReactNode } from "react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { AwardsSettings } from "@/components/steward/settings-topics/awards"
+import { BorderSettings } from "@/components/steward/settings-topics/border"
+import { GameplaySettings } from "@/components/steward/settings-topics/gameplay"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import { clearDraft } from "@/lib/drafts"
+import { configSaved } from "@/lib/query-fixtures"
+import { documentOf } from "@/lib/setting-fixtures"
+import { GROUP_IDS, isGroupId, type GroupId } from "@/lib/setting-groups"
+import type { JsonObject } from "@/lib/setting-rules"
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
+}
+
+const GROUPS = "/api/setting-groups/"
+const OPEN = "Your draft is open in the game. Only you see it until you save or discard it."
+
+function backend({
+  held = {},
+  draft,
+  refuse,
+}: {
+  held?: Partial<Record<GroupId, JsonObject>>
+  /** The draft the admin's player has open in the game. */
+  draft?: Record<string, unknown>
+  refuse?: Record<string, unknown>
+} = {}) {
+  const puts: { group: string; body: unknown }[] = []
+  const runs = new Map<string, Record<string, unknown>>()
+  let nextId = 1
+  const run = (answer: Record<string, unknown>) => {
+    const id = `smp:${nextId++}`
+    runs.set(id, { id, ...answer })
+    return json({ id, status: "PENDING" })
+  }
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<(url: string, init?: { method?: string; body?: string }) => Promise<Response>>(async (url, init) => {
+      const method = init?.method ?? "GET"
+      if (url.startsWith(GROUPS)) {
+        const id = url.slice(GROUPS.length)
+        if (!isGroupId(id)) throw new Error(`no group ${id}`)
+        if (method === "GET") return json(documentOf(id, held[id]))
+        puts.push({ group: id, body: JSON.parse(init?.body ?? "null") })
+        return refuse ? json(refuse, 422) : json(configSaved(documentOf(id, held[id], "r2")))
+      }
+      if (url === "/api/smp/capture") return json({ taker: "READY" })
+      if (url === "/api/smp/area-editor") return run({ status: "DONE" })
+      if (url === "/api/smp/area-draft") {
+        const step: unknown = JSON.parse(init?.body ?? "null")
+        const reads = typeof step === "object" && step !== null && "step" in step && step.step === "READ"
+        if (!reads) return run({ status: "DONE" })
+        return run(draft ? { status: "DONE", answer: draft } : { status: "REFUSED", reason: "NO_AREA_DRAFT" })
+      }
+      if (url.startsWith("/api/commands/")) return json(runs.get(url.slice("/api/commands/".length)))
+      return json({ error: "not in this test" }, 404)
+    }),
+  )
+  return puts
+}
+
+function draw(node: ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>{node}</TooltipProvider>
+    </QueryClientProvider>,
+  )
+}
+
+function savebar(): HTMLElement {
+  const bar = document.querySelector<HTMLElement>('[data-slot="save-bar"]')
+  if (bar === null) throw new Error("no SaveBar is drawn")
+  return bar
+}
+
+afterEach(() => {
+  cleanup()
+  for (const id of GROUP_IDS) clearDraft(id)
+  vi.unstubAllGlobals()
+})
+
+describe("the Gameplay topic", { timeout: 15_000 }, () => {
+  it("marks a changed value, counts it in the one SaveBar and saves it to its own group with Ctrl+S", async () => {
+    const puts = backend()
+    draw(<GameplaySettings title="Gameplay" />)
+
+    const penalty = await screen.findByLabelText("Death penalty")
+    expect(screen.queryByLabelText("Changed")).toBeNull()
+    fireEvent.change(penalty, { target: { value: "8" } })
+    fireEvent.change(screen.getByLabelText("Top speed"), { target: { value: "40" } })
+
+    expect(screen.getAllByLabelText("Changed")).toHaveLength(2)
+    expect(screen.getByText("2 changed")).toBeTruthy()
+
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true })
+
+    await waitFor(() => expect(puts).toHaveLength(2))
+    expect(puts).toContainEqual({
+      group: "smp/deaths-and-graves",
+      body: { revision: "r1", changes: { "death-penalty": 8 } },
+    })
+    expect(puts).toContainEqual({ group: "smp/rails", body: { revision: "r1", changes: { "top-speed": 40 } } })
+  })
+
+  it("keeps a half-typed number out of the draft and names the field in the SaveBar", async () => {
+    backend()
+    draw(<GameplaySettings title="Gameplay" />)
+
+    const penalty = await screen.findByLabelText("Death penalty")
+    fireEvent.change(penalty, { target: { value: "" } })
+
+    expect(penalty.getAttribute("aria-invalid")).toBe("true")
+    expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
+    fireEvent.click(screen.getByRole("button", { name: "Takes a whole number, such as 12." }))
+    expect(document.activeElement).toBe(penalty)
+  })
+
+  it("opens on the control a link names", async () => {
+    backend()
+    draw(<GameplaySettings title="Gameplay" focus="smp/rails:crawl-speed" />)
+
+    const crawl = await screen.findByLabelText("Crawl speed at a junction")
+    await waitFor(() => expect(document.activeElement).toBe(crawl))
+  })
+})
+
+describe("the Awards topic", { timeout: 15_000 }, () => {
+  const awards = [
+    { advancement: "minecraft:story/mine_stone", aura: 2, spins: 0 },
+    { advancement: "minecraft:story/smelt_iron", aura: 4, spins: 1 },
+  ]
+
+  it("edits an award's aura in its row and saves the whole list as numbers", async () => {
+    const puts = backend({ held: { "smp/advancement-awards": { "advancement-awards": awards } } })
+    draw(<AwardsSettings title="Awards" />)
+
+    const table = await screen.findByRole("table", { name: "Advancement awards" })
+    const aura = within(table).getAllByRole("textbox")[0]
+    if (aura === undefined) throw new Error("the first award has no aura field")
+    fireEvent.change(aura, { target: { value: "3" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(puts[0]?.body).toEqual({
+      revision: "r1",
+      changes: { "advancement-awards": [{ ...awards[0], aura: 3 }, awards[1]] },
+    })
+  })
+
+  it("removes an award from its row", async () => {
+    backend({ held: { "smp/advancement-awards": { "advancement-awards": awards } } })
+    draw(<AwardsSettings title="Awards" />)
+
+    const table = await screen.findByRole("table", { name: "Advancement awards" })
+    const remove = within(table).getAllByRole("button", { name: /^Remove / })[0]
+    if (remove === undefined) throw new Error("the first award has no remove action")
+    fireEvent.click(remove)
+
+    expect(within(table).getAllByRole("row")).toHaveLength(2)
+    expect(screen.getByText("1 changed")).toBeTruthy()
+  })
+})
+
+describe("the Border topic", { timeout: 15_000 }, () => {
+  const spawn = {
+    name: "Spawn",
+    corners: [
+      { x: 500, z: 500 },
+      { x: 900, z: 500 },
+      { x: 700, z: 900 },
+    ],
+  }
+  const walls = { worlds: [{ world: "nordtal", enabled: true, polygons: [spawn] }] }
+
+  it("moves a corner on the plan with the keyboard and saves the wall's worlds", async () => {
+    const puts = backend({ held: { "smp/custom-border": walls } })
+    draw(<BorderSettings title="Border" />)
+
+    fireEvent.click(await screen.findByRole("button", { name: /Spawn/ }))
+    fireEvent.keyDown(screen.getByRole("button", { name: /Corner 1 of Spawn/ }), { key: "ArrowRight", shiftKey: true })
+
+    expect(screen.getByRole("textbox", { name: "Corner 1 X" })).toHaveProperty("value", "510")
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(puts[0]).toEqual({
+      group: "smp/custom-border",
+      body: {
+        revision: "r1",
+        changes: {
+          worlds: [
+            {
+              world: "nordtal",
+              enabled: true,
+              polygons: [{ ...spawn, corners: [{ x: 510, z: 500 }, spawn.corners[1], spawn.corners[2]] }],
+            },
+          ],
+        },
+      },
+    })
+  })
+
+  it("takes the areas of the draft in the game into the browser draft, which the SaveBar saves", async () => {
+    const harbor = {
+      name: "Harbor",
+      corners: [
+        { x: 90, z: 500 },
+        { x: 500, z: 500 },
+        { x: 500, z: 900 },
+      ],
+      bottom: 0,
+      top: 0,
+    }
+    const puts = backend({
+      held: { "smp/custom-border": walls },
+      draft: { world: "nordtal", shapes: [harbor] },
+    })
+    draw(<BorderSettings title="Border" />)
+
+    await screen.findByText(OPEN)
+    expect(screen.getByText("Harbor is 90 blocks from the edge of the map. Keep at least 160 blocks.")).toBeTruthy()
+
+    fireEvent.click(
+      within(screen.getByText(OPEN).closest("section") ?? document.body).getByRole("button", { name: "Save" }),
+    )
+
+    await waitFor(() => expect(screen.queryByText(OPEN)).toBeNull())
+    expect(puts).toHaveLength(0)
+    expect(screen.getByText("1 changed")).toBeTruthy()
+    expect(screen.getByRole("button", { name: /Harbor/ })).toBeTruthy()
+  })
+
+  it("leads to the field a refused save names", async () => {
+    backend({
+      held: { "smp/custom-border": walls },
+      refuse: {
+        error: "Not saved.",
+        code: "SETTINGS_REFUSED",
+        refusal: { setting: "worlds.polygons.name", entries: [0, 0], rule: "NOT_BLANK", value: "" },
+      },
+    })
+    draw(<BorderSettings title="Border" />)
+
+    fireEvent.click(await screen.findByRole("button", { name: /Spawn/ }))
+    const name = screen.getByLabelText("Name")
+    fireEvent.change(name, { target: { value: " " } })
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(name.getAttribute("aria-invalid")).toBe("true"))
+    fireEvent.click(within(savebar()).getAllByRole("button")[0] ?? document.body)
+    expect(document.activeElement).toBe(name)
+  })
+})

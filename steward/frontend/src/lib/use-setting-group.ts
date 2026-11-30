@@ -1,0 +1,230 @@
+import { useCallback, useMemo, useState } from "react"
+
+import { errorMessage, type ConfigDocument } from "@/lib/api"
+import { announceSave } from "@/lib/announce-save"
+import { clearDraft, setDraftValue, useDraft } from "@/lib/drafts"
+import { useConfig, useSaveConfig } from "@/lib/queries"
+import {
+  fieldId,
+  holdsGroup,
+  isHeld,
+  isJson,
+  leafOf,
+  nodeAt,
+  put,
+  sameJson,
+  settingGroup,
+  valueAt,
+  valuesOf,
+  type GroupId,
+  type SettingGroup,
+  type SettingNode,
+  type SettingPath,
+  type SettingValue,
+} from "@/lib/setting-groups"
+import type { SettingValues } from "@/lib/settings.gen"
+import { breaches, breachesById, refusalOf, type Json, type JsonObject } from "@/lib/setting-rules"
+import { t } from "@/lib/texts"
+
+function isJsonRecord(value: unknown): value is Record<string, Json> {
+  return typeof value === "object" && value !== null
+}
+
+function typed<G extends GroupId>(id: G, values: JsonObject): SettingValues[G] {
+  if (!holdsGroup(id, values)) throw new Error(`${id} lacks a value of its spec`)
+  return values
+}
+
+/** A field that holds a value its control cannot read, such as a number field left empty. */
+type Unread = Record<string, string>
+
+/** What a view's one SaveBar needs of each group it edits, whatever the group's values are. */
+export type SavableGroup = {
+  id: GroupId
+  group: SettingGroup
+  /** Undefined until the group is read, or when its service has not published it. */
+  document: ConfigDocument | undefined
+  loading: boolean
+  failure: Error | null
+  /** The number of values a save writes. */
+  changes: number
+  /** Each control's id with its error, in the order of the schema. */
+  errors: { id: string; message: string }[]
+  /** A failed save that names no field, such as a conflict. */
+  saveError: string | null
+  saving: boolean
+  /** Whether a saved change still waits for the service to restart. */
+  restartDue: boolean
+  save: () => void
+  discard: () => void
+}
+
+/** One setting group as a dedicated UI edits it: typed values over a browser draft, with the server's errors by field. */
+export type SettingGroupState<G extends GroupId> = SavableGroup & {
+  id: G
+  writable: boolean
+  /** The stored values with the draft over them. */
+  values: SettingValues[G]
+  defaults: SettingValues[G]
+  node: (path: string) => SettingNode
+  get: <P extends SettingPath<G>>(path: P) => SettingValue<G, P>
+  set: <P extends SettingPath<G>>(path: P, value: SettingValue<G, P>) => void
+  /** The value at a control's path, for a control that checks its type itself. */
+  read: (path: string) => Json | undefined
+  /** Writes the value at a control's path: a leaf, or one field of a record of a list. */
+  write: (path: string, value: Json) => void
+  /** Puts a value back to its default. */
+  reset: (path: string) => void
+  /** Whether the value at a control's path differs from its default. */
+  differs: (path: string) => boolean
+  /** The broken rule the control at `path` shows, in words. */
+  errorAt: (path: string) => string | undefined
+  /** Marks a control whose typed text is no value, or clears the mark with `null`. */
+  unread: (path: string, problem: string | null) => void
+}
+
+/** Reads and edits the group `service/name`. A value set back to the stored value leaves the draft. */
+export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> {
+  const group = settingGroup(id)
+  const query = useConfig(id)
+  const mutation = useSaveConfig(id)
+  const draft = useDraft<Json>(id, isJsonRecord)
+  const [unreadTexts, setUnread] = useState<Unread>({})
+  const [sent, setSent] = useState<string | null>(null)
+  const [restartDue, setRestartDue] = useState(false)
+  const document = query.data
+
+  const stored = useMemo(
+    () => (document ? valuesOf(group, document) : structuredClone(group.defaults)),
+    [group, document],
+  )
+  const values = useMemo(() => {
+    const merged: JsonObject = structuredClone(stored)
+    for (const [path, value] of Object.entries(draft)) put(merged, path, value)
+    return merged
+  }, [stored, draft])
+
+  const skipped = useMemo(
+    () =>
+      new Set(
+        (document?.entries ?? []).filter((entry) => entry.secret || entry.environmentOverridden).map((e) => e.path),
+      ),
+    [document],
+  )
+  const refusal = sent === JSON.stringify(draft) ? refusalOf(mutation.error) : null
+  const errorsById = useMemo(() => {
+    const found = breaches(group.schema, values, skipped)
+    const byId = breachesById(group.schema, refusal === null ? found : [...found, refusal])
+    for (const [path, problem] of Object.entries(unreadTexts)) byId.set(path, problem)
+    return byId
+  }, [group, values, skipped, refusal, unreadTexts])
+
+  const set = useCallback(
+    (path: string, value: Json) => {
+      setDraftValue(id, path, sameJson(valueAt(stored, path), value) ? undefined : value)
+    },
+    [id, stored],
+  )
+  const unread = useCallback((path: string, problem: string | null) => {
+    setUnread((before) => {
+      if ((before[path] ?? null) === problem) return before
+      const next = { ...before }
+      if (problem === null) delete next[path]
+      else next[path] = problem
+      return next
+    })
+  }, [])
+
+  const changes = Object.keys(draft).length
+  const failure = mutation.error
+  const saveError =
+    failure === null || refusal !== null || sent !== JSON.stringify(draft) ? null : errorMessage(failure)
+
+  return {
+    id,
+    group,
+    document,
+    loading: query.isPending,
+    failure: query.error,
+    writable: document?.writable ?? false,
+    values: typed(id, values),
+    defaults: typed(id, group.defaults),
+    node: (path) => {
+      const node = nodeAt(group.schema, path)
+      if (node === undefined) throw new Error(`${id} has no setting ${path}`)
+      return node
+    },
+    get: (path) => {
+      const value = valueAt(values, path)
+      if (!isHeld<G, typeof path>(value)) throw new Error(`${id} holds no ${path}`)
+      return value
+    },
+    set: (path, value) => {
+      if (isJson(value)) set(path, value)
+    },
+    read: (path) => valueAt(values, path),
+    write: (path, value) => {
+      const leaf = leafOf(group.schema, path)
+      if (leaf === path) return set(path, value)
+      const next = structuredClone(valueAt(values, leaf) ?? null)
+      putAt(next, path.slice(leaf.length + 1).split("."), value)
+      set(leaf, next)
+    },
+    reset: (path) => set(path, valueAt(group.defaults, path) ?? null),
+    differs: (path) => !sameJson(valueAt(values, path), valueAt(group.defaults, path)),
+    errorAt: (path) => errorsById.get(path),
+    unread,
+    changes,
+    errors: [...errorsById].map(([path, message]) => ({ id: fieldId(id, path), message })),
+    saveError,
+    saving: mutation.isPending,
+    restartDue,
+    save: () => {
+      if (document === undefined || changes === 0) return
+      const label = t("steward.settings.settings-saved", { count: changes })
+      setSent(JSON.stringify(draft))
+      mutation.mutate(
+        { revision: document.revision, changes: draft },
+        {
+          onSuccess: (saved) => {
+            clearDraft(id)
+            setRestartDue(saved.reload.status === "RESTART_REQUIRED")
+            announceSave(label, saved.reload)
+          },
+        },
+      )
+    },
+    discard: () => {
+      clearDraft(id)
+      setUnread({})
+    },
+  }
+}
+
+/** Sets `value` inside a list or record, where a number indexes a list. */
+function putAt(inside: Json, segments: string[], value: Json) {
+  let at = inside
+  for (const [index, segment] of segments.entries()) {
+    const last = index === segments.length - 1
+    if (Array.isArray(at)) {
+      if (last) at[Number(segment)] = value
+      else at = at[Number(segment)] ?? null
+    } else if (typeof at === "object" && at !== null) {
+      if (last) at[segment] = value
+      else at = at[segment] ?? null
+    }
+  }
+}
+
+/** Several groups of one view behind one SaveBar: the sum of their changes, their first error and one save. */
+export function combined(states: SavableGroup[]) {
+  const errors = states.flatMap((state) => state.errors)
+  return {
+    changes: states.reduce((total, state) => total + state.changes, 0),
+    saving: states.some((state) => state.saving),
+    error: errors[0]?.message ?? states.find((state) => state.saveError !== null)?.saveError ?? null,
+    errorField: errors[0]?.id,
+    save: () => states.forEach((state) => state.save()),
+    discard: () => states.forEach((state) => state.discard()),
+  }
+}

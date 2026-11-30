@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react"
 import { cn } from "@/lib/utils"
 import { shortcutTokens } from "@/lib/shortcuts"
+import { t } from "@/lib/texts"
 
 /** Keycap mark for a single key or key combination. */
 export function Kbd({ className, ...props }: ComponentProps<"kbd">) {
@@ -24,7 +25,7 @@ export function ShortcutKeys({ keys, className }: { keys: string; className?: st
       {tokens.map((token, index) =>
         token === "then" ? (
           <span key={index} className="text-caption text-muted-foreground">
-            then
+            {t("steward.shortcuts.then")}
           </span>
         ) : (
           <Kbd key={index}>{token}</Kbd>

@@ -637,6 +637,10 @@ export type TextArgs = {
     artefact: Arg["text"]
     version: Arg["text"]
   }
+  "steward.account.identity": Record<string, never>
+  "steward.account.notifications": Record<string, never>
+  "steward.account.open": Record<string, never>
+  "steward.account.security": Record<string, never>
   "steward.announcements.ask": Record<string, never>
   "steward.announcements.changed": {
     time: Arg["text"]
@@ -1897,6 +1901,12 @@ export type TextArgs = {
     index: Arg["number"]
   }
   "steward.npcs.removed": Record<string, never>
+  "steward.npcs.shortcut-cancel-drag": Record<string, never>
+  "steward.npcs.shortcut-delete": Record<string, never>
+  "steward.npcs.shortcut-deselect": Record<string, never>
+  "steward.npcs.shortcut-edit-step": Record<string, never>
+  "steward.npcs.shortcut-redo": Record<string, never>
+  "steward.npcs.shortcut-undo": Record<string, never>
   "steward.npcs.skin": Record<string, never>
   "steward.npcs.skin-model": {
     model: Arg["choice"]
@@ -2858,8 +2868,14 @@ export type TextArgs = {
   "steward.shell.account-of": {
     name: Arg["text"]
   }
+  "steward.shell.close-navigation": Record<string, never>
+  "steward.shell.command-palette": Record<string, never>
   "steward.shell.discord": {
     id: Arg["text"]
+  }
+  "steward.shell.gate": Record<string, never>
+  "steward.shell.go-to": {
+    page: Arg["text"]
   }
   "steward.shell.jump": Record<string, never>
   "steward.shell.navigation": Record<string, never>
@@ -2896,6 +2912,19 @@ export type TextArgs = {
   "steward.shell.version": {
     version: Arg["text"]
   }
+  "steward.shortcuts.description": Record<string, never>
+  "steward.shortcuts.scope": {
+    scope: Arg["choice"]
+  }
+  "steward.shortcuts.then": Record<string, never>
+  "steward.shortcuts.title": Record<string, never>
+  "steward.system.group": Record<string, never>
+  "steward.system.home": Record<string, never>
+  "steward.system.none": Record<string, never>
+  "steward.system.service": Record<string, never>
+  "steward.system.services": Record<string, never>
+  "steward.system.settings": Record<string, never>
+  "steward.system.settings-index": Record<string, never>
   "steward.texts.all-services": Record<string, never>
   "steward.texts.areas": Record<string, never>
   "steward.texts.back": Record<string, never>

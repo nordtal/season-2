@@ -28,6 +28,18 @@ public interface Shell {
     @Name("Navigation")
     MessageRef navigation();
 
+    @Name("Close navigation")
+    MessageRef closeNavigation();
+
+    @Name("Go to page")
+    MessageRef goTo(@Arg("page") @Example("Overview") String page);
+
+    @Name("Command palette")
+    MessageRef commandPalette();
+
+    @Name("Gate")
+    MessageRef gate();
+
     @Name("Search pages")
     MessageRef searchPages();
 
@@ -87,7 +99,10 @@ public interface Shell {
     /** A page of the navigation, or a group of pages that Steward's texts are listed under. */
     enum Page {
         OVERVIEW,
+        NETWORK,
         SERVICES,
+        CONTENT,
+        PEOPLE,
         OPERATIONS,
         UPDATES,
         BACKUPS,
@@ -96,8 +111,11 @@ public interface Shell {
         NPCS,
         ANNOUNCEMENTS,
         ACCESS,
+        USERS,
         PAYMENTS,
         JOURNAL,
+        SYSTEM,
+        ACCOUNT,
         DESIGNS,
         EVERY,
         SEVERAL

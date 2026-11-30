@@ -340,7 +340,12 @@ function StepCanvasInner({
       window.addEventListener("pointermove", onMove)
       window.addEventListener("pointerup", onUp)
       window.addEventListener("pointercancel", onCancel)
-      releaseKey = registerKeyListener("npc-graph.drag-start", onKeyDown, [], { capture: true })
+      releaseKey = registerKeyListener(
+        "npc-graph.drag-start",
+        onKeyDown,
+        [{ id: "npc.cancel-drag", keys: "Escape", label: t("steward.npcs.shortcut-cancel-drag"), scope: "Editor" }],
+        { capture: true },
+      )
     },
     [findStepAtPoint, onMoveStart],
   )
@@ -546,7 +551,12 @@ function StepCanvasInner({
         cleanup,
       }
       window.addEventListener("pointermove", onPointerMove)
-      releaseKey = registerKeyListener("npc-graph.connect", onKeyDown, [], { capture: true })
+      releaseKey = registerKeyListener(
+        "npc-graph.connect",
+        onKeyDown,
+        [{ id: "npc.cancel-connect", keys: "Escape", label: t("steward.npcs.shortcut-cancel-drag"), scope: "Editor" }],
+        { capture: true },
+      )
     },
     [findStepAtPoint, setHover, store],
   )

@@ -7,13 +7,15 @@ export type ShortcutSpec = {
   id: string
   /** Key combo (e.g. "Mod+K", "?", "g o", "Escape", "Mod+Shift+Z"). */
   keys: string
-  /** Plain English label shown in the shortcut sheet and tooltips. */
+  /** Label shown in the shortcut sheet and tooltips. */
   label: string
   scope: ShortcutScope
   /** Runs when the shortcut matches. Omit for documentation-only entries handled by a sub-widget. */
   run?: (event: KeyboardEvent) => void
   /** Allow firing while focus is inside an input, textarea, select or contenteditable element. */
   allowInInput?: boolean
+  /** Allow firing while a modal dialog, sheet, drawer or command palette is open. */
+  allowInModal?: boolean
   /** Optional predicate to enable or disable the shortcut dynamically. */
   when?: (event: KeyboardEvent) => boolean
   /** Prevent default browser behaviour when the shortcut runs (default true). */
@@ -25,11 +27,15 @@ export type ShortcutInfo = Pick<ShortcutSpec, "id" | "keys" | "label" | "scope">
 type RawListener = {
   id: string
   capture: boolean
+  allowInModal: boolean
   handler: (event: KeyboardEvent) => void
   shortcuts: readonly ShortcutInfo[]
 }
 
 const CHORD_TIMEOUT_MS = 1000
+
+const MODAL_SELECTOR =
+  '[role="dialog"], [role="alertdialog"], [aria-modal="true"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-content"], [cmdk-dialog]'
 
 const registry = new Map<string, ShortcutSpec>()
 const rawListeners = new Map<string, RawListener>()
@@ -37,6 +43,12 @@ const subscribers = new Set<() => void>()
 let cachedSnapshot: ShortcutInfo[] = []
 let attached = false
 let pendingPrefix: { key: string; at: number } | null = null
+
+/** Returns whether a modal dialog, sheet, drawer or command palette is currently open. */
+export function hasOpenModal(): boolean {
+  if (typeof document === "undefined") return false
+  return document.querySelector(MODAL_SELECTOR) !== null
+}
 
 function notify() {
   const seen = new Set<string>()
@@ -98,17 +110,19 @@ function handleCaptureKeyDown(event: KeyboardEvent) {
 }
 
 function handleBubbleKeyDown(event: KeyboardEvent) {
+  const inModal = hasOpenModal()
   const wasPrevented = event.defaultPrevented
   for (const raw of rawListeners.values()) {
-    if (!raw.capture) raw.handler(event)
+    if (!raw.capture && (!inModal || raw.allowInModal)) raw.handler(event)
   }
   if (!wasPrevented && event.defaultPrevented) return
 
   const editable = isEditable(event.target)
   const now = Date.now()
 
-  // Complete a two-key chord such as "g o" when a prefix is armed.
-  if (
+  if (inModal) {
+    pendingPrefix = null
+  } else if (
     pendingPrefix &&
     now - pendingPrefix.at <= CHORD_TIMEOUT_MS &&
     !editable &&
@@ -130,7 +144,15 @@ function handleBubbleKeyDown(event: KeyboardEvent) {
   }
 
   // Arm a chord prefix when a registered two-key shortcut starts with this key.
-  if (!editable && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && event.key.length === 1) {
+  if (
+    !inModal &&
+    !editable &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.length === 1
+  ) {
     const lower = event.key.toLowerCase()
     const hasChord = [...registry.values()].some(
       (spec) => spec.run && spec.keys.includes(" ") && spec.keys.toLowerCase().startsWith(`${lower} `),
@@ -143,6 +165,7 @@ function handleBubbleKeyDown(event: KeyboardEvent) {
 
   for (const spec of registry.values()) {
     if (!spec.run || spec.keys.includes(" ")) continue
+    if (inModal && !spec.allowInModal) continue
     if (!spec.allowInInput && editable) continue
     if (!matchesSingle(event, spec.keys)) continue
     if (spec.when && !spec.when(event)) continue
@@ -180,10 +203,16 @@ export function registerKeyListener(
   id: string,
   handler: (event: KeyboardEvent) => void,
   shortcuts: readonly ShortcutInfo[],
-  options: { capture?: boolean } = {},
+  options: { capture?: boolean; allowInModal?: boolean } = {},
 ): () => void {
   ensureAttached()
-  const entry: RawListener = { id, capture: options.capture ?? false, handler, shortcuts }
+  const entry: RawListener = {
+    id,
+    capture: options.capture ?? false,
+    allowInModal: options.allowInModal ?? false,
+    handler,
+    shortcuts,
+  }
   rawListeners.set(id, entry)
   notify()
   return () => {
@@ -210,11 +239,12 @@ export function useShortcut(spec: ShortcutSpec, enabled = true) {
       label: spec.label,
       scope: spec.scope,
       allowInInput: spec.allowInInput,
+      allowInModal: spec.allowInModal,
       preventDefault: spec.preventDefault,
       when: (event) => (latest.current.when ? latest.current.when(event) : true),
       run: latest.current.run ? (event) => latest.current.run?.(event) : undefined,
     })
-  }, [enabled, spec.id, spec.keys, spec.label, spec.scope, spec.allowInInput, spec.preventDefault])
+  }, [enabled, spec.id, spec.keys, spec.label, spec.scope, spec.allowInInput, spec.allowInModal, spec.preventDefault])
 }
 
 /** Returns the live list of currently registered shortcuts for the ? sheet. */

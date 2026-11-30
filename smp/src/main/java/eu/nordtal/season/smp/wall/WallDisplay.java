@@ -95,13 +95,15 @@ final class WallDisplay {
         final Look look = drawn.look();
         final int eye = (int) Math.floor(at.getY() + player.getEyeHeight());
         final long now = clock.millis();
+        final boolean skyModel = viewer.skyModel(now);
         final Map<Panel, Band.Seen> seen = Band.seen(
                 drawn.wall(),
                 look,
                 at.getX(),
                 at.getZ(),
-                viewer.skyward(),
+                skyModel,
                 panel -> grounds.at(at.getWorld(), drawn.wall(), panel, eye, now));
+        viewer.markSkyModelShown(skyModel);
         final Band.Change change = Band.change(viewer.seen(), seen);
         packets.remove(id, viewer.forget(change.removed()));
         if (look.field()) {
@@ -135,13 +137,21 @@ final class WallDisplay {
                         body.getMaxX(),
                         body.getMinY(),
                         body.getMaxZ())));
-        if (skyward == viewer.skyward()) {
-            return;
+        final long now = clock.millis();
+        if (skyward != viewer.skyward()) {
+            viewer.turn(skyward, now);
+            // Switch to the sky model on takeoff; on landing, keep it until contraction reaches grounded height.
+            if (skyward) {
+                show(walls, player, Objects.requireNonNull(player.getLocation()));
+            }
+            settle(
+                    player.getUniqueId(),
+                    viewer,
+                    world,
+                    List.copyOf(viewer.shown().values()));
+        } else if (viewer.skyModelShown() != viewer.skyModel(now)) {
+            show(walls, player, Objects.requireNonNull(player.getLocation()));
         }
-        viewer.turn(skyward, clock.millis());
-        // Each panel changes its model with the turn, as the fallback of a shader pack differs between the two.
-        show(walls, player, Objects.requireNonNull(player.getLocation()));
-        settle(player.getUniqueId(), viewer, world, List.copyOf(viewer.shown().values()));
     }
 
     /** Updates remodelled and range-shifted panels, spawns new ones and finishes any active stretch. */

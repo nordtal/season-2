@@ -68,6 +68,18 @@ class BandTest {
     }
 
     @Test
+    void landingKeepsTheSkyFallbackModelUntilContractionFinishes() {
+        final Viewer viewer = new Viewer("world");
+        assertFalse(viewer.skyModel(10_000));
+        viewer.turn(true, 10_000);
+        assertTrue(viewer.skyModel(10_000));
+        viewer.turn(false, 20_000);
+        assertTrue(viewer.skyModel(20_000));
+        assertTrue(viewer.skyModel(21_950));
+        assertFalse(viewer.skyModel(22_000));
+    }
+
+    @Test
     void theWallRisesForAFlyingPlayerAtEveryHeight() {
         assertTrue(Band.skyward(false, true, false, free -> false));
         assertTrue(Band.skyward(false, true, true, free -> false));

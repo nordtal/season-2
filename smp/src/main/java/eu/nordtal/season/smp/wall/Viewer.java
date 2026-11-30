@@ -13,6 +13,7 @@ final class Viewer {
     private final Map<Panel, Shown> shown = new HashMap<>();
     private double base = Double.NaN;
     private boolean skyward;
+    private boolean skyModelShown;
     private double stretchedFrom;
     private long turnedAt = Long.MIN_VALUE / 2;
 
@@ -36,6 +37,20 @@ final class Viewer {
     /** Whether the field's panels stretch toward the wall up to the build limit, not toward the band on the ground. */
     boolean skyward() {
         return skyward;
+    }
+
+    /** Whether panels should use their skyward fallback model: while flying or while contracting back to the ground. */
+    boolean skyModel(final long now) {
+        return skyward || left(now) > 0;
+    }
+
+    /** Whether the panels last shown to this viewer used the skyward fallback model. */
+    boolean skyModelShown() {
+        return skyModelShown;
+    }
+
+    void markSkyModelShown(final boolean shown) {
+        this.skyModelShown = shown;
     }
 
     /** Turns the stretch around at {@code now}, in milliseconds, from wherever the client has brought it. */

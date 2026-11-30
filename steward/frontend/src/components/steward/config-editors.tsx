@@ -4,9 +4,7 @@ import type { ComponentType } from "react"
 
 import type { ConfigDocument } from "@/lib/api"
 import type { Target } from "@/components/steward/settings-view"
-import { AwardsEditor, readsAwards } from "@/components/steward/game-groups/awards-editor"
 import { DuelsEditor, SpawnEditor, readsDuels, readsSpawn } from "@/components/steward/game-groups/area-3d-editor"
-import { CustomBorderEditor, readsCustomBorder } from "@/components/steward/game-groups/border-editor"
 import { SpawnExceptionsEditor, readsSpawnExceptions } from "@/components/steward/game-groups/spawn-exceptions-editor"
 import { WheelEditor, readsWheel } from "@/components/steward/game-groups/wheel-editor"
 import { MilestonesEditor, readsTrack } from "@/components/steward/milestones/milestones-editor"
@@ -22,9 +20,7 @@ type Editor = { draw: ComponentType<CustomEditorProps>; reads: (document: Config
 const EDITORS: Readonly<Record<string, Editor>> = {
   onboarding: { draw: CountriesEditor, reads: readsCountries },
   milestones: { draw: MilestonesEditor, reads: readsTrack },
-  "advancement-awards": { draw: AwardsEditor, reads: readsAwards },
   wheel: { draw: WheelEditor, reads: readsWheel },
-  "custom-border": { draw: CustomBorderEditor, reads: readsCustomBorder },
   spawn: { draw: SpawnEditor, reads: readsSpawn },
   "spawn-exceptions": { draw: SpawnExceptionsEditor, reads: readsSpawnExceptions },
   duels: { draw: DuelsEditor, reads: readsDuels },

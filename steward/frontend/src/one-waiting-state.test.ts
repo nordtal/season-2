@@ -78,11 +78,6 @@ const NO_WAITING_SHAPE = new Map<string, string>([
       " surface to reserve.",
   ],
   [
-    "components/steward/game-groups/border-editor.tsx",
-    "useSaveConfig is a mutation, and useConfig reads smp/worlds only to name the overworld for optional" +
-      " edge warnings. The editor waited for its group, and there is no warning surface to reserve.",
-  ],
-  [
     "components/steward/game-groups/area-3d-editor.tsx",
     "useSaveConfig is a mutation, and useConfig reads smp/worlds only to list world names beside the" +
       " areas already loaded with the group. The editor waited for its group.",

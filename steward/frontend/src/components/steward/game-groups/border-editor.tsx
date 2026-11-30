@@ -3,18 +3,10 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
-import { api, errorMessage, type CommandAsked, type CommandRun, type ConfigDocument, type ConfigEntry } from "@/lib/api"
-import { announceSave } from "@/lib/announce-save"
-import { setDraftValue, useDraft } from "@/lib/drafts"
+import { api, errorMessage, type CommandAsked, type CommandRun } from "@/lib/api"
 import { finalRun } from "@/lib/queries-commands"
 import { keys } from "@/lib/query-keys"
-import { useConfig, useSaveConfig } from "@/lib/queries"
 import { message, t } from "@/lib/texts"
-import { type Draft, draftSections } from "@/components/steward/configuration"
-import type { CustomEditorProps } from "@/components/steward/config-editors"
-import { blankSection, type SectionValues } from "@/components/steward/repeatable-cards"
-import { DraftForm } from "@/components/steward/settings-config"
-import { type DraftValue, isDraftValueRecord } from "@/components/steward/group-draft"
 import {
   CaptureBlockedNote,
   CaptureSessionControls,
@@ -22,12 +14,9 @@ import {
   captureBlockedBy,
   useCaptureReadiness,
 } from "@/components/steward/game-groups/in-game-capture"
-import { listEntry, text } from "@/components/steward/game-groups/model"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-
-const KEYS = ["world", "polygons"]
 
 /** The highest block on either axis of the overworld's map, as smp checks it. */
 const MAP_MAX = 10239
@@ -37,11 +26,6 @@ export const EDGE_MARGIN = 160
 
 /** A shape of the draft in the game, as smp answers a step of it. */
 export type AreaShape = { name: string; corners: { x: number; z: number }[]; bottom: number; top: number }
-
-export function readsCustomBorder(document: ConfigDocument): boolean {
-  const worlds = listEntry(document.entries, KEYS)
-  return worlds?.template?.find((candidate) => candidate.key === "polygons")?.kind === "SECTIONS"
-}
 
 function isCorner(value: unknown): value is { x: number; z: number } {
   return (
@@ -77,50 +61,6 @@ export function shapesOf(run: CommandRun): { world: string; shapes: AreaShape[] 
   return { world, shapes }
 }
 
-/** The polygons of a world's card, as the draft in the game starts with them. Corners that hold no number are left out. */
-export function shapesFrom(world: SectionValues | undefined): AreaShape[] {
-  const polygons = world?.polygons
-  if (!Array.isArray(polygons)) return []
-  return polygons.flatMap((polygon) =>
-    typeof polygon === "string"
-      ? []
-      : [
-          {
-            name: text(polygon, "name"),
-            corners: (Array.isArray(polygon.corners) ? polygon.corners : []).flatMap((corner) => {
-              if (typeof corner === "string") return []
-              const x = Number(text(corner, "x"))
-              const z = Number(text(corner, "z"))
-              return text(corner, "x") === "" ||
-                text(corner, "z") === "" ||
-                !Number.isInteger(x) ||
-                !Number.isInteger(z)
-                ? []
-                : [{ x, z }]
-            }),
-            bottom: 0,
-            top: 0,
-          },
-        ],
-  )
-}
-
-/** The world cards with `world`'s polygons replaced by `shapes`, and a card added when the world has none. */
-export function withShapes(
-  worlds: SectionValues[],
-  template: ConfigEntry[],
-  world: string,
-  shapes: AreaShape[],
-): SectionValues[] {
-  const polygons: SectionValues[] = shapes.map((shape) => ({
-    name: shape.name,
-    corners: shape.corners.map((corner) => ({ x: String(corner.x), z: String(corner.z) })),
-  }))
-  const at = worlds.findIndex((entry) => text(entry, "world") === world)
-  if (at < 0) return [...worlds, { ...blankSection(template), world, polygons }]
-  return worlds.map((entry, index) => (index === at ? { ...entry, polygons } : entry))
-}
-
 /** The fewest blocks between a corner of `shape` and the edge of the overworld's map. */
 export function edgeDistance(shape: AreaShape): number {
   return Math.min(...shape.corners.map(({ x, z }) => Math.min(x, MAP_MAX - x, z, MAP_MAX - z)))
@@ -129,83 +69,9 @@ export function edgeDistance(shape: AreaShape): number {
 /** The open in-game draft, when one is active for the admin's linked player. */
 export type LiveDraft = { world: string; shapes: AreaShape[] }
 
-/** A line per overworld region closer than the margin to the map's edge. Saving is never refused for it. */
-export function edgeWarnings(
-  worlds: SectionValues[],
-  overworld: string | undefined,
-  liveDraft?: LiveDraft | null,
-): string[] {
-  if (overworld === undefined) return []
-  const shapes =
-    liveDraft !== undefined && liveDraft !== null && liveDraft.world === overworld
-      ? liveDraft.shapes
-      : shapesFrom(worlds.find((entry) => text(entry, "world") === overworld))
-  return shapes
-    .filter((shape) => shape.corners.length > 0)
-    .flatMap((shape, index) => {
-      const distance = edgeDistance(shape)
-      return distance < EDGE_MARGIN
-        ? [t("steward.game.area-near-edge", { name: shape.name || String(index + 1), distance, margin: EDGE_MARGIN })]
-        : []
-    })
-}
-
 async function ask(client: ReturnType<typeof useQueryClient>, path: string, body: unknown): Promise<CommandRun> {
   const asked = await api<CommandAsked>(path, { method: "POST", body })
   return finalRun(client, asked.id)
-}
-
-/**
- * The custom border's settings with the area editor above them. "Edit in the game" gives the admin's player a
- * draft of one world's polygons, which only that admin sees. Save writes the draft into the world's card and saves
- * the group at once, and Discard drops the draft.
- */
-export function CustomBorderEditor({ file, document, target }: CustomEditorProps) {
-  const worlds = listEntry(document.entries, KEYS)
-  const draft = useDraft<DraftValue>(file, isDraftValueRecord) as Draft
-  const overworld = useConfig(`${document.service}/worlds`).data?.entries.find(
-    (entry) => entry.path === "world-nordtal",
-  )?.value
-  const save = useSaveConfig(document.path)
-  const [liveDraft, setLiveDraft] = useState<LiveDraft | null>(null)
-  if (worlds === undefined) return null
-  const cards = draftSections(draft, worlds)
-  const warnings = edgeWarnings(cards, overworld, liveDraft)
-  return (
-    <div className="flex flex-col gap-4">
-      <AreaEditorPanel
-        worlds={cards.map((card) => text(card, "world")).filter((name) => name !== "")}
-        shapesForWorld={(world) => shapesFrom(cards.find((card) => text(card, "world") === world))}
-        heights={false}
-        disabled={!document.writable || save.isPending}
-        liveDraft={liveDraft}
-        onDraftChange={setLiveDraft}
-        onSave={(world, shapes, done) =>
-          save.mutate(
-            {
-              revision: document.revision,
-              changes: { [worlds.path]: withShapes(cards, worlds.template ?? [], world, shapes) },
-            },
-            {
-              onSuccess: (saved) => {
-                setDraftValue(file, worlds.path, undefined)
-                announceSave(t("steward.game.areas-saved"), saved.reload)
-                done()
-              },
-            },
-          )
-        }
-      />
-      {warnings.length > 0 ? (
-        <ul className="flex flex-col gap-1 text-sm text-warning">
-          {warnings.map((warning) => (
-            <li key={warning}>{warning}</li>
-          ))}
-        </ul>
-      ) : null}
-      <DraftForm file={file} document={document} target={target} save={save} />
-    </div>
-  )
 }
 
 export function AreaEditorPanel({

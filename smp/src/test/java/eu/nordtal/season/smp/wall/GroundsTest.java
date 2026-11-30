@@ -40,8 +40,8 @@ class GroundsTest {
         assertEquals(32, Grounds.ceilingFloor(65, 0, 256, y -> y >= 127 || y <= 31));
         // Ledge rising above eye height (solid up to y 68, air at y 69) anchors to ledge top y 69.
         assertEquals(69, Grounds.ceilingFloor(65, 0, 256, y -> y >= 127 || y <= 68));
-        // Overhang at y 64..70 with open cave floor at y 50 finds the floor beneath the overhang.
-        assertEquals(51, Grounds.ceilingFloor(66, 0, 256, y -> y >= 64 || y <= 50));
+        // Finite overhang at y 64..70 (air at y 71 above) with cave floor at y 50 anchors to floor y 51, not y 71.
+        assertEquals(51, Grounds.ceilingFloor(66, 0, 256, y -> (y >= 64 && y <= 70) || y <= 50));
         // Solid cliff wall extending far above and below eye height returns EMPTY so adjacent open columns win.
         assertEquals(Grounds.EMPTY, Grounds.ceilingFloor(65, 0, 256, y -> true));
         // Standing on the Nether roof (air at y 129 above bedrock at y 127) anchors to y 128.

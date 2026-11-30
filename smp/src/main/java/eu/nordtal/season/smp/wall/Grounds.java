@@ -393,23 +393,23 @@ final class Grounds {
 
     /**
      * Visible floor surface near {@code fromY} in a ceiling world, or {@link #EMPTY} inside solid rock or open void.
-     * Scans down from open air, up through a ledge or hill, or beneath an overhang without anchoring to player height.
+     * Checks beneath overhangs before scanning up through rising ledges so cave overhangs anchor to the floor below.
      */
     static int ceilingFloor(final int fromY, final int minY, final int maxY, final IntPredicate solid) {
         final int start = Math.clamp(fromY, minY, maxY - 1);
         if (!solid.test(start)) {
             return scanDownForFloor(start - 1, minY, solid);
         }
-        final int upLimit = Math.min(maxY - 1, start + CEILING_UP_SCAN);
-        for (int y = start + 1; y <= upLimit; y++) {
-            if (!solid.test(y)) {
-                return y;
-            }
-        }
         final int downLimit = Math.max(minY, start - CEILING_DOWN_SCAN);
         for (int y = start - 1; y >= downLimit; y--) {
             if (!solid.test(y)) {
                 return scanDownForFloor(y - 1, minY, solid);
+            }
+        }
+        final int upLimit = Math.min(maxY - 1, start + CEILING_UP_SCAN);
+        for (int y = start + 1; y <= upLimit; y++) {
+            if (!solid.test(y)) {
+                return y;
             }
         }
         return EMPTY;

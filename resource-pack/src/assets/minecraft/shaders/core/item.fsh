@@ -98,6 +98,18 @@ float wallNoise(vec2 at, vec2 period, int seed) {
     return mix(mix(wallRandom(x0, y0), wallRandom(x1, y0), t.x), mix(wallRandom(x0, y1), wallRandom(x1, y1), t.x), t.y);
 }
 
+// Distance-faded two-octave body mottling shared by Overworld, Nether and End walls.
+float wallBlobs(float away, vec2 fineAt, vec2 finePeriod, int fineSeed, vec2 broadAt, vec2 broadPeriod, int broadSeed) {
+    float broadW = 1.0 - smoothstep(55.0, 90.0, away);
+    if (broadW <= 0.005) {
+        return 0.5;
+    }
+    float fineW = 1.0 - smoothstep(30.0, 55.0, away);
+    float b1 = fineW > 0.005 ? mix(0.5, wallNoise(fineAt, finePeriod, fineSeed), fineW) : 0.5;
+    float b2 = wallNoise(broadAt, broadPeriod, broadSeed);
+    return mix(0.5, 0.55 * b1 + 0.45 * b2, broadW);
+}
+
 // 0 at a, 1 at b, with no slope and no bend at either end: the softest way in and out.
 float wallEase(float a, float b, float x) {
     float t = clamp((x - a) / (b - a), 0.0, 1.0);
@@ -341,16 +353,10 @@ vec4 wallField(vec4 coord, vec3 view, float fromTop, float fromBottom, float fad
 
     vec4 body = vec4(0.0);
     if (solid > 0.005) {
-        float fineW = 1.0 - smoothstep(30.0, 55.0, away);
-        float broadW = 1.0 - smoothstep(55.0, 90.0, away);
-        float blobs = 0.5;
-        if (broadW > 0.005) {
-            float b1 = fineW > 0.005
-                ? mix(0.5, wallNoise(vec2(q.x + 0.5, q.y + 0.5 - gameTime * 3600.0) / 6.0, vec2(4096.0, 300.0), 3), fineW)
-                : 0.5;
-            float b2 = wallNoise(vec2(q.x + 0.5 + gameTime * 1200.0, q.y + 0.5 - gameTime * 2400.0) / 10.0, vec2(60.0, 120.0), 4);
-            blobs = mix(0.5, 0.55 * b1 + 0.45 * b2, broadW);
-        }
+        float blobs = wallBlobs(
+            away,
+            vec2(q.x + 0.5, q.y + 0.5 - gameTime * 3600.0) / 6.0, vec2(4096.0, 300.0), 3,
+            vec2(q.x + 0.5 + gameTime * 1200.0, q.y + 0.5 - gameTime * 2400.0) / 10.0, vec2(60.0, 120.0), 4);
         float tone = 0.5 + (blobs - 0.5) * WALL_MOTTLE + (fold - 0.5) * WALL_FOLD_LIFT;
         int plain = 1 + int(clamp(floor(tone * 3.0), 0.0, 2.0));
         body = WALL_SHADE[plain];
@@ -516,16 +522,10 @@ vec4 wallNetherField(vec4 coord, vec3 view, float fromTop, float fromBottom, flo
     float heat = wallNoise(vec2(middle.x / 40.0, middle.y / 32.0 - gameTime * 240.0), vec2(4096.0, 240.0), 11);
     float glow = smoothstep(0.35, 0.75, heat);
 
-    float fineW = 1.0 - smoothstep(30.0, 55.0, away);
-    float broadW = 1.0 - smoothstep(55.0, 90.0, away);
-    float blobs = 0.5;
-    if (broadW > 0.005) {
-        float b1 = fineW > 0.005
-            ? mix(0.5, wallNoise(vec2(middle.x, middle.y - gameTime * 1800.0) / 6.0, vec2(4096.0, 300.0), 12), fineW)
-            : 0.5;
-        float b2 = wallNoise(vec2(middle.x + gameTime * 600.0, middle.y - gameTime * 1200.0) / 10.0, vec2(60.0, 120.0), 13);
-        blobs = mix(0.5, 0.55 * b1 + 0.45 * b2, broadW);
-    }
+    float blobs = wallBlobs(
+        away,
+        vec2(middle.x, middle.y - gameTime * 1800.0) / 6.0, vec2(4096.0, 300.0), 12,
+        vec2(middle.x + gameTime * 600.0, middle.y - gameTime * 1200.0) / 10.0, vec2(60.0, 120.0), 13);
     vec4 body = wallBlocks(WALL_NETHER_SHADE, t, 0.5 + (blobs - 0.5) * WALL_MOTTLE + (heat - 0.5) * 0.5, view);
     if (t.detail > 0.005) {
         uint joint = wallHash2(wallWrap(floor(t.q.x / 16.0), 4096.0) + 65536, wallWrap(floor(t.q.y / 16.0), 4096.0));
@@ -588,16 +588,10 @@ vec4 wallEndField(vec4 coord, vec3 view, float fromTop, float fromBottom, float 
     float bodyMask = wallEase(0.0, 3.0, depth);
     float tide = wallNoise(vec2(middle.x / 128.0 - gameTime * 60.0, middle.y / 96.0), vec2(60.0, 4096.0), 21);
 
-    float fineW = 1.0 - smoothstep(30.0, 55.0, away);
-    float broadW = 1.0 - smoothstep(55.0, 90.0, away);
-    float blobs = 0.5;
-    if (broadW > 0.005) {
-        float b1 = fineW > 0.005
-            ? mix(0.5, wallNoise(vec2(middle.x + gameTime * 1200.0, middle.y) / 6.0, vec2(200.0, 4096.0), 22), fineW)
-            : 0.5;
-        float b2 = wallNoise(vec2(middle.x - gameTime * 600.0, middle.y + gameTime * 600.0) / 10.0, vec2(60.0, 60.0), 23);
-        blobs = mix(0.5, 0.55 * b1 + 0.45 * b2, broadW);
-    }
+    float blobs = wallBlobs(
+        away,
+        vec2(middle.x + gameTime * 1200.0, middle.y) / 6.0, vec2(200.0, 4096.0), 22,
+        vec2(middle.x - gameTime * 600.0, middle.y + gameTime * 600.0) / 10.0, vec2(60.0, 60.0), 23);
     vec4 body = wallBlocks(WALL_END_SHADE, t, 0.5 + (blobs - 0.5) * WALL_MOTTLE + (tide - 0.5) * 0.5, view);
 
     float starW = 1.0 - smoothstep(35.0, 65.0, away);
@@ -640,7 +634,11 @@ vec4 wallBand(int look, vec4 coord, vec3 view, vec2 ground, vec3 span, float gam
 
     float upperEnd = span.y / max(span.x, 0.0001);
     float lowerEnd = span.z / max(1.0 - span.x, 0.0001);
-    float sky = wallEase(groundTop + 8.0, groundTop + 48.0, upperEnd);
+    // An expanded local floating panel over a drop must not trigger the skyward flight wall while grounded.
+    float baseTop = (look != WALL_NETHER && feet > under + WALL_FLOAT_START)
+        ? max(groundTop, feet + above)
+        : groundTop;
+    float sky = wallEase(baseTop + 8.0, baseTop + 48.0, upperEnd);
     float top = mix(groundTop, max(groundTop, upperEnd), sky);
     float knownBottom = under - WALL_BELOW;
     float groundBottom = knownGround ? knownBottom : mix(knownBottom, min(knownBottom, lowerEnd), sky);

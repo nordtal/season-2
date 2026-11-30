@@ -154,12 +154,15 @@ final class WallDisplay {
         final float viewRange = Band.viewRange(world.getMinHeight(), world.getMaxHeight());
         final long now = clock.millis();
         final double stretched = viewer.stretched(now);
+        final int left = viewer.left(now);
         final List<Viewer.Shown> spawned = new ArrayList<>();
         seen.forEach((panel, after) -> {
             final Band.Range grounded =
                     Band.groundedRange(look, after.ground(), at.getY(), panel.distance(at.getX(), at.getZ()));
             final Band.Range sky = Band.skyRange(after.ground(), grounded, world.getMinHeight(), world.getMaxHeight());
             final Band.Range current = Band.range(grounded, sky, stretched);
+            final Band.Range target = viewer.skyward() ? sky : grounded;
+            final int ticks = left > 0 ? left : Band.GROUND_TICKS;
             if (change.added().containsKey(panel)) {
                 final int entity = packets.newId();
                 viewer.add(panel, entity, y, after, grounded);
@@ -171,16 +174,16 @@ final class WallDisplay {
                 final int entity = viewer.remodel(panel, after, grounded);
                 packets.remodel(id, entity, after);
                 if (!before.grounded().equals(grounded)) {
-                    packets.stretch(id, entity, y, current, Band.GROUND_TICKS);
+                    packets.stretch(id, entity, y, target, ticks);
                 }
             } else {
                 final int entity = viewer.updateGrounded(panel, grounded);
                 if (entity >= 0) {
-                    packets.stretch(id, entity, y, current, Band.GROUND_TICKS);
+                    packets.stretch(id, entity, y, target, ticks);
                 }
             }
         });
-        if (!spawned.isEmpty() && viewer.left(now) > 0) {
+        if (!spawned.isEmpty() && left > 0) {
             settle(id, viewer, world, spawned);
         }
     }

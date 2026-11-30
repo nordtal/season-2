@@ -95,7 +95,7 @@ export function DocumentEditor({
   onDraft,
   language,
   renderActions,
-  docked = false,
+  hideActions = false,
   onSaved,
 }: {
   view: DocumentView
@@ -108,8 +108,8 @@ export function DocumentEditor({
    * itself. Its versions are left out with them. `refused` says whether the draft has a problem a save is refused for.
    */
   renderActions?: (refused: boolean) => ReactNode
-  /** Renders the action bar docked in flow rather than floating over fields. */
-  docked?: boolean
+  /** Omits the inline action bar and Mod+S shortcut when the workspace docks a `DocumentSaveBar` outside the scroll pane. */
+  hideActions?: boolean
   /** Called after a save succeeds. */
   onSaved?: () => void
 }) {
@@ -166,16 +166,11 @@ export function DocumentEditor({
         if (changed && !refused && !save.isPending) submit()
       },
     },
-    !renderActions && changed,
+    !hideActions && !renderActions && changed,
   )
 
-  const actionBar = (
-    <div
-      className={cn(
-        "pointer-events-auto flex min-w-0 flex-1 flex-wrap items-center gap-1 md:gap-2",
-        docked ? "border-t border-border bg-card px-4 py-2" : "rounded-md border bg-card/95 p-1 backdrop-blur md:p-2",
-      )}
-    >
+  const actionBar = hideActions ? null : (
+    <div className="pointer-events-auto flex min-w-0 flex-1 flex-wrap items-center gap-1 rounded-md border bg-card/95 p-1 backdrop-blur md:gap-2 md:p-2">
       {sendable ? (
         <Hint tip={sendLabel}>
           <Button
@@ -217,8 +212,8 @@ export function DocumentEditor({
     </div>
   )
 
-  return (
-    <section aria-label={name} className="flex min-w-0 flex-col gap-3">
+  const body = (
+    <>
       {view.outdated ? <Outdated view={view} language={language} /> : null}
       {/* A problem in no part, or in a part the draft no longer has. */}
       <ProblemList problems={problems.filter((problem) => draft.parts[problem.part[0] ?? -1] === undefined)} />
@@ -227,7 +222,17 @@ export function DocumentEditor({
       {renderActions ? null : <DocumentVersions view={view} disabled={save.isPending} onRestore={submit} />}
       {save.error ? <Failure error={save.error} write /> : null}
       {send.error ? <Failure error={send.error} write /> : null}
-      {docked ? actionBar : <PinnedRow>{actionBar}</PinnedRow>}
+      {actionBar ? <PinnedRow>{actionBar}</PinnedRow> : null}
+    </>
+  )
+
+  if (hideActions) {
+    return <div className="flex min-w-0 flex-col gap-3">{body}</div>
+  }
+
+  return (
+    <section aria-label={name} className="flex min-w-0 flex-col gap-3">
+      {body}
     </section>
   )
 }

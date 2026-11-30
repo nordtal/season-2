@@ -1,4 +1,4 @@
-import { Link, Outlet, useNavigate } from "@tanstack/react-router"
+import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router"
 import { ListIcon, MagnifyingGlassIcon, SidebarIcon, XIcon } from "@/components/ui/icons"
 import { createContext, useEffect, useRef, useState, type Ref } from "react"
 
@@ -31,8 +31,15 @@ const MOTION = "duration-200 ease-out motion-reduce:duration-0"
  */
 export function AppFrame({ me }: { me: Me }) {
   const nav = useNav()
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const { setCompactBelow } = useSidebar()
   useDocumentTitle(useCrumbs())
   useNavigationShortcuts()
+
+  useEffect(() => {
+    setCompactBelow(pathname === "/translations" ? 1440 : 1024)
+    return () => setCompactBelow(1024)
+  }, [pathname, setCompactBelow])
 
   useShortcut(
     {

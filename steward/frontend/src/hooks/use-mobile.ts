@@ -21,18 +21,19 @@ export function useIsMobile() {
   return isMobile
 }
 
-/** True below 1024 px, where the desktop sidebar collapses to an icon rail so the workspace keeps its width. */
-export function useIsCompactDesktop() {
-  const [compact, setCompact] = React.useState(() => window.innerWidth < RAIL_BREAKPOINT)
+/** True below `breakpoint` px (default 1024 px), where the desktop sidebar collapses to an icon rail so the workspace keeps its width. */
+export function useIsCompactDesktop(breakpoint = RAIL_BREAKPOINT) {
+  const [compact, setCompact] = React.useState(() => window.innerWidth < breakpoint)
 
   React.useEffect(() => {
-    const mql = window.matchMedia(`(max-width: ${RAIL_BREAKPOINT - 1}px)`)
+    const mql = window.matchMedia(`(max-width: ${breakpoint - 1}px)`)
     const onChange = () => {
-      setCompact(window.innerWidth < RAIL_BREAKPOINT)
+      setCompact(window.innerWidth < breakpoint)
     }
+    onChange()
     mql.addEventListener("change", onChange)
     return () => mql.removeEventListener("change", onChange)
-  }, [])
+  }, [breakpoint])
 
   return compact
 }

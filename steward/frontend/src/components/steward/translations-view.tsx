@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { EyeIcon, EyeSlashIcon, ListIcon } from "@/components/ui/icons"
 
-import type { BlockUses, Document, DocumentList, DocumentPart, MessageTexts } from "@/lib/api"
+import type { BlockUses, DocumentList, MessageTexts } from "@/lib/api"
 import { setDraftValue } from "@/lib/drafts"
-import { documentId, documentOf, sharedPartId, type PageCard } from "@/lib/documents"
+import { documentId, documentOf } from "@/lib/documents"
 import { ENGLISH, type Language } from "@/lib/message-text"
 import { useTranslationSearch } from "@/lib/queries"
 import { useShortcut } from "@/lib/shortcuts"
 import { isBuildingBlock } from "@/lib/text-places"
-import { choice, t } from "@/lib/texts"
-import { areasOf, documentWords, hitItemId, type Item, untranslated } from "@/lib/translation-items"
-import { ComponentCount, DocumentEditor, DocumentMarks } from "@/components/steward/document-editor"
+import { t } from "@/lib/texts"
+import { areasOf, hitItemId, type Item, untranslated } from "@/lib/translation-items"
+import { DocumentEditor } from "@/components/steward/document-editor"
+import { DocumentSaveBar, type DocumentSaveHandle } from "@/components/steward/document-save-bar"
 import { LanguageToggle } from "@/components/steward/document-fields"
 import { EmptyState } from "@/components/steward/empty-state"
 import { ShortcutKeys } from "@/components/steward/kbd"
@@ -19,13 +20,18 @@ import { OpenBlock } from "@/components/steward/message-editor/preview"
 import { ShortTextEditor, ShortTextPreview } from "@/components/steward/message-editor/short-text-editor"
 import { SaveBar } from "@/components/steward/save-bar"
 import { Segmented } from "@/components/steward/segmented"
-import { DraftDot, type Highlight, type Target } from "@/components/steward/settings-view"
+import type { Highlight, Target } from "@/components/steward/settings-view"
 import { SharedPartEditor } from "@/components/steward/shared-parts"
 import { SplitView } from "@/components/steward/split-view"
 import { Hint } from "@/components/steward/status"
-import { FallenBack, Pills, TEXTS_FILE, type TextsModel, useTextsModel } from "@/components/steward/texts"
+import { TEXTS_FILE, useTextsModel } from "@/components/steward/texts"
 import {
+  documentFor,
+  haystackOf,
+  ItemMarks,
+  liveDraftStatus,
   matchesStatus,
+  sharedPartFor,
   statusFlagsOf,
   Trail,
   TranslationsList,
@@ -65,31 +71,6 @@ function inEnglishOnly(item: Item): boolean {
 
 function editedIn(item: Item, language: Language): Language {
   return inEnglishOnly(item) ? ENGLISH : language
-}
-
-function sharedPartFor(model: TextsModel, card: PageCard & { kind: "shared" }): DocumentPart {
-  return model.drafts[sharedPartId(card.shared.name)]?.parts[0] ?? card.shared.part
-}
-
-function documentFor(model: TextsModel, card: PageCard & { kind: "document" }): Document {
-  return model.drafts[documentId(card.view.declaration)] ?? documentOf(card.view)
-}
-
-function haystackOf(item: Item, sectionLabel: string, areaLabel: string): string {
-  const parts: string[] = [item.id, item.name, sectionLabel, areaLabel, ...item.trail]
-  if (item.card.kind === "text") {
-    const entry = item.card.text.entry
-    parts.push(entry.bundle, entry.key)
-    for (const variants of Object.values(entry.texts)) parts.push(...variants)
-    for (const variants of Object.values(entry.overrides)) parts.push(...variants)
-  } else if (item.card.kind === "document") {
-    parts.push(item.card.view.declaration.name, item.card.view.declaration.area)
-    const doc = documentOf(item.card.view)
-    parts.push(documentWords(doc, ENGLISH), documentWords(doc, "de"))
-  } else {
-    parts.push(item.card.shared.name)
-  }
-  return parts.join("\n").toLowerCase()
 }
 
 /** Tracks a media query. Using `max-width` keeps jsdom (where `matchMedia` always returns false) on desktop layout. */
@@ -150,9 +131,11 @@ export function TranslationsView({
   const searchInputRef = useRef<HTMLInputElement>(null)
   const listContainerRef = useRef<HTMLDivElement>(null)
   const editorPaneRef = useRef<HTMLDivElement>(null)
+  const docSaveRef = useRef<DocumentSaveHandle | null>(null)
+  const [shortTextError, setShortTextError] = useState<{ language: Language; message: string } | null>(null)
 
   const areas = useMemo(() => areasOf(model.nodes), [model.nodes])
-  const { languagesOf, draftIds, drafts, shared } = model
+  const { languagesOf, draft, draftIds, drafts, shared } = model
 
   const languages = useMemo(
     () => [
@@ -187,19 +170,25 @@ export function TranslationsView({
               : item.card.kind === "shared" || isBuildingBlock(item.card.text.entry)
                 ? "BLOCK"
                 : "TEXT"
+          const status = liveDraftStatus(
+            statusFlagsOf(serverStatus, isDraft, fallbackFromApi, missingFallback),
+            item,
+            draft[item.id],
+            languagesOf,
+          )
           return {
             ...item,
             area,
             section,
             surface: area.id,
             itemKind,
-            status: statusFlagsOf(serverStatus, isDraft, fallbackFromApi, missingFallback),
+            status,
             haystack: haystackOf(item, section.label, area.label),
           }
         }),
       ),
     )
-  }, [areas, draftIds, drafts, languages, languagesOf, shared.fallenBack])
+  }, [areas, draft, draftIds, drafts, languages, languagesOf, shared.fallenBack])
 
   const stewardCount = useMemo(() => allItems.filter((item) => item.surface === "STEWARD").length, [allItems])
 
@@ -210,19 +199,21 @@ export function TranslationsView({
 
   const searched = useTranslationSearch(query)
 
-  const filteredItems = useMemo(() => {
+  const queryMatchedItems = useMemo(() => {
     const trimmed = query.trim().toLowerCase()
-    const serverIds = trimmed && searched.data ? new Set(searched.data.map(hitItemId)) : null
-    return scopedItems.filter((item) => {
+    if (!trimmed) return scopedItems
+    const serverIds = searched.data ? new Set(searched.data.map(hitItemId)) : null
+    return scopedItems.filter((item) => item.haystack.includes(trimmed) || Boolean(serverIds?.has(item.id)))
+  }, [scopedItems, query, searched.data])
+
+  const filteredItems = useMemo(() => {
+    return queryMatchedItems.filter((item) => {
       if (filters.surface !== undefined && item.surface !== filters.surface) return false
       if (filters.kind !== undefined && item.itemKind !== filters.kind) return false
       if (filters.status !== undefined && !matchesStatus(item.status, filters.status)) return false
-      if (!trimmed) return true
-      if (item.haystack.includes(trimmed)) return true
-      if (serverIds && serverIds.has(item.id)) return true
-      return false
+      return true
     })
-  }, [scopedItems, filters, query, searched.data])
+  }, [queryMatchedItems, filters])
 
   const openId = state.document ?? state.text
   const open = useMemo(() => {
@@ -269,13 +260,18 @@ export function TranslationsView({
     return () => window.clearTimeout(timeout)
   }, [highlight])
 
-  // Instant search opens the first hit as soon as the query changes.
-  const previousQuery = useRef("")
+  // Instant search opens the first hit once matching items arrive (including async server search hits).
+  const autoOpenedQuery = useRef("")
   useEffect(() => {
     const trimmed = query.trim()
-    if (trimmed !== previousQuery.current) {
-      previousQuery.current = trimmed
-      if (trimmed !== "" && filteredItems.length > 0 && filteredItems[0].id !== open?.id) {
+    if (trimmed === "") {
+      autoOpenedQuery.current = ""
+      return
+    }
+    if (trimmed === autoOpenedQuery.current) return
+    if (filteredItems.length > 0) {
+      autoOpenedQuery.current = trimmed
+      if (filteredItems[0].id !== open?.id) {
         onState(openState(filteredItems[0]))
       }
     }
@@ -314,14 +310,35 @@ export function TranslationsView({
     if (next) onState(openState(next))
   }, [filteredItems, open, onState])
 
+  const jumpToShortTextError = useCallback(() => {
+    if (!shortTextError || !editorPaneRef.current) return
+    const section = editorPaneRef.current.querySelector<HTMLElement>(`[data-language="${shortTextError.language}"]`)
+    const field = section?.querySelector<HTMLElement>(
+      '[contenteditable="true"], textarea:not(:disabled), input:not(:disabled)',
+    )
+    if (field) {
+      field.scrollIntoView?.({ block: "nearest" })
+      field.focus()
+    }
+  }, [shortTextError])
+
   const saveAndNext = useCallback(() => {
     if (!open) return
     if (open.card.kind === "text") {
+      if (shortTextError) {
+        jumpToShortTextError()
+        return
+      }
       model.submit(open.id, openNextFiltered)
       return
     }
+    if (open.card.kind === "document") {
+      docSaveRef.current?.(openNextFiltered)
+      return
+    }
+    if (model.drafts[open.id] !== undefined) return
     openNextFiltered()
-  }, [model, open, openNextFiltered])
+  }, [model, open, openNextFiltered, shortTextError, jumpToShortTextError])
 
   const returnToList = useCallback(() => {
     const active = document.activeElement
@@ -348,6 +365,7 @@ export function TranslationsView({
     scope: "List",
     run: () => {
       if (isDrawerList) setListDrawerOpen(true)
+      else if (isTogglePreview) setPreviewOpen(false)
       setMobileScreen("LIST")
       searchInputRef.current?.focus()
       searchInputRef.current?.select()
@@ -447,7 +465,7 @@ export function TranslationsView({
 
   const listNode = (
     <TranslationsList
-      scopedItems={scopedItems}
+      scopedItems={queryMatchedItems}
       filteredItems={filteredItems}
       stewardCount={stewardCount}
       selectedId={open?.id}
@@ -482,6 +500,13 @@ export function TranslationsView({
     return entryDraft ? Object.keys(entryDraft).length : 0
   }, [open, model.draft])
 
+  const sharedBase = useMemo(() => {
+    if (!open || open.card.kind !== "shared") return undefined
+    const list = documents?.documents ?? []
+    const sharedPart = open.card.shared
+    return list.find((view) => sharedPart.documents.includes(documentId(view.declaration))) ?? list[0]
+  }, [open, documents])
+
   const previewPaneContent = open ? (
     <div data-slot="translations-preview-pane" className="flex h-full min-h-0 flex-col bg-background">
       <div className="flex h-page-head shrink-0 items-center justify-between gap-2 border-b border-border px-4">
@@ -490,13 +515,13 @@ export function TranslationsView({
           <Badge variant="outline" className="text-badge text-muted-foreground">
             EN
           </Badge>
-        ) : (
+        ) : open.card.kind === "text" || isPhone ? (
           <LanguageToggle
             languages={open.card.kind === "text" ? openTextLanguages : languages}
             language={previewLanguage}
             onLanguage={setLanguage}
           />
-        )}
+        ) : null}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         <OpenBlock value={openBlock}>
@@ -518,17 +543,20 @@ export function TranslationsView({
               document={documentFor(model, open.card)}
               language={previewLanguage}
             />
+          ) : sharedBase ? (
+            <DocumentPreview
+              declaration={sharedBase.declaration}
+              game={sharedBase.game}
+              document={{ parts: [sharedPartFor(model, open.card)] }}
+              language={previewLanguage}
+            />
           ) : (
             <EmptyState title={t("steward.texts.live-preview")} />
           )}
         </OpenBlock>
       </div>
     </div>
-  ) : (
-    <div className="flex h-full items-center justify-center p-4">
-      <EmptyState title={t("steward.texts.none-open")} />
-    </div>
-  )
+  ) : null
 
   const editorPaneContent = open ? (
     <article
@@ -561,107 +589,143 @@ export function TranslationsView({
         </div>
       </div>
 
-      <div data-slot="translations-editor-scroll" className="min-h-0 flex-1 overflow-y-auto p-4">
-        <div className="flex min-w-0 flex-col gap-4">
-          {model.notices}
-          <UsedInLinks
-            label={t("steward.texts.used-in")}
-            links={(() => {
-              const uses = usesOf(open)
-              return uses ? [...uses.texts, ...uses.documents].map(findItem) : []
-            })()}
-            onOpen={selectItem}
-          />
-          <OpenBlock value={openBlock}>
-            {(() => {
-              const card = open.card
-              if (card.kind === "shared") {
-                return (
-                  <SharedPartEditor
-                    key={open.id}
-                    shared={card.shared}
-                    draft={sharedPartFor(model, card)}
-                    language={language}
-                    onDraft={(next) =>
-                      model.setDocumentDraft(
-                        open.id,
-                        next && JSON.stringify(next) !== JSON.stringify(card.shared.part)
-                          ? { parts: [next] }
-                          : undefined,
-                      )
-                    }
-                  />
-                )
-              }
-              if (card.kind === "document") {
-                return (
-                  <DocumentEditor
-                    key={open.id}
-                    view={card.view}
-                    draft={documentFor(model, card)}
-                    language={editedIn(open, language)}
-                    docked
-                    onDraft={(next) =>
-                      model.setDocumentDraft(
-                        open.id,
-                        next && JSON.stringify(next) !== JSON.stringify(documentOf(card.view)) ? next : undefined,
-                      )
-                    }
-                  />
-                )
-              }
-              return (
-                <ShortTextEditor
-                  key={open.id}
-                  entry={card.text.entry}
-                  path={card.text.path}
-                  languages={openTextLanguages}
-                  colours={model.colours}
-                  draft={model.draft[open.id]}
-                  status={card.text.status}
-                  highlight={highlight?.id === open.id ? highlight : null}
-                  fallbacks={model.shared.fallenBack.get(open.id) ?? []}
-                  takingOver={model.takingOver}
-                  onChange={(changedLanguage, value) => model.set(open.id, changedLanguage, value)}
-                  onTakeOver={model.takeOverOf(card.text.entry)}
-                  onActiveLanguage={setLanguage}
+      {(() => {
+        const scrollAndBar = (
+          <>
+            <div data-slot="translations-editor-scroll" className="min-h-0 flex-1 overflow-y-auto p-4">
+              <div className="flex min-w-0 flex-col gap-4">
+                {model.notices}
+                <UsedInLinks
+                  label={t("steward.texts.used-in")}
+                  links={(() => {
+                    const uses = usesOf(open)
+                    return uses ? [...uses.texts, ...uses.documents].map(findItem) : []
+                  })()}
+                  onOpen={selectItem}
                 />
-              )
-            })()}
-          </OpenBlock>
-        </div>
-      </div>
+                <OpenBlock value={openBlock}>
+                  {(() => {
+                    const card = open.card
+                    if (card.kind === "shared") {
+                      return (
+                        <SharedPartEditor
+                          key={open.id}
+                          shared={card.shared}
+                          draft={sharedPartFor(model, card)}
+                          language={language}
+                          onDraft={(next) =>
+                            model.setDocumentDraft(
+                              open.id,
+                              next && JSON.stringify(next) !== JSON.stringify(card.shared.part)
+                                ? { parts: [next] }
+                                : undefined,
+                            )
+                          }
+                        />
+                      )
+                    }
+                    if (card.kind === "document") {
+                      return (
+                        <DocumentEditor
+                          key={open.id}
+                          view={card.view}
+                          draft={documentFor(model, card)}
+                          language={editedIn(open, language)}
+                          hideActions
+                          onDraft={(next) =>
+                            model.setDocumentDraft(
+                              open.id,
+                              next && JSON.stringify(next) !== JSON.stringify(documentOf(card.view)) ? next : undefined,
+                            )
+                          }
+                        />
+                      )
+                    }
+                    return (
+                      <ShortTextEditor
+                        key={open.id}
+                        entry={card.text.entry}
+                        path={card.text.path}
+                        languages={openTextLanguages}
+                        colours={model.colours}
+                        draft={model.draft[open.id]}
+                        status={card.text.status}
+                        highlight={highlight?.id === open.id ? highlight : null}
+                        fallbacks={model.shared.fallenBack.get(open.id) ?? []}
+                        takingOver={model.takingOver}
+                        onChange={(changedLanguage, value) => model.set(open.id, changedLanguage, value)}
+                        onTakeOver={model.takeOverOf(card.text.entry)}
+                        onActiveLanguage={setLanguage}
+                        onErrorChange={setShortTextError}
+                      />
+                    )
+                  })()}
+                </OpenBlock>
+              </div>
+            </div>
 
-      {open.card.kind === "text" ? (
-        <SaveBar
-          changes={openDraftCount}
-          saving={model.save.isPending}
-          onDiscard={() => setDraftValue(TEXTS_FILE, open.id, undefined)}
-          onSave={() => model.submit(open.id)}
-          saveLabel={t("steward.document-editor.save")}
-          discardLabel={t("steward.document-editor.discard")}
-          extraActions={
-            <Hint
-              tip={
-                <span className="inline-flex items-center gap-1.5">
-                  <span>{t("steward.texts.shortcut-save-next")}</span>
-                  <ShortcutKeys keys="Mod+Enter" />
-                </span>
-              }
-            >
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={openDraftCount === 0 || model.save.isPending}
-                onClick={saveAndNext}
-              >
-                {t("steward.texts.save-and-next")}
-              </Button>
-            </Hint>
-          }
-        />
-      ) : null}
+            {open.card.kind === "text" ? (
+              <SaveBar
+                changes={openDraftCount}
+                saving={model.save.isPending}
+                error={shortTextError?.message}
+                onJumpToError={shortTextError ? jumpToShortTextError : undefined}
+                onDiscard={() => setDraftValue(TEXTS_FILE, open.id, undefined)}
+                onSave={() => model.submit(open.id)}
+                saveLabel={t("steward.document-editor.save")}
+                discardLabel={t("steward.document-editor.discard")}
+                extraActions={
+                  <Hint
+                    tip={
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>{t("steward.texts.shortcut-save-next")}</span>
+                        <ShortcutKeys keys="Mod+Enter" />
+                      </span>
+                    }
+                  >
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={openDraftCount === 0 || model.save.isPending || Boolean(shortTextError)}
+                      onClick={saveAndNext}
+                    >
+                      {t("steward.texts.save-and-next")}
+                    </Button>
+                  </Hint>
+                }
+              />
+            ) : open.card.kind === "document" ? (
+              (() => {
+                const docCard = open.card
+                return (
+                  <DocumentSaveBar
+                    key={open.id}
+                    view={docCard.view}
+                    draft={documentFor(model, docCard)}
+                    language={editedIn(open, language)}
+                    onDraft={(next) =>
+                      model.setDocumentDraft(
+                        open.id,
+                        next && JSON.stringify(next) !== JSON.stringify(documentOf(docCard.view)) ? next : undefined,
+                      )
+                    }
+                    onSaveAndNext={saveAndNext}
+                    saveHandleRef={docSaveRef}
+                  />
+                )
+              })()
+            ) : null}
+          </>
+        )
+        return open.card.kind === "document" ? (
+          <section aria-label={open.name} className="flex min-h-0 flex-1 flex-col">
+            {scrollAndBar}
+          </section>
+        ) : (
+          scrollAndBar
+        )
+      })()}
     </article>
   ) : (
     <div className="flex h-full flex-1 items-center justify-center p-6">
@@ -694,13 +758,17 @@ export function TranslationsView({
         <SplitView
           className="min-h-0 flex-1"
           sidebar={
-            isDrawerList ? undefined : (
+            isDrawerList ? undefined : isTogglePreview && previewOpen && previewPaneContent ? (
+              <div className="flex h-full min-h-0 w-translations-preview flex-col">{previewPaneContent}</div>
+            ) : (
               <div className="flex h-full min-h-0 w-translations-list flex-col">{listNode}</div>
             )
           }
           inspector={
-            !isTogglePreview || previewOpen ? (
-              <div className="flex h-full min-h-0 w-translations-preview flex-col">{previewPaneContent}</div>
+            previewPaneContent && (!isTogglePreview || (isDrawerList && previewOpen)) ? (
+              <div className="flex h-80 min-h-0 w-full flex-col lg:h-full lg:w-translations-preview">
+                {previewPaneContent}
+              </div>
             ) : undefined
           }
         >
@@ -720,59 +788,4 @@ export function TranslationsView({
       ) : null}
     </div>
   )
-}
-
-function ItemMarks({
-  model,
-  item,
-  language,
-  uses,
-}: {
-  model: TextsModel
-  item: WorkspaceItem
-  language: Language
-  uses: BlockUses | undefined
-}) {
-  const card = item.card
-  const useTotal = uses ? uses.texts.length + uses.documents.length : undefined
-  return (
-    <>
-      {useTotal !== undefined ? (
-        <Badge variant="outline" className="shrink-0 tabular-nums text-muted-foreground">
-          {t("steward.texts.uses-count", { count: useTotal })}
-        </Badge>
-      ) : null}
-      {card.kind === "shared" ? null : card.kind === "text" ? (
-        isBuildingBlock(card.text.entry) ? null : (
-          <Pills entry={card.text.entry} places={model.shared.places} />
-        )
-      ) : (
-        <>
-          <DocumentMarks view={card.view} />
-          <ComponentCount view={card.view} draft={documentFor(model, card)} language={editedIn(item, language)} />
-        </>
-      )}
-      {card.kind === "text" && !card.text.entry.inBundle ? (
-        <Badge variant="outline" className="shrink-0 text-muted-foreground">
-          {t("steward.settings.not-in-bundle")}
-        </Badge>
-      ) : null}
-      {item.status.fallenBack ? <FallenBack /> : null}
-      {item.status.draft ? <DraftDot /> : null}
-      {item.status.missing ? (
-        <Badge variant="outline" className="shrink-0 text-warning">
-          {t("steward.texts.untranslated")}
-        </Badge>
-      ) : null}
-      {item.status.changed && card.kind === "text" && hasServerOverride(card.text.entry) ? (
-        <Badge variant="outline" className="shrink-0 text-success">
-          {t("steward.texts.status", { status: choice("CHANGED") })}
-        </Badge>
-      ) : null}
-    </>
-  )
-}
-
-function hasServerOverride(entry: { overrides: Record<string, string[]> }): boolean {
-  return Object.keys(entry.overrides).length > 0
 }

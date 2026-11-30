@@ -597,6 +597,7 @@ function HoverMenu({
         <Hint tip={label}>
           <Button
             type="button"
+            tabIndex={-1}
             size="icon-sm"
             variant={hover.length > 0 ? "secondary" : "ghost"}
             aria-label={label}

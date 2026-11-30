@@ -369,7 +369,7 @@ describe("an open document", { timeout: 15_000 }, () => {
     const editor = await openContribution()
     fireEvent.change(unfold(editor), { target: { value: "Support" } })
 
-    expect(await within(editor).findByText("it draws 41 components, Discord draws 40")).toBeTruthy()
+    expect((await within(editor).findAllByText("it draws 41 components, Discord draws 40")).length).toBeGreaterThan(0)
     expect(within(editor).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true)
   })
 

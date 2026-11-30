@@ -464,7 +464,7 @@ describe("placeholders", () => {
     }),
   ])
 
-  it("shows what the validator says of the typed text, and leaves the refusal to the save", async () => {
+  it("shows what the validator says of the typed text, and blocks the save", async () => {
     vi.stubGlobal(
       "fetch",
       backend(greeting, undefined, {
@@ -490,8 +490,8 @@ describe("placeholders", () => {
 
     fireEvent.change(await source("Greeting"), { target: { value: "Hello {palyer}" } })
 
-    await screen.findByText("this message offers player, not {palyer}")
-    expect(asButton(screen.getByRole("button", { name: "Save" })).disabled).toBe(false)
+    await screen.findAllByText("this message offers player, not {palyer}")
+    expect(asButton(screen.getByRole("button", { name: "Save" })).disabled).toBe(true)
   })
 
   it("inserts a declared placeholder from the menu where the caret is", async () => {
@@ -682,5 +682,74 @@ describe("a plural as its cases", () => {
 
     const one = await screen.findByRole("textbox", { name: "Days one" })
     expect(within(one).getByText("day").style.color).toBe("rgb(18, 52, 86)")
+  })
+})
+
+describe("Ctrl+Enter on a dirty Discord document", () => {
+  it("saves the document draft before advancing to the next filtered item", async () => {
+    const saved: { path: string; body: unknown }[] = []
+    const doc = view(
+      { name: "welcome-guide", title: "Welcome guide", area: "Onboarding" },
+      { parts: [{ type: "TEXT", lines: [{ text: { en: "Hello" } }] }] },
+    )
+    const docs = documents([doc])
+    vi.stubGlobal(
+      "fetch",
+      backend(listing([text({ key: "welcome", name: "Welcome", texts: { en: ["Hi"] } })]), undefined, {
+        documents: docs,
+        render: () => ({ components: [{ type: 10, content: "Hello" }] }),
+        versions: () => [],
+        saveDocument: (path, document) => {
+          saved.push({ path, body: document })
+          return documents([{ ...doc, written: document }])
+        },
+      }),
+    )
+    draw(<Page />)
+    await openItem("Welcome guide")
+
+    const field = await screen.findByDisplayValue("Hello")
+    fireEvent.change(field, { target: { value: "Updated guide" } })
+    fireEvent.keyDown(field, { key: "Enter", ctrlKey: true })
+
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect(saved[0].path).toBe("discord/welcome-guide")
+    expect(await screen.findByRole("article", { name: "Welcome" })).toBeTruthy()
+  })
+})
+
+describe("short-text SaveBar check error blocking", () => {
+  it("blocks Save, Ctrl+S, and Ctrl+Enter when useMessageCheck reports an error and surfaces the error", async () => {
+    const saved: unknown[] = []
+    vi.stubGlobal(
+      "fetch",
+      backend(
+        listing([text({ key: "welcome", name: "Welcome", texts: { en: ["Hi"] }, format: "MINIMESSAGE" })], {
+          languages: ["en"],
+        }),
+        (body) => {
+          saved.push(body)
+          return {}
+        },
+        {
+          check: (value) => (value.includes("<broken>") ? [{ error: true, text: words("Unclosed tag") }] : []),
+        },
+      ),
+    )
+    draw(<Page />)
+    await openItem("Welcome")
+
+    const field = await source("Welcome")
+    fireEvent.change(field, { target: { value: "<broken>" } })
+
+    const bar = await screen.findByText("Unclosed tag", { selector: '[data-slot="save-bar"] *' })
+    expect(bar).toBeTruthy()
+    expect(
+      asButton(within(bar.closest('[data-slot="save-bar"]')!).getByRole("button", { name: "Save" })).disabled,
+    ).toBe(true)
+
+    fireEvent.keyDown(field, { key: "s", ctrlKey: true })
+    fireEvent.keyDown(field, { key: "Enter", ctrlKey: true })
+    expect(saved).toHaveLength(0)
   })
 })

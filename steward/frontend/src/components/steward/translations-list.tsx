@@ -1,16 +1,22 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 import { CaretRightIcon } from "@/components/ui/icons"
 
-import type { TranslationStatus } from "@/lib/api"
-import type { Area, Item, Section } from "@/lib/translation-items"
-import type { TextGroup } from "@/lib/text-places"
+import type { BlockUses, Document, DocumentPart, TranslationStatus } from "@/lib/api"
+import { documentId, documentOf, sharedPartId, type PageCard } from "@/lib/documents"
+import { ENGLISH, overrideOf, packagedOf, type Language } from "@/lib/message-text"
+import { isBuildingBlock, type TextGroup } from "@/lib/text-places"
+import { documentWords, type Area, type Item, type Section } from "@/lib/translation-items"
 import { choice, t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
+import { ComponentCount, DocumentMarks } from "@/components/steward/document-editor"
 import { EmptyState } from "@/components/steward/empty-state"
 import { SearchField } from "@/components/steward/filter-bar"
 import { ListRow } from "@/components/steward/list-row"
+import type { MessageDraft } from "@/components/steward/message-editor/message-editor"
+import { DraftDot } from "@/components/steward/settings-view"
 import { Hint } from "@/components/steward/status"
 import { SERVICE_ICON, TERM_ICON } from "@/components/steward/term-icons"
+import { FallenBack, Pills, type TextsModel } from "@/components/steward/texts"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
@@ -175,7 +181,7 @@ function FilterChip({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "inline-flex h-6 items-center gap-1 rounded-md border px-2 text-badge font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        "inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-badge font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
         active
           ? "border-primary bg-primary/15 text-primary-text"
           : "border-border bg-card text-muted-foreground hover:bg-control hover:text-foreground",
@@ -304,18 +310,26 @@ export function TranslationsList({
     return null
   }, [flatRows, scrollTop])
 
-  // Compute filter chip counts against the current scope (and other active facets).
+  // Cross-filter chip counts against the search-matched scope and the other active facets.
   const surfaceCounts = useMemo(() => {
     const counts: Record<TextGroup, number> = { GAME: 0, DISCORD: 0, STEWARD: 0, VALUES: 0 }
-    for (const item of scopedItems) counts[item.surface]++
+    for (const item of scopedItems) {
+      if (filters.kind !== undefined && item.itemKind !== filters.kind) continue
+      if (filters.status !== undefined && !matchesStatus(item.status, filters.status)) continue
+      counts[item.surface]++
+    }
     return counts
-  }, [scopedItems])
+  }, [scopedItems, filters.kind, filters.status])
 
   const kindCounts = useMemo(() => {
     const counts: Record<KindFilter, number> = { TEXT: 0, DOCUMENT: 0, BLOCK: 0 }
-    for (const item of scopedItems) counts[item.itemKind]++
+    for (const item of scopedItems) {
+      if (filters.surface !== undefined && item.surface !== filters.surface) continue
+      if (filters.status !== undefined && !matchesStatus(item.status, filters.status)) continue
+      counts[item.itemKind]++
+    }
     return counts
-  }, [scopedItems])
+  }, [scopedItems, filters.surface, filters.status])
 
   const statusCounts = useMemo(() => {
     const counts: Record<StatusFilter, number> = {
@@ -326,6 +340,8 @@ export function TranslationsList({
       DRAFT: 0,
     }
     for (const item of scopedItems) {
+      if (filters.surface !== undefined && item.surface !== filters.surface) continue
+      if (filters.kind !== undefined && item.itemKind !== filters.kind) continue
       if (item.status.changed) counts.CHANGED++
       if (item.status.missing) counts.MISSING++
       if (item.status.identical) counts.IDENTICAL++
@@ -333,20 +349,24 @@ export function TranslationsList({
       if (item.status.draft) counts.DRAFT++
     }
     return counts
-  }, [scopedItems])
+  }, [scopedItems, filters.surface, filters.kind])
 
   const hasActiveFilter = filters.surface !== undefined || filters.kind !== undefined || filters.status !== undefined
 
-  const surfaces: TextGroup[] = filters.includeSteward
-    ? ["GAME", "DISCORD", "STEWARD", "VALUES"]
-    : ["GAME", "DISCORD", "VALUES"]
+  const surfaces: TextGroup[] = filters.includeSteward ? ["GAME", "DISCORD", "STEWARD"] : ["GAME", "DISCORD"]
   const kinds: KindFilter[] = ["TEXT", "DOCUMENT", "BLOCK"]
   const statuses: StatusFilter[] = ["DRAFT", "FALLEN_BACK", "MISSING", "IDENTICAL", "CHANGED"]
+  const shownSurfaces = surfaces.filter((surface) => surfaceCounts[surface] > 0 || filters.surface === surface)
+  const shownKinds = kinds.filter((kind) => kindCounts[kind] > 0 || filters.kind === kind)
+  const showSurfaceGroup = shownSurfaces.length > 1 || filters.surface !== undefined
+  const showKindGroup = shownKinds.length > 1 || filters.kind !== undefined
   const shownStatuses = statuses.filter((status) => statusCounts[status] > 0 || filters.status === status)
+  const onlyStewardHidden =
+    flatRows.length === 0 && !filters.includeSteward && stewardCount > 0 && query.trim() === "" && !hasActiveFilter
 
   return (
     <div ref={listContainerRef} className="flex h-full min-h-0 w-full flex-col bg-background">
-      <div className="flex shrink-0 flex-col gap-2 border-b border-border p-3">
+      <div className="flex shrink-0 flex-col gap-1.5 border-b border-border p-2">
         <div className="flex">
           <SearchField
             inputRef={searchInputRef}
@@ -383,33 +403,46 @@ export function TranslationsList({
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("steward.texts.surface-label")}>
-          {surfaces
-            .filter((surface) => surfaceCounts[surface] > 0 || filters.surface === surface)
-            .map((surface) => (
-              <FilterChip
-                key={surface}
-                active={filters.surface === surface}
-                label={t("steward.texts.group", { group: choice(surface) })}
-                count={surfaceCounts[surface]}
-                onClick={() => onFilters({ ...filters, surface: filters.surface === surface ? undefined : surface })}
-              />
-            ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("steward.texts.kind-label")}>
-          {kinds
-            .filter((kind) => kindCounts[kind] > 0 || filters.kind === kind)
-            .map((kind) => (
-              <FilterChip
-                key={kind}
-                active={filters.kind === kind}
-                label={t("steward.texts.kind", { kind: choice(kind) })}
-                count={kindCounts[kind]}
-                onClick={() => onFilters({ ...filters, kind: filters.kind === kind ? undefined : kind })}
-              />
-            ))}
-        </div>
+        {showSurfaceGroup || showKindGroup ? (
+          <div className="flex flex-wrap items-center gap-1">
+            {showSurfaceGroup ? (
+              <div
+                className="inline-flex flex-wrap items-center gap-1"
+                role="group"
+                aria-label={t("steward.texts.surface-label")}
+              >
+                {shownSurfaces.map((surface) => (
+                  <FilterChip
+                    key={surface}
+                    active={filters.surface === surface}
+                    label={t("steward.texts.group", { group: choice(surface) })}
+                    count={surfaceCounts[surface]}
+                    onClick={() =>
+                      onFilters({ ...filters, surface: filters.surface === surface ? undefined : surface })
+                    }
+                  />
+                ))}
+              </div>
+            ) : null}
+            {showKindGroup ? (
+              <div
+                className="inline-flex flex-wrap items-center gap-1"
+                role="group"
+                aria-label={t("steward.texts.kind-label")}
+              >
+                {shownKinds.map((kind) => (
+                  <FilterChip
+                    key={kind}
+                    active={filters.kind === kind}
+                    label={t("steward.texts.kind", { kind: choice(kind) })}
+                    count={kindCounts[kind]}
+                    onClick={() => onFilters({ ...filters, kind: filters.kind === kind ? undefined : kind })}
+                  />
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         {shownStatuses.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("steward.texts.status-label")}>
@@ -450,6 +483,18 @@ export function TranslationsList({
           <div className="p-4">
             <EmptyState
               title={query.trim() !== "" || hasActiveFilter ? t("steward.settings.no-match") : t("steward.texts.none")}
+              action={
+                onlyStewardHidden ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onFilters({ ...filters, includeSteward: true })}
+                  >
+                    {t("steward.texts.steward-scope")} ({stewardCount})
+                  </Button>
+                ) : undefined
+              }
             />
           </div>
         ) : (
@@ -562,6 +607,113 @@ export function UsedInLinks({
       </ul>
     </div>
   )
+}
+
+/** Metadata badges for the open translation item's header. */
+export function ItemMarks({
+  model,
+  item,
+  language,
+  uses,
+}: {
+  model: TextsModel
+  item: WorkspaceItem
+  language: Language
+  uses: BlockUses | undefined
+}) {
+  const card = item.card
+  const useTotal = uses ? uses.texts.length + uses.documents.length : undefined
+  const docFor = (docCard: PageCard & { kind: "document" }): Document =>
+    model.drafts[documentId(docCard.view.declaration)] ?? documentOf(docCard.view)
+  const docLang: Language = card.kind === "document" && card.view.declaration.englishOnly ? ENGLISH : language
+  return (
+    <>
+      {useTotal !== undefined ? (
+        <Badge variant="outline" className="shrink-0 tabular-nums text-muted-foreground">
+          {t("steward.texts.uses-count", { count: useTotal })}
+        </Badge>
+      ) : null}
+      {card.kind === "shared" ? null : card.kind === "text" ? (
+        isBuildingBlock(card.text.entry) ? null : (
+          <Pills entry={card.text.entry} places={model.shared.places} />
+        )
+      ) : (
+        <>
+          <DocumentMarks view={card.view} />
+          <ComponentCount view={card.view} draft={docFor(card)} language={docLang} />
+        </>
+      )}
+      {card.kind === "text" && !card.text.entry.inBundle ? (
+        <Badge variant="outline" className="shrink-0 text-muted-foreground">
+          {t("steward.settings.not-in-bundle")}
+        </Badge>
+      ) : null}
+      {item.status.fallenBack ? <FallenBack /> : null}
+      {item.status.draft ? <DraftDot /> : null}
+      {item.status.missing ? (
+        <Badge variant="outline" className="shrink-0 text-warning">
+          {t("steward.texts.untranslated")}
+        </Badge>
+      ) : null}
+      {item.status.changed && card.kind === "text" && Object.keys(card.text.entry.overrides).length > 0 ? (
+        <Badge variant="outline" className="shrink-0 text-success">
+          {t("steward.texts.status", { status: choice("CHANGED") })}
+        </Badge>
+      ) : null}
+    </>
+  )
+}
+
+/** Builds the lowercase local search haystack for a translation item. */
+export function haystackOf(item: Item, sectionLabel: string, areaLabel: string): string {
+  const parts: string[] = [item.id, item.name, sectionLabel, areaLabel, ...item.trail]
+  if (item.card.kind === "text") {
+    const entry = item.card.text.entry
+    parts.push(entry.bundle, entry.key)
+    for (const variants of Object.values(entry.texts)) parts.push(...variants)
+    for (const variants of Object.values(entry.overrides)) parts.push(...variants)
+  } else if (item.card.kind === "document") {
+    parts.push(item.card.view.declaration.name, item.card.view.declaration.area)
+    const doc = documentOf(item.card.view)
+    parts.push(documentWords(doc, ENGLISH), documentWords(doc, "de"))
+  } else {
+    parts.push(item.card.shared.name)
+  }
+  return parts.join("\n").toLowerCase()
+}
+
+/** Recomputes missing/identical status flags live from an unsaved short-text draft. */
+export function liveDraftStatus(
+  base: ItemStatusFlags,
+  item: Item,
+  entryDraft: MessageDraft | undefined,
+  languagesOf: (bundle: string) => Language[],
+): ItemStatusFlags {
+  if (item.card.kind !== "text" || !entryDraft) return base
+  const entry = item.card.text.entry
+  const entryLanguages = languagesOf(entry.bundle)
+  const primaryOf = (lang: Language) => {
+    const typed = entryDraft[lang]
+    const packaged = packagedOf(entry, lang)
+    const override = overrideOf(entry, lang)
+    const variants = typed === undefined ? (override ?? packaged) : (typed ?? packaged)
+    return variants[0] ?? ""
+  }
+  const enPrimary = primaryOf(ENGLISH)
+  const missing = entryLanguages.some((lang) => primaryOf(lang).trim() === "")
+  const identical = entryLanguages.some(
+    (lang) =>
+      lang !== ENGLISH && primaryOf(lang).trim() !== "" && enPrimary.trim() !== "" && primaryOf(lang) === enPrimary,
+  )
+  return { ...base, missing, identical }
+}
+
+export function sharedPartFor(model: TextsModel, card: PageCard & { kind: "shared" }): DocumentPart {
+  return model.drafts[sharedPartId(card.shared.name)]?.parts[0] ?? card.shared.part
+}
+
+export function documentFor(model: TextsModel, card: PageCard & { kind: "document" }): Document {
+  return model.drafts[documentId(card.view.declaration)] ?? documentOf(card.view)
 }
 
 /** Filters items by status chip. Exported for reuse in the workspace controller. */

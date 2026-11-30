@@ -1,0 +1,174 @@
+import { PaperPlaneTiltIcon } from "@/components/ui/icons"
+import { useCallback, useEffect, type RefObject } from "react"
+import { toast } from "sonner"
+
+import type { Document, DocumentView } from "@/lib/api"
+import type { Language } from "@/lib/message-text"
+import { useDocumentDrawing, useGameAction, useSaveDocument } from "@/lib/queries"
+import { useShortcut } from "@/lib/shortcuts"
+import { t } from "@/lib/texts"
+import { useDebounced } from "@/lib/use-debounced"
+import { RequestIcon } from "@/components/steward/game-actions"
+import { ShortcutKeys } from "@/components/steward/kbd"
+import { PAUSE_MS } from "@/components/steward/message-editor/document-preview"
+import { Failure } from "@/components/steward/query-state"
+import { Hint } from "@/components/steward/status"
+import { Button } from "@/components/ui/button"
+
+/** Saves the open document if dirty and valid, calling `onDone` on completion; returns false when blocked. */
+export type DocumentSaveHandle = (onDone?: () => void) => boolean
+
+/** Docked footer bar for a document in the Translations workspace, outside the scroll container. */
+export function DocumentSaveBar({
+  view,
+  draft,
+  language,
+  onDraft,
+  onSaveAndNext,
+  saveHandleRef,
+}: {
+  view: DocumentView
+  draft: Document
+  language: Language
+  onDraft: (draft: Document | undefined) => void
+  onSaveAndNext?: () => void
+  saveHandleRef?: RefObject<DocumentSaveHandle | null>
+}) {
+  const save = useSaveDocument()
+  const drawing = useDocumentDrawing(view.declaration, useDebounced(draft, PAUSE_MS), language)
+  const shown = view.written ?? view.packaged
+  const changed = JSON.stringify(draft) !== JSON.stringify(shown)
+  const problems = drawing.data?.problems ?? []
+  const firstError = problems.find((problem) => problem.error)?.text
+  const refused = firstError !== undefined
+  const name = view.declaration.title
+  const sendable = view.game || view.declaration.shape === "MESSAGE" || view.declaration.shape === "PLAIN"
+  const sendLabel = view.game ? t("steward.message-editor.show-in-game") : t("steward.message-editor.send-in-discord")
+  const send = useGameAction()
+
+  const submit = useCallback(
+    (onDone?: () => void) => {
+      save.mutate(
+        { declaration: view.declaration, document: draft },
+        {
+          onSuccess: () => {
+            onDraft(undefined)
+            toast.success(t("steward.document-editor.saved", { document: name }))
+            onDone?.()
+          },
+        },
+      )
+    },
+    [save, view.declaration, draft, onDraft, name],
+  )
+
+  useEffect(() => {
+    if (!saveHandleRef) return undefined
+    saveHandleRef.current = (onDone) => {
+      if (!changed) {
+        onDone?.()
+        return true
+      }
+      if (refused || save.isPending) return false
+      submit(onDone)
+      return true
+    }
+    return () => {
+      saveHandleRef.current = null
+    }
+  }, [saveHandleRef, changed, refused, save.isPending, submit])
+
+  useShortcut(
+    {
+      id: "document.save",
+      keys: "Mod+S",
+      label: t("steward.document-editor.save"),
+      scope: "Editor",
+      allowInInput: true,
+      run: () => {
+        if (changed && !refused && !save.isPending) submit()
+      },
+    },
+    changed,
+  )
+
+  return (
+    <div
+      data-slot="save-bar"
+      className="flex min-h-savebar shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-card px-4 py-2"
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        {sendable ? (
+          <Hint tip={sendLabel}>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              aria-label={sendLabel}
+              aria-invalid={send.isError || undefined}
+              disabled={refused || send.isPending}
+              onClick={() =>
+                send.mutate({
+                  path: "/api/document-preview",
+                  body: { declaration: view.declaration, document: draft, language },
+                })
+              }
+            >
+              <RequestIcon request={send} icon={PaperPlaneTiltIcon} />
+            </Button>
+          </Hint>
+        ) : null}
+        {firstError ? (
+          <span role="alert" className="truncate text-label text-destructive">
+            {firstError}
+          </span>
+        ) : null}
+        {save.error ? <Failure error={save.error} write /> : null}
+        {send.error ? <Failure error={send.error} write /> : null}
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={!changed || save.isPending}
+          onClick={() => onDraft(undefined)}
+        >
+          {t("steward.document-editor.discard")}
+        </Button>
+        {onSaveAndNext ? (
+          <Hint
+            tip={
+              <span className="inline-flex items-center gap-1.5">
+                <span>{t("steward.texts.shortcut-save-next")}</span>
+                <ShortcutKeys keys="Mod+Enter" />
+              </span>
+            }
+          >
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={!changed || refused || save.isPending}
+              onClick={onSaveAndNext}
+            >
+              {t("steward.texts.save-and-next")}
+            </Button>
+          </Hint>
+        ) : null}
+        <Hint
+          tip={
+            <span className="inline-flex items-center gap-1.5">
+              <span>{t("steward.document-editor.save")}</span>
+              <ShortcutKeys keys="Mod+S" />
+            </span>
+          }
+        >
+          <Button type="button" size="sm" disabled={!changed || refused || save.isPending} onClick={() => submit()}>
+            {t("steward.document-editor.save")}
+          </Button>
+        </Hint>
+      </div>
+    </div>
+  )
+}

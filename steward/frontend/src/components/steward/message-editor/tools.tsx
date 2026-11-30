@@ -23,6 +23,7 @@ export function ToolButton({
     <Hint tip={label}>
       <Button
         type="button"
+        tabIndex={-1}
         size="icon-sm"
         variant={pressed ? "secondary" : "ghost"}
         aria-label={label}
@@ -55,6 +56,7 @@ export function MenuTrigger({
     <Hint tip={label}>
       <Button
         type="button"
+        tabIndex={-1}
         size="icon-sm"
         variant={pressed ? "secondary" : "ghost"}
         aria-label={label}

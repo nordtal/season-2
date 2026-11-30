@@ -1,9 +1,9 @@
-import { useMemo } from "react"
+import { useCallback, useEffect, useMemo, useRef } from "react"
 import { ArrowCounterClockwiseIcon, EraserIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
 
 import type { MessageEntry, MessageExamples, MessageFallback, MessagePreviewTarget, TranslationStatus } from "@/lib/api"
 import { languageName } from "@/lib/language-names"
-import { overrideOf, packagedOf, type Language } from "@/lib/message-text"
+import { ENGLISH, overrideOf, packagedOf, type Language } from "@/lib/message-text"
 import { useGlyphs, useMessageCheck, useMessageExamples, useMessageSyntax } from "@/lib/queries"
 import { branchesOf, formatOf, longestLength, parse } from "@/lib/rich-text"
 import { previewPlacesOf, type Places } from "@/lib/text-places"
@@ -33,6 +33,7 @@ export type ShortTextEditorProps = {
   onChange: (language: Language, value: string[] | null | undefined) => void
   onTakeOver: (language: Language, texts: string[]) => void
   onActiveLanguage?: (language: Language) => void
+  onErrorChange?: (error: { language: Language; message: string } | null) => void
 }
 
 /**
@@ -52,6 +53,7 @@ export function ShortTextEditor({
   onChange,
   onTakeOver,
   onActiveLanguage,
+  onErrorChange,
 }: ShortTextEditorProps) {
   const ref = useLanding(highlight)
   const syntax = useMessageSyntax()
@@ -63,6 +65,38 @@ export function ShortTextEditor({
   const toneTags = useMemo(() => Object.keys(tones), [tones])
   const kinds = syntax.data?.kinds ?? {}
   const format = formatOf(entry.format)
+
+  const englishTyped = draft?.[ENGLISH]
+  const englishPackaged = packagedOf(entry, ENGLISH)
+  const englishOverride = overrideOf(entry, ENGLISH)
+  const englishVariants =
+    englishTyped === undefined ? (englishOverride ?? englishPackaged) : (englishTyped ?? englishPackaged)
+  const englishPrimary = englishVariants[0] ?? ""
+
+  const errorsRef = useRef<Partial<Record<Language, string>>>({})
+  const reportError = useCallback(
+    (lang: Language, errorText: string | null) => {
+      if (errorText === null) delete errorsRef.current[lang]
+      else errorsRef.current[lang] = errorText
+      if (!onErrorChange) return
+      for (const candidate of languages) {
+        const found = errorsRef.current[candidate]
+        if (found !== undefined) {
+          onErrorChange({ language: candidate, message: found })
+          return
+        }
+      }
+      onErrorChange(null)
+    },
+    [languages, onErrorChange],
+  )
+
+  useEffect(() => {
+    return () => {
+      errorsRef.current = {}
+      onErrorChange?.(null)
+    }
+  }, [onErrorChange])
 
   return (
     <div
@@ -79,6 +113,7 @@ export function ShortTextEditor({
           path={path}
           language={language}
           multiLanguage={languages.length > 1}
+          englishPrimary={englishPrimary}
           format={format}
           tones={tones}
           toneTags={toneTags}
@@ -91,6 +126,7 @@ export function ShortTextEditor({
           onChange={(value) => onChange(language, value)}
           onTakeOver={(texts) => onTakeOver(language, texts)}
           onFocus={() => onActiveLanguage?.(language)}
+          onError={reportError}
         />
       ))}
       {entry.description ? <p className="text-caption text-muted-foreground">{entry.description}</p> : null}
@@ -103,6 +139,7 @@ function LanguageSection({
   path,
   language,
   multiLanguage,
+  englishPrimary,
   format,
   tones,
   toneTags,
@@ -115,11 +152,13 @@ function LanguageSection({
   onChange,
   onTakeOver,
   onFocus,
+  onError,
 }: {
   entry: MessageEntry
   path: string
   language: Language
   multiLanguage: boolean
+  englishPrimary: string
   format: ReturnType<typeof formatOf>
   tones: Record<string, string>
   toneTags: string[]
@@ -132,6 +171,7 @@ function LanguageSection({
   onChange: (value: string[] | null | undefined) => void
   onTakeOver: (texts: string[]) => void
   onFocus: () => void
+  onError: (language: Language, error: string | null) => void
 }) {
   const words = useWords()
   const fill = fillOf(entry.args, examples, words(language, entry.bundle))
@@ -146,7 +186,18 @@ function LanguageSection({
   const checked = useDebounced(typed === undefined ? null : primaryText, CHECK_DELAY)
   const check = useMessageCheck(path, entry.key, checked)
   const problems = typed === undefined ? [] : (check.data ?? [])
-  const hasError = problems.some((problem) => problem.error)
+  const blocking = problems.find((problem) => problem.error)
+  const firstError = blocking ? message(blocking.text) : null
+  const hasError = firstError !== null
+  useEffect(() => {
+    onError(language, firstError)
+    return () => onError(language, null)
+  }, [language, firstError, onError])
+
+  const liveMissing = primaryText.trim() === ""
+  const liveIdentical =
+    language !== ENGLISH && !liveMissing && englishPrimary.trim() !== "" && primaryText === englishPrimary
+
   const baseLabel = entry.name ?? entry.key
   const fieldLabel = multiLanguage ? `${baseLabel} (${language.toUpperCase()})` : baseLabel
 
@@ -157,7 +208,12 @@ function LanguageSection({
   }
 
   return (
-    <section aria-label={languageName(language)} onFocusCapture={onFocus} className="flex min-w-0 flex-col gap-2">
+    <section
+      aria-label={languageName(language)}
+      data-language={language}
+      onFocusCapture={onFocus}
+      className="flex min-w-0 flex-col gap-2"
+    >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <h3 className="text-label font-medium text-foreground">{languageName(language)}</h3>
@@ -169,12 +225,12 @@ function LanguageSection({
               {t("steward.texts.status", { status: choice("DRAFT") })}
             </Badge>
           ) : null}
-          {languageStatus?.missing ? (
+          {liveMissing ? (
             <Badge variant="outline" className="h-4 px-1.5 text-badge text-warning">
               {t("steward.texts.status", { status: choice("MISSING") })}
             </Badge>
           ) : null}
-          {languageStatus?.identical ? (
+          {liveIdentical ? (
             <Badge variant="outline" className="h-4 px-1.5 text-badge text-muted-foreground">
               {t("steward.texts.status", { status: choice("IDENTICAL") })}
             </Badge>
@@ -198,6 +254,7 @@ function LanguageSection({
             <Hint tip={t("steward.settings.undo")}>
               <Button
                 type="button"
+                tabIndex={-1}
                 variant="ghost"
                 size="icon-xs"
                 aria-label={t("steward.settings.undo")}
@@ -211,6 +268,7 @@ function LanguageSection({
             <Hint tip={t("steward.settings.reset-to-packaged")}>
               <Button
                 type="button"
+                tabIndex={-1}
                 variant="ghost"
                 size="icon-xs"
                 aria-label={t("steward.settings.reset-to-packaged")}
@@ -253,6 +311,7 @@ function LanguageSection({
                   <Hint tip={t("steward.message-editor.remove-variant")}>
                     <Button
                       type="button"
+                      tabIndex={-1}
                       variant="ghost"
                       size="icon-xs"
                       aria-label={t("steward.message-editor.remove-variant")}
@@ -268,6 +327,7 @@ function LanguageSection({
         ))}
         <Button
           type="button"
+          tabIndex={-1}
           variant="ghost"
           size="xs"
           className="self-start text-muted-foreground"

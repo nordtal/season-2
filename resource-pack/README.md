@@ -784,15 +784,21 @@ smp shows both boards and the three figures beside the aura board with these fil
 
 - `items/board/sign.json` and its model are the hanging sign, at half size. `textures/block/board/sheet.png` is its
   sheet. The texts and bars on it are Text Displays that `BoardSheet` of `:pack-rendering` lays out.
-- `items/rig/segment.json` is a player head as a unit cube. A figure is 17 of them, and the pack's `core/entity`
-  shaders redraw each as one body part in the skin of the head's account, so a figure changes its skin in place.
-- `shaders/include/rig_table.glsl` names the body part of each marker. The rig generator writes it together with
-  smp's `rig/rig-poses.tsv`, which holds the key poses and the marker of each part. Both files change together,
-  and `RigPosesTest` holds one against the other.
+- `items/rig/segment.json` is a mirrored player head as a unit cube. A figure is 15 of them, and the pack's `core/entity`
+  shaders redraw each as one body part in the skin of the head's account, clipped along its joint mitre planes, so a
+  figure changes its skin in place.
+- `shaders/include/rig_table.glsl` names the body part and mitre slopes of each lightmap marker. `:smp:generateRig`
+  writes it together with smp's `rig/rig-poses.tsv`, `rig/rig-capes.txt` and the cape item and model definitions.
+  `RigPosesTest` verifies that the committed files match the generator.
 - `core/entity.vsh` and `entity.fsh` are the vanilla shaders plus the lines marked `// rig`. A Minecraft version
-  that changes the vanilla files needs the marked lines put into the new files.
-- `items/rig/cape/<hash>.json` is the cape of one design, named by the first 16 digits of its texture's hash.
-  `RigSkin.CAPES` of smp lists the designs. An account with another cape shows none.
+  that changes the vanilla files needs the marked lines put into the new files. Because rig displays stay at their real
+  world coordinates instead of a far offset, shader mods such as Iris keep the figures visible rather than underground,
+  but Iris replaces vanilla `core/entity` shaders so body segments draw the unremapped `player_head` texture while a
+  shader pack is active.
+- `items/rig/cape/<hash>.json` is the cape of one design, named by the first 16 digits of its texture's hash, sharing
+  the parent model `models/item/rig/cape/base.json`. `RigSkin.CAPES` reads `rig/rig-capes.txt`. To add a cape design
+  released later, place its 64 by 32 PNG under `textures/item/rig/cape/<hash>.png` and run `./gradlew :smp:generateRig`.
+  An account with an unknown cape shows none.
 
 ## Vanilla overrides
 
@@ -807,7 +813,7 @@ smp shows both boards and the three figures beside the aura board with these fil
 | `minecraft/textures/gui/sprites/widget/checkbox*.png`          | the four checkbox states at 17 px with the tick centred                                                                                                                                                                                                                                                                                                                                            |
 | `minecraft/lang/en_*.json`, `de_*.json`                        | `menu.custom_screen_info.tooltip`, the Nordtal menu's tooltip, in 8 files                                                                                                                                                                                                                                                                                                                          |
 | `minecraft/shaders/core/item.vsh`, `item.fsh`                  | draw the border wall where a texel is a marker, by the world's environment: `#4A63D9` the snow wall, `#D9634A` the Nether's block wall with glowing seams and rising embers, and `#9A4AD9` the End's block wall with stationary stars and rising motes, each a band on the ground its tint carries up to the build limit as far as the server has stretched the panel; every other item as vanilla |
-| `minecraft/shaders/core/entity.vsh`, `entity.fsh`              | redraw a player head whose display lies far below its place as one body part of a figure at the aura board, in the skin of the head's account; every other entity as vanilla                                                                                                                                                                                                                       |
+| `minecraft/shaders/core/entity.vsh`, `entity.fsh`              | redraw a mirrored player head whose display brightness names a row of `rig_table.glsl` as one body part of a figure at the aura board, clipped along its joint mitre planes, in the skin of the head's account; every other entity as vanilla                                                                                                                                                      |
 
 A vanilla override starts as a copy from the client jar of the season's Minecraft version, the version
 of `paper` in the catalog. It is the jar that Fabric Loom downloads for `:bridge-mod` once, checks

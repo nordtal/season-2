@@ -35,7 +35,7 @@ final class TopThree {
     private static final String[] SHIELDS = {Glyphs.BOARD_SHIELD_1, Glyphs.BOARD_SHIELD_2, Glyphs.BOARD_SHIELD_3};
     private static final String CAPE = "cape";
 
-    /** The pack's shader hides a part further than 56 blocks from the camera along one axis. */
+    /** The view range of the figures beside the aura board. */
     private static final float VIEW_RANGE = 2.0f;
 
     private static final float SHIELD_SCALE = 0.7f;
@@ -172,6 +172,9 @@ final class TopThree {
                             display.setPersistent(false);
                             display.setViewRange(VIEW_RANGE);
                             display.setItemStack(item(slot, name, skin, head));
+                            if (part.variant() >= 0) {
+                                display.setBrightness(poses.brightness(part.variant()));
+                            }
                             display.setTransformation(transformation(at, part));
                         })));
         final RigPoses.Spot badge = poses.badge(slot);
@@ -204,7 +207,9 @@ final class TopThree {
             }
             final RigPoses.Part part = pose.get(name);
             if (part != null) {
-                // A marker never interpolates: half way it would name another part.
+                if (part.variant() >= 0) {
+                    display.setBrightness(poses.brightness(part.variant()));
+                }
                 move(display, transformation(at, part), 0);
             }
         });
@@ -235,9 +240,6 @@ final class TopThree {
 
     private Transformation transformation(final BoardPlace at, final RigPoses.Part part) {
         final Vector3f translation = at.turn(new Vector3f(part.translation()));
-        if (part.variant() >= 0) {
-            translation.add(poses.marker(part.variant()));
-        }
         return new Transformation(
                 translation, at.turn().mul(part.left()), new Vector3f(part.scale()), new Quaternionf(part.right()));
     }

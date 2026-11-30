@@ -37,6 +37,7 @@ layout(location = 2) out vec4 vertexColor;
 
 #ifndef EMISSIVE
 layout(location = 4) out vec4 lightMapColor;
+layout(location = 11) out vec4 rigLightMapColor; // rig
 #endif
 
 #ifndef NO_OVERLAY
@@ -49,12 +50,11 @@ layout(location = 7) out vec2 texCoordGlint;
 #endif
 
 void main() {
-    float rigDepth; // rig
-    vec3 position = rigPosition(Position, rigDepth); // rig
-    gl_Position = ProjMat * ModelViewMat * vec4(position * rigDepth, 1.0); // rig
+    rigInit(Position, Normal, UV2, ModelViewMat); // rig
+    gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
 
-    sphericalVertexDistance = fog_spherical_distance(position); // rig
-    cylindricalVertexDistance = fog_cylindrical_distance(position); // rig
+    sphericalVertexDistance = fog_spherical_distance(Position);
+    cylindricalVertexDistance = fog_cylindrical_distance(Position);
 
 #ifdef PER_FACE_LIGHTING
     vec2 light = minecraft_compute_light(Light0_Direction, Light1_Direction, Normal);
@@ -68,6 +68,7 @@ void main() {
 
 #if !defined(EMISSIVE) && !defined(OIT_ALPHA_ONLY)
     lightMapColor = sample_lightmap(Sampler2, UV2);
+    rigLightMapColor = sample_lightmap(Sampler2, ivec2(13 * 16, 15 * 16)); // rig
 #endif
 
 #if !defined(NO_OVERLAY) && !defined(OIT_ALPHA_ONLY)

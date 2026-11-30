@@ -229,7 +229,7 @@ class BoardSheetTest {
                         new ObjectiveLine("Brew potions", "done", 1.0, true),
                         new ObjectiveLine("Trade emeralds", "0 / 30", 0.0, false)));
         assertEquals(2 + 3 * 2, sheet.texts().size());
-        assertEquals(BoardSheet.RED, sheet.texts().get(1).text().color());
+        assertEquals(BoardSheet.MILESTONE, sheet.texts().get(1).text().color());
         assertEquals(4, sheet.bars().size(), "a full bar has no empty part and an empty one no filled part");
 
         final Cell half = sheet.bars().get(0);

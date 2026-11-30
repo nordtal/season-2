@@ -5,26 +5,25 @@ Tailwind's default theme. The brand blue is a token in the generated `src/brand.
 the tokens and never repeats a value.
 
 `src/design-tokens.test.ts` fails `:steward:viteTest` on a class with a bracketed value that names no token,
-and on a spacing step off the scale. A token of Tailwind's default theme counts as a token. The test reads
-classes only: a declaration in a stylesheet and the rules of Surfaces are checked in review.
+and on a spacing step off the scale. A token of Tailwind's default theme counts as a token.
 
 ## Direction
 
-- **Personality**: a quiet console for one admin. The brand blue marks only what can be clicked.
+- **Personality**: a quiet, dense console for one admin. Mouse and keyboard work on equal terms.
 - **Foundation**: dark only, on warm greys. `primary` is the brand blue and the one accent.
-- **Depth**: tone and a hairline. A raised surface is a lighter tone with a hairline ring. A floating
-  surface adds a shadow.
-- **Steward is designed for the phone first.** The desktop layout follows from the narrow one. Where the
-  two disagree, the phone wins. _(touch sizes and grids checked in `fits-on-a-phone.test.ts`)_
+- **Desktop first**: designed at 1280 to 1440 px. Every view reflows cleanly at 1024, 768 and 390 px. A narrow
+  view may hide a secondary column or docked preview, and never drops a function. _(reflow rules checked in
+  `reflows-to-a-phone.test.ts`)_
+- **Frame and sheet**: the shell frame holds the sidebar in the darkest tone. The workspace sits on it as one
+  sheet in the page tone, with a hairline border and a radius, inset by 8 px on desktop and flush on a phone.
+- **Depth**: tone and a hairline. Each surface level is a lighter warm grey with a readable hairline. A
+  floating surface adds a shadow. Controls carry both a distinct fill and a stronger edge.
 - **Steward shows data, not explanatory text.** Its texts follow Wording in `CONVENTIONS.md`. A sentence
   stays only when it keeps a state honest ("Some of the readings could not be fetched") or reports an error.
-  A confirmation keeps the one sentence that names what is lost. Every other sentence moves into the doc
-  comment where its meaning matters.
-- A tooltip carries only what its badge or button does not show, such as a date, a name or who set it.
-- Every tooltip is Steward's own: `Hint` puts it on the element itself, a control or a mark that takes no focus, and
-  `Tip` wraps a mark in a focusable span. The browser's `title` looks like no other part of Steward and never opens on
-  a phone; a name for a screen reader is `aria-label`.
-  _(checked in `no-native-tooltip.test.ts`)_
+  A confirmation keeps the one sentence that names what is lost.
+- **Tooltips**: every tooltip is Steward's own (`Hint` or `Tip`), carrying only what the control does not
+  show, such as a date, a name or a shortcut. The browser's `title` attribute is forbidden; a name for a
+  screen reader is `aria-label`. _(checked in `no-native-tooltip.test.ts`)_
 
 ## Spacing
 
@@ -35,113 +34,145 @@ every 4px up to 24px, every 8px up to 48px, then 64, 80, 96 and 128px. `SPACING_
 - Parts that belong together are closer to each other than to the padding around them.
 - Groups that do not belong together are further apart than that padding.
 - One component keeps to few steps: one for its padding, one between its parts.
-- A size (width, height, an inset) is any multiple of `--spacing`. A size that recurs, or that is
-  not a multiple, becomes a token.
-- `row`, `cell` and `control` are the height of a table row, the padding of a cell and the least height
-  of a control. A coarse pointer raises `row` and `control`.
-- `max-w-page` is the widest the page's content grows. `max-w-person` is the widest a person grows in a
-  row. `rows` is the width of a table's own box from which its rows fit. A narrower box draws every row
-  as a card.
-- `list` is the height of a list that scrolls inside a page, a dialog or a drawer.
-- `npc-canvas` is the height of the NPC dialogue workspace below the editor head, filling the viewport without scrolling the page. `npc-inspector` is the width of the docked inspector panel and `npc-node` is the width of a step card on the canvas.
+- `row` and `control` are 32 px with a fine pointer, raised to 40 px for a coarse pointer. `cell` is the
+  horizontal padding of a table cell.
+- `sidebar` is 15 rem wide. `rail` is 3.5 rem wide. `page-head` and `savebar` are 3 rem tall.
+- Field widths follow the value they hold: `field-xs` (6 rem), `field-sm` (10 rem), `field-md` (16 rem),
+  `field-lg` (24 rem) or full width. A unit sits as a suffix inside the field. Labels sit above fields in
+  one style, aligned on the section's grid.
+- `max-w-page` is the widest a page's content grows. `max-w-person` is the widest a person grows in a row.
+  `rows` is the width of a table's own box from which its rows fit; a narrower box draws each row as a card.
+- `list` is the height of a scrolling list inside a page, dialog or drawer.
+- `npc-canvas`, `npc-inspector` and `npc-node` size the NPC dialogue workspace below its head.
 
 ## Surfaces
 
-Surfaces stack in three levels, each with a background token and the foreground token that goes on
-it:
+Surfaces stack in five levels, each with its background token and foreground token. Contrast ratios between
+levels, hairlines, control edges and text are enforced in `surface-contrast.test.ts`:
 
-| Level    | What                                                          | Tokens                                                                          |
-| -------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| page     | the background of every page, and the sidebar                 | `background`, `foreground`, and `sidebar` with `sidebar-border`                 |
-| raised   | a card, a table row on a phone, the console, an input, a pill | `card`, `card-foreground`, `secondary`, `secondary-foreground`, `muted` as tint |
-| floating | a popover, a menu, a tooltip, a dialog, a drawer, a toast     | `popover`, `popover-foreground`                                                 |
+| Level    | What                                                      | Tokens                                       |
+| -------- | --------------------------------------------------------- | -------------------------------------------- |
+| frame    | the outer shell background and the sidebar                | `frame`, `sidebar`, `sidebar-border`         |
+| page     | the workspace sheet                                       | `background`, `foreground`                   |
+| raised   | a card, a table row on a phone, the console, a section    | `card`, `card-foreground`, `muted` as tint   |
+| floating | a popover, a menu, a tooltip, a dialog, a drawer, a toast | `popover`, `popover-foreground`              |
+| control  | an input, a select, a secondary button, a pill, a keycap  | `control`, `control-foreground`, `secondary` |
 
-- A surface takes its level's tokens and no other level's.
-- A level above sets itself apart by the depth that Direction names.
-- A border is one hairline in the border token. A divider is the same line.
-- A nested surface's radius is the outer radius less the space between them, never more.
-- `rounded-inherit` gives a scrolling viewport its box's radius.
-- A modal surface has a backdrop in `overlay`. A surface that does not block the page has none.
-- Every control shows focus as the same ring, in the ring token.
-- A colour comes from a token. A token with an opacity (`bg-muted/50`) still counts as the token.
-- **Bordered elements are not nested.** Cards lie flat on the background, side by side. An inner card
-  becomes a heading. _(a table inside a card checked in `no-card-around-a-table.test.ts`)_
+- Each level differs from the level below by at least 1.10:1 (frame sits at least 1.08:1 below page).
+- A hairline (`border`) measures at least 1.5:1 on page and raised surfaces.
+- A control edge (`input`) measures at least 1.8:1 on `control` and 2.2:1 on page and raised surfaces.
+- A nested surface's radius is the outer radius less the space between them, never more. `rounded-inherit`
+  gives a scrolling viewport its box's radius.
+- A modal surface has a backdrop in `overlay`. A non-modal surface has none.
+- Every control shows focus as the same ring in `ring`.
+- **Bordered elements are not nested.** Cards lie flat on the page, side by side. An inner card becomes a
+  heading. _(a table inside a card checked in `no-card-around-a-table.test.ts`)_
 
 ## Colour
 
 - **Only the theme's colours.** A colour value appears only in `src/index.css` and `src/brand.gen.css`.
-  All other code uses their tokens. A colour that no token fits becomes a new token in `index.css`.
-  Content keeps its own colours: Minecraft's chat colours, the game's and Discord's surfaces in a
-  preview, and a colour a person picks. _(checked in `only-theme-colours.test.ts` and
-  `design-tokens.test.ts`)_
-- `primary` is the brand blue. It marks an action and nothing else. `ring` is the same blue, because
-  only an action takes focus.
-- Status has three colours: `success`, `warning` and `destructive`. A status badge also shows a word,
-  so colour is never the only signal.
-- `muted-foreground` is secondary text: a label, a date, a detail.
-- `secondary-hover` is a secondary button under the pointer.
+  Content keeps its own colours: Minecraft chat colours, game and Discord preview surfaces, and user-picked
+  colours. _(checked in `only-theme-colours.test.ts` and `design-tokens.test.ts`)_
+- `primary` is the brand blue. It marks the one primary action of a view, links, the focus ring and
+  selections. The active sidebar row uses a raised neutral surface in `foreground`, not blue.
+- `primary-text` is a lighter tint of the brand blue with at least 4.5:1 contrast on every surface level. It
+  sets links and selected text while `primary` fills buttons.
+- Status has three colours: `success`, `warning` and `destructive`. A status badge always shows a word, so
+  colour is never the only signal.
+- `muted-foreground` is secondary text (labels, dates, details) with at least 4.5:1 on every surface level.
 - `mark` and `mark-wash` draw a placeholder in a text and the mark of hover text.
-- `chart-1` to `chart-5` draw chart series. None of them is blue, because a series cannot be clicked.
-- `enchantment` draws an item's enchantment badges, in the purple of the game's glint.
-- `overlay` is the backdrop behind a dialog, a sheet or a drawer.
+- `chart-1` to `chart-5` draw chart series. None is blue.
+- `enchantment` draws an item's enchantment badges.
+- `overlay` is the backdrop behind a dialog, sheet or drawer.
 
 ## Type
 
-- `font-sans` (Inter) sets the interface. `font-heading` (Outfit) sets a heading and a stat's label.
-  `font-mono` (Monocraft) sets identifiers, code, the console and the game's text in a preview. It also
-  sets a figure that is the whole value: a stat that is a number alone, and the count of players online.
-  A count beside a label, in a badge or in a table keeps the interface face in tabular figures. Monocraft
-  has one weight and is never set bold. Each face is bundled, from its `@fontsource-variable` package or
-  `public/fonts/`; none is fetched while Steward runs. _(faces and bundling checked in
-  `faces-and-icons.test.ts`)_
-- Text sizes are Tailwind's, plus three. `text-caption` is a small label: the line under the brand, a
-  console line on a phone, the details of a network node. `text-badge` is the label of a small badge
-  and a count drawn over an icon. `text-inline` is a chip inside running text, sized to that text.
-- A number in a table, an input or a `tnum` element is set in tabular figures.
-- No class draws a text in capitals. _(checked in `no-uppercase-text.test.ts`)_
+- `font-sans` (Inter) sets the interface, labels, body text, stats and numeric inputs.
+- `font-heading` (Outfit) sets page titles, section headings and stat labels.
+- `font-mono` (Monocraft) sets only what the game or code spells: game text previews, console lines,
+  commands, identifiers, coordinates, keycaps and code files. Monocraft has one weight and is never bold.
+  Figures a person reads or sets use Inter in tabular figures (`tnum`). _(checked in
+  `monocraft-is-for-code.test.ts` and `faces-and-icons.test.ts`)_
+- Six type roles plus the badge floor at 11 px _(checked in `one-type-scale.test.ts`)_:
+  - `text-title`: 20 px, page title in `PageHead`.
+  - `text-heading`: 15 px, section heading.
+  - `text-body` (or `text-sm`): 14 px, body text and controls.
+  - `text-label`: 13 px, form labels and compact rows.
+  - `text-caption` (or `text-xs`): 12 px, metadata, timestamps and secondary hints.
+  - `text-figure`: 24 px, prominent figures and stats.
+  - `text-badge`: 11 px, compact badges and icon counts (the minimum text size).
+  - `text-inline`: 0.75em, inline placeholder chip inside running text.
+- Numbers in tables, inputs and `.tnum` elements use tabular figures.
+- No class draws text in all capitals. _(checked in `no-uppercase-text.test.ts`)_
 
 ## Components
 
-- **Button** (`components/ui/button.tsx`): `default` for the one action of a view, `secondary` and
-  `outline` beside it, `ghost` for an icon or a quiet action, `destructive` for a step that loses data,
-  `link` inside text. `xs`, `sm` and the `icon-*` sizes fit dense rows.
-- **Panel** (`components/steward/panel.tsx`): a titled section without a border. It holds a table.
-- **Card** (`components/ui/card.tsx`): a raised section with a hairline ring. It never holds a table.
-- **DataTable** (`components/steward/data-table.tsx`): every list of rows. Below `rows` each row is a
-  card.
-- **StatusBadge** (`components/steward/status.tsx`): a state in one of the three status colours, or
-  `idle`.
-- **Dialog**: `components/ui/responsive-dialog.tsx` draws a drawer below 640px and a dialog above. Both
-  are floating and modal. _(checked in `dialogs-are-responsive.test.ts`)_
-- **Popover** and **Tooltip**: floating, not modal. A popover is at most the screen's width less
-  `--spacing(8)`. A tooltip lets the pointer through, so it never covers a target the pointer moves to.
-- **Skeleton** (`components/ui/skeleton.tsx`): the waiting state of data, the height of the line it
-  replaces. Every view waits through `QueryState`. _(checked in `one-waiting-state.test.ts`)_
-- **Scroll area**: every scroll container draws the same thin scrollbar in the border colour.
-  _(checked in `one-scrollbar.test.ts`)_
-- **Icons** (`components/ui/icons.tsx`): every icon is a Pixelarticons icon, drawn in the text colour at
-  the size of a line unless a `size-*` class sets it. A file imports its icons from that module, which
-  names each by what it means and maps it to the set's own icon; a new icon is added there. A brand's own
-  logo, such as `app/discord-mark.tsx`, is drawn as the brand draws it. An icon has one weight: there is
-  no bold or filled variant. _(imports, hand-drawn icons and the paths checked in `faces-and-icons.test.ts`)_
-- **Term icons** (`components/steward/term-icons.tsx`): one icon per domain term, as `CONVENTIONS.md`
-  says.
+- **PageHead** (`components/steward/page-head.tsx`): one 48 px row with title, object state and actions (at
+  most one primary), plus an optional underlined tab strip row. Every route uses it. _(checked in
+  `one-page-head.test.ts`)_
+- **SplitView** and **Inspector** (`components/steward/split-view.tsx`, `components/steward/inspector.tsx`):
+  a list or canvas beside a docked panel that edits the selection in place.
+- **Field** and **FormSection** (`components/steward/field.tsx`, `components/steward/form-section.tsx`):
+  label, control, hint, default marker and error on one shared section grid so columns align across rows.
+- **SaveBar** (`components/steward/save-bar.tsx`): docked 48 px footer bar for drafts showing change count,
+  Discard, Save (`Ctrl+S`), and blocking errors with a jump to the field.
+- **EmptyState** (`components/steward/empty-state.tsx`): one line of text and an optional action, with no
+  dashed box. _(checked in `one-empty-state.test.ts`)_
+- **Badge** (`components/ui/badge.tsx`) and **StatusBadge** (`components/steward/status.tsx`): one pill shape
+  and four status tones (`ok`, `warn`, `down`, `idle`).
+- **Segmented** (`components/steward/segmented.tsx`): compact option group with a clear selected state.
+- **ListRow** (`components/steward/list-row.tsx`): 32 px selectable row for lists and virtualised views.
+- **Toolbar** (`components/steward/toolbar.tsx`): compact control strip. Icon-only buttons live in toolbars
+  or row action slots and always carry a `Hint` naming the action and shortcut.
+- **Kbd** (`components/steward/kbd.tsx`): keycap mark for shortcuts.
+- **Button** (`components/ui/button.tsx`): `default` for the one primary action, `secondary` and `outline`
+  beside it, `ghost` for quiet actions, `destructive` for data loss, `link` in prose.
+- **Panel** (`components/steward/panel.tsx`), **Card** (`components/ui/card.tsx`), **DataTable**
+  (`components/steward/data-table.tsx`), **ResponsiveDialog** (`components/ui/responsive-dialog.tsx`),
+  **ScrollArea** (`components/ui/scroll-area.tsx`), **Icons** (`components/ui/icons.tsx`) and **Term icons**
+  (`components/steward/term-icons.tsx`).
+
+## Keyboard
+
+Every global shortcut is declared once in `src/lib/shortcuts.ts`, shown in its control's `Hint` and listed in
+the `?` shortcut sheet (`src/app/shortcuts-sheet.tsx`). Global `keydown` listeners outside the registry fail
+the build. _(checked in `shortcuts-are-listed.test.ts`)_
+
+| Key               | Effect                                 |
+| ----------------- | -------------------------------------- |
+| `Ctrl/Cmd + K`    | Open command palette                   |
+| `Ctrl/Cmd + B`    | Toggle sidebar and icon rail           |
+| `G` then a letter | Go to a sidebar page                   |
+| `/`               | Focus the view's search field          |
+| Arrows, `J`, `K`  | Move through a list                    |
+| `Enter`           | Open the selected row                  |
+| `Escape`          | Close the open panel or return to list |
+| `Ctrl/Cmd + S`    | Save the active draft                  |
+| `Ctrl/Cmd + Z`    | Undo (with `Shift` to redo) in a draft |
+| `?`               | Open the keyboard shortcuts sheet      |
+
+## States
+
+- **Loading**: `Skeleton` and `SkeletonText` through `QueryState`. _(checked in `one-waiting-state.test.ts`)_
+- **Empty**: `EmptyState` renders one quiet line and an optional action, never a dashed box.
+- **Error**: `Failure` reports the cause with a retry action; field errors appear directly beneath the field
+  and link from `SaveBar`.
+- **Dirty draft**: changed fields carry a default marker, `SaveBar` counts changes and binds `Ctrl+S`.
 
 ## Content
 
 The message and document previews (`components/steward/message-editor/preview.tsx` and
-`document-preview.tsx`) draw the game's and Discord's own look. So does the Discord text in
-`visual-editor.tsx`. Their classes that `design-tokens.test.ts` exempts by name follow the game and
+`document-preview.tsx`) and Discord text editor (`visual-editor.tsx`) follow the game's and Discord's own
+look. Their classes that `design-tokens.test.ts` and `one-type-scale.test.ts` exempt follow the game and
 Discord, not this file.
 
 ## Decisions
 
-| Decision                                                   | Why                                                                           |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Tailwind's default theme stays                             | The project's tokens add to it rather than restate it.                        |
-| `cn` comes from `lib/utils.ts`, configured with the tokens | The package alone reads `text-caption` as a colour and drops the real colour. |
-| One `list` height for scrolling lists                      | The console and three lists each had their own share of the screen.           |
-| `text-inline` is one size for every chip in a text         | The editor and the preview drew the same placeholder chip at 0.7em and 0.9em. |
-| Pixelarticons come from `@iconify-json/pixelarticons`      | The `pixelarticons` package lacks 18 of the icons Steward draws.              |
-| `icons.tsx` copies the paths it draws from the set         | The whole set would ship 1300 icons to draw 145.                              |
-| Monocraft sets a bare figure                               | A number that stands alone reads as the game's own counter.                   |
+| Decision                                                   | Why                                                                              |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Five-step surface ladder with ratio tests                  | Keeps dark surfaces clearly separated without wireframe borders.                 |
+| Separate `primary-text` token                              | Brand blue fills buttons while a lighter tint meets 4.5:1 on every surface.      |
+| Desktop first with explicit reflow                         | Admin work happens at a desk; narrow screens reflow cleanly without compromise.  |
+| `cn` comes from `lib/utils.ts`, configured with the tokens | Prevents `tailwind-merge` from reading custom `text-*` sizes as colours.         |
+| Monocraft for code and game text only                      | Keeps stat rows in one readable tabular face while preserving game identity.     |
+| Central shortcut registry                                  | Prevents conflicting listeners and keeps the `?` sheet accurate by construction. |

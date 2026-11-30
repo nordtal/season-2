@@ -22,31 +22,37 @@
 .dark {
   color-scheme: dark;
 
-  --background: #0d0d0d;
+  /* Five-step warm grey surface ladder: frame < page < raised < floating < control. */
+  --frame: #070706;
+  --background: #131312;
   --foreground: #fffcf6;
-  --card: #141414;
+  --card: #1e1e1c;
   --card-foreground: #fffcf6;
-  --popover: #161616;
+  --popover: #272725;
   --popover-foreground: #fffcf6;
+  --control: #2c2c29;
+  --control-foreground: #fffcf6;
+  --control-hover: #383834;
 
-  /* Action: the brand blue, and the only blue in the file. */
+  /* Action: the brand blue for primary fills and focus, plus a higher-contrast tint for links and selected text. */
   --primary: var(--brand);
   --primary-foreground: #fffcf6;
+  --primary-text: #8b9cf0;
 
-  --secondary: #1e1e1c;
+  --secondary: #2c2c29;
   --secondary-foreground: #fffcf6;
-  /* A secondary button under the pointer: the secondary tone, lifted toward the foreground. */
-  --secondary-hover: color-mix(in oklch, var(--secondary), var(--foreground) 5%);
-  --muted: #1a1a19;
+  /* A secondary button under the pointer: the control hover tone. */
+  --secondary-hover: #383834;
+  --muted: #1a1a18;
   --muted-foreground: #a8a49c;
-  --accent: #232320;
+  --accent: #2c2c29;
   --accent-foreground: #fffcf6;
 
   /* Status: three values. `--destructive` is the name that shadcn's components look for. */
   --success: #3fb98a;
-  --success-foreground: #0d0d0d;
+  --success-foreground: #080807;
   --warning: #d9a13b;
-  --warning-foreground: #0d0d0d;
+  --warning-foreground: #080807;
   --destructive: #d8534a;
   --destructive-foreground: #fffcf6;
 
@@ -62,8 +68,8 @@
   --mark: #c9d2ff;
   --mark-wash: color-mix(in oklab, var(--mark) 8%, transparent);
 
-  --border: #2a2a27;
-  --input: #333330;
+  --border: #3d3d39;
+  --input: #55554f;
   /* The focus ring is blue because focus promises an action. */
   --ring: var(--brand);
 
@@ -74,23 +80,22 @@
   --chart-4: #8f8b82;
   --chart-5: #cfc9be;
 
-  --sidebar: #0a0a0a;
-  --sidebar-border: #232320;
+  --sidebar: var(--frame);
+  --sidebar-border: #2a2a27;
 
   /* Radius. A nested element with padding p gets `outer - p`, which --radius-inner covers. */
   --radius: 0.375rem;
 
-  --row-height: 34px;
+  /* Fine-pointer density: 32 px rows and controls. Coarse pointers raise both to 40 px below. */
+  --row-height: 32px;
   --cell-padding: 12px;
-  --control-min-height: 36px;
+  --control-min-height: 32px;
 
   /*
    * Defaults for the two numbers that `lib/app-frame.ts` measures, so the shell lays out before that code runs.
    */
   --app-height: 100svh;
   --blur-clearance: 0px;
-
-  --island-top: calc(env(safe-area-inset-top) + var(--blur-clearance) + 0.75rem);
 
   /* The shimmer band uses `--foreground` and not white, so it adds no cold edge. */
   --shimmer: color-mix(in oklab, var(--foreground) 7%, transparent);
@@ -108,14 +113,19 @@
 }
 
 @theme inline {
+  --color-frame: var(--frame);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-control: var(--control);
+  --color-control-foreground: var(--control-foreground);
+  --color-control-hover: var(--control-hover);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-text: var(--primary-text);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary-hover: var(--secondary-hover);
@@ -177,16 +187,30 @@
 
   /* The height of a list that scrolls inside a page, a dialog or a drawer. */
   --spacing-list: 60svh;
+  /* Shell chrome dimensions: sidebar, collapsed icon rail, page head and docked save bar. */
+  --spacing-sidebar: 15rem;
+  --spacing-rail: 3.5rem;
+  --spacing-page-head: 3rem;
+  --spacing-savebar: 3rem;
+  /* Field widths sized to their values: 6, 10, 16, 24 rem (plus w-full). */
+  --spacing-field-xs: 6rem;
+  --spacing-field-sm: 10rem;
+  --spacing-field-md: 16rem;
+  --spacing-field-lg: 24rem;
 
   /* The NPC dialogue workspace: full viewport below the editor head, docked inspector and step card widths. */
   --spacing-npc-canvas: calc(var(--app-height) - var(--content-top, 0px) - var(--content-bottom, 1.5rem) - 8rem);
   --spacing-npc-inspector: 25rem;
   --spacing-npc-node: 14rem;
 
-  /* A small label: the line under the brand, a console line on a phone, the details of a network node. */
-  --text-caption: 0.6875rem;
-  /* The label of a small badge, or a count drawn over an icon. */
-  --text-badge: 0.625rem;
+  /* Six type roles (title 20 px, heading 15 px, body 14 px, label 13 px, caption 12 px, figure 24 px) plus 11 px badge floor. */
+  --text-title: 1.25rem;
+  --text-heading: 0.9375rem;
+  --text-body: 0.875rem;
+  --text-label: 0.8125rem;
+  --text-caption: 0.75rem;
+  --text-figure: 1.5rem;
+  --text-badge: 0.6875rem;
   /* A chip inside running text, sized to that text. */
   --text-inline: 0.75em;
 

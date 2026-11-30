@@ -6,7 +6,29 @@ import { createCn } from "cn/config"
  * tokens that `index.css` adds to a namespace, so `text-caption` counts as a size and not as a colour.
  */
 export const cn = createCn({
-  extend: { theme: { text: ["caption", "badge", "inline"], container: ["page"], spacing: ["list"] } },
+  extend: {
+    theme: {
+      text: ["title", "heading", "body", "label", "caption", "figure", "badge", "inline"],
+      container: ["page", "rows", "person"],
+      spacing: [
+        "list",
+        "row",
+        "cell",
+        "control",
+        "sidebar",
+        "rail",
+        "page-head",
+        "savebar",
+        "field-xs",
+        "field-sm",
+        "field-md",
+        "field-lg",
+        "npc-canvas",
+        "npc-inspector",
+        "npc-node",
+      ],
+    },
+  },
 })
 
 /** Whether a text inside the element is cut off by its ellipsis. */

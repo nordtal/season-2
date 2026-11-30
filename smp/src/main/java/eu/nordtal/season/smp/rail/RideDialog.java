@@ -163,11 +163,12 @@ final class RideDialog {
     static final int RIDE_PLATE_W = WIDTH - RIDE_X;
     static final int TOGGLE_W = WIDTH - ITIN_X;
 
-    /** The zoom plates end flush with the map frame's right edge. */
+    /** The zoom plates end flush with the map frame's right edge; Recentre aligns beside them. */
     static final int ZOOM_OUT_X = MAP_OUTER_W - BodyLine.PLATE;
 
     static final int ZOOM_IN_X = ZOOM_OUT_X - BodyLine.PLATE - BodyLine.SIDE_GAP;
-    static final int RECENTER_X = 4 * (BodyLine.PLATE + BodyLine.SIDE_GAP) + 7;
+    static final int RECENTER_MIN_X = 4 * (BodyLine.PLATE + BodyLine.SIDE_GAP) + 7;
+    static final int RECENTER_RIGHT = ZOOM_IN_X - 7;
 
     private static final int ORIGIN_Y = 0;
     private static final int LINE_TOP_Y = 9;
@@ -272,7 +273,7 @@ final class RideDialog {
         drawTerrainAndFrame(canvas, viewport);
         final List<RideMapView.Run> runs = RideMapView.rasterize(
                 context.graph(), plan.map(RideItinerary.Plan::routeRails).orElse(List.of()), viewport);
-        drawRails(canvas, runs);
+        drawRails(canvas, runs, false);
         drawMapMarkers(canvas, document, context, selected, resolved, viewport, runs, send, answers);
         drawMapControls(canvas, document, context, resolved, viewport, send, answers);
         drawItinerary(canvas, document, selected, plan.orElse(null), resolved, send, answers);
@@ -320,9 +321,15 @@ final class RideDialog {
                 line -> line.art(Glyphs.UI_MAP_BORDER_LEFT, MAP_LEFT_W).art(Glyphs.UI_MAP_BORDER_RIGHT, MAP_RIGHT_W));
     }
 
-    private static void drawRails(final DialogCanvas canvas, final List<RideMapView.Run> runs) {
+    private static void drawRails(
+            final DialogCanvas canvas, final List<RideMapView.Run> runs, final boolean routeOnly) {
         final Map<Integer, List<RideMapView.Run>> byRow = new TreeMap<>();
         for (final RideMapView.Run run : runs) {
+            final boolean isRoute =
+                    run.layer() == RideMapView.Layer.ROUTE || run.layer() == RideMapView.Layer.ROUTE_EDGE;
+            if (isRoute != routeOnly) {
+                continue;
+            }
             byRow.computeIfAbsent(run.y(), ignored -> new ArrayList<>()).add(run);
         }
         for (final Map.Entry<Integer, List<RideMapView.Run>> entry : byRow.entrySet()) {
@@ -367,8 +374,10 @@ final class RideDialog {
                 ordered.stream().anyMatch(station -> station.row().pos().equals(context.origin()));
         final List<RideMapView.Marker> markers = new ArrayList<>();
         for (final Placed station : ordered) {
-            markers.add(
-                    new RideMapView.Marker(station.px(), station.py(), station.name() == null ? "" : station.name()));
+            final boolean isDestination = station.row().id().equals(selected.station());
+            final int size = RideMapView.markerSize(view.scale(), isDestination);
+            markers.add(new RideMapView.Marker(
+                    station.px(), station.py(), station.name() == null ? "" : station.name(), size));
         }
         final int[] badge = RideMapView.badgeBox(context.origin(), atStation, view, markers);
         final boolean destinationShown =
@@ -377,26 +386,19 @@ final class RideDialog {
                 RideMapView.labels(markers, destinationShown, badge == null ? List.of() : List.of(badge), runs);
 
         final String selectHint = document.label("select-hint");
+        Placed destinationStation = null;
         for (final Placed station : ordered) {
-            final boolean isDestination = station.row().id().equals(selected.station());
-            final int dx = RideMapView.markerX(station.px());
-            final int dy = RideMapView.markerY(station.py());
-            final RideList.@Nullable Stop stop = station.stop();
-            final BodyLine.Press press;
-            if (stop == null) {
-                press = BodyLine.Press.NONE;
-            } else {
-                final String dist = distance(document, stop.name(), stop.distance());
-                press = new BodyLine.Press(
-                        isDestination ? null : send.click(player -> answers.select(player, stop.station(), state)),
-                        Tooltip.hover(stop.name(), dist, isDestination ? null : selectHint));
+            if (station.row().id().equals(selected.station())) {
+                destinationStation = station;
+                continue;
             }
-            final String glyph = isDestination ? Glyphs.UI_MAP_DISC_ACCENT : Glyphs.UI_MAP_DISC;
-            canvas.place(
-                    MAP_INNER_X + dx,
-                    MAP_INNER_Y + dy,
-                    true,
-                    line -> line.button(press, part -> part.mapArt(glyph, RideMapView.MARKER)));
+            drawStationMarker(canvas, document, station, false, view.scale(), selectHint, state, send, answers);
+        }
+        // Draw the chosen route and selected destination marker last so crowded neighbours never hide them.
+        drawRails(canvas, runs, true);
+        if (destinationStation != null) {
+            drawStationMarker(
+                    canvas, document, destinationStation, true, view.scale(), selectHint, state, send, answers);
         }
         for (final RideMapView.LabelBox box : boxes) {
             drawLabel(canvas, box, box.destination());
@@ -408,6 +410,36 @@ final class RideDialog {
                     true,
                     line -> line.mapArt(Glyphs.UI_MAP_CART_BADGE, badge[2]));
         }
+    }
+
+    private static void drawStationMarker(
+            final DialogCanvas canvas,
+            final GameDocument document,
+            final Placed station,
+            final boolean isDestination,
+            final int scale,
+            final String selectHint,
+            final State state,
+            final Dialogs.Send send,
+            final Answers answers) {
+        final int size = RideMapView.markerSize(scale, isDestination);
+        final int dx = RideMapView.markerX(station.px(), size);
+        final int dy = RideMapView.markerY(station.py(), size);
+        final RideList.@Nullable Stop stop = station.stop();
+        final BodyLine.Press press;
+        if (stop == null) {
+            press = BodyLine.Press.NONE;
+        } else {
+            final String dist = distance(document, stop.name(), stop.distance());
+            press = new BodyLine.Press(
+                    isDestination ? null : send.click(player -> answers.select(player, stop.station(), state)),
+                    Tooltip.hover(stop.name(), dist, isDestination ? null : selectHint));
+        }
+        final String glyph = isDestination
+                ? Glyphs.UI_MAP_DISC_ACCENT
+                : (size == RideMapView.MARKER_SMALL ? Glyphs.UI_MAP_DISC_SMALL : Glyphs.UI_MAP_DISC);
+        canvas.place(
+                MAP_INNER_X + dx, MAP_INNER_Y + dy, true, line -> line.button(press, part -> part.mapArt(glyph, size)));
     }
 
     /** Returns the stations not hidden inside {@code view}, the selected one first. */
@@ -550,12 +582,20 @@ final class RideDialog {
             return;
         }
         final String label = document.label("recenter");
-        final int width = Math.min(
-                ZOOM_IN_X - 7 - RECENTER_X,
-                Math.max(76, Letters.visibleWidth(label) + Symbol.BEFORE_TEXT + 2 * BodyLine.PAD));
+        final int width = recenterWidth(label);
         final BodyLine.Press recenterPress =
                 new BodyLine.Press(send.click(player -> answers.update(player, state.withViewport(recentered))), null);
-        canvas.plate(RECENTER_X, CONTROLS_Y, width, Symbol.CART, label, Look.NORMAL, recenterPress);
+        canvas.plate(recenterX(width), CONTROLS_Y, width, Symbol.CART, label, Look.NORMAL, recenterPress);
+    }
+
+    static int recenterWidth(final String label) {
+        return Math.min(
+                RECENTER_RIGHT - RECENTER_MIN_X,
+                Math.max(76, Letters.visibleWidth(label) + Symbol.BEFORE_TEXT + 2 * BodyLine.PAD));
+    }
+
+    static int recenterX(final int width) {
+        return RECENTER_RIGHT - width;
     }
 
     private static void controlPlate(

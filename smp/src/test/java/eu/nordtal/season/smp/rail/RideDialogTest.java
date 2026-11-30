@@ -127,10 +127,23 @@ class RideDialogTest {
     void offStationOriginReadsHereInEnglishAndHierInGerman() {
         assertEquals("Here", rideDocument(Locale.ENGLISH).label("origin-track"));
         assertEquals("Hier", rideDocument(Locale.GERMAN).label("origin-track"));
-        assertEquals("Recenter", rideDocument(Locale.ENGLISH).label("recenter"));
+        assertEquals("Recentre", rideDocument(Locale.ENGLISH).label("recenter"));
         assertEquals("Zentrieren", rideDocument(Locale.GERMAN).label("recenter"));
         assertEquals("Close", rideDocument(Locale.ENGLISH).label("close"));
         assertEquals("Schließen", rideDocument(Locale.GERMAN).label("close"));
+    }
+
+    @Test
+    void recentreButtonStandsClearOfPanEastTooltipInEnglishAndGerman() {
+        final int panEastRight = 3 * (BodyLine.PLATE + BodyLine.SIDE_GAP) + BodyLine.PLATE;
+        for (final Locale locale : List.of(Locale.ENGLISH, Locale.GERMAN)) {
+            final GameDocument doc = rideDocument(locale);
+            final int tooltipRight = panEastRight + 12 + Letters.visibleWidth(doc.label("pan-right")) + 8;
+            final int recentreX = RideDialog.recenterX(RideDialog.recenterWidth(doc.label("recenter")));
+            assertTrue(
+                    recentreX > tooltipRight,
+                    "recentreX=" + recentreX + " must stay right of pan-right tooltip end " + tooltipRight);
+        }
     }
 
     @Test
@@ -179,7 +192,7 @@ class RideDialogTest {
         assertTrue(containsGlyph(visibleBuilt, Glyphs.UI_MAP_ITIN_CART), "itinerary origin uses 11x7 cart glyph");
         assertTrue(containsGlyph(visibleBuilt, Glyphs.UI_MAP_ITIN_PIN), "itinerary destination uses 7x8 pin glyph");
         assertTrue(containsFont(visibleBuilt, "nordtal:terrain_v3_8"), "terrain map font is drawn");
-        assertFalse(containsGlyph(visibleBuilt, "Recenter"), "recenter stays hidden when cart is visible");
+        assertFalse(containsGlyph(visibleBuilt, "Recentre"), "recentre stays hidden when cart is visible");
 
         final RideDialog.Context hiddenCtx =
                 new RideDialog.Context(graph, origin, stations, Set.of(destId), stops, "Spawn");
@@ -193,6 +206,55 @@ class RideDialogTest {
         assertFalse(
                 containsGlyph(hiddenBuilt, Glyphs.UI_MAP_DISC_ACCENT),
                 "a hidden destination picked from the list must stay unpinned");
+    }
+
+    @Test
+    void farZoomsDrawSmallUnselectedMarkersAndSelectedMarkerLast() {
+        final RailPos origin = new RailPos(400, 64, 400);
+        final RailPos dest = new RailPos(880, 64, 400);
+        final UUID destId = new UUID(0, 3);
+        final List<StationRow> stations = List.of(
+                new StationRow(new UUID(0, 1), "world", origin.x(), 64, origin.z(), "EAST_WEST", null, null, null),
+                new StationRow(
+                        destId,
+                        "world",
+                        dest.x(),
+                        64,
+                        dest.z(),
+                        "EAST_WEST",
+                        UUID.randomUUID(),
+                        "Harbour",
+                        Instant.EPOCH));
+        final RailGraph graph =
+                new RailGraph(List.of(origin, dest), List.of(), List.of(RailEdge.of(origin, dest, List.of())));
+        final RideDialog.Context ctx = new RideDialog.Context(
+                graph, origin, stations, Set.of(), List.of(new RideList.Stop(destId, "Harbour", 480, true)), "Spawn");
+
+        final Component closeBuilt = RideDialog.buildMapCanvas(
+                        rideDocument(),
+                        ctx,
+                        RideDialog.State.initial().withViewport(new RideMapView.Viewport(8, 0, 0)),
+                        fakeSend(),
+                        NOOP)
+                .build(FocusRing.Ground.BEVEL_FOOT);
+        final List<String> closeGlyphs = collectGlyphs(closeBuilt);
+        assertTrue(
+                closeGlyphs.lastIndexOf(Glyphs.UI_MAP_DISC_ACCENT) > closeGlyphs.lastIndexOf(Glyphs.UI_MAP_DISC),
+                "selected destination marker must be drawn after unselected markers");
+
+        final Component farBuilt = RideDialog.buildMapCanvas(
+                        rideDocument(),
+                        ctx,
+                        RideDialog.State.initial().withViewport(new RideMapView.Viewport(64, 0, 0)),
+                        fakeSend(),
+                        NOOP)
+                .build(FocusRing.Ground.BEVEL_FOOT);
+        assertTrue(containsGlyph(farBuilt, Glyphs.UI_MAP_DISC_SMALL), "far zooms draw small unselected markers");
+        assertFalse(containsGlyph(farBuilt, Glyphs.UI_MAP_DISC), "far zooms do not draw large unselected markers");
+        final List<String> farGlyphs = collectGlyphs(farBuilt);
+        assertTrue(
+                farGlyphs.lastIndexOf(Glyphs.UI_MAP_DISC_ACCENT) > farGlyphs.lastIndexOf(Glyphs.UI_MAP_DISC_SMALL),
+                "selected destination marker must be drawn after small far-zoom markers");
     }
 
     @Test
@@ -214,7 +276,7 @@ class RideDialogTest {
                         fakeSend(),
                         NOOP)
                 .build(FocusRing.Ground.BEVEL_FOOT);
-        assertTrue(containsGlyph(pannedBuilt, "Recenter"), "recenter appears when cart leaves viewport");
+        assertTrue(containsGlyph(pannedBuilt, "Recentre"), "recentre appears when cart leaves viewport");
 
         final RideDialog.Context outsidePlay = new RideDialog.Context(
                 new RailGraph(List.of(new RailPos(-1000, 64, -1000)), List.of(), List.of()),
@@ -231,7 +293,7 @@ class RideDialogTest {
                         fakeSend(),
                         NOOP)
                 .build(FocusRing.Ground.BEVEL_FOOT);
-        assertFalse(containsGlyph(clampedBuilt, "Recenter"), "recenter stays hidden when clamped view cannot move");
+        assertFalse(containsGlyph(clampedBuilt, "Recentre"), "recentre stays hidden when clamped view cannot move");
     }
 
     @Test
@@ -335,5 +397,20 @@ class RideDialogTest {
             return true;
         }
         return component.children().stream().anyMatch(child -> containsFont(child, fontId));
+    }
+
+    private static List<String> collectGlyphs(final Component component) {
+        final List<String> out = new ArrayList<>();
+        collectGlyphs(component, out);
+        return out;
+    }
+
+    private static void collectGlyphs(final Component component, final List<String> out) {
+        if (component instanceof TextComponent text && !text.content().isEmpty()) {
+            text.content().codePoints().forEach(cp -> out.add(Character.toString(cp)));
+        }
+        for (final Component child : component.children()) {
+            collectGlyphs(child, out);
+        }
     }
 }

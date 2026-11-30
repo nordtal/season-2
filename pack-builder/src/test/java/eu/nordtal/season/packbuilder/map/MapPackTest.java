@@ -71,6 +71,9 @@ class MapPackTest {
         assertTrue(font.contains("\"ascent\":-158"), font.substring(0, 300));
         final String closeFont = text(files, "assets/nordtal/font/terrain_v3_4.json");
         assertEquals(5 * 5 * MapPack.ROWS, count(closeFont, "\"type\":\"bitmap\""));
+        final String worldFont = text(files, "assets/nordtal/font/terrain_v3_64.json");
+        assertTrue(worldFont.contains("\"ascent\":-16"), worldFont.substring(0, 300));
+        assertFalse(worldFont.contains("\"ascent\":2,"), worldFont.substring(0, 300));
     }
 
     @Test

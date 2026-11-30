@@ -32,6 +32,9 @@ public final class MapPack {
     /** The rows of glyphs the client draws below one another from one text line, each lowered by {@link #GLYPH}. */
     public static final int ROWS = 6;
 
+    /** The map viewport's inner height in pixels, used to centre shorter full-world scales vertically. */
+    public static final int VIEW_HEIGHT = ROWS * GLYPH;
+
     /**
      * The name of each scale's font, followed by its blocks per pixel.
      * A new glyph layout takes a new name, so a client that still holds an older map pack draws nothing wrong.
@@ -69,6 +72,7 @@ public final class MapPack {
             final BufferedImage whole = image.getValue();
             final int columns = glyphs(whole.getWidth());
             final int rows = glyphs(whole.getHeight());
+            final int offsetY = verticalOffset(whole.getHeight());
             final List<Object> providers = new ArrayList<>();
             for (int sy = 0; sy < rows; sy += SHEET) {
                 final int sheetRows = Math.min(SHEET, rows - sy);
@@ -80,7 +84,7 @@ public final class MapPack {
                     for (int row = 0; row < ROWS; row++) {
                         providers.add(provider(
                                 "nordtal:" + texture,
-                                ASCENT - row * GLYPH,
+                                ASCENT - offsetY - row * GLYPH,
                                 sheetChars(columns, sx, sy, sheetCols, sheetRows, row)));
                     }
                 }
@@ -89,6 +93,11 @@ public final class MapPack {
             files.put("assets/" + font, Json.bytes(Map.of("providers", providers)));
         }
         return files;
+    }
+
+    /** Returns the vertical pixel offset centring an image of {@code imageHeight} inside {@link #VIEW_HEIGHT}. */
+    public static int verticalOffset(final int imageHeight) {
+        return Math.max(0, (VIEW_HEIGHT - imageHeight) / 2);
     }
 
     /** Returns the glyphs along a side of {@code pixels}; the last one is padded with {@link #EMPTY}. */

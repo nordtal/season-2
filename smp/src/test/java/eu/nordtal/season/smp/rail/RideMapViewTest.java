@@ -46,9 +46,11 @@ class RideMapViewTest {
         assertFalse(full.canPanUp());
         assertFalse(full.canPanDown());
         assertEquals(66, full.offsetX());
+        assertEquals(18, full.offsetY());
 
         final RideMapView.Viewport regional = new RideMapView.Viewport(32, 0, 0);
         assertEquals(0, regional.offsetX());
+        assertEquals(0, regional.offsetY());
 
         final RideMapView.Viewport max = new RideMapView.Viewport(16, 99, 99);
         assertEquals(11, max.tileX());
@@ -343,7 +345,7 @@ class RideMapViewTest {
     @Test
     void theCartBadgeClearsNearbyMarkersAndClampedViewportEdges() {
         final RideMapView.Viewport view = new RideMapView.Viewport(RideMapView.SCALE_DEFAULT, 0, 0);
-        for (final int[] point : new int[][] {{80, 50}, {5, 50}, {80, 2}, {0, 0}, {287, 191}}) {
+        for (final int[] point : new int[][] {{80, 50}, {5, 50}, {80, 2}, {0, 0}}) {
             final int x = point[0];
             final int y = point[1];
             final RailPos origin = new RailPos(x * view.scale(), 64, y * view.scale());
@@ -356,16 +358,49 @@ class RideMapViewTest {
             assertTrue(badge[0] >= 0 && badge[0] + badge[2] <= RideMapView.VIEW_WIDTH);
             assertTrue(badge[1] >= 0 && badge[1] + badge[3] <= RideMapView.VIEW_HEIGHT);
             for (final RideMapView.Marker marker : markers) {
-                final int left = RideMapView.markerX(marker.px());
-                final int top = RideMapView.markerY(marker.py());
+                final int left = RideMapView.markerX(marker.px(), marker.size());
+                final int top = RideMapView.markerY(marker.py(), marker.size());
                 assertTrue(
                         badge[0] + badge[2] < left
-                                || left + RideMapView.MARKER < badge[0]
+                                || left + marker.size() < badge[0]
                                 || badge[1] + badge[3] < top
-                                || top + RideMapView.MARKER < badge[1],
+                                || top + marker.size() < badge[1],
                         "badge must leave a pixel clear of " + marker);
             }
         }
+        final RailPos corner = new RailPos(287 * view.scale(), 64, 191 * view.scale());
+        final List<RideMapView.Marker> walledCorner =
+                List.of(new RideMapView.Marker(287, 191, "Spawn"), new RideMapView.Marker(270, 181, "Harbour"));
+        assertEquals(null, RideMapView.badgeBox(corner, true, view, walledCorner));
+    }
+
+    @Test
+    void theCartBadgeIsOmittedWhenCrowdedClusterLeavesNoClearPositionNearOrigin() {
+        final RideMapView.Viewport view = new RideMapView.Viewport(64, 0, 0);
+        final RailPos origin = new RailPos(4700, 64, 3500);
+        final int ox = view.pixelX(origin.x());
+        final int oy = view.pixelY(origin.z());
+        final List<RideMapView.Marker> markers = List.of(
+                new RideMapView.Marker(ox, oy, "Spawn", RideMapView.MARKER_SMALL),
+                new RideMapView.Marker(ox - 5, oy - 5, "Quarry", RideMapView.MARKER_SMALL),
+                new RideMapView.Marker(ox + 5, oy - 5, "Mill", RideMapView.MARKER_SMALL),
+                new RideMapView.Marker(ox - 5, oy + 5, "Harbour", RideMapView.MARKER_SMALL),
+                new RideMapView.Marker(ox + 5, oy + 5, "Lighthouse", RideMapView.MARKER_SMALL),
+                new RideMapView.Marker(ox, oy - 9, "North Gate", RideMapView.MARKER_SMALL),
+                new RideMapView.Marker(ox, oy + 9, "South Gate", RideMapView.MARKER_SMALL));
+
+        assertEquals(null, RideMapView.badgeBox(origin, true, view, markers));
+    }
+
+    @Test
+    void farZoomsUseSmallerMarkersForUnselectedStationsAndFullSizeForDestination() {
+        assertEquals(RideMapView.MARKER, RideMapView.markerSize(4, false));
+        assertEquals(RideMapView.MARKER, RideMapView.markerSize(8, false));
+        assertEquals(RideMapView.MARKER, RideMapView.markerSize(16, false));
+        assertEquals(RideMapView.MARKER_SMALL, RideMapView.markerSize(32, false));
+        assertEquals(RideMapView.MARKER_SMALL, RideMapView.markerSize(64, false));
+        assertEquals(RideMapView.MARKER, RideMapView.markerSize(32, true));
+        assertEquals(RideMapView.MARKER, RideMapView.markerSize(64, true));
     }
 
     @Test

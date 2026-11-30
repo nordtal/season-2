@@ -77,7 +77,7 @@ export function SettingsWorkspace({
       data-slot="settings-workspace"
       aria-label={title}
       className={cn(
-        "flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-background",
+        "flex min-w-0 flex-col overflow-clip rounded-lg border border-border bg-background",
         "lg:h-settings-workspace lg:min-h-96",
       )}
     >
@@ -105,7 +105,7 @@ export function SettingsWorkspace({
         onJumpToError={draft.errorField === undefined ? undefined : () => focusField(draft.errorField)}
         onDiscard={draft.discard}
         onSave={draft.save}
-        className="max-lg:sticky max-lg:bottom-0"
+        className="max-lg:sticky max-lg:bottom-0 max-lg:z-20"
       />
     </section>
   )

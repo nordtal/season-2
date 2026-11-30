@@ -277,7 +277,8 @@ sourceSets.test {
 // specs; ApiTypesTest, TextTypesTest and SettingTypesTest hold them.
 tasks.register<JavaExec>("generateApiTypes") {
     group = "build"
-    description = "Writes frontend/src/lib/api.gen.ts, texts.gen.ts, settings.gen.ts and brand.gen.css from steward's records, bundles, tones and every service's specs."
+    description =
+        "Writes frontend/src/lib/api.gen.ts, texts.gen.ts, settings.gen.ts and brand.gen.css from steward's records, bundles, tones and every service's specs."
     // Classes only, so the types can be written while the frontend does not build.
     classpath =
         files(

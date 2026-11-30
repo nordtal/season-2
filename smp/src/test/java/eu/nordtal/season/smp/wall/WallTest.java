@@ -441,14 +441,50 @@ class WallTest {
     }
 
     @Test
-    void neighbouringPanelsAlternateBetweenEveryVariantWithoutAFixedOrder() {
+    void neighbouringPanelsAlternateBetweenEveryVariantWithoutNearbyRepeats() {
         final List<Integer> variants = new ArrayList<>();
         for (int x = 0; x < 64; x++) {
             variants.add(new Panel(x + 0.5, 10.25, 180).variant(Look.VARIANTS));
         }
-        assertEquals(Set.of(0, 1, 2, 3, 4, 5, 6, 7), Set.copyOf(variants));
-        assertNotEquals(variants.subList(0, 8), variants.subList(8, 16));
+        assertEquals(Look.VARIANTS, Set.copyOf(variants).size());
+        assertNotEquals(variants.subList(0, Look.VARIANTS), variants.subList(Look.VARIANTS, Look.VARIANTS * 2));
         assertEquals(variants.get(5), new Panel(5.5, 10.25, 180).variant(Look.VARIANTS));
+        for (int i = 0; i < variants.size(); i++) {
+            for (int gap = 1; gap <= Look.VARIANTS / 2 && i + gap < variants.size(); gap++) {
+                assertNotEquals(variants.get(i), variants.get(i + gap), "repeat at gap " + gap);
+            }
+        }
+    }
+
+    @Test
+    void adjacentPanelsOnAFractionalDiagonalEdgeNeverShareAVariant() {
+        final Wall diagonal = new Wall(List.of(area(2, 0, 52, 51, 2, 51)));
+        final List<Panel> edge = diagonal.near(27, 25.5, 40).stream()
+                .filter(p -> Math.abs(p.yaw() - (float) Math.toDegrees(Math.atan2(51, 50))) < 1f)
+                .sorted(java.util.Comparator.comparingInt(Panel::slot))
+                .toList();
+        assertTrue(edge.size() > 20);
+        for (int i = 0; i < edge.size() - 1; i++) {
+            assertNotEquals(
+                    edge.get(i).variant(Look.VARIANTS),
+                    edge.get(i + 1).variant(Look.VARIANTS),
+                    "adjacent repeat at slot " + edge.get(i).slot());
+        }
+        // Long diagonal edge where float yaw projection drifts across integer boundaries around slot 1140-1141.
+        final Wall longDiag = new Wall(List.of(area(-12042.5, 6212.5, -8659.5, 7901.5, -12042.5, 7901.5)));
+        final float longYaw = (float) Math.toDegrees(Math.atan2(7901.5 - 6212.5, 12042.5 - 8659.5));
+        final List<Panel> longEdge = longDiag.near(-10351, 7057, 2500).stream()
+                .filter(p -> Math.abs(p.yaw() - longYaw) < 1f)
+                .sorted(java.util.Comparator.comparingInt(Panel::slot))
+                .toList();
+        assertTrue(longEdge.size() > 1200);
+        for (int i = 0; i < longEdge.size() - 1; i++) {
+            assertNotEquals(
+                    longEdge.get(i).variant(Look.VARIANTS),
+                    longEdge.get(i + 1).variant(Look.VARIANTS),
+                    "adjacent repeat on long diagonal at slot "
+                            + longEdge.get(i).slot());
+        }
     }
 
     @Test

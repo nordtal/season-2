@@ -1,0 +1,37 @@
+{
+    "textures": {
+        "layer0": "nordtal:item/border/nether",
+        "body": "nordtal:item/border/nether_body",
+        "body_top": "nordtal:item/border/nether_body_top",
+        "particle": "nordtal:item/border/nether"
+    },
+    "elements": [
+        {
+            "from": [0, 0, 8],
+            "to": [16, 16, 8],
+            "shade": false,
+            "faces": {
+                "north": { "uv": [0, 0, 16, 16], "texture": "#layer0", "tintindex": 0 },
+                "south": { "uv": [0, 0, 16, 16], "texture": "#layer0", "tintindex": 0 }
+            }
+        },
+        {
+            "from": [0, 0, 8],
+            "to": [16, 12, 8],
+            "shade": false,
+            "faces": {
+                "north": { "uv": [8, 0, 9, 16], "texture": "#body", "tintindex": 1 },
+                "south": { "uv": [8, 0, 9, 16], "texture": "#body", "tintindex": 1 }
+            }
+        },
+        {
+            "from": [0, 12, 8],
+            "to": [16, 16, 8],
+            "shade": false,
+            "faces": {
+                "north": { "uv": [8, 0, 9, 16], "texture": "#body_top", "tintindex": 1 },
+                "south": { "uv": [8, 0, 9, 16], "texture": "#body_top", "tintindex": 1 }
+            }
+        }
+    ]
+}

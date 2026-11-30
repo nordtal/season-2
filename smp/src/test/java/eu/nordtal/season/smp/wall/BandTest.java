@@ -18,8 +18,8 @@ class BandTest {
         assertEquals(
                 new Band.Range(64 + Band.OVERWORLD_ABOVE - Band.depth(Look.FIELD), 64 + Band.OVERWORLD_ABOVE),
                 Band.groundedRange(Look.FIELD, flat, 64, 5));
-        assertEquals(
-                new Band.Range(64 + Band.ABOVE - 36, 64 + Band.ABOVE), Band.groundedRange(Look.NETHER, flat, 64, 5));
+        // Nether panels stop BELOW blocks under the foot so the shader-pack veil does not hang beneath thin shelves.
+        assertEquals(new Band.Range(64 - Band.BELOW, 64 + Band.ABOVE), Band.groundedRange(Look.NETHER, flat, 64, 5));
 
         final Band.Ground risen = new Band.Ground(64, Grounds.MAX_RISE);
         assertEquals(new Band.Range(61, 84 + Band.ABOVE), Band.groundedRange(Look.NETHER, risen, 64, 5));

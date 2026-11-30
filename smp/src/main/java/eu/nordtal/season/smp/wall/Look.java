@@ -17,7 +17,7 @@ enum Look {
     PIXEL("border/pixel");
 
     /** The patterns a field's panels alternate between, so the fallback of a shader pack repeats no strip. */
-    static final int VARIANTS = 8;
+    static final int VARIANTS = 16;
 
     /** The pixel look fades its last panels through these models, the outermost first, one block each. */
     private static final String[] PIXEL_FADE = {"border/pixel_fade_1", "border/pixel_fade_2", "border/pixel_fade_3"};

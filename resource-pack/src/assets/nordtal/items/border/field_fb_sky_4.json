@@ -1,0 +1,12 @@
+{
+    "model": {
+        "type": "minecraft:model",
+        "model": "nordtal:item/border/field_fb_sky_4",
+        "tints": [
+            {
+                "type": "minecraft:constant",
+                "value": 16711677
+            }
+        ]
+    }
+}

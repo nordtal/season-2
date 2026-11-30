@@ -1,7 +1,7 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// Vanilla 26.3 core/item.vsh plus four outputs for the Nordtal border wall. Every Nordtal line is
+// Vanilla 26.3 core/item.vsh plus outputs for the Nordtal border wall. Every Nordtal line is
 // marked "nordtal"; the rest is vanilla, unchanged.
 
 #include <minecraft:light.glsl>
@@ -51,13 +51,62 @@ layout(location = 9) out vec2 wallGround;
 // nordtal: x = 1 at the panel's upper end and 0 at its lower end, y = x times the upper end's height,
 // z = 1 - x times the lower end's, so a fragment divides both heights out again.
 layout(location = 10) out vec3 wallSpan;
+// nordtal: wall dimension look ID (WALL_NONE for non-wall items) and atlas origin of its 128x128 LUT tile.
+layout(location = 11) flat out int wallLookId;
+layout(location = 12) flat out ivec2 wallLutOrigin;
 
 void main() {
-    gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
+    // nordtal: identify fallback strips (dropped off-screen) and field strip slivers (widened to 1 block) first.
+    ivec3 channel = ivec3(round(Color.rgb * 255.0));
+    bool fallbackTint = wallIsFallbackTint(channel);
+    ivec2 atlas = textureSize(Sampler0, 0);
+    vec2 corner = UV0 * vec2(atlas);
+    wallLookId = WALL_NONE;
+    wallLutOrigin = ivec2(0);
+    float wallUpper = 0.0;
+    int v = gl_VertexIndex & 3;
+    int interiorIdx = ((v & 2) != 0 ? 0 : 1) | (((v + 1) & 2) != 0 ? 0 : 2);
+    for (int step = 0; step < 4; step++) {
+        int i = interiorIdx ^ step;
+        ivec2 at = clamp(ivec2(floor(corner + vec2(i & 1, i >> 1) - 0.5)), ivec2(0), atlas - 1);
+        vec4 texel = texelFetch(Sampler0, at, 0);
+        if (fallbackTint) {
+            if (wallIsFallback(channel, texel)) {
+                // nordtal: this shader draws the wall itself, so the fallback's face goes at no fragment cost
+                gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+                return;
+            }
+        } else {
+            int look = wallLook(texel);
+            if (look != WALL_NONE) {
+                wallUpper = texel.a > WALL_UPPER ? 1.0 : 0.0;
+                wallLookId = look;
+                wallLutOrigin = at - ivec2((1 - (i & 1)) * (WALL_LUT_SIZE - 1), (1 - (i >> 1)) * (WALL_LUT_SIZE - 1));
+                break;
+            }
+        }
+    }
+
+    // nordtal: the wall's horizontal tangent has one sign for both faces, so both sides share one world pattern.
+    vec2 tangent = vec2(-Normal.z, Normal.x);
+    if (tangent.x < -0.0001 || (abs(tangent.x) <= 0.0001 && tangent.y < 0.0)) {
+        tangent = -tangent;
+    }
+    bool sameDir = dot(vec2(Normal.z, -Normal.x), tangent) > 0.0;
+    bool plusTangent = ((gl_VertexIndex & 2) != 0) == sameDir;
+
+    // nordtal: field strip columns are 0.001-block slivers so shader packs rasterize zero marker pixels;
+    // widen each sliver back to its full 1-block column before projecting and computing wall coordinates.
+    vec3 pos = Position;
+    if (wallLookId != WALL_NONE) {
+        pos.xz += tangent * (plusTangent ? 0.4995 : -0.4995);
+    }
+
+    gl_Position = ProjMat * ModelViewMat * vec4(pos, 1.0);
 
     #ifndef OIT_ALPHA_ONLY
-    sphericalVertexDistance = fog_spherical_distance(Position);
-    cylindricalVertexDistance = fog_cylindrical_distance(Position);
+    sphericalVertexDistance = fog_spherical_distance(pos);
+    cylindricalVertexDistance = fog_cylindrical_distance(pos);
     #endif
     vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, Normal, Color);
     #ifndef OIT_ALPHA_ONLY
@@ -74,47 +123,21 @@ void main() {
     #endif
     #endif
 
-    // nordtal: Position is relative to the camera on the world's axes (the fog functions rely on that
-    // too), and the camera is at CameraBlockPos - CameraOffset, as core/terrain.vsh shows. The wall's
-    // direction is the horizontal tangent of the face, with one sign for both faces of a panel, so
-    // both sides and all panels of one edge share one pattern that stays where it is in the world.
-    vec2 tangent = vec2(-Normal.z, Normal.x);
-    if (tangent.x < -0.0001 || (abs(tangent.x) <= 0.0001 && tangent.y < 0.0)) {
-        tangent = -tangent;
-    }
-    vec3 world = (Position - CameraOffset) + vec3(CameraBlockPos);
-    wallCoord = vec4(dot(world.xz, tangent), world.y, Position.xz);
-    // nordtal: all three are linear in Position, so they are exact between the vertices
-    wallView = vec3(dot(Position.xz, tangent), Position.y, dot(Position.xz, vec2(tangent.y, -tangent.x)));
+    vec3 world = (pos - CameraOffset) + vec3(CameraBlockPos);
+    wallCoord = vec4(dot(world.xz, tangent), world.y, pos.xz);
+    // nordtal: all three are linear in pos, so they are exact between the vertices
+    wallView = vec3(dot(pos.xz, tangent), pos.y, dot(pos.xz, vec2(tangent.y, -tangent.x)));
     // nordtal: the server packs 24 bits into Color.rgb:
     // 9 bits for ground + 64, 5 bits for rise, 5 bits for left seam delta + 15, 5 bits for right seam delta + 15.
-    ivec3 channel = ivec3(round(Color.rgb * 255.0));
     bool unknown = all(equal(channel, ivec3(255)));
     int ground = channel.r << 16 | channel.g << 8 | channel.b;
     int foot = (ground >> 15) - 64;
     int rise = (ground >> 10) & 31;
     int leftDelta = ((ground >> 5) & 31) - 15;
     int rightDelta = (ground & 31) - 15;
-    bool sameDir = dot(vec2(Normal.z, -Normal.x), tangent) > 0.0;
-    bool plusTangent = ((gl_VertexIndex & 2) != 0) == sameDir;
     float slopeOffset = plusTangent ? 0.5 * float(rightDelta) : 0.5 * float(leftDelta);
     wallGround = unknown ? vec2(-1000000.0, 0.0) : vec2(float(foot), float(rise) + slopeOffset);
-    // nordtal: a vertex sits on a corner of its texture, so one of the four texels around it is the
-    // panel's own, and that texel's alpha names the end. Any other item has no marker and no span.
-    ivec2 atlas = textureSize(Sampler0, 0);
-    vec2 corner = UV0 * vec2(atlas);
-    wallSpan = vec3(0.0);
-    for (int i = 0; i < 4; i++) {
-        ivec2 at = clamp(ivec2(floor(corner + vec2(i & 1, i >> 1) - 0.5)), ivec2(0), atlas - 1);
-        vec4 texel = texelFetch(Sampler0, at, 0);
-        if (channel == WALL_FALLBACK_TINT && wallIsFallback(texel)) {
-            // nordtal: this shader draws the wall itself, so the fallback's face goes at no fragment cost
-            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-            return;
-        }
-        if (wallLook(texel) != WALL_NONE) {
-            float upper = texel.a > WALL_UPPER ? 1.0 : 0.0;
-            wallSpan = vec3(upper, upper * world.y, (1.0 - upper) * world.y);
-        }
-    }
+    wallSpan = wallLookId != WALL_NONE
+        ? vec3(wallUpper, wallUpper * world.y, (1.0 - wallUpper) * world.y)
+        : vec3(0.0);
 }

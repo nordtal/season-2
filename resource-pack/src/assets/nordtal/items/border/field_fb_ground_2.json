@@ -1,0 +1,16 @@
+{
+    "model": {
+        "type": "minecraft:model",
+        "model": "nordtal:item/border/field_fb_ground_2",
+        "tints": [
+            {
+                "type": "minecraft:constant",
+                "value": 16711677
+            },
+            {
+                "type": "minecraft:constant",
+                "value": 15791614
+            }
+        ]
+    }
+}

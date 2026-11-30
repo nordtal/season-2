@@ -1,0 +1,94 @@
+{
+    "textures": {
+        "top": "nordtal:item/border/nether_top",
+        "particle": "nordtal:item/border/nether_body",
+        "particles": "nordtal:item/border/particles"
+    },
+    "elements": [
+        {
+            "from": [
+                7.0,
+                4,
+                8
+            ],
+            "to": [
+                9.0,
+                11,
+                8
+            ],
+            "shade": false,
+            "faces": {
+                "north": {
+                    "uv": [
+                        0,
+                        0,
+                        4,
+                        16
+                    ],
+                    "texture": "#top",
+                    "tintindex": 0
+                },
+                "south": {
+                    "uv": [
+                        0,
+                        0,
+                        4,
+                        16
+                    ],
+                    "texture": "#top",
+                    "tintindex": 0
+                }
+            }
+        },
+        {
+            "from": [
+                7.0,
+                5,
+                7.92
+            ],
+            "to": [
+                9.0,
+                21,
+                7.92
+            ],
+            "shade": false,
+            "faces": {
+                "north": {
+                    "uv": [
+                        0,
+                        16,
+                        4,
+                        0
+                    ],
+                    "texture": "#particles",
+                    "tintindex": 1
+                }
+            }
+        },
+        {
+            "from": [
+                7.0,
+                5,
+                8.08
+            ],
+            "to": [
+                9.0,
+                21,
+                8.08
+            ],
+            "shade": false,
+            "faces": {
+                "south": {
+                    "uv": [
+                        0,
+                        16,
+                        4,
+                        0
+                    ],
+                    "texture": "#particles",
+                    "tintindex": 1
+                }
+            }
+        }
+    ]
+}

@@ -28,7 +28,7 @@ export type NavGroup = {
   entries: NavEntry[]
 }
 
-/** The 14-row task sidebar: top, Network, Content, People, System. */
+/** The 13-row task sidebar: top, Network, Content, People, System. */
 export function navigation(): NavGroup[] {
   return [
     {
@@ -78,17 +78,6 @@ export function navigation(): NavGroup[] {
           service: "smp",
           shortcut: "g m",
           keywords: ["smp", "survival", "console", "plugins", "settings"],
-        },
-        {
-          id: "service-hunger-games",
-          label: serviceTitle("hunger-games"),
-          to: "/services/$name",
-          params: { name: "hunger-games" },
-          note: t("steward.shell.service-note", { name: serviceTitle("hunger-games") }),
-          icon: serviceGlyph("hunger-games"),
-          service: "hunger-games",
-          shortcut: "g h",
-          keywords: ["hunger-games", "arena", "round", "console", "plugins", "settings"],
         },
         {
           id: "service-limbo",

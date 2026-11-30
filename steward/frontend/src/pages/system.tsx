@@ -171,7 +171,7 @@ const INDEX_COLUMNS: Column<ConfigLocation>[] = [
   },
 ]
 
-/** Infrastructure services, Steward's own settings, and the index of all setting groups. */
+/** Infrastructure and non-primary services, Steward's own settings, and the index of all setting groups. */
 export function SystemPage() {
   const search = useSearch({ from: "/system" })
   const navigate = useNavigate({ from: "/system" })
@@ -187,9 +187,7 @@ export function SystemPage() {
 
   const extraInfra = services.data
     ? services.data.services.filter(
-        (row) =>
-          !INFRA_SET.has(row.service) &&
-          !["proxy", "smp", "hunger-games", "limbo", "discord-bot"].includes(row.service),
+        (row) => !INFRA_SET.has(row.service) && !["proxy", "smp", "limbo", "discord-bot"].includes(row.service),
       )
     : []
 

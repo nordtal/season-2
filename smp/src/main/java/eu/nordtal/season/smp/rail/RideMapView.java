@@ -54,6 +54,9 @@ final class RideMapView {
     private static final int MAX_BADGE_SHIFT = 10;
     private static final int BADGE_MARKER_ADVANTAGE = 2;
 
+    /** The side of the rider's own mark, drawn where the cart badge finds no clear place. */
+    static final int ORIGIN_MARK = 9;
+
     private static final int MAX_LABEL_SHIFT = 4;
     private static final int LABEL_MARKER_ADVANTAGE = 2;
     private static final int ROUTE_PIXEL_COST = (LABEL_TEXT + 2) * LabelBox.HEIGHT + 1;
@@ -558,6 +561,16 @@ final class RideMapView {
             }
         }
         return null;
+    }
+
+    /** Returns the box of the rider's own mark centred on {@code origin}, or {@code null} outside {@code view}. */
+    static int @Nullable [] originMarkBox(final RailPos origin, final Viewport view) {
+        final int ox = view.pixelX(origin.x());
+        final int oy = view.pixelY(origin.z());
+        if (!view.visible(ox, oy)) {
+            return null;
+        }
+        return new int[] {markerX(ox, ORIGIN_MARK), markerY(oy, ORIGIN_MARK), ORIGIN_MARK, ORIGIN_MARK};
     }
 
     private static int originMarkerSize(final int ox, final int oy, final Viewport view, final List<Marker> markers) {

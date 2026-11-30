@@ -31,6 +31,7 @@ import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import org.bukkit.entity.Player;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /** Verifies the ride map and ride list panels, layout geometry, hidden destination unpinning and font references. */
@@ -258,6 +259,98 @@ class RideDialogTest {
     }
 
     @Test
+    void theRouteLiesUnderEveryMarkerAndTheCartBadgeLiesOnTop() {
+        final RailPos origin = new RailPos(400, 64, 400);
+        final RailPos dest = new RailPos(880, 64, 400);
+        final UUID destId = new UUID(0, 3);
+        final List<StationRow> stations =
+                List.of(station(new UUID(0, 1), origin, null), station(destId, dest, "Harbour"));
+        final RailGraph graph =
+                new RailGraph(List.of(origin, dest), List.of(), List.of(RailEdge.of(origin, dest, List.of())));
+        final RideDialog.Context ctx = new RideDialog.Context(
+                graph, origin, stations, Set.of(), List.of(new RideList.Stop(destId, "Harbour", 480, true)), "Spawn");
+
+        final List<String> glyphs = collectGlyphs(RideDialog.buildMapCanvas(
+                        rideDocument(),
+                        ctx,
+                        RideDialog.State.initial().withViewport(new RideMapView.Viewport(8, 0, 0)),
+                        fakeSend(),
+                        NOOP)
+                .build(FocusRing.Ground.BEVEL_FOOT));
+
+        final int station = glyphs.indexOf(Glyphs.UI_MAP_DISC);
+        final int destination = glyphs.indexOf(Glyphs.UI_MAP_DISC_ACCENT);
+        final int badge = glyphs.indexOf(Glyphs.UI_MAP_CART_BADGE);
+        assertTrue(
+                0 <= station && station < destination && destination < badge,
+                station + " " + destination + " " + badge);
+        assertTrue(
+                glyphs.subList(0, station).stream().anyMatch(Glyphs.UI_MAP_PX::contains),
+                "the route is drawn before the first marker");
+        assertTrue(
+                glyphs.subList(station, badge).stream().noneMatch(Glyphs.UI_MAP_PX::contains),
+                "no rail or route pixel is drawn over a marker or the cart badge");
+        assertFalse(glyphs.contains(Glyphs.UI_MAP_ORIGIN_MARK), "the cart badge replaces the rider's mark");
+    }
+
+    @Test
+    void aCrowdedFarZoomMarksTheRiderBetweenTheStationsAndTheDestination() {
+        final RailPos origin = new RailPos(4700, 64, 3500);
+        final RailPos dest = new RailPos(4700, 64, 3500 + 576);
+        final UUID destId = new UUID(0, 7);
+        final List<StationRow> stations = List.of(
+                station(new UUID(0, 1), origin, null),
+                station(new UUID(0, 2), new RailPos(4700 - 320, 64, 3500 - 320), "Quarry"),
+                station(new UUID(0, 3), new RailPos(4700 + 320, 64, 3500 - 320), "Mill"),
+                station(new UUID(0, 4), new RailPos(4700 - 320, 64, 3500 + 320), "Harbour"),
+                station(new UUID(0, 5), new RailPos(4700 + 320, 64, 3500 + 320), "Lighthouse"),
+                station(new UUID(0, 6), new RailPos(4700, 64, 3500 - 576), "North Gate"),
+                station(destId, dest, "South Gate"));
+        final RailGraph graph =
+                new RailGraph(List.of(origin, dest), List.of(), List.of(RailEdge.of(origin, dest, List.of())));
+        final RideDialog.Context ctx = new RideDialog.Context(
+                graph,
+                origin,
+                stations,
+                Set.of(),
+                List.of(new RideList.Stop(destId, "South Gate", 576, true)),
+                "Spawn");
+
+        final List<String> glyphs = collectGlyphs(RideDialog.buildMapCanvas(
+                        rideDocument(),
+                        ctx,
+                        RideDialog.State.initial().withViewport(new RideMapView.Viewport(64, 0, 0)),
+                        fakeSend(),
+                        NOOP)
+                .build(FocusRing.Ground.BEVEL_FOOT));
+
+        assertFalse(glyphs.contains(Glyphs.UI_MAP_CART_BADGE), "the crowded cluster leaves the cart badge no place");
+        final int firstStation = glyphs.indexOf(Glyphs.UI_MAP_DISC_SMALL);
+        final int lastStation = glyphs.lastIndexOf(Glyphs.UI_MAP_DISC_SMALL);
+        final int rider = glyphs.indexOf(Glyphs.UI_MAP_ORIGIN_MARK);
+        final int destination = glyphs.indexOf(Glyphs.UI_MAP_DISC_ACCENT);
+        assertTrue(
+                0 <= firstStation && lastStation < rider && rider < destination,
+                firstStation + " " + lastStation + " " + rider + " " + destination);
+        assertTrue(
+                glyphs.subList(firstStation, destination).stream().noneMatch(Glyphs.UI_MAP_PX::contains),
+                "no rail or route pixel is drawn over a marker or the rider's mark");
+    }
+
+    private static StationRow station(final UUID id, final RailPos pos, final @Nullable String name) {
+        return new StationRow(
+                id,
+                "world",
+                pos.x(),
+                64,
+                pos.z(),
+                "EAST_WEST",
+                name == null ? null : UUID.randomUUID(),
+                name,
+                name == null ? null : Instant.EPOCH);
+    }
+
+    @Test
     void recenterButtonAppearsOnlyWhenOriginIsOutsideViewport() {
         final RailPos origin = new RailPos(400, 64, 400);
         final UUID destId = new UUID(0, 3);
@@ -300,6 +393,7 @@ class RideDialogTest {
     void closingTheRideDialogDismountsAStandingCartAndLeavesADrivenCartAlone() {
         final boolean[] closed = {false};
         final boolean[] ejected = {false};
+        final boolean[] hintCleared = {false};
         final org.bukkit.entity.minecart.RideableMinecart cart =
                 (org.bukkit.entity.minecart.RideableMinecart) java.lang.reflect.Proxy.newProxyInstance(
                         RideDialogTest.class.getClassLoader(),
@@ -320,17 +414,23 @@ class RideDialogTest {
                     if (method.getName().equals("getVehicle")) {
                         return cart;
                     }
+                    if (method.getName().equals("sendActionBar")) {
+                        hintCleared[0] = Component.empty().equals(args[0]);
+                        return null;
+                    }
                     throw new UnsupportedOperationException(method.getName());
                 });
 
         StationMenus.closeRide(rider, ignored -> true);
         assertTrue(closed[0]);
         assertFalse(ejected[0], "a driven cart must not be dismounted");
+        assertFalse(hintCleared[0], "a driven cart keeps its ride line in the action bar");
 
         closed[0] = false;
         StationMenus.closeRide(rider, ignored -> false);
         assertTrue(closed[0]);
         assertTrue(ejected[0], "a standing cart must be dismounted on close");
+        assertTrue(hintCleared[0], "the client's dismount hint must not outlast the dismount");
     }
 
     @Test

@@ -397,6 +397,30 @@ class RideMapViewTest {
     }
 
     @Test
+    void theRidersMarkCentresOnTheOriginStaysInsideTheViewAndIsOmittedOutsideIt() {
+        final RideMapView.Viewport view = new RideMapView.Viewport(RideMapView.SCALE_DEFAULT, 0, 0);
+        final int half = RideMapView.ORIGIN_MARK / 2;
+        final RailPos inside =
+                new RailPos(RideMapView.PLAY_MIN_X + 80 * view.scale(), 64, RideMapView.PLAY_MIN_Z + 50 * view.scale());
+        final int ox = view.pixelX(inside.x());
+        final int oy = view.pixelY(inside.z());
+
+        assertArrayEquals(
+                new int[] {ox - half, oy - half, RideMapView.ORIGIN_MARK, RideMapView.ORIGIN_MARK},
+                RideMapView.originMarkBox(inside, view));
+
+        final RailPos corner = new RailPos(RideMapView.PLAY_MIN_X, 64, RideMapView.PLAY_MIN_Z);
+        assertTrue(view.visible(view.pixelX(corner.x()), view.pixelY(corner.z())));
+        assertArrayEquals(
+                new int[] {0, 0, RideMapView.ORIGIN_MARK, RideMapView.ORIGIN_MARK},
+                RideMapView.originMarkBox(corner, view));
+
+        final RailPos outside =
+                new RailPos(RideMapView.PLAY_MIN_X + (RideMapView.VIEW_WIDTH + 40) * view.scale(), 64, inside.z());
+        assertEquals(null, RideMapView.originMarkBox(outside, view));
+    }
+
+    @Test
     void farZoomsUseSmallerMarkersForUnselectedStationsAndFullSizeForDestination() {
         assertEquals(RideMapView.MARKER, RideMapView.markerSize(4, false));
         assertEquals(RideMapView.MARKER, RideMapView.markerSize(8, false));

@@ -273,7 +273,7 @@ final class RideDialog {
         drawTerrainAndFrame(canvas, viewport);
         final List<RideMapView.Run> runs = RideMapView.rasterize(
                 context.graph(), plan.map(RideItinerary.Plan::routeRails).orElse(List.of()), viewport);
-        drawRails(canvas, runs, false);
+        drawRails(canvas, runs);
         drawMapMarkers(canvas, document, context, selected, resolved, viewport, runs, send, answers);
         drawMapControls(canvas, document, context, resolved, viewport, send, answers);
         drawItinerary(canvas, document, selected, plan.orElse(null), resolved, send, answers);
@@ -321,15 +321,9 @@ final class RideDialog {
                 line -> line.art(Glyphs.UI_MAP_BORDER_LEFT, MAP_LEFT_W).art(Glyphs.UI_MAP_BORDER_RIGHT, MAP_RIGHT_W));
     }
 
-    private static void drawRails(
-            final DialogCanvas canvas, final List<RideMapView.Run> runs, final boolean routeOnly) {
+    private static void drawRails(final DialogCanvas canvas, final List<RideMapView.Run> runs) {
         final Map<Integer, List<RideMapView.Run>> byRow = new TreeMap<>();
         for (final RideMapView.Run run : runs) {
-            final boolean isRoute =
-                    run.layer() == RideMapView.Layer.ROUTE || run.layer() == RideMapView.Layer.ROUTE_EDGE;
-            if (isRoute != routeOnly) {
-                continue;
-            }
             byRow.computeIfAbsent(run.y(), ignored -> new ArrayList<>()).add(run);
         }
         for (final Map.Entry<Integer, List<RideMapView.Run>> entry : byRow.entrySet()) {
@@ -380,10 +374,12 @@ final class RideDialog {
                     station.px(), station.py(), station.name() == null ? "" : station.name(), size));
         }
         final int[] badge = RideMapView.badgeBox(context.origin(), atStation, view, markers);
+        final int[] originMark = badge == null ? RideMapView.originMarkBox(context.origin(), view) : null;
+        final int[] riderBox = badge == null ? originMark : badge;
         final boolean destinationShown =
                 !ordered.isEmpty() && ordered.getFirst().row().id().equals(selected.station());
         final List<RideMapView.LabelBox> boxes =
-                RideMapView.labels(markers, destinationShown, badge == null ? List.of() : List.of(badge), runs);
+                RideMapView.labels(markers, destinationShown, riderBox == null ? List.of() : List.of(riderBox), runs);
 
         final String selectHint = document.label("select-hint");
         Placed destinationStation = null;
@@ -394,18 +390,24 @@ final class RideDialog {
             }
             drawStationMarker(canvas, document, station, false, view.scale(), selectHint, state, send, answers);
         }
+        // Later marks cover earlier ones: stations, the rider's own mark, the selected destination, the cart badge.
+        if (originMark != null) {
+            canvas.place(
+                    MAP_INNER_X + originMark[0],
+                    MAP_INNER_Y + originMark[1],
+                    true,
+                    line -> line.mapArt(Glyphs.UI_MAP_ORIGIN_MARK, originMark[2]));
+        }
+        if (destinationStation != null) {
+            drawStationMarker(
+                    canvas, document, destinationStation, true, view.scale(), selectHint, state, send, answers);
+        }
         if (badge != null) {
             canvas.place(
                     MAP_INNER_X + badge[0],
                     MAP_INNER_Y + badge[1],
                     true,
                     line -> line.mapArt(Glyphs.UI_MAP_CART_BADGE, badge[2]));
-        }
-        // Draw the chosen route and selected destination marker last so neighbours and badges never hide them.
-        drawRails(canvas, runs, true);
-        if (destinationStation != null) {
-            drawStationMarker(
-                    canvas, document, destinationStation, true, view.scale(), selectHint, state, send, answers);
         }
         for (final RideMapView.LabelBox box : boxes) {
             drawLabel(canvas, box, box.destination());

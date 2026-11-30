@@ -8416,6 +8416,23 @@
               "list": "UI_MAP_SHADE"
             }
           ]
+        },
+        {
+          "range": "FE920-FE927",
+          "title": "Map rider mark",
+          "about": "The rider's own position where the cart badge finds no clear place.",
+          "glyphs": [
+            {
+              "code": "FE920",
+              "title": "Map rider mark",
+              "constant": "UI_MAP_ORIGIN_MARK",
+              "texture": "nordtal:ui/kit/map_origin_mark.png",
+              "height": 9,
+              "ascent": 7,
+              "status": "keep",
+              "about": "9 x 9 diamond at the rider's position: dark outline, white ring and accent core."
+            }
+          ]
         }
       ]
     }

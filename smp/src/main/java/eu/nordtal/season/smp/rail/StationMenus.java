@@ -24,6 +24,7 @@ import java.util.function.BiConsumer;
 import java.util.function.IntSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.Tag;
@@ -170,6 +171,8 @@ public final class StationMenus implements Listener {
         player.closeDialog();
         if (player.getVehicle() instanceof RideableMinecart cart && !driving.test(cart)) {
             cart.removePassenger(player);
+            // The client's dismount hint from mounting would outlast the ride it belongs to.
+            player.sendActionBar(Component.empty());
         }
     }
 

@@ -109,12 +109,12 @@ export function NpcEditor({ id }: { id: string }) {
   )
 }
 
-/** The editor before its NPC is read: title, tabs, then canvas placeholder. */
+/** The editor before its NPC is read: page head, tabs, then canvas placeholder. */
 function Waiting() {
   return (
     <div className="flex flex-col gap-3" role="status" aria-busy="true">
+      <PageHead title={t("steward.npcs.title")} />
       <span className="sr-only">{t("steward.failure.loading")}</span>
-      <Skeleton className="h-8 w-56" />
       <Skeleton className="h-8 w-40" />
       <Skeleton className="h-npc-canvas w-full" />
     </div>

@@ -1,6 +1,6 @@
 import { Link, Outlet, useNavigate } from "@tanstack/react-router"
 import { ListIcon, MagnifyingGlassIcon, SidebarIcon, XIcon } from "@/components/ui/icons"
-import { createContext, useEffect, useState } from "react"
+import { createContext, useEffect, useRef, useState, type Ref } from "react"
 
 import { NavList } from "@/app/app-sidebar"
 import { useCrumbs, useDocumentTitle } from "@/app/breadcrumbs"
@@ -101,6 +101,29 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
   const { shown, compact, toggle, follow, close } = nav
   const collapsed = !shown
   const overlayExpanded = compact && shown
+  const asideRef = useRef<HTMLElement>(null)
+  const toggleRef = useRef<HTMLButtonElement>(null)
+  const previousFocusRef = useRef<HTMLElement | null>(null)
+  const wasOverlayExpandedRef = useRef(false)
+
+  useEffect(() => {
+    if (overlayExpanded && !wasOverlayExpandedRef.current) {
+      const active = document.activeElement
+      previousFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null
+      if (!asideRef.current?.contains(active)) {
+        toggleRef.current?.focus()
+      }
+    } else if (!overlayExpanded && wasOverlayExpandedRef.current) {
+      const previous = previousFocusRef.current
+      previousFocusRef.current = null
+      if (previous && previous.isConnected) {
+        previous.focus()
+      } else {
+        toggleRef.current?.focus()
+      }
+    }
+    wasOverlayExpandedRef.current = overlayExpanded
+  }, [overlayExpanded])
 
   return (
     <>
@@ -111,6 +134,7 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
         </>
       ) : null}
       <aside
+        ref={asideRef}
         aria-label={t("steward.shell.navigation")}
         className={cn(
           "flex shrink-0 flex-col bg-sidebar transition-[width]",
@@ -128,7 +152,13 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
           <Brand collapsed={collapsed} />
           <div className={cn("flex shrink-0 items-center gap-0.5", collapsed && "flex-col")}>
             <SearchButton side={collapsed ? "right" : undefined} />
-            <NavToggle shown={shown} onToggle={toggle} glyph="panel" side={collapsed ? "right" : undefined} />
+            <NavToggle
+              shown={shown}
+              onToggle={toggle}
+              glyph="panel"
+              side={collapsed ? "right" : undefined}
+              buttonRef={toggleRef}
+            />
           </div>
         </div>
 
@@ -151,7 +181,11 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
         </div>
       </aside>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col p-2 pl-0 [--content-bottom:max(1.5rem,env(safe-area-inset-bottom))] [--content-top:0px]">
+      <div
+        className="flex min-h-0 min-w-0 flex-1 flex-col p-2 pl-0 [--content-bottom:max(1.5rem,env(safe-area-inset-bottom))] [--content-top:0px]"
+        aria-hidden={overlayExpanded || undefined}
+        inert={overlayExpanded}
+      >
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-background">
           <Content className="px-6 pt-1.5" />
         </div>
@@ -228,14 +262,17 @@ function NavToggle({
   onToggle,
   glyph,
   side,
+  buttonRef,
 }: {
   shown: boolean
   onToggle: () => void
   glyph: "panel" | "menu"
   side?: "right" | "top" | "bottom" | "left"
+  buttonRef?: Ref<HTMLButtonElement>
 }) {
   const button = (
     <button
+      ref={buttonRef}
       type="button"
       onClick={onToggle}
       aria-label={t("steward.shell.navigation")}

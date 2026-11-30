@@ -167,6 +167,55 @@ describe("where the desktop sidebar collapses to a rail", () => {
     await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
     expect(screen.getByRole("button", { name: "Navigation" }).getAttribute("aria-expanded")).toBe(expanded)
   })
+  it("makes the dimmed workspace inert while the tablet overlay is open and restores focus on close", async () => {
+    atWidth(768)
+    const root = createRootRoute({
+      component: () => (
+        <TooltipProvider delayDuration={300}>
+          <SidebarProvider defaultOpen>
+            <AppFrame me={ME} />
+          </SidebarProvider>
+        </TooltipProvider>
+      ),
+    })
+    const children = [
+      createRoute({
+        getParentRoute: () => root,
+        path: "/",
+        component: () => <button type="button">Latest backup</button>,
+      }),
+      ...PATHS.map((to) => createRoute({ getParentRoute: () => root, path: to, component: () => <p>a page</p> })),
+    ]
+    const router = createRouter({
+      routeTree: root.addChildren(children),
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+    })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    )
+
+    const workspaceButton = await screen.findByRole("button", { name: "Latest backup" })
+    workspaceButton.focus()
+    expect(document.activeElement).toBe(workspaceButton)
+
+    const toggle = screen.getByRole("button", { name: "Navigation" })
+    expect(toggle.getAttribute("aria-expanded")).toBe("false")
+    expect(workspaceButton.closest("[inert]")).toBeNull()
+
+    fireEvent.click(toggle)
+    await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("true"))
+    const inertRegion = workspaceButton.closest("[inert]")
+    expect(inertRegion).not.toBeNull()
+    expect(inertRegion?.getAttribute("aria-hidden")).toBe("true")
+
+    fireEvent.keyDown(window, { key: "Escape" })
+    await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("false"))
+    expect(workspaceButton.closest("[inert]")).toBeNull()
+    expect(document.activeElement).toBe(workspaceButton)
+  })
 })
 
 describe("the frame on a phone", () => {

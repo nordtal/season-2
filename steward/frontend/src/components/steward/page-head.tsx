@@ -38,7 +38,12 @@ export function PageHead({
     }
     revealActive()
     const observer = new MutationObserver(revealActive)
-    observer.observe(strip, { subtree: true, attributes: true, attributeFilter: ["aria-selected", "data-state"] })
+    observer.observe(strip, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["aria-selected", "data-state"],
+    })
     return () => observer.disconnect()
   }, [hasTabs])
 

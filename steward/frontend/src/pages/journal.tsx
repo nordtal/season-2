@@ -27,11 +27,6 @@ import { When } from "@/components/steward/when"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
-const EDGE_LEFT: Record<AlertLevel, string> = {
-  ok: "border-l-success",
-  warn: "border-l-warning",
-  down: "border-l-destructive",
-}
 const FILL: Record<AlertLevel, string> = { ok: "bg-success", warn: "bg-warning", down: "bg-destructive" }
 
 const ALERT_ICON: Record<AlertType, Icon> = {
@@ -145,7 +140,7 @@ function AlertLines({ alert, meters }: { alert: Alert; meters: boolean }) {
   )
 }
 
-/** The alerts open now: the level shows in the badge and the left edge alone, the rule between them stays neutral. */
+/** The alerts open now: each row shows its status dot and word, with neutral rules between rows. */
 function OpenNow() {
   const alerts = useAlerts()
   const now = useNow()
@@ -155,7 +150,7 @@ function OpenNow() {
         {(data) =>
           data.alerts.length === 0 && !data.unreadable ? (
             <p className="flex items-center gap-2 text-sm">
-              <CheckIcon aria-hidden className="size-4 text-success" />
+              <CheckIcon aria-hidden className="size-4 text-muted-foreground" />
               <span className="font-medium">{t("steward.journal.nothing-open")}</span>
               {data.checkedAt ? (
                 <span className="text-muted-foreground">
@@ -166,7 +161,7 @@ function OpenNow() {
           ) : (
             <ul className="flex flex-col divide-y divide-border">
               {data.unreadable ? (
-                <li className={cn("flex flex-col gap-2 border-l-2 py-3 pl-3", EDGE_LEFT.warn)}>
+                <li className="flex flex-col gap-2 py-3">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <StatusBadge tone="warn">{t("alert.level", { level: "warn" })}</StatusBadge>
                     <span className="text-sm font-medium">{t("steward.journal.unreadable")}</span>
@@ -178,7 +173,7 @@ function OpenNow() {
                 <li
                   key={`${alert.type} ${alert.subject}`}
                   data-alert={alert.level}
-                  className={cn("flex flex-col gap-2 border-l-2 py-3 pl-3", EDGE_LEFT[alert.level])}
+                  className="flex flex-col gap-2 py-3"
                 >
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <StatusBadge tone={alert.level}>{t("alert.level", { level: alert.level })}</StatusBadge>
@@ -287,10 +282,7 @@ function JournalRow({
     <li
       data-key={item.key}
       data-edge={edge}
-      className={cn(
-        "flex min-w-0 flex-col gap-1 border-b border-l-2 border-b-border/60 border-l-transparent py-2.5 pl-2 last:border-b-0",
-        edge && EDGE_LEFT[edge],
-      )}
+      className="flex min-w-0 flex-col gap-1 border-b border-b-border/60 py-2.5 last:border-b-0"
     >
       <div className="flex items-start gap-x-3">
         <div className="flex min-w-0 grow flex-wrap items-center gap-x-2 gap-y-1">

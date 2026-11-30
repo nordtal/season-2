@@ -55,7 +55,7 @@ function PackRow({ status }: { status: PackStatus }) {
       </Pill>
       {failed ? (
         <>
-          <Pill className="bg-destructive/10 text-destructive">
+          <Pill className="text-destructive">
             <TERM_ICON.warning aria-hidden className="size-3.5 shrink-0" />
             {t("steward.game.pack-failed", { reason: latest.error ?? "" })}
           </Pill>

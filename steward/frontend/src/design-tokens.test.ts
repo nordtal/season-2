@@ -175,3 +175,41 @@ describe("design tokens", () => {
     expect(findOffTheScale(onTheScale.join(" "))).toEqual([])
   })
 })
+
+/** Translucent status fills (`bg-success/12`, `bg-warning/10`, `bg-destructive/15`) and coloured side borders. */
+const TINTED_STATUS_FILL = /(?<![\w-])bg-(?:success|warning|destructive)\/\d+/g
+const COLOURED_SIDE_BORDER = /(?<![\w-])border-l-(?:success|warning|destructive)\b/g
+
+/** Interactive destructive controls and inline code syntax highlights that are not status surfaces. */
+const CALM_EXEMPT = new Set<string>([
+  "components/ui/button.tsx: bg-destructive/15",
+  "components/ui/button.tsx: bg-destructive/25",
+  "components/ui/dropdown-menu.tsx: bg-destructive/10",
+  "components/ui/dropdown-menu.tsx: bg-destructive/20",
+  "components/steward/message-editor/source-editor.tsx: bg-destructive/15",
+])
+
+function findCalmOffenders(file: string): string[] {
+  const relative = path.relative(SOURCE, file).split(path.sep).join("/")
+  if (THEME.has(relative)) return []
+  const text = readFileSync(file, "utf8")
+  const fills = [...text.matchAll(TINTED_STATUS_FILL)].map((match) => `${relative}: ${match[0]}`)
+  const borders = [...text.matchAll(COLOURED_SIDE_BORDER)].map((match) => `${relative}: ${match[0]}`)
+  return [...fills, ...borders]
+}
+
+const calmOffenders = listSourceFiles(SOURCE).flatMap(findCalmOffenders)
+
+describe("calm status look", () => {
+  it("uses no translucent tinted status fills and no coloured side borders", () => {
+    assert.deepEqual(
+      calmOffenders.filter((offender) => !CALM_EXEMPT.has(offender)),
+      [],
+      "Status elements use a dot plus word with no translucent tinted fills and no coloured side borders (DESIGN.md).",
+    )
+  })
+
+  it("exempts only non-status interactive classes that still occur", () => {
+    expect([...CALM_EXEMPT].filter((exempt) => !calmOffenders.includes(exempt))).toEqual([])
+  })
+})

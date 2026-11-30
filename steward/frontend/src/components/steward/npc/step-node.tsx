@@ -68,24 +68,23 @@ export type StepFlowEdge = Edge<StepEdgeData, "step">
 
 /** Worst-state status badge: missing texts first, then too long, then not linked. At most one badge renders. */
 export function StepBadge({ missing, tooLong, linked }: { missing: number; tooLong: boolean; linked: boolean }) {
-  // The destructive red on its own tint is too faint for a small label, so the word takes the foreground colour.
   if (missing > 0) {
     return (
-      <StatusBadge tone="down" className="border-destructive px-1.5 text-sm text-foreground">
+      <StatusBadge tone="down" className="text-sm">
         {t("steward.npcs.missing-count", { count: missing })}
       </StatusBadge>
     )
   }
   if (tooLong) {
     return (
-      <StatusBadge tone="warn" className="px-1.5 text-sm">
+      <StatusBadge tone="warn" className="text-sm">
         {t("steward.npcs.too-long-short")}
       </StatusBadge>
     )
   }
   if (!linked) {
     return (
-      <StatusBadge tone="idle" className="px-1.5 text-sm">
+      <StatusBadge tone="idle" className="text-sm">
         {t("steward.npcs.unlinked")}
       </StatusBadge>
     )

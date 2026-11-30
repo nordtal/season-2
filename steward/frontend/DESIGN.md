@@ -79,8 +79,13 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
   selections. The active sidebar row uses a raised neutral surface in `foreground`, not blue.
 - `primary-text` is a lighter tint of the brand blue with at least 4.5:1 contrast on every surface level. It
   sets links and selected text while `primary` fills buttons.
-- Status has three colours: `success`, `warning` and `destructive`. A status badge always shows a word, so
-  colour is never the only signal.
+- **Calm status colour**: colour marks only states that need action (`destructive` red for broken,
+  `warning` amber for look at it). Normal and idle states render in muted grey (`muted-foreground`).
+  Status elements use no translucent tinted fills and no coloured side borders. _(checked in
+  `design-tokens.test.ts`)_
+- **Problem cues**: open alerts from `/api/alerts` mark their navigation entry with a red or amber dot whose
+  tooltip and accessible name state the cause, and the affected row, card or page head on the target page
+  shows the same dot and cause. Steward keeps no separate Needs attention list.
 - `muted-foreground` is secondary text (labels, dates, details) with at least 4.5:1 on every surface level.
 - `mark` and `mark-wash` draw a placeholder in a text and the mark of hover text.
 - `chart-1` to `chart-5` draw chart series. None is blue.
@@ -121,8 +126,10 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
   Discard, Save (`Ctrl+S`), and blocking errors with a jump to the field.
 - **EmptyState** (`components/steward/empty-state.tsx`): one line of text and an optional action, with no
   dashed box. _(checked in `one-empty-state.test.ts`)_
-- **Badge** (`components/ui/badge.tsx`) and **StatusBadge** (`components/steward/status.tsx`): one pill shape
-  and four status tones (`ok`, `warn`, `down`, `idle`).
+- **Badge** (`components/ui/badge.tsx`) and **StatusBadge** (`components/steward/status.tsx`): `StatusBadge`
+  renders a small dot plus the word across four tones (`down` red, `warn` amber, `ok` and `idle` muted grey)
+  with no translucent tinted fill or coloured border. `AlertDot` and `AlertCue` share the same red and amber
+  dots for navigation and target-page problem cues.
 - **Segmented** (`components/steward/segmented.tsx`): compact option group with a clear selected state.
 - **ListRow** (`components/steward/list-row.tsx`): 32 px selectable row for lists.
 - **Toolbar** (`components/steward/toolbar.tsx`): compact control strip. Icon-only buttons live in toolbars

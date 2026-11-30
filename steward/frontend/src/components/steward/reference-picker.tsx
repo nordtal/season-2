@@ -114,7 +114,7 @@ function Chip({
       <span
         className={cn(
           "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border py-0.5 pr-1 pl-1.5 text-sm",
-          choice ? "border-border bg-muted/40" : TONES.warn,
+          choice ? "border-border bg-muted/40" : cn("border-border bg-card", TONES.warn),
         )}
       >
         {choice ? (

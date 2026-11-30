@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 
 import { bytes, dateTime, percent, relative, NO_VALUE } from "@/lib/format"
-import { alertsForService, partitionServiceAlerts } from "@/lib/alerts"
+import { alertsForService, currentAlerts, partitionServiceAlerts } from "@/lib/alerts"
 import { useAlerts, useConfigs, useMetrics, useService } from "@/lib/queries"
 import { ServiceConsole } from "@/components/steward/console"
 import { NETWORK, NETWORK_PAGE, ServiceSettings } from "@/components/steward/settings"
@@ -189,7 +189,7 @@ function ServiceView({
 }) {
   const service = useService(name)
   const alerts = useAlerts()
-  const serviceAlerts = alertsForService(name, alerts.data?.alerts)
+  const serviceAlerts = alertsForService(name, currentAlerts(alerts))
   const { stateAlerts, extraAlerts } = partitionServiceAlerts(service.data, serviceAlerts)
   const configs = useConfigs()
   const tabs = useServiceTabs(name, gateFirst)

@@ -4,12 +4,11 @@ import { useState, type ReactNode } from "react"
 
 import type { Person } from "@/lib/api"
 import { count, dateTime } from "@/lib/format"
-import { alertsForPath } from "@/lib/alerts"
-import { AlertCue, Hint, Tip } from "@/components/steward/status"
+import { Hint, Tip } from "@/components/steward/status"
 import { span, t } from "@/lib/texts"
 import { useNow } from "@/lib/use-now"
 import { cutOff } from "@/lib/utils"
-import { useAlerts, usePeople } from "@/lib/queries"
+import { usePeople } from "@/lib/queries"
 import { Entity } from "@/components/steward/entity"
 import { DataTable, type Column, type Sort } from "@/components/steward/data-table"
 import { FilterBar, FilterChoice, FilterMenu, FilterOption, SearchField } from "@/components/steward/filter-bar"
@@ -281,16 +280,11 @@ export function AccessPage() {
       setPage(0)
     }
   }
-  const alerts = useAlerts()
-  const userAlerts = alertsForPath("/users", alerts.data?.alerts)
   const active = [onlyWithAccess, onlyAdmins, onlySupporters, link !== ""].filter(Boolean).length
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHead
-        title={t("steward.people.title")}
-        state={userAlerts.length > 0 ? <AlertCue alerts={userAlerts} /> : undefined}
-      />
+      <PageHead title={t("steward.people.title")} />
 
       <div className="flex flex-col gap-3">
         <FilterBar>

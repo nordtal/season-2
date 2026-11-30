@@ -128,7 +128,7 @@ function Chip({
             type="button"
             disabled={disabled}
             aria-label={t("steward.form.remove-named", { name: choice?.name ?? value })}
-            className="rounded-sm p-0.5 text-muted-foreground hover:bg-control hover:text-foreground disabled:pointer-events-none"
+            className="rounded-sm p-0.5 text-muted-foreground hover:bg-control-hover hover:text-foreground disabled:pointer-events-none"
             onClick={onRemove}
           >
             <XIcon aria-hidden className="size-3.5" />

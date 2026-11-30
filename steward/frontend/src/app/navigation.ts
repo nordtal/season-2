@@ -190,3 +190,15 @@ export function navigation(): NavGroup[] {
 export function useNavigation(): NavGroup[] {
   return navigation()
 }
+
+/** Resolves a TanStack Router path template and its params into a concrete pathname. */
+export function resolveHref(to: string, params?: Record<string, string>): string {
+  if (!params) return to
+  return Object.entries(params).reduce((path, [key, value]) => path.replace(`$${key}`, encodeURIComponent(value)), to)
+}
+
+/** Returns true when `pathname` equals `href` or sits under `href/`. */
+export function pathMatches(pathname: string, href: string): boolean {
+  if (href === "/") return pathname === "/"
+  return pathname === href || pathname.startsWith(`${href}/`)
+}

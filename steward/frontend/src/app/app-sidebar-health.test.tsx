@@ -254,4 +254,41 @@ describe("NavList - health dots and open alert cues", () => {
       ),
     ).toBe("network")
   })
+
+  it("hides stale alert dots when the latest alerts reading is unreadable", async () => {
+    const fetchImpl = vi.fn<(url: string) => Promise<Response>>(async (url: string) => {
+      if (url === "/api/topology") return json(NETWORK_MAP)
+      if (url === "/api/services") {
+        return json({
+          services: [service({ service: "proxy" }), service({ service: "smp" }), service({ service: "limbo" })],
+          drift: { checkedAt: new Date().toISOString(), reached: true, unverifiable: [] },
+        })
+      }
+      if (url === "/api/alerts") {
+        return json({
+          checkedAt: new Date().toISOString(),
+          level: "warn",
+          unreadable: "docker socket refused",
+          alerts: [
+            {
+              type: "backup",
+              level: "warn",
+              subject: "offsite copy",
+              title: { key: "alert.no-offsite", args: {} },
+              detail: [],
+              measured: [],
+              path: "/backups",
+            },
+          ],
+        })
+      }
+      throw new Error(`the sidebar asked for ${url}, which this test did not expect`)
+    })
+    draw(fetchImpl)
+
+    await waitFor(() => expect(fetchImpl.mock.calls.some(([url]) => url === "/api/alerts")).toBe(true))
+    await waitFor(() => expect(within(row("SMP")).queryByLabelText(/not read/i)).toBeNull())
+    expect(within(row("Backups")).queryByRole("img")).toBeNull()
+    expect(document.querySelector("[data-alert-dot]")).toBeNull()
+  })
 })

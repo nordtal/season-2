@@ -8,7 +8,7 @@ import { api, errorMessage, type Backup, type Run, type RunArchive } from "@/lib
 import { archived, latestBackup } from "@/lib/backup-name"
 import { bytes, count, dateTime, parseInstant, relative, NO_VALUE } from "@/lib/format"
 import { useAlerts, useBackups, useRestore, useRuns, useSchedule } from "@/lib/queries"
-import { alertsForBackups } from "@/lib/alerts"
+import { alertsForBackups, currentAlerts } from "@/lib/alerts"
 import { choice, span, t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Actor } from "@/components/steward/entity"
@@ -82,7 +82,7 @@ function Summary() {
   const at = entryAt(document, "backup.at")?.value
 
   const newest = latestBackup(backups.data)
-  const localAlerts = alertsForBackups(alerts.data?.alerts, "local")
+  const localAlerts = alertsForBackups(currentAlerts(alerts), "local")
 
   return (
     <div className="grid grid-cols-2 gap-x-4 gap-y-5 lg:grid-cols-3">

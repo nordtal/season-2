@@ -9,7 +9,7 @@ import type { AvailableChange, Run } from "@/lib/api"
 import { LOCALE, count, dateTime, relative, NO_VALUE } from "@/lib/format"
 import { message, t } from "@/lib/texts"
 import { versionJump } from "@/lib/version-jump"
-import { alertsForPath } from "@/lib/alerts"
+import { alertsForPath, currentAlerts } from "@/lib/alerts"
 import { useAlerts, useAvailable, useRefreshAvailable, useRuns, useSchedule } from "@/lib/queries"
 import { Actor } from "@/components/steward/entity"
 import { PageHead } from "@/components/steward/page-head"
@@ -29,7 +29,7 @@ import { ScheduleDialog } from "@/components/steward/group-form"
 export function UpdatesPage() {
   const refresh = useRefreshAvailable()
   const alerts = useAlerts()
-  const updateAlerts = alertsForPath("/updates", alerts.data?.alerts)
+  const updateAlerts = alertsForPath("/updates", currentAlerts(alerts))
 
   return (
     <div className="flex flex-col gap-6">

@@ -34,6 +34,12 @@ public interface OverviewPage {
     @Name("Backups unavailable")
     MessageRef backupsUnavailable();
 
+    @Name("Alerts unavailable")
+    MessageRef alertsUnavailable();
+
+    @Name("Alerts unavailable cause")
+    MessageRef alertsUnavailableCause(@Arg("cause") @Example("docker socket refused") String cause);
+
     @Name("Network state")
     MessageRef networkState(@Arg("state") Alert.Level state);
 

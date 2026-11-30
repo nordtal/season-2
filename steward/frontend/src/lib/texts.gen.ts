@@ -2069,6 +2069,10 @@ export type TextArgs = {
     run: Arg["number"]
     status: Arg["choice"]
   }
+  "steward.overview.alerts-unavailable": Record<string, never>
+  "steward.overview.alerts-unavailable-cause": {
+    cause: Arg["text"]
+  }
   "steward.overview.backups-unavailable": Record<string, never>
   "steward.overview.cores": {
     count: Arg["number"]

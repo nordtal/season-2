@@ -8,7 +8,7 @@ import { DIALOGUE_FILE, NETWORK, NETWORK_PAGE, ServiceSettings } from "@/compone
 import { AlertCue, DriftBadge, ServiceState } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { alertsForService, partitionServiceAlerts } from "@/lib/alerts"
+import { alertsForService, currentAlerts, partitionServiceAlerts } from "@/lib/alerts"
 import type { Alert, ConfigLocation, Service } from "@/lib/api"
 import { bytes, percent, NO_VALUE } from "@/lib/format"
 import { useAlerts, useConfigs, useServices } from "@/lib/queries"
@@ -248,7 +248,7 @@ export function SystemPage() {
         <QueryState query={services}>
           {() => (
             <DataTable
-              columns={serviceColumns(alerts.data?.alerts)}
+              columns={serviceColumns(currentAlerts(alerts))}
               rows={allInfra}
               rowKey={(row) => row.service}
               waiting={5}

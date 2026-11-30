@@ -1,12 +1,14 @@
 import { Link, useRouterState } from "@tanstack/react-router"
 
-import { useNavigation } from "@/app/navigation"
+import { pathMatches, resolveHref, useNavigation } from "@/app/navigation"
 import { ShortcutKeys } from "@/components/steward/kbd"
-import { alertAccessibleSummary, alertsForNavEntry } from "@/lib/alerts"
+import { alertAccessibleSummary, alertsForNavEntry, currentAlerts } from "@/lib/alerts"
 import { useAlerts, useServices } from "@/lib/queries"
 import { AlertDot, AlertTooltipContent, HealthDot, Hint, ServiceState } from "@/components/steward/status"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
+
+export { resolveHref } from "@/app/navigation"
 
 function rowClass(isActive: boolean): string {
   return isActive
@@ -20,6 +22,7 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
   const active = activeEntryId(pathname, groups)
   const services = useServices()
   const alerts = useAlerts()
+  const openAlerts = currentAlerts(alerts)
 
   return (
     <nav
@@ -44,7 +47,7 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
               const service = entry.service
                 ? services.data?.services.find((row) => row.service === entry.service)
                 : undefined
-              const entryAlerts = alertsForNavEntry(entry.id, alerts.data?.alerts, groups)
+              const entryAlerts = alertsForNavEntry(entry.id, openAlerts, groups)
               const hasAlerts = entryAlerts.length > 0
               const alertSummary = hasAlerts ? alertAccessibleSummary(entryAlerts) : undefined
 
@@ -114,11 +117,6 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
   )
 }
 
-export function resolveHref(to: string, params?: Record<string, string>) {
-  if (!params) return to
-  return Object.entries(params).reduce((path, [key, value]) => path.replace(`$${key}`, encodeURIComponent(value)), to)
-}
-
 /** A route matches by its fixed part, so Backups stays selected on a backup run's page. */
 export function activeEntryId(
   pathname: string,
@@ -132,7 +130,7 @@ export function activeEntryId(
         ? [resolveHref(entry.to, entry.params)]
         : [resolveHref(entry.to, entry.params), fixedPart(entry.to)]
       for (const candidate of candidates) {
-        if (matches(pathname, candidate) && candidate.length > longest) {
+        if (pathMatches(pathname, candidate) && candidate.length > longest) {
           best = entry.id
           longest = candidate.length
         }
@@ -145,9 +143,4 @@ export function activeEntryId(
 function fixedPart(to: string) {
   const parameter = to.indexOf("/$")
   return parameter === -1 ? to : to.slice(0, parameter)
-}
-
-function matches(pathname: string, href: string) {
-  if (href === "/") return pathname === "/"
-  return pathname === href || pathname.startsWith(`${href}/`)
 }

@@ -12,7 +12,7 @@ import {
   useDisconnectBackupAccount,
   useRecoveryFile,
 } from "@/lib/queries"
-import { alertsForBackups } from "@/lib/alerts"
+import { alertsForBackups, currentAlerts } from "@/lib/alerts"
 import { t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Panel } from "@/components/steward/panel"
@@ -34,7 +34,7 @@ const RESULTS = ["connected", "declined", "expired", "unconfigured", "failed"] a
 export function BackupDestinationsPanel() {
   const destinations = useBackupDestinations()
   const alerts = useAlerts()
-  const offsiteAlerts = alertsForBackups(alerts.data?.alerts, "offsite")
+  const offsiteAlerts = alertsForBackups(currentAlerts(alerts), "offsite")
   useGoogleResult()
 
   return (

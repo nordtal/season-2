@@ -7,6 +7,7 @@ import { OverviewPage } from "@/pages/overview"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { NETWORK_MAP } from "@/lib/query-fixtures"
 import { latestBackup } from "@/lib/backup-name"
+import { tipOf } from "@/lib/test-elements"
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -411,5 +412,85 @@ describe("OverviewPage - full-width Services table with problem cues and shownDr
     expect(cards[1].querySelector('[data-alert-dot="warn"]')).not.toBeNull()
     expect(cards[2].textContent).toContain("GiB")
     expect(cards[2].querySelector('[data-alert-dot="warn"]')).not.toBeNull()
+  })
+
+  it("hides standby and one-shot services before topology answers and when topology fails", async () => {
+    const services = [
+      service({ service: "smp" }),
+      service({ service: "limbo-standby", state: "exited", standby: true }),
+      service({ service: "proxy-standby", state: "exited", standby: true }),
+      service({ service: "migrate", state: "exited", oneShot: true }),
+    ]
+
+    vi.stubGlobal("fetch", (url: string) => {
+      if (url === "/api/topology") return new Promise<Response>(() => {})
+      return backend({ services })(url)
+    })
+    draw()
+
+    await waitFor(() => expect(document.querySelector('[data-service-row="smp"]')).not.toBeNull())
+    expect(document.querySelector('[data-service-row="limbo-standby"]')).toBeNull()
+    expect(document.querySelector('[data-service-row="proxy-standby"]')).toBeNull()
+    expect(document.querySelector('[data-service-row="migrate"]')).toBeNull()
+
+    cleanup()
+
+    vi.stubGlobal("fetch", (url: string) => {
+      if (url === "/api/topology") return Promise.resolve(json(500, { title: "topology down" }))
+      return backend({ services })(url)
+    })
+    draw()
+
+    await waitFor(() => expect(document.querySelector('[data-service-row="smp"]')).not.toBeNull())
+    expect(document.querySelector('[data-service-row="limbo-standby"]')).toBeNull()
+    expect(document.querySelector('[data-service-row="proxy-standby"]')).toBeNull()
+    expect(document.querySelector('[data-service-row="migrate"]')).toBeNull()
+  })
+
+  it("shows Alerts unavailable with cause on error and hides stale alerts when unreadable", async () => {
+    vi.stubGlobal("fetch", (url: string) => {
+      if (url === "/api/alerts") return Promise.resolve(json(500, { title: "alert store offline" }))
+      return backend({})(url)
+    })
+    draw()
+
+    const badge = await screen.findByText("Alerts unavailable")
+    expect(screen.queryByText("Warning")).toBeNull()
+    expect(tipOf(badge)).toContain("alert store offline")
+
+    cleanup()
+
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        services: [service({ service: "smp" }), service({ service: "hunger-games", state: "exited", alert: "down" })],
+        alerts: () =>
+          Promise.resolve(
+            reading(
+              [
+                alert("hunger-games", "down"),
+                {
+                  type: "backup",
+                  level: "warn",
+                  subject: "offsite copy",
+                  title: { key: "alert.no-offsite", args: {} },
+                  detail: [],
+                  measured: [],
+                  path: "/backups",
+                },
+              ],
+              "docker socket refused",
+            ),
+          ),
+      }),
+    )
+    draw()
+
+    const unreadableBadge = await screen.findByText("Alerts unavailable")
+    expect(screen.queryByText("Warning")).toBeNull()
+    expect(tipOf(unreadableBadge)).toContain("docker socket refused")
+    expect(screen.queryByText("No offsite copy yet")).toBeNull()
+    const hgRow = await waitFor(() => document.querySelector<HTMLElement>('[data-service-row="hunger-games"]')!)
+    expect(hgRow.getAttribute("data-service-problem")).toBeNull()
   })
 })

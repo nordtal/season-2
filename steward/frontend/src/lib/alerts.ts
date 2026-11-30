@@ -1,10 +1,16 @@
-import type { NavGroup } from "@/app/navigation"
-import type { Alert, AlertLevel } from "@/lib/api"
+import { pathMatches, resolveHref, type NavGroup } from "@/app/navigation"
+import type { Alert, AlertLevel, Alerts } from "@/lib/api"
 import { isInfraService } from "@/lib/services"
 import { message, type MessageRef } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 
 export type OpenAlertLevel = Exclude<AlertLevel, "ok">
+
+/** Returns the current open alerts, or undefined when the latest reading failed or is unreadable. */
+export function currentAlerts(alerts: { data?: Alerts; error?: unknown }): readonly Alert[] | undefined {
+  if (alerts.error || alerts.data?.unreadable) return undefined
+  return alerts.data?.alerts
+}
 
 /** Deduplicates open alerts by type, subject and title key so each open alert appears once. */
 export function deduplicateAlerts(items: readonly Alert[]): Alert[] {
@@ -67,25 +73,19 @@ export function alertParts(alert: Alert): { title: string; detail?: string } {
   return { title, detail: detail && detail !== title ? detail : undefined }
 }
 
+function ensurePeriod(text: string): string {
+  return /[.!?]$/.test(text) ? text : `${text}.`
+}
+
 /** Returns a single accessible cause string for one or more open alerts. */
 export function alertAccessibleSummary(alerts: readonly Alert[]): string {
-  return alerts
-    .map((alert) => {
-      const { title, detail } = alertParts(alert)
-      if (!detail) return title
-      return title.endsWith(".") ? `${title} ${detail}` : `${title}. ${detail}`
-    })
-    .join(" ")
-}
-
-function resolveNavHref(to: string, params?: Record<string, string>): string {
-  if (!params) return to
-  return Object.entries(params).reduce((path, [key, value]) => path.replace(`$${key}`, encodeURIComponent(value)), to)
-}
-
-function pathMatches(pathname: string, href: string): boolean {
-  if (href === "/") return pathname === "/"
-  return pathname === href || pathname.startsWith(`${href}/`)
+  const parts = alerts.map((alert) => {
+    const { title, detail } = alertParts(alert)
+    if (!detail) return title
+    return `${ensurePeriod(title)} ${detail}`
+  })
+  if (parts.length <= 1) return parts[0] ?? ""
+  return parts.map((part, index) => (index < parts.length - 1 ? ensurePeriod(part) : part)).join(" ")
 }
 
 /**
@@ -98,7 +98,7 @@ export function navEntryIdForAlert(alert: Alert, groups: readonly NavGroup[]): s
   let longest = -1
   for (const group of groups) {
     for (const entry of group.entries) {
-      const href = resolveNavHref(entry.to, entry.params)
+      const href = resolveHref(entry.to, entry.params)
       if (href !== "/" && pathMatches(path, href) && href.length > longest) {
         best = entry.id
         longest = href.length
@@ -131,7 +131,6 @@ export function alertsForService(serviceName: string, alerts: readonly Alert[] |
     if (alert.type === "service") {
       return alert.subject === serviceName || alert.measured.some((item) => item.subject === serviceName)
     }
-    if (alert.type === "bot") return serviceName === "discord-bot"
     if (alert.type === "pack") return serviceName === "proxy"
     return false
   })

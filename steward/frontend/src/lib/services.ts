@@ -31,6 +31,11 @@ export function standbyOf(service: string): string | undefined {
   return service.endsWith(STANDBY) && service.length > STANDBY.length ? service.slice(0, -STANDBY.length) : undefined
 }
 
+/** Returns true for real services shown on Overview, excluding standbys and one-shot containers. */
+export function isOverviewService(service: Pick<Service, "service" | "standby" | "oneShot">): boolean {
+  return !service.standby && !standbyOf(service.service) && !service.oneShot
+}
+
 /** Returns where a service stands in {@link SERVICE_ORDER}, past its end for one it does not name. */
 export function servicePlace(service: string): number {
   const at = SERVICE_ORDER.indexOf(service)

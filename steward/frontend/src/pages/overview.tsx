@@ -6,13 +6,14 @@ import {
   alertsForBackups,
   alertsForHostMetric,
   alertsForService,
+  currentAlerts,
   deduplicateAlerts,
   partitionServiceAlerts,
   worstAlertLevel,
 } from "@/lib/alerts"
 import { latestBackup } from "@/lib/backup-name"
-import { bytes, count, percent, relative, NO_VALUE } from "@/lib/format"
-import type { Alert, AlertLevel, MetricPoint, Service } from "@/lib/api"
+import { bytes, count, percent, relativeShort, NO_VALUE } from "@/lib/format"
+import { errorMessage, type Alert, type AlertLevel, type MetricPoint, type Service } from "@/lib/api"
 import {
   useActiveRun,
   useAlerts,
@@ -25,7 +26,7 @@ import {
   useTopology,
 } from "@/lib/queries"
 import { runPath } from "@/lib/run-path"
-import { servicePlace } from "@/lib/services"
+import { isOverviewService, servicePlace } from "@/lib/services"
 import { since, t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 import { actionIcon } from "@/components/steward/actions"
@@ -65,7 +66,7 @@ export function OverviewPage() {
   const alerts = useAlerts()
   const season = useSeasonRouter()
   const activeRun = useActiveRun()
-  const openAlerts = alerts.data?.alerts
+  const openAlerts = currentAlerts(alerts)
 
   return (
     <div className="flex flex-col gap-4">
@@ -95,7 +96,12 @@ function NetworkStateBadge({ alerts }: { alerts: ReturnType<typeof useAlerts> })
     return <Skeleton className="h-5 w-16 rounded-full" />
   }
   if (alerts.error || alerts.data?.unreadable) {
-    return <StatusBadge tone="warn">{t("steward.overview.network-state", { state: "warn" })}</StatusBadge>
+    const cause = alerts.data?.unreadable ?? errorMessage(alerts.error)
+    return (
+      <StatusBadge tone="warn" tipContent={t("steward.overview.alerts-unavailable-cause", { cause })}>
+        {t("steward.overview.alerts-unavailable")}
+      </StatusBadge>
+    )
   }
   const level: AlertLevel = alerts.data?.level ?? "ok"
   const openAlerts = deduplicateAlerts(alerts.data?.alerts ?? [])
@@ -359,7 +365,7 @@ function MetricRow({ alerts }: { alerts?: readonly Alert[] }) {
             backupsFailed
               ? NO_VALUE
               : newest
-                ? relative(newest.modified)
+                ? relativeShort(newest.modified)
                 : backups.data
                   ? t("steward.overview.none")
                   : undefined
@@ -506,7 +512,7 @@ function ServicesPanel({ alerts }: { alerts?: readonly Alert[] }) {
 
   const topologyNames = new Set((topology.data?.services ?? []).map((box) => box.name))
   const rows: Service[] = (services.data?.services ?? [])
-    .filter((row) => topologyNames.size === 0 || topologyNames.has(row.service))
+    .filter((row) => isOverviewService(row) && (topologyNames.size === 0 || topologyNames.has(row.service)))
     .toSorted((one, other) => servicePlace(one.service) - servicePlace(other.service))
   const outdated = rows.filter((row) => shownDrift(row.drift, row.localBuild) === "OUTDATED")
 

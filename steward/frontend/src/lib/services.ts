@@ -14,6 +14,16 @@ const SERVICE_ORDER: readonly string[] = [
   "postgres",
 ]
 
+/** Infrastructure services listed under System rather than Network. */
+export const INFRA_SERVICES = ["caddy", "steward", "steward-agent", "steward-bunq", "postgres"] as const
+
+const INFRA_SET = new Set<string>(INFRA_SERVICES)
+
+/** Returns true for infrastructure services shown on the System page. */
+export function isInfraService(service: string): boolean {
+  return INFRA_SET.has(standbyOf(service) ?? service)
+}
+
 const STANDBY = "-standby"
 
 /** Returns the service a standby stands in for, or `undefined` for a service that is none. */

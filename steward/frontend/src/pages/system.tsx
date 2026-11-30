@@ -12,11 +12,9 @@ import { alertsForService, partitionServiceAlerts } from "@/lib/alerts"
 import type { Alert, ConfigLocation, Service } from "@/lib/api"
 import { bytes, percent, NO_VALUE } from "@/lib/format"
 import { useAlerts, useConfigs, useServices } from "@/lib/queries"
+import { INFRA_SERVICES, isInfraService } from "@/lib/services"
 import { since, t } from "@/lib/texts"
 import { fileTitle, serviceTitle } from "@/lib/words"
-
-const INFRA_SERVICES = ["caddy", "steward", "steward-agent", "steward-bunq", "postgres"] as const
-const INFRA_SET = new Set<string>(INFRA_SERVICES)
 
 export type SystemSearch = {
   tab?: "settings" | "index"
@@ -196,7 +194,7 @@ export function SystemPage() {
 
   const extraInfra = services.data
     ? services.data.services.filter(
-        (row) => !INFRA_SET.has(row.service) && !["proxy", "smp", "limbo", "discord-bot"].includes(row.service),
+        (row) => !isInfraService(row.service) && !["proxy", "smp", "limbo", "discord-bot"].includes(row.service),
       )
     : []
 

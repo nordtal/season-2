@@ -4,8 +4,11 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { NavList } from "@/app/app-sidebar"
+import { navigation } from "@/app/navigation"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { navEntryIdForAlert } from "@/lib/alerts"
+import type { Alert } from "@/lib/api"
 import { asElement, tipOf } from "@/lib/test-elements"
 import { NETWORK_MAP } from "@/lib/query-fixtures"
 
@@ -125,7 +128,7 @@ describe("NavList - health dots and open alert cues", () => {
       if (url === "/api/topology") return json(NETWORK_MAP)
       if (url === "/api/services") {
         return json({
-          services: [service({ service: "smp" }), service({ service: "limbo" })],
+          services: [service({ service: "proxy" }), service({ service: "smp" }), service({ service: "limbo" })],
           drift: { checkedAt: new Date().toISOString(), reached: true, unverifiable: [] },
         })
       }
@@ -177,5 +180,78 @@ describe("NavList - health dots and open alert cues", () => {
     expect(networkDot.className).toContain("bg-destructive")
     expect(networkDot.getAttribute("aria-label")).toContain("Hunger Games is not running")
     expect(within(row("System")).queryByRole("img")).toBeNull()
+  })
+
+  it("routes infrastructure service outages to System and keeps game service outages on Network", async () => {
+    const fetchImpl = vi.fn<(url: string) => Promise<Response>>(async (url: string) => {
+      if (url === "/api/topology") return json(NETWORK_MAP)
+      if (url === "/api/services") {
+        return json({
+          services: [service({ service: "proxy" }), service({ service: "smp" }), service({ service: "limbo" })],
+          drift: { checkedAt: new Date().toISOString(), reached: true, unverifiable: [] },
+        })
+      }
+      if (url === "/api/alerts") {
+        return json({
+          checkedAt: new Date().toISOString(),
+          level: "down",
+          alerts: [
+            {
+              type: "service",
+              level: "down",
+              subject: "postgres",
+              title: { key: "alert.not-running", args: { service: { kind: "text", value: "postgres" } } },
+              detail: [
+                {
+                  key: "alert.docker-state",
+                  args: {
+                    service: { kind: "text", value: "postgres" },
+                    state: { kind: "text", value: "exited" },
+                  },
+                },
+              ],
+              measured: [],
+              path: "/services/postgres",
+            },
+          ],
+        })
+      }
+      throw new Error(`the sidebar asked for ${url}, which this test did not expect`)
+    })
+    draw(fetchImpl)
+
+    const systemDot = await waitFor(() => within(row("System")).getByRole("img"))
+    expect(systemDot.getAttribute("data-alert-dot")).toBe("down")
+    expect(systemDot.className).toContain("bg-destructive")
+    expect(systemDot.getAttribute("aria-label")).toContain("Postgres is not running")
+    await waitFor(() => expect(within(row("Network")).queryByRole("img")).toBeNull())
+
+    const groups = navigation()
+    for (const infra of ["caddy", "steward", "steward-agent", "steward-bunq", "postgres"]) {
+      const alert: Alert = {
+        type: "service",
+        level: "down",
+        subject: infra,
+        title: { key: "alert.not-running", args: { service: { kind: "text", value: infra } } },
+        detail: [],
+        measured: [],
+        path: `/services/${infra}`,
+      }
+      expect(navEntryIdForAlert(alert, groups)).toBe("system")
+    }
+    expect(
+      navEntryIdForAlert(
+        {
+          type: "service",
+          level: "down",
+          subject: "hunger-games",
+          title: { key: "alert.not-running", args: { service: { kind: "text", value: "hunger-games" } } },
+          detail: [],
+          measured: [],
+          path: "/services/hunger-games",
+        },
+        groups,
+      ),
+    ).toBe("network")
   })
 })

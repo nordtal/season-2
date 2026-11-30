@@ -1,5 +1,6 @@
 import type { NavGroup } from "@/app/navigation"
 import type { Alert, AlertLevel } from "@/lib/api"
+import { isInfraService } from "@/lib/services"
 import { message, type MessageRef } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 
@@ -89,7 +90,7 @@ function pathMatches(pathname: string, href: string): boolean {
 
 /**
  * Maps an open alert to the sidebar navigation entry ID that leads to its target page.
- * Services without their own sidebar link route to `network`.
+ * Services without their own sidebar link route to `system` for infrastructure services and `network` otherwise.
  */
 export function navEntryIdForAlert(alert: Alert, groups: readonly NavGroup[]): string | null {
   const path = alert.path || "/"
@@ -106,7 +107,10 @@ export function navEntryIdForAlert(alert: Alert, groups: readonly NavGroup[]): s
   }
   if (best) return best
   if (path === "/") return "overview"
-  if (path.startsWith("/services/")) return "network"
+  if (path.startsWith("/services/")) {
+    const service = decodeURIComponent(path.slice("/services/".length).split("/")[0] ?? "")
+    return isInfraService(service) ? "system" : "network"
+  }
   return "journal"
 }
 

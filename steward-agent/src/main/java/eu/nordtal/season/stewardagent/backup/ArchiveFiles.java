@@ -41,7 +41,11 @@ final class ArchiveFiles {
         } catch (final IOException e) {
             log.warn("backups not listed: dir={}", backups, e);
         }
-        all.sort(Comparator.comparing(AgentWire.Archive::modified).reversed());
+        all.sort(Comparator.comparing(AgentWire.Archive::modified)
+                .reversed()
+                .thenComparing(
+                        Comparator.comparingLong(AgentWire.Archive::bytes).reversed())
+                .thenComparing(AgentWire.Archive::name));
         return all;
     }
 

@@ -10,7 +10,7 @@ const WIDTHS = {
   full: "w-full",
 } as const
 
-const SKELETON_CLASS = "skeleton-shimmer rounded-md bg-muted"
+const SKELETON_CLASS = "skeleton-shimmer rounded-md bg-control"
 
 /**
  * It sits inside the data component's own layout, so nothing jumps. `index.css` explains the shimmer beside `@utility skeleton-shimmer`.

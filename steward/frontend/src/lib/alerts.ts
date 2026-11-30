@@ -1,0 +1,188 @@
+import { pathMatches, resolveHref, type NavGroup } from "@/app/navigation"
+import { errorMessage, type Alert, type AlertLevel, type Alerts } from "@/lib/api"
+import { isInfraService } from "@/lib/services"
+import { message, type MessageRef } from "@/lib/texts"
+import { serviceTitle } from "@/lib/words"
+
+export type OpenAlertLevel = Exclude<AlertLevel, "ok">
+
+/** Returns the current open alerts, or undefined when the latest reading failed or is unreadable. */
+export function currentAlerts(alerts: { data?: Alerts; error?: unknown }): readonly Alert[] | undefined {
+  if (alerts.error || alerts.data?.unreadable) return undefined
+  return alerts.data?.alerts
+}
+
+/** Returns the failure cause when the latest alerts reading failed or is unreadable, or undefined otherwise. */
+export function alertsUnavailableCause(alerts: { data?: Alerts; error?: unknown }): string | undefined {
+  if (alerts.data?.unreadable) return alerts.data.unreadable
+  if (alerts.error) return errorMessage(alerts.error)
+  return undefined
+}
+
+/** Deduplicates open alerts by type, subject and title key so each open alert appears once. */
+export function deduplicateAlerts(items: readonly Alert[]): Alert[] {
+  const seen = new Set<string>()
+  const unique: Alert[] = []
+  for (const item of items) {
+    if (item.level === "ok") continue
+    const key = `${item.type}:${item.subject}:${item.title.key}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    unique.push(item)
+  }
+  return unique
+}
+
+/** Renders an alert message ref with display titles instead of raw container IDs. */
+export function formatAlertMessage(ref: MessageRef): string {
+  const args = ref.args
+  if (!args) return message(ref)
+  const serviceArg = args.service
+  const servicesArg = args.services
+  if (serviceArg?.kind !== "text" && servicesArg?.kind !== "text") return message(ref)
+  const nextArgs = { ...args }
+  if (serviceArg?.kind === "text") {
+    nextArgs.service = { kind: "text", value: serviceTitle(serviceArg.value) }
+  }
+  if (servicesArg?.kind === "text") {
+    nextArgs.services = {
+      kind: "text",
+      value: servicesArg.value
+        .split(",")
+        .map((part) => serviceTitle(part.trim()))
+        .join(", "),
+    }
+  }
+  return message({ ...ref, args: nextArgs })
+}
+
+/** Returns the worst open level across a list of alerts, or undefined when none are open. */
+export function worstAlertLevel(alerts: readonly Alert[]): OpenAlertLevel | undefined {
+  let worst: OpenAlertLevel | undefined
+  for (const alert of alerts) {
+    if (alert.level === "down") return "down"
+    if (alert.level === "warn") worst = "warn"
+  }
+  return worst
+}
+
+const REDUNDANT_MISSING_TITLES = new Set(["alert.no-offsite", "alert.no-backup", "alert.no-dump"])
+
+/** Returns the headline and detail lines of one alert in plain readable text. */
+export function alertParts(alert: Alert): { title: string; detail?: string } {
+  const title = formatAlertMessage(alert.title)
+  const firstDetail = alert.detail[0]
+  if (!firstDetail) return { title }
+  if (firstDetail.key === "alert.missing" && REDUNDANT_MISSING_TITLES.has(alert.title.key)) {
+    return { title }
+  }
+  const detail = formatAlertMessage(firstDetail)
+  return { title, detail: detail && detail !== title ? detail : undefined }
+}
+
+function ensurePeriod(text: string): string {
+  return /[.!?]$/.test(text) ? text : `${text}.`
+}
+
+/** Returns a single accessible cause string for one or more open alerts. */
+export function alertAccessibleSummary(alerts: readonly Alert[]): string {
+  const parts = alerts.map((alert) => {
+    const { title, detail } = alertParts(alert)
+    if (!detail) return title
+    return `${ensurePeriod(title)} ${detail}`
+  })
+  if (parts.length <= 1) return parts[0] ?? ""
+  return parts.map((part, index) => (index < parts.length - 1 ? ensurePeriod(part) : part)).join(" ")
+}
+
+/**
+ * Maps an open alert to the sidebar navigation entry ID that leads to its target page.
+ * Services without their own sidebar link route to `system` for infrastructure services and `network` otherwise.
+ */
+export function navEntryIdForAlert(alert: Alert, groups: readonly NavGroup[]): string | null {
+  const path = alert.path || "/"
+  let best: string | null = null
+  let longest = -1
+  for (const group of groups) {
+    for (const entry of group.entries) {
+      const href = resolveHref(entry.to, entry.params)
+      if (href !== "/" && pathMatches(path, href) && href.length > longest) {
+        best = entry.id
+        longest = href.length
+      }
+    }
+  }
+  if (best) return best
+  if (path === "/") return "overview"
+  if (path.startsWith("/services/")) {
+    const service = decodeURIComponent(path.slice("/services/".length).split("/")[0] ?? "")
+    return isInfraService(service) ? "system" : "network"
+  }
+  return "journal"
+}
+
+/** Returns all deduplicated open alerts targeting the given sidebar navigation entry. */
+export function alertsForNavEntry(
+  entryId: string,
+  alerts: readonly Alert[] | undefined,
+  groups: readonly NavGroup[],
+): Alert[] {
+  if (!alerts || alerts.length === 0) return []
+  return deduplicateAlerts(alerts).filter((alert) => navEntryIdForAlert(alert, groups) === entryId)
+}
+
+/** Returns all deduplicated open alerts for a specific service row or service page. */
+export function alertsForService(serviceName: string, alerts: readonly Alert[] | undefined): Alert[] {
+  if (!alerts || alerts.length === 0) return []
+  return deduplicateAlerts(alerts).filter((alert) => {
+    if (alert.type === "service") {
+      return alert.subject === serviceName || alert.measured.some((item) => item.subject === serviceName)
+    }
+    if (alert.type === "pack") return serviceName === "proxy"
+    return false
+  })
+}
+
+/** Returns all deduplicated open alerts whose target path matches the given route prefix. */
+export function alertsForPath(pathPrefix: string, alerts: readonly Alert[] | undefined): Alert[] {
+  if (!alerts || alerts.length === 0) return []
+  return deduplicateAlerts(alerts).filter((alert) => pathMatches(alert.path || "/", pathPrefix))
+}
+
+function isOffsiteBackupAlert(alert: Alert): boolean {
+  return alert.subject === "offsite copy" || alert.measured.some((item) => item.subject === "offsite copy")
+}
+
+/** Returns open backup alerts for either the offsite copies panel or the latest backup card. */
+export function alertsForBackups(alerts: readonly Alert[] | undefined, scope: "all" | "offsite" | "local"): Alert[] {
+  if (!alerts || alerts.length === 0) return []
+  const backupAlerts = deduplicateAlerts(alerts).filter((alert) => alert.type === "backup")
+  if (scope === "all") return backupAlerts
+  return scope === "offsite"
+    ? backupAlerts.filter(isOffsiteBackupAlert)
+    : backupAlerts.filter((alert) => !isOffsiteBackupAlert(alert))
+}
+
+/** Returns open host metric alerts for the Disk or Memory stat card. */
+export function alertsForHostMetric(alerts: readonly Alert[] | undefined, metric: "disk" | "memory"): Alert[] {
+  if (!alerts || alerts.length === 0) return []
+  return deduplicateAlerts(alerts).filter((alert) => alert.type === metric)
+}
+
+/**
+ * Splits a service's open alerts into those already represented by its down state badge
+ * (whose cause moves into that badge's tooltip) and separate alerts that still need an AlertCue.
+ */
+export function partitionServiceAlerts(
+  service: { alert?: AlertLevel } | undefined,
+  alerts: readonly Alert[],
+): { stateAlerts: Alert[]; extraAlerts: Alert[] } {
+  if (service?.alert !== "down") return { stateAlerts: [], extraAlerts: [...alerts] }
+  const stateAlerts: Alert[] = []
+  const extraAlerts: Alert[] = []
+  for (const alert of alerts) {
+    if (alert.type === "service") stateAlerts.push(alert)
+    else extraAlerts.push(alert)
+  }
+  return { stateAlerts, extraAlerts }
+}

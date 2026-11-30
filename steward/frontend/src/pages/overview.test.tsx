@@ -1,15 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from "@tanstack/react-router"
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { OverviewPage } from "@/pages/overview"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { NETWORK_MAP } from "@/lib/query-fixtures"
-
-/**
- * The Issues tile: what Steward judged, and how complete that reading is. It renders in a real memory router, so a link to a missing route fails.
- */
+import { latestBackup } from "@/lib/backup-name"
+import { tipOf } from "@/lib/test-elements"
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -20,29 +18,40 @@ function json(status: number, body: unknown): Response {
 
 const HOUR = 3_600_000
 
-/** A host with room to spare, so only the value under test can trip anything. */
 const HOST = {
+  cpus: 6,
+  cpuPercent: 12,
   memoryTotalBytes: 8_000_000_000,
   memoryAvailableBytes: 4_000_000_000,
   diskTotalBytes: 100_000_000_000,
   diskUsedBytes: 40_000_000_000,
 }
 
+const OPEN_SEASON = {
+  opening: "LAUNCHED",
+  maintenance: false,
+  mode: "SMP",
+  anchoredGrants: 0,
+}
+
 function service(over: Record<string, unknown> = {}) {
   return {
     service: "smp",
     containerId: "abc",
-    image: "ghcr.io/nordtal/smp:1",
+    image: "ghcr.io/nordtal/smp:1.4.0",
     state: "running",
     status: "Up 3 hours (healthy)",
     hasConsole: true,
     drift: "UP_TO_DATE",
     health: "healthy",
+    startedAt: new Date(Date.now() - 3 * HOUR).toISOString(),
+    cpuPercent: 2.5,
+    memoryBytes: 2_000_000_000,
     ...over,
   }
 }
 
-function backup(hoursAgo: number) {
+function backup(hoursAgo: number, over: Record<string, unknown> = {}) {
   return {
     name: "nordtal-s2_mc-smp-20260912T044500Z.tar.zst",
     bytes: 1_500_000_000,
@@ -50,6 +59,8 @@ function backup(hoursAgo: number) {
     modified: new Date(Date.now() - hoursAgo * HOUR).toISOString(),
     partial: false,
     offsite: true,
+    inBackup: true,
+    ...over,
   }
 }
 
@@ -63,24 +74,36 @@ function dump(hoursAgo: number) {
   }
 }
 
-function alert(subject: string, level: "warn" | "down") {
+function alert(subject: string, level: "warn" | "down", over: Record<string, unknown> = {}) {
   return {
     type: "service",
     level,
     subject,
     title: { key: "alert.not-running", args: { service: { kind: "text", value: subject } } },
-    detail: [],
+    detail: [
+      {
+        key: "alert.docker-state",
+        args: { service: { kind: "text", value: subject }, state: { kind: "text", value: "exited" } },
+      },
+    ],
     measured: [],
-    path: "/",
+    path: `/services/${subject}`,
+    ...over,
   }
 }
 
-function reading(alerts: unknown[], unreadable: string | null = null) {
-  return { checkedAt: new Date().toISOString(), unreadable, level: "ok", alerts }
+function reading(alerts: Array<Record<string, unknown> & { level?: string }>, unreadable: string | null = null) {
+  const level = alerts.some((item) => item.level === "down") ? "down" : alerts.length > 0 || unreadable ? "warn" : "ok"
+  return { checkedAt: new Date().toISOString(), unreadable, level, alerts }
 }
 
-/** `alerts` is a function, so a test can hold it open. */
-function backend(over: { services?: unknown[]; backups?: unknown[]; alerts?: () => Promise<unknown> }) {
+function backend(over: {
+  services?: unknown[]
+  backups?: unknown[]
+  alerts?: () => Promise<unknown>
+  season?: Record<string, unknown>
+  activeRun?: Record<string, unknown>
+}) {
   return vi.fn<(url: string) => Promise<Response>>(async (url: string) => {
     if (url === "/api/services") {
       return json(200, {
@@ -92,25 +115,27 @@ function backend(over: { services?: unknown[]; backups?: unknown[]; alerts?: () 
     if (url === "/api/topology") return json(200, NETWORK_MAP)
     if (url === "/api/backups") return json(200, over.backups ?? [backup(2), dump(2)])
     if (url === "/api/alerts") return json(200, await (over.alerts?.() ?? Promise.resolve(reading([]))))
-    /** The other tiles answer emptily, so nothing else decides a test. */
+    if (url === "/api/season") return json(200, over.season ?? OPEN_SEASON)
+    if (url === "/api/updates/active") return json(200, over.activeRun ?? {})
     if (url === "/api/agent") return json(200, { available: true })
     if (url.startsWith("/api/metrics")) return json(200, { points: [] })
     if (url.startsWith("/api/updates")) return json(200, [])
-    if (url.startsWith("/api/journal")) return json(200, { items: [], terms: [] })
     throw new Error(`the page asked for ${url}, which this test did not expect`)
   })
 }
 
-/** A route this test only routes to. */
 const nothing = () => null
-
-const noop = () => undefined
 
 function draw() {
   const root = createRootRoute()
   const routeTree = root.addChildren([
     createRoute({ getParentRoute: () => root, path: "/", component: OverviewPage }),
     createRoute({ getParentRoute: () => root, path: "/backups", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/backups/$id", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/updates", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/network", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/system", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/services/$name", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/journal", component: nothing }),
   ])
@@ -120,7 +145,6 @@ function draw() {
   })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
-  /** The tooltip provider that the Shell normally supplies. */
   return render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
@@ -130,159 +154,13 @@ function draw() {
   )
 }
 
-/** Found by walking up from its label to the div that holds value and hint. */
-function issuesTile(): HTMLElement | null {
-  const label = screen.queryByText("Issues")
-  return label?.closest("div") ?? null
-}
-
-const said = () => issuesTile()?.textContent ?? ""
-
-const COULD_NOT_READ = /could not/
-
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
 
-describe("OverviewPage - the Issues tile prints what steward judged", () => {
-  it("names every alert's subject and is red when one is", async () => {
-    vi.stubGlobal(
-      "fetch",
-      backend({ alerts: () => Promise.resolve(reading([alert("smp", "down"), alert("bot", "warn")])) }),
-    )
-    draw()
-
-    await waitFor(() => expect(said()).toContain("smp, bot"))
-    expect(said()).toContain("2")
-    expect(issuesTile()?.innerHTML).toContain("text-destructive")
-    expect(said()).not.toMatch(COULD_NOT_READ)
-  })
-
-  it("keeps the tile empty while steward has not read the stack yet", async () => {
-    /** A settled "0" must never appear before Steward has looked. */
-    vi.stubGlobal("fetch", backend({ alerts: () => Promise.resolve({ ...reading([]), checkedAt: undefined }) }))
-    draw()
-
-    await waitFor(() => expect(issuesTile()).not.toBeNull())
-    await waitFor(() => expect(issuesTile()!.querySelector("[data-slot='skeleton-text']")).not.toBeNull())
-    expect(said()).not.toContain("0")
-  })
-
-  it("says it could not read everything beside what it last knew", async () => {
-    vi.stubGlobal(
-      "fetch",
-      backend({ alerts: () => Promise.resolve(reading([alert("bot", "warn")], "the agent did not answer")) }),
-    )
-    draw()
-
-    await waitFor(() => expect(said()).toContain("bot"))
-    expect(said()).toMatch(COULD_NOT_READ)
-  })
-
-  it("draws the dash, never a zero, when the alerts could not be asked for", async () => {
-    vi.stubGlobal("fetch", async (url: string) => {
-      if (url === "/api/alerts") return json(503, { error: "Broken." })
-      return backend({})(url)
-    })
-    draw()
-
-    await waitFor(() => expect(said()).toMatch(COULD_NOT_READ))
-    expect(said()).not.toContain("0")
-  })
-})
-
-describe("OverviewPage - the tile that replaced the old banner", () => {
-  /** The value tells "nothing read yet" from an evidenced "0". */
-  it("shows a placeholder while reading, and a settled zero only once a healthy stack answers", async () => {
-    let answer: (value: unknown) => void = noop
-    const held = new Promise<unknown>((resolve) => {
-      answer = resolve
-    })
-    vi.stubGlobal("fetch", backend({ alerts: () => held }))
-    draw()
-
-    await waitFor(() => expect(issuesTile()).not.toBeNull())
-    expect(said()).not.toContain("0")
-
-    await act(async () => {
-      answer(reading([]))
-    })
-
-    await waitFor(() => expect(said()).toContain("0"))
-    expect(said()).not.toMatch(COULD_NOT_READ)
-  })
-})
-
-/**
- * The tiles pair up two by two below `26rem` and run over three columns up to `lg`, so no tile spans a row.
- */
-describe("OverviewPage - the number row pairs up its tiles", () => {
-  it("lets CPU take one column like every other tile", async () => {
-    vi.stubGlobal("fetch", backend({}))
-    draw()
-
-    await waitFor(() => expect(screen.getByText("CPU")).toBeTruthy())
-    const grid = screen.getByText("CPU").closest("div")?.parentElement?.parentElement
-    for (const tile of Array.from(grid?.children ?? [])) expect(tile.className).not.toMatch(/col-span/)
-  })
-
-  it("leaves no blank band under CPU and Memory while their range holds no reading", async () => {
-    vi.stubGlobal("fetch", backend({}))
-    draw()
-
-    await waitFor(() => expect(screen.getByText("CPU")).toBeTruthy())
-    const grid = screen.getByText("CPU").closest("div")?.parentElement?.parentElement
-    const [cpu, memory] = Array.from(grid?.children ?? [])
-    await waitFor(() => {
-      expect(cpu?.children).toHaveLength(1)
-      expect(memory?.children).toHaveLength(1)
-    })
-  })
-
-  it("draws the host's memory curve from its used bytes", async () => {
-    const fetch = backend({})
-    vi.stubGlobal("fetch", fetch)
-    draw()
-
-    await waitFor(() =>
-      expect(fetch.mock.calls.map(([url]) => url)).toContain(
-        "/api/metrics?subject=host&metric=memory_used_bytes&minutes=360",
-      ),
-    )
-  })
-})
-
-/** Read in DOM order because the defect is an order. */
-function metricLabels(): string[] {
-  const grid = screen.getByText("CPU").closest("div")?.parentElement?.parentElement
-  return Array.from(grid?.children ?? []).map((tile) => tile.querySelector("span")?.textContent ?? "")
-}
-
-describe("OverviewPage - the order of the number row", () => {
-  it("reads CPU, Memory, Disk, Latest backup, Behind, Issues", async () => {
-    vi.stubGlobal("fetch", backend({}))
-    draw()
-
-    await waitFor(() => expect(screen.getByText("CPU")).toBeTruthy())
-    expect(metricLabels()).toEqual(["CPU", "Memory", "Disk", "Latest backup", "Outdated services", "Issues"])
-  })
-})
-
-describe("OverviewPage - the Latest backup tile links to the page that holds the detail", () => {
-  it("points the tile at /backups", async () => {
-    vi.stubGlobal("fetch", backend({ backups: [backup(2), dump(2)] }))
-    draw()
-
-    const label = await screen.findByText("Latest backup")
-    const anchor = label.closest("a")
-    expect(anchor).not.toBeNull()
-    expect(anchor?.getAttribute("href")).toBe("/backups")
-  })
-})
-
-describe("OverviewPage - the heading is how many are in the game", () => {
-  it("says the count instead of the page's own name", async () => {
+describe("OverviewPage - PageHead shows network state, gate badge and online players", () => {
+  it("shows the player figure and network state with no gate badge during normal operation", async () => {
     vi.stubGlobal(
       "fetch",
       backend({
@@ -293,40 +171,344 @@ describe("OverviewPage - the heading is how many are in the game", () => {
 
     await waitFor(() => expect(screen.getByText("players online").closest("p")?.textContent).toContain("7"))
     expect(screen.getByRole("heading", { level: 1, name: "Overview" })).toBeTruthy()
+    expect(screen.getByText("Healthy")).toBeTruthy()
+    expect(document.querySelector("[data-season-gate]")).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Needs attention" })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Latest actions" })).toBeNull()
   })
 
-  it("draws a dash, not a zero, when no row carries a player count", async () => {
+  it("shows a Maintenance badge linking to /network when maintenance is on", async () => {
+    vi.stubGlobal("fetch", backend({ season: { ...OPEN_SEASON, maintenance: true } }))
+    draw()
+
+    const link = await screen.findByRole("link", { name: "Maintenance" })
+    expect(link.getAttribute("href")).toBe("/network")
+  })
+
+  it("shows a Closed badge linking to /network when the season is closed", async () => {
+    vi.stubGlobal("fetch", backend({ season: { ...OPEN_SEASON, opening: "CLOSED" } }))
+    draw()
+
+    const link = await screen.findByRole("link", { name: "Closed" })
+    expect(link.getAttribute("href")).toBe("/network")
+  })
+
+  it("never renders a dash before players online when no count was reported", async () => {
     vi.stubGlobal("fetch", backend({ services: [service()] }))
     draw()
 
-    const line = await screen.findByText("players online")
-    expect(line.closest("p")?.textContent).toContain("\u2013")
-    expect(line.closest("p")?.textContent).not.toContain("0")
+    await waitFor(() => expect(screen.getByText("Player count unavailable")).toBeTruthy())
+    expect(screen.queryByText("players online")).toBeNull()
   })
 })
 
-/**
- * The bottom section is the network picture and the actions. jsdom has no layout, so the test asserts presence and not position.
- */
-describe("OverviewPage - the bottom section", () => {
-  it("draws the network picture and no longer draws the service table", async () => {
+describe("OverviewPage - Active run strip", () => {
+  it("renders nothing when no run is active and shows the active run with Open run when running", async () => {
     vi.stubGlobal(
       "fetch",
       backend({
-        services: [
-          service({ service: "smp", players: 3 }),
-          service({ service: "postgres" }),
-          service({ service: "proxy", players: 3 }),
-        ],
+        activeRun: {
+          run: {
+            id: 42,
+            kind: "UPDATE",
+            status: "RUNNING",
+            actorKind: "ADMIN",
+            actorId: "admin",
+            scope: [],
+            requested: new Date().toISOString(),
+            scheduledFor: new Date().toISOString(),
+            moving: [],
+            stage: "INSTALLING",
+            steps: [],
+          },
+        },
       }),
     )
     draw()
 
-    await waitFor(() => expect(document.querySelector('[data-node="smp"]')).not.toBeNull())
-    expect(screen.getByRole("heading", { name: "Network" })).toBeTruthy()
-    expect(document.querySelector('[data-node="postgres"]')).not.toBeNull()
+    const strip = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-active-run="42"]')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    expect(strip.textContent).toContain("Update")
+    expect(strip.textContent).toContain("installing")
+    expect(within(strip).getByRole("link", { name: "Open run" }).getAttribute("href")).toBe("/updates/42")
+  })
+})
 
-    expect(document.querySelector("details")).toBeNull()
-    expect(screen.queryByText(/of 3 healthy/)).toBeNull()
+describe("OverviewPage - four uniform stat cards with failure states", () => {
+  it("renders CPU, Memory, Disk and Latest backup in uniform cards without Issues or Outdated cards", async () => {
+    vi.stubGlobal("fetch", backend({}))
+    draw()
+
+    await waitFor(() => expect(screen.getByText("CPU")).toBeTruthy())
+    const cards = [...document.querySelectorAll("[data-stat-card]")]
+    expect(cards).toHaveLength(4)
+    const labels = cards.map((card) => card.querySelector("span")?.textContent ?? "")
+    expect(labels).toEqual(["CPU", "Memory", "Disk", "Latest backup"])
+    const figures = [...document.querySelectorAll("[data-stat-figure]")]
+    expect(figures).toHaveLength(4)
+    for (const figure of figures) {
+      expect(figure.className).toContain("text-figure")
+      expect(figure.className).toContain("tnum")
+      expect(figure.className).not.toContain("font-mono")
+    }
+    await waitFor(() => {
+      expect(cards[0].querySelector('[role="meter"]')).not.toBeNull()
+      expect(cards[1].querySelector('[role="meter"]')).not.toBeNull()
+      expect(cards[2].querySelector('[role="meter"]')).not.toBeNull()
+    })
+    expect(cards[3].querySelector('[role="meter"]')).toBeNull()
+  })
+
+  it("shows failure details with no stuck skeletons when /api/host, /api/backups and /api/metrics fail", async () => {
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url === "/api/host") return json(500, { error: "host down" })
+      if (url === "/api/backups") return json(500, { error: "backups down" })
+      if (url.startsWith("/api/metrics")) return json(500, { error: "metrics down" })
+      return backend({})(url)
+    })
+    draw()
+
+    await waitFor(() => expect(screen.getAllByText("Host data could not be read.")).toHaveLength(3))
+    expect(screen.getByText("Backups could not be read.")).toBeTruthy()
+    const cards = [...document.querySelectorAll("[data-stat-card]")]
+    for (const card of cards) {
+      expect(card.querySelectorAll('[data-slot="skeleton"], .animate-pulse')).toHaveLength(0)
+    }
+  })
+
+  it("links Latest backup to /backups and picks the deterministic newest archive", async () => {
+    const sameTime = new Date(Date.now() - 2 * HOUR).toISOString()
+    const small = backup(2, {
+      name: "nordtal-s2_mc-hunger-games-plugins-20260912T044500Z.tar.zst",
+      bytes: 5_055_659,
+      human: "4.8 MiB",
+      modified: sameTime,
+    })
+    const large = backup(2, {
+      name: "nordtal-s2_mc-hunger-games-20260912T044500Z.tar.zst",
+      bytes: 379_662_880,
+      human: "362.1 MiB",
+      modified: sameTime,
+    })
+    expect(latestBackup([small, large])?.human).toBe("362.1 MiB")
+    expect(latestBackup([large, small])?.human).toBe("362.1 MiB")
+
+    vi.stubGlobal("fetch", backend({ backups: [small, large] }))
+    draw()
+
+    const label = await screen.findByText("Latest backup")
+    const card = label.closest("[data-stat-card]")
+    await waitFor(() => expect(card?.textContent).toContain("362.1 MiB"))
+    const anchor = label.closest("a")
+    expect(anchor?.getAttribute("href")).toBe("/backups")
+  })
+})
+
+describe("OverviewPage - full-width Services table with problem cues and shownDrift count", () => {
+  it("renders 5-column Services table, marks problem rows, excludes local builds from outdated count, and preserves Ctrl+click", async () => {
+    const openSpy = vi.fn<(url?: string, target?: string, features?: string) => Window | null>()
+    vi.stubGlobal("open", openSpy)
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        services: [
+          service({ service: "smp", players: 3, drift: "OUTDATED", localBuild: { image: "local-smp:dev", jars: [] } }),
+          service({ service: "postgres", image: "postgres:17-alpine" }),
+          service({ service: "proxy", players: 3, drift: "OUTDATED" }),
+          service({ service: "hunger-games", state: "exited", alert: "down" }),
+        ],
+        alerts: () => Promise.resolve(reading([alert("hunger-games", "down")])),
+      }),
+    )
+    draw()
+
+    await waitFor(() => expect(document.querySelector('[data-service-row="smp"]')).not.toBeNull())
+    expect(screen.queryByRole("columnheader", { name: "Version" })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Needs attention" })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Latest actions" })).toBeNull()
+
+    // Overview head names what is down and links to it instead of showing a blanket Down.
+    const downLink = screen.getByRole("link", { name: "1 service down" })
+    expect(downLink.getAttribute("href")).toBe("/services/hunger-games")
+    expect(screen.queryByText("Down")).toBeNull()
+
+    // Only proxy counts as outdated; smp has a localBuild so shownDrift is LOCAL.
+    const outdatedLink = screen.getByRole("link", { name: "1 outdated" })
+    expect(outdatedLink.getAttribute("href")).toBe("/updates")
+
+    // Down service shows its state once without a second red AlertCue.
+    const hgRow = document.querySelector<HTMLElement>('[data-service-row="hunger-games"]')!
+    expect(hgRow.getAttribute("data-service-problem")).toBe("down")
+    expect(hgRow.querySelector('[data-slot="status-badge"][data-tone="down"]')).not.toBeNull()
+    expect(hgRow.querySelector("[data-alert-cue]")).toBeNull()
+
+    const smpRow = document.querySelector<HTMLElement>('[data-service-row="smp"]')!
+    expect(within(smpRow).getByRole("link", { name: "SMP" }).getAttribute("href")).toBe("/services/smp")
+    fireEvent.click(smpRow, { ctrlKey: true })
+    expect(openSpy).toHaveBeenCalledWith("/services/smp", "_blank", "noopener")
+
+    const proxyRow = document.querySelector<HTMLElement>('[data-service-row="proxy"]')!
+    expect(within(proxyRow).getByRole("link", { name: "Proxy" }).getAttribute("href")).toBe("/network")
+  })
+
+  it("keeps Memory and Disk GiB detail with warning dots and shows plain backup alert headline", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        alerts: () =>
+          Promise.resolve(
+            reading([
+              {
+                type: "memory",
+                level: "warn",
+                subject: "memory",
+                title: { key: "alert.memory", args: {} },
+                detail: [
+                  {
+                    key: "alert.memory-use",
+                    args: { percent: { kind: "number", value: 88 }, threshold: { kind: "number", value: 85 } },
+                  },
+                ],
+                measured: [],
+                path: "/",
+              },
+              {
+                type: "disk",
+                level: "warn",
+                subject: "disk",
+                title: { key: "alert.disk", args: {} },
+                detail: [
+                  {
+                    key: "alert.disk-use",
+                    args: { percent: { kind: "number", value: 92 }, threshold: { kind: "number", value: 85 } },
+                  },
+                ],
+                measured: [],
+                path: "/",
+              },
+              {
+                type: "backup",
+                level: "warn",
+                subject: "offsite copy",
+                title: { key: "alert.no-offsite", args: {} },
+                detail: [{ key: "alert.missing", args: { subject: { kind: "text", value: "offsite copy" } } }],
+                measured: [],
+                path: "/backups",
+              },
+            ]),
+          ),
+      }),
+    )
+    draw()
+
+    await waitFor(() => expect(screen.getByText("No offsite copy yet")).toBeTruthy())
+    expect(document.body.textContent).not.toContain("offsite copy: there is none yet.")
+
+    const cards = [...document.querySelectorAll<HTMLElement>("[data-stat-card]")]
+    expect(cards[1].textContent).toContain("GiB")
+    expect(cards[1].querySelector('[data-alert-dot="warn"]')).not.toBeNull()
+    expect(cards[2].textContent).toContain("GiB")
+    expect(cards[2].querySelector('[data-alert-dot="warn"]')).not.toBeNull()
+  })
+
+  it("hides standby and one-shot services before topology answers and when topology fails", async () => {
+    const services = [
+      service({ service: "smp" }),
+      service({ service: "limbo-standby", state: "exited", standby: true }),
+      service({ service: "proxy-standby", state: "exited", standby: true }),
+      service({ service: "migrate", state: "exited", oneShot: true }),
+    ]
+
+    vi.stubGlobal("fetch", (url: string) => {
+      if (url === "/api/topology") return new Promise<Response>(() => {})
+      return backend({ services })(url)
+    })
+    draw()
+
+    await waitFor(() => expect(document.querySelector('[data-service-row="smp"]')).not.toBeNull())
+    expect(document.querySelector('[data-service-row="limbo-standby"]')).toBeNull()
+    expect(document.querySelector('[data-service-row="proxy-standby"]')).toBeNull()
+    expect(document.querySelector('[data-service-row="migrate"]')).toBeNull()
+
+    cleanup()
+
+    vi.stubGlobal("fetch", (url: string) => {
+      if (url === "/api/topology") return Promise.resolve(json(500, { title: "topology down" }))
+      return backend({ services })(url)
+    })
+    draw()
+
+    await waitFor(() => expect(document.querySelector('[data-service-row="smp"]')).not.toBeNull())
+    expect(document.querySelector('[data-service-row="limbo-standby"]')).toBeNull()
+    expect(document.querySelector('[data-service-row="proxy-standby"]')).toBeNull()
+    expect(document.querySelector('[data-service-row="migrate"]')).toBeNull()
+  })
+
+  it("shows Alerts unavailable with cause on error and hides stale alerts when unreadable", async () => {
+    vi.stubGlobal("fetch", (url: string) => {
+      if (url === "/api/alerts") return Promise.resolve(json(500, { title: "alert store offline" }))
+      return backend({})(url)
+    })
+    draw()
+
+    const badge = await screen.findByText("Alerts unavailable")
+    expect(screen.queryByText("Warning")).toBeNull()
+    expect(tipOf(badge)).toContain("alert store offline")
+
+    cleanup()
+
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        services: [service({ service: "smp" }), service({ service: "hunger-games", state: "exited", alert: "down" })],
+        alerts: () =>
+          Promise.resolve(
+            reading(
+              [
+                alert("hunger-games", "down"),
+                {
+                  type: "backup",
+                  level: "warn",
+                  subject: "offsite copy",
+                  title: { key: "alert.no-offsite", args: {} },
+                  detail: [],
+                  measured: [],
+                  path: "/backups",
+                },
+              ],
+              "docker socket refused",
+            ),
+          ),
+      }),
+    )
+    draw()
+
+    const unreadableBadge = await screen.findByText("Alerts unavailable")
+    expect(screen.queryByText("Warning")).toBeNull()
+    expect(tipOf(unreadableBadge)).toContain("docker socket refused")
+    expect(screen.queryByText("No offsite copy yet")).toBeNull()
+    const hgRow = await waitFor(() => document.querySelector<HTMLElement>('[data-service-row="hunger-games"]')!)
+    expect(hgRow.getAttribute("data-service-problem")).toBeNull()
+  })
+
+  it("shows Alerts unavailable instead of a skeleton when the first reading is unreadable without checkedAt", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        alerts: () =>
+          Promise.resolve({
+            level: "warn",
+            unreadable: "docker socket refused",
+            alerts: [],
+          }),
+      }),
+    )
+    draw()
+
+    const badge = await screen.findByText("Alerts unavailable")
+    expect(tipOf(badge)).toContain("docker socket refused")
   })
 })

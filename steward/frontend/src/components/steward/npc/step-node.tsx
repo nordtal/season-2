@@ -68,24 +68,23 @@ export type StepFlowEdge = Edge<StepEdgeData, "step">
 
 /** Worst-state status badge: missing texts first, then too long, then not linked. At most one badge renders. */
 export function StepBadge({ missing, tooLong, linked }: { missing: number; tooLong: boolean; linked: boolean }) {
-  // The destructive red on its own tint is too faint for a small label, so the word takes the foreground colour.
   if (missing > 0) {
     return (
-      <StatusBadge tone="down" className="border-destructive px-1.5 text-sm text-foreground">
+      <StatusBadge tone="down" className="text-sm">
         {t("steward.npcs.missing-count", { count: missing })}
       </StatusBadge>
     )
   }
   if (tooLong) {
     return (
-      <StatusBadge tone="warn" className="px-1.5 text-sm">
+      <StatusBadge tone="warn" className="text-sm">
         {t("steward.npcs.too-long-short")}
       </StatusBadge>
     )
   }
   if (!linked) {
     return (
-      <StatusBadge tone="idle" className="px-1.5 text-sm">
+      <StatusBadge tone="idle" className="text-sm">
         {t("steward.npcs.unlinked")}
       </StatusBadge>
     )
@@ -269,7 +268,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
                 data-row-kind="answer"
                 className="flex min-h-8 items-center justify-between gap-2 rounded-md bg-secondary py-1 pr-1 pl-2 text-npc-body leading-snug text-secondary-foreground"
               >
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-sm bg-muted text-sm font-medium text-muted-foreground tnum">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-sm border border-input bg-control text-sm font-medium text-muted-foreground tnum">
                   {index + 1}
                 </span>
                 <TruncatedLabel

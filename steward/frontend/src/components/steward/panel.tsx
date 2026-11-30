@@ -2,10 +2,27 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
 /** It never gets a border or shadow. A section that needs one is a `Card`. */
-export function Panel({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
+export function Panel({
+  title,
+  action,
+  children,
+  className,
+}: {
+  title: string
+  action?: ReactNode
+  children: ReactNode
+  className?: string
+}) {
   return (
     <section className={cn("flex flex-col gap-3", className)}>
-      <h2 className="text-xs font-medium text-muted-foreground">{title}</h2>
+      {action ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xs font-medium text-muted-foreground">{title}</h2>
+          {action}
+        </div>
+      ) : (
+        <h2 className="text-xs font-medium text-muted-foreground">{title}</h2>
+      )}
       {children}
     </section>
   )

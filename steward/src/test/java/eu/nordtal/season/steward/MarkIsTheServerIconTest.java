@@ -110,7 +110,7 @@ class MarkIsTheServerIconTest {
                 "anything but standalone and the home-screen icon opens Safari's chrome");
         assertEquals("/", manifest.get("scope").getAsString());
         assertEquals(
-                "#0d0d0d",
+                "#101010",
                 manifest.get("background_color").getAsString(),
                 "the launch screen must be the interface's own background, or it flashes white");
 

@@ -5,16 +5,19 @@ import { toast } from "sonner"
 import { errorMessage, type BackupAccount, type BackupDestinations, type BackupSeries } from "@/lib/api"
 import { bytes } from "@/lib/format"
 import {
+  useAlerts,
   useBackupDestinations,
   useChooseBackupAccount,
   useConnectGoogle,
   useDisconnectBackupAccount,
   useRecoveryFile,
 } from "@/lib/queries"
+import { alertsForBackups, currentAlerts } from "@/lib/alerts"
 import { t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Panel } from "@/components/steward/panel"
 import { Empty, QueryState, SkeletonText } from "@/components/steward/query-state"
+import { AlertCue } from "@/components/steward/status"
 import { When } from "@/components/steward/when"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
@@ -30,10 +33,15 @@ const RESULTS = ["connected", "declined", "expired", "unconfigured", "failed"] a
  */
 export function BackupDestinationsPanel() {
   const destinations = useBackupDestinations()
+  const alerts = useAlerts()
+  const offsiteAlerts = alertsForBackups(currentAlerts(alerts), "offsite")
   useGoogleResult()
 
   return (
-    <Panel title={t("steward.backups.copies")}>
+    <Panel
+      title={t("steward.backups.copies")}
+      action={offsiteAlerts.length > 0 ? <AlertCue alerts={offsiteAlerts} /> : undefined}
+    >
       <QueryState query={destinations}>
         {(answer) =>
           !answer ? (

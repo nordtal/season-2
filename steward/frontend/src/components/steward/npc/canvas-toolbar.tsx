@@ -332,7 +332,7 @@ export function CanvasToolbar({
       <div
         role="group"
         aria-label={t("steward.npcs.canvas-language")}
-        className="flex shrink-0 items-center rounded-md bg-muted p-0.5"
+        className="flex shrink-0 items-center rounded-md border border-border bg-card p-0.5"
       >
         {LANGUAGES.map((code) => (
           <button
@@ -341,7 +341,7 @@ export function CanvasToolbar({
             aria-pressed={language === code}
             className={cn(
               "rounded-sm px-1.5 py-1 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-              language === code ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+              language === code ? "bg-control text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
             onClick={() => onLanguage(code)}
           >

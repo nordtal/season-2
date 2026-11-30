@@ -153,7 +153,7 @@ function peopleColumns(list: Person[], now: number): Column<Person>[] {
       phone: null,
       className: "text-muted-foreground",
       render: (person) => (
-        <span className={person.online ? "font-medium text-success" : undefined}>{lastSeen(person)}</span>
+        <span className={person.online ? "font-medium text-foreground" : undefined}>{lastSeen(person)}</span>
       ),
     },
     { head: "", phone: "action", render: (person) => <PersonActions person={person} menu /> },
@@ -240,7 +240,7 @@ function Figure({
     <Value
       person={person}
       dialog={term}
-      className="h-6 gap-1 border border-border bg-muted/40 px-2 text-sm tabular-nums hover:bg-muted"
+      className="h-6 gap-1 border border-border bg-control px-2 text-sm tabular-nums hover:bg-control-hover"
     >
       {/* Hidden and still named on a desktop, so the button says what it sets. */}
       <Icon

@@ -7,7 +7,7 @@ import { assert, describe, expect, it } from "vitest"
 const SOURCE = path.dirname(fileURLToPath(import.meta.url))
 
 /** Non-empty-state elements that draw a dashed border for a diagram or game preview. */
-const EXEMPT = new Set(["components/steward/message-editor/preview.tsx", "components/steward/network/node.tsx"])
+const EXEMPT = new Set(["components/steward/message-editor/preview.tsx"])
 
 const DASHED_BORDER =
   /\bborder-dashed\b|\[border-style:dashed\]|border-style\s*:\s*dashed|borderStyle\s*:\s*["']dashed["']/

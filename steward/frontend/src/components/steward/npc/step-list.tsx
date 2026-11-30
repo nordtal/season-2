@@ -109,7 +109,7 @@ export function StepList({
                         key={index}
                         className="flex items-center justify-between gap-2 rounded-md bg-secondary px-2 py-1 text-xs text-secondary-foreground"
                       >
-                        <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-badge font-medium text-muted-foreground tnum">
+                        <span className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-input bg-control text-badge font-medium text-muted-foreground tnum">
                           {index + 1}
                         </span>
                         <span
@@ -220,7 +220,7 @@ export function NarrowDialogueView({
         <div
           role="group"
           aria-label={t("steward.npcs.canvas-language")}
-          className="ml-auto flex items-center rounded-md bg-muted p-0.5"
+          className="ml-auto flex items-center rounded-md border border-border bg-card p-0.5"
         >
           {LANGUAGES.map((code) => (
             <button
@@ -229,7 +229,7 @@ export function NarrowDialogueView({
               aria-pressed={language === code}
               className={cn(
                 "rounded-sm px-2 py-1 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                language === code ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+                language === code ? "bg-control text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
               onClick={() => onLanguage(code)}
             >

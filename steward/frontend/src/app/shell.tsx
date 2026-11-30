@@ -1,3 +1,4 @@
+import { AlertAnnouncer } from "@/app/alert-announcer"
 import { CommandPalette } from "@/app/command-palette"
 import { AppFrame } from "@/app/frames"
 import { HoldKeyPage } from "@/app/hold-key"
@@ -61,6 +62,7 @@ function SignedIn({ me, isMobile }: { me: Me; isMobile: boolean }) {
         defaultOpen={sidebarDefaultOpen(document.cookie)}
       >
         <AppFrame me={me} />
+        <AlertAnnouncer />
         {/* On a phone the toasts are at the bottom centre, where a corner toast would cover a control. One Toaster serves every `toast()` call. */}
         <Toaster position={isMobile ? "bottom-center" : "bottom-right"} closeButton />
         <CommandPalette />

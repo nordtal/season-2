@@ -52,53 +52,51 @@ function token(tokens: Map<string, string>, name: string): string {
 describe("surface contrast ladder", () => {
   const tokens = readTokens()
 
-  it("separates every adjacent pair of the five surface levels by at least 1.10:1", () => {
+  it("separates the four surface levels and control hover by the required ratios", () => {
     const frame = token(tokens, "frame")
     const page = token(tokens, "background")
-    const raised = token(tokens, "card")
     const floating = token(tokens, "popover")
     const control = token(tokens, "control")
+    const controlHover = token(tokens, "control-hover")
 
     expect(contrast(page, frame), "page vs frame").toBeGreaterThanOrEqual(1.1)
-    expect(contrast(raised, page), "raised vs page").toBeGreaterThanOrEqual(1.1)
-    expect(contrast(floating, raised), "floating vs raised").toBeGreaterThanOrEqual(1.1)
+    expect(contrast(floating, page), "floating vs page").toBeGreaterThanOrEqual(1.1)
     expect(contrast(control, floating), "control vs floating").toBeGreaterThanOrEqual(1.1)
-    expect(contrast(control, raised), "control vs raised").toBeGreaterThanOrEqual(1.1)
     expect(contrast(control, page), "control vs page").toBeGreaterThanOrEqual(1.25)
+    expect(contrast(controlHover, control), "control hover vs control").toBeGreaterThanOrEqual(1.1)
   })
 
-  it("keeps surface aliases on the five-step ladder with no sixth tone", () => {
-    const ladder = new Set([
-      token(tokens, "frame"),
-      token(tokens, "background"),
-      token(tokens, "card"),
-      token(tokens, "popover"),
-      token(tokens, "control"),
-    ])
-    for (const alias of ["sidebar", "muted", "secondary", "accent"] as const) {
-      expect(ladder.has(token(tokens, alias)), `--${alias} must match one of the five ladder tones`).toBe(true)
-    }
+  it("keeps cards on the page tone and interactive aliases on their surface tones", () => {
+    const frame = token(tokens, "frame")
+    const page = token(tokens, "background")
+    const control = token(tokens, "control")
+
+    expect(token(tokens, "sidebar"), "sidebar aliases frame").toBe(frame)
+    expect(token(tokens, "card"), "card aliases page").toBe(page)
+    expect(token(tokens, "muted"), "muted aliases page").toBe(page)
+    expect(token(tokens, "secondary"), "secondary aliases control").toBe(control)
+    expect(token(tokens, "accent"), "accent aliases control").toBe(control)
   })
 
-  it("keeps hairlines and control edges readable on every surface", () => {
+  it("keeps hairlines and control edges readable on the page and controls", () => {
     const sidebar = token(tokens, "sidebar")
     const sidebarBorder = token(tokens, "sidebar-border")
     const page = token(tokens, "background")
-    const raised = token(tokens, "card")
+    const card = token(tokens, "card")
     const control = token(tokens, "control")
     const border = token(tokens, "border")
     const input = token(tokens, "input")
 
     expect(contrast(sidebarBorder, sidebar), "sidebar-border on sidebar").toBeGreaterThanOrEqual(1.5)
     expect(contrast(border, page), "border on page").toBeGreaterThanOrEqual(1.5)
-    expect(contrast(border, raised), "border on raised").toBeGreaterThanOrEqual(1.5)
+    expect(contrast(border, card), "border on card").toBeGreaterThanOrEqual(1.5)
     expect(contrast(input, control), "input edge on control").toBeGreaterThanOrEqual(1.8)
     expect(contrast(input, page), "input edge on page").toBeGreaterThanOrEqual(2.2)
-    expect(contrast(input, raised), "input edge on raised").toBeGreaterThanOrEqual(2.2)
+    expect(contrast(input, card), "input edge on card").toBeGreaterThanOrEqual(2.2)
   })
 
   it("keeps primary-text and muted-foreground at least 4.5:1 on every surface level", () => {
-    const levels = ["frame", "background", "card", "popover", "control"] as const
+    const levels = ["frame", "background", "popover", "control"] as const
     const primaryText = token(tokens, "primary-text")
     const mutedForeground = token(tokens, "muted-foreground")
     const foreground = token(tokens, "foreground")

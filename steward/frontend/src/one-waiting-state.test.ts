@@ -16,6 +16,10 @@ const FLAT_BARS = /<Loading\b/
 /** Files that read from `@/lib/queries` and draw no waiting shape, each with its reason. */
 const NO_WAITING_SHAPE = new Map<string, string>([
   [
+    "app/alert-announcer.tsx",
+    "Renders an sr-only polite live region with no visible placeholder to reserve while /api/alerts loads.",
+  ],
+  [
     "app/translation-hits.tsx",
     "Its rows are the command palette's, which says it is still reading while the search is pending.",
   ],

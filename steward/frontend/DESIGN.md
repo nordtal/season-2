@@ -10,14 +10,14 @@ and on a spacing step off the scale. A token of Tailwind's default theme counts 
 ## Direction
 
 - **Personality**: a quiet, dense console for one admin. Mouse and keyboard work on equal terms.
-- **Foundation**: dark only, on warm greys. `primary` is the brand blue and the one accent.
+- **Foundation**: dark only, on neutral near-black. `primary` is the brand blue and the one accent.
 - **Desktop first**: designed at 1280 to 1440 px. Every view reflows cleanly at 1024, 768 and 390 px. A narrow
   view may hide a secondary column or docked preview, and never drops a function. _(reflow rules checked in
   `reflows-to-a-phone.test.ts`)_
 - **Frame and sheet**: the shell frame holds the sidebar in the darkest tone. The workspace sits on it as one
   sheet in the page tone, with a hairline border and a radius, inset by 8 px on desktop and flush on a phone.
-- **Depth**: tone and a hairline. Each surface level is a lighter warm grey with a readable hairline. A
-  floating surface adds a shadow. Controls carry both a distinct fill and a stronger edge.
+- **Depth**: hairlines separate cards and sections on the page tone. Floating surfaces and controls stand out
+  as lighter neutral tones, with shadows on floating surfaces and stronger edges on controls.
 - **Steward shows data, not explanatory text.** Its texts follow Wording in `CONVENTIONS.md`. A sentence
   stays only when it keeps a state honest ("Some of the readings could not be fetched") or reports an error.
   A confirmation keeps the one sentence that names what is lost.
@@ -47,22 +47,22 @@ every 4px up to 24px, every 8px up to 48px, then 64, 80, 96 and 128px. `SPACING_
 
 ## Surfaces
 
-Surfaces stack in five levels, each with its background token and foreground token. Contrast ratios between
+Surfaces stack in four levels. Page and cards share one tone, separated by hairlines. Contrast ratios between
 levels, hairlines, control edges and text are enforced in `surface-contrast.test.ts`:
 
-| Level    | What                                                      | Tokens                                       |
-| -------- | --------------------------------------------------------- | -------------------------------------------- |
-| frame    | the outer shell background and the sidebar                | `frame`, `sidebar`, `sidebar-border`         |
-| page     | the workspace sheet                                       | `background`, `foreground`                   |
-| raised   | a card, a table row on a phone, the console, a section    | `card`, `card-foreground`, `muted`           |
-| floating | a popover, a menu, a tooltip, a dialog, a drawer, a toast | `popover`, `popover-foreground`              |
-| control  | an input, a select, a secondary button, a pill, a keycap  | `control`, `control-foreground`, `secondary` |
+| Level    | What                                                                                  | Tokens                                                                  |
+| -------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| frame    | the outer shell background and the sidebar                                            | `frame`, `sidebar`, `sidebar-border`                                    |
+| page     | the workspace sheet, cards, sections, table rows on a phone and the console           | `background`, `foreground`, `card`, `card-foreground`, `muted`          |
+| floating | a popover, a menu, a select, a tooltip, a dialog, a drawer, a toast                   | `popover`, `popover-foreground`                                         |
+| control  | an input, a select, a secondary button, a pill, a keycap, a highlighted floating item | `control`, `control-foreground`, `control-hover`, `secondary`, `accent` |
 
-- Each level differs from the level below by at least 1.10:1 (`frame` to `page`, `page` to `raised`,
-  `raised` to `floating`, `floating` to `control`). `muted` aliases `card` so no sixth surface tone exists.
-- Every hairline (`border` on page and raised surfaces, and `sidebar-border` on the frame) measures at least
-  1.5:1.
-- A control edge (`input`) measures at least 1.8:1 on `control` and 2.2:1 on page and raised surfaces.
+- `frame` to `page`, `page` to `floating` and `floating` to `control` each measure at least 1.10:1. `control`
+  measures at least 1.25:1 on `page`, and `control-hover` measures at least 1.10:1 on `control`.
+- `sidebar` aliases `frame`, `card` and `muted` alias `background`, and `secondary` and `accent` alias
+  `control`. No fifth surface tone exists. Cards separate from the page and each other by a 1 px `border`.
+- Every hairline (`border` on page and cards, and `sidebar-border` on the frame) measures at least 1.5:1.
+- A control edge (`input`) measures at least 1.8:1 on `control` and 2.2:1 on page and cards.
 - A nested surface's radius is the outer radius less the space between them, never more. `rounded-inherit`
   gives a scrolling viewport its box's radius.
 - A modal surface has a backdrop in `overlay`. A non-modal surface has none.
@@ -76,11 +76,16 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
   Content keeps its own colours: Minecraft chat colours, game and Discord preview surfaces, and user-picked
   colours. _(checked in `only-theme-colours.test.ts` and `design-tokens.test.ts`)_
 - `primary` is the brand blue. It marks the one primary action of a view, links, the focus ring and
-  selections. The active sidebar row uses a raised neutral surface in `foreground`, not blue.
+  selections. The active sidebar row uses a neutral control surface with `foreground` text, not blue.
 - `primary-text` is a lighter tint of the brand blue with at least 4.5:1 contrast on every surface level. It
   sets links and selected text while `primary` fills buttons.
-- Status has three colours: `success`, `warning` and `destructive`. A status badge always shows a word, so
-  colour is never the only signal.
+- **Calm status colour**: colour marks only states that need action (`destructive` red for broken,
+  `warning` amber for look at it). Normal and idle states render in muted grey (`muted-foreground`).
+  Status elements use no translucent tinted fills and no coloured side borders. _(checked in
+  `design-tokens.test.ts`)_
+- **Problem cues**: open alerts from `/api/alerts` mark their navigation entry with a red or amber dot whose
+  tooltip and accessible name state the cause, and the affected row, card or page head on the target page
+  shows the same dot and cause. Steward keeps no separate Needs attention list.
 - `muted-foreground` is secondary text (labels, dates, details) with at least 4.5:1 on every surface level.
 - `mark` and `mark-wash` draw a placeholder in a text and the mark of hover text.
 - `chart-1` to `chart-5` draw chart series. None is blue.
@@ -121,8 +126,10 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
   Discard, Save (`Ctrl+S`), and blocking errors with a jump to the field.
 - **EmptyState** (`components/steward/empty-state.tsx`): one line of text and an optional action, with no
   dashed box. _(checked in `one-empty-state.test.ts`)_
-- **Badge** (`components/ui/badge.tsx`) and **StatusBadge** (`components/steward/status.tsx`): one pill shape
-  and four status tones (`ok`, `warn`, `down`, `idle`).
+- **Badge** (`components/ui/badge.tsx`) and **StatusBadge** (`components/steward/status.tsx`): `StatusBadge`
+  renders a small dot plus the word across four tones (`down` red, `warn` amber, `ok` and `idle` muted grey)
+  with no translucent tinted fill or coloured border. `AlertDot` and `AlertCue` share the same red and amber
+  dots for navigation and target-page problem cues.
 - **Segmented** (`components/steward/segmented.tsx`): compact option group with a clear selected state.
 - **ListRow** (`components/steward/list-row.tsx`): 32 px selectable row for lists.
 - **Toolbar** (`components/steward/toolbar.tsx`): compact control strip. Icon-only buttons live in toolbars
@@ -169,11 +176,11 @@ Discord, not this file.
 
 ## Decisions
 
-| Decision                                                   | Why                                                                              |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Five-step surface ladder with ratio tests                  | Keeps dark surfaces clearly separated without wireframe borders.                 |
-| Separate `primary-text` token                              | Brand blue fills buttons while a lighter tint meets 4.5:1 on every surface.      |
-| Desktop first with explicit reflow                         | Admin work happens at a desk; narrow screens reflow cleanly without compromise.  |
-| `cn` comes from `lib/utils.ts`, configured with the tokens | Prevents `tailwind-merge` from reading custom `text-*` sizes as colours.         |
-| Monocraft for code and game text only                      | Keeps stat rows in one readable tabular face while preserving game identity.     |
-| Central shortcut registry                                  | Prevents conflicting listeners and keeps the `?` sheet accurate by construction. |
+| Decision                                                   | Why                                                                                |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Four surface levels with ratio tests                       | Flat cards use hairlines while floating surfaces and controls keep distinct tones. |
+| Separate `primary-text` token                              | Brand blue fills buttons while a lighter tint meets 4.5:1 on every surface.        |
+| Desktop first with explicit reflow                         | Admin work happens at a desk; narrow screens reflow cleanly without compromise.    |
+| `cn` comes from `lib/utils.ts`, configured with the tokens | Prevents `tailwind-merge` from reading custom `text-*` sizes as colours.           |
+| Monocraft for code and game text only                      | Keeps stat rows in one readable tabular face while preserving game identity.       |
+| Central shortcut registry                                  | Prevents conflicting listeners and keeps the `?` sheet accurate by construction.   |

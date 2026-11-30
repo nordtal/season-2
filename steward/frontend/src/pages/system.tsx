@@ -5,17 +5,16 @@ import { PageHead } from "@/components/steward/page-head"
 import { QueryState, SkeletonText } from "@/components/steward/query-state"
 import { serviceGlyph } from "@/components/steward/service-name"
 import { DIALOGUE_FILE, NETWORK, NETWORK_PAGE, ServiceSettings } from "@/components/steward/settings"
-import { DriftBadge, ServiceState } from "@/components/steward/status"
+import { AlertCue, AlertsUnavailableBadge, DriftBadge, ServiceState } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import type { ConfigLocation, Service } from "@/lib/api"
+import { alertsForService, alertsUnavailableCause, currentAlerts, partitionServiceAlerts } from "@/lib/alerts"
+import type { Alert, ConfigLocation, Service } from "@/lib/api"
 import { bytes, percent, NO_VALUE } from "@/lib/format"
-import { useConfigs, useServices } from "@/lib/queries"
+import { useAlerts, useConfigs, useServices } from "@/lib/queries"
+import { INFRA_SERVICES, isInfraService } from "@/lib/services"
 import { since, t } from "@/lib/texts"
 import { fileTitle, serviceTitle } from "@/lib/words"
-
-const INFRA_SERVICES = ["caddy", "steward", "steward-agent", "steward-bunq", "postgres"] as const
-const INFRA_SET = new Set<string>(INFRA_SERVICES)
 
 export type SystemSearch = {
   tab?: "settings" | "index"
@@ -96,58 +95,65 @@ function SettingHomeLink({ location }: { location: ConfigLocation }) {
   )
 }
 
-const SERVICE_COLUMNS: Column<Service>[] = [
-  {
-    head: t("steward.system.service"),
-    grow: true,
-    phone: { line: 1, side: "start" },
-    waiting: <SkeletonText width="medium" />,
-    render: (row) => {
-      const Icon = serviceGlyph(row.service)
-      return (
-        <Link
-          to="/services/$name"
-          params={{ name: row.service }}
-          className="inline-flex items-center gap-2 rounded-sm font-medium text-foreground outline-none hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          <span className="truncate">{serviceTitle(row.service)}</span>
-        </Link>
-      )
+function serviceColumns(alerts: readonly Alert[] | undefined): Column<Service>[] {
+  return [
+    {
+      head: t("steward.system.service"),
+      grow: true,
+      phone: { line: 1, side: "start" },
+      waiting: <SkeletonText width="medium" />,
+      render: (row) => {
+        const Icon = serviceGlyph(row.service)
+        return (
+          <Link
+            to="/services/$name"
+            params={{ name: row.service }}
+            className="inline-flex items-center gap-2 rounded-sm font-medium text-foreground outline-none hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            <span className="truncate">{serviceTitle(row.service)}</span>
+          </Link>
+        )
+      },
     },
-  },
-  {
-    head: t("steward.operations.state"),
-    phone: { line: 1, side: "end" },
-    render: (row) => (
-      <span className="inline-flex flex-wrap items-center gap-1.5">
-        <ServiceState service={row} />
-        <DriftBadge drift={row.drift} image={row.image} localBuild={row.localBuild} />
-      </span>
-    ),
-  },
-  {
-    head: t("steward.service-page.cpu"),
-    end: true,
-    phone: { line: 2, side: "start", labelled: true },
-    className: "tnum",
-    render: (row) => (row.state === "running" ? percent(row.cpuPercent) : NO_VALUE),
-  },
-  {
-    head: t("steward.service-page.ram"),
-    end: true,
-    phone: { line: 2, side: "end", labelled: true },
-    className: "tnum",
-    render: (row) => (row.state === "running" ? bytes(row.memoryBytes) : NO_VALUE),
-  },
-  {
-    head: t("steward.operations.started"),
-    end: true,
-    phone: { line: 3, side: "start", labelled: true },
-    className: "text-muted-foreground tnum",
-    render: (row) => (row.startedAt ? since(row.startedAt) : NO_VALUE),
-  },
-]
+    {
+      head: t("steward.operations.state"),
+      phone: { line: 1, side: "end" },
+      render: (row) => {
+        const rowAlerts = alertsForService(row.service, alerts)
+        const { stateAlerts, extraAlerts } = partitionServiceAlerts(row, rowAlerts)
+        return (
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <ServiceState service={row} alerts={stateAlerts} />
+            <DriftBadge drift={row.drift} image={row.image} localBuild={row.localBuild} />
+            {extraAlerts.length > 0 ? <AlertCue alerts={extraAlerts} /> : null}
+          </span>
+        )
+      },
+    },
+    {
+      head: t("steward.service-page.cpu"),
+      end: true,
+      phone: { line: 2, side: "start", labelled: true },
+      className: "tnum",
+      render: (row) => (row.state === "running" ? percent(row.cpuPercent) : NO_VALUE),
+    },
+    {
+      head: t("steward.service-page.ram"),
+      end: true,
+      phone: { line: 2, side: "end", labelled: true },
+      className: "tnum",
+      render: (row) => (row.state === "running" ? bytes(row.memoryBytes) : NO_VALUE),
+    },
+    {
+      head: t("steward.operations.started"),
+      end: true,
+      phone: { line: 3, side: "start", labelled: true },
+      className: "text-muted-foreground tnum",
+      render: (row) => (row.startedAt ? since(row.startedAt) : NO_VALUE),
+    },
+  ]
+}
 
 const INDEX_COLUMNS: Column<ConfigLocation>[] = [
   {
@@ -176,6 +182,8 @@ export function SystemPage() {
   const search = useSearch({ from: "/system" })
   const navigate = useNavigate({ from: "/system" })
   const services = useServices()
+  const alerts = useAlerts()
+  const alertsUnavailable = alertsUnavailableCause(alerts)
   const configs = useConfigs()
   const tab: SystemTab = search.tab ?? "services"
 
@@ -187,7 +195,7 @@ export function SystemPage() {
 
   const extraInfra = services.data
     ? services.data.services.filter(
-        (row) => !INFRA_SET.has(row.service) && !["proxy", "smp", "limbo", "discord-bot"].includes(row.service),
+        (row) => !isInfraService(row.service) && !["proxy", "smp", "limbo", "discord-bot"].includes(row.service),
       )
     : []
 
@@ -219,6 +227,7 @@ export function SystemPage() {
     >
       <PageHead
         title={t("steward.shell.page", { page: "system" })}
+        state={alertsUnavailable ? <AlertsUnavailableBadge cause={alertsUnavailable} /> : undefined}
         tabs={
           <TabsList variant="line">
             <TabsTrigger value="services" className="px-3">
@@ -241,7 +250,7 @@ export function SystemPage() {
         <QueryState query={services}>
           {() => (
             <DataTable
-              columns={SERVICE_COLUMNS}
+              columns={serviceColumns(currentAlerts(alerts))}
               rows={allInfra}
               rowKey={(row) => row.service}
               waiting={5}

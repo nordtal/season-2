@@ -42,7 +42,7 @@ export function Pill({ tip, className, children }: { tip?: string; className?: s
   const pill = (
     <span
       className={cn(
-        "inline-flex h-6 max-w-full min-w-0 shrink-0 items-center gap-1 rounded-full bg-muted px-2 text-xs text-foreground/80 tabular-nums",
+        "inline-flex h-6 max-w-full min-w-0 shrink-0 items-center gap-1 rounded-full border border-border bg-control px-2 text-xs text-foreground/80 tabular-nums",
         className,
       )}
     >
@@ -316,7 +316,7 @@ export function ObjectiveCard({
       type="button"
       onClick={onOpen}
       className={cn(
-        "flex w-full min-w-0 flex-col gap-2 rounded-lg bg-muted/60 p-2.5 text-left text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50",
+        "flex w-full min-w-0 flex-col gap-2 rounded-lg border border-border bg-card p-2.5 text-left text-sm outline-none hover:bg-control focus-visible:ring-2 focus-visible:ring-ring/50",
         className,
       )}
     >
@@ -331,7 +331,7 @@ export function ObjectiveCard({
             sums={budgetSums([{ [KEY.objectives]: [objective] }])}
             schema={schema}
             titled={false}
-            className="bg-background/70"
+            className="bg-background"
           />
         </span>
       </span>

@@ -138,7 +138,7 @@ export function PlaceTile({
       aria-describedby={described}
       aria-invalid={invalid || undefined}
       className={cn(
-        "flex h-full w-full min-w-0 flex-col gap-2 rounded-lg border px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted/50",
+        "flex h-full w-full min-w-0 flex-col gap-2 rounded-lg border px-3 py-2.5 text-left text-sm transition-colors hover:bg-control",
         invalid && "border-destructive",
       )}
       onClick={onOpen}

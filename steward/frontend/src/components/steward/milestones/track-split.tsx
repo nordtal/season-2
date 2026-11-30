@@ -75,7 +75,7 @@ function Step({ index, className }: { index: number; className?: string }) {
     <span
       aria-hidden
       className={cn(
-        "flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium tabular-nums",
+        "flex size-6 shrink-0 items-center justify-center rounded-full bg-control text-xs font-medium tabular-nums",
         className,
       )}
     >
@@ -174,8 +174,8 @@ export function TrackSplit(props: TrackProps) {
                     aria-current={on ? "true" : undefined}
                     onClick={() => setChosen(index)}
                     className={cn(
-                      "flex min-h-12 w-full min-w-0 items-start gap-3 rounded-md px-2 py-2 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 [&>svg]:mt-1",
-                      on && "lg:bg-muted/60",
+                      "flex min-h-12 w-full min-w-0 items-start gap-3 rounded-md px-2 py-2 text-left outline-none hover:bg-control focus-visible:ring-2 focus-visible:ring-ring/50 [&>svg]:mt-1",
+                      on && "lg:bg-control",
                     )}
                   >
                     <Step index={index} className={cn(on && "lg:bg-primary lg:text-primary-foreground")} />

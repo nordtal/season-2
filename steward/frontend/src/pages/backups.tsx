@@ -5,9 +5,10 @@ import { TERM_ICON } from "@/components/steward/term-icons"
 import { toast } from "sonner"
 
 import { api, errorMessage, type Backup, type Run, type RunArchive } from "@/lib/api"
-import { archived } from "@/lib/backup-name"
+import { archived, latestBackup } from "@/lib/backup-name"
 import { bytes, count, dateTime, parseInstant, relative, NO_VALUE } from "@/lib/format"
-import { useBackups, useRestore, useRuns, useSchedule } from "@/lib/queries"
+import { useAlerts, useBackups, useRestore, useRuns, useSchedule } from "@/lib/queries"
+import { alertsForBackups, alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
 import { choice, span, t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Actor } from "@/components/steward/entity"
@@ -15,7 +16,7 @@ import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { Stat } from "@/components/steward/stat"
 import { When } from "@/components/steward/when"
-import { RunStatus, runKind } from "@/components/steward/status"
+import { AlertCue, AlertsUnavailableBadge, RunStatus, runKind } from "@/components/steward/status"
 import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -38,10 +39,13 @@ const RETENTION_KEYS = [
  * Everything about the backups. A secret is never drawn. A backup and a restore are runs like every other.
  */
 export function BackupsPage() {
+  const alerts = useAlerts()
+  const alertsUnavailable = alertsUnavailableCause(alerts)
   return (
     <div className="flex flex-col gap-6">
       <PageHead
         title={t("steward.backups.title")}
+        state={alertsUnavailable ? <AlertsUnavailableBadge cause={alertsUnavailable} /> : undefined}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <ScheduleDialog
@@ -75,13 +79,13 @@ export function BackupsPage() {
  */
 function Summary() {
   const backups = useBackups()
+  const alerts = useAlerts()
   const schedule = useSchedule()
   const { document } = useStewardConfig()
   const at = entryAt(document, "backup.at")?.value
 
-  const files = backups.data ?? []
-  const finished = files.filter((backup) => !backup.partial)
-  const newest = finished[0]
+  const newest = latestBackup(backups.data)
+  const localAlerts = alertsForBackups(currentAlerts(alerts), "local")
 
   return (
     <div className="grid grid-cols-2 gap-x-4 gap-y-5 lg:grid-cols-3">
@@ -89,7 +93,20 @@ function Summary() {
         label={t("steward.backups.latest")}
         value={newest ? <When at={newest.modified} /> : backups.data ? t("steward.backups.none") : NO_VALUE}
         tone={backups.data && !newest ? "down" : undefined}
-        hint={newest ? newest.human : backups.data ? t("steward.backups.none-finished") : NO_VALUE}
+        hint={
+          localAlerts.length > 0 ? (
+            <span className="flex flex-col gap-1">
+              <span>{newest ? newest.human : backups.data ? t("steward.backups.none-finished") : NO_VALUE}</span>
+              <AlertCue alerts={localAlerts} />
+            </span>
+          ) : newest ? (
+            newest.human
+          ) : backups.data ? (
+            t("steward.backups.none-finished")
+          ) : (
+            NO_VALUE
+          )
+        }
       />
       {/* Neutral and not warn: "not tracked" is a fact about the feature. */}
       <Stat label={t("steward.backups.storage")} value={t("steward.backups.not-tracked")} />

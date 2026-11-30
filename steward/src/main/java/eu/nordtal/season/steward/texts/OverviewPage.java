@@ -1,11 +1,12 @@
 package eu.nordtal.season.steward.texts;
 
+import eu.nordtal.season.database.alert.Alert;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.messages.spec.Arg;
 import eu.nordtal.season.messages.spec.Name;
 import eu.nordtal.season.messages.value.Example;
 
-/** The texts of the start page: the host figures, the latest backup, drift, issues and the latest actions. */
+/** The texts of the start page: host figures, latest backup, active run and services. */
 @Name("Status")
 public interface OverviewPage {
 
@@ -27,24 +28,39 @@ public interface OverviewPage {
     @Name("No finished backup")
     MessageRef noFinishedBackup();
 
-    @Name("Behind")
-    MessageRef behind();
+    @Name("Host unavailable")
+    MessageRef hostUnavailable();
 
-    @Name("Issues")
-    MessageRef issues();
+    @Name("Backups unavailable")
+    MessageRef backupsUnavailable();
 
-    @Name("Unreadable")
-    MessageRef unreadable();
+    @Name("Alerts unavailable")
+    MessageRef alertsUnavailable();
 
-    @Name("Partly unreadable")
-    MessageRef partlyUnreadable();
+    @Name("Alerts unavailable cause")
+    MessageRef alertsUnavailableCause(@Arg("cause") @Example("docker socket refused") String cause);
 
-    @Name("Latest actions")
-    MessageRef latestActions();
+    @Name("Network state")
+    MessageRef networkState(@Arg("state") Alert.Level state);
 
-    @Name("Nothing recorded")
-    MessageRef nothingRecorded();
+    @Name("Services down")
+    MessageRef servicesDown(@Arg("count") @Example("1") int count);
 
-    @Name("Whole journal")
-    MessageRef wholeJournal();
+    @Name("Outages")
+    MessageRef outages(@Arg("count") @Example("1") int count);
+
+    @Name("Open run")
+    MessageRef openRun();
+
+    @Name("Services")
+    MessageRef services();
+
+    @Name("Outdated count")
+    MessageRef outdatedCount(@Arg("count") @Example("2") int count);
+
+    @Name("Uptime")
+    MessageRef uptime();
+
+    @Name("Players unreported")
+    MessageRef playersUnreported();
 }

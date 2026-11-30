@@ -175,3 +175,107 @@ describe("design tokens", () => {
     expect(findOffTheScale(onTheScale.join(" "))).toEqual([])
   })
 })
+
+/** Translucent status fills (`bg-warning/10`, `bg-destructive/15`), coloured side borders, and green normal-state classes. */
+const TINTED_STATUS_FILL = /(?<![\w-])bg-(?:warning|destructive)\/\d+/g
+const COLOURED_SIDE_BORDER = /(?<![\w-])border-l-(?:success|warning|destructive)\b/g
+const SUCCESS_STATUS_CLASS = /(?<![\w-])(?:bg|text|border|ring|fill|stroke)-success(?:\/\d+)?\b/g
+
+/** Interactive destructive controls, transient action-confirmation toasts and inline code highlights that are not status surfaces. */
+const CALM_EXEMPT = new Set<string>([
+  "components/ui/button.tsx: bg-destructive/15",
+  "components/ui/button.tsx: bg-destructive/25",
+  "components/ui/dropdown-menu.tsx: bg-destructive/10",
+  "components/ui/dropdown-menu.tsx: bg-destructive/20",
+  "components/ui/sonner.tsx: text-success",
+  "components/steward/message-editor/source-editor.tsx: bg-destructive/15",
+])
+
+function findCalmOffenders(file: string): string[] {
+  const relative = path.relative(SOURCE, file).split(path.sep).join("/")
+  if (THEME.has(relative)) return []
+  const text = readFileSync(file, "utf8")
+  const fills = [...text.matchAll(TINTED_STATUS_FILL)].map((match) => `${relative}: ${match[0]}`)
+  const borders = [...text.matchAll(COLOURED_SIDE_BORDER)].map((match) => `${relative}: ${match[0]}`)
+  const greens = [...text.matchAll(SUCCESS_STATUS_CLASS)].map((match) => `${relative}: ${match[0]}`)
+  return [...fills, ...borders, ...greens]
+}
+
+const calmOffenders = listSourceFiles(SOURCE).flatMap(findCalmOffenders)
+
+describe("calm status look", () => {
+  it("uses no translucent tinted status fills, no coloured side borders and no green on normal states", () => {
+    assert.deepEqual(
+      calmOffenders.filter((offender) => !CALM_EXEMPT.has(offender)),
+      [],
+      "Status elements use muted grey for normal states, amber or red only for problems, and no translucent tinted fills or coloured side borders (DESIGN.md).",
+    )
+  })
+
+  it("exempts only non-status interactive classes that still occur", () => {
+    expect([...CALM_EXEMPT].filter((exempt) => !calmOffenders.includes(exempt))).toEqual([])
+  })
+
+  it("recognises success colour classes on normal states", () => {
+    const sample = "bg-success text-success bg-success/15 border-success"
+    expect([...sample.matchAll(SUCCESS_STATUS_CLASS)].map((match) => match[0])).toEqual([
+      "bg-success",
+      "text-success",
+      "bg-success/15",
+      "border-success",
+    ])
+  })
+})
+
+/** Hover, selection, expanded and pressed states must not paint muted or card fills because both alias the page tone. */
+const PAGE_TONE_INTERACTIVE_STATE =
+  /(?<![\w-])(?:[\w[\]-]+:)*(?:hover|aria-(?:current|selected|pressed|expanded)|aria-\[(?:current|selected|pressed|expanded)=[^\]]+\]|data-selected|data-\[state=selected\]|has-aria-expanded):bg-(?:muted|card)(?:\/\d+)?(?![\w-])/g
+
+/** Skeleton primitives must not paint muted or card fills because placeholders would merge into the page tone. */
+const PAGE_TONE_FILL = /(?<![\w-])bg-(?:muted|card)(?:\/\d+)?(?![\w-])/g
+
+function findSurfaceStateOffenders(file: string): string[] {
+  const relative = path.relative(SOURCE, file).split(path.sep).join("/")
+  if (THEME.has(relative)) return []
+  const text = readFileSync(file, "utf8")
+  const interactive = [...text.matchAll(PAGE_TONE_INTERACTIVE_STATE)].map((match) => `${relative}: ${match[0]}`)
+  const skeleton =
+    relative === "components/ui/skeleton.tsx"
+      ? [...text.matchAll(PAGE_TONE_FILL)].map((match) => `${relative}: ${match[0]}`)
+      : text
+          .split("\n")
+          .filter((line) => line.includes("skeleton-shimmer"))
+          .flatMap((line) => [...line.matchAll(PAGE_TONE_FILL)].map((match) => `${relative}: ${match[0]}`))
+  return [...interactive, ...skeleton]
+}
+
+const surfaceStateOffenders = listSourceFiles(SOURCE).flatMap(findSurfaceStateOffenders)
+
+describe("surface state contrast", () => {
+  it("keeps muted and card fills off hover, selection and skeleton states", () => {
+    assert.deepEqual(
+      surfaceStateOffenders,
+      [],
+      "Muted and card alias the page tone under the neutral palette. Use solid control or accent fills for hover, selection and skeleton states (DESIGN.md).",
+    )
+  })
+
+  it("recognises muted and card fills on hover, selection and skeleton states", () => {
+    const sample =
+      "hover:bg-muted/50 [a]:hover:bg-card aria-[current=true]:bg-muted aria-pressed:bg-muted data-selected:bg-muted data-[state=selected]:bg-muted has-aria-expanded:bg-muted/50 aria-expanded:bg-card"
+    expect([...sample.matchAll(PAGE_TONE_INTERACTIVE_STATE)].map((match) => match[0])).toEqual([
+      "hover:bg-muted/50",
+      "[a]:hover:bg-card",
+      "aria-[current=true]:bg-muted",
+      "aria-pressed:bg-muted",
+      "data-selected:bg-muted",
+      "data-[state=selected]:bg-muted",
+      "has-aria-expanded:bg-muted/50",
+      "aria-expanded:bg-card",
+    ])
+    expect([..."skeleton-shimmer bg-muted bg-card/50 bg-control".matchAll(PAGE_TONE_FILL)].map((m) => m[0])).toEqual([
+      "bg-muted",
+      "bg-card/50",
+    ])
+  })
+})

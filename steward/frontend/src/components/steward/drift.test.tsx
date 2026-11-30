@@ -1,8 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
-import { DriftBadge } from "@/components/steward/status"
-import { DriftMark } from "@/components/steward/network/node"
+import { DriftBadge, DriftMark } from "@/components/steward/status"
 import { TooltipProvider } from "@/components/ui/tooltip"
 
 afterEach(cleanup)

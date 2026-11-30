@@ -44,7 +44,6 @@ export function Stat({
         className={cn(
           "truncate font-semibold tnum",
           figure ? "text-figure" : "text-heading",
-          tone === "ok" && "text-success",
           tone === "warn" && "text-warning",
           tone === "down" && "text-destructive",
           valueClassName,
@@ -72,7 +71,7 @@ export function UsageBar({
     return <Skeleton className="h-1.5 w-full rounded-full" />
   }
   const share = total > 0 ? Math.min(100, (used / total) * 100) : 0
-  const tone = share >= dangerAt ? "bg-destructive" : share >= warnAt ? "bg-warning" : "bg-success"
+  const tone = share >= dangerAt ? "bg-destructive" : share >= warnAt ? "bg-warning" : "bg-muted-foreground/45"
   return (
     <div
       className="h-1.5 w-full overflow-hidden rounded-full bg-secondary"

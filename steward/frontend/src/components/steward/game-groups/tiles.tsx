@@ -45,7 +45,7 @@ export function Tile({
         <button
           type="button"
           aria-haspopup="dialog"
-          className="flex h-full w-full min-w-0 flex-col items-center gap-1 rounded-lg border px-1.5 py-2.5 text-center transition-colors hover:bg-muted/50"
+          className="flex h-full w-full min-w-0 flex-col items-center gap-1 rounded-lg border px-1.5 py-2.5 text-center transition-colors hover:bg-control"
           onClick={onOpen}
         >
           {mark}

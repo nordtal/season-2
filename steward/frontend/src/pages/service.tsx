@@ -5,7 +5,8 @@ import { cn } from "@/lib/utils"
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 
 import { bytes, dateTime, percent, relative, NO_VALUE } from "@/lib/format"
-import { useConfigs, useMetrics, useService } from "@/lib/queries"
+import { alertsForService, alertsUnavailableCause, currentAlerts, partitionServiceAlerts } from "@/lib/alerts"
+import { useAlerts, useConfigs, useMetrics, useService } from "@/lib/queries"
 import { ServiceConsole } from "@/components/steward/console"
 import { NETWORK, NETWORK_PAGE, ServiceSettings } from "@/components/steward/settings"
 import { RouterTab } from "@/components/steward/router/router-tab"
@@ -19,8 +20,16 @@ import { RecreateButton, useRecreateGate } from "@/components/steward/recreate"
 import { ServiceOnlineLine } from "@/components/steward/online"
 import { AskButton, CancelButton, ENDINGS, StageBadge, cancellable } from "@/pages/operations"
 import { runPath } from "@/lib/run-path"
-import { DriftBadge, RunStatus, ServiceState, restingMode, runKind } from "@/components/steward/status"
-import type { Run } from "@/lib/api"
+import {
+  AlertCue,
+  AlertsUnavailableBadge,
+  DriftBadge,
+  RunStatus,
+  ServiceState,
+  restingMode,
+  runKind,
+} from "@/components/steward/status"
+import type { Alert, Run } from "@/lib/api"
 import { touches, useRunLock } from "@/lib/run-lock"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { MetricChart, RangeSelect, type Range } from "@/components/steward/metric-chart"
@@ -187,6 +196,10 @@ function ServiceView({
   onFile: (file: string | undefined, replace?: boolean) => void
 }) {
   const service = useService(name)
+  const alerts = useAlerts()
+  const alertsUnavailable = alertsUnavailableCause(alerts)
+  const serviceAlerts = alertsForService(name, currentAlerts(alerts))
+  const { stateAlerts, extraAlerts } = partitionServiceAlerts(service.data, serviceAlerts)
   const configs = useConfigs()
   const tabs = useServiceTabs(name, gateFirst)
   const { run } = useRunLock()
@@ -245,7 +258,16 @@ function ServiceView({
     <Tabs value={tab} onValueChange={(next) => isTab(next) && onTab(next, file)} className="gap-2">
       <PageHead
         title={heading}
-        state={<StateBadges service={service.data} className="items-center" />}
+        state={
+          <>
+            <StateBadges service={service.data} alerts={stateAlerts} className="items-center" />
+            {alertsUnavailable ? (
+              <AlertsUnavailableBadge cause={alertsUnavailable} />
+            ) : extraAlerts.length > 0 ? (
+              <AlertCue alerts={extraAlerts} />
+            ) : null}
+          </>
+        }
         actions={<ServiceActions name={name} service={service.data} />}
         tabs={tabStrip}
       />
@@ -506,14 +528,16 @@ export function ServiceHead({
 /** The state badges, on the line where the curves start. The hold is part of the state badge, as in the sidebar. */
 function StateBadges({
   service,
+  alerts,
   className = "items-start lg:min-h-10",
 }: {
   service?: NonNullable<ReturnType<typeof useService>["data"]>
+  alerts?: readonly Alert[]
   className?: string
 }) {
   return (
     <div className={cn("flex flex-wrap gap-2", className)}>
-      {service ? <ServiceState service={service} /> : <Skeleton className="h-5 w-20 rounded-full" />}
+      {service ? <ServiceState service={service} alerts={alerts} /> : <Skeleton className="h-5 w-20 rounded-full" />}
       {service ? <DriftBadge drift={service.drift} image={service.image} localBuild={service.localBuild} /> : null}
     </div>
   )

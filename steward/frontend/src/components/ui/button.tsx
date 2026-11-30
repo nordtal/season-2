@@ -16,7 +16,8 @@ const buttonVariants = cva(
           "border-input bg-control text-control-foreground hover:bg-control-hover aria-expanded:bg-control-hover",
         secondary:
           "border-border bg-secondary text-secondary-foreground hover:bg-secondary-hover aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
-        ghost: "hover:bg-card hover:text-foreground aria-expanded:bg-card aria-expanded:text-foreground",
+        ghost:
+          "hover:bg-control hover:text-foreground aria-expanded:bg-control aria-expanded:text-foreground in-data-[slot=table-row]:hover:bg-control-hover in-data-[slot=table-row]:aria-expanded:bg-control-hover",
         destructive:
           "bg-destructive/15 text-destructive hover:bg-destructive/25 focus-visible:border-destructive/40 focus-visible:ring-destructive/20",
         link: "text-primary-text underline-offset-4 hover:underline",

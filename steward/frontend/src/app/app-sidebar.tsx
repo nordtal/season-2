@@ -1,16 +1,26 @@
 import { Link, useRouterState } from "@tanstack/react-router"
 
-import { useNavigation } from "@/app/navigation"
+import { pathMatches, resolveHref, useNavigation } from "@/app/navigation"
 import { ShortcutKeys } from "@/components/steward/kbd"
-import { useServices } from "@/lib/queries"
-import { HealthDot, Hint, ServiceState } from "@/components/steward/status"
+import { alertAccessibleSummary, alertsForNavEntry, alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
+import { useAlerts, useServices } from "@/lib/queries"
+import {
+  AlertDot,
+  AlertsUnavailableBadge,
+  AlertTooltipContent,
+  HealthDot,
+  Hint,
+  ServiceState,
+} from "@/components/steward/status"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 
+export { resolveHref } from "@/app/navigation"
+
 function rowClass(isActive: boolean): string {
   return isActive
-    ? "bg-card text-foreground ring-1 ring-border"
-    : "text-muted-foreground hover:bg-card/60 hover:text-foreground"
+    ? "bg-control text-foreground ring-1 ring-border"
+    : "text-muted-foreground hover:bg-control hover:text-foreground"
 }
 
 export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void; collapsed?: boolean }) {
@@ -18,6 +28,9 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
   const groups = useNavigation()
   const active = activeEntryId(pathname, groups)
   const services = useServices()
+  const alerts = useAlerts()
+  const openAlerts = currentAlerts(alerts)
+  const alertsUnavailable = alertsUnavailableCause(alerts)
 
   return (
     <nav
@@ -42,23 +55,38 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
               const service = entry.service
                 ? services.data?.services.find((row) => row.service === entry.service)
                 : undefined
-              const tipContent =
-                (entry.service && service) || entry.shortcut ? (
-                  <span className="flex items-center gap-2">
-                    <span>{entry.label}</span>
-                    {entry.service && service ? <ServiceState service={service} /> : null}
-                    {entry.shortcut ? <ShortcutKeys keys={entry.shortcut} /> : null}
-                  </span>
+              const entryAlerts = alertsForNavEntry(entry.id, openAlerts, groups)
+              const hasAlerts = entryAlerts.length > 0
+              const alertSummary = hasAlerts ? alertAccessibleSummary(entryAlerts) : undefined
+
+              const collapsedTip =
+                hasAlerts || (entry.service && service) || entry.shortcut ? (
+                  <div className="flex flex-col gap-1.5">
+                    <span className="flex items-center gap-2">
+                      <span>{entry.label}</span>
+                      {entry.service && service && !hasAlerts ? <ServiceState service={service} /> : null}
+                      {entry.shortcut ? <ShortcutKeys keys={entry.shortcut} /> : null}
+                    </span>
+                    {hasAlerts ? <AlertTooltipContent alerts={entryAlerts} /> : null}
+                  </div>
                 ) : (
                   entry.label
                 )
+
+              const tipContent = collapsed ? (
+                collapsedTip
+              ) : hasAlerts ? (
+                <AlertTooltipContent alerts={entryAlerts} />
+              ) : undefined
+
               const link = (
                 <Link
                   to={entry.to}
                   params={entry.params}
                   onClick={onFollow}
                   aria-current={isActive ? "page" : undefined}
-                  aria-label={collapsed ? entry.label : undefined}
+                  aria-label={collapsed ? (alertSummary ? `${entry.label}: ${alertSummary}` : entry.label) : undefined}
+                  data-nav-entry={entry.id}
                   className={cn(
                     "relative flex min-h-row pointer-coarse:min-h-control items-center rounded-md text-body transition-colors duration-150 ease-out focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
                     collapsed ? "size-control justify-center" : "gap-2.5 px-2.5",
@@ -67,7 +95,9 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
                 >
                   <entry.icon className="size-4 shrink-0" aria-hidden />
                   {collapsed ? null : <span className="min-w-0 flex-1 truncate">{entry.label}</span>}
-                  {entry.service ? (
+                  {hasAlerts ? (
+                    <AlertDot alerts={entryAlerts} className={collapsed ? "absolute top-1 right-1" : undefined} />
+                  ) : entry.service ? (
                     collapsed ? (
                       <HealthDot service={service} className="absolute top-1 right-1" />
                     ) : (
@@ -78,26 +108,34 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
               )
               return (
                 <li key={entry.id}>
-                  {collapsed ? (
-                    <Hint tip={tipContent} side="right">
-                      {link}
-                    </Hint>
-                  ) : (
-                    link
-                  )}
+                  <Hint tip={tipContent} side="right">
+                    {link}
+                  </Hint>
                 </li>
               )
             })}
           </ul>
         </div>
       ))}
+      {alertsUnavailable ? (
+        collapsed ? (
+          <Hint tip={t("steward.overview.alerts-unavailable-cause", { cause: alertsUnavailable })} side="right">
+            <span
+              role="img"
+              tabIndex={0}
+              aria-label={`${t("steward.overview.alerts-unavailable")}. ${t("steward.overview.alerts-unavailable-cause", { cause: alertsUnavailable })}`}
+              data-alerts-unavailable=""
+              className="size-2 shrink-0 rounded-full bg-warning focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            />
+          </Hint>
+        ) : (
+          <div className="px-2.5">
+            <AlertsUnavailableBadge cause={alertsUnavailable} />
+          </div>
+        )
+      ) : null}
     </nav>
   )
-}
-
-export function resolveHref(to: string, params?: Record<string, string>) {
-  if (!params) return to
-  return Object.entries(params).reduce((path, [key, value]) => path.replace(`$${key}`, encodeURIComponent(value)), to)
 }
 
 /** A route matches by its fixed part, so Backups stays selected on a backup run's page. */
@@ -113,7 +151,7 @@ export function activeEntryId(
         ? [resolveHref(entry.to, entry.params)]
         : [resolveHref(entry.to, entry.params), fixedPart(entry.to)]
       for (const candidate of candidates) {
-        if (matches(pathname, candidate) && candidate.length > longest) {
+        if (pathMatches(pathname, candidate) && candidate.length > longest) {
           best = entry.id
           longest = candidate.length
         }
@@ -126,9 +164,4 @@ export function activeEntryId(
 function fixedPart(to: string) {
   const parameter = to.indexOf("/$")
   return parameter === -1 ? to : to.slice(0, parameter)
-}
-
-function matches(pathname: string, href: string) {
-  if (href === "/") return pathname === "/"
-  return pathname === href || pathname.startsWith(`${href}/`)
 }

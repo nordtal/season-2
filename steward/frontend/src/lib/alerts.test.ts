@@ -1,0 +1,215 @@
+import { describe, expect, it } from "vitest"
+
+import { navigation } from "@/app/navigation"
+import {
+  alertAccessibleSummary,
+  alertParts,
+  alertsForBackups,
+  alertsForHostMetric,
+  alertsForNavEntry,
+  alertsForPath,
+  alertsForService,
+  currentAlerts,
+  deduplicateAlerts,
+  formatAlertMessage,
+  navEntryIdForAlert,
+  partitionServiceAlerts,
+  worstAlertLevel,
+} from "@/lib/alerts"
+import type { Alert } from "@/lib/api"
+
+function makeAlert(over: Partial<Alert> = {}): Alert {
+  return {
+    type: "service",
+    level: "down",
+    subject: "hunger-games",
+    title: { key: "alert.not-running", args: { service: { kind: "text", value: "hunger-games" } } },
+    detail: [
+      {
+        key: "alert.docker-state",
+        args: {
+          service: { kind: "text", value: "hunger-games" },
+          state: { kind: "text", value: "exited" },
+        },
+      },
+    ],
+    measured: [],
+    path: "/services/hunger-games",
+    ...over,
+  }
+}
+
+describe("currentAlerts", () => {
+  it("returns undefined on error or unreadable reading and returns alerts when readable", () => {
+    const item = makeAlert()
+    expect(currentAlerts({ data: { level: "down", alerts: [item] } })).toEqual([item])
+    expect(currentAlerts({ error: new Error("500"), data: { level: "down", alerts: [item] } })).toBeUndefined()
+    expect(
+      currentAlerts({ data: { level: "warn", unreadable: "docker socket refused", alerts: [item] } }),
+    ).toBeUndefined()
+  })
+})
+
+describe("deduplicateAlerts and worstAlertLevel", () => {
+  it("drops ok items and keeps the first copy of each type, subject and title key", () => {
+    const first = makeAlert()
+    const duplicate = makeAlert()
+    const ok = makeAlert({ level: "ok", subject: "smp" })
+    const warn = makeAlert({ level: "warn", subject: "limbo" })
+    expect(deduplicateAlerts([ok, first, duplicate, warn])).toEqual([first, warn])
+    expect(worstAlertLevel([warn])).toBe("warn")
+    expect(worstAlertLevel([warn, first])).toBe("down")
+    expect(worstAlertLevel([ok])).toBeUndefined()
+  })
+})
+
+describe("formatAlertMessage and alertParts", () => {
+  it("replaces container IDs with display titles in service and services args", () => {
+    expect(
+      formatAlertMessage({
+        key: "alert.not-running",
+        args: { service: { kind: "text", value: "hunger-games" } },
+      }),
+    ).toBe("Hunger Games is not running")
+    expect(
+      formatAlertMessage({
+        key: "alert.older-on",
+        args: {
+          services: { kind: "text", value: "smp, limbo" },
+          count: { kind: "number", value: 2 },
+        },
+      }),
+    ).toContain("SMP, Limbo")
+  })
+
+  it("drops redundant alert.missing details on missing backup headlines and keeps real details", () => {
+    const noOffsite = makeAlert({
+      type: "backup",
+      level: "warn",
+      subject: "offsite copy",
+      title: { key: "alert.no-offsite", args: {} },
+      detail: [{ key: "alert.missing", args: { subject: { kind: "text", value: "offsite copy" } } }],
+      path: "/backups",
+    })
+    expect(alertParts(noOffsite)).toEqual({ title: "No offsite copy yet" })
+
+    const noDump = makeAlert({
+      type: "backup",
+      level: "down",
+      subject: "database dump",
+      title: { key: "alert.no-dump", args: {} },
+      detail: [{ key: "alert.missing", args: { subject: { kind: "text", value: "database dump" } } }],
+      path: "/backups",
+    })
+    expect(alertParts(noDump)).toEqual({ title: "There is no database dump" })
+
+    const serviceDown = makeAlert()
+    expect(alertParts(serviceDown)).toEqual({
+      title: "Hunger Games is not running",
+      detail: "Hunger Games: Docker reports the state exited.",
+    })
+  })
+})
+
+describe("alertAccessibleSummary", () => {
+  it("joins multiple headlines without detail using a full stop", () => {
+    const noDump = makeAlert({
+      type: "backup",
+      level: "down",
+      subject: "database dump",
+      title: { key: "alert.no-dump", args: {} },
+      detail: [{ key: "alert.missing", args: { subject: { kind: "text", value: "database dump" } } }],
+      path: "/backups",
+    })
+    const noOffsite = makeAlert({
+      type: "backup",
+      level: "warn",
+      subject: "offsite copy",
+      title: { key: "alert.no-offsite", args: {} },
+      detail: [{ key: "alert.missing", args: { subject: { kind: "text", value: "offsite copy" } } }],
+      path: "/backups",
+    })
+    expect(alertAccessibleSummary([noOffsite])).toBe("No offsite copy yet")
+    expect(alertAccessibleSummary([noDump, noOffsite])).toBe("There is no database dump. No offsite copy yet")
+  })
+
+  it("does not double terminal punctuation when combining alerts with details", () => {
+    const serviceDown = makeAlert()
+    const noOffsite = makeAlert({
+      type: "backup",
+      level: "warn",
+      subject: "offsite copy",
+      title: { key: "alert.no-offsite", args: {} },
+      detail: [],
+      path: "/backups",
+    })
+    expect(alertAccessibleSummary([serviceDown, noOffsite])).toBe(
+      "Hunger Games is not running. Hunger Games: Docker reports the state exited. No offsite copy yet",
+    )
+  })
+})
+
+describe("navigation and entity filters", () => {
+  const groups = navigation()
+
+  it("routes alerts to direct sidebar entries, infra services to system, game services to network and root to overview", () => {
+    expect(navEntryIdForAlert(makeAlert({ path: "/backups" }), groups)).toBe("backups")
+    expect(navEntryIdForAlert(makeAlert({ path: "/" }), groups)).toBe("overview")
+    expect(navEntryIdForAlert(makeAlert({ path: "/services/postgres" }), groups)).toBe("system")
+    expect(navEntryIdForAlert(makeAlert({ path: "/services/hunger-games" }), groups)).toBe("network")
+    expect(navEntryIdForAlert(makeAlert({ path: "/unknown" }), groups)).toBe("journal")
+    expect(alertsForNavEntry("network", [makeAlert()], groups)).toHaveLength(1)
+  })
+
+  it("matches service and pack alerts without a dead bot branch", () => {
+    const hg = makeAlert({ subject: "hunger-games" })
+    const pack = makeAlert({ type: "pack", subject: "resource pack", path: "/network" })
+    const measured = makeAlert({ subject: "stack", measured: [{ gauge: "CONTAINER_STATE", subject: "smp" }] })
+    expect(alertsForService("hunger-games", [hg, pack, measured])).toEqual([hg])
+    expect(alertsForService("proxy", [hg, pack, measured])).toEqual([pack])
+    expect(alertsForService("smp", [hg, pack, measured])).toEqual([measured])
+    expect(alertsForService("discord-bot", [hg, pack])).toEqual([])
+  })
+
+  it("filters backup alerts by local, offsite and all scopes", () => {
+    const local = makeAlert({
+      type: "backup",
+      subject: "database dump",
+      title: { key: "alert.no-dump", args: {} },
+      detail: [],
+      path: "/backups",
+    })
+    const offsite = makeAlert({
+      type: "backup",
+      level: "warn",
+      subject: "offsite copy",
+      title: { key: "alert.no-offsite", args: {} },
+      detail: [],
+      path: "/backups",
+    })
+    const disk = makeAlert({ type: "disk", level: "warn", subject: "disk", path: "/" })
+    expect(alertsForBackups([local, offsite, disk], "all")).toEqual([local, offsite])
+    expect(alertsForBackups([local, offsite, disk], "local")).toEqual([local])
+    expect(alertsForBackups([local, offsite, disk], "offsite")).toEqual([offsite])
+    expect(alertsForHostMetric([local, offsite, disk], "disk")).toEqual([disk])
+    expect(alertsForPath("/backups", [local, disk])).toEqual([local])
+  })
+
+  it("partitions service alerts into state badge alerts only when the service is down", () => {
+    const svc = makeAlert({ type: "service", subject: "proxy" })
+    const pack = makeAlert({ type: "pack", subject: "resource pack", path: "/network" })
+
+    expect(partitionServiceAlerts({ alert: "down" }, [svc, pack])).toEqual({
+      stateAlerts: [svc],
+      extraAlerts: [pack],
+    })
+    expect(partitionServiceAlerts({ alert: "warn" }, [svc, pack])).toEqual({
+      stateAlerts: [],
+      extraAlerts: [svc, pack],
+    })
+    expect(partitionServiceAlerts(undefined, [svc, pack])).toEqual({
+      stateAlerts: [],
+      extraAlerts: [svc, pack],
+    })
+  })
+})

@@ -19,7 +19,7 @@ import { TERM_ICON } from "@/components/steward/term-icons"
 import { Badge } from "@/components/ui/badge"
 
 const VERDICT_COLOUR: Record<Verdict, string> = {
-  done: "text-success",
+  done: "text-muted-foreground",
   failed: "text-destructive",
   warning: "text-warning",
   running: "text-warning",

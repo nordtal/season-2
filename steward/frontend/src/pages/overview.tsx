@@ -1,108 +1,331 @@
-import type { ReactNode } from "react"
-import { Link } from "@tanstack/react-router"
+import { useState, type MouseEvent, type ReactNode } from "react"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "@/lib/utils"
 
-import { bytes, count, percent, relative, NO_VALUE } from "@/lib/format"
-import type { Alert } from "@/lib/api"
-import { useAlerts, useBackups, useHost, useMetrics, useServices } from "@/lib/queries"
-import { NetworkPanel } from "@/components/steward/network/view"
-import { OnlineLine, useOnline } from "@/components/steward/online"
-import { MetricChart } from "@/components/steward/metric-chart"
-import { Stat, UsageBar } from "@/components/steward/stat"
-import { SkeletonText } from "@/components/steward/query-state"
+import {
+  alertsForBackups,
+  alertsForHostMetric,
+  alertsForService,
+  alertsUnavailableCause,
+  currentAlerts,
+  deduplicateAlerts,
+  partitionServiceAlerts,
+  worstAlertLevel,
+} from "@/lib/alerts"
+import { latestBackup } from "@/lib/backup-name"
+import { bytes, count, percent, relativeShort, NO_VALUE } from "@/lib/format"
+import type { Alert, AlertLevel, MetricPoint, Service } from "@/lib/api"
+import {
+  useActiveRun,
+  useAlerts,
+  useAvatarBaseUrl,
+  useBackups,
+  useHost,
+  useMetrics,
+  useSeasonRouter,
+  useServices,
+  useTopology,
+} from "@/lib/queries"
+import { runPath } from "@/lib/run-path"
+import { isOverviewService, servicePlace } from "@/lib/services"
+import { since, t } from "@/lib/texts"
+import { serviceTitle } from "@/lib/words"
+import { actionIcon } from "@/components/steward/actions"
+import { MinecraftHead } from "@/components/steward/identity"
+import { MetricChart, type MetricReading } from "@/components/steward/metric-chart"
+import { useOnline, type Online } from "@/components/steward/online"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
+import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
+import { ServiceName } from "@/components/steward/service-name"
+import { UsageBar } from "@/components/steward/stat"
+import {
+  AlertCue,
+  AlertDot,
+  AlertsUnavailableBadge,
+  AlertTooltipContent,
+  DriftMark,
+  Hint,
+  RunStatus,
+  ServiceState,
+  StatusBadge,
+  Tip,
+  runKind,
+  shownDrift,
+} from "@/components/steward/status"
+import { TERM_ICON } from "@/components/steward/term-icons"
 import { Button } from "@/components/ui/button"
-import { JournalStream } from "@/pages/journal"
-import { t } from "@/lib/texts"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { StageBadge } from "@/pages/operations"
 
 /**
- * The landing page: is something wrong, how full is the box, and where to go next. Every tile links to the page that can act on it. Nothing here restarts anything.
+ * The landing page: network state, gate badge and online players in the head, conditional active run strip,
+ * four uniform stat cards, and a full-width clickable services table with problem rows marked.
  */
 export function OverviewPage() {
   const online = useOnline()
+  const alerts = useAlerts()
+  const season = useSeasonRouter()
+  const activeRun = useActiveRun()
+  const openAlerts = currentAlerts(alerts)
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHead title={t("steward.shell.page", { page: "overview" })} />
-      <OnlineLine online={online} />
+    <div className="flex flex-col gap-4">
+      <PageHead
+        title={t("steward.shell.page", { page: "overview" })}
+        state={
+          <>
+            <NetworkStateBadge alerts={alerts} />
+            <SeasonGateBadge season={season} />
+          </>
+        }
+        actions={<OnlineSummary online={online} />}
+      />
 
-      <MetricRow />
+      <ActiveRunStrip active={activeRun} />
 
-      {/* On desktop the picture sits left of the actions. On a phone it goes last. */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="order-last lg:order-first lg:col-span-2">
-          <NetworkPanel />
-        </div>
-        <div className="flex flex-col lg:col-start-3">
-          <ActionsPanel />
-        </div>
-      </div>
+      <MetricRow alerts={openAlerts} />
+
+      <ServicesPanel alerts={openAlerts} />
     </div>
   )
 }
 
-const WAITING_HINT = <SkeletonText className="w-20 text-xs" />
+function NetworkStateBadge({ alerts }: { alerts: ReturnType<typeof useAlerts> }) {
+  const unavailableCause = alertsUnavailableCause(alerts)
+  if (unavailableCause) {
+    return <AlertsUnavailableBadge cause={unavailableCause} />
+  }
+  const waiting = alerts.isPending || (alerts.data !== undefined && alerts.data.checkedAt === undefined)
+  if (waiting) {
+    return <Skeleton className="h-5 w-16 rounded-full" />
+  }
+  const level: AlertLevel = alerts.data?.level ?? "ok"
+  const openAlerts = deduplicateAlerts(alerts.data?.alerts ?? [])
+  if (level === "down") {
+    const downAlerts = openAlerts.filter((item) => item.level === "down")
+    if (downAlerts.length > 0) {
+      const allServices = downAlerts.every((item) => item.type === "service")
+      const label = allServices
+        ? t("steward.overview.services-down", { count: downAlerts.length })
+        : t("steward.overview.outages", { count: downAlerts.length })
+      const target =
+        downAlerts.length === 1 && downAlerts[0].path && downAlerts[0].path !== "/" ? downAlerts[0].path : "/journal"
+      return (
+        <Hint tip={<AlertTooltipContent alerts={downAlerts} />}>
+          <Link
+            to={target}
+            data-network-outage=""
+            className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <StatusBadge tone="down">{label}</StatusBadge>
+          </Link>
+        </Hint>
+      )
+    }
+  }
+  if (level === "warn" && openAlerts.length > 0) {
+    return (
+      <StatusBadge tone="warn" tipContent={<AlertTooltipContent alerts={openAlerts} />}>
+        {t("steward.overview.network-state", { state: "warn" })}
+      </StatusBadge>
+    )
+  }
+  return <StatusBadge tone={level}>{t("steward.overview.network-state", { state: level })}</StatusBadge>
+}
 
-/**
- * Shows CPU, memory, disk, latest backup, drift and issues. The detail lives on the Operations page.
- */
-function MetricRow() {
+/** Shows a linked Maintenance or Closed badge only when the season gate is not open in normal operation. */
+function SeasonGateBadge({ season }: { season: ReturnType<typeof useSeasonRouter> }) {
+  const router = season.data
+  if (!router) return null
+  const closed = router.opening === "CLOSED" || router.opening === "COUNTDOWN"
+  if (!closed && !router.maintenance) return null
+  return (
+    <Link
+      to="/network"
+      data-season-gate={closed ? "closed" : "maintenance"}
+      className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <StatusBadge tone={closed ? "idle" : "warn"}>
+        {t(closed ? "steward.router.closed" : "steward.router.maintenance")}
+      </StatusBadge>
+    </Link>
+  )
+}
+
+/** Shows one compact row while an update, backup, restore or mode switch is running or counting down. */
+function ActiveRunStrip({ active }: { active: ReturnType<typeof useActiveRun> }) {
+  const run = active.data?.run
+  if (!run) return null
+  const icons = { Icon: actionIcon(run.kind) }
+  return (
+    <div
+      data-active-run={run.id}
+      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2"
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <icons.Icon aria-hidden className="size-4 shrink-0 text-warning" />
+        <span className="text-label font-medium text-foreground">{runKind(run.kind)}</span>
+        {run.stage ? <StageBadge stage={run.stage} /> : <RunStatus status={run.status} />}
+        <span className="text-caption text-muted-foreground tnum">
+          {t("steward.operations.run", { id: String(run.id) })}
+        </span>
+      </div>
+      <Button asChild variant="outline" size="xs" className="shrink-0">
+        <Link {...runPath(run)}>{t("steward.overview.open-run")}</Link>
+      </Button>
+    </div>
+  )
+}
+
+/** Shows online players as a figure in PageHead, without a leading dash when no count was reported. */
+function OnlineSummary({ online }: { online: Online }) {
+  const base = useAvatarBaseUrl().data
+
+  if (online.pending) {
+    return (
+      <div className="flex items-center gap-2">
+        <SkeletonText className="w-8 text-heading" />
+        <SkeletonText className="w-24 text-caption" />
+      </div>
+    )
+  }
+
+  if (online.total === undefined) {
+    return <span className="text-caption text-muted-foreground">{t("steward.overview.players-unreported")}</span>
+  }
+
+  const shown = online.roster.slice(0, 3)
+  const rest = Math.max(online.total - shown.length, 0)
+  const breakdown =
+    online.servers.length > 0 ? (
+      <ul className="flex flex-col gap-0.5 text-caption">
+        {online.servers.map((row) => (
+          <li key={row.service} className="flex items-center justify-between gap-3">
+            <span className="text-muted-foreground">{serviceTitle(row.service)}</span>
+            <span className="font-medium text-foreground tnum">{count(row.players)}</span>
+          </li>
+        ))}
+      </ul>
+    ) : null
+
+  const figure = (
+    <p className="flex items-baseline gap-1.5">
+      <span className="text-heading font-semibold text-foreground tnum">{count(online.total)}</span>
+      <span className="text-caption text-muted-foreground">
+        {t("steward.network.players-online", { count: online.total })}
+      </span>
+    </p>
+  )
+
+  return (
+    <div className="flex items-center gap-2">
+      {online.total > 0 ? (
+        <ul className="flex shrink-0 items-center -space-x-1.5">
+          {shown.map((player, index) => (
+            <li key={player.uuid ?? player.name ?? index} className="rounded-sm ring-2 ring-background">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span>
+                    <MinecraftHead mcUuid={player.uuid ?? ""} baseUrl={base} size="size-6" rounded="rounded-sm" />
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>{player.name ?? t("steward.network.no-name")}</TooltipContent>
+              </Tooltip>
+            </li>
+          ))}
+          {rest > 0 ? (
+            <li
+              className="flex size-6 items-center justify-center rounded-sm bg-secondary text-badge font-medium text-foreground ring-2 ring-background tnum"
+              role="img"
+              aria-label={t("steward.network.more", { count: rest })}
+            >
+              +{count(rest)}
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+      {breakdown ? <Tip content={breakdown}>{figure}</Tip> : figure}
+    </div>
+  )
+}
+
+const WAITING_HINT = <SkeletonText className="w-20 text-caption" />
+
+/** Four uniform stat cards (CPU, Memory, Disk, Latest backup) on one aligned grid in Inter tabular figures. */
+function MetricRow({ alerts }: { alerts?: readonly Alert[] }) {
   const host = useHost()
   const cpu = useMetrics("host", "cpu_percent", 360)
   const memory = useMetrics("host", "memory_used_bytes", 360)
-  const services = useServices()
   const backups = useBackups()
-  const alerts = useAlerts()
 
-  const outdated = (services.data?.services ?? []).filter((service) => service.drift === "OUTDATED")
-  const finishedBackups = (backups.data ?? []).filter((backup) => !backup.partial)
-  const newest = finishedBackups[0]
-
+  const newest = latestBackup(backups.data)
   const unreadable = host.data?.unreadable
+  const hostFailed = Boolean(host.error) && !host.data
+  const backupsFailed = Boolean(backups.error) && !backups.data
   const usedMemory = host.data?.memoryTotalBytes
     ? host.data.memoryTotalBytes - (host.data.memoryAvailableBytes ?? 0)
     : undefined
 
+  const memoryAlerts = alertsForHostMetric(alerts, "memory")
+  const diskAlerts = alertsForHostMetric(alerts, "disk")
+  const backupAlerts = alertsForBackups(alerts, "all")
+
   return (
-    <div className="grid grid-cols-2 gap-x-4 gap-y-5 min-[26rem]:grid-cols-3 lg:grid-cols-6">
-      <MetricChart
+    <div data-overview-stats="" className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+      <MetricStatCard
         label={t("steward.service-page.cpu")}
-        value={host.data ? percent(host.data.cpuPercent) : undefined}
-        hint={host.data ? (unreadable ?? cores(host.data.cpus)) : WAITING_HINT}
+        value={host.data ? percent(host.data.cpuPercent) : hostFailed ? NO_VALUE : undefined}
+        detail={
+          host.data
+            ? (unreadable ?? cores(host.data.cpus))
+            : hostFailed
+              ? t("steward.overview.host-unavailable")
+              : WAITING_HINT
+        }
         points={cpu.data?.points}
+        metricsFailed={Boolean(cpu.error) || hostFailed}
         format={percent}
         colour="var(--chart-1)"
-        collapse
+        fallbackUsed={host.data?.cpuPercent}
+        fallbackTotal={host.data ? 100 : undefined}
       />
 
-      <MetricChart
+      <MetricStatCard
         label={t("steward.overview.memory")}
-        value={host.data ? memoryShare(host.data) : undefined}
-        hint={
+        value={host.data ? memoryShare(host.data) : hostFailed ? NO_VALUE : undefined}
+        detail={
           host.data
             ? (unreadable ??
               (host.data.memoryTotalBytes
                 ? t("steward.overview.used-of", { used: bytes(usedMemory), total: bytes(host.data.memoryTotalBytes) })
                 : NO_VALUE))
-            : WAITING_HINT
+            : hostFailed
+              ? t("steward.overview.host-unavailable")
+              : WAITING_HINT
         }
+        alerts={hostFailed ? undefined : memoryAlerts}
         points={memory.data?.points}
+        metricsFailed={Boolean(memory.error) || hostFailed}
         format={(used) => share(used, host.data?.memoryTotalBytes)}
         colour="var(--chart-2)"
-        collapse
+        fallbackUsed={usedMemory}
+        fallbackTotal={host.data?.memoryTotalBytes}
       />
 
-      <MetricTile
+      <OverviewStatCard
         label={t("steward.service-page.disk")}
         value={
-          !host.data
-            ? undefined
-            : host.data.diskTotalBytes
-              ? percent(((host.data.diskUsedBytes ?? 0) / host.data.diskTotalBytes) * 100, 0)
-              : NO_VALUE
+          hostFailed
+            ? NO_VALUE
+            : !host.data
+              ? undefined
+              : host.data.diskTotalBytes
+                ? percent(((host.data.diskUsedBytes ?? 0) / host.data.diskTotalBytes) * 100, 0)
+                : NO_VALUE
         }
-        hint={
+        detail={
           host.data
             ? (unreadable ??
               (host.data.diskTotalBytes
@@ -111,108 +334,305 @@ function MetricRow() {
                     total: bytes(host.data.diskTotalBytes),
                   })
                 : NO_VALUE))
-            : WAITING_HINT
+            : hostFailed
+              ? t("steward.overview.host-unavailable")
+              : WAITING_HINT
         }
-      >
-        {!host.data ? (
-          <UsageBar />
-        ) : host.data.diskTotalBytes ? (
-          <UsageBar used={host.data.diskUsedBytes ?? 0} total={host.data.diskTotalBytes} />
-        ) : null}
-      </MetricTile>
-
-      {/* `/operations/backups` holds what this number summarises. */}
-      <Link to="/backups" className="flex min-w-0 flex-col gap-1.5">
-        <Stat
-          label={t("steward.overview.latest-backup")}
-          value={newest ? relative(newest.modified) : backups.data ? t("steward.overview.none") : undefined}
-          tone={backups.data && !newest ? "down" : undefined}
-          hint={newest ? newest.human : backups.data ? t("steward.overview.no-finished-backup") : WAITING_HINT}
-        />
-      </Link>
-
-      <MetricTile
-        label={t("steward.overview.behind")}
-        value={services.data ? count(outdated.length) : undefined}
-        tone={outdated.length > 0 ? "warn" : undefined}
-        hint={!services.data ? WAITING_HINT : outdated.map((service) => service.service).join(", ")}
+        alerts={hostFailed ? undefined : diskAlerts}
+        curve={
+          hostFailed ? null : !host.data ? (
+            <div className="flex w-full items-center">
+              <UsageBar />
+            </div>
+          ) : host.data.diskTotalBytes ? (
+            <div className="flex w-full items-center">
+              <UsageBar used={host.data.diskUsedBytes ?? 0} total={host.data.diskTotalBytes} />
+            </div>
+          ) : null
+        }
       />
 
-      <Link to="/journal" className="flex min-w-0 flex-col gap-1.5">
-        <IssuesTile
-          alerts={alerts.data?.alerts ?? []}
-          waiting={alerts.isPending || (alerts.data !== undefined && alerts.data.checkedAt === undefined)}
-          failed={Boolean(alerts.error ?? alerts.data?.unreadable)}
+      <Link
+        to="/backups"
+        className="group block min-w-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <OverviewStatCard
+          interactive
+          label={t("steward.overview.latest-backup")}
+          value={
+            backupsFailed
+              ? NO_VALUE
+              : newest
+                ? relativeShort(newest.modified)
+                : backups.data
+                  ? t("steward.overview.none")
+                  : undefined
+          }
+          tone={backups.data && !newest ? "down" : undefined}
+          detail={
+            backupsFailed
+              ? t("steward.overview.backups-unavailable")
+              : newest
+                ? newest.human
+                : backups.data
+                  ? t("steward.overview.no-finished-backup")
+                  : WAITING_HINT
+          }
+          curve={!backupsFailed && backupAlerts.length > 0 ? <AlertCue alerts={backupAlerts} /> : null}
         />
       </Link>
     </div>
   )
 }
 
-/**
- * Shows the issue count that Steward judged, with the names it is about. A settled `0` appears only once Steward has read the stack.
- */
-function IssuesTile({ alerts, waiting, failed }: { alerts: Alert[]; waiting: boolean; failed: boolean }) {
-  if (alerts.length === 0) {
-    /** Neither a dash nor a zero: a tile with nothing in it yet. */
-    if (waiting && !failed)
-      return <MetricTile label={t("steward.overview.issues")} value={undefined} hint={WAITING_HINT} />
-    if (failed) {
-      return (
-        <MetricTile
-          label={t("steward.overview.issues")}
-          value={NO_VALUE}
-          tone="warn"
-          hint={t("steward.overview.unreadable")}
-        />
-      )
-    }
-    return <MetricTile label={t("steward.overview.issues")} value={count(0)} />
-  }
-
-  const worst = alerts[0]
-  const names = alerts.map((alert) => alert.subject).join(", ")
-  const note = failed ? t("steward.overview.partly-unreadable") : null
+function MetricStatCard({
+  label,
+  value,
+  detail,
+  alerts,
+  points,
+  metricsFailed,
+  format,
+  colour,
+  fallbackUsed,
+  fallbackTotal,
+}: {
+  label: string
+  value?: string
+  detail: ReactNode
+  alerts?: readonly Alert[]
+  points?: MetricPoint[]
+  metricsFailed: boolean
+  format: (value: number) => string
+  colour: string
+  fallbackUsed?: number
+  fallbackTotal?: number
+}) {
+  const [reading, setReading] = useState<MetricReading | null>(null)
+  const hasPoints = points !== undefined && points.length > 0
+  const curve =
+    points === undefined && !metricsFailed ? (
+      <div className="w-full">
+        <Skeleton className="h-7 w-full" />
+      </div>
+    ) : hasPoints ? (
+      <div className="w-full">
+        <MetricChart points={points} format={format} colour={colour} height={28} onReading={setReading} />
+      </div>
+    ) : fallbackTotal ? (
+      <div className="flex w-full items-center">
+        <UsageBar used={fallbackUsed ?? 0} total={fallbackTotal} />
+      </div>
+    ) : null
 
   return (
-    <MetricTile
-      label={t("steward.overview.issues")}
-      value={count(alerts.length)}
-      tone={worst.level === "down" ? "down" : "warn"}
-      hint={
-        note ? (
-          <span className="flex flex-col gap-0.5">
-            <span>{names}</span>
-            <span>{note}</span>
-          </span>
-        ) : (
-          names
-        )
-      }
+    <OverviewStatCard
+      label={reading ? t("steward.service-page.reading", { metric: label, at: new Date(reading.at) }) : label}
+      value={reading ? format(reading.value) : value}
+      detail={detail}
+      alerts={alerts}
+      curve={curve}
     />
   )
 }
 
-function MetricTile({
+/**
+ * Uniform stat card shape: label with optional alert dot, Inter tabular figure at one shared height/baseline,
+ * single-line detail, and an optional 28 px curve/bar slot so every card on the grid aligns identically.
+ */
+function OverviewStatCard({
   label,
   value,
-  hint,
+  detail,
   tone,
-  className,
-  children,
+  alerts,
+  curve,
+  interactive = false,
 }: {
   label: string
-  value: ReactNode
-  hint?: ReactNode
+  value?: ReactNode
+  detail?: ReactNode
   tone?: "ok" | "warn" | "down"
-  className?: string
-  children?: ReactNode
+  alerts?: readonly Alert[]
+  curve: ReactNode
+  interactive?: boolean
 }) {
+  const hasAlerts = Boolean(alerts && alerts.length > 0)
   return (
-    <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
-      <Stat label={label} value={value} hint={hint} tone={tone} />
-      {children}
+    <div
+      data-stat-card=""
+      className={cn(
+        "flex h-full min-w-0 flex-col rounded-lg border border-border bg-card p-3",
+        interactive && "transition-colors group-hover:border-input",
+      )}
+    >
+      <div className="flex h-4 items-center justify-between gap-2">
+        <span className="truncate font-heading text-caption leading-4 font-medium text-muted-foreground">{label}</span>
+        {hasAlerts && alerts ? <AlertDot alerts={alerts} tip /> : null}
+      </div>
+      <span
+        data-stat-figure=""
+        className={cn(
+          "mt-1 h-8 truncate text-figure leading-8 font-semibold tnum",
+          tone === "warn" && "text-warning",
+          tone === "down" && "text-destructive",
+        )}
+      >
+        {value === undefined ? <SkeletonText width="short" className="h-6" /> : value}
+      </span>
+      <span className="mt-0.5 h-4 truncate text-caption leading-4 text-muted-foreground">{detail ?? "\u00A0"}</span>
+      {curve ? <div className="mt-2 flex h-7 w-full items-end">{curve}</div> : null}
     </div>
+  )
+}
+
+function serviceHref(name: string): string {
+  return name === "proxy" ? "/network" : `/services/${name}`
+}
+
+function isInteractiveTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && Boolean(target.closest("a, button, [role='button']"))
+}
+
+function handleRowAuxClick(event: MouseEvent<HTMLTableRowElement>, name: string) {
+  if (event.button !== 1 || isInteractiveTarget(event.target)) return
+  window.open(serviceHref(name), "_blank", "noopener")
+}
+
+/**
+ * Full-width dense clickable table of the network's services: state with drift mark and alert cues,
+ * CPU, memory and uptime. Clicking any row opens its service page (or `/network` for `proxy`).
+ */
+function ServicesPanel({ alerts }: { alerts?: readonly Alert[] }) {
+  const services = useServices()
+  const topology = useTopology()
+  const navigate = useNavigate()
+
+  const topologyNames = new Set((topology.data?.services ?? []).map((box) => box.name))
+  const rows: Service[] = (services.data?.services ?? [])
+    .filter((row) => isOverviewService(row) && (topologyNames.size === 0 || topologyNames.has(row.service)))
+    .toSorted((one, other) => servicePlace(one.service) - servicePlace(other.service))
+  const outdated = rows.filter((row) => shownDrift(row.drift, row.localBuild) === "OUTDATED")
+
+  const handleRowClick = (event: MouseEvent<HTMLTableRowElement>, name: string) => {
+    if (event.defaultPrevented || event.button !== 0 || isInteractiveTarget(event.target)) return
+    if (window.getSelection()?.toString()) return
+    if (event.metaKey || event.ctrlKey || event.shiftKey) {
+      window.open(serviceHref(name), "_blank", "noopener")
+      return
+    }
+    if (event.altKey) return
+    if (name === "proxy") void navigate({ to: "/network" })
+    else void navigate({ to: "/services/$name", params: { name } })
+  }
+
+  return (
+    <Panel
+      title={t("steward.overview.services")}
+      action={
+        outdated.length > 0 ? (
+          <Link
+            to="/updates"
+            data-outdated-link=""
+            className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <StatusBadge tone="warn">{t("steward.overview.outdated-count", { count: outdated.length })}</StatusBadge>
+          </Link>
+        ) : undefined
+      }
+    >
+      <QueryState
+        query={services}
+        rows={6}
+        isEmpty={() => rows.length === 0}
+        empty={{ title: t("steward.network.no-service") }}
+      >
+        {() => (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="h-row">
+                  <TableHead className="px-2.5 text-caption">{t("steward.system.service")}</TableHead>
+                  <TableHead className="px-2.5 text-caption">{t("steward.operations.state")}</TableHead>
+                  <TableHead className="hidden px-2.5 text-right text-caption md:table-cell">
+                    {t("steward.service-page.cpu")}
+                  </TableHead>
+                  <TableHead className="hidden px-2.5 text-right text-caption sm:table-cell">
+                    {t("steward.service-page.ram")}
+                  </TableHead>
+                  <TableHead className="hidden px-2.5 text-right text-caption md:table-cell">
+                    {t("steward.overview.uptime")}
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((row) => {
+                  const rowAlerts = alertsForService(row.service, alerts)
+                  const { stateAlerts, extraAlerts } = partitionServiceAlerts(row, rowAlerts)
+                  const problem = worstAlertLevel(rowAlerts)
+                  return (
+                    <TableRow
+                      key={row.service}
+                      data-service-row={row.service}
+                      data-service-problem={problem}
+                      className="h-row cursor-pointer"
+                      onClick={(event) => handleRowClick(event, row.service)}
+                      onAuxClick={(event) => handleRowAuxClick(event, row.service)}
+                    >
+                      <TableCell className="px-2.5 py-0">
+                        <div className="flex items-center gap-2">
+                          {row.service === "proxy" ? (
+                            <Link
+                              to="/network"
+                              onClick={(event) => event.stopPropagation()}
+                              className="inline-flex min-w-0 items-center rounded-sm text-label font-medium text-foreground outline-none hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <ServiceName service={row.service} />
+                            </Link>
+                          ) : (
+                            <Link
+                              to="/services/$name"
+                              params={{ name: row.service }}
+                              onClick={(event) => event.stopPropagation()}
+                              className="inline-flex min-w-0 items-center rounded-sm text-label font-medium text-foreground outline-none hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <ServiceName service={row.service} />
+                            </Link>
+                          )}
+                          {row.players !== undefined ? (
+                            <span className="inline-flex shrink-0 items-center gap-1 text-caption text-muted-foreground tnum">
+                              <TERM_ICON.people className="size-3" aria-hidden />
+                              <span className="sr-only">{t("steward.network.players")}</span>
+                              <span>{count(row.players)}</span>
+                            </span>
+                          ) : null}
+                        </div>
+                      </TableCell>
+                      <TableCell className="px-2.5 py-1">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <ServiceState service={row} alerts={stateAlerts} />
+                          <DriftMark drift={row.drift} image={row.image} localBuild={row.localBuild} />
+                          {extraAlerts.length > 0 ? <AlertCue alerts={extraAlerts} /> : null}
+                        </span>
+                      </TableCell>
+                      <TableCell className="hidden px-2.5 py-0 text-right text-label text-muted-foreground tnum md:table-cell">
+                        {row.state === "running" ? percent(row.cpuPercent) : NO_VALUE}
+                      </TableCell>
+                      <TableCell className="hidden px-2.5 py-0 text-right text-label text-muted-foreground tnum sm:table-cell">
+                        {row.state === "running" ? bytes(row.memoryBytes) : NO_VALUE}
+                      </TableCell>
+                      <TableCell className="hidden px-2.5 py-0 text-right text-caption text-muted-foreground tnum md:table-cell">
+                        {row.state === "running" && row.startedAt ? since(row.startedAt) : NO_VALUE}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </QueryState>
+    </Panel>
   )
 }
 
@@ -227,16 +647,4 @@ function memoryShare(host: { memoryTotalBytes?: number; memoryAvailableBytes?: n
 
 function share(used: number, total: number | undefined): string {
   return total ? percent((used / total) * 100, 0) : bytes(used)
-}
-
-/** Shows the newest five items of the journal. */
-function ActionsPanel() {
-  return (
-    <Panel title={t("steward.overview.latest-actions")}>
-      <JournalStream q="" days={false} limit={5} paged={false} empty={t("steward.overview.nothing-recorded")} />
-      <Button asChild variant="ghost" size="sm" className="w-fit -ml-3">
-        <Link to="/journal">{t("steward.overview.whole-journal")}</Link>
-      </Button>
-    </Panel>
-  )
 }

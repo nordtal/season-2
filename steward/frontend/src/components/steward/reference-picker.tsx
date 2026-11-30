@@ -114,7 +114,7 @@ function Chip({
       <span
         className={cn(
           "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border py-0.5 pr-1 pl-1.5 text-sm",
-          choice ? "border-border bg-muted/40" : TONES.warn,
+          choice ? "border-border bg-control" : cn("border-border bg-card", TONES.warn),
         )}
       >
         {choice ? (
@@ -128,7 +128,7 @@ function Chip({
             type="button"
             disabled={disabled}
             aria-label={t("steward.form.remove-named", { name: choice?.name ?? value })}
-            className="rounded-sm p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none"
+            className="rounded-sm p-0.5 text-muted-foreground hover:bg-control-hover hover:text-foreground disabled:pointer-events-none"
             onClick={onRemove}
           >
             <XIcon aria-hidden className="size-3.5" />
@@ -489,7 +489,7 @@ function Options({
             type="button"
             role="option"
             aria-selected={false}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-muted"
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-control"
             onClick={onClear}
           >
             {t("steward.settings.none")}
@@ -504,8 +504,8 @@ function Options({
               role="option"
               aria-selected={on}
               className={cn(
-                "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted",
-                on && "bg-muted",
+                "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm",
+                on ? "bg-control-hover font-medium text-foreground" : "hover:bg-control",
               )}
               style={asTree && choice.depth ? { paddingLeft: `${0.5 + choice.depth * 1.25}rem` } : undefined}
               onClick={() => onPick(choice)}
@@ -523,9 +523,7 @@ function Options({
                   {choice.id}
                 </span>
               )}
-              {multi ? (
-                <CheckIcon aria-hidden className={cn("size-4 shrink-0", on ? "opacity-100" : "opacity-0")} />
-              ) : null}
+              <CheckIcon aria-hidden className={cn("size-4 shrink-0", on ? "opacity-100" : "opacity-0")} />
             </button>
           )
         })}

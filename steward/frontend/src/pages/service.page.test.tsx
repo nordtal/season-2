@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ServicePage, offline, serviceSearch } from "@/pages/service"
 import type { Run } from "@/lib/api"
-import { asButton } from "@/lib/test-elements"
+import { asButton, tipOf } from "@/lib/test-elements"
 import { urlOf, wideScreen } from "@/lib/query-fixtures"
 import { TooltipProvider } from "@/components/ui/tooltip"
 
@@ -33,10 +33,15 @@ const row = (name: string, over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
-function backend(service: Record<string, unknown>, active: unknown = { run: null }): typeof fetch {
+function backend(
+  service: Record<string, unknown>,
+  active: unknown = { run: null },
+  alerts: Response = json(200, { checkedAt: new Date().toISOString(), level: "ok", alerts: [] }),
+): typeof fetch {
   return vi.fn<typeof fetch>(async (input) => {
     const url = urlOf(input)
     if (url.startsWith("/api/services/")) return json(200, service)
+    if (url === "/api/alerts") return alerts.clone()
     if (url === "/api/updates/active") return json(200, active)
     if (url === "/api/setting-groups") {
       return json(200, [
@@ -107,6 +112,26 @@ describe("ServicePage - the head and the tabs", () => {
     expect(screen.getByRole("tab", { name: /settings/i })).toBeTruthy()
     expect(screen.getByRole("tab", { name: /plugins/i })).toBeTruthy()
     expect(screen.getByText("players online")).toBeTruthy()
+  })
+
+  it("shows Alerts unavailable with cause in the head when /api/alerts is unreadable", async () => {
+    vi.stubGlobal("EventSource", SilentEventSource)
+    vi.stubGlobal(
+      "fetch",
+      backend(
+        row("smp"),
+        { run: null },
+        json(200, {
+          level: "warn",
+          unreadable: "docker socket refused",
+          alerts: [],
+        }),
+      ),
+    )
+    draw("/services/smp")
+
+    const badge = await screen.findByText("Alerts unavailable")
+    expect(tipOf(badge)).toContain("docker socket refused")
   })
 
   it("puts the milestone track under the console, which a phone then reaches first", async () => {

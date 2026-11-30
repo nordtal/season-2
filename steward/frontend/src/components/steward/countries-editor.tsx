@@ -128,7 +128,7 @@ export function Countries({
             <button
               type="button"
               aria-haspopup="dialog"
-              className="flex w-full min-w-0 items-center gap-3 px-3 py-2 text-left hover:bg-muted/50"
+              className="flex w-full min-w-0 items-center gap-3 px-3 py-2 text-left hover:bg-control"
               onClick={() => choose(index)}
             >
               {mark(country)}

@@ -78,9 +78,7 @@ export function ProblemsPopover({
           size="sm"
           className={cn(
             "gap-1.5 tnum",
-            hasBlocking
-              ? "border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive"
-              : "border-warning/50 text-warning hover:bg-warning/10 hover:text-warning",
+            hasBlocking ? "text-destructive hover:text-destructive" : "text-warning hover:text-warning",
           )}
         >
           <TERM_ICON.warning aria-hidden className="size-3.5 shrink-0" />

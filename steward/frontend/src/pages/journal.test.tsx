@@ -280,8 +280,49 @@ describe("JournalPage - open now", () => {
     )
     draw(<JournalPage />)
 
-    expect(await screen.findByRole("link", { name: "smp is not running" })).toBeTruthy()
+    expect(await screen.findByRole("link", { name: "SMP is not running" })).toBeTruthy()
     expect(document.querySelector("[data-alert='down']")).toBeTruthy()
+  })
+
+  it("uses display names for open problem titles and detail lines", async () => {
+    const fetched = backend({})
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      url === "/api/alerts"
+        ? new Response(
+            JSON.stringify({
+              checkedAt: "2026-09-18T09:30:00Z",
+              level: "down",
+              alerts: [
+                {
+                  type: "service",
+                  level: "down",
+                  subject: "hunger-games",
+                  title: { key: "alert.not-running", args: { service: { kind: "text", value: "hunger-games" } } },
+                  detail: [
+                    {
+                      key: "alert.docker-state",
+                      args: {
+                        service: { kind: "text", value: "hunger-games" },
+                        state: { kind: "text", value: "exited" },
+                      },
+                    },
+                  ],
+                  measured: [{ gauge: "CONTAINER_STATE", subject: "hunger-games", state: "exited" }],
+                  path: "/services/hunger-games",
+                },
+              ],
+            }),
+            {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            },
+          )
+        : fetched(url, init),
+    )
+    draw(<JournalPage />)
+
+    expect(await screen.findByRole("link", { name: "Hunger Games is not running" })).toBeTruthy()
+    expect(screen.getByText("Hunger Games: Docker reports the state exited.")).toBeTruthy()
   })
 
   it("says nothing is open when nothing is", async () => {

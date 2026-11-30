@@ -7,6 +7,9 @@ import eu.nordtal.season.internalapi.agent.AgentWire;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
@@ -86,5 +89,23 @@ class ArchiveRowTest {
         assertTrue(ArchiveFiles.row(kept, set).orElseThrow().inBackup());
         assertEquals(false, ArchiveFiles.row(left, set).orElseThrow().inBackup());
         assertTrue(ArchiveFiles.row(dump, set).orElseThrow().inBackup());
+    }
+
+    @Test
+    void listOrdersTiedTimestampsBySizeDescendingThenName() throws IOException {
+        final Instant same = Instant.parse("2026-09-13T04:15:00Z");
+        final Path small = Files.writeString(backups.resolve("nordtal-s2_mc-plugins-20260913T041500Z.tar.zst"), "x");
+        final Path large =
+                Files.writeString(backups.resolve("nordtal-s2_mc-world-20260913T041500Z.tar.zst"), "x".repeat(4096));
+        Files.setLastModifiedTime(small, FileTime.from(same));
+        Files.setLastModifiedTime(large, FileTime.from(same));
+
+        final List<AgentWire.Archive> listed = ArchiveFiles.list(backups, volume -> true);
+
+        assertEquals(
+                List.of(
+                        "nordtal-s2_mc-world-20260913T041500Z.tar.zst",
+                        "nordtal-s2_mc-plugins-20260913T041500Z.tar.zst"),
+                listed.stream().map(AgentWire.Archive::name).toList());
     }
 }

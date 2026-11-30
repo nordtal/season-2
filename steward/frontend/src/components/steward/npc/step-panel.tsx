@@ -72,9 +72,9 @@ export function Heading({ children, actions }: { children: string; actions?: Rea
  * A single-line field shows its used width. A multiline field shows one segment per available line above the count.
  */
 export function Room({ measurement }: { measurement: NpcTextMeasurement | undefined }) {
-  if (measurement === undefined) return <div className="h-1 rounded-full bg-muted" />
+  if (measurement === undefined) return <div className="h-1 rounded-full bg-control" />
   const tall = measurement.lines.length > measurement.lineLimit
-  const tone = measurement.fits ? "bg-success" : "bg-warning"
+  const tone = measurement.fits ? "bg-muted-foreground/45" : "bg-warning"
   const share = tall ? 1 : Math.min(1, measurement.room === 0 ? 0 : measurement.width / measurement.room)
   return (
     <>
@@ -93,7 +93,7 @@ export function Room({ measurement }: { measurement: NpcTextMeasurement | undefi
           </span>
         </div>
       ) : (
-        <div className="h-1 overflow-hidden rounded-full bg-muted">
+        <div className="h-1 overflow-hidden rounded-full bg-control">
           <div className={cn("h-full rounded-full", tone)} style={{ width: `${share * 100}%` }} />
         </div>
       )}

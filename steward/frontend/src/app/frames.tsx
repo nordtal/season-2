@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils"
 export const PhoneBarSlot = createContext<HTMLElement | null>(null)
 
 export const CONTROL =
-  "flex size-control shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-out hover:bg-card hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+  "flex size-control shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-out hover:bg-control hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
 
 const MOTION = "duration-200 ease-out motion-reduce:duration-0"
 

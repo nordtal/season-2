@@ -18,6 +18,7 @@ type Formats = {
   date: Intl.DateTimeFormat
   time: Intl.DateTimeFormat
   relative: Intl.RelativeTimeFormat
+  relativeShort: Intl.RelativeTimeFormat
 }
 
 const FORMATS = new Map<string, Formats>()
@@ -30,6 +31,7 @@ function formatsOf(locale: string): Formats {
       date: new Intl.DateTimeFormat(locale, { dateStyle: "medium" }),
       time: new Intl.DateTimeFormat(locale, { timeStyle: "short" }),
       relative: new Intl.RelativeTimeFormat(locale, { numeric: "auto" }),
+      relativeShort: new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" }),
     }
     FORMATS.set(locale, formats)
   }
@@ -139,17 +141,33 @@ const STEPS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ["year", Number.POSITIVE_INFINITY],
 ]
 
-export function relative(value: string | Date | null | undefined, now = Date.now(), locale = LOCALE): string {
+function formatRelative(
+  value: string | Date | null | undefined,
+  now: number,
+  locale: string,
+  style: "long" | "short",
+): string {
   const parsed = value instanceof Date ? value : parseInstant(value)
   if (parsed == null) return NO_VALUE
+  const formats = formatsOf(locale)
+  const formatter = style === "short" ? formats.relativeShort : formats.relative
   let delta = (parsed.getTime() - now) / 1000
   for (const [unit, size] of STEPS) {
     if (Math.abs(delta) < size) {
-      return formatsOf(locale).relative.format(Math.round(delta), unit)
+      return formatter.format(Math.round(delta), unit)
     }
     delta /= size
   }
-  return formatsOf(locale).dateTime.format(parsed)
+  return formats.dateTime.format(parsed)
+}
+
+export function relative(value: string | Date | null | undefined, now = Date.now(), locale = LOCALE): string {
+  return formatRelative(value, now, locale, "long")
+}
+
+/** Compact relative age ("23 hr ago", "12 min ago") for tight figure slots such as phone stat cards. */
+export function relativeShort(value: string | Date | null | undefined, now = Date.now(), locale = LOCALE): string {
+  return formatRelative(value, now, locale, "short")
 }
 
 export function splitPlaytime(seconds: number | null | undefined): {

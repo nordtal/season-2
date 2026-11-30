@@ -5,7 +5,7 @@ import { ServiceIcon } from "@/components/steward/service-name"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { LIMBO, OTHER, gateOf, modeName, serverOf, whereOf } from "@/components/steward/router/router-state"
 
-const STATE_COLOUR = { ok: "text-success", warn: "text-warning", down: "text-destructive", idle: "text-foreground" }
+const STATE_COLOUR = { ok: "text-foreground", warn: "text-warning", down: "text-destructive", idle: "text-foreground" }
 
 /** The status line above the cards: where members land now, whether the gate lets them through, and who is online where. */
 export function GateBar({ router, services, now }: { router: Router; services: Service[]; now: number }) {

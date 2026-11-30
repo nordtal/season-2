@@ -202,7 +202,9 @@ function SlotGrid({
       <div className="grid max-w-sm grid-cols-9 gap-1">
         {shown.map((slot) => {
           const stack = bySlot.get(slot)
-          if (!stack) return <div key={slot} aria-hidden className="aspect-square rounded-sm bg-muted" />
+          if (!stack) {
+            return <div key={slot} aria-hidden className="aspect-square rounded-sm border border-border bg-card" />
+          }
           const name = t("steward.people.stack", { item: nameOf(stack.item), amount: stack.amount })
           return (
             <Hint key={slot} tip={name}>

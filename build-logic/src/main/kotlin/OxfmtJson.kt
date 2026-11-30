@@ -265,7 +265,8 @@ object OxfmtJson {
                 if (index > 0) {
                     out.append(',')
                     column++
-                    if (column + 1 + text.length <= WIDTH) {
+                    val comma = if (index < numbers.lastIndex) 1 else 0
+                    if (column + 1 + text.length + comma <= WIDTH) {
                         out.append(' ')
                         column++
                     } else {

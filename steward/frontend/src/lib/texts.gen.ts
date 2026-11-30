@@ -2069,41 +2069,29 @@ export type TextArgs = {
     run: Arg["number"]
     status: Arg["choice"]
   }
-  "steward.overview.alert-action": {
-    type: Arg["choice"]
-  }
+  "steward.overview.backups-unavailable": Record<string, never>
   "steward.overview.cores": {
     count: Arg["number"]
   }
-  "steward.overview.latest-actions": Record<string, never>
+  "steward.overview.host-unavailable": Record<string, never>
   "steward.overview.latest-backup": Record<string, never>
   "steward.overview.memory": Record<string, never>
-  "steward.overview.more-alerts": {
-    count: Arg["number"]
-  }
-  "steward.overview.needs-attention": Record<string, never>
   "steward.overview.network-state": {
     state: Arg["choice"]
   }
   "steward.overview.no-finished-backup": Record<string, never>
   "steward.overview.none": Record<string, never>
-  "steward.overview.nothing-recorded": Record<string, never>
   "steward.overview.open-run": Record<string, never>
-  "steward.overview.open-service": {
-    service: Arg["text"]
-  }
   "steward.overview.outdated-count": {
     count: Arg["number"]
   }
   "steward.overview.players-unreported": Record<string, never>
   "steward.overview.services": Record<string, never>
-  "steward.overview.unreadable": Record<string, never>
   "steward.overview.uptime": Record<string, never>
   "steward.overview.used-of": {
     used: Arg["text"]
     total: Arg["text"]
   }
-  "steward.overview.whole-journal": Record<string, never>
   "steward.payments.amount": Record<string, never>
   "steward.payments.created": {
     at: Arg["instant"]

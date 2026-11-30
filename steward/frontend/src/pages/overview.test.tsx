@@ -79,9 +79,14 @@ function alert(subject: string, level: "warn" | "down", over: Record<string, unk
     level,
     subject,
     title: { key: "alert.not-running", args: { service: { kind: "text", value: subject } } },
-    detail: [],
+    detail: [
+      {
+        key: "alert.docker-state",
+        args: { service: { kind: "text", value: subject }, state: { kind: "text", value: "exited" } },
+      },
+    ],
     measured: [],
-    path: "/",
+    path: `/services/${subject}`,
     ...over,
   }
 }
@@ -97,7 +102,6 @@ function backend(over: {
   alerts?: () => Promise<unknown>
   season?: Record<string, unknown>
   activeRun?: Record<string, unknown>
-  journal?: unknown[]
 }) {
   return vi.fn<(url: string) => Promise<Response>>(async (url: string) => {
     if (url === "/api/services") {
@@ -115,7 +119,6 @@ function backend(over: {
     if (url === "/api/agent") return json(200, { available: true })
     if (url.startsWith("/api/metrics")) return json(200, { points: [] })
     if (url.startsWith("/api/updates")) return json(200, [])
-    if (url.startsWith("/api/journal")) return json(200, { items: over.journal ?? [], terms: [] })
     throw new Error(`the page asked for ${url}, which this test did not expect`)
   })
 }
@@ -169,6 +172,8 @@ describe("OverviewPage - PageHead shows network state, gate badge and online pla
     expect(screen.getByRole("heading", { level: 1, name: "Overview" })).toBeTruthy()
     expect(screen.getByText("Healthy")).toBeTruthy()
     expect(document.querySelector("[data-season-gate]")).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Needs attention" })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Latest actions" })).toBeNull()
   })
 
   it("shows a Maintenance badge linking to /network when maintenance is on", async () => {
@@ -231,46 +236,7 @@ describe("OverviewPage - Active run strip", () => {
   })
 })
 
-describe("OverviewPage - Needs attention deduplicates, caps at 3 and formats service titles", () => {
-  it("deduplicates alerts, uses serviceTitle, caps at 3 rows and links overflow to /journal", async () => {
-    vi.stubGlobal(
-      "fetch",
-      backend({
-        alerts: () =>
-          Promise.resolve(
-            reading([
-              alert("hunger-games", "down", { path: "/services/hunger-games" }),
-              alert("hunger-games", "down", { path: "/services/hunger-games" }),
-              alert("offsite", "warn", { type: "backup", path: "/backups" }),
-              alert("smp", "down", { path: "/services/smp" }),
-              alert("disk", "warn", { type: "disk", path: "/system" }),
-            ]),
-          ),
-      }),
-    )
-    draw()
-
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Needs attention" })).toBeTruthy())
-    const rows = document.querySelectorAll("[data-attention-alert]")
-    expect(rows).toHaveLength(3)
-    expect(rows[0].textContent).toContain("Hunger Games is not running")
-    expect(screen.getByRole("link", { name: "Open Hunger Games" }).getAttribute("href")).toBe("/services/hunger-games")
-    const overflow = screen.getByRole("link", { name: "1 more in journal" })
-    expect(overflow.getAttribute("href")).toBe("/journal")
-  })
-
-  it("shows a complete subject-bearing sentence when /api/alerts fails", async () => {
-    vi.stubGlobal("fetch", async (url: string) => {
-      if (url === "/api/alerts") return json(503, { error: "Broken." })
-      return backend({})(url)
-    })
-    draw()
-
-    await waitFor(() => expect(screen.getByText("Alerts could not be read.")).toBeTruthy())
-  })
-})
-
-describe("OverviewPage - four uniform stat cards with usage bar fallbacks", () => {
+describe("OverviewPage - four uniform stat cards with failure states", () => {
   it("renders CPU, Memory, Disk and Latest backup in uniform cards without Issues or Outdated cards", async () => {
     vi.stubGlobal("fetch", backend({}))
     draw()
@@ -287,13 +253,29 @@ describe("OverviewPage - four uniform stat cards with usage bar fallbacks", () =
       expect(figure.className).toContain("tnum")
       expect(figure.className).not.toContain("font-mono")
     }
-    // CPU, Memory and Disk render usage bars when metrics have no points; Latest backup has no bar.
     await waitFor(() => {
       expect(cards[0].querySelector('[role="meter"]')).not.toBeNull()
       expect(cards[1].querySelector('[role="meter"]')).not.toBeNull()
       expect(cards[2].querySelector('[role="meter"]')).not.toBeNull()
     })
     expect(cards[3].querySelector('[role="meter"]')).toBeNull()
+  })
+
+  it("shows failure details with no stuck skeletons when /api/host, /api/backups and /api/metrics fail", async () => {
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url === "/api/host") return json(500, { error: "host down" })
+      if (url === "/api/backups") return json(500, { error: "backups down" })
+      if (url.startsWith("/api/metrics")) return json(500, { error: "metrics down" })
+      return backend({})(url)
+    })
+    draw()
+
+    await waitFor(() => expect(screen.getAllByText("Host data could not be read.")).toHaveLength(3))
+    expect(screen.getByText("Backups could not be read.")).toBeTruthy()
+    const cards = [...document.querySelectorAll("[data-stat-card]")]
+    for (const card of cards) {
+      expect(card.querySelectorAll('[data-slot="skeleton"], .animate-pulse')).toHaveLength(0)
+    }
   })
 
   it("links Latest backup to /backups and picks the deterministic newest archive", async () => {
@@ -324,69 +306,43 @@ describe("OverviewPage - four uniform stat cards with usage bar fallbacks", () =
   })
 })
 
-describe("OverviewPage - Services table, outdated link, and non-alert Latest actions", () => {
-  it("renders 5-column Services table without Version or Network diagram, shows N outdated link, and preserves Ctrl+click", async () => {
+describe("OverviewPage - full-width Services table with problem cues and shownDrift count", () => {
+  it("renders 5-column Services table, marks problem rows, excludes local builds from outdated count, and preserves Ctrl+click", async () => {
     const openSpy = vi.fn<(url?: string, target?: string, features?: string) => Window | null>()
     vi.stubGlobal("open", openSpy)
     vi.stubGlobal(
       "fetch",
       backend({
         services: [
-          service({ service: "smp", players: 3, drift: "OUTDATED" }),
+          service({ service: "smp", players: 3, drift: "OUTDATED", localBuild: { image: "local-smp:dev", jars: [] } }),
           service({ service: "postgres", image: "postgres:17-alpine" }),
           service({ service: "proxy", players: 3, drift: "OUTDATED" }),
+          service({ service: "hunger-games", state: "exited", alert: "down" }),
         ],
+        alerts: () => Promise.resolve(reading([alert("hunger-games", "down")])),
       }),
     )
     draw()
 
     await waitFor(() => expect(document.querySelector('[data-service-row="smp"]')).not.toBeNull())
     expect(screen.queryByRole("columnheader", { name: "Version" })).toBeNull()
-    expect(screen.queryByRole("heading", { name: "Network" })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Needs attention" })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Latest actions" })).toBeNull()
 
-    const outdatedLink = screen.getByRole("link", { name: "2 outdated" })
+    // Only proxy counts as outdated; smp has a localBuild so shownDrift is LOCAL.
+    const outdatedLink = screen.getByRole("link", { name: "1 outdated" })
     expect(outdatedLink.getAttribute("href")).toBe("/updates")
+
+    const hgRow = document.querySelector<HTMLElement>('[data-service-row="hunger-games"]')!
+    expect(hgRow.getAttribute("data-service-problem")).toBe("down")
+    expect(hgRow.querySelector('[data-alert-cue="down"]')).not.toBeNull()
 
     const smpRow = document.querySelector<HTMLElement>('[data-service-row="smp"]')!
     expect(within(smpRow).getByRole("link", { name: "SMP" }).getAttribute("href")).toBe("/services/smp")
-    expect(smpRow.textContent).not.toContain("1.4.0")
-
     fireEvent.click(smpRow, { ctrlKey: true })
     expect(openSpy).toHaveBeenCalledWith("/services/smp", "_blank", "noopener")
 
     const proxyRow = document.querySelector<HTMLElement>('[data-service-row="proxy"]')!
     expect(within(proxyRow).getByRole("link", { name: "Proxy" }).getAttribute("href")).toBe("/network")
-  })
-
-  it("filters out alert entries from Latest actions and places Open journal in the panel header", async () => {
-    const now = new Date().toISOString()
-    vi.stubGlobal(
-      "fetch",
-      backend({
-        journal: [
-          {
-            key: "alert-1",
-            occurred: now,
-            actor: { kind: "SYSTEM" },
-            alert: alert("smp", "down"),
-          },
-          {
-            key: "entry-1",
-            occurred: now,
-            actor: { kind: "ADMIN", person: "admin" },
-            entry: {
-              action: "KEY_ADDED",
-              line: { key: "journal.action", args: { action: { kind: "choice", value: "key-added" } } },
-            },
-          },
-        ],
-      }),
-    )
-    draw()
-
-    await waitFor(() => expect(document.querySelectorAll("[data-overview-action]")).toHaveLength(1))
-    const actionsSection = screen.getByRole("heading", { name: "Latest actions" }).closest("section")!
-    expect(within(actionsSection).getByRole("link", { name: "Open journal" }).getAttribute("href")).toBe("/journal")
-    expect(actionsSection.textContent).not.toContain("is not running")
   })
 })

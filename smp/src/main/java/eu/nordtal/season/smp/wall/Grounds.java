@@ -36,16 +36,26 @@ final class Grounds {
     /** Maximum upward rise of the ground band above its foot, in blocks, before the floating band takes over. */
     static final int MAX_RISE = 20;
 
+    /** Maximum upward blocks scanned from player eye height to find a ledge or hill top in a ceiling world. */
+    static final int CEILING_UP_SCAN = 12;
+
+    /** Maximum downward blocks scanned through solid rock to find an overhang opening in a ceiling world. */
+    static final int CEILING_DOWN_SCAN = 16;
+
+    /** Maximum height difference between adjacent Nether panels that tilts smoothly across their seam. */
+    static final int NETHER_SEAM_STEP = 6;
+
     private final Map<String, Map<Panel, Read>> surfaces = new HashMap<>();
     private final Map<String, Map<Panel, Shaped>> worlds = new HashMap<>();
 
     /**
      * The ground for a panel of {@code wall}, or {@link Band.Ground#UNKNOWN} while both inside chunks are unloaded.
-     * In a world with a ceiling, scans downward from {@code fromY} instead of reading the roof.
+     * In a world with a ceiling, anchors each column to its visible terrain surface from {@code fromY}.
      */
     Band.Ground at(final World world, final Wall wall, final Panel panel, final int fromY, final long now) {
         final Map<Panel, Shaped> shapes = worlds.computeIfAbsent(world.getName(), ignored -> new HashMap<>());
-        final int height = world.hasCeiling() ? fromY : 0;
+        final boolean ceiling = world.hasCeiling();
+        final int height = ceiling ? fromY : 0;
         final Shaped before = shapes.get(panel);
         if (before != null && before.fromY() == height && now - before.at() < FRESH) {
             return before.ground();
@@ -67,11 +77,13 @@ final class Grounds {
             }
             return surface == null || surface.empty() ? null : surface;
         };
-        final Band.Ground ground = shapeWithSeams(
-                panel,
-                wall.near(panel.x(), panel.z(), SPREAD + 2),
-                reader,
-                (near, ceiling) -> cappedHighAt(near, ceiling, world));
+        final Band.Ground ground = ceiling
+                ? shapeCeilingWithSeams(panel, wall.near(panel.x(), panel.z(), 2), reader)
+                : shapeWithSeams(
+                        panel,
+                        wall.near(panel.x(), panel.z(), SPREAD + 2),
+                        reader,
+                        (near, cap) -> cappedHighAt(near, cap, world));
         if (complete[0]) {
             shapes.put(panel, new Shaped(ground, height, now));
         }
@@ -122,6 +134,51 @@ final class Grounds {
         if (own.equals(Band.Ground.UNKNOWN)) {
             return Band.Ground.UNKNOWN;
         }
+        final Neighbors neighbors = neighbors(panel, allNear);
+        final int ownTop = own.foot() + own.rise();
+        final int left = seamDelta(neighbors.left(), ownTop, allNear, surfaces, cappedHigh);
+        final int right = seamDelta(neighbors.right(), ownTop, allNear, surfaces, cappedHigh);
+        return new Band.Ground(own.foot(), own.rise(), left, right);
+    }
+
+    /**
+     * Anchors a ceiling-world panel directly to its own column surface so ledges and chasms step cleanly.
+     * Smooths seams across steps up to {@link #NETHER_SEAM_STEP} blocks and leaves sheer drops unsloped.
+     */
+    static Band.Ground shapeCeilingWithSeams(
+            final Panel panel, final Collection<Panel> allNear, final Function<Panel, @Nullable Surface> surfaces) {
+        final Band.Ground own = shapeCeiling(surfaces.apply(panel));
+        if (own.equals(Band.Ground.UNKNOWN)) {
+            return Band.Ground.UNKNOWN;
+        }
+        final Neighbors neighbors = neighbors(panel, allNear);
+        final int ownTop = own.foot() + own.rise();
+        final int left = ceilingSeamDelta(neighbors.left(), ownTop, surfaces);
+        final int right = ceilingSeamDelta(neighbors.right(), ownTop, surfaces);
+        return new Band.Ground(own.foot(), own.rise(), left, right);
+    }
+
+    private static Band.Ground shapeCeiling(final @Nullable Surface own) {
+        if (own == null) {
+            return Band.Ground.UNKNOWN;
+        }
+        return new Band.Ground(own.low(), Math.clamp(own.high() - own.low(), 0, MAX_RISE));
+    }
+
+    private static int ceilingSeamDelta(
+            final @Nullable Panel neighbor, final int ownTop, final Function<Panel, @Nullable Surface> surfaces) {
+        if (neighbor == null) {
+            return 0;
+        }
+        final Band.Ground other = shapeCeiling(surfaces.apply(neighbor));
+        if (other.equals(Band.Ground.UNKNOWN)) {
+            return 0;
+        }
+        final int delta = (other.foot() + other.rise()) - ownTop;
+        return Math.abs(delta) <= NETHER_SEAM_STEP ? delta : 0;
+    }
+
+    private static Neighbors neighbors(final Panel panel, final Collection<Panel> allNear) {
         final double[] tangent = tangent(panel.yaw());
         Panel leftNeighbor = null;
         double leftBest = Double.MAX_VALUE;
@@ -152,11 +209,10 @@ final class Grounds {
                 }
             }
         }
-        final int ownTop = own.foot() + own.rise();
-        final int left = seamDelta(leftNeighbor, ownTop, allNear, surfaces, cappedHigh);
-        final int right = seamDelta(rightNeighbor, ownTop, allNear, surfaces, cappedHigh);
-        return new Band.Ground(own.foot(), own.rise(), left, right);
+        return new Neighbors(leftNeighbor, rightNeighbor);
     }
+
+    private record Neighbors(@Nullable Panel left, @Nullable Panel right) {}
 
     private static int seamDelta(
             final @Nullable Panel neighbor,
@@ -325,7 +381,7 @@ final class Grounds {
             return UNLOADED;
         }
         if (world.hasCeiling()) {
-            return floorFrom(
+            return ceilingFloor(
                     fromY,
                     world.getMinHeight(),
                     world.getMaxHeight(),
@@ -336,7 +392,40 @@ final class Grounds {
     }
 
     /**
-     * First surface y at or below {@code fromY} in a ceiling world, or {@code minY} when nothing holds below.
+     * Visible floor surface near {@code fromY} in a ceiling world, or {@link #EMPTY} inside solid rock or open void.
+     * Scans down from open air, up through a ledge or hill, or beneath an overhang without anchoring to player height.
+     */
+    static int ceilingFloor(final int fromY, final int minY, final int maxY, final IntPredicate solid) {
+        final int start = Math.clamp(fromY, minY, maxY - 1);
+        if (!solid.test(start)) {
+            return scanDownForFloor(start - 1, minY, solid);
+        }
+        final int upLimit = Math.min(maxY - 1, start + CEILING_UP_SCAN);
+        for (int y = start + 1; y <= upLimit; y++) {
+            if (!solid.test(y)) {
+                return y;
+            }
+        }
+        final int downLimit = Math.max(minY, start - CEILING_DOWN_SCAN);
+        for (int y = start - 1; y >= downLimit; y--) {
+            if (!solid.test(y)) {
+                return scanDownForFloor(y - 1, minY, solid);
+            }
+        }
+        return EMPTY;
+    }
+
+    private static int scanDownForFloor(final int startY, final int minY, final IntPredicate solid) {
+        for (int y = startY; y >= minY; y--) {
+            if (solid.test(y)) {
+                return y + 1;
+            }
+        }
+        return EMPTY;
+    }
+
+    /**
+     * First surface y at or below {@code fromY}, or {@code minY} when nothing holds below.
      */
     static int floorFrom(final int fromY, final int minY, final int maxY, final IntPredicate solid) {
         final int start = Math.clamp(fromY, minY, maxY - 1);

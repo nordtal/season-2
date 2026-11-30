@@ -13,23 +13,42 @@ class BandTest {
     private static final Wall LONG = new Wall(List.of(WallTest.area(0, 0, 300, 0, 300, 10, 0, 10)));
 
     @Test
-    void onTheGroundThePanelsCoverEveryHeightABandCanStandAt() {
-        for (final int[] world : new int[][] {{-64, 320}, {0, 256}}) {
-            final Band.Range range = Band.range(world[1], 0);
+    void onTheGroundPanelsFitTheirBandTightlyForOverworldAndNether() {
+        final Band.Ground flat = new Band.Ground(64, 0);
+        assertEquals(new Band.Range(61, 64 + Band.OVERWORLD_ABOVE), Band.groundedRange(Look.FIELD, flat, 64, 5));
+        assertEquals(new Band.Range(61, 64 + Band.ABOVE), Band.groundedRange(Look.NETHER, flat, 64, 5));
 
-            assertEquals(Band.GROUNDED, range.top() - range.bottom());
-            assertTrue(range.bottom() <= world[0] - Band.CAMERA - 2 - Band.BELOW);
-            assertTrue(range.top() >= world[1] + Band.CAMERA + Look.FIELD.height());
-        }
+        final Band.Ground sloped = new Band.Ground(64, 4, 2, 6);
+        assertEquals(
+                new Band.Range(61, 64 + 4 + Band.OVERWORLD_ABOVE + 3), Band.groundedRange(Look.FIELD, sloped, 64, 5));
     }
 
     @Test
-    void aStretchKeepsThePanelsUpperEndAndSinksTheirLowerEnd() {
-        assertEquals(new Band.Range(320 + Band.TOP - Band.SKYWARD, 320 + Band.TOP), Band.range(320, 1));
-        assertEquals(Band.range(320, 0).top(), Band.range(320, 0.5).top());
-        assertEquals(
-                (Band.GROUNDED + Band.SKYWARD) / 2,
-                Band.range(320, 0.5).top() - Band.range(320, 0.5).bottom());
+    void netherPanelsStayAnchoredToTerrainOverDropsWhileOverworldSupportsCaveAndFloatBands() {
+        final Band.Ground chasmLava = new Band.Ground(32, 0);
+        // Standing on a ledge at y 70 over a Nether chasm keeps the chasm panel anchored to lava at y 32.
+        assertEquals(new Band.Range(29, 32 + Band.ABOVE), Band.groundedRange(Look.NETHER, chasmLava, 70, 5));
+        // In the Overworld, a nearby floating player expands the panel to cover their floating band.
+        assertEquals(new Band.Range(29, 70 + Band.OVERWORLD_ABOVE), Band.groundedRange(Look.FIELD, chasmLava, 70, 10));
+        // In an Overworld cave below surface ground, nearby panels follow the cave height.
+        final Band.Ground surface = new Band.Ground(70, 0);
+        assertEquals(new Band.Range(17, 20 + Band.OVERWORLD_ABOVE), Band.groundedRange(Look.FIELD, surface, 20, 10));
+    }
+
+    @Test
+    void aStretchRaisesPanelsToBuildLimitAndExtendsUnknownGroundToMinHeight() {
+        final Band.Ground flat = new Band.Ground(64, 0);
+        final Band.Range grounded = Band.groundedRange(Look.FIELD, flat, 64, 5);
+        final Band.Range sky = Band.skyRange(flat, grounded, -64, 320);
+
+        assertEquals(new Band.Range(61, 320), sky);
+        assertEquals(grounded, Band.range(grounded, sky, 0));
+        assertEquals(sky, Band.range(grounded, sky, 1));
+        assertEquals(new Band.Range(61, (grounded.top() + 320) / 2), Band.range(grounded, sky, 0.5));
+
+        final Band.Range unknownGrounded = Band.groundedRange(Look.END, Band.Ground.UNKNOWN, 64, 5);
+        final Band.Range unknownSky = Band.skyRange(Band.Ground.UNKNOWN, unknownGrounded, 0, 256);
+        assertEquals(new Band.Range(0, 256), unknownSky);
     }
 
     @Test

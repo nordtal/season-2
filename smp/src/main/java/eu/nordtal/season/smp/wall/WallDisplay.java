@@ -103,10 +103,12 @@ final class WallDisplay {
                 panel -> grounds.at(at.getWorld(), drawn.wall(), panel, eye, now));
         final Band.Change change = Band.change(viewer.seen(), seen);
         packets.remove(id, viewer.forget(change.removed()));
-        change.remodelled().forEach((panel, after) -> packets.remodel(id, viewer.remodel(panel, after), after));
         if (look.field()) {
-            showField(id, viewer, change, at.getWorld());
+            showField(id, viewer, look, seen, change, at);
         } else {
+            change.remodelled()
+                    .forEach((panel, after) ->
+                            packets.remodel(id, viewer.remodel(panel, after, new Band.Range(0, 0)), after));
             showPixel(id, viewer, change, Band.base(at.getY()));
         }
     }
@@ -136,42 +138,66 @@ final class WallDisplay {
             return;
         }
         viewer.turn(skyward, clock.millis());
-        settle(
-                player.getUniqueId(),
-                viewer,
-                world,
-                viewer.shown().values().stream().map(Viewer.Shown::id).toList());
+        settle(player.getUniqueId(), viewer, world, List.copyOf(viewer.shown().values()));
     }
 
-    /** Spawns the field's new panels as far stretched as the player's others are, and lets them finish with those. */
-    private void showField(final UUID id, final Viewer viewer, final Band.Change change, final World world) {
-        if (change.added().isEmpty()) {
-            return;
-        }
+    /** Updates remodelled and range-shifted panels, spawns new ones and finishes any active stretch. */
+    private void showField(
+            final UUID id,
+            final Viewer viewer,
+            final Look look,
+            final Map<Panel, Band.Seen> seen,
+            final Band.Change change,
+            final Location at) {
+        final World world = at.getWorld();
         final double y = Band.anchor(world.getMaxHeight());
         final float viewRange = Band.viewRange(world.getMinHeight(), world.getMaxHeight());
         final long now = clock.millis();
-        final Band.Range range = Band.range(world.getMaxHeight(), viewer.stretched(now));
-        final List<Integer> spawned = new ArrayList<>();
-        change.added().forEach((panel, seen) -> {
-            final int entity = packets.newId();
-            viewer.add(panel, entity, y, seen);
-            packets.spawnField(id, entity, panel, y, viewRange, range, seen);
-            spawned.add(entity);
+        final double stretched = viewer.stretched(now);
+        final List<Viewer.Shown> spawned = new ArrayList<>();
+        seen.forEach((panel, after) -> {
+            final Band.Range grounded =
+                    Band.groundedRange(look, after.ground(), at.getY(), panel.distance(at.getX(), at.getZ()));
+            final Band.Range sky = Band.skyRange(after.ground(), grounded, world.getMinHeight(), world.getMaxHeight());
+            final Band.Range current = Band.range(grounded, sky, stretched);
+            if (change.added().containsKey(panel)) {
+                final int entity = packets.newId();
+                viewer.add(panel, entity, y, after, grounded);
+                packets.spawnField(id, entity, panel, y, viewRange, current, after);
+                spawned.add(Objects.requireNonNull(viewer.shown().get(panel)));
+            } else if (change.remodelled().containsKey(panel)) {
+                final Viewer.Shown before =
+                        Objects.requireNonNull(viewer.shown().get(panel));
+                final int entity = viewer.remodel(panel, after, grounded);
+                packets.remodel(id, entity, after);
+                if (!before.grounded().equals(grounded)) {
+                    packets.stretch(id, entity, y, current, Band.GROUND_TICKS);
+                }
+            } else {
+                final int entity = viewer.updateGrounded(panel, grounded);
+                if (entity >= 0) {
+                    packets.stretch(id, entity, y, current, Band.GROUND_TICKS);
+                }
+            }
         });
-        if (viewer.left(now) > 0) {
+        if (!spawned.isEmpty() && viewer.left(now) > 0) {
             settle(id, viewer, world, spawned);
         }
     }
 
     /** Sends the panels the stretch's target a tick later, as the client stretches only a panel it has ticked. */
-    private void settle(final UUID id, final Viewer viewer, final World world, final Collection<Integer> panels) {
+    private void settle(final UUID id, final Viewer viewer, final World world, final Collection<Viewer.Shown> panels) {
         nextTick.accept(() -> {
             if (viewers.get(id) == viewer) {
                 final double y = Band.anchor(world.getMaxHeight());
-                final Band.Range target = Band.range(world.getMaxHeight(), viewer.skyward() ? 1 : 0);
                 final int ticks = viewer.left(clock.millis());
-                panels.forEach(entity -> packets.stretch(id, entity, y, target, ticks));
+                for (final Viewer.Shown panel : panels) {
+                    final Band.Range target = viewer.skyward()
+                            ? Band.skyRange(
+                                    panel.seen().ground(), panel.grounded(), world.getMinHeight(), world.getMaxHeight())
+                            : panel.grounded();
+                    packets.stretch(id, panel.id(), y, target, ticks);
+                }
             }
         });
     }
@@ -182,9 +208,10 @@ final class WallDisplay {
             viewer.lift(base);
             viewer.shown().forEach((panel, shown) -> packets.move(id, shown.id(), panel, base));
         }
+        final Band.Range unused = new Band.Range(0, 0);
         change.added().forEach((panel, seen) -> {
             final int entity = packets.newId();
-            viewer.add(panel, entity, base, seen);
+            viewer.add(panel, entity, base, seen, unused);
             packets.spawnPixel(id, entity, panel, base, seen);
         });
     }

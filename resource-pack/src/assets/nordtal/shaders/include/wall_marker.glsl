@@ -8,6 +8,7 @@
 const vec3 WALL_MARKER = vec3(74.0, 99.0, 217.0) / 255.0;
 const vec3 WALL_MARKER_NETHER = vec3(217.0, 99.0, 74.0) / 255.0;
 const vec3 WALL_MARKER_END = vec3(154.0, 74.0, 217.0) / 255.0;
+const vec3 WALL_MARKER_FALLBACK = vec3(74.0, 99.0, 218.0) / 255.0;
 const float WALL_UPPER = 1.5 / 255.0;
 
 const int WALL_NONE = 0;
@@ -17,6 +18,11 @@ const int WALL_END = 3;
 
 bool wallIsMarker(vec4 texel, vec3 marker) {
     return texel.a > 0.002 && all(lessThan(abs(texel.rgb - marker), vec3(0.0019)));
+}
+
+// Corner marker on the shader-mod fallback quad: alpha 1/255 is invisible under Iris, and vanilla clips it in item.vsh.
+bool wallIsFallback(vec4 texel) {
+    return texel.a > 0.002 && texel.a < WALL_UPPER && all(lessThan(abs(texel.rgb - WALL_MARKER_FALLBACK), vec3(0.0019)));
 }
 
 // Which wall the texel marks: WALL_NONE for a texel of any other item.

@@ -67,14 +67,24 @@ final class Viewer {
         return seen;
     }
 
-    void add(final Panel panel, final int id, final double y, final Band.Seen seen) {
-        shown.put(panel, new Shown(id, y, seen));
+    void add(final Panel panel, final int id, final double y, final Band.Seen seen, final Band.Range grounded) {
+        shown.put(panel, new Shown(id, y, seen, grounded));
     }
 
     /** Sets how a panel is seen and returns its entity. */
-    int remodel(final Panel panel, final Band.Seen seen) {
+    int remodel(final Panel panel, final Band.Seen seen, final Band.Range grounded) {
         final Shown before = Objects.requireNonNull(shown.get(panel));
-        shown.put(panel, new Shown(before.id(), before.y(), seen));
+        shown.put(panel, new Shown(before.id(), before.y(), seen, grounded));
+        return before.id();
+    }
+
+    /** Updates a panel's grounded bounds and returns its entity when they changed, or {@code -1} if unchanged. */
+    int updateGrounded(final Panel panel, final Band.Range grounded) {
+        final Shown before = Objects.requireNonNull(shown.get(panel));
+        if (before.grounded().equals(grounded)) {
+            return -1;
+        }
+        shown.put(panel, new Shown(before.id(), before.y(), before.seen(), grounded));
         return before.id();
     }
 
@@ -88,6 +98,6 @@ final class Viewer {
         return removed;
     }
 
-    /** A panel in the client: its entity, the height the entity stands at and how it is seen. */
-    record Shown(int id, double y, Band.Seen seen) {}
+    /** A panel in the client: its entity, anchor height, appearance and grounded vertical bounds. */
+    record Shown(int id, double y, Band.Seen seen, Band.Range grounded) {}
 }

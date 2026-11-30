@@ -179,48 +179,6 @@ class UiPanelsTest {
         }
     }
 
-    @Test
-    fun boardCornersAndEdgesPreserveTrimmedWidthsAndConnectSeamlessly() {
-        val vanilla = syntheticGeneric54()
-        val tl = DrawUiPanels.boardCorner(vanilla, DrawUiPanels.Corner.TOP_LEFT)
-        val tr = DrawUiPanels.boardCorner(vanilla, DrawUiPanels.Corner.TOP_RIGHT)
-        val bl = DrawUiPanels.boardCorner(vanilla, DrawUiPanels.Corner.BOTTOM_LEFT)
-        val br = DrawUiPanels.boardCorner(vanilla, DrawUiPanels.Corner.BOTTOM_RIGHT)
-        val vl = DrawUiPanels.boardVerticalEdge(vanilla, left = true)
-        val vr = DrawUiPanels.boardVerticalEdge(vanilla, left = false)
-        val ht = DrawUiPanels.boardHorizontalEdge(vanilla, 4, top = true)
-        val hb = DrawUiPanels.boardHorizontalEdge(vanilla, 4, top = false)
-
-        assertEquals(9, trimmedWidth(tl))
-        assertEquals(9, trimmedWidth(bl))
-        assertEquals(6, trimmedWidth(tr))
-        assertEquals(6, trimmedWidth(br))
-        assertEquals(6, trimmedWidth(vl))
-        assertEquals(6, trimmedWidth(vr))
-        assertEquals(4, trimmedWidth(ht))
-        assertEquals(4, trimmedWidth(hb))
-
-        for (i in 0 until 3) {
-            assertEquals(ht.getRGB(0, 3 + i), tl.getRGB(8, 3 + i), "TL meets top edge row $i")
-            assertEquals(ht.getRGB(0, 3 + i), tr.getRGB(0, 3 + i), "TR meets top edge row $i")
-            assertEquals(hb.getRGB(0, 3 + i), bl.getRGB(8, 3 + i), "BL meets bottom edge row $i")
-            assertEquals(hb.getRGB(0, 3 + i), br.getRGB(0, 3 + i), "BR meets bottom edge row $i")
-            assertEquals(vl.getRGB(3 + i, 0), tl.getRGB(3 + i, 8), "TL meets left edge col $i")
-            assertEquals(vl.getRGB(3 + i, 0), bl.getRGB(3 + i, 0), "BL meets left edge col $i")
-            assertEquals(vr.getRGB(3 + i, 0), tr.getRGB(3 + i, 8), "TR meets right edge col $i")
-            assertEquals(vr.getRGB(3 + i, 0), br.getRGB(3 + i, 0), "BR meets right edge col $i")
-        }
-    }
-
-    private fun trimmedWidth(image: BufferedImage): Int {
-        for (x in image.width - 1 downTo 0) {
-            for (y in 0 until image.height) {
-                if (image.getRGB(x, y) ushr 24 != 0) return x + 1
-            }
-        }
-        return 0
-    }
-
     private fun syntheticGeneric54(): BufferedImage {
         val image = BufferedImage(VanillaWindow.WIDTH, VanillaWindow.HEIGHT, BufferedImage.TYPE_INT_ARGB)
         val black = 0xFF000000.toInt()

@@ -9,13 +9,11 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import eu.nordtal.season.packrendering.Glyphs;
-import eu.nordtal.season.packrendering.board.BoardFrame;
 import eu.nordtal.season.packrendering.menu.MenuTitle;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.ShadowColor;
@@ -26,7 +24,7 @@ import org.junit.jupiter.api.io.TempDir;
 /** Holds each preview equal to what the plugins' own render path makes of the same glyph. */
 class GlyphPreviewsTest {
 
-    private static final GlyphPreviews.Layout LAYOUT = new GlyphPreviews.Layout(3, 1, 8, "Nordtal", 180);
+    private static final GlyphPreviews.Layout LAYOUT = new GlyphPreviews.Layout(3, 1, 8, "Nordtal");
 
     private static final Component TITLE = Component.text("Nordtal");
 
@@ -42,7 +40,6 @@ class GlyphPreviewsTest {
                         .rowArt(Glyphs.GUI_ROW_PILL, 1, 8, null)
                         .build(TITLE)),
                 previews.get("menu"));
-        assertEquals(JsonNull.INSTANCE, previews.get("board"));
     }
 
     @Test
@@ -60,20 +57,23 @@ class GlyphPreviewsTest {
     }
 
     @Test
-    void aBoardGlyphIsPartOfTheFrame() {
+    void aBoardGlyphStandsAloneAndInNoMenu() {
+        final JsonObject previews = GlyphPreviews.render("nordtal:board", Glyphs.BOARD_SHIELD_1, 12, LAYOUT);
+
+        assertEquals(JsonNull.INSTANCE, previews.get("menu"));
         assertEquals(
-                json(BoardFrame.render(180, TITLE, List.of())),
-                GlyphPreviews.render("nordtal:board", Glyphs.BOARD_CORNER_TOP_LEFT, 9, LAYOUT)
-                        .get("board"));
+                json(Component.text(Glyphs.BOARD_SHIELD_1)
+                        .font(Key.key(Glyphs.FONT_BOARD))
+                        .shadowColor(ShadowColor.none())),
+                previews.get("glyph"));
     }
 
     @Test
-    void aGlyphOfTheDefaultFontStandsInTheMenuTitleAndInABoardLine() {
+    void aGlyphOfTheDefaultFontStandsInTheMenuTitle() {
         final JsonObject previews = GlyphPreviews.render("minecraft:default", Glyphs.BADGE_DONOR_STAR, 7, LAYOUT);
         final Component line = Component.text(Glyphs.BADGE_DONOR_STAR + " Nordtal");
 
         assertEquals(json(MenuTitle.of(3, line)), previews.get("menu"));
-        assertEquals(json(BoardFrame.render(180, TITLE, List.of(line))), previews.get("board"));
     }
 
     @Test
@@ -82,21 +82,25 @@ class GlyphPreviewsTest {
 
         GlyphPreviews.main(new String[] {
             "--font=nordtal:board",
-            "--code=FE040",
-            "--width=9",
+            "--code=FE0A0",
+            "--width=12",
             "--rows=3",
             "--row=1",
             "--x=8",
             "--text=Nordtal",
-            "--board-width=180",
             "--out=" + out
         });
 
         final JsonObject written = JsonParser.parseString(Files.readString(out, StandardCharsets.UTF_8))
                 .getAsJsonObject();
         assertEquals("nordtal:board", written.get("font").getAsString());
-        assertEquals("FE040", written.get("code").getAsString());
-        assertEquals(json(BoardFrame.render(180, TITLE, List.of())), written.get("board"));
+        assertEquals("FE0A0", written.get("code").getAsString());
+        assertEquals(JsonNull.INSTANCE, written.get("menu"));
+        assertEquals(
+                json(Component.text(Glyphs.BOARD_SHIELD_1)
+                        .font(Key.key(Glyphs.FONT_BOARD))
+                        .shadowColor(ShadowColor.none())),
+                written.get("glyph"));
     }
 
     @Test

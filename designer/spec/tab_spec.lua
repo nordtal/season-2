@@ -2316,7 +2316,7 @@ describe("the Minecraft bar of the Nordtal tab", function()
   local function rendered(t, dlg)
     dlg.handlers.tree.onchange({ node="glyph/minecraft:default/F0000" })
     t.world.reads = { [previews]=dkjson.encode({ font="minecraft:default", code="F0000", glyph={ text="\u{F0000}" },
-                                                 menu={ text="menu" }, board={ text="board" } }) }
+                                                 menu={ text="menu" } }) }
     click(dlg, "minecraft.render")
     assert.equal(":pack-rendering:renderGlyphPreviews -Pcode=F0000 -Pfont=minecraft:default", run(t.started[#t.started]))
     finish(t, 0, previews)
@@ -2629,7 +2629,7 @@ describe("the Minecraft bar of the Nordtal tab", function()
     rendered(t, dlg)
     local shown = table.concat(texts(dlg), "\n")
     assert.is_truthy(shown:find("minecraft.previews\n  minecraft.send\n  minecraft.chat", 1, true))
-    assert.is_truthy(shown:find("  minecraft.board", 1, true))
+    assert.is_truthy(shown:find("  minecraft.menu", 1, true))
     assert.is_falsy(shown:find("minecraft.render", 1, true))
     click(dlg, "minecraft.menu")
     assert.same({ op="chest", text={ text="menu" }, rows=3, id=1 }, socket.sent[2])

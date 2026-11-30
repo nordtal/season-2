@@ -42,7 +42,7 @@ configurations.named(preview.implementationConfigurationName) { extendsFrom(conf
 // sh gradlew :pack-rendering:renderGlyphPreviews -Pfont=nordtal:gui_r{row} -Pcode=FE100, as this module's README describes.
 tasks.register<JavaExec>("renderGlyphPreviews") {
     group = "nordtal"
-    description = "Renders one glyph in the menu panel, the HUD line and the board as text-component JSON."
+    description = "Renders one glyph alone and in the menu panel as text-component JSON."
     classpath = preview.runtimeClasspath
     mainClass.set("eu.nordtal.season.packrendering.preview.GlyphPreviews")
     val previews = layout.buildDirectory.file("glyph-previews.json")
@@ -56,7 +56,7 @@ tasks.register<JavaExec>("renderGlyphPreviews") {
             assets.set(layout.dir(pack.map { it.singleFile.resolve("assets") }))
             font.set(providers.gradleProperty("font"))
             code.set(providers.gradleProperty("code"))
-            mapOf("rows" to "rows", "row" to "row", "x" to "x", "text" to "text", "board-width" to "boardWidth")
+            mapOf("rows" to "rows", "row" to "row", "x" to "x", "text" to "text")
                 .forEach { (argument, property) ->
                     options.putAll(providers.gradleProperty(property).map { mapOf(argument to it) }.orElse(emptyMap()))
                 }

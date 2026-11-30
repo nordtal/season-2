@@ -685,7 +685,7 @@ surrogate pair in UTF-16: `Glyphs` writes `cp(0xFE004)`, and no message bundle h
 (`TabListTest`). A glyph reaches a bundle as a `{parameter}` or as `<glyph:name>`.
 
 - **`nordtal:board`:** the rank shields of the boards at spawn, 12 by 13 px above a figure and 9 by 10 px
-  in a row of the aura board. The frame glyphs are drawn by the glyph preview only.
+  in a row of the aura board.
 - **`nordtal:gui`:** menu panels, drawn from the inventory title. A title holds a bitmap as large as
   the window on a high `ascent`, over the emptied `generic_54.png`. A title needs **-8** to reach the left edge of
   the window and **-169** to go back from the 177 px advance of the panel. The positive spaces are the
@@ -771,8 +771,8 @@ text font 5 pixels lower than the plate's art.
 
 `drawChestPanels` draws the twelve chest panel textures into `build/generated/chest-panels` on every
 build, from vanilla's `generic_54.png` in the client jar, and `drawUiPanels` draws all eighteen
-dialog panels, the `ui/kit/slot.png` slot frame, `ui/gui/panel_1..6` and their plain variants, and
-the `ui/board` frame corners and edges into `build/generated/ui-panels`. `assemblePack` copies both
+dialog panels, the `ui/kit/slot.png` slot frame and `ui/gui/panel_1..6` with their plain variants into
+`build/generated/ui-panels`. `assemblePack` copies both
 into the pack, and none of these generated textures is committed. `ChestPanelGeometry` in
 `build-logic` holds where the chest panel sits against vanilla's window (window y 0 to 113 + 18 rows),
 so moving it is a change to one constant there. The header's row is `ChestTitle.CAPS_Y`, which must be

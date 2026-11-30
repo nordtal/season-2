@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import eu.nordtal.season.packrendering.board.BoardFrame;
 import eu.nordtal.season.packrendering.hud.BossBarLine;
 import eu.nordtal.season.packrendering.menu.MenuTitle;
 import eu.nordtal.season.packrendering.ui.Pen;
@@ -22,19 +21,6 @@ import org.junit.jupiter.api.Test;
  * The shadow adds no advance and seams every tile boundary, which only the pixels show. The boss bar is exempt.
  */
 class GlyphShadowTest {
-
-    @Test
-    void everyFrameComponentABoardIsBuiltFromCarriesNoShadow() {
-        final Component board =
-                BoardFrame.render(64, Component.text("heading"), List.of(Component.text("one"), Component.text("two")));
-
-        assertNoShadowOnFont(board, Glyphs.FONT_BOARD, "BoardFrame.render");
-        assertNoShadowOnFont(
-                BoardFrame.border(64, Glyphs.BOARD_CORNER_TOP_LEFT, Glyphs.BOARD_CORNER_TOP_RIGHT),
-                Glyphs.FONT_BOARD,
-                "BoardFrame.border");
-        assertNoShadowOnFont(BoardFrame.row(64, Component.text("content")), Glyphs.FONT_BOARD, "BoardFrame.row");
-    }
 
     @Test
     void theMenuPanelCarriesNoShadowAtEveryRowCountThePackHasOneFor() {

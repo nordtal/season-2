@@ -550,7 +550,8 @@ final class RideMapView {
         final int[][] anchors = badgeAnchors(ox, oy, atStation, originMarkerSize(ox, oy, view, markers), maxX, maxY);
         for (int distance = 0; distance <= MAX_BADGE_SHIFT; distance++) {
             for (final int[] anchor : anchors) {
-                final int[] found = searchBadgeRing(anchor[0], anchor[1], distance, maxX, maxY, ox, oy, markers);
+                final int[] found =
+                        searchBadgeRing(anchor[0], anchor[1], distance, maxX, maxY, ox, oy, atStation, markers);
                 if (found != null) {
                     return found;
                 }
@@ -595,24 +596,26 @@ final class RideMapView {
             final int maxY,
             final int ox,
             final int oy,
+            final boolean atStation,
             final List<Marker> markers) {
         final int left = Math.max(0, anchorX - distance);
         final int right = Math.min(maxX, anchorX + distance);
         for (int x = left; x <= right; x++) {
             final int dy = distance - Math.abs(x - anchorX);
             final int top = anchorY - dy;
-            if (top >= 0 && badgeFits(x, top, ox, oy, markers)) {
+            if (top >= 0 && badgeFits(x, top, ox, oy, atStation, markers)) {
                 return new int[] {x, top, BADGE_W, BADGE_H};
             }
             final int bottom = anchorY + dy;
-            if (dy > 0 && bottom <= maxY && badgeFits(x, bottom, ox, oy, markers)) {
+            if (dy > 0 && bottom <= maxY && badgeFits(x, bottom, ox, oy, atStation, markers)) {
                 return new int[] {x, bottom, BADGE_W, BADGE_H};
             }
         }
         return null;
     }
 
-    private static boolean badgeFits(final int x, final int y, final int ox, final int oy, final List<Marker> markers) {
+    private static boolean badgeFits(
+            final int x, final int y, final int ox, final int oy, final boolean atStation, final List<Marker> markers) {
         final double minOtherDistance = rectPointDistance(x, y, BADGE_W, BADGE_H, ox, oy) + BADGE_MARKER_ADVANTAGE;
         for (final Marker marker : markers) {
             final int size = marker.size();
@@ -621,7 +624,8 @@ final class RideMapView {
             if (x + BADGE_W >= left && left + size >= x && y + BADGE_H >= top && top + size >= y) {
                 return false;
             }
-            if ((marker.px() != ox || marker.py() != oy)
+            final boolean isOriginStation = atStation && marker.px() == ox && marker.py() == oy;
+            if (!isOriginStation
                     && rectPointDistance(x, y, BADGE_W, BADGE_H, left + size / 2, top + size / 2) < minOtherDistance) {
                 return false;
             }

@@ -25,7 +25,7 @@ class RideMapViewTest {
         assertFalse(close.canZoomIn());
         assertTrue(close.canZoomOut());
         assertEquals(8, close.zoomOutScale());
-        assertEquals("nordtal:terrain_v3_4", close.mapFont());
+        assertEquals("nordtal:terrain_v4_4", close.mapFont());
         assertEquals(Character.toString(0xF0000), close.tileGlyph(0, 0, 0));
         assertEquals(Character.toString(0xF0000 + 5 * 0x2000 + 78 + 1), close.tileGlyph(1, 1, 5));
 
@@ -35,7 +35,7 @@ class RideMapViewTest {
         assertTrue(mid.canZoomOut());
         assertEquals(8, mid.zoomInScale());
         assertEquals(32, mid.zoomOutScale());
-        assertEquals("nordtal:terrain_v3_16", mid.mapFont());
+        assertEquals("nordtal:terrain_v4_16", mid.mapFont());
 
         final RideMapView.Viewport full = mid.zoomed(RideMapView.SCALE_MAX);
         assertEquals(RideMapView.SCALE_MAX, full.scale());
@@ -390,6 +390,10 @@ class RideMapViewTest {
                 new RideMapView.Marker(ox, oy + 9, "South Gate", RideMapView.MARKER_SMALL));
 
         assertEquals(null, RideMapView.badgeBox(origin, true, view, markers));
+
+        final List<RideMapView.Marker> samePixelStation =
+                List.of(new RideMapView.Marker(ox, oy, "Unrelated", RideMapView.MARKER_SMALL));
+        assertEquals(null, RideMapView.badgeBox(origin, false, view, samePixelStation));
     }
 
     @Test

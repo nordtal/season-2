@@ -394,7 +394,14 @@ final class RideDialog {
             }
             drawStationMarker(canvas, document, station, false, view.scale(), selectHint, state, send, answers);
         }
-        // Draw the chosen route and selected destination marker last so crowded neighbours never hide them.
+        if (badge != null) {
+            canvas.place(
+                    MAP_INNER_X + badge[0],
+                    MAP_INNER_Y + badge[1],
+                    true,
+                    line -> line.mapArt(Glyphs.UI_MAP_CART_BADGE, badge[2]));
+        }
+        // Draw the chosen route and selected destination marker last so neighbours and badges never hide them.
         drawRails(canvas, runs, true);
         if (destinationStation != null) {
             drawStationMarker(
@@ -402,13 +409,6 @@ final class RideDialog {
         }
         for (final RideMapView.LabelBox box : boxes) {
             drawLabel(canvas, box, box.destination());
-        }
-        if (badge != null) {
-            canvas.place(
-                    MAP_INNER_X + badge[0],
-                    MAP_INNER_Y + badge[1],
-                    true,
-                    line -> line.mapArt(Glyphs.UI_MAP_CART_BADGE, badge[2]));
         }
     }
 

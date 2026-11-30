@@ -46,7 +46,7 @@ describe("a document in English only", { timeout: 15_000 }, () => {
     fireEvent.click(row)
     const card = await screen.findByRole("article", { name: "Update run" })
     expect(within(card).getByText("English only")).toBeTruthy()
-    expect(within(card).queryByText("not translated")).toBeNull()
+    expect(within(card).queryByText("Not translated")).toBeNull()
     // The open item offers no language to switch to.
     expect(within(card).queryByRole("radio", { name: "DE" })).toBeNull()
     expect(await screen.findByText("drawn in en")).toBeTruthy()

@@ -37,7 +37,7 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Segmented } from "@/components/steward/segmented"
 import { Textarea } from "@/components/ui/textarea"
-import { Hint, Tip } from "@/components/steward/status"
+import { Hint, StatusBadge, Tip } from "@/components/steward/status"
 
 /** What every field of the editor reads: the document's values and the language edited. */
 export type Context = {
@@ -535,17 +535,9 @@ export function DocumentMarks({ view }: { view: DocumentView }) {
           </Badge>
         </Hint>
       ) : null}
-      {view.written ? (
-        <span className="inline-flex shrink-0 items-center gap-1.5 text-caption font-medium text-muted-foreground">
-          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-muted-foreground" />
-          {t("steward.document-editor.changed")}
-        </span>
-      ) : null}
+      {view.written ? <StatusBadge tone="idle">{t("steward.document-editor.changed")}</StatusBadge> : null}
       {view.written && view.outdated ? (
-        <span className="inline-flex shrink-0 items-center gap-1.5 text-caption font-medium text-warning">
-          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />
-          {t("steward.document-editor.outdated")}
-        </span>
+        <StatusBadge tone="warn">{t("steward.document-editor.outdated")}</StatusBadge>
       ) : null}
     </>
   )

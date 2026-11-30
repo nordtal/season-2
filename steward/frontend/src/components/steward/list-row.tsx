@@ -24,8 +24,8 @@ export function ListRow({
       className={cn(
         "flex min-h-row pointer-coarse:min-h-control w-full items-center gap-2 rounded-md px-2.5 text-left text-body transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
         selected
-          ? "bg-control text-foreground ring-1 ring-border"
-          : "text-foreground/85 hover:bg-control hover:text-foreground",
+          ? "bg-control text-foreground ring-1 ring-border hover:bg-control-hover"
+          : "text-foreground/85 hover:bg-popover hover:text-foreground",
         className,
       )}
       {...props}

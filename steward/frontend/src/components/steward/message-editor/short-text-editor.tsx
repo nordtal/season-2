@@ -14,8 +14,7 @@ import { fillOf, sentOf, useWords, valuesOf } from "@/components/steward/message
 import { FallbackPanel, PlacePreview, type MessageDraft } from "@/components/steward/message-editor/message-editor"
 import { RichField } from "@/components/steward/message-editor/rich-field"
 import { LIT, useLanding, type Highlight } from "@/components/steward/settings-view"
-import { Hint } from "@/components/steward/status"
-import { TranslationMark } from "@/components/steward/translations-list"
+import { Hint, StatusBadge } from "@/components/steward/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
@@ -222,16 +221,16 @@ function LanguageSection({
             {language.toUpperCase()}
           </Badge>
           {typed !== undefined ? (
-            <TranslationMark tone="draft">{t("steward.texts.status", { status: choice("DRAFT") })}</TranslationMark>
+            <StatusBadge tone="idle">{t("steward.texts.status", { status: choice("DRAFT") })}</StatusBadge>
           ) : null}
           {liveMissing ? (
-            <TranslationMark tone="warn">{t("steward.texts.status", { status: choice("MISSING") })}</TranslationMark>
+            <StatusBadge tone="warn">{t("steward.texts.status", { status: choice("MISSING") })}</StatusBadge>
           ) : null}
           {liveIdentical ? (
-            <TranslationMark tone="muted">{t("steward.texts.status", { status: choice("IDENTICAL") })}</TranslationMark>
+            <StatusBadge tone="idle">{t("steward.texts.status", { status: choice("IDENTICAL") })}</StatusBadge>
           ) : null}
           {languageStatus?.changed && typed === undefined ? (
-            <TranslationMark tone="muted">{t("steward.texts.status", { status: choice("CHANGED") })}</TranslationMark>
+            <StatusBadge tone="idle">{t("steward.texts.status", { status: choice("CHANGED") })}</StatusBadge>
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1">

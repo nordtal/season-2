@@ -287,7 +287,7 @@ describe("an open document", { timeout: 15_000 }, () => {
     draw(<Page />)
 
     const card = await openItem("Donation", /^Discord/)
-    expect(within(card).getByText("not translated")).toBeTruthy()
+    expect(within(card).getByText("Not translated")).toBeTruthy()
     const row = screen.getByRole("button", { name: "Donation" })
     expect(within(row).getByLabelText("Missing language")).toBeTruthy()
   })

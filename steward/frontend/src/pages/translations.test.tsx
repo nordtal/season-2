@@ -536,7 +536,8 @@ describe("a fallen-back override", () => {
     draw(<Page />)
     await openItem("Welcome")
 
-    await screen.findByText("Fallback used")
+    await screen.findAllByText("Fallback used")
+    expect(screen.queryByText("fallen-back")).toBeNull()
     expect(screen.getAllByRole("definition").map((definition) => definition.textContent)).toEqual([
       "Welcome",
       "Welcome aboard",

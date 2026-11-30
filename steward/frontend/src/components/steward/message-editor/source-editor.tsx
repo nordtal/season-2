@@ -161,7 +161,7 @@ export function highlight(text: string, markup: boolean, tones: Tones): ReactNod
   if (at < end) out.push(text.slice(at, end))
   if (error !== null) {
     out.push(
-      <span key="error" className="rounded-sm bg-control text-destructive underline decoration-wavy">
+      <span key="error" className="rounded-sm bg-destructive/15 text-destructive underline decoration-wavy">
         {text.slice(error) || " "}
       </span>,
     )

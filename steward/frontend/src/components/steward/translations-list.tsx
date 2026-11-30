@@ -14,7 +14,7 @@ import { SearchField } from "@/components/steward/filter-bar"
 import { ListRow } from "@/components/steward/list-row"
 import type { MessageDraft } from "@/components/steward/message-editor/message-editor"
 import { DraftDot } from "@/components/steward/settings-view"
-import { Hint } from "@/components/steward/status"
+import { Hint, StatusBadge } from "@/components/steward/status"
 import { SERVICE_ICON, TERM_ICON } from "@/components/steward/term-icons"
 import { Pills, type TextsModel } from "@/components/steward/texts"
 import { Badge } from "@/components/ui/badge"
@@ -609,32 +609,6 @@ export function UsedInLinks({
   )
 }
 
-type MarkTone = "warn" | "down" | "draft" | "muted"
-
-const MARK_DOT: Record<MarkTone, string> = {
-  warn: "bg-warning",
-  down: "bg-destructive",
-  draft: "bg-primary",
-  muted: "bg-muted-foreground",
-}
-
-const MARK_TEXT: Record<MarkTone, string> = {
-  warn: "text-warning",
-  down: "text-destructive",
-  draft: "text-primary-text",
-  muted: "text-muted-foreground",
-}
-
-/** Calm translation status indicator: a small dot plus the word, with colour only for states that need action. */
-export function TranslationMark({ tone, children }: { tone: MarkTone; children: ReactNode }) {
-  return (
-    <span className={cn("inline-flex shrink-0 items-center gap-1.5 text-caption font-medium", MARK_TEXT[tone])}>
-      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", MARK_DOT[tone])} />
-      {children}
-    </span>
-  )
-}
-
 /** Metadata badges for the open translation item's header. */
 export function ItemMarks({
   model,
@@ -675,12 +649,12 @@ export function ItemMarks({
         </Badge>
       ) : null}
       {item.status.fallenBack ? (
-        <TranslationMark tone="down">{t("steward.texts.status", { status: choice("FALLEN_BACK") })}</TranslationMark>
+        <StatusBadge tone="down">{t("steward.texts.status", { status: choice("FALLEN_BACK") })}</StatusBadge>
       ) : null}
       {item.status.draft ? <DraftDot /> : null}
-      {item.status.missing ? <TranslationMark tone="warn">{t("steward.texts.untranslated")}</TranslationMark> : null}
+      {item.status.missing ? <StatusBadge tone="warn">{t("steward.texts.untranslated")}</StatusBadge> : null}
       {item.status.changed && card.kind === "text" && Object.keys(card.text.entry.overrides).length > 0 ? (
-        <TranslationMark tone="muted">{t("steward.texts.status", { status: choice("CHANGED") })}</TranslationMark>
+        <StatusBadge tone="idle">{t("steward.texts.status", { status: choice("CHANGED") })}</StatusBadge>
       ) : null}
     </>
   )

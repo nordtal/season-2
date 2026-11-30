@@ -49,7 +49,11 @@ function PersonView({ person, people }: { person: Person; people: readonly Perso
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHead title={personName(person)} actions={<PersonActions person={person} />} />
+      <PageHead
+        title={personName(person)}
+        state={<AccessBadge person={person} now={now} />}
+        actions={<PersonActions person={person} />}
+      />
 
       <PersonStats person={person} people={people} now={now} />
 

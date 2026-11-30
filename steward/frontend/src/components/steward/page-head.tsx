@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from "react"
+import { useEffect, useRef, type ReactNode, type Ref } from "react"
 import { cn } from "@/lib/utils"
 
 /**
@@ -22,6 +22,26 @@ export function PageHead({
   className?: string
   ref?: Ref<HTMLElement>
 }) {
+  const tabsRef = useRef<HTMLDivElement>(null)
+  const hasTabs = Boolean(tabs)
+
+  useEffect(() => {
+    const strip = tabsRef.current
+    if (!hasTabs || !strip) return undefined
+    const revealActive = () => {
+      const active = strip.querySelector<HTMLElement>(
+        '[role="tab"][aria-selected="true"], [role="tab"][data-state="active"]',
+      )
+      if (active && typeof active.scrollIntoView === "function") {
+        active.scrollIntoView({ block: "nearest", inline: "nearest" })
+      }
+    }
+    revealActive()
+    const observer = new MutationObserver(revealActive)
+    observer.observe(strip, { subtree: true, attributes: true, attributeFilter: ["aria-selected", "data-state"] })
+    return () => observer.disconnect()
+  }, [hasTabs])
+
   return (
     <header ref={ref} data-slot="page-head" className={cn("flex flex-col border-b border-border", className)}>
       <div className="flex min-h-page-head flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-1.5">
@@ -32,7 +52,11 @@ export function PageHead({
         </div>
         {actions ? <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
-      {tabs ? <div className="-mb-px flex min-w-0 items-center overflow-x-auto">{tabs}</div> : null}
+      {tabs ? (
+        <div ref={tabsRef} className="-mb-px flex min-w-0 items-center overflow-x-auto">
+          {tabs}
+        </div>
+      ) : null}
     </header>
   )
 }

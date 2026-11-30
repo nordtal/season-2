@@ -501,6 +501,43 @@ describe("CommandPalette - finding a plugin's file", () => {
       search: { tab: "settings", file: "plugin:LuckPerms/yaml-storage/groups/default.yml" },
     })
   })
+
+  it("opens proxy plugin files on /network instead of /services/proxy", async () => {
+    const proxyPlugin: PluginFile = {
+      service: "proxy",
+      plugin: "MiniMOTD",
+      name: "MiniMOTD",
+      path: "main.conf",
+      size: 10,
+      readable: true,
+      writable: true,
+    }
+    vi.mocked(useServices).mockReturnValue(
+      queryResult(
+        services([
+          {
+            service: "proxy",
+            containerId: "p",
+            state: "running",
+            hasConsole: true,
+            drift: "UP_TO_DATE",
+            hasPlugins: true,
+          },
+        ]),
+      ),
+    )
+    vi.mocked(usePluginFilesOf).mockReturnValue([
+      queryResult({ service: "proxy", mounted: true, files: [proxyPlugin] }),
+    ])
+
+    await search("minimotd")
+    fireEvent.click(await screen.findByText("MiniMOTD"))
+
+    expect(navigateSpy).toHaveBeenCalledWith({
+      to: "/network",
+      search: { tab: "settings", file: "plugin:MiniMOTD/main.conf" },
+    })
+  })
 })
 
 const DOCUMENTS = documents([view({ name: "payment-link", title: "Payment link", area: "Shop" }, { parts: [] })], {

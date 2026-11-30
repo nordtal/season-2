@@ -273,6 +273,13 @@ export function CommandPalette() {
                   keywords={[pluginFileValue(file)]}
                   onSelect={() => {
                     setOpen(false)
+                    if (file.service === NETWORK_PAGE) {
+                      void navigate({
+                        to: "/network",
+                        search: { tab: "settings", file: pluginFileId(file) },
+                      })
+                      return
+                    }
                     void navigate({
                       to: "/services/$name",
                       params: { name: file.service },

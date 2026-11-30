@@ -638,6 +638,7 @@ export type TextArgs = {
     version: Arg["text"]
   }
   "steward.account.identity": Record<string, never>
+  "steward.account.manage-notifications": Record<string, never>
   "steward.account.notifications": Record<string, never>
   "steward.account.open": Record<string, never>
   "steward.account.security": Record<string, never>

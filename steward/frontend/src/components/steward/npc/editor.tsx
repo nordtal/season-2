@@ -652,7 +652,7 @@ function Editor({
         <TabsContent value="dialogue" className="pt-3">
           {isDesktop ? (
             <div className="flex h-npc-canvas min-h-96 w-full overflow-hidden rounded-lg border bg-background">
-              <div className="relative min-w-0 flex-1">
+              <div className="relative min-w-0 flex-1 overflow-hidden">
                 <StepCanvas
                   dialogue={displayDialogue}
                   menus={menus.data ?? []}

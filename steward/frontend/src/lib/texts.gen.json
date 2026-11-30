@@ -808,6 +808,7 @@
     "run.unchanged": [[{"v":"artefact"}," ",{"v":"version"},", unchanged"]],
     "run.version": [[{"v":"artefact"}," ",{"v":"version"}]],
     "steward.account.identity": [["Signed in"]],
+    "steward.account.manage-notifications": [["Manage devices"]],
     "steward.account.notifications": [["Notifications"]],
     "steward.account.open": [["Account settings"]],
     "steward.account.security": [["Sign-in security"]],

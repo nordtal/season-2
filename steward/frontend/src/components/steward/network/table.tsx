@@ -53,13 +53,22 @@ export function NetworkTable({ sections }: { sections: readonly Section[] }) {
                   <HealthDot />
                 )}
 
-                <Link
-                  to="/services/$name"
-                  params={{ name: id }}
-                  className="flex min-w-0 flex-1 items-center self-stretch text-sm font-medium underline-offset-4 pointer-coarse:min-h-control hover:text-primary hover:underline"
-                >
-                  <ServiceName service={id} />
-                </Link>
+                {id === "proxy" ? (
+                  <Link
+                    to="/network"
+                    className="flex min-w-0 flex-1 items-center self-stretch text-sm font-medium underline-offset-4 pointer-coarse:min-h-control hover:text-primary hover:underline"
+                  >
+                    <ServiceName service={id} />
+                  </Link>
+                ) : (
+                  <Link
+                    to="/services/$name"
+                    params={{ name: id }}
+                    className="flex min-w-0 flex-1 items-center self-stretch text-sm font-medium underline-offset-4 pointer-coarse:min-h-control hover:text-primary hover:underline"
+                  >
+                    <ServiceName service={id} />
+                  </Link>
+                )}
 
                 {players === undefined ? null : (
                   <span className="flex shrink-0 items-center gap-1 text-caption text-muted-foreground">

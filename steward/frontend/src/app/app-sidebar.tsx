@@ -1,6 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router"
 
 import { useNavigation } from "@/app/navigation"
+import { ShortcutKeys } from "@/components/steward/kbd"
 import { useServices } from "@/lib/queries"
 import { HealthDot, Hint, ServiceState } from "@/components/steward/status"
 import { t } from "@/lib/texts"
@@ -42,10 +43,11 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
                 ? services.data?.services.find((row) => row.service === entry.service)
                 : undefined
               const tipContent =
-                entry.service && service ? (
+                (entry.service && service) || entry.shortcut ? (
                   <span className="flex items-center gap-2">
                     <span>{entry.label}</span>
-                    <ServiceState service={service} />
+                    {entry.service && service ? <ServiceState service={service} /> : null}
+                    {entry.shortcut ? <ShortcutKeys keys={entry.shortcut} /> : null}
                   </span>
                 ) : (
                   entry.label

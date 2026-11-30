@@ -16,6 +16,9 @@ public interface AccountPage {
     @Name("Notifications")
     MessageRef notifications();
 
+    @Name("Manage notification devices")
+    MessageRef manageNotifications();
+
     @Name("Open account settings")
     MessageRef open();
 }

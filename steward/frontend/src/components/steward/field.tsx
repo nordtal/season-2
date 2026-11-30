@@ -54,14 +54,15 @@ export function Field({
   className?: string
 }) {
   const generatedId = useId()
-  const fieldId = id ?? generatedId
+  const childId = isValidElement<ControlProps>(children) ? children.props.id : undefined
+  const fieldId = id ?? childId ?? generatedId
   const explanationId = explanation ? `${fieldId}-explanation` : undefined
   const errorId = error ? `${fieldId}-error` : undefined
   const describedBy = [explanationId, errorId].filter(Boolean).join(" ") || undefined
 
   const control = isValidElement<ControlProps>(children)
     ? cloneElement(children, {
-        id: children.props.id ?? fieldId,
+        id: fieldId,
         "aria-invalid": error ? true : children.props["aria-invalid"],
         "aria-describedby": [children.props["aria-describedby"], describedBy].filter(Boolean).join(" ") || undefined,
         className: unit ? cn(children.props.className, "pr-16") : children.props.className,

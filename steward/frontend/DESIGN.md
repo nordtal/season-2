@@ -141,16 +141,16 @@ Every global shortcut is declared once in `src/lib/shortcuts.ts`, shown in its c
 the `?` shortcut sheet (`src/app/shortcuts-sheet.tsx`). Global `keydown` listeners outside the registry fail
 the build. _(checked in `shortcuts-are-listed.test.ts`)_
 
-| Key                              | Effect                                           |
-| -------------------------------- | ------------------------------------------------ |
-| `Ctrl/Cmd + K`                   | Open command palette                             |
-| `Ctrl/Cmd + B`                   | Toggle sidebar and icon rail                     |
-| `G` then a letter                | Go to a sidebar page                             |
-| `Ctrl/Cmd + S`                   | Save the active draft (`SaveBar`)                |
-| `Ctrl/Cmd + Z`, `Shift`, `Cmd+Y` | Undo and redo in the NPC dialogue editor         |
-| `Delete`, `Backspace`, `Enter`   | Delete or edit the selected step in NPC dialogue |
-| `Escape`                         | Clear selection or cancel a drag in NPC dialogue |
-| `?`                              | Open the keyboard shortcuts sheet                |
+| Key                                     | Effect                                           |
+| --------------------------------------- | ------------------------------------------------ |
+| `Ctrl/Cmd + K`                          | Open command palette                             |
+| `Ctrl/Cmd + B`                          | Toggle sidebar and icon rail                     |
+| `G` then a letter                       | Go to a sidebar page                             |
+| `Ctrl/Cmd + S`                          | Save the active draft (`SaveBar`)                |
+| `Ctrl/Cmd + Z`, `Shift`, `Ctrl/Cmd + Y` | Undo and redo in the NPC dialogue editor         |
+| `Delete`, `Backspace`, `Enter`          | Delete or edit the selected step in NPC dialogue |
+| `Escape`                                | Clear selection or cancel a drag in NPC dialogue |
+| `?`                                     | Open the keyboard shortcuts sheet                |
 
 ## States
 

@@ -273,7 +273,7 @@ export function CanvasToolbar({
     <div
       ref={toolbarRef}
       data-canvas-toolbar
-      className="absolute top-3 left-3 z-10 flex max-w-[calc(100%-(--spacing(6)))] flex-nowrap items-center gap-0.5 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
+      className="absolute top-3 left-3 z-10 flex max-w-[calc(100%-(--spacing(6)))] flex-wrap items-center gap-0.5 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
     >
       <div className="flex shrink-0 items-center gap-0.5">
         <Button type="button" variant="ghost" size="sm" className="gap-1 px-1.5" onClick={onAddStep}>

@@ -26,7 +26,7 @@ export function AccountPage() {
 
       <QueryState query={meQuery} rows={4}>
         {() => (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="grid max-w-4xl grid-cols-1 gap-6 lg:grid-cols-2">
             <Panel title={t("steward.account.identity")}>
               <div className="flex flex-col gap-4">
                 <div className="flex items-center gap-3">
@@ -48,7 +48,7 @@ export function AccountPage() {
               <div className="flex items-center justify-between gap-3">
                 <Button type="button" variant="secondary" size="sm" onClick={() => notifications.setOpen(true)}>
                   <GearIcon aria-hidden />
-                  {t("steward.notifications.title")}
+                  {t("steward.account.manage-notifications")}
                 </Button>
               </div>
             </Panel>

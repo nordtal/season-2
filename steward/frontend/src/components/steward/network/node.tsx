@@ -86,14 +86,24 @@ export function NodeToolbar({ id }: { id: Exclude<NodeId, typeof INGRESS> }) {
     <div className="mt-auto flex items-center justify-end gap-0.5">
       <Tooltip>
         <TooltipTrigger asChild>
-          <Link
-            to="/services/$name"
-            params={{ name: id }}
-            aria-label={t("steward.network.open", { service: serviceTitle(id) })}
-            className={cn(buttonVariants({ variant: "ghost", size: "icon-xs" }))}
-          >
-            <ArrowSquareOutIcon aria-hidden />
-          </Link>
+          {id === "proxy" ? (
+            <Link
+              to="/network"
+              aria-label={t("steward.network.open", { service: serviceTitle(id) })}
+              className={cn(buttonVariants({ variant: "ghost", size: "icon-xs" }))}
+            >
+              <ArrowSquareOutIcon aria-hidden />
+            </Link>
+          ) : (
+            <Link
+              to="/services/$name"
+              params={{ name: id }}
+              aria-label={t("steward.network.open", { service: serviceTitle(id) })}
+              className={cn(buttonVariants({ variant: "ghost", size: "icon-xs" }))}
+            >
+              <ArrowSquareOutIcon aria-hidden />
+            </Link>
+          )}
         </TooltipTrigger>
         <TooltipContent>{t("steward.network.open", { service: serviceTitle(id) })}</TooltipContent>
       </Tooltip>
@@ -132,13 +142,22 @@ export function ServiceNode({
         ) : (
           <Tooltip>
             <TooltipTrigger asChild>
-              <Link
-                to="/services/$name"
-                params={{ name: id }}
-                className="flex min-w-0 flex-1 text-xs font-medium underline-offset-4 hover:text-primary hover:underline"
-              >
-                <ServiceName service={id} iconClassName="size-3.5 shrink-0 text-muted-foreground" />
-              </Link>
+              {id === "proxy" ? (
+                <Link
+                  to="/network"
+                  className="flex min-w-0 flex-1 text-xs font-medium underline-offset-4 hover:text-primary hover:underline"
+                >
+                  <ServiceName service={id} iconClassName="size-3.5 shrink-0 text-muted-foreground" />
+                </Link>
+              ) : (
+                <Link
+                  to="/services/$name"
+                  params={{ name: id }}
+                  className="flex min-w-0 flex-1 text-xs font-medium underline-offset-4 hover:text-primary hover:underline"
+                >
+                  <ServiceName service={id} iconClassName="size-3.5 shrink-0 text-muted-foreground" />
+                </Link>
+              )}
             </TooltipTrigger>
             <TooltipContent>{service?.status ?? service?.state ?? t("steward.service.not-read")}</TooltipContent>
           </Tooltip>

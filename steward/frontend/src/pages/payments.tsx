@@ -20,7 +20,7 @@ import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Entity } from "@/components/steward/entity"
 import { DataTable, type Column } from "@/components/steward/data-table"
 import { FilterBar, FilterChoice, FilterMenu, FilterOption, SearchField } from "@/components/steward/filter-bar"
-import { PageHeader } from "@/components/steward/page-header"
+import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { Stat } from "@/components/steward/stat"
 import { StatusBadge, Tip, type Tone } from "@/components/steward/status"
@@ -219,7 +219,7 @@ export function PaymentsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={t("steward.payments.title")} />
+      <PageHead title={t("steward.payments.title")} />
 
       <QueryState
         query={payments}

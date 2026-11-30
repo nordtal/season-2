@@ -337,7 +337,7 @@ describe("CommandPalette - finding a run", () => {
     const item = await screen.findByText(/Run #91/)
     fireEvent.click(item)
     expect(navigateSpy).toHaveBeenCalledWith({
-      to: "/operations/backups/$id",
+      to: "/backups/$id",
       params: { id: "91" },
     })
   })
@@ -438,8 +438,7 @@ describe("CommandPalette - finding a setting", () => {
     fireEvent.click(await screen.findByText("Max players"))
 
     expect(navigateSpy).toHaveBeenCalledWith({
-      to: "/services/$name",
-      params: { name: "proxy" },
+      to: "/network",
       search: { tab: "settings", file: "network/players" },
     })
     expect(takePendingJump("network")).toEqual({ file: "network/players", path: "max-players" })
@@ -500,6 +499,43 @@ describe("CommandPalette - finding a plugin's file", () => {
       to: "/services/$name",
       params: { name: "smp" },
       search: { tab: "settings", file: "plugin:LuckPerms/yaml-storage/groups/default.yml" },
+    })
+  })
+
+  it("opens proxy plugin files on /network instead of /services/proxy", async () => {
+    const proxyPlugin: PluginFile = {
+      service: "proxy",
+      plugin: "MiniMOTD",
+      name: "MiniMOTD",
+      path: "main.conf",
+      size: 10,
+      readable: true,
+      writable: true,
+    }
+    vi.mocked(useServices).mockReturnValue(
+      queryResult(
+        services([
+          {
+            service: "proxy",
+            containerId: "p",
+            state: "running",
+            hasConsole: true,
+            drift: "UP_TO_DATE",
+            hasPlugins: true,
+          },
+        ]),
+      ),
+    )
+    vi.mocked(usePluginFilesOf).mockReturnValue([
+      queryResult({ service: "proxy", mounted: true, files: [proxyPlugin] }),
+    ])
+
+    await search("minimotd")
+    fireEvent.click(await screen.findByText("MiniMOTD"))
+
+    expect(navigateSpy).toHaveBeenCalledWith({
+      to: "/network",
+      search: { tab: "settings", file: "plugin:MiniMOTD/main.conf" },
     })
   })
 })

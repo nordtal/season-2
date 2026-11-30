@@ -1,6 +1,6 @@
-import { ClockCounterClockwiseIcon, SpinnerIcon, XIcon } from "@/components/ui/icons"
+import { ArrowLeftIcon, ClockCounterClockwiseIcon, SpinnerIcon, XIcon } from "@/components/ui/icons"
 import { useQueryClient } from "@tanstack/react-query"
-import { useNavigate } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
@@ -43,8 +43,9 @@ import { measureKey, useNpc, useNpcMeasurements, useNpcMenus, usePublishNpc, use
 import { message, t } from "@/lib/texts"
 import { useDebounced } from "@/lib/use-debounced"
 import { cn } from "@/lib/utils"
+import { registerKeyListener } from "@/lib/shortcuts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
-import { EditorHead } from "@/components/steward/npc/editor-head"
+import { PageHead } from "@/components/steward/page-head"
 import { type SourcePort, StepCanvas, type TooLong, parseEdgeId } from "@/components/steward/npc/graph"
 import { requestsOf } from "@/components/steward/npc/preview"
 import { type IssueTarget, ProblemsPopover } from "@/components/steward/npc/problems"
@@ -108,12 +109,12 @@ export function NpcEditor({ id }: { id: string }) {
   )
 }
 
-/** The editor before its NPC is read: title, tabs, then canvas placeholder. */
+/** The editor before its NPC is read: page head, tabs, then canvas placeholder. */
 function Waiting() {
   return (
     <div className="flex flex-col gap-3" role="status" aria-busy="true">
+      <PageHead title={t("steward.npcs.title")} />
       <span className="sr-only">{t("steward.failure.loading")}</span>
-      <Skeleton className="h-8 w-56" />
       <Skeleton className="h-8 w-40" />
       <Skeleton className="h-npc-canvas w-full" />
     </div>
@@ -231,8 +232,7 @@ function Editor({
       const beforeOrder = ordered(current.dialogue).map((entry) => entry.step.id)
       const deletedIndex = beforeOrder.indexOf(id)
       const fallbackId = deletedIndex > 0 ? beforeOrder[deletedIndex - 1] : (beforeOrder[1] ?? null)
-      const numbersBefore = stepNumbers(current.dialogue)
-      const deletedNumber = numbersBefore.get(id) ?? 1
+      const deletedNumber = stepNumbers(current.dialogue).get(id) ?? 1
       const wasStart = current.dialogue.start === id
       edit((draft) => deleteStep(draft, id))
       setPicked((prev) => (prev === id ? fallbackId : prev))
@@ -241,12 +241,7 @@ function Editor({
       setPreviewPage(0)
       toast(
         wasStart ? t("steward.npcs.step-deleted-start") : t("steward.npcs.step-deleted", { number: deletedNumber }),
-        {
-          action: {
-            label: t("steward.npcs.undo"),
-            onClick: () => undo(),
-          },
-        },
+        { action: { label: t("steward.npcs.undo"), onClick: () => undo() } },
       )
     },
     [edit, npcRef, undo],
@@ -262,12 +257,7 @@ function Editor({
           : setAnswerThen(draft, parsed.stepId, parsed.port, { to: "end" }),
       )
       setSelectedEdge(null)
-      toast(t("steward.npcs.link-removed"), {
-        action: {
-          label: t("steward.npcs.undo"),
-          onClick: () => undo(),
-        },
-      })
+      toast(t("steward.npcs.link-removed"), { action: { label: t("steward.npcs.undo"), onClick: () => undo() } })
     },
     [edit, undo],
   )
@@ -367,8 +357,15 @@ function Editor({
         focusField(`step-text:${picked}:0:en`)
       }
     }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
+    return registerKeyListener("npc-editor", onKeyDown, [
+      { id: "npc.undo", keys: "Mod+Z", label: t("steward.npcs.shortcut-undo"), scope: "Editor" },
+      { id: "npc.redo", keys: "Mod+Shift+Z", label: t("steward.npcs.shortcut-redo"), scope: "Editor" },
+      { id: "npc.redo-y", keys: "Mod+Y", label: t("steward.npcs.shortcut-redo"), scope: "Editor" },
+      { id: "npc.deselect", keys: "Escape", label: t("steward.npcs.shortcut-deselect"), scope: "Editor" },
+      { id: "npc.delete", keys: "Delete", label: t("steward.npcs.shortcut-delete"), scope: "Editor" },
+      { id: "npc.delete-backspace", keys: "Backspace", label: t("steward.npcs.shortcut-delete"), scope: "Editor" },
+      { id: "npc.edit-step", keys: "Enter", label: t("steward.npcs.shortcut-edit-step"), scope: "Editor" },
+    ])
   }, [
     conflict,
     focusField,
@@ -556,91 +553,106 @@ function Editor({
     )
 
   return (
-    <div className="flex flex-col gap-2 sm:gap-3">
-      <EditorHead
-        title={title}
-        status={statusBadge}
-        actions={
-          <>
-            {dirty ? (
-              <AskThenAct
-                trigger={
-                  <Button type="button" variant="ghost" size="sm" className="shrink-0">
-                    {t("steward.npcs.discard")}
-                  </Button>
-                }
-                title={t("steward.npcs.discard-ask", { name: title })}
-                description={live > 0 ? t("steward.npcs.discard-note", { version: base }) : undefined}
-                action={t("steward.npcs.discard")}
-                destructive
-                act={() => {
-                  clearHistory()
-                  setNpcDraft(npc.id, undefined)
-                  if (live === 0) void navigate({ ...NPCS_PATH, replace: true })
-                }}
+    <div className="flex flex-col">
+      <Tabs
+        value={tab}
+        onValueChange={(value) => setTab(value === "settings" ? "settings" : "dialogue")}
+        className="gap-2"
+      >
+        <PageHead
+          title={title}
+          state={statusBadge}
+          back={
+            <Button asChild variant="ghost" size="icon-sm">
+              <Link {...NPCS_PATH} aria-label={t("steward.npcs.back")}>
+                <ArrowLeftIcon aria-hidden />
+              </Link>
+            </Button>
+          }
+          actions={
+            <>
+              {dirty ? (
+                <AskThenAct
+                  trigger={
+                    <Button type="button" variant="ghost" size="sm" className="shrink-0">
+                      {t("steward.npcs.discard")}
+                    </Button>
+                  }
+                  title={t("steward.npcs.discard-ask", { name: title })}
+                  description={live > 0 ? t("steward.npcs.discard-note", { version: base }) : undefined}
+                  action={t("steward.npcs.discard")}
+                  destructive
+                  act={() => {
+                    clearHistory()
+                    setNpcDraft(npc.id, undefined)
+                    if (live === 0) void navigate({ ...NPCS_PATH, replace: true })
+                  }}
+                />
+              ) : null}
+              {live > 0 ? (
+                <Button type="button" variant="ghost" size="sm" className="shrink-0" onClick={() => setVersions(true)}>
+                  <ClockCounterClockwiseIcon aria-hidden />
+                  {t("steward.npcs.versions")}
+                </Button>
+              ) : null}
+              {playing === null ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={starting}
+                  className="shrink-0"
+                  onClick={() => void startPlaying()}
+                >
+                  <TERM_ICON.start aria-hidden />
+                  {t("steward.npcs.play")}
+                </Button>
+              ) : (
+                <Button type="button" variant="destructive" size="sm" className="shrink-0" onClick={cancelPlaying}>
+                  <XIcon aria-hidden />
+                  {t("steward.npcs.cancel-play")}
+                </Button>
+              )}
+              <ProblemsPopover
+                npc={npc}
+                problems={problems}
+                warnings={warnings}
+                open={problemsOpen}
+                onOpenChange={setProblemsOpen}
+                onSelect={handleSelectIssue}
               />
-            ) : null}
-            {live > 0 ? (
-              <Button type="button" variant="ghost" size="sm" className="shrink-0" onClick={() => setVersions(true)}>
-                <ClockCounterClockwiseIcon aria-hidden />
-                {t("steward.npcs.versions")}
-              </Button>
-            ) : null}
-            {playing === null ? (
               <Button
                 type="button"
-                variant="secondary"
+                variant={dirty && problems.length === 0 ? "default" : "secondary"}
                 size="sm"
-                disabled={starting}
-                className="shrink-0"
-                onClick={() => void startPlaying()}
+                className={cn(
+                  "shrink-0",
+                  !dirty && "border-border disabled:text-muted-foreground disabled:opacity-100",
+                )}
+                disabled={!dirty || publish.isPending}
+                onClick={() => send(base)}
               >
-                <TERM_ICON.start aria-hidden />
-                {t("steward.npcs.play")}
+                {publish.isPending ? <SpinnerIcon aria-hidden className="animate-spin" /> : null}
+                {publish.isPending ? t("steward.npcs.publishing") : t("steward.npcs.publish")}
               </Button>
-            ) : (
-              <Button type="button" variant="destructive" size="sm" className="shrink-0" onClick={cancelPlaying}>
-                <XIcon aria-hidden />
-                {t("steward.npcs.cancel-play")}
-              </Button>
-            )}
-          </>
-        }
-        primary={
-          <>
-            <ProblemsPopover
-              npc={npc}
-              problems={problems}
-              warnings={warnings}
-              open={problemsOpen}
-              onOpenChange={setProblemsOpen}
-              onSelect={handleSelectIssue}
-            />
-            <Button
-              type="button"
-              variant={dirty && problems.length === 0 ? "default" : "secondary"}
-              size="sm"
-              className={cn("shrink-0", !dirty && "border-border disabled:text-muted-foreground disabled:opacity-100")}
-              disabled={!dirty || publish.isPending}
-              onClick={() => send(base)}
-            >
-              {publish.isPending ? <SpinnerIcon aria-hidden className="animate-spin" /> : null}
-              {publish.isPending ? t("steward.npcs.publishing") : t("steward.npcs.publish")}
-            </Button>
-          </>
-        }
-      />
+            </>
+          }
+          tabs={
+            <TabsList variant="line">
+              <TabsTrigger value="dialogue" className="px-3">
+                {t("steward.npcs.tab", { tab: "dialogue" })}
+              </TabsTrigger>
+              <TabsTrigger value="settings" className="px-3">
+                {t("steward.npcs.tab", { tab: "settings" })}
+              </TabsTrigger>
+            </TabsList>
+          }
+        />
 
-      <Tabs value={tab} onValueChange={(value) => setTab(value === "settings" ? "settings" : "dialogue")}>
-        <TabsList>
-          <TabsTrigger value="dialogue">{t("steward.npcs.tab", { tab: "dialogue" })}</TabsTrigger>
-          <TabsTrigger value="settings">{t("steward.npcs.tab", { tab: "settings" })}</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="dialogue" className="mt-2 sm:mt-3">
+        <TabsContent value="dialogue" className="pt-3">
           {isDesktop ? (
             <div className="flex h-npc-canvas min-h-96 w-full overflow-hidden rounded-lg border bg-background">
-              <div className="relative min-w-0 flex-1">
+              <div className="relative min-w-0 flex-1 overflow-hidden">
                 <StepCanvas
                   dialogue={displayDialogue}
                   menus={menus.data ?? []}
@@ -686,7 +698,7 @@ function Editor({
                 aria-label={
                   selectedStep ? t("steward.npcs.step-number", { number: selectedNumber }) : t("steward.npcs.graph")
                 }
-                className="flex w-npc-inspector shrink-0 flex-col border-l bg-popover text-popover-foreground"
+                className="flex w-72 shrink-0 flex-col border-l bg-popover text-popover-foreground xl:w-npc-inspector"
               >
                 {inspectorBody}
               </aside>

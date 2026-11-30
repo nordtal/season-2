@@ -152,17 +152,19 @@ public record Alert(
         return switch (action) {
             case SERVICE_DOWN ->
                 measured.isEmpty()
-                        ? "/operations/updates"
-                        : "/services/" + measured.getFirst().subject();
-            case BACKUP_STALE -> "/operations/backups";
-            case IMAGE_DRIFT -> "/operations/updates";
-            case PACK_DEAD -> "/services/proxy";
+                        ? "/updates"
+                        : (measured.getFirst().subject().equals("proxy")
+                                ? "/network"
+                                : "/services/" + measured.getFirst().subject());
+            case BACKUP_STALE -> "/backups";
+            case IMAGE_DRIFT -> "/updates";
+            case PACK_DEAD -> "/network";
             case RUN_FAILED -> {
                 final JournalDetail.RunFailed failed = (JournalDetail.RunFailed) Objects.requireNonNull(detail);
                 yield failed.kind().page(failed.run());
             }
             case PAYMENT_NEEDS_LOOK, LINK_REFUSED, PURCHASE_FAILED -> "/payments";
-            case LINK_FAILED, DM_NOT_DELIVERED, ROLE_NOT_CHANGED, ROLE_AMBIGUOUS, ROLE_NOT_CREATED -> "/access";
+            case LINK_FAILED, DM_NOT_DELIVERED, ROLE_NOT_CHANGED, ROLE_AMBIGUOUS, ROLE_NOT_CREATED -> "/users";
             case LOCK_NOT_KEPT, LOCK_WITHOUT_CHANNEL, START_CHANNEL_HIDDEN, LANGUAGE_NOT_KEPT, CHANNEL_SEEN ->
                 "/services/discord-bot";
             default -> "/";

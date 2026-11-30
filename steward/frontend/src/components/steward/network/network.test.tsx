@@ -83,6 +83,7 @@ function draw(table: unknown = TABLE, component: () => React.ReactNode = Network
   const root = createRootRoute()
   const routeTree = root.addChildren([
     createRoute({ getParentRoute: () => root, path: "/", component: component }),
+    createRoute({ getParentRoute: () => root, path: "/network", component: () => null }),
     createRoute({ getParentRoute: () => root, path: "/services/$name", component: () => null }),
   ])
   const router = createRouter({

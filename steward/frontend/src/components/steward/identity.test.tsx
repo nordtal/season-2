@@ -156,7 +156,7 @@ describe("PersonIdentity - opened, the popover is the one place to copy from", (
 
 function inRouter(card: ReactNode) {
   const root = createRootRoute({ component: () => <>{card}</> })
-  const person = createRoute({ getParentRoute: () => root, path: "/access/$id" })
+  const person = createRoute({ getParentRoute: () => root, path: "/users/$id" })
   const router = createRouter({
     routeTree: root.addChildren([person]),
     history: createMemoryHistory({ initialEntries: ["/"] }),
@@ -171,7 +171,7 @@ describe("PersonIdentity - the way to the person's page", () => {
     fireEvent.click(await screen.findByRole("button"))
 
     const link = await screen.findByRole("link", { name: "Open user profile" })
-    expect(link.getAttribute("href")).toBe(`/access/${DISCORD_ID}`)
+    expect(link.getAttribute("href")).toBe(`/users/${DISCORD_ID}`)
   })
 
   it("offers no link without a Discord id, since the page is keyed by it", async () => {

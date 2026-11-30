@@ -16,7 +16,7 @@ import {
   type TreeLeaf,
   type TreeNode,
 } from "@/lib/settings-tree"
-import { CONTROL, PhoneBarSlot } from "@/app/island"
+import { CONTROL, PhoneBarSlot } from "@/app/frames"
 import { Button } from "@/components/ui/button"
 import { FilterBar, SearchField } from "@/components/steward/filter-bar"
 import { t } from "@/lib/texts"

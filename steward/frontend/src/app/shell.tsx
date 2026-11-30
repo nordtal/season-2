@@ -2,6 +2,7 @@ import { CommandPalette } from "@/app/command-palette"
 import { AppFrame } from "@/app/frames"
 import { HoldKeyPage } from "@/app/hold-key"
 import { SecurityKeyPage } from "@/app/security-key"
+import { ShortcutsSheet } from "@/app/shortcuts-sheet"
 import { sidebarDefaultOpen } from "@/app/sidebar-state"
 import { StepUp } from "@/app/step-up"
 import { SignInPage } from "@/app/sign-in"
@@ -63,6 +64,7 @@ function SignedIn({ me, isMobile }: { me: Me; isMobile: boolean }) {
         {/* On a phone the toasts are at the bottom centre, where a corner toast would cover a control. One Toaster serves every `toast()` call. */}
         <Toaster position={isMobile ? "bottom-center" : "bottom-right"} closeButton />
         <CommandPalette />
+        <ShortcutsSheet />
         {/* It is inside the shell, because the setup and key pages call nothing that could ask for a step-up. */}
         <StepUp />
       </SidebarProvider>

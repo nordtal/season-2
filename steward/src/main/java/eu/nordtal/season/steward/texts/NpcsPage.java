@@ -14,6 +14,24 @@ public interface NpcsPage {
     @Name("Title")
     MessageRef title();
 
+    @Name("Shortcut undo")
+    MessageRef shortcutUndo();
+
+    @Name("Shortcut redo")
+    MessageRef shortcutRedo();
+
+    @Name("Shortcut clear selection")
+    MessageRef shortcutDeselect();
+
+    @Name("Shortcut delete")
+    MessageRef shortcutDelete();
+
+    @Name("Shortcut edit step")
+    MessageRef shortcutEditStep();
+
+    @Name("Shortcut cancel drag")
+    MessageRef shortcutCancelDrag();
+
     @Name("Create")
     MessageRef create();
 

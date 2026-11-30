@@ -7,7 +7,7 @@ import { choice, span, t } from "@/lib/texts"
 import { useNow } from "@/lib/use-now"
 import { useGrants, usePeople, usePersonPayments } from "@/lib/queries"
 import { Entity } from "@/components/steward/entity"
-import { PageHeader } from "@/components/steward/page-header"
+import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { QueryState, Skeleton } from "@/components/steward/query-state"
 import { Stat } from "@/components/steward/stat"
@@ -22,7 +22,7 @@ import { PaymentsTable } from "@/pages/payments"
  * One person: who they are, what they may do, and everything Steward knows them by. Sessions are left out, because nothing records a login per person yet.
  */
 export function PersonPage() {
-  const { id } = useParams({ from: "/access/$id" })
+  const { id } = useParams({ from: "/users/$id" })
   const people = usePeople()
   const person = people.data?.find((candidate) => candidate.discordId === id)
 
@@ -33,7 +33,7 @@ export function PersonPage() {
           <PersonView person={person} people={list} />
         ) : (
           <div className="flex flex-col gap-6">
-            <PageHeader title={id} />
+            <PageHead title={id} />
             <PersonStats />
           </div>
         )
@@ -49,7 +49,11 @@ function PersonView({ person, people }: { person: Person; people: readonly Perso
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={personName(person)} actions={<PersonActions person={person} />} />
+      <PageHead
+        title={personName(person)}
+        state={<AccessBadge person={person} now={now} />}
+        actions={<PersonActions person={person} />}
+      />
 
       <PersonStats person={person} people={people} now={now} />
 
@@ -87,7 +91,7 @@ function PersonView({ person, people }: { person: Person; people: readonly Perso
 
 /** Without a person, each figure keeps its place with a bar. */
 function PersonStats({ person, people, now }: { person?: Person; people?: readonly Person[]; now?: number }) {
-  const badge = "text-base font-normal"
+  const badge = "text-body font-normal"
   return (
     <div className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">
       <Stat

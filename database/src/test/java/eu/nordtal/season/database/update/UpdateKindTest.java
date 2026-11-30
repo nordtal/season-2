@@ -37,7 +37,7 @@ class UpdateKindTest {
 
     @Test
     void aBackupRunsPageIsUnderBackupsAndEveryOtherUnderUpdates() {
-        assertEquals("/operations/backups/249", UpdateKind.BACKUP.page(249));
-        assertEquals("/operations/updates/7", UpdateKind.RESTORE.page(7));
+        assertEquals("/backups/249", UpdateKind.BACKUP.page(249));
+        assertEquals("/updates/7", UpdateKind.RESTORE.page(7));
     }
 }

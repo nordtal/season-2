@@ -11,7 +11,7 @@ import { useBackups, useRestore, useRuns, useSchedule } from "@/lib/queries"
 import { choice, span, t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Actor } from "@/components/steward/entity"
-import { PageHeader } from "@/components/steward/page-header"
+import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { Stat } from "@/components/steward/stat"
 import { When } from "@/components/steward/when"
@@ -40,7 +40,7 @@ const RETENTION_KEYS = [
 export function BackupsPage() {
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
+      <PageHead
         title={t("steward.backups.title")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -137,7 +137,7 @@ function Runs() {
             rows={answer ? rows : undefined}
             waiting={4}
             rowKey={(run) => run.id}
-            onRowClick={(run) => navigate({ to: "/operations/backups/$id", params: { id: String(run.id) } })}
+            onRowClick={(run) => navigate({ to: "/backups/$id", params: { id: String(run.id) } })}
             columns={[
               {
                 head: t("steward.backups.run"),
@@ -146,7 +146,7 @@ function Runs() {
                 waiting: <SkeletonText width="short" />,
                 render: (run) => (
                   <Link
-                    to="/operations/backups/$id"
+                    to="/backups/$id"
                     params={{ id: String(run.id) }}
                     className="underline-offset-4 tap-target hover:text-primary hover:underline"
                     onClick={(event) => event.stopPropagation()}
@@ -320,12 +320,12 @@ function holds(file: RunFile): string {
 
 /** The page of one backup run: the update run's page with the archives the run saved and pruned. */
 export function BackupRunDetailPage() {
-  const { id } = useParams({ from: "/operations/backups/$id" })
+  const { id } = useParams({ from: "/backups/$id" })
   return (
     <RunPage
       id={id}
       title={t("steward.backups.backup", { id })}
-      list={{ to: "/operations/backups", label: t("steward.backups.all-backups") }}
+      list={{ to: "/backups", label: t("steward.backups.all-backups") }}
     >
       {(run) => <Archives run={run} />}
     </RunPage>

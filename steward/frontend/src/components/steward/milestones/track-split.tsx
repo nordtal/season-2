@@ -214,7 +214,7 @@ export function TrackSplit(props: TrackProps) {
                 <CaretLeftIcon aria-hidden />
               </Button>
               <Step index={open} />
-              <h3 className="min-w-0 flex-1 truncate text-base font-semibold">{name}</h3>
+              <h3 className="min-w-0 flex-1 truncate text-heading font-semibold">{name}</h3>
               <MilestoneActions
                 name={name}
                 index={open}

@@ -23,14 +23,19 @@ const ME: Me = {
 }
 
 const PATHS = [
+  "/network",
   "/services/$name",
-  "/operations/updates",
-  "/operations/updates/$id",
-  "/operations/backups",
-  "/operations/backups/$id",
-  "/access",
+  "/npcs",
+  "/translations",
+  "/updates",
+  "/updates/$id",
+  "/backups",
+  "/backups/$id",
+  "/users",
   "/payments",
   "/journal",
+  "/system",
+  "/account",
 ]
 
 function drawAt(path: string, { open = true }: { open?: boolean } = {}) {
@@ -86,83 +91,56 @@ function atWidth(value: number) {
 }
 
 afterEach(() => {
-  Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1024 })
+  Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1280 })
 })
 
 describe("the frame on a desktop", () => {
-  it("draws the page it was asked for, with no header anywhere", async () => {
+  it("draws the page it was asked for, with no header anywhere in the shell", async () => {
+    atWidth(1280)
     drawAt("/services/smp")
 
     await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
-    assert.isNull(
-      document.querySelector("header"),
-      "The top bar is gone in both states, and what it carried is the island and the account picture.",
-    )
+    assert.isNull(document.querySelector("header"), "The shell draws no top bar header.")
   })
 
-  it("puts the path of the page in the island while the navigation is closed", async () => {
-    drawAt("/services/smp", { open: false })
-
-    await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
-    const island = screen.getByRole("button", { name: "Navigation" }).parentElement!
-    expect(island.textContent).toContain("Steward")
-    expect(island.querySelector("[data-trail]")?.textContent).toContain("SMP")
-    expect(island.querySelector("[data-trail]")?.getAttribute("aria-hidden")).not.toBe("true")
-    expect(screen.getByRole("complementary", { hidden: true }).getAttribute("aria-hidden")).toBe("true")
-  })
-
-  it("folds the path away while the navigation is open, and keeps the mark", async () => {
-    /**
-     * Asks the trail, because "smp" is also an open navigation row and a search of the document would always pass.
-     */
+  it("shows the expanded sidebar with active row and account controls at desktop width", async () => {
+    atWidth(1280)
     drawAt("/services/smp", { open: true })
 
     await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
-    const island = screen.getByRole("button", { name: "Navigation" }).parentElement!
-    expect(island.textContent).toContain("Steward")
-    expect(island.querySelector("[data-trail]")?.getAttribute("aria-hidden")).toBe("true")
-    expect((await screen.findByRole("link", { name: /SMP/ })).getAttribute("aria-current")).toBe("page")
+    const sidebar = screen.getByRole("complementary", { name: "Navigation" })
+    expect(within(sidebar).getByText("Steward")).toBeTruthy()
+    expect(within(sidebar).getByRole("button", { name: "Search pages" })).toBeTruthy()
+    expect(within(sidebar).getByRole("button", { name: /Account/ })).toBeTruthy()
+    expect((await within(sidebar).findByRole("link", { name: /SMP/ })).getAttribute("aria-current")).toBe("page")
   })
 
-  it.each([true, false])("carries search and account in the island with the navigation open: %s", async (open) => {
-    drawAt("/services/smp", { open })
-
-    await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
-    const island = screen.getByRole("button", { name: "Navigation" }).parentElement!
-    expect(within(island).getByRole("button", { name: "Search pages" })).toBeTruthy()
-    expect(within(island).getByRole("button", { name: /Account/ })).toBeTruthy()
-  })
-
-  it("puts the path between the mark and search", async () => {
+  it("collapses to the icon rail when toggled or when open is false", async () => {
+    atWidth(1280)
     drawAt("/services/smp", { open: false })
 
     await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
-    const island = screen.getByRole("button", { name: "Navigation" }).parentElement!
-    const search = within(island).getByRole("button", { name: "Search pages" })
-    assert.isTrue(
-      Boolean(search.compareDocumentPosition(island.querySelector("[data-trail]")!) & Node.DOCUMENT_POSITION_PRECEDING),
-      "The path reads after Steward and before search and account.",
-    )
+    const toggle = screen.getByRole("button", { name: "Navigation" })
+    expect(toggle.getAttribute("aria-expanded")).toBe("false")
+    const sidebar = screen.getByRole("complementary", { name: "Navigation" })
+    expect(within(sidebar).getByRole("button", { name: "Search pages" })).toBeTruthy()
+    expect(within(sidebar).getByRole("button", { name: /Account/ })).toBeTruthy()
+    expect((await within(sidebar).findByRole("link", { name: "SMP" })).getAttribute("aria-current")).toBe("page")
   })
 
-  it("draws no path on the overview, so folding the navigation leaves the gap before search as it is", async () => {
-    drawAt("/", { open: false })
-
-    await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
-    assert.isNull(document.querySelector("[data-trail]"), "An empty path would still take its padding and a gap.")
-  })
-
-  it("has the account within reach of the island, and opens the settings from it", async () => {
+  it("opens the account popover from the sidebar footer", async () => {
+    atWidth(1280)
     drawAt("/")
 
     await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
     fireEvent.click(screen.getByRole("button", { name: /Account/ }))
 
-    expect(await screen.findByText("YubiKey")).toBeTruthy()
+    expect(await screen.findByRole("link", { name: "Account settings" })).toBeTruthy()
     expect(screen.getByRole("button", { name: /Sign out/ })).toBeTruthy()
   })
 
   it("answers the navigation toggle", async () => {
+    atWidth(1280)
     drawAt("/")
     await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
 
@@ -170,32 +148,17 @@ describe("the frame on a desktop", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("true")
     fireEvent.click(toggle)
 
-    /**
-     * The reported state must change, because a screen reader gets it in place of the animation.
-     */
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Navigation" }).getAttribute("aria-expanded")).toBe("false"),
     )
   })
-
-  it("leaves the navigation open on Escape, which belongs to the layer above the page", async () => {
-    drawAt("/services/smp", { open: true })
-    await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
-
-    fireEvent.keyDown(window, { key: "Escape" })
-    fireEvent.keyDown(document.body, { key: "Escape" })
-
-    expect(screen.getByRole("button", { name: "Navigation" }).getAttribute("aria-expanded")).toBe("true")
-  })
 })
 
-describe("where the desktop's frame begins", () => {
-  /**
-   * The column starts at `sm`, not `md`, so an upright tablet gets it. Only the desktop column reads the open cookie.
-   */
+describe("where the desktop sidebar collapses to a rail", () => {
   it.each([
-    [640, "true"],
-    [700, "true"],
+    [1280, "true"],
+    [1024, "true"],
+    [768, "false"],
     [639, "false"],
   ])("at %ipx the navigation starts expanded: %s", async (width, expanded) => {
     atWidth(width)
@@ -204,20 +167,67 @@ describe("where the desktop's frame begins", () => {
     await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
     expect(screen.getByRole("button", { name: "Navigation" }).getAttribute("aria-expanded")).toBe(expanded)
   })
+  it("makes the dimmed workspace inert while the tablet overlay is open and restores focus on close", async () => {
+    atWidth(768)
+    const root = createRootRoute({
+      component: () => (
+        <TooltipProvider delayDuration={300}>
+          <SidebarProvider defaultOpen>
+            <AppFrame me={ME} />
+          </SidebarProvider>
+        </TooltipProvider>
+      ),
+    })
+    const children = [
+      createRoute({
+        getParentRoute: () => root,
+        path: "/",
+        component: () => <button type="button">Latest backup</button>,
+      }),
+      ...PATHS.map((to) => createRoute({ getParentRoute: () => root, path: to, component: () => <p>a page</p> })),
+    ]
+    const router = createRouter({
+      routeTree: root.addChildren(children),
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+    })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    )
+
+    const workspaceButton = await screen.findByRole("button", { name: "Latest backup" })
+    workspaceButton.focus()
+    expect(document.activeElement).toBe(workspaceButton)
+
+    const toggle = screen.getByRole("button", { name: "Navigation" })
+    expect(toggle.getAttribute("aria-expanded")).toBe("false")
+    expect(workspaceButton.closest("[inert]")).toBeNull()
+
+    fireEvent.click(toggle)
+    await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("true"))
+    const inertRegion = workspaceButton.closest("[inert]")
+    expect(inertRegion).not.toBeNull()
+    expect(inertRegion?.getAttribute("aria-hidden")).toBe("true")
+
+    fireEvent.keyDown(window, { key: "Escape" })
+    await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("false"))
+    expect(workspaceButton.closest("[inert]")).toBeNull()
+    expect(document.activeElement).toBe(workspaceButton)
+  })
 })
 
 describe("the frame on a phone", () => {
-  it("draws a dock with the Steward mark and name, search and account, and the list folded", async () => {
+  it("draws a docked bottom bar with brand, search, account, and folded list", async () => {
     asPhone()
     drawAt("/services/smp")
 
     await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
     const toggle = screen.getByRole("button", { name: "Navigation" })
-    // The cookie says open, but the phone navigation has its own state and starts closed.
     expect(toggle.getAttribute("aria-expanded")).toBe("false")
     const dock = toggle.parentElement!
     await waitFor(() => expect(dock.textContent).toContain("Steward"))
-    expect(dock.textContent).not.toContain("SMP")
     expect(dock.querySelector('img[src="/icon.png"]')).toBeTruthy()
     expect(within(dock).getByRole("button", { name: "Search pages" })).toBeTruthy()
     expect(within(dock).getByRole("button", { name: /Account/ })).toBeTruthy()
@@ -236,17 +246,5 @@ describe("the frame on a phone", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Navigation" }).getAttribute("aria-expanded")).toBe("false"),
     )
-  })
-
-  it("keeps the list open on Escape", async () => {
-    asPhone()
-    drawAt("/services/smp")
-    await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
-
-    fireEvent.click(screen.getByRole("button", { name: "Navigation" }))
-    await screen.findByRole("navigation", { name: "Pages" })
-    fireEvent.keyDown(document.body, { key: "Escape" })
-
-    expect(screen.getByRole("button", { name: "Navigation" }).getAttribute("aria-expanded")).toBe("true")
   })
 })

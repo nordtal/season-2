@@ -34,7 +34,7 @@ class SignInAndSessionTest extends WebTestSupport {
                 page.body().contains("<div id=\"root\""),
                 "that should be index.html, not an error page: " + page.body());
 
-        final HttpResponse<String> deep = get(stranger, "/operations/updates/27");
+        final HttpResponse<String> deep = get(stranger, "/updates/27");
         assertEquals(200, deep.statusCode(), "reloading a deep link must land on the page it names: " + deep.body());
 
         assertEquals(200, get(stranger, "/favicon.ico").statusCode());

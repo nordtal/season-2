@@ -1,13 +1,11 @@
 import { GearIcon, LockOpenIcon, SignOutIcon } from "@/components/ui/icons"
+import { Link } from "@tanstack/react-router"
 import { useState } from "react"
 
 import { api } from "@/lib/api"
 import { useEndStepUp } from "@/lib/queries"
 import { useNow } from "@/lib/use-now"
 import type { Me } from "@/lib/api"
-import { NotificationsDialog, useNotificationActions } from "@/app/notifications"
-import { AuthenticatorAppDialogs, AuthenticatorAppRow, useAuthenticatorActions } from "@/app/authenticator-app"
-import { SecurityKeyDialogs, SecurityKeyList, useSecurityKeyActions } from "@/app/security-keys"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { t } from "@/lib/texts"
@@ -64,60 +62,41 @@ export function UserMenu({
 }: {
   me: Me | undefined
   align?: "start" | "end"
-  /** Set when the control is inside an island, which already has the border. */
   plain?: boolean
 }) {
   const [open, setOpen] = useState(false)
-  const keys = useSecurityKeyActions(me)
-  const app = useAuthenticatorActions(me)
-  const notifications = useNotificationActions()
-
-  /**
-   * The popover closes while a question is asked. The dialogs are mounted outside it, so they outlive it.
-   */
-  const asking = keys.asking || app.asking || notifications.open
-  if (asking && open) setOpen(false)
 
   return (
-    <>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            aria-label={me?.name ? t("steward.shell.account-of", { name: me.name }) : t("steward.shell.account")}
-            className={`flex size-control shrink-0 items-center justify-center rounded-full transition-colors duration-150 ease-out focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${plain ? "hover:opacity-80" : "border border-border bg-card hover:border-input focus-visible:border-ring"}`}
-          >
-            <UserAvatar me={me} url={me?.discordAvatarUrl} className="size-8" />
-          </button>
-        </PopoverTrigger>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={me?.name ? t("steward.shell.account-of", { name: me.name }) : t("steward.shell.account")}
+          className={`flex size-control shrink-0 items-center justify-center rounded-full transition-colors duration-150 ease-out focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${plain ? "hover:opacity-80" : "border border-border bg-card hover:border-input focus-visible:border-ring"}`}
+        >
+          <UserAvatar me={me} url={me?.discordAvatarUrl} className="size-8" />
+        </button>
+      </PopoverTrigger>
 
-        {/* At most the phone's width, so a long key name is truncated and its buttons stay in view. */}
-        <PopoverContent align={align} className="flex w-80 flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <UserAvatar me={me} url={me?.discordAvatarUrl} className="size-8" />
-            <div className="flex min-w-0 flex-col">
-              <span className="truncate text-sm font-medium">{me?.name ?? t("steward.shell.unknown")}</span>
-              <span className="truncate font-mono text-xs text-muted-foreground">
-                {t("steward.shell.discord", { id: me?.id ?? NO_VALUE })}
-              </span>
-            </div>
+      <PopoverContent align={align} className="flex w-72 flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <UserAvatar me={me} url={me?.discordAvatarUrl} className="size-8" />
+          <div className="flex min-w-0 flex-col">
+            <span className="truncate text-sm font-medium">{me?.name ?? t("steward.shell.unknown")}</span>
+            <span className="truncate font-mono text-xs text-muted-foreground">
+              {t("steward.shell.discord", { id: me?.id ?? NO_VALUE })}
+            </span>
           </div>
+        </div>
 
-          <StepUpHolding until={me?.stepUpUntil} />
+        <StepUpHolding until={me?.stepUpUntil} />
 
-          <SecurityKeyList state={keys} />
-
-          <AuthenticatorAppRow state={app} />
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="justify-start"
-            onClick={() => notifications.setOpen(true)}
-          >
-            <GearIcon aria-hidden />
-            {t("steward.notifications.title")}
+        <div className="flex flex-col gap-1">
+          <Button asChild variant="ghost" size="sm" className="justify-start" onClick={() => setOpen(false)}>
+            <Link to="/account">
+              <GearIcon aria-hidden />
+              {t("steward.account.open")}
+            </Link>
           </Button>
 
           <Button
@@ -133,12 +112,8 @@ export function UserMenu({
             <SignOutIcon aria-hidden />
             {t("steward.shell.sign-out")}
           </Button>
-        </PopoverContent>
-      </Popover>
-
-      <SecurityKeyDialogs state={keys} />
-      <AuthenticatorAppDialogs state={app} />
-      <NotificationsDialog state={notifications} />
-    </>
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }

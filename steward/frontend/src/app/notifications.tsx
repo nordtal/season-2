@@ -72,10 +72,10 @@ export function useNotificationActions() {
   const supported = pushSupported()
   const [open, setOpen] = useState(false)
   /**
-   * Nothing is fetched until the dialog opens, except the public key, which must be cached before the tap.
+   * Nothing is fetched until the dialog opens, so closed sessions never request push keys that may be unconfigured.
    */
-  const publicKey = useWebPushPublicKey(supported)
-  const subscription = useWebPushSubscription(supported)
+  const publicKey = useWebPushPublicKey(supported && open)
+  const subscription = useWebPushSubscription(supported && open)
   const devices = useWebPushDevices(open)
   const preferences = useAlertPreferences(open)
   const subscribe = useSubscribeWebPush()

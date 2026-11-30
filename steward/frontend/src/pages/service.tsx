@@ -8,13 +8,12 @@ import { bytes, dateTime, percent, relative, NO_VALUE } from "@/lib/format"
 import { useConfigs, useMetrics, useService } from "@/lib/queries"
 import { ServiceConsole } from "@/components/steward/console"
 import { NETWORK, NETWORK_PAGE, ServiceSettings } from "@/components/steward/settings"
-import { NPC_PAGE } from "@/lib/npc-paths"
 import { RouterTab } from "@/components/steward/router/router-tab"
 import { ServicePlugins } from "@/components/steward/plugins"
 import { HungerGamesActions } from "@/components/steward/game-actions"
-import { SmpActions } from "@/components/steward/milestone-track"
+import { SmpActions, TRACK_FILE } from "@/components/steward/milestone-track"
 import { Announcements } from "@/components/steward/announcements"
-import { PageHeader } from "@/components/steward/page-header"
+import { PageHead } from "@/components/steward/page-head"
 import { Stat } from "@/components/steward/stat"
 import { RecreateButton, useRecreateGate } from "@/components/steward/recreate"
 import { ServiceOnlineLine } from "@/components/steward/online"
@@ -30,16 +29,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { choice, since, t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
-import { NpcsTab } from "@/pages/npcs"
-import { NpcEditor } from "@/components/steward/npc/editor"
 
 /**
- * What `/services/$name` keeps in its URL. Console is the default and is never written. `npc` opens one NPC's editor.
+ * What `/services/$name` keeps in its URL. Console is the default and is never written.
  */
 export type ServiceSearch = {
-  tab?: "router" | "settings" | "plugins" | "announcements" | "npcs"
+  tab?: "router" | "settings" | "plugins" | "announcements"
   file?: string
-  npc?: string
 }
 
 export function serviceSearch(search: Record<string, unknown>): ServiceSearch {
@@ -48,177 +44,253 @@ export function serviceSearch(search: Record<string, unknown>): ServiceSearch {
     search.tab === "router" ||
     search.tab === "settings" ||
     search.tab === "plugins" ||
-    search.tab === "announcements" ||
-    search.tab === "npcs"
+    search.tab === "announcements"
   )
     answer.tab = search.tab
   if (typeof search.file === "string" && search.file !== "") answer.file = search.file
-  if (typeof search.npc === "string" && search.npc !== "") answer.npc = search.npc
   return answer
 }
 
-type Tab = "console" | "router" | "settings" | "plugins" | "announcements" | "npcs"
+/** What `/network` keeps in its URL. Gate (`router`) is the default and is never written. */
+export type NetworkSearch = {
+  tab?: "console" | "router" | "settings" | "plugins"
+  file?: string
+}
+
+export function networkSearch(search: Record<string, unknown>): NetworkSearch {
+  const answer: NetworkSearch = {}
+  if (search.tab === "console" || search.tab === "router" || search.tab === "settings" || search.tab === "plugins")
+    answer.tab = search.tab
+  if (typeof search.file === "string" && search.file !== "") answer.file = search.file
+  return answer
+}
+
+type Tab = "console" | "router" | "settings" | "plugins" | "announcements"
+
+function isTab(value: string): value is Tab {
+  return (
+    value === "console" ||
+    value === "router" ||
+    value === "settings" ||
+    value === "plugins" ||
+    value === "announcements"
+  )
+}
 
 /** Returns which tabs this service has, or `undefined` until they are known. */
-export function useServiceTabs(name: string): Tab[] | undefined {
+export function useServiceTabs(name: string, gateFirst = false): Tab[] | undefined {
   const service = useService(name)
   const configs = useConfigs()
   if (service.isPending || configs.isPending) return undefined
-  /** The proxy's page holds the router and the network's settings. */
+  /** The proxy's page holds the gate and the network's settings. */
   const router = name === NETWORK_PAGE
   const settings =
     router ||
     configs.isError ||
     service.data?.hasPlugins === true ||
     (configs.data ?? []).some((file) => file.service === name)
+  if (gateFirst) {
+    return [
+      "router",
+      "console",
+      ...(settings ? (["settings"] as const) : []),
+      ...(service.data?.hasPlugins ? (["plugins"] as const) : []),
+    ]
+  }
   return [
     "console",
     ...(router ? (["router"] as const) : []),
     ...(settings ? (["settings"] as const) : []),
-    ...(name === NPC_PAGE ? (["npcs"] as const) : []),
     ...(name === "discord-bot" ? (["announcements"] as const) : []),
     ...(service.data?.hasPlugins ? (["plugins"] as const) : []),
   ]
 }
 
-/** One service: a head with its actions and who is on it, and its tabs. */
+/** The Network page (`/network`): Gate first, then Console, Settings and Plugins of the proxy. */
+export function NetworkPage() {
+  const search = useSearch({ from: "/network" })
+  const navigate = useNavigate({ from: "/network" })
+  return (
+    <ServiceView
+      name={NETWORK_PAGE}
+      heading={t("steward.shell.page", { page: "network" })}
+      defaultTab="router"
+      gateFirst
+      tab={search.tab ?? "router"}
+      file={search.file}
+      onTab={(next, previousFile) =>
+        void navigate({
+          search:
+            next === "router"
+              ? {}
+              : next === "settings"
+                ? { tab: "settings", file: previousFile }
+                : { tab: next === "console" ? "console" : "plugins" },
+          replace: true,
+        })
+      }
+      onFile={(file, replace) =>
+        void navigate({ search: file ? { tab: "settings", file } : { tab: "settings" }, replace })
+      }
+    />
+  )
+}
+
+/** One service: a head with its state, actions and underlined tabs, then the active workspace. */
 export function ServicePage() {
   const { name } = useParams({ from: "/services/$name" })
   const search = useSearch({ from: "/services/$name" })
   const navigate = useNavigate({ from: "/services/$name" })
+  return (
+    <ServiceView
+      name={name}
+      heading={serviceTitle(name)}
+      defaultTab="console"
+      gateFirst={false}
+      tab={search.tab ?? "console"}
+      file={search.file}
+      onTab={(next, previousFile) =>
+        void navigate({
+          search:
+            next === "console"
+              ? {}
+              : next === "settings"
+                ? { tab: "settings", file: previousFile }
+                : { tab: next === "router" || next === "announcements" ? next : "plugins" },
+          replace: true,
+        })
+      }
+      onFile={(file, replace) =>
+        void navigate({ search: file ? { tab: "settings", file } : { tab: "settings" }, replace })
+      }
+    />
+  )
+}
+
+function ServiceView({
+  name,
+  heading,
+  defaultTab,
+  gateFirst,
+  tab,
+  file,
+  onTab,
+  onFile,
+}: {
+  name: string
+  heading: string
+  defaultTab: Tab
+  gateFirst: boolean
+  tab: Tab
+  file: string | undefined
+  onTab: (next: Tab, previousFile: string | undefined) => void
+  onFile: (file: string | undefined, replace?: boolean) => void
+}) {
   const service = useService(name)
-  const tabs = useServiceTabs(name)
-  const tab: Tab = search.tab ?? "console"
+  const configs = useConfigs()
+  const tabs = useServiceTabs(name, gateFirst)
   const { run } = useRunLock()
+  const hasTrackFile = (configs.data ?? []).some((item) => item.path === TRACK_FILE)
 
   /**
-   * A tab that the service lacks goes back to Console and replaces the entry, so Back skips it.
+   * A tab that the service lacks goes back to its default tab and replaces the entry, so Back skips it.
    */
   useEffect(() => {
     if (tabs && !tabs.includes(tab)) {
-      void navigate({ search: {}, replace: true })
+      onTab(defaultTab, undefined)
     }
-  }, [tabs, tab, navigate])
+  }, [tabs, tab, defaultTab, onTab])
 
-  const editingNpc = tab === "npcs" && search.npc !== undefined
+  const tabStrip = tabs ? (
+    <TabsList variant="line">
+      {tabs.map((each) => (
+        <TabsTrigger key={each} value={each} className="px-3">
+          {each === "router" ? (
+            <>
+              <TERM_ICON.router aria-hidden />
+              {gateFirst ? t("steward.shell.gate") : t("steward.router.tab")}
+            </>
+          ) : each === "console" ? (
+            <>
+              <TERM_ICON.console aria-hidden />
+              {t("steward.service-page.console")}
+            </>
+          ) : each === "settings" ? (
+            <>
+              <TERM_ICON.settings aria-hidden />
+              {t("steward.service-page.settings")}
+            </>
+          ) : each === "announcements" ? (
+            <>
+              <TERM_ICON.announcement aria-hidden />
+              {t("steward.announcements.tab")}
+            </>
+          ) : (
+            <>
+              <TERM_ICON.plugins aria-hidden />
+              {t("steward.service-page.plugins")}
+            </>
+          )}
+        </TabsTrigger>
+      ))}
+    </TabsList>
+  ) : (
+    <div className="flex h-8 items-center gap-2">
+      <Skeleton className="h-5 w-20" />
+      <Skeleton className="h-5 w-20" />
+    </div>
+  )
 
   return (
-    <div className={cn("flex flex-col", editingNpc ? "gap-0" : "gap-6")}>
-      {editingNpc ? null : (
-        <div className="flex flex-col gap-2">
-          <PageHeader title={serviceTitle(name)} actions={<ServiceActions name={name} service={service.data} />} />
-          <ActiveRunLine run={run} name={name} />
-          <ServiceOnlineLine name={name} />
-        </div>
-      )}
+    <Tabs value={tab} onValueChange={(next) => isTab(next) && onTab(next, file)} className="gap-2">
+      <PageHead
+        title={heading}
+        state={<StateBadges service={service.data} className="items-center" />}
+        actions={<ServiceActions name={name} service={service.data} />}
+        tabs={tabStrip}
+      />
 
-      <Tabs
-        value={tab}
-        onValueChange={(next) =>
-          /** A tab change replaces the entry, so Back leaves the page. */
-          void navigate({
-            search: (previous) =>
-              next === "console"
-                ? {}
-                : next === "settings"
-                  ? { tab: "settings", file: previous.file }
-                  : { tab: next === "router" || next === "announcements" || next === "npcs" ? next : "plugins" },
-            replace: true,
-          })
-        }
-        className={editingNpc ? "gap-0" : "gap-6"}
-      >
-        {editingNpc ? null : tabs ? (
-          tabs.length > 1 ? (
-            <TabsList className="w-full sm:w-fit">
-              <TabsTrigger value="console" className="sm:px-3">
-                <TERM_ICON.console aria-hidden />
-                {t("steward.service-page.console")}
-              </TabsTrigger>
-              {tabs.includes("router") ? (
-                <TabsTrigger value="router" className="sm:px-3">
-                  <TERM_ICON.router aria-hidden />
-                  {t("steward.router.tab")}
-                </TabsTrigger>
-              ) : null}
-              {tabs.includes("settings") ? (
-                <TabsTrigger value="settings" className="sm:px-3">
-                  <TERM_ICON.settings aria-hidden />
-                  {t("steward.service-page.settings")}
-                </TabsTrigger>
-              ) : null}
-              {tabs.includes("npcs") ? (
-                <TabsTrigger value="npcs" className="sm:px-3">
-                  <TERM_ICON.npc aria-hidden />
-                  {t("steward.npcs.title")}
-                </TabsTrigger>
-              ) : null}
-              {tabs.includes("announcements") ? (
-                <TabsTrigger value="announcements" className="sm:px-3">
-                  <TERM_ICON.announcement aria-hidden />
-                  {t("steward.announcements.tab")}
-                </TabsTrigger>
-              ) : null}
-              {tabs.includes("plugins") ? (
-                <TabsTrigger value="plugins" className="sm:px-3">
-                  <TERM_ICON.plugins aria-hidden />
-                  {t("steward.service-page.plugins")}
-                </TabsTrigger>
-              ) : null}
-            </TabsList>
-          ) : (
-            /** One tab is still drawn, so the page says what it shows. */
-            <TabsList className="w-full sm:w-fit">
-              <TabsTrigger value="console" className="sm:px-3">
-                <TERM_ICON.console aria-hidden />
-                {t("steward.service-page.console")}
-              </TabsTrigger>
-            </TabsList>
-          )
-        ) : (
-          <Skeleton className="h-8 w-full rounded-lg sm:w-96" />
-        )}
+      <TabsContent value="router" className="flex flex-col gap-4">
+        <ActiveRunLine run={run} name={name} />
+        <ServiceOnlineLine name={name} />
+        {tabs?.includes("router") ? <RouterTab /> : null}
+      </TabsContent>
 
-        <TabsContent value="console" className="flex flex-col gap-6">
-          {/* An unknown service is a 404 from Steward. */}
-          <QueryState query={service}>{(data) => <ServiceHead service={data} name={name} />}</QueryState>
-          <ServiceConsole
-            name={name}
-            hasConsole={service.data?.hasConsole ?? false}
-            capacity={service.data?.logCapacity}
-            offline={offline(run, name, service.data?.state)}
-          />
-          {/* Their own area under the console, because the header's actions are about the container. */}
-          {name === "smp" ? <SmpActions /> : null}
-          {name === "hunger-games" ? <HungerGamesActions /> : null}
-        </TabsContent>
+      <TabsContent value="console" className="flex flex-col gap-4">
+        <ActiveRunLine run={run} name={name} />
+        <ServiceOnlineLine name={name} />
+        {/* An unknown service is a 404 from Steward. */}
+        <QueryState query={service}>
+          {(data) => <ServiceHead service={data} name={name} showState={false} />}
+        </QueryState>
+        <ServiceConsole
+          name={name}
+          hasConsole={service.data?.hasConsole ?? false}
+          capacity={service.data?.logCapacity}
+          offline={offline(run, name, service.data?.state)}
+        />
+        {/* Their own area under the console, because the header's actions are about the container. */}
+        {name === "smp" ? <SmpActions hasDefinition={hasTrackFile} /> : null}
+        {name === "hunger-games" ? <HungerGamesActions /> : null}
+      </TabsContent>
 
-        <TabsContent value="router">{tabs?.includes("router") ? <RouterTab /> : null}</TabsContent>
+      <TabsContent value="settings">
+        <ServiceSettings
+          service={name}
+          also={name === NETWORK_PAGE ? NETWORK : undefined}
+          file={file}
+          onFile={onFile}
+        />
+      </TabsContent>
 
-        <TabsContent value="settings">
-          <ServiceSettings
-            service={name}
-            also={name === NETWORK_PAGE ? NETWORK : undefined}
-            file={search.file}
-            onFile={(file, replace) =>
-              void navigate({ search: file ? { tab: "settings", file } : { tab: "settings" }, replace })
-            }
-          />
-        </TabsContent>
+      <TabsContent value="announcements" className="flex flex-col gap-6">
+        {tabs?.includes("announcements") ? <Announcements /> : null}
+      </TabsContent>
 
-        <TabsContent value="npcs" className="flex flex-col gap-6">
-          {tabs?.includes("npcs") ? search.npc ? <NpcEditor key={search.npc} id={search.npc} /> : <NpcsTab /> : null}
-        </TabsContent>
-
-        <TabsContent value="announcements" className="flex flex-col gap-6">
-          {tabs?.includes("announcements") ? <Announcements /> : null}
-        </TabsContent>
-
-        <TabsContent value="plugins" className="flex flex-col gap-6">
-          <ServicePlugins service={name} />
-        </TabsContent>
-      </Tabs>
-    </div>
+      <TabsContent value="plugins" className="flex flex-col gap-6">
+        <ServicePlugins service={name} />
+      </TabsContent>
+    </Tabs>
   )
 }
 
@@ -361,14 +433,16 @@ export function resting(service: NonNullable<ReturnType<typeof useService>["data
 export function ServiceHead({
   service,
   name,
+  showState = true,
 }: {
   service?: NonNullable<ReturnType<typeof useService>["data"]>
   name: string
+  showState?: boolean
 }) {
   const [minutes, setMinutes] = useState<Range>(360)
   const cpu = useMetrics(name, "cpu_percent", minutes)
   const memory = useMetrics(name, "memory_bytes", minutes)
-  if (service && resting(service)) return <RestingHead service={service} />
+  if (service && resting(service)) return <RestingHead service={service} showState={showState} />
   return (
     /*
      * One band of three fixed lines: names, values, then what draws them. On a phone the state is one compact row above it.
@@ -387,7 +461,7 @@ export function ServiceHead({
             <SkeletonText width="short" className="h-lh" />
           )}
         </span>
-        <StateBadges service={service} />
+        {showState ? <StateBadges service={service} /> : null}
       </div>
       <div className="flex min-w-0 flex-col">
         {/* The range belongs to the stats, so it sits on their name line. */}
@@ -446,15 +520,24 @@ function StateBadges({
 }
 
 /** The head of a one-shot or a standby: its state and, for a one-shot, when its last run ended and how. */
-function RestingHead({ service }: { service: NonNullable<ReturnType<typeof useService>["data"]> }) {
+function RestingHead({
+  service,
+  showState = true,
+}: {
+  service: NonNullable<ReturnType<typeof useService>["data"]>
+  showState?: boolean
+}) {
   const { lastRun } = service
+  if (!showState && !lastRun) return null
   return (
     <section className="flex flex-col gap-y-3 sm:flex-row sm:gap-x-10">
-      <div className="flex shrink-0 flex-col">
-        <span className={cn(NAME_LINE, "max-sm:sr-only")}>{t("steward.operations.state")}</span>
-        {/* Nothing is drawn under a resting service, so its badges take the value line. */}
-        <StateBadges service={service} className="items-center sm:h-8" />
-      </div>
+      {showState ? (
+        <div className="flex shrink-0 flex-col">
+          <span className={cn(NAME_LINE, "max-sm:sr-only")}>{t("steward.operations.state")}</span>
+          {/* Nothing is drawn under a resting service, so its badges take the value line. */}
+          <StateBadges service={service} className="items-center sm:h-8" />
+        </div>
+      ) : null}
       {lastRun ? (
         <div className="flex min-w-0 flex-col">
           <span className={NAME_LINE}>{t("steward.service-page.last-run")}</span>
@@ -475,7 +558,7 @@ function RestingHead({ service }: { service: NonNullable<ReturnType<typeof useSe
 const NAME_LINE = "flex h-6 items-center text-xs font-medium font-heading text-muted-foreground"
 
 /** The value line of the head. Every value on it has one size, so all of them share a baseline. */
-const VALUE_LINE = "flex h-8 items-baseline text-xl whitespace-nowrap tnum max-sm:text-sm"
+const VALUE_LINE = "flex h-8 items-baseline text-title whitespace-nowrap tnum max-sm:text-sm"
 
 /** A `Stat` on the value line, its name before its value. */
 const INLINE = {

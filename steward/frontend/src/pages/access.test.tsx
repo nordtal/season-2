@@ -47,7 +47,7 @@ describe("AccessPage - faces instead of identifiers", () => {
 
     const [name] = await screen.findAllByText("Ally")
     const link = assertElement(name?.closest("a") ?? null, "a link around Ally")
-    expect(link.getAttribute("href")).toBe("/access/214906139328839681")
+    expect(link.getAttribute("href")).toBe("/users/214906139328839681")
     expect(name?.closest("button")).toBeNull()
   })
 })
@@ -134,7 +134,7 @@ describe("AccessPage - a person is one element", () => {
     const cell = assertElement((await rowFor("Ally")).querySelector(":scope > td:first-child"), "the person")
     const [link, ...more] = within(cell).getAllByRole("link")
     expect(more).toEqual([])
-    expect(link?.getAttribute("href")).toBe("/access/214906139328839681")
+    expect(link?.getAttribute("href")).toBe("/users/214906139328839681")
     expect(link?.textContent).toContain("Ally")
     expect(link?.textContent).toContain("AliceMC")
     expect(within(cell).queryAllByRole("button")).toEqual([])

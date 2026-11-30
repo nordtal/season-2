@@ -11,7 +11,7 @@ import { message, t } from "@/lib/texts"
 import { versionJump } from "@/lib/version-jump"
 import { useAvailable, useRefreshAvailable, useRuns, useSchedule } from "@/lib/queries"
 import { Actor } from "@/components/steward/entity"
-import { PageHeader } from "@/components/steward/page-header"
+import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { RunRail } from "@/components/steward/run-rail"
 import { Stat } from "@/components/steward/stat"
@@ -30,7 +30,7 @@ export function UpdatesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
+      <PageHead
         title={t("steward.updates.title")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -257,7 +257,7 @@ function Runs() {
             rows={answer ? rows : undefined}
             waiting={4}
             rowKey={(run) => run.id}
-            onRowClick={(run) => navigate({ to: "/operations/updates/$id", params: { id: String(run.id) } })}
+            onRowClick={(run) => navigate({ to: "/updates/$id", params: { id: String(run.id) } })}
             columns={[
               {
                 head: t("steward.updates.run"),
@@ -266,7 +266,7 @@ function Runs() {
                 waiting: <SkeletonText width="short" />,
                 render: (run) => (
                   <Link
-                    to="/operations/updates/$id"
+                    to="/updates/$id"
                     params={{ id: String(run.id) }}
                     className="underline-offset-4 tap-target hover:text-primary hover:underline"
                     onClick={(event) => event.stopPropagation()}

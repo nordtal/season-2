@@ -221,7 +221,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
         )}
       />
       <div className="flex items-center gap-1.5 px-3 pt-3 pb-1.5">
-        <span className="shrink-0 text-base font-medium font-heading text-muted-foreground tnum">
+        <span className="shrink-0 text-npc-body font-medium font-heading text-muted-foreground tnum">
           {t("steward.npcs.step-number", { number })}
         </span>
         {isStart ? (
@@ -250,7 +250,10 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
       </div>
 
       <div className="px-3 pb-2.5">
-        <p lang={language} className={cn("line-clamp-3 text-lg leading-snug", body === "" && "text-muted-foreground")}>
+        <p
+          lang={language}
+          className={cn("line-clamp-3 text-npc-title leading-snug", body === "" && "text-muted-foreground")}
+        >
           {body || t("steward.npcs.no-text")}
         </p>
       </div>
@@ -264,7 +267,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
               <div
                 key={index}
                 data-row-kind="answer"
-                className="flex min-h-8 items-center justify-between gap-2 rounded-md bg-secondary py-1 pr-1 pl-2 text-base leading-snug text-secondary-foreground"
+                className="flex min-h-8 items-center justify-between gap-2 rounded-md bg-secondary py-1 pr-1 pl-2 text-npc-body leading-snug text-secondary-foreground"
               >
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-sm bg-muted text-sm font-medium text-muted-foreground tnum">
                   {index + 1}
@@ -289,7 +292,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
         ) : step.menu !== undefined ? (
           <div
             data-row-kind="action"
-            className="flex min-h-8 items-center justify-between gap-2 rounded-md bg-accent pr-1 pl-2 text-base font-medium text-accent-foreground"
+            className="flex min-h-8 items-center justify-between gap-2 rounded-md bg-accent pr-1 pl-2 text-npc-body font-medium text-accent-foreground"
           >
             <ArrowSquareOutIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
             <TruncatedLabel text={thenLabel} tip={thenLabel} />
@@ -298,7 +301,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
         ) : (
           <div
             data-row-kind={thenOpen ? "end" : "continue"}
-            className="flex min-h-8 items-center justify-between gap-2 pr-1 pl-1 text-base text-muted-foreground"
+            className="flex min-h-8 items-center justify-between gap-2 pr-1 pl-1 text-npc-body text-muted-foreground"
           >
             {thenOpen ? (
               <SquareIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground/70" />

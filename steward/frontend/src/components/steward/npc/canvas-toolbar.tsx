@@ -7,6 +7,7 @@ import { type Language, LANGUAGES, NODE_WIDTH, type NodeSize, sizeOf, stepOf } f
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 import type { SourcePort, StepFlowEdge } from "@/components/steward/npc/step-node"
+import { ShortcutKeys } from "@/components/steward/kbd"
 import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
 
@@ -273,7 +274,7 @@ export function CanvasToolbar({
     <div
       ref={toolbarRef}
       data-canvas-toolbar
-      className="absolute top-3 left-3 z-10 flex max-w-[calc(100%-(--spacing(6)))] flex-nowrap items-center gap-0.5 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
+      className="absolute top-3 left-3 z-10 flex max-w-[calc(100%-(--spacing(6)))] flex-wrap items-center gap-0.5 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
     >
       <div className="flex shrink-0 items-center gap-0.5">
         <Button type="button" variant="ghost" size="sm" className="gap-1 px-1.5" onClick={onAddStep}>
@@ -287,7 +288,14 @@ export function CanvasToolbar({
       </div>
       <span className="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden />
       <div className="flex shrink-0 items-center">
-        <Hint tip={t("steward.npcs.undo")}>
+        <Hint
+          tip={
+            <span className="inline-flex items-center gap-1.5">
+              <span>{t("steward.npcs.undo")}</span>
+              <ShortcutKeys keys="Mod+Z" />
+            </span>
+          }
+        >
           <Button
             type="button"
             variant="ghost"
@@ -299,7 +307,15 @@ export function CanvasToolbar({
             <ArrowCounterClockwiseIcon aria-hidden />
           </Button>
         </Hint>
-        <Hint tip={t("steward.npcs.redo")}>
+        <Hint
+          tip={
+            <span className="inline-flex items-center gap-1.5">
+              <span>{t("steward.npcs.redo")}</span>
+              <ShortcutKeys keys="Mod+Shift+Z" />
+              <ShortcutKeys keys="Mod+Y" />
+            </span>
+          }
+        >
           <Button
             type="button"
             variant="ghost"

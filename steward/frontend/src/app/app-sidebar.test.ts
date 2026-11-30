@@ -2,10 +2,18 @@ import { describe, expect, it } from "vitest"
 
 import { activeEntryId, resolveHref } from "@/app/app-sidebar"
 import { navigation } from "@/app/navigation"
-import { topologyOf } from "@/components/steward/network/topology"
-import { NETWORK_MAP } from "@/lib/query-fixtures"
 
-const NAVIGATION = navigation(topologyOf(NETWORK_MAP).names)
+const NAVIGATION = navigation()
+
+describe("primary navigation", () => {
+  it("keeps Hunger Games and its navigation chord out of the 13-row sidebar", () => {
+    const entries = NAVIGATION.flatMap((group) => group.entries)
+
+    expect(entries).toHaveLength(13)
+    expect(entries.some((entry) => entry.id === "service-hunger-games")).toBe(false)
+    expect(entries.some((entry) => entry.shortcut === "g h")).toBe(false)
+  })
+})
 
 describe("activeEntryId - the longest match wins", () => {
   it("lights up the start page for / and nothing else", () => {
@@ -13,24 +21,22 @@ describe("activeEntryId - the longest match wins", () => {
   })
 
   it("does not light up the start page for a path that merely begins with a slash", () => {
-    expect(activeEntryId("/access", NAVIGATION)).not.toBe("overview")
+    expect(activeEntryId("/users", NAVIGATION)).not.toBe("overview")
   })
 
   it("picks the nested entry over its parent, which is the whole reason it is not a predicate", () => {
-    expect(activeEntryId("/operations/updates/27", NAVIGATION)).toBe("operations-updates")
-    expect(activeEntryId("/operations/backups", NAVIGATION)).toBe("operations-backups")
+    expect(activeEntryId("/updates/27", NAVIGATION)).toBe("updates")
+    expect(activeEntryId("/backups", NAVIGATION)).toBe("backups")
   })
 
   it("keeps the right service selected rather than all of them", () => {
-    /**
-     * Every service entry shares `/services`, so the resolved href with the service name selects the entry.
-     */
     expect(activeEntryId("/services/limbo", NAVIGATION)).toBe("service-limbo")
-    expect(activeEntryId("/services/steward", NAVIGATION)).toBe("service-steward")
+    expect(activeEntryId("/services/smp", NAVIGATION)).toBe("service-smp")
+    expect(activeEntryId("/services/steward", NAVIGATION)).toBeNull()
   })
 
   it("keeps Backups selected while you are reading one backup run", () => {
-    expect(activeEntryId("/operations/backups/27", NAVIGATION)).toBe("operations-backups")
+    expect(activeEntryId("/backups/27", NAVIGATION)).toBe("backups")
   })
 
   it("answers null for a path that is in no group, so the sidebar draws no selection", () => {
@@ -40,7 +46,7 @@ describe("activeEntryId - the longest match wins", () => {
 
 describe("resolveHref", () => {
   it("leaves a path with no parameters alone", () => {
-    expect(resolveHref("/operations")).toBe("/operations")
+    expect(resolveHref("/system")).toBe("/system")
   })
 
   it("substitutes a parameter and escapes it, because a service name reaches the URL", () => {

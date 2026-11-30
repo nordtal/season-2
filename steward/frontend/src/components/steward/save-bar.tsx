@@ -1,0 +1,111 @@
+import { SpinnerIcon } from "@/components/ui/icons"
+import { useId } from "react"
+
+import { ShortcutKeys } from "@/components/steward/kbd"
+import { Hint } from "@/components/steward/status"
+import { Button } from "@/components/ui/button"
+import { useShortcut } from "@/lib/shortcuts"
+import { t } from "@/lib/texts"
+import { cn } from "@/lib/utils"
+
+/**
+ * Docked 48 px footer bar for views with a draft: shows change count, any blocking error with a jump action,
+ * Discard, and Save bound to Ctrl/Cmd+S.
+ */
+export function SaveBar({
+  changes,
+  saving = false,
+  error,
+  onJumpToError,
+  onDiscard,
+  onSave,
+  saveLabel = t("steward.form.save"),
+  savingLabel = t("steward.form.saving"),
+  discardLabel = t("steward.form.discard"),
+  shortcutId,
+  className,
+}: {
+  changes: number
+  saving?: boolean
+  error?: string | null
+  onJumpToError?: () => void
+  onDiscard: () => void
+  onSave: () => void
+  saveLabel?: string
+  savingLabel?: string
+  discardLabel?: string
+  shortcutId?: string
+  className?: string
+}) {
+  const instanceId = useId()
+  const resolvedShortcutId = shortcutId ?? `editor.save.${instanceId}`
+  const visible = changes > 0 || Boolean(error)
+  const canSave = changes > 0 && !saving && !error
+
+  // Keep Ctrl/Cmd+S bound while the bar is visible so a blocked or in-flight save never triggers the browser's save dialog.
+  useShortcut(
+    {
+      id: resolvedShortcutId,
+      keys: "Mod+S",
+      label: saveLabel,
+      scope: "Editor",
+      allowInInput: true,
+      run: () => {
+        if (canSave) onSave()
+        else if (error && !saving) onJumpToError?.()
+      },
+    },
+    visible,
+  )
+
+  if (!visible) return null
+
+  return (
+    <div
+      data-slot="save-bar"
+      className={cn(
+        "flex min-h-savebar shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-card px-4 py-2",
+        className,
+      )}
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="text-label font-medium text-foreground tnum">
+          {t("steward.form.changed", { count: changes })}
+        </span>
+        {error ? (
+          onJumpToError ? (
+            <button
+              type="button"
+              onClick={onJumpToError}
+              className="truncate rounded-sm text-label text-destructive underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              {error}
+            </button>
+          ) : (
+            <span role="alert" className="truncate text-label text-destructive">
+              {error}
+            </span>
+          )
+        ) : null}
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={onDiscard}>
+          {discardLabel}
+        </Button>
+        <Hint
+          tip={
+            <span className="inline-flex items-center gap-1.5">
+              <span>{saveLabel}</span>
+              <ShortcutKeys keys="Mod+S" />
+            </span>
+          }
+        >
+          <Button type="button" variant="default" size="sm" disabled={!canSave} onClick={onSave}>
+            {saving ? <SpinnerIcon aria-hidden className="animate-spin" /> : null}
+            {saving ? savingLabel : saveLabel}
+          </Button>
+        </Hint>
+      </div>
+    </div>
+  )
+}

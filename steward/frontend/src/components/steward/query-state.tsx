@@ -1,8 +1,9 @@
-import { PlugsIcon, TrayIcon } from "@/components/ui/icons"
+import { PlugsIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import type { ReactNode } from "react"
 
 import { ApiError, errorMessage } from "@/lib/api"
+import { EmptyState } from "@/components/steward/empty-state"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -23,17 +24,7 @@ export function Loading({ rows = 5, label }: { rows?: number; label?: string }) 
 }
 
 export function Empty({ title, note, action }: { title: string; note?: string; action?: ReactNode }) {
-  return (
-    // Inside a card the card is the frame, so the dashed one goes.
-    <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-border px-6 py-10 text-center in-data-[slot=card]:border-none">
-      <TrayIcon className="size-5 text-muted-foreground" aria-hidden />
-      <div className="flex flex-col gap-1">
-        <p className="text-sm font-medium">{title}</p>
-        {note ? <p className="max-w-prose text-sm text-muted-foreground">{note}</p> : null}
-      </div>
-      {action}
-    </div>
-  )
+  return <EmptyState title={title} note={note} action={action} />
 }
 
 /** `write` is set where an action failed rather than a read, so the heading does not speak of loading. */

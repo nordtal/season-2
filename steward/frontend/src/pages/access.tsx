@@ -12,7 +12,7 @@ import { usePeople } from "@/lib/queries"
 import { Entity } from "@/components/steward/entity"
 import { DataTable, type Column, type Sort } from "@/components/steward/data-table"
 import { FilterBar, FilterChoice, FilterMenu, FilterOption, SearchField } from "@/components/steward/filter-bar"
-import { PageHeader } from "@/components/steward/page-header"
+import { PageHead } from "@/components/steward/page-head"
 import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
 import {
@@ -176,7 +176,7 @@ function PersonLink({ person }: { person: Person }) {
       }
     >
       <Link
-        to="/access/$id"
+        to="/users/$id"
         params={{ id: person.discordId }}
         onPointerEnter={(event) => setCut(cutOff(event.currentTarget))}
         onFocus={(event) => setCut(cutOff(event.currentTarget))}
@@ -284,7 +284,7 @@ export function AccessPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={t("steward.people.title")} />
+      <PageHead title={t("steward.people.title")} />
 
       <div className="flex flex-col gap-3">
         <FilterBar>
@@ -372,7 +372,7 @@ export function AccessPage() {
                   columns={peopleColumns(list, now)}
                   rows={paged}
                   rowKey={(person) => person.discordId}
-                  onRowClick={(person) => navigate({ to: "/access/$id", params: { id: person.discordId } })}
+                  onRowClick={(person) => navigate({ to: "/users/$id", params: { id: person.discordId } })}
                   sort={sort}
                   onSortChange={(next) => {
                     setSort(next)

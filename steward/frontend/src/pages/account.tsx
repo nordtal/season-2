@@ -1,0 +1,71 @@
+import { GearIcon } from "@/components/ui/icons"
+
+import { AuthenticatorAppDialogs, AuthenticatorAppRow, useAuthenticatorActions } from "@/app/authenticator-app"
+import { NotificationsDialog, useNotificationActions } from "@/app/notifications"
+import { SecurityKeyDialogs, SecurityKeyList, useSecurityKeyActions } from "@/app/security-keys"
+import { StepUpHolding, UserAvatar } from "@/app/user-menu"
+import { PageHead } from "@/components/steward/page-head"
+import { Panel } from "@/components/steward/panel"
+import { QueryState } from "@/components/steward/query-state"
+import { Button } from "@/components/ui/button"
+import { NO_VALUE } from "@/lib/format"
+import { useMe } from "@/lib/queries"
+import { t } from "@/lib/texts"
+
+/** Account settings: signed-in identity, security keys, authenticator app and notifications. */
+export function AccountPage() {
+  const meQuery = useMe()
+  const me = meQuery.data
+  const keys = useSecurityKeyActions(me)
+  const app = useAuthenticatorActions(me)
+  const notifications = useNotificationActions()
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHead title={t("steward.shell.page", { page: "account" })} />
+
+      <QueryState query={meQuery} rows={4}>
+        {() => (
+          <div className="grid max-w-4xl grid-cols-1 gap-6 lg:grid-cols-2">
+            <Panel title={t("steward.account.identity")}>
+              <div className="flex flex-col gap-4">
+                <div className="flex items-center gap-3">
+                  <UserAvatar me={me} url={me?.discordAvatarUrl} className="size-10" />
+                  <div className="flex min-w-0 flex-col">
+                    <span className="truncate text-body font-medium text-foreground">
+                      {me?.name ?? t("steward.shell.unknown")}
+                    </span>
+                    <span className="truncate text-caption text-muted-foreground tnum">
+                      {t("steward.shell.discord", { id: me?.id ?? NO_VALUE })}
+                    </span>
+                  </div>
+                </div>
+                <StepUpHolding until={me?.stepUpUntil} />
+              </div>
+            </Panel>
+
+            <Panel title={t("steward.account.notifications")}>
+              <div className="flex items-center justify-between gap-3">
+                <Button type="button" variant="secondary" size="sm" onClick={() => notifications.setOpen(true)}>
+                  <GearIcon aria-hidden />
+                  {t("steward.account.manage-notifications")}
+                </Button>
+              </div>
+            </Panel>
+
+            <Panel title={t("steward.account.security")} className="lg:col-span-2">
+              <div className="flex flex-col gap-4">
+                <SecurityKeyList state={keys} />
+                <AuthenticatorAppRow state={app} />
+              </div>
+            </Panel>
+          </div>
+        )}
+      </QueryState>
+
+      <SecurityKeyDialogs state={keys} />
+      <AuthenticatorAppDialogs state={app} />
+      <NotificationsDialog state={notifications} />
+    </div>
+  )
+}

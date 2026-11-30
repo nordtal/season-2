@@ -8,9 +8,8 @@ const source = path.resolve(path.dirname(fileURLToPath(import.meta.url)))
 const STACKED_RULE = "@container (width < --theme(--container-rows))"
 
 /**
- * Source rules that keep the interface fitting a 390px screen, because jsdom has no layout to measure.
- *
- * They only prove that a rule is still written. A change to a width needs a picture from `ui-shots`.
+ * Source rules that keep the desktop-first interface reflowing cleanly to a 390px phone screen,
+ * because jsdom has no layout to measure.
  */
 /** Comments are stripped first, because a comment that explains a grid is not a grid. */
 function everyClassAttribute(directory: string): Array<{ file: string; classes: string }> {
@@ -84,7 +83,7 @@ function everyIconLink(directory: string): Array<{ file: string; tag: string; cl
   return found
 }
 
-describe("the rules that make it fit on a phone", () => {
+describe("the rules that make it reflow to a phone", () => {
   it("keeps every text field at 16px below md, since iOS zooms into anything smaller", () => {
     /**
      * The palette on an iPhone zoomed in on focus and stayed zoomed, with its list cut off at the right edge.

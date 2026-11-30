@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { PhoneBarSlot } from "@/app/island"
+import { PhoneBarSlot } from "@/app/frames"
 import { resetDrafts } from "@/lib/drafts"
 import { setPendingJump, takePendingJump } from "@/lib/settings-search"
 import type { ConfigEntry } from "@/lib/api"

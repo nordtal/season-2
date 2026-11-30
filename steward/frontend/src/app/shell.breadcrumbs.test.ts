@@ -12,30 +12,34 @@ describe("breadcrumbsFor", () => {
   })
 
   it("names the sections it knows and builds each href cumulatively", () => {
-    expect(breadcrumbsFor("/operations/updates/27")).toEqual([
+    expect(breadcrumbsFor("/updates/27")).toEqual([
       { label: "Overview", href: "/" },
-      { label: "Operations", href: "/operations" },
-      { label: "Updates", href: "/operations/updates" },
-      { label: "Run #27", href: "/operations/updates/27" },
+      { label: "Updates", href: "/updates" },
+      { label: "Run #27", href: "/updates/27" },
     ])
   })
 
   it.each([
-    ["/operations/backups/12", "Backup #12"],
-    ["/operations/runs/249", "Run #249"],
+    ["/backups/12", "Backup #12"],
+    ["/updates/249", "Run #249"],
   ])("names the run %s by its kind and number", (path, label) => {
     expect(breadcrumbsFor(path).at(-1)?.label).toBe(label)
   })
 
-  it("puts the NPCs tab and the NPC open in it under the SMP page", () => {
-    expect(breadcrumbsFor("/services/smp", undefined, "Runa", { tab: "npcs", npc: "n1" }).slice(-2)).toEqual([
-      { label: "NPCs", href: "/services/smp", search: { tab: "npcs" } },
-      { label: "Runa", href: "/services/smp", search: { tab: "npcs", npc: "n1" } },
+  it("names an NPC editor route under NPCs", () => {
+    expect(breadcrumbsFor("/npcs/n1", undefined, "Runa")).toEqual([
+      { label: "Overview", href: "/" },
+      { label: "NPCs", href: "/npcs" },
+      { label: "Runa", href: "/npcs/n1" },
     ])
-    expect(breadcrumbsFor("/services/smp", undefined, undefined, { tab: "settings" }).at(-1)?.label).toBe("SMP")
   })
 
-  it.each([["/translations", "Translations"]])("names %s by its page", (path, label) => {
+  it.each([
+    ["/translations", "Translations"],
+    ["/network", "Network"],
+    ["/system", "System"],
+    ["/account", "Account"],
+  ])("names %s by its page", (path, label) => {
     expect(breadcrumbsFor(path).at(-1)?.label).toBe(label)
   })
 
@@ -54,9 +58,9 @@ describe("breadcrumbsFor", () => {
       spins: 0,
     }
     const people = [ally]
-    expect(breadcrumbsFor("/access/123", people).at(-1)).toEqual({ label: "Ally", href: "/access/123" })
-    expect(breadcrumbsFor("/access/123").at(-1)?.label).toBe("123")
-    expect(breadcrumbsFor("/access/456", people).at(-1)?.label).toBe("No user with this ID")
+    expect(breadcrumbsFor("/users/123", people).at(-1)).toEqual({ label: "Ally", href: "/users/123" })
+    expect(breadcrumbsFor("/users/123").at(-1)?.label).toBe("123")
+    expect(breadcrumbsFor("/users/456", people).at(-1)?.label).toBe("No user with this ID")
   })
 
   it("decodes a segment that a person should read", () => {
@@ -93,7 +97,7 @@ describe("useDocumentTitle", () => {
   it("names the tab after the deepest crumb, and the overview after the brand", () => {
     const brand = document.title
     const { rerender } = renderHook(({ path }) => useDocumentTitle(breadcrumbsFor(path)), {
-      initialProps: { path: "/operations/backups" },
+      initialProps: { path: "/backups" },
     })
     expect(document.title).toBe("Backups")
     rerender({ path: "/" })

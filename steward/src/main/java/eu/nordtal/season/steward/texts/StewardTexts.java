@@ -86,6 +86,12 @@ public interface StewardTexts {
 
         BackupDialogs backupSettings();
 
+        ShortcutsTexts shortcuts();
+
+        SystemPage system();
+
+        AccountPage account();
+
         @Name("Service")
         interface Service {
 

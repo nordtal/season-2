@@ -81,10 +81,10 @@ function backend(answer: unknown, sent: Sent[]) {
   })
 }
 
-function draw(at = "/operations/backups") {
+function draw(at = "/backups") {
   const root = createRootRoute()
   const routeTree = root.addChildren([
-    createRoute({ getParentRoute: () => root, path: "/operations/backups", component: BackupDestinationsPanel }),
+    createRoute({ getParentRoute: () => root, path: "/backups", component: BackupDestinationsPanel }),
   ])
   const history = createMemoryHistory({ initialEntries: [at] })
   const router = createRouter({ routeTree, history })
@@ -182,7 +182,7 @@ describe("BackupDestinationsPanel", () => {
 
   it("names the outcome of a consent once and drops it from the address", async () => {
     vi.stubGlobal("fetch", backend(destinations(), []))
-    const { history } = draw("/operations/backups?google=declined")
+    const { history } = draw("/backups?google=declined")
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Google access was declined. Nothing was connected."))
     await waitFor(() => expect(history.location.search).toBe(""))

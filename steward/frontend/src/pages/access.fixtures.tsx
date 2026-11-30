@@ -224,7 +224,7 @@ export function draw(node: ReactNode, at = "/") {
   // A router, because Entity draws a service as a link to its page and the roster a person as one to theirs.
   const root = createRootRoute({ component: () => <>{node}</> })
   const service = createRoute({ getParentRoute: () => root, path: "/services/$name" })
-  const personPage = createRoute({ getParentRoute: () => root, path: "/access/$id" })
+  const personPage = createRoute({ getParentRoute: () => root, path: "/users/$id" })
   const router = createRouter({
     routeTree: root.addChildren([service, personPage]),
     history: createMemoryHistory({ initialEntries: [at] }),

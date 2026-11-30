@@ -37,15 +37,19 @@ function draw(fetchImpl: ReturnType<typeof vi.fn>) {
 
   const root = createRootRoute()
   const routeTree = root.addChildren([
-    createRoute({ getParentRoute: () => root, path: "/", component: () => <NavList marker="text" /> }),
+    createRoute({ getParentRoute: () => root, path: "/", component: () => <NavList /> }),
+    createRoute({ getParentRoute: () => root, path: "/network", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/services/$name", component: nothing }),
-    createRoute({ getParentRoute: () => root, path: "/operations/updates", component: nothing }),
-    createRoute({ getParentRoute: () => root, path: "/operations/updates/$id", component: nothing }),
-    createRoute({ getParentRoute: () => root, path: "/operations/backups", component: nothing }),
-    createRoute({ getParentRoute: () => root, path: "/operations/backups/$id", component: nothing }),
-    createRoute({ getParentRoute: () => root, path: "/access", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/npcs", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/translations", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/updates", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/backups", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/backups/$id", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/users", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/payments", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/journal", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/system", component: nothing }),
   ])
   const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ["/"] }) })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })

@@ -3,12 +3,13 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
-import { useIsMobile } from "@/hooks/use-mobile"
+import { useIsCompactDesktop, useIsMobile } from "@/hooks/use-mobile"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { useShortcut } from "@/lib/shortcuts"
+import { t } from "@/lib/texts"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
-const SIDEBAR_KEYBOARD_SHORTCUT = "b"
 
 type SidebarContextProps = {
   open: boolean
@@ -16,6 +17,10 @@ type SidebarContextProps = {
   openMobile: boolean
   setOpenMobile: (open: boolean) => void
   isMobile: boolean
+  compact: boolean
+  compactExpanded: boolean
+  setCompactExpanded: (open: boolean) => void
+  shown: boolean
   toggleSidebar: () => void
 }
 
@@ -43,7 +48,9 @@ function SidebarProvider({
   onOpenChange?: (open: boolean) => void
 }) {
   const isMobile = useIsMobile()
+  const compact = useIsCompactDesktop()
   const [openMobile, setOpenMobile] = React.useState(false)
+  const [compactExpanded, setCompactExpanded] = React.useState(false)
 
   const [_open, _setOpen] = React.useState(defaultOpen)
   const open = openProp ?? _open
@@ -61,21 +68,22 @@ function SidebarProvider({
     [setOpenProp, open],
   )
 
+  const shown = isMobile ? openMobile : compact ? compactExpanded : open
+
   const toggleSidebar = React.useCallback(() => {
-    return isMobile ? setOpenMobile((wasOpen) => !wasOpen) : setOpen((wasOpen) => !wasOpen)
-  }, [isMobile, setOpen, setOpenMobile])
+    if (isMobile) setOpenMobile((wasOpen) => !wasOpen)
+    else if (compact) setCompactExpanded((wasOpen) => !wasOpen)
+    else setOpen((wasOpen) => !wasOpen)
+  }, [isMobile, compact, setOpen])
 
-  React.useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === SIDEBAR_KEYBOARD_SHORTCUT && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault()
-        toggleSidebar()
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown)
-    return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [toggleSidebar])
+  useShortcut({
+    id: "global.toggle-sidebar",
+    keys: "Mod+B",
+    label: t("steward.shell.navigation"),
+    scope: "Global",
+    allowInInput: true,
+    run: () => toggleSidebar(),
+  })
 
   const contextValue = React.useMemo<SidebarContextProps>(
     () => ({
@@ -84,9 +92,13 @@ function SidebarProvider({
       isMobile,
       openMobile,
       setOpenMobile,
+      compact,
+      compactExpanded,
+      setCompactExpanded,
+      shown,
       toggleSidebar,
     }),
-    [open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar],
+    [open, setOpen, isMobile, openMobile, compact, compactExpanded, shown, toggleSidebar],
   )
 
   return (

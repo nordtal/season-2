@@ -10,20 +10,18 @@ const WIDTHS = {
   full: "w-full",
 } as const
 
+const SKELETON_CLASS = "skeleton-shimmer rounded-md bg-muted"
+
 /**
  * It sits inside the data component's own layout, so nothing jumps. `index.css` explains the shimmer beside `@utility skeleton-shimmer`.
  */
 function Skeleton({ className, width, ...props }: React.ComponentProps<"div"> & { width?: keyof typeof WIDTHS }) {
   return (
-    <div
-      data-slot="skeleton"
-      className={cn("skeleton-shimmer rounded-md bg-muted", width ? WIDTHS[width] : undefined, className)}
-      {...props}
-    />
+    <div data-slot="skeleton" className={cn(SKELETON_CLASS, width ? WIDTHS[width] : undefined, className)} {...props} />
   )
 }
 
-/** It is `h-lh` tall, so it has the height of the line it replaces. */
+/** It is `h-lh` tall, so it has the height of the line it replaces. Renders inline spans so it is valid inside `<p>`. */
 function SkeletonText({
   width = "medium",
   className,
@@ -33,10 +31,10 @@ function SkeletonText({
     <span
       data-slot="skeleton-text"
       aria-hidden
-      className={cn("flex h-lh items-center", WIDTHS[width], className)}
+      className={cn("inline-flex h-lh items-center align-middle", WIDTHS[width], className)}
       {...props}
     >
-      <Skeleton className="h-7/10 w-full" />
+      <span data-slot="skeleton" className={cn(SKELETON_CLASS, "block h-7/10 w-full")} />
     </span>
   )
 }

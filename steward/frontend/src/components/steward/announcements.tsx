@@ -6,7 +6,7 @@ import { ACCESS_FILE, FALLBACK_LANGUAGES, announcementTargets } from "@/lib/anno
 import { defaultChannels, matches, missing, templateOf, titleOf } from "@/lib/announcements"
 import { dateTime, relative } from "@/lib/format"
 import { ENGLISH, type Language } from "@/lib/message-text"
-import { useAnnouncements, useConfig, useCreateAnnouncement, useDocuments } from "@/lib/queries"
+import { useAnnouncements, useConfig, useConfigs, useCreateAnnouncement, useDocuments } from "@/lib/queries"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 import { AnnouncementItem, DeliveryPills } from "@/components/steward/announcement-item"
@@ -47,7 +47,10 @@ function AnnouncementsView({
   sent: AnnouncementView[]
   template: DocumentView | undefined
 }) {
-  const file = useConfig(ACCESS_FILE)
+  const configs = useConfigs(false)
+  const hasAccessFile =
+    configs.data !== undefined ? configs.data.some((item) => item.path === ACCESS_FILE) : configs.fetchStatus === "idle"
+  const file = useConfig(ACCESS_FILE, hasAccessFile)
   const targets = announcementTargets(file.data)
   const languages = targets?.languages.map((language) => language.tag) ?? FALLBACK_LANGUAGES
   const [open, setOpen] = useState<number>()

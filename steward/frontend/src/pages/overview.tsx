@@ -10,6 +10,7 @@ import { OnlineLine, useOnline } from "@/components/steward/online"
 import { MetricChart } from "@/components/steward/metric-chart"
 import { Stat, UsageBar } from "@/components/steward/stat"
 import { SkeletonText } from "@/components/steward/query-state"
+import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { Button } from "@/components/ui/button"
 import { JournalStream } from "@/pages/journal"
@@ -23,8 +24,7 @@ export function OverviewPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* The players line heads the page on screen. */}
-      <h1 className="sr-only">{t("steward.shell.page", { page: "overview" })}</h1>
+      <PageHead title={t("steward.shell.page", { page: "overview" })} />
       <OnlineLine online={online} />
 
       <MetricRow />
@@ -122,7 +122,7 @@ function MetricRow() {
       </MetricTile>
 
       {/* `/operations/backups` holds what this number summarises. */}
-      <Link to="/operations/backups" className="flex min-w-0 flex-col gap-1.5">
+      <Link to="/backups" className="flex min-w-0 flex-col gap-1.5">
         <Stat
           label={t("steward.overview.latest-backup")}
           value={newest ? relative(newest.modified) : backups.data ? t("steward.overview.none") : undefined}

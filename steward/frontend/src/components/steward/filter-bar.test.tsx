@@ -137,7 +137,7 @@ function sourceFiles(directory: string): string[] {
  */
 const OWN_MAGNIFIER = new Map<string, string>([
   [path.join("components", "ui", "command.tsx"), "the Ctrl+K field, which cmdk draws"],
-  [path.join("app", "island.tsx"), "the dock's button that opens Ctrl+K, not a field"],
+  [path.join("app", "frames.tsx"), "the sidebar and phone bar button that opens Ctrl+K, not a field"],
   [path.join("components", "steward", "filter-bar.tsx"), "the filter bar itself"],
   [path.join("components", "ui", "icons.tsx"), "the icon set, which defines the magnifier"],
 ])

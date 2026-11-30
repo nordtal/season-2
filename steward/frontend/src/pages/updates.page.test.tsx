@@ -133,13 +133,13 @@ const nothing = () => null
 function draw() {
   const root = createRootRoute()
   const routeTree = root.addChildren([
-    createRoute({ getParentRoute: () => root, path: "/operations/updates", component: UpdatesPage }),
-    createRoute({ getParentRoute: () => root, path: "/operations/updates/$id", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/updates", component: UpdatesPage }),
+    createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/services/$name", component: nothing }),
   ])
   const router = createRouter({
     routeTree,
-    history: createMemoryHistory({ initialEntries: ["/operations/updates"] }),
+    history: createMemoryHistory({ initialEntries: ["/updates"] }),
   })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -280,7 +280,7 @@ describe("UpdatesPage - the runs and the buttons", () => {
 
 describe("runPath", () => {
   it("sends a backup to Backups and every other kind to Updates", () => {
-    expect(runPath({ id: 7, kind: "BACKUP" })).toEqual({ to: "/operations/backups/$id", params: { id: "7" } })
-    expect(runPath({ id: 8, kind: "DOWN" })).toEqual({ to: "/operations/updates/$id", params: { id: "8" } })
+    expect(runPath({ id: 7, kind: "BACKUP" })).toEqual({ to: "/backups/$id", params: { id: "7" } })
+    expect(runPath({ id: 8, kind: "DOWN" })).toEqual({ to: "/updates/$id", params: { id: "8" } })
   })
 })

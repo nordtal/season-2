@@ -78,9 +78,9 @@ function share(task: TrackTask): number {
   return task.target > 0 ? Math.min(100, Math.floor((task.amount * 100) / task.target)) : 0
 }
 
-export function SmpActions() {
+export function SmpActions({ hasDefinition = true }: { hasDefinition?: boolean } = {}) {
   const track = useSmpTrack()
-  const definition = useConfig(TRACK_FILE)
+  const definition = useConfig(TRACK_FILE, hasDefinition)
   const [ask, setAsk] = useState<Ask | null>(null)
   const steps = track.data ? trackSteps(track.data, definition.data) : undefined
   const done = steps?.filter((step) => step.state === "UNLOCKED").length

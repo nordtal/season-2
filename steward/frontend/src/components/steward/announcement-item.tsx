@@ -60,7 +60,7 @@ export function AnnouncementItem({
               <ArrowLeftIcon aria-hidden />
             </Button>
           </Hint>
-          <h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{heading}</h2>
+          <h2 className="min-w-0 flex-1 truncate text-heading font-semibold">{heading}</h2>
           {toggle}
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">

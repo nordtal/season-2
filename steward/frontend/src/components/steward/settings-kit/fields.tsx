@@ -131,21 +131,19 @@ function Shell<G extends GroupId>({
   children: ReactNode
 }) {
   return (
-    <div className={cn("flex min-w-0 items-end gap-1", className)}>
-      <Field
-        id={id}
-        label={node.label}
-        explanation={node.explanation || undefined}
-        unit={unit}
-        width={width}
-        changed={changed}
-        error={error}
-        className="min-w-0 flex-1"
-      >
-        {children}
-      </Field>
-      {changed && group.writable ? <ResetButton label={node.label} onReset={() => group.reset(path)} /> : null}
-    </div>
+    <Field
+      id={id}
+      label={node.label}
+      explanation={node.explanation || undefined}
+      unit={unit}
+      width={width}
+      changed={changed}
+      error={error}
+      action={changed && group.writable ? <ResetButton label={node.label} onReset={() => group.reset(path)} /> : null}
+      className={className}
+    >
+      {children}
+    </Field>
   )
 }
 
@@ -153,7 +151,7 @@ function ResetButton({ label, onReset }: { label: string; onReset: () => void })
   const name = t("steward.settings-kit.reset", { setting: label })
   return (
     <Hint tip={name}>
-      <Button type="button" variant="ghost" size="icon" aria-label={name} onClick={onReset}>
+      <Button type="button" variant="ghost" size="icon" className="shrink-0" aria-label={name} onClick={onReset}>
         <ArrowCounterClockwiseIcon aria-hidden />
       </Button>
     </Hint>

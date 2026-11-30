@@ -1,4 +1,4 @@
-import { CheckIcon, PlusIcon, XIcon } from "@/components/ui/icons"
+import { CheckIcon, InfoIcon, PlusIcon, XIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import type { Icon } from "@/components/ui/icons"
 import { type ReactNode, createContext, use, useMemo, useState } from "react"
@@ -252,6 +252,7 @@ export function ReferencePicker({
   face,
   className,
   action,
+  compact = false,
   onChange,
 }: {
   id: string
@@ -265,6 +266,8 @@ export function ReferencePicker({
   face?: ReactNode
   className?: string
   action?: ReactNode
+  /** Keeps the unavailable-catalogue notice inside an inline info tooltip for toolbar pickers. */
+  compact?: boolean
   onChange: (values: string[]) => void
 }) {
   const { choices, icons, pending } = useChoices(reference, sibling)
@@ -273,6 +276,22 @@ export function ReferencePicker({
   if (pending) return <Skeleton className={multi ? "h-8 w-24" : "h-9 w-full"} />
 
   if (choices.unavailable !== undefined && choices.choices.length === 0) {
+    if (compact) {
+      return (
+        <div className="flex min-w-0 items-center gap-1.5">
+          {typed}
+          <Hint tip={choices.unavailable}>
+            <span
+              tabIndex={0}
+              aria-label={choices.unavailable}
+              className="inline-flex shrink-0 items-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <InfoIcon className="size-3.5" aria-hidden />
+            </span>
+          </Hint>
+        </div>
+      )
+    }
     return (
       <div className="flex flex-col gap-1.5">
         {typed}

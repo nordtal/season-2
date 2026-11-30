@@ -12,7 +12,7 @@ const WIDTH_CLASS: Record<FieldWidth, string> = {
   sm: "w-field-sm max-w-full",
   md: "w-field-md max-w-full",
   lg: "w-field-lg max-w-full",
-  full: "w-full",
+  full: "flex-1",
 }
 
 type ControlProps = {
@@ -35,6 +35,7 @@ export function Field({
   width = "full",
   changed = false,
   error,
+  action,
   children,
   className,
 }: {
@@ -50,6 +51,8 @@ export function Field({
   /** Marks a value that differs from its default. */
   changed?: boolean
   error?: ReactNode
+  /** Action placed beside the control row, above any validation error. */
+  action?: ReactNode
   children: ReactNode
   className?: string
 }) {
@@ -94,16 +97,19 @@ export function Field({
           {explanation}
         </p>
       ) : null}
-      <div className={cn("relative min-w-0", WIDTH_CLASS[width])}>
-        {control}
-        {unit ? (
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-caption text-muted-foreground"
-          >
-            {unit}
-          </span>
-        ) : null}
+      <div className="flex min-w-0 items-center gap-1">
+        <div className={cn("relative min-w-0", WIDTH_CLASS[width])}>
+          {control}
+          {unit ? (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-caption text-muted-foreground"
+            >
+              {unit}
+            </span>
+          ) : null}
+        </div>
+        {action}
       </div>
       {error ? (
         <p id={errorId} role="alert" className="text-caption text-destructive">

@@ -183,18 +183,20 @@ export function AreaEditorPanel({
     <section className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         {beforeWorld}
-        <Select value={world ?? ""} onValueChange={choose} disabled={off || editing || names.length === 0}>
-          <SelectTrigger aria-label={t("steward.game.area-world")} className="max-sm:w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {names.map((entry) => (
-              <SelectItem key={entry} value={entry}>
-                {entry}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {names.length > 1 ? (
+          <Select value={world ?? ""} onValueChange={choose} disabled={off || editing}>
+            <SelectTrigger aria-label={t("steward.game.area-world")} className="max-sm:w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {names.map((entry) => (
+                <SelectItem key={entry} value={entry}>
+                  {entry}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
         <CaptureStartButton
           label={t("steward.game.edit-areas")}
           disabled={off || editing || world === undefined}

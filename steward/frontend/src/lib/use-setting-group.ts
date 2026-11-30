@@ -140,6 +140,14 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
   const saveError =
     failure === null || refusal !== null || sent !== JSON.stringify(draft) ? null : errorMessage(failure)
 
+  const write = (path: string, value: Json) => {
+    const leaf = leafOf(group.schema, path)
+    if (leaf === path) return set(path, value)
+    const next = structuredClone(valueAt(values, leaf) ?? null)
+    putAt(next, path.slice(leaf.length + 1).split("."), value)
+    set(leaf, next)
+  }
+
   return {
     id,
     group,
@@ -163,15 +171,15 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
       if (isJson(value)) set(path, value)
     },
     read: (path) => valueAt(values, path),
-    write: (path, value) => {
-      const leaf = leafOf(group.schema, path)
-      if (leaf === path) return set(path, value)
-      const next = structuredClone(valueAt(values, leaf) ?? null)
-      putAt(next, path.slice(leaf.length + 1).split("."), value)
-      set(leaf, next)
+    write,
+    reset: (path) => {
+      const fallback = valueAt(group.defaults, path)
+      if (fallback !== undefined) write(path, fallback)
     },
-    reset: (path) => set(path, valueAt(group.defaults, path) ?? null),
-    differs: (path) => !sameJson(valueAt(values, path), valueAt(group.defaults, path)),
+    differs: (path) => {
+      const fallback = valueAt(group.defaults, path)
+      return fallback !== undefined && !sameJson(valueAt(values, path), fallback)
+    },
     errorAt: (path) => errorsById.get(path),
     unread,
     changes,

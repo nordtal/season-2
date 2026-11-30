@@ -1,5 +1,5 @@
 import { PlusIcon, TrashIcon } from "@/components/ui/icons"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { EmptyState } from "@/components/steward/empty-state"
 import { Field } from "@/components/steward/field"
@@ -74,6 +74,7 @@ function Border({
   const [chosen, choose] = useState<string | null>(null)
   const [selection, select] = useState<PlanSelection>(null)
   const [liveDraft, setLiveDraft] = useState<LiveDraft | null>(null)
+  const inspector = useRef<HTMLDivElement>(null)
   const at = Math.max(
     worlds.findIndex((world) => world.world === (chosen ?? worlds[0]?.world)),
     0,
@@ -81,6 +82,12 @@ function Border({
   const world = worlds[at]
   const areas = world?.polygons ?? []
   const area = selection === null ? null : Number(selection.polygon)
+  const selectedPolygon = selection?.polygon ?? null
+  useEffect(() => {
+    if (selectedPolygon === null) return
+    const viewport = inspector.current?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')
+    if (viewport) viewport.scrollTop = 0
+  }, [selectedPolygon])
   const centre = border.values["border-centre"]
 
   const bound = DIAMETERS.find(([name]) => names[name] === world?.world)?.[1]
@@ -147,6 +154,7 @@ function Border({
           />
         </div>
         <PlanView
+          key={world?.world ?? ""}
           label={t("steward.settings-kit.border-plan", { world: world?.world ?? "" })}
           circles={circles}
           polygons={polygons}
@@ -177,144 +185,149 @@ function Border({
           </ul>
         ) : null}
       </div>
-      <ScrollArea className="min-h-0 shrink-0 border-t border-border bg-card lg:w-80 lg:border-t-0 lg:border-l 2xl:w-inspector">
-        <div className="flex flex-col gap-6 p-4">
-          <FormSection title={t("steward.settings-kit.border-vanilla")} columns={2}>
-            <NumberSetting group={border} path="border-centre.x" width="full" />
-            <NumberSetting group={border} path="border-centre.z" width="full" />
-            <NumberSetting
-              group={border}
-              path="start-border-diameter"
-              width="full"
-              className="sm:col-span-2"
-              unit={t("steward.settings-kit.unit-blocks")}
-            />
-            <NumberSetting
-              group={border}
-              path="nether-border-diameter"
-              width="full"
-              className="sm:col-span-2"
-              unit={t("steward.settings-kit.unit-blocks")}
-            />
-            <NumberSetting
-              group={border}
-              path="end-border-diameter"
-              width="full"
-              className="sm:col-span-2"
-              unit={t("steward.settings-kit.unit-blocks")}
-            />
-            <NumberSetting
-              group={border}
-              path="border-expansion-blocks-per-second"
-              width="full"
-              className="sm:col-span-2"
-              unit={t("steward.settings-kit.unit-blocks-per-second")}
-            />
-          </FormSection>
-          {world === undefined ? (
-            <EmptyState title={t("steward.settings-kit.border-no-worlds")} />
-          ) : (
-            <FormSection
-              title={t("steward.settings-kit.border-wall", { world: world.world })}
-              columns={1}
-              actions={
-                <RemoveAction
-                  label={t("steward.form.remove-named", { name: world.world })}
-                  disabled={!walls.writable}
-                  onClick={() => {
-                    walls.write(
-                      "worlds",
-                      worlds.filter((_, index) => index !== at),
-                    )
-                    choose(null)
-                    select(null)
-                  }}
-                />
-              }
-            >
-              <SwitchSetting group={walls} path={`worlds.${at}.enabled`} />
-              <Field
-                id={fieldId(walls.id, "worlds")}
-                label={walls.node("worlds.polygons").label}
-                explanation={walls.node("worlds.polygons").explanation}
-                changed={walls.differs(`worlds.${at}.polygons`)}
-                error={walls.errorAt(`worlds.${at}.polygons`) ?? walls.errorAt("worlds")}
-              >
-                <div id={fieldId(walls.id, "worlds")} tabIndex={-1} className="flex flex-col outline-none">
-                  {areas.map((polygon, index) => (
-                    <ListRow
-                      key={index}
-                      selected={area === index}
-                      trailing={t("steward.settings-kit.border-corners", { count: polygon.corners.length })}
-                      onClick={() => select({ polygon: String(index) })}
-                    >
-                      {polygon.name || t("steward.game.area-numbered", { index: index + 1 })}
-                    </ListRow>
-                  ))}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="mt-2 self-start"
+      <div
+        ref={inspector}
+        className="flex min-h-0 shrink-0 border-t border-border bg-card lg:w-80 lg:border-t-0 lg:border-l 2xl:w-inspector"
+      >
+        <ScrollArea className="min-h-0 flex-1">
+          <div className="flex flex-col gap-6 p-4">
+            {area !== null && areas[area] !== undefined ? (
+              <FormSection
+                title={areas[area].name || t("steward.game.area-numbered", { index: area + 1 })}
+                columns={1}
+                actions={
+                  <RemoveAction
+                    label={t("steward.form.remove-named", {
+                      name: areas[area].name || t("steward.game.area-numbered", { index: area + 1 }),
+                    })}
                     disabled={!walls.writable}
                     onClick={() => {
-                      writeAreas([
-                        ...areas,
-                        { name: "", corners: starterCorners(centre, extentOf(circles, polygons, [])) },
-                      ])
-                      select({ polygon: String(areas.length) })
+                      writeAreas(areas.filter((_, index) => index !== area))
+                      select(null)
                     }}
-                  >
-                    <PlusIcon aria-hidden />
-                    {t("steward.settings-kit.border-add-area")}
-                  </Button>
-                </div>
-              </Field>
-              <AreaEditorPanel
-                worlds={[world.world]}
-                shapesForWorld={() => areas.map((polygon) => ({ ...polygon, bottom: 0, top: 0 }))}
-                heights={false}
-                disabled={!walls.writable}
-                liveDraft={liveDraft}
-                onDraftChange={setLiveDraft}
-                onSave={(_, shapes, done) => {
-                  writeAreas(shapes.map((shape) => ({ name: shape.name, corners: shape.corners })))
-                  done()
-                }}
+                  />
+                }
+              >
+                <TextSetting group={walls} path={`worlds.${at}.polygons.${area}.name`} width="full" />
+                <Corners
+                  walls={walls}
+                  path={`worlds.${at}.polygons.${area}.corners`}
+                  corners={areas[area].corners}
+                  selected={selection?.corner}
+                  onSelect={(corner) => select({ polygon: String(area), corner })}
+                  onChange={(corners) => writeCorners(area, corners)}
+                  onStart={() => writeCorners(area, starterCorners(centre, extentOf(circles, polygons, [])))}
+                />
+              </FormSection>
+            ) : null}
+            <FormSection title={t("steward.settings-kit.border-vanilla")} columns={2}>
+              <NumberSetting group={border} path="border-centre.x" width="full" />
+              <NumberSetting group={border} path="border-centre.z" width="full" />
+              <NumberSetting
+                group={border}
+                path="start-border-diameter"
+                width="full"
+                className="sm:col-span-2"
+                unit={t("steward.settings-kit.unit-blocks")}
+              />
+              <NumberSetting
+                group={border}
+                path="nether-border-diameter"
+                width="full"
+                className="sm:col-span-2"
+                unit={t("steward.settings-kit.unit-blocks")}
+              />
+              <NumberSetting
+                group={border}
+                path="end-border-diameter"
+                width="full"
+                className="sm:col-span-2"
+                unit={t("steward.settings-kit.unit-blocks")}
+              />
+              <NumberSetting
+                group={border}
+                path="border-expansion-blocks-per-second"
+                width="full"
+                className="sm:col-span-2"
+                unit={t("steward.settings-kit.unit-blocks-per-second")}
               />
             </FormSection>
-          )}
-          {area !== null && areas[area] !== undefined ? (
-            <FormSection
-              title={areas[area].name || t("steward.game.area-numbered", { index: area + 1 })}
-              columns={1}
-              actions={
-                <RemoveAction
-                  label={t("steward.form.remove-named", {
-                    name: areas[area].name || t("steward.game.area-numbered", { index: area + 1 }),
-                  })}
+            {world === undefined ? (
+              <EmptyState title={t("steward.settings-kit.border-no-worlds")} />
+            ) : (
+              <FormSection
+                title={t("steward.settings-kit.border-wall", { world: world.world })}
+                columns={1}
+                actions={
+                  <RemoveAction
+                    label={t("steward.form.remove-named", { name: world.world })}
+                    disabled={!walls.writable}
+                    onClick={() => {
+                      walls.write(
+                        "worlds",
+                        worlds.filter((_, index) => index !== at),
+                      )
+                      choose(null)
+                      select(null)
+                    }}
+                  />
+                }
+              >
+                <SwitchSetting group={walls} path={`worlds.${at}.enabled`} />
+                <Field
+                  id={fieldId(walls.id, "worlds")}
+                  label={walls.node("worlds.polygons").label}
+                  explanation={walls.node("worlds.polygons").explanation}
+                  changed={walls.differs(`worlds.${at}.polygons`)}
+                  error={walls.errorAt(`worlds.${at}.polygons`) ?? walls.errorAt("worlds")}
+                >
+                  <div id={fieldId(walls.id, "worlds")} tabIndex={-1} className="flex flex-col outline-none">
+                    {areas.map((polygon, index) => (
+                      <ListRow
+                        key={index}
+                        selected={area === index}
+                        trailing={t("steward.settings-kit.border-corners", { count: polygon.corners.length })}
+                        onClick={() => select({ polygon: String(index) })}
+                      >
+                        {polygon.name || t("steward.game.area-numbered", { index: index + 1 })}
+                      </ListRow>
+                    ))}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="mt-2 self-start"
+                      disabled={!walls.writable}
+                      onClick={() => {
+                        writeAreas([
+                          ...areas,
+                          { name: "", corners: starterCorners(centre, extentOf(circles, polygons, [])) },
+                        ])
+                        select({ polygon: String(areas.length) })
+                      }}
+                    >
+                      <PlusIcon aria-hidden />
+                      {t("steward.settings-kit.border-add-area")}
+                    </Button>
+                  </div>
+                </Field>
+                <AreaEditorPanel
+                  worlds={[world.world]}
+                  shapesForWorld={() => areas.map((polygon) => ({ ...polygon, bottom: 0, top: 0 }))}
+                  heights={false}
                   disabled={!walls.writable}
-                  onClick={() => {
-                    writeAreas(areas.filter((_, index) => index !== area))
-                    select(null)
+                  liveDraft={liveDraft}
+                  onDraftChange={setLiveDraft}
+                  onSave={(_, shapes, done) => {
+                    writeAreas(shapes.map((shape) => ({ name: shape.name, corners: shape.corners })))
+                    done()
                   }}
                 />
-              }
-            >
-              <TextSetting group={walls} path={`worlds.${at}.polygons.${area}.name`} width="full" />
-              <Corners
-                walls={walls}
-                path={`worlds.${at}.polygons.${area}.corners`}
-                corners={areas[area].corners}
-                selected={selection?.corner}
-                onSelect={(corner) => select({ polygon: String(area), corner })}
-                onChange={(corners) => writeCorners(area, corners)}
-                onStart={() => writeCorners(area, starterCorners(centre, extentOf(circles, polygons, [])))}
-              />
-            </FormSection>
-          ) : null}
-        </div>
-      </ScrollArea>
+              </FormSection>
+            )}
+          </div>
+        </ScrollArea>
+      </div>
     </div>
   )
 }
@@ -395,6 +408,7 @@ function Corners({
         onMove={(from, to) => onChange(corners.toSpliced(from, 1).toSpliced(to, 0, corners[from] ?? { x: 0, z: 0 }))}
         onDuplicate={(index) => onChange(corners.toSpliced(index + 1, 0, corners[index] ?? { x: 0, z: 0 }))}
         onRemove={corners.length > 3 ? (index) => onChange(corners.toSpliced(index, 1)) : undefined}
+        compactActions
       />
     </Field>
   )

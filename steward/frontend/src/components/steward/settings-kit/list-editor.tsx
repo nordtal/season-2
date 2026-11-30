@@ -1,9 +1,10 @@
-import { ArrowDownIcon, ArrowUpIcon, CopyIcon, TrashIcon } from "@/components/ui/icons"
+import { ArrowDownIcon, ArrowUpIcon, CopyIcon, DotsThreeIcon, TrashIcon } from "@/components/ui/icons"
 import { useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { EmptyState } from "@/components/steward/empty-state"
 import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 
@@ -34,6 +35,7 @@ export function ListEditor<R>({
   onMove,
   onDuplicate,
   onRemove,
+  compactActions = false,
   className,
 }: {
   id?: string
@@ -51,11 +53,17 @@ export function ListEditor<R>({
   onMove?: (from: number, to: number) => void
   onDuplicate?: (index: number) => void
   onRemove?: (index: number) => void
+  /** Packs row actions into a single menu button so narrow tables keep room for inputs. */
+  compactActions?: boolean
   className?: string
 }) {
   const [dragged, setDragged] = useState<number | null>(null)
   const actions = (onMove ? 2 : 0) + (onDuplicate ? 1 : 0) + (onRemove ? 1 : 0)
-  const tracks = [onMove ? "2rem" : null, ...columns.map((column) => column.track), actions > 0 ? "max-content" : null]
+  const tracks = [
+    onMove ? (compactActions ? "1.5rem" : "2rem") : null,
+    ...columns.map((column) => column.track),
+    actions > 0 ? "max-content" : null,
+  ]
     .filter((track) => track !== null)
     .join(" ")
 
@@ -92,7 +100,11 @@ export function ListEditor<R>({
       aria-label={label}
       tabIndex={-1}
       data-slot="list-editor"
-      className={cn("grid min-w-0 grid-cols-1 gap-x-3 text-body outline-none", className)}
+      className={cn(
+        "grid min-w-0 grid-cols-1 text-body outline-none",
+        compactActions ? "gap-x-2" : "gap-x-3",
+        className,
+      )}
       style={{ gridTemplateColumns: tracks }}
       onKeyDown={onKeyDown}
     >
@@ -145,42 +157,92 @@ export function ListEditor<R>({
             ))}
             {actions > 0 ? (
               <div role="cell" className="flex items-center justify-end gap-0.5">
-                {onMove ? (
+                {compactActions ? (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={t("steward.settings-kit.row-actions")}
+                        disabled={disabled}
+                      >
+                        <DotsThreeIcon aria-hidden />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {onMove ? (
+                        <>
+                          <DropdownMenuItem
+                            disabled={disabled || index === 0}
+                            onSelect={() => onMove(index, index - 1)}
+                          >
+                            <ArrowUpIcon aria-hidden />
+                            {t("steward.game.move-up", { name })}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            disabled={disabled || index === rows.length - 1}
+                            onSelect={() => onMove(index, index + 1)}
+                          >
+                            <ArrowDownIcon aria-hidden />
+                            {t("steward.game.move-down", { name })}
+                          </DropdownMenuItem>
+                        </>
+                      ) : null}
+                      {onDuplicate ? (
+                        <DropdownMenuItem disabled={disabled} onSelect={() => onDuplicate(index)}>
+                          <CopyIcon aria-hidden />
+                          {t("steward.settings-kit.duplicate", { name })}
+                        </DropdownMenuItem>
+                      ) : null}
+                      {onRemove ? (
+                        <DropdownMenuItem variant="destructive" disabled={disabled} onSelect={() => onRemove(index)}>
+                          <TrashIcon aria-hidden />
+                          {t("steward.form.remove-named", { name })}
+                        </DropdownMenuItem>
+                      ) : null}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ) : (
                   <>
-                    <RowAction
-                      label={t("steward.game.move-up", { name })}
-                      disabled={disabled || index === 0}
-                      onClick={() => onMove(index, index - 1)}
-                    >
-                      <ArrowUpIcon aria-hidden />
-                    </RowAction>
-                    <RowAction
-                      label={t("steward.game.move-down", { name })}
-                      disabled={disabled || index === rows.length - 1}
-                      onClick={() => onMove(index, index + 1)}
-                    >
-                      <ArrowDownIcon aria-hidden />
-                    </RowAction>
+                    {onMove ? (
+                      <>
+                        <RowAction
+                          label={t("steward.game.move-up", { name })}
+                          disabled={disabled || index === 0}
+                          onClick={() => onMove(index, index - 1)}
+                        >
+                          <ArrowUpIcon aria-hidden />
+                        </RowAction>
+                        <RowAction
+                          label={t("steward.game.move-down", { name })}
+                          disabled={disabled || index === rows.length - 1}
+                          onClick={() => onMove(index, index + 1)}
+                        >
+                          <ArrowDownIcon aria-hidden />
+                        </RowAction>
+                      </>
+                    ) : null}
+                    {onDuplicate ? (
+                      <RowAction
+                        label={t("steward.settings-kit.duplicate", { name })}
+                        disabled={disabled}
+                        onClick={() => onDuplicate(index)}
+                      >
+                        <CopyIcon aria-hidden />
+                      </RowAction>
+                    ) : null}
+                    {onRemove ? (
+                      <RowAction
+                        label={t("steward.form.remove-named", { name })}
+                        disabled={disabled}
+                        onClick={() => onRemove(index)}
+                      >
+                        <TrashIcon aria-hidden />
+                      </RowAction>
+                    ) : null}
                   </>
-                ) : null}
-                {onDuplicate ? (
-                  <RowAction
-                    label={t("steward.settings-kit.duplicate", { name })}
-                    disabled={disabled}
-                    onClick={() => onDuplicate(index)}
-                  >
-                    <CopyIcon aria-hidden />
-                  </RowAction>
-                ) : null}
-                {onRemove ? (
-                  <RowAction
-                    label={t("steward.form.remove-named", { name })}
-                    disabled={disabled}
-                    onClick={() => onRemove(index)}
-                  >
-                    <TrashIcon aria-hidden />
-                  </RowAction>
-                ) : null}
+                )}
               </div>
             ) : null}
           </div>

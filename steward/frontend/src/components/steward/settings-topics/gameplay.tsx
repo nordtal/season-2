@@ -71,19 +71,26 @@ function SpawnStation({ rails }: { rails: SettingGroupState<"smp/rails"> }) {
       className="sm:col-span-2 lg:col-span-3"
     >
       {station === undefined ? (
-        <Button
-          id={id}
-          type="button"
-          variant="outline"
-          disabled={!rails.writable}
-          onClick={() => rails.write("spawn-station", [node.defaults ?? {}])}
-        >
-          <PlusIcon aria-hidden />
-          {t("steward.settings-kit.gameplay-set-station")}
-        </Button>
+        <div id={id} tabIndex={-1} className="outline-none">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!rails.writable}
+            onClick={() => rails.write("spawn-station", [node.defaults ?? {}])}
+          >
+            <PlusIcon aria-hidden />
+            {t("steward.settings-kit.gameplay-set-station")}
+          </Button>
+        </div>
       ) : (
-        <div id={id} tabIndex={-1} className="flex flex-wrap items-center gap-2 outline-none">
-          <div className="w-field-md max-w-full">
+        <div id={id} tabIndex={-1} className="flex flex-wrap items-end gap-2 outline-none">
+          <div className="flex w-field-md max-w-full flex-col gap-1">
+            <label
+              htmlFor={fieldId(rails.id, "spawn-station.0.world")}
+              className="text-caption font-medium text-muted-foreground"
+            >
+              {rails.node("spawn-station.world").label}
+            </label>
             <ReferencePicker
               id={fieldId(rails.id, "spawn-station.0.world")}
               label={rails.node("spawn-station.world").label}
@@ -95,19 +102,26 @@ function SpawnStation({ rails }: { rails: SettingGroupState<"smp/rails"> }) {
               onChange={(values) => rails.write("spawn-station.0.world", values[0] ?? "")}
             />
           </div>
-          {(["x", "y", "z"] as const).map((key) => (
-            <NumberBox
-              key={key}
-              id={fieldId(rails.id, `spawn-station.0.${key}`)}
-              aria-label={rails.node(`spawn-station.${key}`).label}
-              value={station[key]}
-              whole
-              disabled={!rails.writable}
-              className="w-field-xs"
-              onChange={(value) => rails.write(`spawn-station.0.${key}`, value)}
-              onProblem={(problem) => rails.unread(`spawn-station.0.${key}`, problem)}
-            />
-          ))}
+          {(["x", "y", "z"] as const).map((key) => {
+            const coordId = fieldId(rails.id, `spawn-station.0.${key}`)
+            const coordLabel = rails.node(`spawn-station.${key}`).label
+            return (
+              <div key={key} className="flex flex-col gap-1">
+                <label htmlFor={coordId} className="text-caption font-medium text-muted-foreground">
+                  {coordLabel}
+                </label>
+                <NumberBox
+                  id={coordId}
+                  value={station[key]}
+                  whole
+                  disabled={!rails.writable}
+                  className="w-field-xs"
+                  onChange={(value) => rails.write(`spawn-station.0.${key}`, value)}
+                  onProblem={(problem) => rails.unread(`spawn-station.0.${key}`, problem)}
+                />
+              </div>
+            )
+          })}
           <TakePosition
             shape="block"
             disabled={!rails.writable}

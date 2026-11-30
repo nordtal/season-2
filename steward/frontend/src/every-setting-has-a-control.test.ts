@@ -18,10 +18,22 @@ function escaped(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
-/** Whether a topic's source names a field: as a quoted path or key, as a property read or as a property written. */
+/**
+ * Whether a topic's source names a field: a non-list path must appear verbatim, and a list-record path must name every
+ * enclosing list segment as well as its leaf key.
+ */
 function names(source: string, field: string): boolean {
-  const key = escaped(field.split(".").at(-1) ?? field)
-  return new RegExp(`["'\`.]${key}["'\`]|\\.${key}\\b|\\b${key}:|["']${escaped(field)}["']`).test(source)
+  if (!field.includes("*")) return new RegExp(`["']${escaped(field)}["']`).test(source)
+  const segments = field.split(".*.")
+  const leaf = segments.at(-1) ?? field
+  const parents = segments.slice(0, -1)
+  const hasParent = (segment: string) => {
+    const quoted = escaped(segment)
+    return new RegExp(`["'\`.]${quoted}["'\`.]|\\.${quoted}\\b`).test(source)
+  }
+  const key = escaped(leaf)
+  const hasLeaf = new RegExp(`["'\`.]${key}["'\`]|\\.${key}\\b|\\b${key}:`).test(source)
+  return parents.every(hasParent) && hasLeaf
 }
 
 describe("every setting has a control", () => {
@@ -64,5 +76,12 @@ describe("every setting has a control", () => {
         .filter((field) => !names(source, field))
       expect({ source: topic.source, missing }).toEqual({ source: topic.source, missing: [] })
     }
+  })
+
+  it("rejects a missing nested non-list path even when a list record reuses the same leaf name", () => {
+    const borderSource = readFileSync(join(SRC, "components/steward/settings-topics/border.tsx"), "utf8")
+    const withoutCentreX = borderSource.replaceAll("border-centre.x", "removed")
+    expect(names(withoutCentreX, "border-centre.x")).toBe(false)
+    expect(names(withoutCentreX, "worlds.*.polygons.*.corners.*.x")).toBe(true)
   })
 })

@@ -16,7 +16,7 @@ import { actionIcon } from "@/components/steward/actions"
 import { MessageText } from "@/components/steward/message-text"
 import { Actor, Entity } from "@/components/steward/entity"
 import { FilterBar, SearchField } from "@/components/steward/filter-bar"
-import { PageHeader } from "@/components/steward/page-header"
+import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { RunStatus, StatusBadge, runKind, runStatus } from "@/components/steward/status"
@@ -461,7 +461,7 @@ export function JournalPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={t("steward.journal.title")} />
+      <PageHead title={t("steward.journal.title")} />
       <div className="flex flex-col gap-2">
         <FilterBar>
           <SearchField

@@ -10,6 +10,7 @@ import { OnlineLine, useOnline } from "@/components/steward/online"
 import { MetricChart } from "@/components/steward/metric-chart"
 import { Stat, UsageBar } from "@/components/steward/stat"
 import { SkeletonText } from "@/components/steward/query-state"
+import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { Button } from "@/components/ui/button"
 import { JournalStream } from "@/pages/journal"
@@ -23,8 +24,7 @@ export function OverviewPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* The players line heads the page on screen. */}
-      <h1 className="sr-only">{t("steward.shell.page", { page: "overview" })}</h1>
+      <PageHead title={t("steward.shell.page", { page: "overview" })} />
       <OnlineLine online={online} />
 
       <MetricRow />

@@ -11,7 +11,7 @@ import { useBackups, useRestore, useRuns, useSchedule } from "@/lib/queries"
 import { choice, span, t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Actor } from "@/components/steward/entity"
-import { PageHeader } from "@/components/steward/page-header"
+import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { Stat } from "@/components/steward/stat"
 import { When } from "@/components/steward/when"
@@ -40,7 +40,7 @@ const RETENTION_KEYS = [
 export function BackupsPage() {
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
+      <PageHead
         title={t("steward.backups.title")}
         actions={
           <div className="flex flex-wrap items-center gap-2">

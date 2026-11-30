@@ -593,7 +593,7 @@ export function InspectorHeader({
 }) {
   return (
     <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2">
-      <h2 className="truncate text-base font-semibold font-heading text-foreground tnum">
+      <h2 className="truncate text-heading font-semibold font-heading text-foreground tnum">
         {t("steward.npcs.step-number", { number })}
       </h2>
       <div className="flex shrink-0 items-center gap-1">
@@ -628,20 +628,20 @@ export function InspectorEmpty({ npc }: { npc: Npc }) {
   return (
     <div className="flex flex-col">
       <div className="flex shrink-0 items-center border-b px-3 py-2.5">
-        <h2 className="text-base font-semibold font-heading text-foreground">{t("steward.npcs.graph")}</h2>
+        <h2 className="text-heading font-semibold font-heading text-foreground">{t("steward.npcs.graph")}</h2>
       </div>
       <dl className="grid grid-cols-3 gap-3 p-3">
         <div className="flex flex-col gap-1 rounded-md bg-secondary/50 p-3">
           <dt className="text-xs font-heading text-muted-foreground">{t("steward.npcs.steps")}</dt>
-          <dd className="font-mono text-lg tnum">{entries.length}</dd>
+          <dd className="text-title font-semibold tnum">{entries.length}</dd>
         </div>
         <div className="flex flex-col gap-1 rounded-md bg-secondary/50 p-3">
           <dt className="text-xs font-heading text-muted-foreground">{t("steward.npcs.summary-missing")}</dt>
-          <dd className={cn("font-mono text-lg tnum", missing > 0 && "text-destructive")}>{missing}</dd>
+          <dd className={cn("text-title font-semibold tnum", missing > 0 && "text-destructive")}>{missing}</dd>
         </div>
         <div className="flex flex-col gap-1 rounded-md bg-secondary/50 p-3">
           <dt className="text-xs font-heading text-muted-foreground">{t("steward.npcs.summary-unlinked")}</dt>
-          <dd className={cn("font-mono text-lg tnum", unlinked > 0 && "text-warning")}>{unlinked}</dd>
+          <dd className={cn("text-title font-semibold tnum", unlinked > 0 && "text-warning")}>{unlinked}</dd>
         </div>
       </dl>
     </div>

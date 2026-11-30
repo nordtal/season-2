@@ -30,7 +30,7 @@ export function EditorHead({
               <ArrowLeftIcon aria-hidden />
             </Link>
           </Button>
-          <h2 className="truncate text-xl font-semibold font-heading tracking-tight">{title}</h2>
+          <h2 className="truncate text-title font-semibold font-heading tracking-tight">{title}</h2>
         </div>
         {status ? <div className="shrink-0 sm:hidden">{status}</div> : null}
       </div>

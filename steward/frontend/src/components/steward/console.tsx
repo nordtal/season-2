@@ -453,7 +453,7 @@ function ConsoleLine({ name }: { name: string }) {
         }}
         placeholder="list"
         aria-label={t("steward.service-page.send-line")}
-        className="min-w-0 flex-1 self-stretch bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground/60"
+        className="min-w-0 flex-1 self-stretch bg-transparent text-body max-md:text-base text-foreground outline-none placeholder:text-muted-foreground/60"
         autoComplete="off"
         autoCapitalize="off"
         autoCorrect="off"

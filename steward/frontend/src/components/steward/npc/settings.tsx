@@ -590,7 +590,7 @@ function Pitch({ npc, edit }: { npc: Npc; edit: Edit }) {
             edit((draft) => ({ ...draft, pitch }))
           }}
         />
-        <span className="w-10 text-right font-mono text-sm tabular-nums">{npc.pitch.toFixed(2)}</span>
+        <span className="w-10 text-right text-sm tabular-nums">{npc.pitch.toFixed(2)}</span>
       </div>
     </Field>
   )

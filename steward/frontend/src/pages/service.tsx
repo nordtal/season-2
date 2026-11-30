@@ -14,7 +14,7 @@ import { ServicePlugins } from "@/components/steward/plugins"
 import { HungerGamesActions } from "@/components/steward/game-actions"
 import { SmpActions } from "@/components/steward/milestone-track"
 import { Announcements } from "@/components/steward/announcements"
-import { PageHeader } from "@/components/steward/page-header"
+import { PageHead } from "@/components/steward/page-head"
 import { Stat } from "@/components/steward/stat"
 import { RecreateButton, useRecreateGate } from "@/components/steward/recreate"
 import { ServiceOnlineLine } from "@/components/steward/online"
@@ -106,7 +106,7 @@ export function ServicePage() {
     <div className={cn("flex flex-col", editingNpc ? "gap-0" : "gap-6")}>
       {editingNpc ? null : (
         <div className="flex flex-col gap-2">
-          <PageHeader title={serviceTitle(name)} actions={<ServiceActions name={name} service={service.data} />} />
+          <PageHead title={serviceTitle(name)} actions={<ServiceActions name={name} service={service.data} />} />
           <ActiveRunLine run={run} name={name} />
           <ServiceOnlineLine name={name} />
         </div>
@@ -475,7 +475,7 @@ function RestingHead({ service }: { service: NonNullable<ReturnType<typeof useSe
 const NAME_LINE = "flex h-6 items-center text-xs font-medium font-heading text-muted-foreground"
 
 /** The value line of the head. Every value on it has one size, so all of them share a baseline. */
-const VALUE_LINE = "flex h-8 items-baseline text-xl whitespace-nowrap tnum max-sm:text-sm"
+const VALUE_LINE = "flex h-8 items-baseline text-title whitespace-nowrap tnum max-sm:text-sm"
 
 /** A `Stat` on the value line, its name before its value. */
 const INLINE = {

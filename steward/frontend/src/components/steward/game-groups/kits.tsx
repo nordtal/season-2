@@ -49,7 +49,7 @@ function ItemMark({ choice, icons, registry, size, amount }: ItemMarkProps & { a
         <TERM_ICON.warning aria-hidden className="text-warning" style={{ width: size, height: size }} />
       )}
       {amount === undefined ? null : (
-        <span className="absolute -right-2 -bottom-1 font-mono text-xs font-semibold tabular-nums">
+        <span className="absolute -right-2 -bottom-1 text-xs font-semibold tabular-nums">
           {amount.toLocaleString("en")}
         </span>
       )}

@@ -147,8 +147,8 @@ describe("ServiceConsole", () => {
     expect(buttons.filter((button) => dimmed(button) || [...button.querySelectorAll("svg")].some(dimmed))).toEqual([])
     // The shared component dims the select's own caret, and the trigger lifts it with `[&_svg]:text-foreground`.
     expect(screen.getByRole("combobox", { name: "Lines" }).className).toContain("[&_svg]:text-foreground")
-    // `text-base` is 16px, the size of the prompt's `size-4` chevron.
-    expect(input.className.split(/\s+/)).toContain("text-base")
+    expect(input.className.split(/\s+/)).toContain("text-body")
+    expect(input.className.split(/\s+/)).toContain("max-md:text-base")
   })
 
   it("keeps Find, the line count, Download and the command line in one row, the controls first on a phone", () => {

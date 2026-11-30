@@ -293,8 +293,7 @@ describe("OverviewPage - the heading is how many are in the game", () => {
     draw()
 
     await waitFor(() => expect(screen.getByText("players online").closest("p")?.textContent).toContain("7"))
-    /** The page's name is there for a screen reader alone. */
-    expect(screen.getByRole("heading", { level: 1, name: "Overview" }).className).toContain("sr-only")
+    expect(screen.getByRole("heading", { level: 1, name: "Overview" })).toBeTruthy()
   })
 
   it("draws a dash, not a zero, when no row carries a player count", async () => {

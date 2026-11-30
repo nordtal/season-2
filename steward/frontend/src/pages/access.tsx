@@ -12,7 +12,7 @@ import { usePeople } from "@/lib/queries"
 import { Entity } from "@/components/steward/entity"
 import { DataTable, type Column, type Sort } from "@/components/steward/data-table"
 import { FilterBar, FilterChoice, FilterMenu, FilterOption, SearchField } from "@/components/steward/filter-bar"
-import { PageHeader } from "@/components/steward/page-header"
+import { PageHead } from "@/components/steward/page-head"
 import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
 import {
@@ -284,7 +284,7 @@ export function AccessPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={t("steward.people.title")} />
+      <PageHead title={t("steward.people.title")} />
 
       <div className="flex flex-col gap-3">
         <FilterBar>

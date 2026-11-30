@@ -21,7 +21,7 @@ export function GateBar({ router, services, now }: { router: Router; services: S
     >
       <p
         className={cn(
-          "flex items-center gap-2.5 text-2xl/8 font-semibold tracking-tight",
+          "flex items-center gap-2.5 text-figure/8 font-semibold tracking-tight",
           held && gate.tone === "warn" && "text-warning",
           held && gate.tone === "down" && "text-destructive",
         )}

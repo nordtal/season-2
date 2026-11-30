@@ -180,7 +180,7 @@ export function TranslationsView({
                     label={t("steward.texts.areas")}
                     onBack={() => onState({ area: undefined, document: undefined, text: undefined })}
                   />
-                  <h2 className="min-w-0 flex-1 truncate text-base font-semibold">{area.label}</h2>
+                  <h2 className="min-w-0 flex-1 truncate text-heading font-semibold">{area.label}</h2>
                   <Count count={area.count} />
                 </div>
                 {area.id === "VALUES" ? (
@@ -240,7 +240,7 @@ export function TranslationsView({
                   onBack={() => onState({ area: open.area.id, document: undefined, text: undefined })}
                   className="lg:hidden"
                 />
-                <h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{open.name}</h2>
+                <h2 className="min-w-0 flex-1 truncate text-heading font-semibold">{open.name}</h2>
                 {/* A document in English only offers no other language; its marks say so. */}
                 {wide || inEnglishOnly(open) ? null : toggle}
               </div>

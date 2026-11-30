@@ -11,7 +11,7 @@ import { useRunLock } from "@/lib/run-lock"
 import { runPath } from "@/lib/run-path"
 import { choice, span, t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
-import { PageHeader } from "@/components/steward/page-header"
+import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { Actor } from "@/components/steward/entity"
 import { RunRail } from "@/components/steward/run-rail"
@@ -268,7 +268,7 @@ export function RunPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
+      <PageHead
         title={numeric ? title : t("steward.operations.a-run")}
         actions={
           <Button asChild variant="outline">
@@ -347,7 +347,7 @@ function RunHeader({ run, finished }: { run?: Run; finished: boolean }) {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         {Icon ? <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" /> : null}
-        <span className="font-heading text-base font-medium">{runKind(run.kind)}</span>
+        <span className="font-heading text-heading font-medium">{runKind(run.kind)}</span>
         {run.stage ? <StageBadge stage={run.stage} /> : <RunStatus status={run.status} />}
         {run.scope.map((service) => (
           <Badge key={service} variant="outline" className="font-normal">

@@ -94,7 +94,7 @@ export function Countries({
     const glyph = flag(country)
     return (
       <span className="flex shrink-0 items-center gap-2">
-        <span aria-hidden className="text-xl">
+        <span aria-hidden className="text-title">
           {text(country, "emoji")}
         </span>
         {glyph ? <GlyphTile glyph={glyph} className="size-8" /> : null}

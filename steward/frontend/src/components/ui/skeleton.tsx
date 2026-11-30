@@ -23,7 +23,7 @@ function Skeleton({ className, width, ...props }: React.ComponentProps<"div"> & 
   )
 }
 
-/** It is `h-lh` tall, so it has the height of the line it replaces. */
+/** It is `h-lh` tall, so it has the height of the line it replaces. Renders inline spans so it is valid inside `<p>`. */
 function SkeletonText({
   width = "medium",
   className,
@@ -33,10 +33,10 @@ function SkeletonText({
     <span
       data-slot="skeleton-text"
       aria-hidden
-      className={cn("flex h-lh items-center", WIDTHS[width], className)}
+      className={cn("inline-flex h-lh items-center align-middle", WIDTHS[width], className)}
       {...props}
     >
-      <Skeleton className="h-7/10 w-full" />
+      <span data-slot="skeleton" className="skeleton-shimmer block h-7/10 w-full rounded-md bg-muted" />
     </span>
   )
 }

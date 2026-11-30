@@ -41,21 +41,24 @@ layout(location = 0) out vec4 fragColor;
 
 // BEGIN nordtal wall field
 
-const float WALL_EYE = 1.62;        // blocks from the feet up to the camera, for a player standing
-const float WALL_ABOVE = 13.0;      // blocks: the band's upper end above the ground
-const float WALL_BELOW = 3.0;       // and its lower end below the ground
-const float WALL_ROOM = 8.0;        // blocks at the band's upper end where only the flakes are, above the wall
-const float WALL_TOP = 5.0;         // blocks over which the wall fades in below its upper end
-const float WALL_BOTTOM = 1.75;     // blocks over which it fades out above the band's lower end
-const float WALL_SNOW_IN = 6.0;     // blocks below the band's upper end where a flake has come in whole
-const float WALL_SNOW_OUT = 0.25;   // blocks above the band's lower end where a flake starts to go
-const float WALL_FADE_START = 0.7;  // of the distance where the wall has faded out, where it starts to fade
-const float WALL_FADE_END = 128.0;  // blocks from the camera where the wall has faded out
-const float WALL_PALE_START = 6.0;  // blocks from the camera where the wall starts to pale
-const float WALL_PALE_END = 40.0;   // and from where it is as pale as it gets
-const float WALL_PALE = 0.4;        // how much of its strength the wall keeps there
-const float WALL_NEAR_START = 1.5;  // closer than this the wall shows its full strength
-const float WALL_NEAR_END = 6.0;    // farther than this it shows its normal one
+const float WALL_EYE = 1.62;                // blocks from the feet up to the camera, for a player standing
+const float WALL_ABOVE = 13.0;              // blocks: Nether and End band upper end above the ground
+const float WALL_OVERWORLD_ABOVE = 23.5;    // blocks: Overworld raised wall (6.5) plus tall snow room (17.0)
+const float WALL_BELOW = 3.0;               // and its lower end below the ground
+const float WALL_ROOM = 8.0;                // blocks at the band's upper end where only embers or motes are
+const float WALL_OVERWORLD_ROOM = 17.0;     // blocks above the Overworld wall where only falling snow is
+const float WALL_TOP = 5.0;                 // blocks over which the wall fades in below its upper end
+const float WALL_BOTTOM = 1.75;             // blocks over which it fades out above the band's lower end
+const float WALL_SNOW_IN = 6.0;             // blocks over which Nether embers and End motes fade in
+const float WALL_OVERWORLD_SNOW_IN = 15.0;  // blocks over which Overworld snowfall fades in softly
+const float WALL_SNOW_OUT = 0.25;           // blocks above the band's lower end where a flake starts to go
+const float WALL_FADE_START = 0.7;          // of the distance where the wall has faded out, where it starts to fade
+const float WALL_FADE_END = 128.0;          // blocks from the camera where the wall has faded out
+const float WALL_PALE_START = 6.0;          // blocks from the camera where the wall starts to pale
+const float WALL_PALE_END = 40.0;           // and from where it is as pale as it gets
+const float WALL_PALE = 0.4;                // how much of its strength the wall keeps there
+const float WALL_NEAR_START = 1.5;          // closer than this the wall shows its full strength
+const float WALL_NEAR_END = 6.0;            // farther than this it shows its normal one
 
 uint wallHash(uint x) {
     x ^= x >> 16u;
@@ -95,6 +98,18 @@ float wallNoise(vec2 at, vec2 period, int seed) {
     return mix(mix(wallRandom(x0, y0), wallRandom(x1, y0), t.x), mix(wallRandom(x0, y1), wallRandom(x1, y1), t.x), t.y);
 }
 
+// Distance-faded two-octave body mottling shared by Overworld, Nether and End walls.
+float wallBlobs(float away, vec2 fineAt, vec2 finePeriod, int fineSeed, vec2 broadAt, vec2 broadPeriod, int broadSeed) {
+    float broadW = 1.0 - smoothstep(55.0, 90.0, away);
+    if (broadW <= 0.005) {
+        return 0.5;
+    }
+    float fineW = 1.0 - smoothstep(30.0, 55.0, away);
+    float b1 = fineW > 0.005 ? mix(0.5, wallNoise(fineAt, finePeriod, fineSeed), fineW) : 0.5;
+    float b2 = wallNoise(broadAt, broadPeriod, broadSeed);
+    return mix(0.5, 0.55 * b1 + 0.45 * b2, broadW);
+}
+
 // 0 at a, 1 at b, with no slope and no bend at either end: the softest way in and out.
 float wallEase(float a, float b, float x) {
     float t = clamp((x - a) / (b - a), 0.0, 1.0);
@@ -103,19 +118,18 @@ float wallEase(float a, float b, float x) {
 
 // The wall's depth below its upper end in blocks, 0 to WALL_TOP, out of the fragment's place in the
 // band: fromTop blocks below its upper end and fromBottom above its lower end. The wall's upper end
-// lies WALL_ROOM below the band's, so the room above it holds flakes only. At the band's lower end
+// lies room blocks below the band's, so the room above it holds flakes only. At the band's lower end
 // the same value runs from 0 at the end to WALL_TOP WALL_BOTTOM blocks above it, so every fade laid
 // over the depth also closes the band below, only faster.
-float wallDepth(float fromTop, float fromBottom) {
-    return min(clamp(fromTop - WALL_ROOM, 0.0, WALL_TOP), clamp(fromBottom * (WALL_TOP / WALL_BOTTOM), 0.0, WALL_TOP));
+float wallDepth(float fromTop, float fromBottom, float room) {
+    return min(clamp(fromTop - room, 0.0, WALL_TOP), clamp(fromBottom * (WALL_TOP / WALL_BOTTOM), 0.0, WALL_TOP));
 }
 
 // How much of a flake shows at this depth below the band's upper end: none at the band's upper end,
-// all of it WALL_SNOW_IN blocks below, still in the room above the wall, and all of it from there
-// until the last WALL_SNOW_OUT blocks of the band. So the snow fades in from the top and no flake
-// fades on its way down.
-float wallSnowShows(float fromTop, float fromBottom) {
-    return wallEase(0.0, WALL_SNOW_IN, fromTop) * wallEase(0.0, WALL_SNOW_OUT, fromBottom);
+// all of it snowIn blocks below, still in the room above the wall, and all of it from there until
+// the last WALL_SNOW_OUT blocks of the band.
+float wallSnowShows(float fromTop, float fromBottom, float snowIn) {
+    return wallEase(0.0, snowIn, fromTop) * wallEase(0.0, WALL_SNOW_OUT, fromBottom);
 }
 
 // How many screen pixels one texel (a sixteenth of a block) covers, x: along the wall, y: upwards.
@@ -203,14 +217,23 @@ float wallFlakes(vec2 texel, float gameTime, float lane, float cell, float share
 }
 
 // All the snow on the wall, small, falling as vanilla's snowfall does: a near layer of 4-texel
-// flakes, then two of single texels, each slower and the last fainter, as columns farther away
-// are. Lane, cell, share of cells with a flake, kind, pace against vanilla's own speed. Returns
-// how strongly the texel is snow: 1 a near or middle flake, 0.5 a far one, 0 none.
-float wallSnow(vec2 texel, float gameTime) {
-    float near = wallFlakes(texel, gameTime, 16.0, 18.0, 0.56, 1, 1.4, 31);
-    float mid = wallFlakes(texel, gameTime, 16.0, 8.0, 0.65, 0, 1.0, 32);
-    float far = wallFlakes(texel, gameTime, 16.0, 7.0, 0.70, 0, 0.65, 33);
-    return max(max(near, mid), 0.5 * far);
+// flakes, then two of single texels, each slower and the last fainter. Each layer fades out smoothly
+// with distance once its texels shrink below a screen pixel, skipping its hash work at flight range.
+float wallSnow(vec2 texel, float gameTime, float away) {
+    float snow = 0.0;
+    float nearW = 1.0 - smoothstep(42.0, 72.0, away);
+    if (nearW > 0.005) {
+        snow = max(snow, wallFlakes(texel, gameTime, 16.0, 18.0, 0.56, 1, 1.4, 31) * nearW);
+    }
+    float midW = 1.0 - smoothstep(28.0, 50.0, away);
+    if (midW > 0.005) {
+        snow = max(snow, wallFlakes(texel, gameTime, 16.0, 8.0, 0.65, 0, 1.0, 32) * midW);
+    }
+    float farW = 1.0 - smoothstep(18.0, 34.0, away);
+    if (farW > 0.005) {
+        snow = max(snow, 0.5 * wallFlakes(texel, gameTime, 16.0, 7.0, 0.70, 0, 0.65, 33) * farW);
+    }
+    return snow;
 }
 
 // The wall's look: a body of pixel-art ice below, rays of light above, everything on the world's
@@ -253,107 +276,132 @@ const float WALL_FLAKE_ALPHA = 0.96;
 // fromTop, fromBottom: blocks below the band's upper end and above its lower end. fadeEnd: blocks
 // from the camera where the wall has faded out at this height. gameTime: 0 to 1 in 1200 seconds.
 vec4 wallField(vec4 coord, vec3 view, float fromTop, float fromBottom, float fadeEnd, float gameTime) {
+    float away = length(coord.zw);
+    float reach = mix(1.0, WALL_PALE, wallEase(WALL_PALE_START, WALL_PALE_END, away))
+                * (1.0 - wallEase(WALL_FADE_START * fadeEnd, fadeEnd, away));
+    if (reach <= 0.005) {
+        return vec4(0.0);
+    }
+
     vec2 texel = coord.xy * 16.0;
-    vec2 q = floor(texel);                      // the texel, fixed in the world
-    vec2 inBlock = q - 16.0 * floor(q / 16.0);  // 0 to 15 in its block
-    int column = wallWrap(q.x, 65536.0);
-    uint grain = wallHash2(column, wallWrap(q.y, 65536.0));
-    // Far away, and looking down the wall's length, a texel is smaller than a pixel: there the
-    // texel-sized parts (grain, outlines, single columns, single lights) melt into their average.
+    vec2 q = floor(texel);
     vec2 size = wallTexelSize(view);
     float detail = smoothstep(0.6, 1.6, min(size.x, size.y));
     float columns = smoothstep(0.6, 1.6, size.x);
-    float close = 1.0 - smoothstep(WALL_NEAR_START, WALL_NEAR_END, length(coord.zw));
-    // at the texel's middle, so every fade is flat per texel
+    float close = 1.0 - smoothstep(WALL_NEAR_START, WALL_NEAR_END, away);
     float middle = (texel.y - q.y - 0.5) / 16.0 * smoothstep(0.6, 1.6, size.y);
-    float depth = wallDepth(fromTop + middle, fromBottom - middle);
+    float depth = wallDepth(fromTop + middle, fromBottom - middle, WALL_OVERWORLD_ROOM);
+    float snowShow = wallSnowShows(fromTop + middle, fromBottom - middle, WALL_OVERWORLD_SNOW_IN);
 
-    uint h = wallHash2(column, 91);              // the column's own numbers
-    float own = wallUnit(h);
-    float own2 = float(h & 255u) / 255.0;
-    uint h2 = wallHash(h ^ 0x2c1b3c6du);
-    float kind = wallUnit(h2);
-    float own3 = float(h2 & 255u) / 255.0;
-    float gap = (kind < WALL_GAPS ? 1.0 : 0.0) * columns;
-    float bright = (kind > 1.0 - WALL_BRIGHT ? 1.0 : 0.0) * columns;
-
-    // The curtain: northern-lights waves travelling along the wall at 1.25 to 1.60 blocks a second,
-    // periodic over GameTime so nothing jumps on wrap. Columns grow, shrink and shimmer with each wave.
-    float x = mix(coord.x, (q.x + 0.5) / 16.0, columns);
-    float fold = 0.52 * wallNoise(vec2(x / 3.2 - gameTime * 600.0, gameTime * 300.0), vec2(600.0, 300.0), 1)
-               + 0.33 * wallNoise(vec2(x / 1.25 + gameTime * 1200.0, gameTime * 420.0 + 17.5), vec2(1200.0, 420.0), 2)
-               + 0.15 * wallNoise(vec2(x / 0.5 - gameTime * 3600.0, gameTime * 600.0 + 41.0), vec2(3600.0, 600.0), 5);
-    fold = smoothstep(0.24, 0.76, fold);
-
-    // The upper part, the rays: one texel column is one ray, in five flat steps from the faintest
-    // to the strongest, with gaps and a few bright ones. A ray begins at a height of its own, high
-    // where the wave is strong, and comes in softly below it, so the wall has no hard upper edge.
-    float level = clamp(0.10 + 0.90 * fold + (own - 0.5) * 0.42 * columns, 0.0, 1.0);
-    level = mix(level, floor(level * 4.999) / 4.0, columns);
-    float top = mix(WALL_TOP_LOW, WALL_TOP_HIGH, clamp(fold * 0.92 + (own2 - 0.5) * 0.34 * columns + 0.35 * bright, 0.0, 1.0));
-    float rise = wallEase(top, top + WALL_TAIL * (1.0 + own * columns), depth) * wallEase(0.0, 1.2, depth);
-    float shimmer = smoothstep(0.55, 0.95, fold);
-    vec4 ray = vec4(
-        mix(mix(WALL_SHADE[1].rgb, WALL_SHADE[3].rgb, level), WALL_SHADE[4].rgb, 0.45 * shimmer),
-        mix(WALL_RAY_LOW, WALL_RAY_HIGH, level) * (0.78 + 0.22 * smoothstep(1.0, 3.0, depth)) * (0.85 + 0.25 * shimmer));
-    ray = mix(ray, vec4(WALL_SHADE[4].rgb, 0.86), 0.8 * bright);
-    ray.a *= 1.0 - gap * (0.62 - 0.32 * close);
-
-    // The lower part, the body: mottling as on ice. Two fields of blobs, 6 and 10 texels wide,
-    // read at the texel's middle, climb 3 and 2 texels a second (the second also slides 1 along
-    // the wall), so the blobs flow upwards and change shape. It picks one of the three middle
-    // shades; a strong fold above lifts it.
-    float blobs = 0.55 * wallNoise(vec2(q.x + 0.5, q.y + 0.5 - gameTime * 3600.0) / 6.0, vec2(4096.0, 300.0), 3)
-                + 0.45 * wallNoise(vec2(q.x + 0.5 + gameTime * 1200.0, q.y + 0.5 - gameTime * 2400.0) / 10.0, vec2(60.0, 120.0), 4);
-    float tone = 0.5 + (blobs - 0.5) * WALL_MOTTLE + (fold - 0.5) * WALL_FOLD_LIFT;
-    int plain = 1 + int(clamp(floor(tone * 3.0), 0.0, 2.0));
-    int shade = 1 + int(clamp(floor((tone + (wallUnit(grain) - 0.5) * WALL_GRAIN) * 3.0), 0.0, 2.0));
-    vec4 body = mix(WALL_SHADE[plain], WALL_SHADE[shade], detail);
-    // Every block has an outline: its bottom row and one side the darkest shade, its top row the
-    // lightest. Far off it is only a hint; it comes up as the camera nears and is clear within
-    // WALL_OUTLINE_CLEAR blocks, so a player walking up sees the wall turn into blocks.
-    float outline = mix(WALL_OUTLINE_FAR, 1.0, 1.0 - smoothstep(WALL_OUTLINE_CLEAR, WALL_OUTLINE_FAINT, length(view))) * detail;
-    if (inBlock.y < 0.5 || inBlock.x < 0.5) {
-        body = mix(body, WALL_SHADE[0], outline);
-    } else if (inBlock.y > 14.5) {
-        body = mix(body, WALL_SHADE[4], 0.7 * outline);
+    // Above the wall body only falling snow can appear, so skip curtain, rays, blobs and pulses.
+    if (depth <= 0.001) {
+        if (snowShow <= 0.005) {
+            return vec4(0.0);
+        }
+        float snow = wallSnow(texel, gameTime, away) * snowShow * (0.45 + 0.55 * detail);
+        return vec4(WALL_FLAKE, min(WALL_FLAKE_ALPHA * snow * (1.0 + 0.2 * close), 0.97) * reach);
     }
-    body = mix(body, WALL_SHADE[4], 0.35 * bright);
 
-    // Where the two meet: every column turns from ray into body at a depth of its own and takes
-    // WALL_BODY_LENGTH blocks for it, so there is no line between them.
+    int column = wallWrap(q.x, 65536.0);
+    float own = 0.5;
+    float own2 = 0.5;
+    float own3 = 0.5;
+    float gap = 0.0;
+    float bright = 0.0;
+    if (columns > 0.005) {
+        uint h = wallHash2(column, 91);
+        own = wallUnit(h);
+        own2 = float(h & 255u) / 255.0;
+        uint h2 = wallHash(h ^ 0x2c1b3c6du);
+        float kind = wallUnit(h2);
+        own3 = float(h2 & 255u) / 255.0;
+        gap = (kind < WALL_GAPS ? 1.0 : 0.0) * columns;
+        bright = (kind > 1.0 - WALL_BRIGHT ? 1.0 : 0.0) * columns;
+    }
+
+    // Curtain waves: drop higher-frequency octaves smoothly once sub-pixel at flight distance.
+    float x = mix(coord.x, (q.x + 0.5) / 16.0, columns);
+    float fold1 = wallNoise(vec2(x / 3.2 - gameTime * 600.0, gameTime * 300.0), vec2(600.0, 300.0), 1);
+    float fold2W = 1.0 - smoothstep(45.0, 75.0, away);
+    float fold2 = fold2W > 0.005
+        ? mix(0.5, wallNoise(vec2(x / 1.25 + gameTime * 1200.0, gameTime * 420.0 + 17.5), vec2(1200.0, 420.0), 2), fold2W)
+        : 0.5;
+    float fold3 = columns > 0.005
+        ? mix(0.5, wallNoise(vec2(x / 0.5 - gameTime * 3600.0, gameTime * 600.0 + 41.0), vec2(3600.0, 600.0), 5), columns)
+        : 0.5;
+    float fold = smoothstep(0.24, 0.76, 0.52 * fold1 + 0.33 * fold2 + 0.15 * fold3);
+
     float turn = mix(WALL_BODY_HIGH, WALL_BODY_LOW, mix(0.5, own3, columns));
     float solid = wallEase(turn, turn + WALL_BODY_LENGTH, depth);
+
+    vec4 ray = vec4(0.0);
+    float rise = 1.0;
+    if (solid < 0.995 || depth < WALL_TOP - 0.001) {
+        float level = clamp(0.10 + 0.90 * fold + (own - 0.5) * 0.42 * columns, 0.0, 1.0);
+        level = mix(level, floor(level * 4.999) / 4.0, columns);
+        float top = mix(WALL_TOP_LOW, WALL_TOP_HIGH, clamp(fold * 0.92 + (own2 - 0.5) * 0.34 * columns + 0.35 * bright, 0.0, 1.0));
+        rise = wallEase(top, top + WALL_TAIL * (1.0 + own * columns), depth) * wallEase(0.0, 1.2, depth);
+        if (solid < 0.995) {
+            float shimmer = smoothstep(0.55, 0.95, fold);
+            ray = vec4(
+                mix(mix(WALL_SHADE[1].rgb, WALL_SHADE[3].rgb, level), WALL_SHADE[4].rgb, 0.45 * shimmer),
+                mix(WALL_RAY_LOW, WALL_RAY_HIGH, level) * (0.78 + 0.22 * smoothstep(1.0, 3.0, depth)) * (0.85 + 0.25 * shimmer));
+            ray = mix(ray, vec4(WALL_SHADE[4].rgb, 0.86), 0.8 * bright);
+            ray.a *= 1.0 - gap * (0.62 - 0.32 * close);
+        }
+    }
+
+    vec4 body = vec4(0.0);
+    if (solid > 0.005) {
+        float blobs = wallBlobs(
+            away,
+            vec2(q.x + 0.5, q.y + 0.5 - gameTime * 3600.0) / 6.0, vec2(4096.0, 300.0), 3,
+            vec2(q.x + 0.5 + gameTime * 1200.0, q.y + 0.5 - gameTime * 2400.0) / 10.0, vec2(60.0, 120.0), 4);
+        float tone = 0.5 + (blobs - 0.5) * WALL_MOTTLE + (fold - 0.5) * WALL_FOLD_LIFT;
+        int plain = 1 + int(clamp(floor(tone * 3.0), 0.0, 2.0));
+        body = WALL_SHADE[plain];
+        if (detail > 0.005) {
+            uint grain = wallHash2(column, wallWrap(q.y, 65536.0));
+            int shade = 1 + int(clamp(floor((tone + (wallUnit(grain) - 0.5) * WALL_GRAIN) * 3.0), 0.0, 2.0));
+            body = mix(body, WALL_SHADE[shade], detail);
+            vec2 inBlock = q - 16.0 * floor(q / 16.0);
+            float outline = mix(WALL_OUTLINE_FAR, 1.0, 1.0 - smoothstep(WALL_OUTLINE_CLEAR, WALL_OUTLINE_FAINT, length(view))) * detail;
+            if (inBlock.y < 0.5 || inBlock.x < 0.5) {
+                body = mix(body, WALL_SHADE[0], outline);
+            } else if (inBlock.y > 14.5) {
+                body = mix(body, WALL_SHADE[4], 0.7 * outline);
+            }
+        }
+        body = mix(body, WALL_SHADE[4], 0.35 * bright);
+    }
+
     vec3 colour = mix(ray.rgb, body.rgb, solid);
     float alpha = mix(ray.a, body.a, solid);
 
-    // Light climbs a few columns, from the ground into the ray's tip: a bright head with a tail of
-    // 5 to 12 texels below it, 9.6, 12 or 14.4 texels a second, a whole texel at a time.
-    float climb = 480.0 + 120.0 * floor(own2 * 2.999);   // cells of 24 texels a day
-    float y = q.y - floor(gameTime * climb * 24.0) + floor(own * 24.0);
-    float cellAt = floor(y / 24.0);
-    uint p = wallHash2(column + 131072, wallWrap(cellAt, climb));
-    float pulse = 0.0;
-    if (float(p & 255u) < WALL_PULSES * 256.0) {
-        float below = 12.0 + float((p >> 8u) % 12u) - (y - cellAt * 24.0);
-        float tail = 5.0 + float((p >> 12u) & 7u);
-        pulse = below >= 0.0 && below < tail ? 1.0 - below / tail : 0.0;
+    float pulse = 0.02;
+    if (columns > 0.005) {
+        float climb = 480.0 + 120.0 * floor(own2 * 2.999);
+        float y = q.y - floor(gameTime * climb * 24.0) + floor(own * 24.0);
+        float cellAt = floor(y / 24.0);
+        uint p = wallHash2(column + 131072, wallWrap(cellAt, climb));
+        float rawPulse = 0.0;
+        if (float(p & 255u) < WALL_PULSES * 256.0) {
+            float below = 12.0 + float((p >> 8u) % 12u) - (y - cellAt * 24.0);
+            float tail = 5.0 + float((p >> 12u) & 7u);
+            rawPulse = below >= 0.0 && below < tail ? 1.0 - below / tail : 0.0;
+        }
+        pulse = mix(0.02, rawPulse * rawPulse * (0.4 + 0.6 * rawPulse), columns);
     }
-    pulse = mix(0.02, pulse * pulse * (0.4 + 0.6 * pulse), columns);
     pulse *= mix(1.0, WALL_PULSE_BODY, solid);
     colour = mix(colour, mix(WALL_LIGHT, WALL_SPARK, bright), pulse);
     alpha = (alpha + 0.2 * pulse) * rise;
 
-    // The snow: flat flakes of one colour, from the top of the room above the wall down to the
-    // band's lower end. Far away they are fainter, not smaller.
-    float snow = wallSnow(texel, gameTime) * wallSnowShows(fromTop + middle, fromBottom - middle) * (0.45 + 0.55 * detail);
-    colour = mix(colour, WALL_FLAKE, min(1.0, 2.0 * snow));
-    alpha = mix(alpha, WALL_FLAKE_ALPHA, snow);
+    if (snowShow > 0.005) {
+        float snow = wallSnow(texel, gameTime, away) * snowShow * (0.45 + 0.55 * detail);
+        colour = mix(colour, WALL_FLAKE, min(1.0, 2.0 * snow));
+        alpha = mix(alpha, WALL_FLAKE_ALPHA, snow);
+    }
 
-    // Strong near the camera only: the wall pales with its distance and then fades out, both softly.
-    float away = length(coord.zw);
-    float reach = mix(1.0, WALL_PALE, wallEase(WALL_PALE_START, WALL_PALE_END, away))
-                * (1.0 - wallEase(WALL_FADE_START * fadeEnd, fadeEnd, away));
     return vec4(colour, min(alpha * (1.0 + 0.2 * close), 0.97) * reach);
 }
 
@@ -444,29 +492,52 @@ float wallReach(vec3 view, float fadeEnd, float pale) {
 // the snow's own flakes turned upside down, lit in drifting patches, so an ember glows up, climbs
 // a block or two and dies. fromTop, fromBottom, fadeEnd, gameTime: as for wallField().
 vec4 wallNetherField(vec4 coord, vec3 view, float fromTop, float fromBottom, float fadeEnd, float gameTime) {
+    float reach = wallReach(view, fadeEnd, WALL_PALE);
+    if (reach <= 0.005) {
+        return vec4(0.0);
+    }
+    float away = length(view);
     WallTexel t = wallTexel(coord, view);
     vec2 middle = t.q + 0.5;
-    float depth = wallDepth(fromTop + t.middle, fromBottom - t.middle);
+    float depth = wallDepth(fromTop + t.middle, fromBottom - t.middle, WALL_ROOM);
+    float emberShow = wallSnowShows(fromTop + t.middle, fromBottom - t.middle, WALL_SNOW_IN);
+
+    float ember = 0.0;
+    float emberW = 1.0 - smoothstep(42.0, 72.0, away);
+    if (emberShow > 0.005 && emberW > 0.005) {
+        vec2 up = vec2(t.at.x, -t.at.y);
+        float nearE = wallFlakes(up, gameTime, 16.0, 26.0, 0.30, 1, 0.9, 41) * emberW;
+        float farW = 1.0 - smoothstep(24.0, 44.0, away);
+        float farE = farW > 0.005 ? wallFlakes(up, gameTime, 16.0, 12.0, 0.40, 0, 0.6, 42) * farW : 0.0;
+        float embers = max(nearE, farE);
+        if (embers > 0.005) {
+            float lit = smoothstep(0.42, 0.66, wallNoise(vec2(middle.x / 20.0, middle.y / 28.0 + gameTime * 120.0), vec2(4096.0, 120.0), 18));
+            ember = embers * lit * emberShow * (0.45 + 0.55 * t.detail);
+        }
+    }
+    if (depth <= 0.001) {
+        return ember > 0.005 ? vec4(WALL_NETHER_EMBER, min(0.90 * ember * (1.0 + 0.2 * t.close), 0.97) * reach) : vec4(0.0);
+    }
+
     float heat = wallNoise(vec2(middle.x / 40.0, middle.y / 32.0 - gameTime * 240.0), vec2(4096.0, 240.0), 11);
     float glow = smoothstep(0.35, 0.75, heat);
 
-    float blobs = 0.55 * wallNoise(vec2(middle.x, middle.y - gameTime * 1800.0) / 6.0, vec2(4096.0, 300.0), 12)
-                + 0.45 * wallNoise(vec2(middle.x + gameTime * 600.0, middle.y - gameTime * 1200.0) / 10.0, vec2(60.0, 120.0), 13);
+    float blobs = wallBlobs(
+        away,
+        vec2(middle.x, middle.y - gameTime * 1800.0) / 6.0, vec2(4096.0, 300.0), 12,
+        vec2(middle.x + gameTime * 600.0, middle.y - gameTime * 1200.0) / 10.0, vec2(60.0, 120.0), 13);
     vec4 body = wallBlocks(WALL_NETHER_SHADE, t, 0.5 + (blobs - 0.5) * WALL_MOTTLE + (heat - 0.5) * 0.5, view);
-    uint joint = wallHash2(wallWrap(floor(t.q.x / 16.0), 4096.0) + 65536, wallWrap(floor(t.q.y / 16.0), 4096.0));
-    bool seamed = (t.inBlock.y < 0.5 && (joint & 7u) == 0u) || (t.inBlock.x < 0.5 && (joint & 56u) == 0u);
-    float seam = seamed ? t.detail * glow : 0.0;
-    body.rgb = mix(body.rgb, WALL_NETHER_GLOW, 0.65 * seam);
-    body.a += 0.10 * seam;
-
-    vec2 up = vec2(t.at.x, -t.at.y);
-    float embers = max(wallFlakes(up, gameTime, 16.0, 26.0, 0.30, 1, 0.9, 41), wallFlakes(up, gameTime, 16.0, 12.0, 0.40, 0, 0.6, 42));
-    float lit = smoothstep(0.42, 0.66, wallNoise(vec2(middle.x / 20.0, middle.y / 28.0 + gameTime * 120.0), vec2(4096.0, 120.0), 18));
-    float ember = embers * lit * wallSnowShows(fromTop + t.middle, fromBottom - t.middle) * (0.45 + 0.55 * t.detail);
+    if (t.detail > 0.005) {
+        uint joint = wallHash2(wallWrap(floor(t.q.x / 16.0), 4096.0) + 65536, wallWrap(floor(t.q.y / 16.0), 4096.0));
+        bool seamed = (t.inBlock.y < 0.5 && (joint & 7u) == 0u) || (t.inBlock.x < 0.5 && (joint & 56u) == 0u);
+        float seam = seamed ? t.detail * glow : 0.0;
+        body.rgb = mix(body.rgb, WALL_NETHER_GLOW, 0.65 * seam);
+        body.a += 0.10 * seam;
+    }
 
     vec3 colour = mix(body.rgb, WALL_NETHER_EMBER, min(1.0, 1.6 * ember));
     float alpha = mix(body.a * wallEase(0.0, 3.0, depth), 0.90, ember);
-    return vec4(colour, min(alpha * (1.0 + 0.2 * t.close), 0.97) * wallReach(view, fadeEnd, WALL_PALE));
+    return vec4(colour, min(alpha * (1.0 + 0.2 * t.close), 0.97) * reach);
 }
 
 // The stars of one layer: the wall is cut into cells of 8 texels, `share` of them hold one star at a
@@ -494,43 +565,48 @@ float wallStars(vec2 q, float gameTime, float drift, float share, int seed) {
 // under a slow broad wave. Stars come up and go out where they stand, and a few motes rise at a
 // third of the snow's pace. Nothing falls.
 vec4 wallEndField(vec4 coord, vec3 view, float fromTop, float fromBottom, float fadeEnd, float gameTime) {
+    float reach = wallReach(view, fadeEnd, WALL_PALE);
+    if (reach <= 0.005) {
+        return vec4(0.0);
+    }
+    float away = length(view);
     WallTexel t = wallTexel(coord, view);
     vec2 middle = t.q + 0.5;
-    float depth = wallDepth(fromTop + t.middle, fromBottom - t.middle);
+    float depth = wallDepth(fromTop + t.middle, fromBottom - t.middle, WALL_ROOM);
+    float moteShow = wallSnowShows(fromTop + t.middle, fromBottom - t.middle, WALL_SNOW_IN);
+    float far = 0.45 + 0.55 * t.detail;
+
+    float moteW = 1.0 - smoothstep(30.0, 55.0, away);
+    float mote = moteShow > 0.005 && moteW > 0.005
+        ? wallFlakes(vec2(t.at.x, -t.at.y), gameTime, 16.0, 30.0, 0.25, 0, 0.35, 51) * moteShow * far * moteW
+        : 0.0;
+    float voidFade = wallEase(0.0, WALL_END_SINK, coord.y - (WALL_END_FLOOR - WALL_END_SINK));
+    if (depth <= 0.001) {
+        return mote > 0.005 ? vec4(WALL_END_MOTE, min(0.90 * 0.8 * mote * (1.0 + 0.2 * t.close), 0.97) * voidFade * reach) : vec4(0.0);
+    }
+
     float bodyMask = wallEase(0.0, 3.0, depth);
     float tide = wallNoise(vec2(middle.x / 128.0 - gameTime * 60.0, middle.y / 96.0), vec2(60.0, 4096.0), 21);
 
-    float blobs = 0.55 * wallNoise(vec2(middle.x + gameTime * 1200.0, middle.y) / 6.0, vec2(200.0, 4096.0), 22)
-                + 0.45 * wallNoise(vec2(middle.x - gameTime * 600.0, middle.y + gameTime * 600.0) / 10.0, vec2(60.0, 60.0), 23);
+    float blobs = wallBlobs(
+        away,
+        vec2(middle.x + gameTime * 1200.0, middle.y) / 6.0, vec2(200.0, 4096.0), 22,
+        vec2(middle.x - gameTime * 600.0, middle.y + gameTime * 600.0) / 10.0, vec2(60.0, 60.0), 23);
     vec4 body = wallBlocks(WALL_END_SHADE, t, 0.5 + (blobs - 0.5) * WALL_MOTTLE + (tide - 0.5) * 0.5, view);
 
-    float far = 0.45 + 0.55 * t.detail;
-    float stars = wallStars(t.q, gameTime, 0.0, 0.10, 61) * far * bodyMask;
-    float mote = wallFlakes(vec2(t.at.x, -t.at.y), gameTime, 16.0, 30.0, 0.25, 0, 0.35, 51)
-               * wallSnowShows(fromTop + t.middle, fromBottom - t.middle) * far;
+    float starW = 1.0 - smoothstep(35.0, 65.0, away);
+    float stars = starW > 0.005 ? wallStars(t.q, gameTime, 0.0, 0.10, 61) * far * bodyMask * starW : 0.0;
     vec3 colour = mix(mix(body.rgb, WALL_END_MOTE, 0.8 * mote), WALL_END_STAR, min(1.0, 1.4 * stars));
     float alpha = mix(body.a * bodyMask, 0.90, max(0.8 * mote, stars));
-    float voidFade = wallEase(0.0, WALL_END_SINK, coord.y - (WALL_END_FLOOR - WALL_END_SINK));
-    return vec4(colour, min(alpha * (1.0 + 0.2 * t.close), 0.97) * voidFade * wallReach(view, fadeEnd, WALL_PALE));
+    return vec4(colour, min(alpha * (1.0 + 0.2 * t.close), 0.97) * voidFade * reach);
 }
 
-const float WALL_OVER = 64.0;        // blocks a panel's upper end stands above the world's build limit
-const float WALL_GROUNDED = 512.0;   // blocks a panel is tall while the wall is the ground band
-const float WALL_SKYWARD = 1024.0;   // and while the wall stands up to the build limit
 const float WALL_SKY_FADE = 48.0;    // blocks below the build limit over which the standing wall fades in
 const float WALL_FLOAT_START = 18.0; // blocks above ground where the floating band begins to fade in
 const float WALL_FLOAT_FULL = 22.0;  // and where it reaches full strength
 const float WALL_FLOAT_WIDE = 12.0;  // blocks to each side of the player where the floating band is full strength
 const float WALL_FLOAT_EDGE = 24.0;  // and where it fades out sideways
 const float WALL_FLOAT_FAR = 48.0;   // blocks from the camera where the floating band fades out
-
-// How far the server has stretched a panel from the ground band to the wall up to the build limit:
-// x = 0 to 1, y = the height of the panel's upper end, z = the height of its lower end.
-vec3 wallRisen(vec3 span) {
-    float upperEnd = span.y / max(span.x, 0.0001);
-    float lowerEnd = span.z / max(1.0 - span.x, 0.0001);
-    return vec3(wallEase(WALL_GROUNDED, WALL_SKYWARD, upperEnd - lowerEnd), upperEnd, lowerEnd);
-}
 
 vec4 wallSample(int look, vec4 coord, vec3 view, float fromTop, float fromBottom, float fadeEnd, float gameTime) {
     if (look == WALL_NETHER) {
@@ -544,29 +620,26 @@ vec4 wallSample(int look, vec4 coord, vec3 view, float fromTop, float fromBottom
 
 // The wall's contour: a steady band on the ground under the panel, anchored down to under - WALL_BELOW.
 // ground: x = the ground, y = blocks the band's upper end rises over what stands on that ground.
-// The server stretches a panel downwards while the player flies, and the client interpolates that, so
-// the panel's height says how far the wall's upper end has risen from the band to the build limit.
-// span: x = 1 at the panel's upper end and 0 at its lower end, y = x times the upper end's height,
-// z = 1 - x times the lower end's. Underground (feet < under - 2.0), a local band stays at the
-// player's height without stretching through rock. Above the rise cap (feet > under + WALL_FLOAT_START),
-// a wide floating band appears at the player's height without stretching down to the ground.
-// Returns the field's colour, or a negative alpha where nothing is drawn.
+// The server sizes each grounded panel tightly to its band and stretches its upper end to the build
+// limit while flying. span encodes the panel's interpolated upper and lower world heights.
 vec4 wallBand(int look, vec4 coord, vec3 view, vec2 ground, vec3 span, float gameTime) {
     float camera = coord.y - view.y;
     float feet = camera - WALL_EYE;
     bool knownGround = ground.x > -100000.0;
     float under = knownGround ? ground.x : feet;
+    float above = look == WALL_SNOW ? WALL_OVERWORLD_ABOVE : WALL_ABOVE;
 
-    float groundTop = under + WALL_ABOVE + ground.y;
+    float groundTop = under + above + ground.y;
     float fadeEnd = WALL_FADE_END;
 
-    vec3 risen = wallRisen(span);
-    float sky = risen.x;
-    float upperEnd = risen.y;
-    float lowerEnd = risen.z;
-    // The first blocks above the band fill a near view, so the top leaves the band slowly.
-    float top = mix(groundTop, max(groundTop, upperEnd - WALL_OVER), sky * sky * sky);
-    // When ground is unknown in flight, extend down to lowerEnd so unloaded or void panels never float in mid-air.
+    float upperEnd = span.y / max(span.x, 0.0001);
+    float lowerEnd = span.z / max(1.0 - span.x, 0.0001);
+    // An expanded local floating panel over a drop must not trigger the skyward flight wall while grounded.
+    float baseTop = (look != WALL_NETHER && feet > under + WALL_FLOAT_START)
+        ? max(groundTop, feet + above)
+        : groundTop;
+    float sky = wallEase(baseTop + 8.0, baseTop + 48.0, upperEnd);
+    float top = mix(groundTop, max(groundTop, upperEnd), sky);
     float knownBottom = under - WALL_BELOW;
     float groundBottom = knownGround ? knownBottom : mix(knownBottom, min(knownBottom, lowerEnd), sky);
 
@@ -578,24 +651,27 @@ vec4 wallBand(int look, vec4 coord, vec3 view, vec2 ground, vec3 span, float gam
         field.a *= mix(1.0, wallEase(0.0, WALL_SKY_FADE, fromTop), sky);
     }
 
+    // Nether panels anchor directly to visible terrain and never float at player foot height over drops.
     vec4 local = vec4(0.0);
-    if (feet < under - 2.0) {
-        float caveMask = wallEase(2.0, 5.0, under - feet) * (1.0 - wallEase(8.0, 18.0, abs(view.x)));
-        float uFromTop = feet + WALL_ABOVE - coord.y;
-        float uFromBottom = coord.y - (feet - WALL_BELOW);
-        if (caveMask > 0.005 && uFromTop >= 0.0 && uFromBottom >= 0.0 && length(coord.zw) <= 25.0) {
-            local = wallSample(look, coord, view, uFromTop, uFromBottom, 25.0, gameTime);
-            local.a *= caveMask;
-        }
-    } else if (feet > under + WALL_FLOAT_START) {
-        float floatMask = wallEase(WALL_FLOAT_START, WALL_FLOAT_FULL, feet - under)
-                        * (1.0 - wallEase(WALL_FLOAT_WIDE, WALL_FLOAT_EDGE, abs(view.x)))
-                        * (1.0 - sky);
-        float fFromTop = feet + WALL_ABOVE - coord.y;
-        float fFromBottom = coord.y - (feet - WALL_BELOW);
-        if (floatMask > 0.005 && fFromTop >= 0.0 && fFromBottom >= 0.0 && length(coord.zw) <= WALL_FLOAT_FAR) {
-            local = wallSample(look, coord, view, fFromTop, fFromBottom, WALL_FLOAT_FAR, gameTime);
-            local.a *= floatMask;
+    if (look != WALL_NETHER) {
+        if (feet < under - 2.0) {
+            float caveMask = wallEase(2.0, 5.0, under - feet) * (1.0 - wallEase(8.0, 18.0, abs(view.x)));
+            float uFromTop = feet + above - coord.y;
+            float uFromBottom = coord.y - (feet - WALL_BELOW);
+            if (caveMask > 0.005 && uFromTop >= 0.0 && uFromBottom >= 0.0 && length(coord.zw) <= 25.0) {
+                local = wallSample(look, coord, view, uFromTop, uFromBottom, 25.0, gameTime);
+                local.a *= caveMask;
+            }
+        } else if (feet > under + WALL_FLOAT_START) {
+            float floatMask = wallEase(WALL_FLOAT_START, WALL_FLOAT_FULL, feet - under)
+                            * (1.0 - wallEase(WALL_FLOAT_WIDE, WALL_FLOAT_EDGE, abs(view.x)))
+                            * (1.0 - sky);
+            float fFromTop = feet + above - coord.y;
+            float fFromBottom = coord.y - (feet - WALL_BELOW);
+            if (floatMask > 0.005 && fFromTop >= 0.0 && fFromBottom >= 0.0 && length(coord.zw) <= WALL_FLOAT_FAR) {
+                local = wallSample(look, coord, view, fFromTop, fFromBottom, WALL_FLOAT_FAR, gameTime);
+                local.a *= floatMask;
+            }
         }
     }
 

@@ -35,6 +35,47 @@ class GroundsTest {
     }
 
     @Test
+    void ceilingFloorAnchorsToActualTerrainLedgesOverhangsAndLavaInsteadOfPlayerHeight() {
+        // Open cavern at y 65 above lava at y 31 drops cleanly to lava surface y 32.
+        assertEquals(32, Grounds.ceilingFloor(65, 0, 256, y -> y >= 127 || y <= 31));
+        // Ledge rising above eye height (solid up to y 68, air at y 69) anchors to ledge top y 69.
+        assertEquals(69, Grounds.ceilingFloor(65, 0, 256, y -> y >= 127 || y <= 68));
+        // Finite overhang at y 64..70 (air at y 71 above) with cave floor at y 50 anchors to floor y 51, not y 71.
+        assertEquals(51, Grounds.ceilingFloor(66, 0, 256, y -> (y >= 64 && y <= 70) || y <= 50));
+        // Solid cliff wall extending far above and below eye height returns EMPTY so adjacent open columns win.
+        assertEquals(Grounds.EMPTY, Grounds.ceilingFloor(65, 0, 256, y -> true));
+        // Standing on the Nether roof (air at y 129 above bedrock at y 127) anchors to y 128.
+        assertEquals(128, Grounds.ceilingFloor(129, 0, 256, y -> y <= 127));
+    }
+
+    @Test
+    void netherShapeAnchorsEachColumnDirectlyAndDropsCleanlyIntoChasms() {
+        final List<Panel> panels = row();
+        // Upper ledge at y 70 for x <= 49, sheer chasm down to lava at y 32 for x >= 50.
+        final IntUnaryOperator chasm = x -> x <= 49 ? 70 : 32;
+        final Band.Ground ledgeEdge = Grounds.shapeCeilingWithSeams(new Panel(49.5, 0.03, 0f), panels, near -> {
+            final int s = chasm.applyAsInt((int) Math.floor(near.x()));
+            return new Grounds.Surface(s, s);
+        });
+        final Band.Ground chasmEdge = Grounds.shapeCeilingWithSeams(new Panel(50.5, 0.03, 0f), panels, near -> {
+            final int s = chasm.applyAsInt((int) Math.floor(near.x()));
+            return new Grounds.Surface(s, s);
+        });
+
+        // Ledge edge stays at y 70 without being pulled down; chasm edge drops straight to y 32 without floating.
+        assertEquals(new Band.Ground(70, 0, 0, 0), ledgeEdge);
+        assertEquals(new Band.Ground(32, 0, 0, 0), chasmEdge);
+
+        // A small 3-block step still tilts smoothly across the seam.
+        final IntUnaryOperator step = x -> x <= 49 ? 70 : 67;
+        final Band.Ground stepLeft = Grounds.shapeCeilingWithSeams(new Panel(49.5, 0.03, 0f), panels, near -> {
+            final int s = step.applyAsInt((int) Math.floor(near.x()));
+            return new Grounds.Surface(s, s);
+        });
+        assertEquals(new Band.Ground(70, 0, 0, -3), stepLeft);
+    }
+
+    @Test
     void aPillarOneAndAHalfBlocksInsideIsHighAndLeavesTheLowSurface() {
         // Panel at z = 0.03 with yaw 0 points inward along +z.
         final Panel panel = new Panel(10.5, 0.03, 0f);

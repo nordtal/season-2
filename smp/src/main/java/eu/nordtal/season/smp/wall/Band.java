@@ -26,20 +26,32 @@ final class Band {
     /** How far the band reaches below the feet or the ground, in blocks. */
     static final double BELOW = 3;
 
+    /** How far the band reaches above ground in the Nether and End, matching the shader. */
+    static final double ABOVE = 13;
+
+    /** How far the Overworld band reaches above ground, holding the raised wall and tall snowfall fade. */
+    static final double OVERWORLD_ABOVE = 23.5;
+
+    /** Horizontal reach of the underground cave band, matching the shader. */
+    static final double CAVE_FAR = 25;
+
+    /** Height above ground where the local floating band appears in open-sky worlds, matching the shader. */
+    static final double FLOAT_START = 18;
+
+    /** Horizontal reach of the local floating band, matching the shader. */
+    static final double FLOAT_FAR = 48;
+
+    /** Minimum vertical stretch above a grounded panel top so the shader still reaches full skyward fade. */
+    static final double SKY_MARGIN = 48;
+
     /** How far a fast player moves before the server sends what changed, in blocks. */
     static final double LEAD = 4;
 
-    /** How far above the world's highest block the field's panels end, in blocks, as the shader assumes. */
-    static final double TOP = 64;
-
-    /** The height of the field's panels while the wall is the band on the ground, in blocks, as the shader reads it. */
-    static final double GROUNDED = 512;
-
-    /** The height of the field's panels while the wall stands up to the build limit, in blocks. */
-    static final double SKYWARD = 1024;
-
-    /** The ticks the client takes to stretch a panel from one of the two heights to the other. */
+    /** The ticks the client takes to stretch a panel from the ground band to the build limit. */
     static final int STRETCH_TICKS = 40;
+
+    /** The ticks the client takes to adjust a panel's grounded bounds when terrain or cave state changes. */
+    static final int GROUND_TICKS = 3;
 
     /** The free blocks below a player from which the wall rises to the build limit. */
     static final double RISE = 4;
@@ -81,13 +93,48 @@ final class Band {
         return look.field() ? FAR + CAMERA + LEAD : RADIUS;
     }
 
+    /** How far the band reaches above ground for {@code look}, in blocks. */
+    static double above(final Look look) {
+        return look == Look.FIELD ? OVERWORLD_ABOVE : ABOVE;
+    }
+
     /**
-     * The heights the field's panels cover at {@code stretched}, from 0 for the ground band to 1 for the whole wall.
-     * The upper end stays and the lower end sinks, so the shader reads the build limit and the stretch from a panel.
+     * The tight grounded vertical bounds of one field panel for both the vanilla shader and shader-mod fallback.
+     * Covers the terrain band and, in open-sky worlds, the local cave or floating band when the player is near.
      */
-    static Range range(final int maxHeight, final double stretched) {
-        final double top = maxHeight + TOP;
-        return new Range(top - GROUNDED - (SKYWARD - GROUNDED) * stretched, top);
+    static Range groundedRange(final Look look, final Ground ground, final double feetY, final double distance) {
+        final double above = above(look);
+        final double floorFeet = Math.floor(feetY);
+        if (ground.equals(Ground.UNKNOWN)) {
+            return new Range(floorFeet - BELOW, floorFeet + above);
+        }
+        final double seamUp = Math.max(0, Math.max(ground.left(), ground.right())) * 0.5;
+        double bottom = ground.foot() - BELOW;
+        double top = ground.foot() + ground.rise() + above + seamUp;
+        if (look != Look.NETHER) {
+            if (feetY < ground.foot() - 2.0 && distance <= CAVE_FAR) {
+                return new Range(floorFeet - BELOW, floorFeet + above);
+            }
+            if (feetY > ground.foot() + FLOAT_START && distance <= FLOAT_FAR) {
+                bottom = Math.min(bottom, floorFeet - BELOW);
+                top = Math.max(top, floorFeet + above);
+            }
+        }
+        return new Range(bottom, top);
+    }
+
+    /** The skyward vertical bounds of a field panel stretched up to the build limit. */
+    static Range skyRange(final Ground ground, final Range grounded, final int minHeight, final int maxHeight) {
+        final double bottom = ground.equals(Ground.UNKNOWN) ? minHeight : grounded.bottom();
+        final double top = Math.max(maxHeight, grounded.top() + SKY_MARGIN);
+        return new Range(bottom, top);
+    }
+
+    /** Interpolates between {@code grounded} and {@code sky} by {@code stretched} in {@code [0, 1]}. */
+    static Range range(final Range grounded, final Range sky, final double stretched) {
+        return new Range(
+                grounded.bottom() + (sky.bottom() - grounded.bottom()) * stretched,
+                grounded.top() + (sky.top() - grounded.top()) * stretched);
     }
 
     /**

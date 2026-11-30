@@ -1,5 +1,7 @@
 package eu.nordtal.season.smp.rail;
 
+import eu.nordtal.season.packbuilder.map.MapArea;
+import eu.nordtal.season.packbuilder.map.MapPack;
 import eu.nordtal.season.packrendering.ui.Letters;
 import java.util.ArrayList;
 import java.util.List;
@@ -7,46 +9,42 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Computes the ride map's tile viewport, panning, zooming and clipped rail pixel runs.
- * Supports 8 and 16 blocks per pixel over the play area inside the 176 by 110 viewport, and places station labels.
+ * Supports 4 to 64 blocks per pixel over the play area inside the 288 by 192 viewport, and places station labels.
  */
 final class RideMapView {
 
-    /** The play area origin and side in blocks, matching {@code MapArea.PLAY}. */
-    static final int PLAY_MIN_X = 0;
+    /** The play area origin and side in blocks, from {@link MapArea#PLAY}. */
+    static final int PLAY_MIN_X = MapArea.PLAY.minX();
 
-    static final int PLAY_MIN_Z = 0;
-    static final int PLAY_SIZE = 9984;
+    static final int PLAY_MIN_Z = MapArea.PLAY.minZ();
+    static final int PLAY_SIZE = MapArea.PLAY.size();
 
-    /** The two zoom steps in blocks per pixel, matching {@code MapPack.SCALES}. */
-    static final int SCALE_CLOSE = 8;
+    /** The five zoom steps in blocks per pixel, from {@link MapPack#SCALES}. */
+    static final List<Integer> SCALES = MapPack.SCALES;
 
-    static final int SCALE_FAR = 16;
+    static final int SCALE_MIN = SCALES.getFirst();
+    static final int SCALE_DEFAULT = 8;
+    static final int SCALE_MAX = SCALES.getLast();
 
-    /** Pixels along one side of a map pack glyph, matching {@code MapPack.GLYPH}. */
-    static final int TILE_PX = 32;
+    /** Pixels along one side of a map pack glyph, from {@link MapPack#GLYPH}. */
+    static final int TILE_PX = MapPack.GLYPH;
 
-    /** The glyph rows one text line draws, each lowered by {@link #TILE_PX}, matching {@code MapPack.ROWS}. */
-    static final int TILE_ROWS = 4;
+    /** The glyph rows one text line draws, each lowered by {@link #TILE_PX}, from {@link MapPack#ROWS}. */
+    static final int TILE_ROWS = MapPack.ROWS;
 
-    /** The glyph columns drawn across the viewport; the panel mask hides what passes its right edge. */
-    static final int TILE_COLUMNS = 6;
+    /** The glyph columns drawn across the 288 px viewport. */
+    static final int TILE_COLUMNS = 9;
 
-    /** The glyphs one pan moves the view, a third of its width. */
+    /** The glyphs one pan moves the view. */
     static final int PAN_TILES = 2;
 
-    /** The map fonts' name before the blocks per pixel, matching {@code MapPack.FONT}. */
-    static final String FONT = "nordtal:terrain_v2_";
+    /** The map fonts' name before the blocks per pixel, from {@link MapPack#FONT}. */
+    static final String FONT = MapPack.FONT;
 
-    /** First codepoint of each map font, matching {@code MapPack.FIRST_CODEPOINT}. */
-    static final int FIRST_CODEPOINT = 0xF0000;
+    /** Inner terrain viewport dimensions inside the 290 by 194 dark frame. */
+    static final int VIEW_WIDTH = 288;
 
-    /** Codepoint offset from one glyph row to the next lower one, matching {@code MapPack.ROW_OFFSET}. */
-    static final int ROW_OFFSET = 0x1000;
-
-    /** Inner terrain viewport dimensions inside the 178 by 112 dark frame. */
-    static final int VIEW_WIDTH = 176;
-
-    static final int VIEW_HEIGHT = 110;
+    static final int VIEW_HEIGHT = 192;
 
     /** The widest name a map label shows before it is cut with an ellipsis. */
     static final int LABEL_TEXT = 97;
@@ -102,11 +100,11 @@ final class RideMapView {
     /** A station on the map at viewport pixel ({@code px}, {@code py}) with the name its label shows. */
     record Marker(int px, int py, String name) {}
 
-    /** One viewport state: zoom scale (8 or 16 blocks/px) and top-left terrain tile indices. */
+    /** One viewport state: zoom scale (4 to 64 blocks/px) and top-left terrain tile indices. */
     record Viewport(int scale, int tileX, int tileY) {
 
         Viewport {
-            if (scale != SCALE_CLOSE && scale != SCALE_FAR) {
+            if (!SCALES.contains(scale)) {
                 throw new IllegalArgumentException("unsupported map scale: " + scale);
             }
             final int totalPx = PLAY_SIZE / scale;
@@ -122,6 +120,11 @@ final class RideMapView {
 
         int rows() {
             return columns();
+        }
+
+        /** Horizontal pixel offset centring the play area when it is narrower than the viewport. */
+        int offsetX() {
+            return Math.max(0, (VIEW_WIDTH - PLAY_SIZE / scale) / 2);
         }
 
         int maxTileX() {
@@ -149,11 +152,21 @@ final class RideMapView {
         }
 
         boolean canZoomIn() {
-            return scale == SCALE_FAR;
+            return scale > SCALE_MIN;
         }
 
         boolean canZoomOut() {
-            return scale == SCALE_CLOSE;
+            return scale < SCALE_MAX;
+        }
+
+        int zoomInScale() {
+            final int index = SCALES.indexOf(scale);
+            return index > 0 ? SCALES.get(index - 1) : scale;
+        }
+
+        int zoomOutScale() {
+            final int index = SCALES.indexOf(scale);
+            return index >= 0 && index + 1 < SCALES.size() ? SCALES.get(index + 1) : scale;
         }
 
         Viewport pan(final int dx, final int dy) {
@@ -165,13 +178,13 @@ final class RideMapView {
             if (nextScale == scale) {
                 return this;
             }
-            final int centreBlockX = PLAY_MIN_X + (tileX * TILE_PX + VIEW_WIDTH / 2) * scale;
+            final int centreBlockX = PLAY_MIN_X + (tileX * TILE_PX + VIEW_WIDTH / 2 - offsetX()) * scale;
             final int centreBlockZ = PLAY_MIN_Z + (tileY * TILE_PX + VIEW_HEIGHT / 2) * scale;
             return centredOn(nextScale, centreBlockX, centreBlockZ);
         }
 
         int pixelX(final int blockX) {
-            return Math.floorDiv(blockX - PLAY_MIN_X, scale) - tileX * TILE_PX;
+            return Math.floorDiv(blockX - PLAY_MIN_X, scale) - tileX * TILE_PX + offsetX();
         }
 
         int pixelY(final int blockZ) {
@@ -184,7 +197,7 @@ final class RideMapView {
 
         /** Returns the glyph for tile ({@code tx}, {@code ty}) drawn {@code row} glyph rows below the text line. */
         String tileGlyph(final int tx, final int ty, final int row) {
-            return Character.toString(FIRST_CODEPOINT + ty * columns() + tx + row * ROW_OFFSET);
+            return Character.toString(MapPack.tileCodepoint(columns(), tx, ty, row));
         }
 
         String mapFont() {
@@ -198,16 +211,21 @@ final class RideMapView {
     static Viewport initial(
             final RailPos origin, final @Nullable RailPos destination, final boolean destinationHidden) {
         if (destination == null || destinationHidden) {
-            return centredOn(SCALE_CLOSE, origin.x(), origin.z());
+            return centredOn(SCALE_DEFAULT, origin.x(), origin.z());
         }
         final int midX = (origin.x() + destination.x()) / 2;
         final int midZ = (origin.z() + destination.z()) / 2;
-        final Viewport close = centredOn(SCALE_CLOSE, midX, midZ);
-        if (close.visible(close.pixelX(origin.x()), close.pixelY(origin.z()))
-                && close.visible(close.pixelX(destination.x()), close.pixelY(destination.z()))) {
-            return close;
+        for (final int scale : SCALES) {
+            if (scale < SCALE_DEFAULT) {
+                continue;
+            }
+            final Viewport candidate = centredOn(scale, midX, midZ);
+            if (candidate.visible(candidate.pixelX(origin.x()), candidate.pixelY(origin.z()))
+                    && candidate.visible(candidate.pixelX(destination.x()), candidate.pixelY(destination.z()))) {
+                return candidate;
+            }
         }
-        return centredOn(SCALE_FAR, midX, midZ);
+        return centredOn(SCALE_MAX, midX, midZ);
     }
 
     /** Returns a viewport at {@code scale} framing ({@code blockX}, {@code blockZ}) near its centre. */

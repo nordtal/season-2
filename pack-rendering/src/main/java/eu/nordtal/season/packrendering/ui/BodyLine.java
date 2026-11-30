@@ -56,14 +56,19 @@ public final class BodyLine {
     /** The side of the accent ring around a large dark field. */
     public static final int ACCENT_FRAME = ItemPicture.LARGE_FIELD + 4;
 
-    private final Pen pen = Pen.start();
+    private final Pen pen;
     private final int down;
     private final int textShift;
     private boolean disabled;
 
     private BodyLine(final int down, final int textShift) {
+        this(down, textShift, Pen.start());
+    }
+
+    private BodyLine(final int down, final int textShift, final Pen pen) {
         this.down = down;
         this.textShift = textShift;
+        this.pen = pen;
     }
 
     /** A drawn part's click and the tooltip the mouse shows over it, each if it has one. */
@@ -303,21 +308,15 @@ public final class BodyLine {
 
     /** Draws {@code part} as one button: a click on it runs {@code press}, and the mouse shows its tooltip. */
     public BodyLine button(final Press press, final Consumer<BodyLine> part) {
-        final BodyLine inner = new BodyLine(down, textShift);
+        final boolean interactive = press.click() != null || press.tooltip() != null;
+        final BodyLine inner = new BodyLine(down, textShift, interactive ? Pen.startInteractive() : Pen.start());
         part.accept(inner);
         if (inner.disabled) {
             Press.rejectDisabledClick(Look.DISABLED, press);
         }
         final int width = inner.pen.x();
-        Component drawn = inner.pen.build();
-        final ClickEvent click = press.click();
-        if (click != null) {
-            drawn = drawn.clickEvent(click);
-        }
-        final Component tooltip = press.tooltip();
-        if (tooltip != null) {
-            drawn = drawn.hoverEvent(HoverEvent.showText(tooltip));
-        }
+        final HoverEvent<Component> hover = press.tooltip() == null ? null : HoverEvent.showText(press.tooltip());
+        final Component drawn = interactive ? inner.pen.buildInteractive(press.click(), hover) : inner.pen.build();
         pen.append(drawn, width);
         return this;
     }

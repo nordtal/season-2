@@ -55,7 +55,7 @@ object UiPanelGeometry {
     const val NPC_PORTRAIT_FRAME = NPC_PORTRAIT_WELL + 2 * NPC_PORTRAIT_RIM
     const val NPC_PORTRAIT_HEIGHT = 64
 
-    /** All 17 dialog panel sizes declared in `glyphs.json`. */
+    /** All 18 dialog panel sizes declared in `glyphs.json`. */
     val DIALOGS =
         listOf(
             DialogSpec("ride_list_42", 280, 42),
@@ -65,6 +65,7 @@ object UiPanelGeometry {
             DialogSpec("ride_list_122", 280, 122),
             DialogSpec("ride_list_33", 280, 33),
             DialogSpec("wide_161", 280, 161),
+            DialogSpec("ride_243", 512, 243),
             DialogSpec("compact_116", 200, 116),
             DialogSpec("station_48", 200, 48),
             DialogSpec("station_57", 200, 57),

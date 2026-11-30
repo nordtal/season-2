@@ -280,9 +280,14 @@ class CompositionTest {
         final Component line =
                 BodyLine.start().button(PREVIOUS, part -> part.star(false)).build();
         final Component button = line.children().get(0);
+        final Component firstDrawn = button.children().stream()
+                .filter(part -> part.font() != null
+                        && !Glyphs.FONT_UI_SPACE.equals(part.font().asString()))
+                .findFirst()
+                .orElseThrow();
 
-        assertEquals(PREVIOUS.click(), button.clickEvent());
-        assertEquals(HoverEvent.showText(Component.text("back")), button.hoverEvent());
+        assertEquals(PREVIOUS.click(), firstDrawn.clickEvent());
+        assertEquals(HoverEvent.showText(Component.text("back")), firstDrawn.hoverEvent());
         assertEquals(BodyLine.PLATE, Advances.of(line));
     }
 

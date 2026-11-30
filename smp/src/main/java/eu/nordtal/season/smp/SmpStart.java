@@ -541,15 +541,9 @@ final class SmpStart {
         plugin.getServer().getPluginManager().registerEvents(menus, plugin);
         menus.examples(plugin::example);
         final RideFeedback feedback = new RideFeedback(
-                plugin.renderer(),
-                plugin.identities(),
-                plugin.sounds,
-                plugin.clock(),
-                scheduler.mainThread(),
-                menus::waiting);
+                plugin.renderer(), plugin.identities(), plugin.sounds, plugin.clock(), scheduler.mainThread());
         rides.watch(feedback);
         plugin.hud().declare(feedback);
-        plugin.hud().declare(feedback::below);
         plugin.getServer()
                 .getPluginManager()
                 .registerEvents(

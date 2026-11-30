@@ -82,7 +82,7 @@ class ResourcePackTest {
                     Stream.of("alive", "dead", "loot", "border")
                             .map(name ->
                                     "hunger-games/src/main/resources/documents/hunger-games/hud-" + name + ".json"),
-                    Stream.of("hud-ride-distance", "hud-ride-choose", "hud-ride-dismount")
+                    Stream.of("hud-ride-distance")
                             .map(name -> "smp/src/main/resources/documents/smp/" + name + ".json"))
             .toList();
 

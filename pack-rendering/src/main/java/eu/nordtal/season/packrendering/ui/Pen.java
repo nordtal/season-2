@@ -7,6 +7,9 @@ import java.util.List;
 import java.util.Map;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.event.HoverEventSource;
 import net.kyori.adventure.text.format.ShadowColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -32,6 +35,7 @@ public final class Pen {
     }
 
     private final Layer layer;
+    private final boolean isolateMoves;
 
     private final List<Component> parts = new ArrayList<>();
     private final StringBuilder run = new StringBuilder();
@@ -40,18 +44,24 @@ public final class Pen {
     private int x;
     private int pending;
 
-    private Pen(final Layer layer) {
+    private Pen(final Layer layer, final boolean isolateMoves) {
         this.layer = layer;
+        this.isolateMoves = isolateMoves;
     }
 
     /** Returns a pen at x 0. */
     public static Pen start() {
-        return new Pen(Layer.ALL);
+        return new Pen(Layer.ALL, false);
+    }
+
+    /** Returns a pen at x 0 that keeps cursor moves in standalone space components for interactive buttons. */
+    static Pen startInteractive() {
+        return new Pen(Layer.ALL, true);
     }
 
     /** Returns a pen at x 0 that draws only {@code layer}. */
     public static Pen start(final Layer layer) {
-        return new Pen(layer);
+        return new Pen(layer, false);
     }
 
     /** Returns where the next piece starts. */
@@ -126,11 +136,7 @@ public final class Pen {
 
     /** Draws {@code text} in the ui text font {@code shift} pixels below the text row, and moves by its advance. */
     public Pen text(final int shift, final String text, final TextColor colour) {
-        if (layer == Layer.ART) {
-            return move(Letters.width(text));
-        }
-        put(textFont(shift), colour, text, Letters.width(text));
-        return this;
+        return text(textFont(shift), text, colour);
     }
 
     /** Draws {@code text} in {@code font}, a font of vanilla's letters other than the ui text font, and moves on. */
@@ -138,7 +144,25 @@ public final class Pen {
         if (layer == Layer.ART) {
             return move(Letters.width(text));
         }
-        put(font, colour, text, Letters.width(text));
+        if (!isolateMoves || text.indexOf(' ') < 0) {
+            put(font, colour, text, Letters.width(text));
+            return this;
+        }
+        int start = 0;
+        while (start < text.length()) {
+            final int space = text.indexOf(' ', start);
+            if (space < 0) {
+                final String part = text.substring(start);
+                put(font, colour, part, Letters.width(part));
+                break;
+            }
+            if (space > start) {
+                final String part = text.substring(start, space);
+                put(font, colour, part, Letters.width(part));
+            }
+            move(Letters.advance(' '));
+            start = space + 1;
+        }
         return this;
     }
 
@@ -254,6 +278,44 @@ public final class Pen {
         return Component.empty().children(parts);
     }
 
+    /**
+     * Returns an interactive line where only drawn bitmap glyphs carry {@code click} and {@code hover}.
+     * Space moves stay unstyled so lowered buttons never create phantom hitboxes on the unshifted text row.
+     */
+    Component buildInteractive(final @Nullable ClickEvent click, final @Nullable HoverEvent<Component> hover) {
+        flushMove();
+        flushRun();
+        final boolean hasDrawn = parts.stream().anyMatch(Pen::isDrawnPart);
+        if (!hasDrawn) {
+            return applyEvents(Component.empty().children(parts), click, hover);
+        }
+        final List<Component> styled = new ArrayList<>(parts.size());
+        for (final Component part : parts) {
+            styled.add(isDrawnPart(part) ? applyEvents(part, click, hover) : part);
+        }
+        return Component.empty().children(styled);
+    }
+
+    private static boolean isDrawnPart(final Component part) {
+        if (part instanceof final TextComponent text && text.font() != null) {
+            final String font = text.font().asString();
+            return !Glyphs.FONT_UI_SPACE.equals(font) && !Glyphs.FONT_UI_SILENT.equals(font);
+        }
+        return true;
+    }
+
+    private static Component applyEvents(
+            final Component component, final @Nullable ClickEvent click, final @Nullable HoverEvent<Component> hover) {
+        Component result = component;
+        if (click != null) {
+            result = result.clickEvent(click);
+        }
+        if (hover != null) {
+            result = result.hoverEvent(hover);
+        }
+        return result;
+    }
+
     /** The ui text font {@code shift} pixels below the text row. */
     public static String textFont(final int shift) {
         return font(Glyphs.FONT_UI_TEXT, shift, "text");
@@ -308,6 +370,15 @@ public final class Pen {
         }
         final int moved = pending;
         pending = 0;
+        if (isolateMoves) {
+            flushRun();
+            parts.add(Component.text(moves.toString())
+                    .font(Key.key(Glyphs.FONT_UI_SPACE))
+                    .color(Colours.ART)
+                    .shadowColor(ShadowColor.none()));
+            x += moved;
+            return;
+        }
         if (runFont != null) {
             // Every ui font references the moves, so they join the run that is open.
             run.append(moves);

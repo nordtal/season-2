@@ -67,7 +67,8 @@ public final class FocusRing {
             Map.entry(125, Glyphs.UI_RING_125),
             Map.entry(134, Glyphs.UI_RING_134),
             Map.entry(143, Glyphs.UI_RING_143),
-            Map.entry(152, Glyphs.UI_RING_152));
+            Map.entry(152, Glyphs.UI_RING_152),
+            Map.entry(233, Glyphs.UI_RING_233));
 
     /** The fewest text rows a multi-row framed line has: its art and the row that keeps the box wide. */
     public static final int MIN_ROWS = 2;

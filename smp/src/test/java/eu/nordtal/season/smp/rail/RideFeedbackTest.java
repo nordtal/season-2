@@ -21,7 +21,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.bukkit.Location;
@@ -29,7 +28,7 @@ import org.bukkit.SoundCategory;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 
-/** Holds the two HUD lines of a rider: the ride while it runs, how to choose and get out while the cart stands. */
+/** Holds the ride HUD line while a ride runs or holds its arrival, and nothing while standing. */
 class RideFeedbackTest {
 
     private static final MessageRenderer RENDERER = MessageRenderer.of(
@@ -50,40 +49,21 @@ class RideFeedbackTest {
             });
 
     @Test
-    void aStandingCartWithAStationToChooseShowsHowToChooseOverHowToGetOut() {
-        final RideFeedback feedback = feedback(Optional.of(true));
-
-        assertEquals(
-                List.of(Pill.Content.of(Symbol.RAIL, "Rechtsklick auf die Lore: Bahnhof wählen")),
-                feedback.render(PLAYER, Locale.GERMAN));
-        assertEquals(List.of(Pill.Content.of("Zum Absteigen schleichen")), feedback.below(PLAYER, Locale.GERMAN));
-    }
-
-    @Test
-    void aStandingCartWithNoStationToChooseShowsOnlyHowToGetOut() {
-        final RideFeedback feedback = feedback(Optional.of(false));
-
-        assertEquals(List.of(Pill.Content.of("Sneak to dismount")), feedback.render(PLAYER, Locale.ENGLISH));
-        assertEquals(List.of(), feedback.below(PLAYER, Locale.ENGLISH));
-    }
-
-    @Test
-    void aPlayerOnFootSeesNoHudLine() {
-        final RideFeedback feedback = feedback(Optional.empty());
+    void aPlayerWithoutARunningRideSeesNoHudLine() {
+        final RideFeedback feedback = feedback();
 
         assertEquals(List.of(), feedback.render(PLAYER, Locale.ENGLISH));
-        assertEquals(List.of(), feedback.below(PLAYER, Locale.ENGLISH));
+        assertEquals(List.of(), feedback.render(PLAYER, Locale.GERMAN));
     }
 
     @Test
-    void aRunningRideIsTheOnlyLine() {
-        final RideFeedback feedback = feedback(Optional.of(true));
+    void aRunningRideShowsStationBarAndMetres() {
+        final RideFeedback feedback = feedback();
         feedback.planned(PLAYER, UUID.randomUUID(), "Harbour", 240);
 
         assertEquals(
                 List.of(Pill.Content.of(Symbol.RAIL, "Harbour"), Pill.Content.bar(0, "240 m")),
                 feedback.render(PLAYER, Locale.ENGLISH));
-        assertEquals(List.of(), feedback.below(PLAYER, Locale.ENGLISH));
     }
 
     @Test
@@ -96,8 +76,7 @@ class RideFeedbackTest {
                 new Identities(players -> List.of()),
                 SmpSounds.of(Specs.createDefault(SoundsSpec.class), problem -> heard.add("problem " + problem)),
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
-                scheduler(delays, later),
-                player -> Optional.empty());
+                scheduler(delays, later));
         final Player rider = listening(heard);
 
         feedback.planned(rider, UUID.randomUUID(), "Harbour", 240);
@@ -123,8 +102,7 @@ class RideFeedbackTest {
                 new Identities(players -> List.of()),
                 SmpSounds.of(Specs.createDefault(SoundsSpec.class), problem -> heard.add("problem " + problem)),
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
-                scheduler(delays, later),
-                player -> Optional.empty());
+                scheduler(delays, later));
         final Player rider = listening(heard);
         final UUID station = UUID.randomUUID();
         feedback.planned(rider, station, "Harbour", 240);
@@ -175,13 +153,12 @@ class RideFeedbackTest {
         };
     }
 
-    private static RideFeedback feedback(final Optional<Boolean> waiting) {
+    private static RideFeedback feedback() {
         return new RideFeedback(
                 RENDERER,
                 new Identities(players -> List.of()),
                 new SmpSounds(FeedbackSounds.silent(), _ -> {}),
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
-                scheduler(new ArrayList<>(), new ArrayList<>()),
-                player -> waiting);
+                scheduler(new ArrayList<>(), new ArrayList<>()));
     }
 }

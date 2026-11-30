@@ -102,8 +102,8 @@
       "lines": [
         {
           "text": {
-            "en": "Current track",
-            "de": "Auf der Strecke"
+            "en": "Here",
+            "de": "Hier"
           }
         }
       ]
@@ -212,6 +212,30 @@
           "text": {
             "en": "Click to select",
             "de": "Zum Wählen klicken"
+          }
+        }
+      ]
+    },
+    {
+      "type": "LABEL",
+      "slot": "recenter",
+      "lines": [
+        {
+          "text": {
+            "en": "Recenter",
+            "de": "Zentrieren"
+          }
+        }
+      ]
+    },
+    {
+      "type": "LABEL",
+      "slot": "close",
+      "lines": [
+        {
+          "text": {
+            "en": "Close",
+            "de": "Schließen"
           }
         }
       ]

@@ -53,8 +53,8 @@ describe("minecraft", function()
     assert.same({}, list)
     assert.is_true(render)
 
-    local menu, board = { text="menu" }, { text="board" }
-    list, render = minecraft.previews(glyph(), { glyph=star, menu=menu, board=board }, nil, tr)
+    local menu = { text="menu" }
+    list, render = minecraft.previews(glyph(), { glyph=star, menu=menu }, nil, tr)
     assert.is_false(render)
     assert.same({
       { label="minecraft.chat", requests={ { op="chat", text=star } } },
@@ -63,7 +63,6 @@ describe("minecraft", function()
       { label="minecraft.bossbar", requests={ { op="bossbar", text=star } } },
       { label="minecraft.chest", requests={ { op="chest", text=star } } },
       { label="minecraft.menu", requests={ { op="chest", text=menu, rows=3 } } },
-      { label="minecraft.board", requests={ { op="chat", text=board } } },
     }, list)
   end)
 

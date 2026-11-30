@@ -35,9 +35,9 @@ does.
 
 ## Glyph previews
 
-`renderGlyphPreviews` draws one glyph in the places the plugins compose: the chest menu panel and
-the board. It calls `MenuTitle` and `BoardFrame`. The menu preview is what a player sees. No board at spawn draws `BoardFrame`. Nordtal
-Designer runs it and hands each component to the bridge mod.
+`renderGlyphPreviews` draws one glyph alone and in the chest menu panel, which the plugins compose
+with `MenuTitle`. The menu preview is what a player sees. Nordtal Designer runs it and hands each
+component to the bridge mod.
 
 ```bash
 sh gradlew :pack-rendering:renderGlyphPreviews -Pfont='nordtal:gui_r{row}' -Pcode=FE100 -Prow=1
@@ -45,25 +45,24 @@ sh gradlew :pack-rendering:renderGlyphPreviews -Pfont='nordtal:gui_r{row}' -Pcod
 
 `-Pfont` and `-Pcode` name the glyph as `glyphs.json` does. The optional `-Prows` (3) is the panel's
 row count, `-Prow` (0) the row of a row glyph, `-Px` (7) the window x of a row glyph or a surface,
-`-Ptext` (`Nordtal`) the text beside the glyph and `-PboardWidth` (180) the board's content width.
+and `-Ptext` (`Nordtal`) the text beside the glyph.
 The task prints the path of `build/glyph-previews.json` and fails without writing it when the glyph
 does not fit. The file holds one object:
 
-| field   | value                          |
-| ------- | ------------------------------ |
-| `font`  | the font as given              |
-| `code`  | the code point in capital hex  |
-| `glyph` | the glyph alone in its font    |
-| `menu`  | the chest menu title, or null  |
-| `board` | the text of the board, or null |
+| field   | value                         |
+| ------- | ----------------------------- |
+| `font`  | the font as given             |
+| `code`  | the code point in capital hex |
+| `glyph` | the glyph alone in its font   |
+| `menu`  | the chest menu title, or null |
 
 Each component is Minecraft text-component JSON as Adventure's Gson serializer writes it. `glyph`
-names the font of a row glyph's row and has no shadow, except in `minecraft:default`. A place
-that the font never reaches is null:
+names the font of a row glyph's row and has no shadow, except in `minecraft:default`. The menu of
+a font that no menu draws is null:
 
-| font                 | menu                                         | board                     |
-| -------------------- | -------------------------------------------- | ------------------------- |
-| `nordtal:gui`        | the panel if 176 wide, else drawn on it at x | null                      |
-| `nordtal:gui_r{row}` | drawn on its row at x                        | null                      |
-| `nordtal:board`      | null                                         | the frame, with no lines  |
-| `minecraft:default`  | in the title before the text                 | in a line before the text |
+| font                 | menu                                         |
+| -------------------- | -------------------------------------------- |
+| `nordtal:gui`        | the panel if 176 wide, else drawn on it at x |
+| `nordtal:gui_r{row}` | drawn on its row at x                        |
+| `nordtal:board`      | null                                         |
+| `minecraft:default`  | in the title before the text                 |

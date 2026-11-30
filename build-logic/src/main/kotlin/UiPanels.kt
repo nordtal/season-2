@@ -36,12 +36,6 @@ object UiPanelGeometry {
     /** Height of a `nordtal:gui` chest panel for [rows] content rows. */
     fun guiHeight(rows: Int) = 114 + 18 * rows
 
-    /** Height of every board frame glyph in `nordtal:board`. */
-    const val BOARD_CELL = 9
-
-    /** Powers of two tiled by `BoardFrame`. */
-    val BOARD_POWERS = listOf(1, 2, 4, 8, 16, 32, 64, 128)
-
     /** Width of every NPC dialogue panel, matching `DialogueScreen.WIDTH`. */
     const val NPC_PANEL_WIDTH = 300
 
@@ -82,7 +76,7 @@ object UiPanelGeometry {
 /**
  * Draws every vanilla UI and NPC panel texture into [textures] from Minecraft's `generic_54.png`.
  * Produces all 17 dialog panels, the 18 x 18 slot sprite, `ui/gui/panel_1..6` and plain variants,
- * the `ui/board` frame corners and edges, the 16 NPC dialogue panels and `npc/portrait.png`.
+ * the 16 NPC dialogue panels and `npc/portrait.png`.
  */
 @CacheableTask
 abstract class DrawUiPanels : VanillaClientTask() {
@@ -94,7 +88,7 @@ abstract class DrawUiPanels : VanillaClientTask() {
     abstract val textures: DirectoryProperty
 
     init {
-        description = "Draws dialog panels, NPC panels and portrait frame, slot sprite, gui panels and board frames."
+        description = "Draws dialog panels, NPC panels and portrait frame, slot sprite and gui panels."
     }
 
     @TaskAction
@@ -104,7 +98,6 @@ abstract class DrawUiPanels : VanillaClientTask() {
         val vanilla = VanillaWindow.read(jar())
         writeDialogs(vanilla, root.resolve("assets/nordtal/textures/ui/kit").apply { mkdirs() })
         writeGuiPanels(vanilla, root.resolve("assets/nordtal/textures/ui/gui").apply { mkdirs() })
-        writeBoardFrame(vanilla, root.resolve("assets/nordtal/textures/ui/board").apply { mkdirs() })
         writeNpcPanels(vanilla, root.resolve("assets/nordtal/textures/npc").apply { mkdirs() })
     }
 
@@ -141,29 +134,6 @@ abstract class DrawUiPanels : VanillaClientTask() {
             ImageIO.write(guiPanel(vanilla, rows, plain = false), "png", File(directory, "panel_$rows.png"))
             ImageIO.write(guiPanel(vanilla, rows, plain = true), "png", File(directory, "panel_${rows}_plain.png"))
         }
-    }
-
-    private fun writeBoardFrame(
-        vanilla: BufferedImage,
-        directory: File,
-    ) {
-        ImageIO.write(boardCorner(vanilla, Corner.TOP_LEFT), "png", File(directory, "corner_tl.png"))
-        ImageIO.write(boardCorner(vanilla, Corner.TOP_RIGHT), "png", File(directory, "corner_tr.png"))
-        ImageIO.write(boardCorner(vanilla, Corner.BOTTOM_LEFT), "png", File(directory, "corner_bl.png"))
-        ImageIO.write(boardCorner(vanilla, Corner.BOTTOM_RIGHT), "png", File(directory, "corner_br.png"))
-        ImageIO.write(boardVerticalEdge(vanilla, left = true), "png", File(directory, "edge_v_l.png"))
-        ImageIO.write(boardVerticalEdge(vanilla, left = false), "png", File(directory, "edge_v_r.png"))
-        for (power in UiPanelGeometry.BOARD_POWERS) {
-            ImageIO.write(boardHorizontalEdge(vanilla, power, top = true), "png", File(directory, "edge_h_$power.png"))
-            ImageIO.write(boardHorizontalEdge(vanilla, power, top = false), "png", File(directory, "edge_b_$power.png"))
-        }
-    }
-
-    enum class Corner {
-        TOP_LEFT,
-        TOP_RIGHT,
-        BOTTOM_LEFT,
-        BOTTOM_RIGHT,
     }
 
     companion object {
@@ -259,65 +229,6 @@ abstract class DrawUiPanels : VanillaClientTask() {
                 for (row in 0 until 3) VanillaWindow.slot(vanilla, image, 7 + 18 * column, 30 + 18 * rows + 18 * row)
                 VanillaWindow.slot(vanilla, image, 7 + 18 * column, 88 + 18 * rows)
                 if (!plain) for (row in 0 until rows) VanillaWindow.slot(vanilla, image, 7 + 18 * column, 17 + 18 * row)
-            }
-            return image
-        }
-
-        /** Draws one 9 x 9 board corner from [vanilla]'s 6 x 6 corner bevel, leaving the interior fill transparent. */
-        fun boardCorner(
-            vanilla: BufferedImage,
-            corner: Corner,
-        ): BufferedImage {
-            val cell = UiPanelGeometry.BOARD_CELL
-            val image = BufferedImage(cell, cell, BufferedImage.TYPE_INT_ARGB)
-            val fill = vanilla.getRGB(10, 10)
-            val srcX0 = if (corner == Corner.TOP_LEFT || corner == Corner.BOTTOM_LEFT) 0 else VanillaWindow.WIDTH - 6
-            val srcY0 = if (corner == Corner.TOP_LEFT || corner == Corner.TOP_RIGHT) 0 else VanillaWindow.HEIGHT - 6
-            val dstX0 = if (corner == Corner.TOP_LEFT || corner == Corner.BOTTOM_LEFT) 3 else 0
-            val dstY0 = if (corner == Corner.TOP_LEFT || corner == Corner.TOP_RIGHT) 3 else 0
-            for (dy in 0 until 6) {
-                for (dx in 0 until 6) {
-                    val sx = srcX0 + dx
-                    val sy = srcY0 + dy
-                    val rgb = vanilla.getRGB(sx, sy)
-                    val innerX = if (srcX0 == 0) dx >= 3 else dx <= 2
-                    val innerY = if (srcY0 == 0) dy >= 3 else dy <= 2
-                    if (innerX && innerY && rgb == fill) continue
-                    image.setRGB(dstX0 + dx, dstY0 + dy, rgb)
-                }
-            }
-            return image
-        }
-
-        /** Draws one 9 x 9 vertical board edge from [vanilla]'s 3 px left or right bevel at columns 3..5. */
-        fun boardVerticalEdge(
-            vanilla: BufferedImage,
-            left: Boolean,
-        ): BufferedImage {
-            val cell = UiPanelGeometry.BOARD_CELL
-            val image = BufferedImage(cell, cell, BufferedImage.TYPE_INT_ARGB)
-            val srcX0 = if (left) 0 else VanillaWindow.WIDTH - 3
-            for (y in 0 until cell) {
-                for (dx in 0 until 3) {
-                    image.setRGB(3 + dx, y, vanilla.getRGB(srcX0 + dx, 10))
-                }
-            }
-            return image
-        }
-
-        /** Draws one [width] by 9 horizontal board edge from [vanilla]'s 3 px top or bottom bevel at rows 3..5. */
-        fun boardHorizontalEdge(
-            vanilla: BufferedImage,
-            width: Int,
-            top: Boolean,
-        ): BufferedImage {
-            val image = BufferedImage(width, UiPanelGeometry.BOARD_CELL, BufferedImage.TYPE_INT_ARGB)
-            val srcY0 = if (top) 0 else VanillaWindow.HEIGHT - 3
-            for (dy in 0 until 3) {
-                val rgb = vanilla.getRGB(10, srcY0 + dy)
-                for (x in 0 until width) {
-                    image.setRGB(x, 3 + dy, rgb)
-                }
             }
             return image
         }

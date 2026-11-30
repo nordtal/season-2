@@ -209,7 +209,7 @@ namespace, or a copy of a file of the client jar, chosen in a browser of its fol
 
 The properties panel lists the previews of the selected entry. A glyph or a cell runs `renderGlyphPreviews`
 first, with **Show Previews**, and then offers itself alone in each place the bridge mod shows text,
-and the menu, HUD line or board that its font draws. An item offers a give of each of its `states`, and
+and the menu that its font draws. An item offers a give of each of its `states`, and
 an item of `nordtal` also **On a rail**, its first state on a rail as the server draws a station rail.
 An override under `block` or `item` offers the block or item of its name, and a sound event or one of
 its sounds a play of the event. With Fabric, a click sends the

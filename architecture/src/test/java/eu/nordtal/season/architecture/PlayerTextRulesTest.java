@@ -56,7 +56,6 @@ class PlayerTextRulesTest {
             Map.entry(
                     "eu.nordtal.season.papercommon.game.GameDataExport",
                     "placeholders in a game name rendered for Steward, never shown to a player"),
-            Map.entry("eu.nordtal.season.packrendering.board.BoardFrame", "pack glyphs around lines already rendered"),
             Map.entry(
                     "eu.nordtal.season.packrendering.board.BoardSheet",
                     "ranks, names, amounts and bars around lines already rendered, in the sheet's own inks"),

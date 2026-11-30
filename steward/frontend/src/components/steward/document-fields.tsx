@@ -536,14 +536,16 @@ export function DocumentMarks({ view }: { view: DocumentView }) {
         </Hint>
       ) : null}
       {view.written ? (
-        <Badge variant="outline" className="shrink-0">
+        <span className="inline-flex shrink-0 items-center gap-1.5 text-caption font-medium text-muted-foreground">
+          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-muted-foreground" />
           {t("steward.document-editor.changed")}
-        </Badge>
+        </span>
       ) : null}
       {view.written && view.outdated ? (
-        <Badge variant="outline" className="shrink-0 text-warning">
+        <span className="inline-flex shrink-0 items-center gap-1.5 text-caption font-medium text-warning">
+          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />
           {t("steward.document-editor.outdated")}
-        </Badge>
+        </span>
       ) : null}
     </>
   )

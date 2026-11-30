@@ -753,3 +753,37 @@ describe("short-text SaveBar check error blocking", () => {
     expect(saved).toHaveLength(0)
   })
 })
+
+describe("Ctrl+Enter focus transfer", () => {
+  it("moves keyboard focus into the first editable field of the next item after saving a short text", async () => {
+    const saved: unknown[] = []
+    vi.stubGlobal(
+      "fetch",
+      backend(
+        listing(
+          [
+            text({ key: "a", name: "First", texts: { en: ["One"], de: ["Eins"] } }),
+            text({ key: "b", name: "Second", texts: { en: ["Two"], de: ["Zwei"] } }),
+          ],
+          { languages: ["en", "de"] },
+        ),
+        (body) => {
+          saved.push(body)
+          return {}
+        },
+      ),
+    )
+    draw(<Page />)
+    await openItem("First")
+
+    const firstField = await source("First (EN)")
+    firstField.focus()
+    fireEvent.change(firstField, { target: { value: "One updated" } })
+    fireEvent.keyDown(firstField, { key: "Enter", ctrlKey: true })
+
+    await waitFor(() => expect(saved).toHaveLength(1))
+    const secondArticle = await screen.findByRole("article", { name: "Second" })
+    const secondFirstField = await within(secondArticle).findByRole("textbox", { name: "Second (EN)" })
+    await waitFor(() => expect(document.activeElement).toBe(secondFirstField))
+  })
+})

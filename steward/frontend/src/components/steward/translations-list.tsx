@@ -16,7 +16,7 @@ import type { MessageDraft } from "@/components/steward/message-editor/message-e
 import { DraftDot } from "@/components/steward/settings-view"
 import { Hint } from "@/components/steward/status"
 import { SERVICE_ICON, TERM_ICON } from "@/components/steward/term-icons"
-import { FallenBack, Pills, type TextsModel } from "@/components/steward/texts"
+import { Pills, type TextsModel } from "@/components/steward/texts"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
@@ -92,7 +92,7 @@ function Highlighted({ text, query }: { text: string; query: string }) {
   while (matchIndex >= 0) {
     if (matchIndex > cursor) parts.push(text.slice(cursor, matchIndex))
     parts.push(
-      <mark key={matchIndex} className="rounded-sm bg-primary/25 px-0.5 text-foreground">
+      <mark key={matchIndex} className="rounded-sm bg-control-hover px-0.5 font-medium text-foreground">
         {text.slice(matchIndex, matchIndex + needle.length)}
       </mark>,
     )
@@ -149,7 +149,7 @@ function StatusDots({ flags }: { flags: ItemStatusFlags }) {
     dots.push({
       key: "changed",
       label: t("steward.texts.status", { status: choice("CHANGED") }),
-      color: "bg-success",
+      color: "bg-muted-foreground",
     })
   }
   if (dots.length === 0) return null
@@ -183,7 +183,7 @@ function FilterChip({
       className={cn(
         "inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-badge font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
         active
-          ? "border-primary bg-primary/15 text-primary-text"
+          ? "border-primary bg-control text-foreground"
           : "border-border bg-card text-muted-foreground hover:bg-control hover:text-foreground",
       )}
     >
@@ -609,6 +609,32 @@ export function UsedInLinks({
   )
 }
 
+type MarkTone = "warn" | "down" | "draft" | "muted"
+
+const MARK_DOT: Record<MarkTone, string> = {
+  warn: "bg-warning",
+  down: "bg-destructive",
+  draft: "bg-primary",
+  muted: "bg-muted-foreground",
+}
+
+const MARK_TEXT: Record<MarkTone, string> = {
+  warn: "text-warning",
+  down: "text-destructive",
+  draft: "text-primary-text",
+  muted: "text-muted-foreground",
+}
+
+/** Calm translation status indicator: a small dot plus the word, with colour only for states that need action. */
+export function TranslationMark({ tone, children }: { tone: MarkTone; children: ReactNode }) {
+  return (
+    <span className={cn("inline-flex shrink-0 items-center gap-1.5 text-caption font-medium", MARK_TEXT[tone])}>
+      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", MARK_DOT[tone])} />
+      {children}
+    </span>
+  )
+}
+
 /** Metadata badges for the open translation item's header. */
 export function ItemMarks({
   model,
@@ -648,17 +674,13 @@ export function ItemMarks({
           {t("steward.settings.not-in-bundle")}
         </Badge>
       ) : null}
-      {item.status.fallenBack ? <FallenBack /> : null}
-      {item.status.draft ? <DraftDot /> : null}
-      {item.status.missing ? (
-        <Badge variant="outline" className="shrink-0 text-warning">
-          {t("steward.texts.untranslated")}
-        </Badge>
+      {item.status.fallenBack ? (
+        <TranslationMark tone="down">{t("steward.texts.status", { status: choice("FALLEN_BACK") })}</TranslationMark>
       ) : null}
+      {item.status.draft ? <DraftDot /> : null}
+      {item.status.missing ? <TranslationMark tone="warn">{t("steward.texts.untranslated")}</TranslationMark> : null}
       {item.status.changed && card.kind === "text" && Object.keys(card.text.entry.overrides).length > 0 ? (
-        <Badge variant="outline" className="shrink-0 text-success">
-          {t("steward.texts.status", { status: choice("CHANGED") })}
-        </Badge>
+        <TranslationMark tone="muted">{t("steward.texts.status", { status: choice("CHANGED") })}</TranslationMark>
       ) : null}
     </>
   )
@@ -714,6 +736,23 @@ export function sharedPartFor(model: TextsModel, card: PageCard & { kind: "share
 
 export function documentFor(model: TextsModel, card: PageCard & { kind: "document" }): Document {
   return model.drafts[documentId(card.view.declaration)] ?? documentOf(card.view)
+}
+
+/** Tracks a media query. Using `max-width` keeps jsdom (where `matchMedia` always returns false) on desktop layout. */
+export function useMaxWidth(maxPx: number): boolean {
+  const query = `(max-width: ${maxPx}px)`
+  const [matches, setMatches] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(query).matches : false,
+  )
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined
+    const media = window.matchMedia(query)
+    const update = () => setMatches(media.matches)
+    update()
+    media.addEventListener("change", update)
+    return () => media.removeEventListener("change", update)
+  }, [query])
+  return matches
 }
 
 /** Filters items by status chip. Exported for reuse in the workspace controller. */

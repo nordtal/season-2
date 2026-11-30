@@ -15,6 +15,7 @@ import { FallbackPanel, PlacePreview, type MessageDraft } from "@/components/ste
 import { RichField } from "@/components/steward/message-editor/rich-field"
 import { LIT, useLanding, type Highlight } from "@/components/steward/settings-view"
 import { Hint } from "@/components/steward/status"
+import { TranslationMark } from "@/components/steward/translations-list"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
@@ -221,24 +222,16 @@ function LanguageSection({
             {language.toUpperCase()}
           </Badge>
           {typed !== undefined ? (
-            <Badge variant="outline" className="h-4 px-1.5 text-badge text-primary-text">
-              {t("steward.texts.status", { status: choice("DRAFT") })}
-            </Badge>
+            <TranslationMark tone="draft">{t("steward.texts.status", { status: choice("DRAFT") })}</TranslationMark>
           ) : null}
           {liveMissing ? (
-            <Badge variant="outline" className="h-4 px-1.5 text-badge text-warning">
-              {t("steward.texts.status", { status: choice("MISSING") })}
-            </Badge>
+            <TranslationMark tone="warn">{t("steward.texts.status", { status: choice("MISSING") })}</TranslationMark>
           ) : null}
           {liveIdentical ? (
-            <Badge variant="outline" className="h-4 px-1.5 text-badge text-muted-foreground">
-              {t("steward.texts.status", { status: choice("IDENTICAL") })}
-            </Badge>
+            <TranslationMark tone="muted">{t("steward.texts.status", { status: choice("IDENTICAL") })}</TranslationMark>
           ) : null}
           {languageStatus?.changed && typed === undefined ? (
-            <Badge variant="outline" className="h-4 px-1.5 text-badge text-success">
-              {t("steward.texts.status", { status: choice("CHANGED") })}
-            </Badge>
+            <TranslationMark tone="muted">{t("steward.texts.status", { status: choice("CHANGED") })}</TranslationMark>
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1">

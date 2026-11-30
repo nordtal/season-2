@@ -36,6 +36,7 @@ import {
   Trail,
   TranslationsList,
   UsedInLinks,
+  useMaxWidth,
   type ListFilters,
   type WorkspaceItem,
 } from "@/components/steward/translations-list"
@@ -71,23 +72,6 @@ function inEnglishOnly(item: Item): boolean {
 
 function editedIn(item: Item, language: Language): Language {
   return inEnglishOnly(item) ? ENGLISH : language
-}
-
-/** Tracks a media query. Using `max-width` keeps jsdom (where `matchMedia` always returns false) on desktop layout. */
-function useMaxWidth(maxPx: number): boolean {
-  const query = `(max-width: ${maxPx}px)`
-  const [matches, setMatches] = useState(() =>
-    typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(query).matches : false,
-  )
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined
-    const media = window.matchMedia(query)
-    const update = () => setMatches(media.matches)
-    update()
-    media.addEventListener("change", update)
-    return () => media.removeEventListener("change", update)
-  }, [query])
-  return matches
 }
 
 /**
@@ -132,6 +116,7 @@ export function TranslationsView({
   const listContainerRef = useRef<HTMLDivElement>(null)
   const editorPaneRef = useRef<HTMLDivElement>(null)
   const docSaveRef = useRef<DocumentSaveHandle | null>(null)
+  const pendingFocusId = useRef<string | null>(null)
   const [shortTextError, setShortTextError] = useState<{ language: Language; message: string } | null>(null)
 
   const areas = useMemo(() => areasOf(model.nodes), [model.nodes])
@@ -307,8 +292,20 @@ export function TranslationsView({
     const currentIndex = open ? filteredItems.findIndex((item) => item.id === open.id) : -1
     const nextIndex = currentIndex >= 0 && currentIndex + 1 < filteredItems.length ? currentIndex + 1 : 0
     const next = filteredItems[nextIndex]
-    if (next) onState(openState(next))
-  }, [filteredItems, open, onState])
+    if (!next) return
+    if (next.id === open?.id) {
+      focusEditor()
+      return
+    }
+    pendingFocusId.current = next.id
+    onState(openState(next))
+  }, [filteredItems, open, onState, focusEditor])
+
+  useEffect(() => {
+    if (!open || pendingFocusId.current !== open.id) return
+    pendingFocusId.current = null
+    focusEditor()
+  }, [open, focusEditor])
 
   const jumpToShortTextError = useCallback(() => {
     if (!shortTextError || !editorPaneRef.current) return

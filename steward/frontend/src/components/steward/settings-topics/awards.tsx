@@ -107,6 +107,7 @@ function Awards({ group }: { group: SettingGroupState<"smp/advancement-awards"> 
           disabled={!group.writable}
           onPick={(advancement) => {
             setQuery("")
+            if (awards.some((award) => award.advancement === advancement)) return
             group.write(LIST, [...awards, { ...list.defaults, advancement }])
           }}
         />

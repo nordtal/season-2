@@ -166,10 +166,12 @@ export function AddPicker({
   onPick: (value: string) => void
 }) {
   const [draft, setDraft] = useState("")
+  const excluded = new Set(reference.except ?? [])
+  const trimmed = draft.trim()
+  const blocked = trimmed === "" || excluded.has(trimmed)
   const commit = () => {
-    const next = draft.trim()
-    if (next === "") return
-    onPick(next)
+    if (blocked) return
+    onPick(trimmed)
     setDraft("")
   }
   return (
@@ -211,7 +213,7 @@ export function AddPicker({
             variant="outline"
             size="sm"
             className="h-8 shrink-0"
-            disabled={disabled || draft.trim() === ""}
+            disabled={disabled || blocked}
             onClick={commit}
           >
             <PlusIcon aria-hidden />
@@ -220,7 +222,7 @@ export function AddPicker({
         </div>
       }
       onChange={(values) => {
-        if (values[0] !== undefined) onPick(values[0])
+        if (values[0] !== undefined && !excluded.has(values[0])) onPick(values[0])
       }}
     />
   )

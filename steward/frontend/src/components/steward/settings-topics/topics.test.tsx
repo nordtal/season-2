@@ -128,6 +128,34 @@ describe("the Gameplay topic", { timeout: 15_000 }, () => {
     const crawl = await screen.findByLabelText("Crawl speed at a junction")
     await waitFor(() => expect(document.activeElement).toBe(crawl))
   })
+
+  it("shows and edits reference fields and the spawn station world without game data", async () => {
+    backend({
+      held: {
+        "smp/deaths-and-graves": { "death-causes-listed": ["minecraft:lava"] },
+        "smp/rails": { "spawn-station": [{ world: "nordtal", x: 1, y: 64, z: 2 }] },
+        "smp/boards": { boards: [{ kind: "AURA", world: "nordtal", x: 0, y: 64, z: 0, yaw: 0 }] },
+      },
+    })
+    draw(<GameplaySettings title="Gameplay" />)
+
+    expect(await screen.findByText("minecraft:lava")).toBeTruthy()
+    const causes = screen.getByLabelText("Listed death causes")
+    fireEvent.change(causes, { target: { value: "minecraft:fall" } })
+    fireEvent.keyDown(causes, { key: "Enter" })
+    expect(screen.getByText("minecraft:fall")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Remove minecraft:lava" }))
+    expect(screen.queryByText("minecraft:lava")).toBeNull()
+
+    const worlds = screen.getAllByLabelText("World")
+    expect(worlds).toHaveLength(2)
+    expect(worlds[0]).toHaveProperty("value", "nordtal")
+    expect(worlds[1]).toHaveProperty("value", "nordtal")
+    fireEvent.change(worlds[0] ?? document.body, { target: { value: "nordtal_nether" } })
+    expect(worlds[0]).toHaveProperty("value", "nordtal_nether")
+    fireEvent.change(worlds[1] ?? document.body, { target: { value: "nordtal_the_end" } })
+    expect(worlds[1]).toHaveProperty("value", "nordtal_the_end")
+  })
 })
 
 describe("the Awards topic", { timeout: 15_000 }, () => {
@@ -164,6 +192,19 @@ describe("the Awards topic", { timeout: 15_000 }, () => {
 
     expect(within(table).getAllByRole("row")).toHaveLength(2)
     expect(screen.getByText("1 changed")).toBeTruthy()
+  })
+
+  it("refuses to add an advancement that is already awarded when game data is unavailable", async () => {
+    backend({ held: { "smp/advancement-awards": { "advancement-awards": awards } } })
+    draw(<AwardsSettings title="Awards" />)
+
+    const table = await screen.findByRole("table", { name: "Advancement awards" })
+    const input = await screen.findByPlaceholderText("Advancement")
+    fireEvent.change(input, { target: { value: "minecraft:story/mine_stone" } })
+    fireEvent.keyDown(input, { key: "Enter" })
+
+    expect(within(table).getAllByRole("row")).toHaveLength(3)
+    expect(screen.getByRole("button", { name: "Add" })).toHaveProperty("disabled", true)
   })
 })
 
@@ -254,5 +295,26 @@ describe("the Border topic", { timeout: 15_000 }, () => {
     await waitFor(() => expect(name.getAttribute("aria-invalid")).toBe("true"))
     fireEvent.click(within(savebar()).getAllByRole("button")[0] ?? document.body)
     expect(document.activeElement).toBe(name)
+  })
+
+  it("refuses to add a world that is already listed when game data is unavailable", async () => {
+    backend({ held: { "smp/custom-border": walls } })
+    draw(<BorderSettings title="Border" />)
+
+    const input = await screen.findByPlaceholderText("World")
+    fireEvent.change(input, { target: { value: "nordtal" } })
+    fireEvent.keyDown(input, { key: "Enter" })
+
+    expect(screen.getAllByRole("radio")).toHaveLength(1)
+    expect(screen.getByRole("button", { name: "Add" })).toHaveProperty("disabled", true)
+  })
+
+  it("moves focus to the area's name field when an area is picked from the list", async () => {
+    backend({ held: { "smp/custom-border": walls } })
+    draw(<BorderSettings title="Border" />)
+
+    fireEvent.click(await screen.findByRole("button", { name: /Spawn/ }))
+    const name = screen.getByLabelText("Name")
+    await waitFor(() => expect(document.activeElement).toBe(name))
   })
 })

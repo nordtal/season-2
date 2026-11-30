@@ -1,4 +1,4 @@
-import { ArrowCounterClockwiseIcon } from "@/components/ui/icons"
+import { ArrowCounterClockwiseIcon, PlusIcon, XIcon } from "@/components/ui/icons"
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { Field, type FieldWidth } from "@/components/steward/field"
@@ -220,6 +220,26 @@ export function ReferenceSetting<G extends GroupId>({
   const values = multi ? held.filter((item) => typeof item === "string") : textOf(held) === "" ? [] : [textOf(held)]
   const reference = field.node.refers
   if (reference === undefined) throw new Error(`${group.id} ${path} refers to nothing`)
+  const typed = multi ? (
+    <TypedReferenceList
+      id={field.id}
+      label={field.node.label}
+      values={values}
+      disabled={!group.writable}
+      invalid={field.error !== undefined}
+      onChange={(picked) => group.write(path, picked)}
+    />
+  ) : (
+    <Input
+      id={field.id}
+      value={textOf(held)}
+      disabled={!group.writable}
+      autoComplete="off"
+      spellCheck={false}
+      aria-invalid={field.error !== undefined}
+      onChange={(event) => group.write(path, event.target.value)}
+    />
+  )
   return (
     <Shell group={group} path={path} {...field} width={multi ? "full" : width} className={className}>
       <ReferencePicker
@@ -229,9 +249,86 @@ export function ReferenceSetting<G extends GroupId>({
         values={values}
         multi={multi}
         disabled={!group.writable}
-        typed={null}
+        typed={typed}
         onChange={(picked) => group.write(path, multi ? picked : (picked[0] ?? ""))}
       />
     </Shell>
+  )
+}
+
+/** Editable fallback chips and inline add input for multi-value reference fields when game data is unavailable. */
+function TypedReferenceList({
+  id,
+  label,
+  values,
+  disabled,
+  invalid,
+  onChange,
+}: {
+  id: string
+  label: string
+  values: string[]
+  disabled: boolean
+  invalid: boolean
+  onChange: (values: string[]) => void
+}) {
+  const [draft, setDraft] = useState("")
+  const trimmed = draft.trim()
+  const blocked = trimmed === "" || values.includes(trimmed)
+  const commit = () => {
+    if (blocked) return
+    onChange([...values, trimmed])
+    setDraft("")
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {values.map((value, index) => (
+        <span
+          key={`${value}-${index}`}
+          className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-md border border-border bg-muted/40 py-0.5 pr-1 pl-2 text-xs"
+        >
+          <span className="truncate">{value}</span>
+          <button
+            type="button"
+            disabled={disabled}
+            aria-label={t("steward.form.remove-named", { name: value })}
+            className="rounded-sm p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none"
+            onClick={() => onChange(values.filter((_, at) => at !== index))}
+          >
+            <XIcon aria-hidden className="size-3.5" />
+          </button>
+        </span>
+      ))}
+      <div className="flex min-w-0 items-center gap-1.5">
+        <Input
+          id={id}
+          placeholder={label}
+          value={draft}
+          disabled={disabled}
+          autoComplete="off"
+          spellCheck={false}
+          aria-invalid={invalid}
+          className="h-8 w-40 min-w-0 text-sm"
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault()
+              commit()
+            }
+          }}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 shrink-0"
+          disabled={disabled || blocked}
+          onClick={commit}
+        >
+          <PlusIcon aria-hidden />
+          {t("steward.settings.add")}
+        </Button>
+      </div>
+    </div>
   )
 }

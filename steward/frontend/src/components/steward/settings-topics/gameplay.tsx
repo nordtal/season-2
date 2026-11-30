@@ -11,6 +11,7 @@ import type { TopicViewProps } from "@/components/steward/settings-topics/topic-
 import { ReferencePicker } from "@/components/steward/reference-picker"
 import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { fieldId } from "@/lib/setting-groups"
 import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
@@ -58,6 +59,7 @@ function SpawnStation({ rails }: { rails: SettingGroupState<"smp/rails"> }) {
   const node = rails.node("spawn-station")
   const station = rails.get("spawn-station")[0]
   const id = fieldId(rails.id, "spawn-station")
+  const worldId = fieldId(rails.id, "spawn-station.0.world")
   const error = (["world", "x", "y", "z"] as const)
     .map((key) => rails.errorAt(`spawn-station.0.${key}`))
     .find((found) => found !== undefined)
@@ -85,20 +87,28 @@ function SpawnStation({ rails }: { rails: SettingGroupState<"smp/rails"> }) {
       ) : (
         <div id={id} tabIndex={-1} className="flex flex-wrap items-end gap-2 outline-none">
           <div className="flex w-field-md max-w-full flex-col gap-1">
-            <label
-              htmlFor={fieldId(rails.id, "spawn-station.0.world")}
-              className="text-caption font-medium text-muted-foreground"
-            >
+            <label htmlFor={worldId} className="text-caption font-medium text-muted-foreground">
               {rails.node("spawn-station.world").label}
             </label>
             <ReferencePicker
-              id={fieldId(rails.id, "spawn-station.0.world")}
+              id={worldId}
               label={rails.node("spawn-station.world").label}
               reference={rails.node("spawn-station.world").refers ?? { to: "WORLD", optional: false }}
               values={station.world === "" ? [] : [station.world]}
               multi={false}
               disabled={!rails.writable}
-              typed={null}
+              compact
+              typed={
+                <Input
+                  id={worldId}
+                  value={station.world}
+                  disabled={!rails.writable}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-invalid={rails.errorAt("spawn-station.0.world") !== undefined}
+                  onChange={(event) => rails.write("spawn-station.0.world", event.target.value)}
+                />
+              }
               onChange={(values) => rails.write("spawn-station.0.world", values[0] ?? "")}
             />
           </div>

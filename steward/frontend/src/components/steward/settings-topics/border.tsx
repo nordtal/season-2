@@ -75,6 +75,7 @@ function Border({
   const [selection, select] = useState<PlanSelection>(null)
   const [liveDraft, setLiveDraft] = useState<LiveDraft | null>(null)
   const inspector = useRef<HTMLDivElement>(null)
+  const focusAreaName = useRef(false)
   const at = Math.max(
     worlds.findIndex((world) => world.world === (chosen ?? worlds[0]?.world)),
     0,
@@ -87,7 +88,11 @@ function Border({
     if (selectedPolygon === null) return
     const viewport = inspector.current?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')
     if (viewport) viewport.scrollTop = 0
-  }, [selectedPolygon])
+    if (focusAreaName.current) {
+      focusAreaName.current = false
+      document.getElementById(fieldId(walls.id, `worlds.${at}.polygons.${selectedPolygon}.name`))?.focus()
+    }
+  }, [selectedPolygon, walls.id, at])
   const centre = border.values["border-centre"]
 
   const bound = DIAMETERS.find(([name]) => names[name] === world?.world)?.[1]
@@ -147,6 +152,11 @@ function Border({
             reference={unlisted}
             disabled={!walls.writable}
             onPick={(name) => {
+              if (worlds.some((entry) => entry.world === name)) {
+                choose(name)
+                select(null)
+                return
+              }
               walls.write("worlds", [...worlds, { ...walls.node("worlds").defaults, world: name, polygons: [] }])
               choose(name)
               select(null)
@@ -287,7 +297,19 @@ function Border({
                         key={index}
                         selected={area === index}
                         trailing={t("steward.settings-kit.border-corners", { count: polygon.corners.length })}
-                        onClick={() => select({ polygon: String(index) })}
+                        onClick={() => {
+                          const next = String(index)
+                          if (selectedPolygon === next) {
+                            const viewport = inspector.current?.querySelector<HTMLElement>(
+                              '[data-slot="scroll-area-viewport"]',
+                            )
+                            if (viewport) viewport.scrollTop = 0
+                            document.getElementById(fieldId(walls.id, `worlds.${at}.polygons.${next}.name`))?.focus()
+                            return
+                          }
+                          focusAreaName.current = true
+                          select({ polygon: next })
+                        }}
                       >
                         {polygon.name || t("steward.game.area-numbered", { index: index + 1 })}
                       </ListRow>

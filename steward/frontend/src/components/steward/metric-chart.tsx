@@ -10,7 +10,9 @@ import { Skeleton } from "@/components/ui/skeleton"
 export const RANGES = [2, 10, 60, 360, 720] as const
 export type Range = (typeof RANGES)[number]
 
-type Reading = { at: number; value: number }
+export type MetricReading = { at: number; value: number }
+
+type Reading = MetricReading
 
 export function RangeSelect({ minutes, onChange }: { minutes: Range; onChange: (minutes: Range) => void }) {
   return (
@@ -55,6 +57,7 @@ export function MetricChart({
   statClassName,
   valueClassName,
   collapse = false,
+  onReading,
 }: {
   label?: string
   value?: string
@@ -67,8 +70,10 @@ export function MetricChart({
   statClassName?: string
   valueClassName?: string
   collapse?: boolean
+  onReading?: (reading: MetricReading | null) => void
 }) {
   const [reading, setReading] = useState<Reading | null>(null)
+  const handleReading = label === undefined ? (onReading ?? null) : setReading
   return (
     <div className={className ?? "flex min-w-0 flex-col gap-1.5"}>
       {label === undefined ? null : (
@@ -80,13 +85,7 @@ export function MetricChart({
           valueClassName={valueClassName}
         />
       )}
-      <Curve
-        points={points}
-        colour={colour}
-        height={height}
-        collapse={collapse}
-        onReading={label === undefined ? null : setReading}
-      />
+      <Curve points={points} colour={colour} height={height} collapse={collapse} onReading={handleReading} />
     </div>
   )
 }

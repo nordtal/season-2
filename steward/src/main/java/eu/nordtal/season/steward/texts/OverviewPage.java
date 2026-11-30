@@ -7,7 +7,7 @@ import eu.nordtal.season.messages.spec.Arg;
 import eu.nordtal.season.messages.spec.Name;
 import eu.nordtal.season.messages.value.Example;
 
-/** The texts of the start page: the host figures, the latest backup, drift, issues and the latest actions. */
+/** The texts of the start page: host figures, latest backup, alerts, active run, services and latest actions. */
 @Name("Status")
 public interface OverviewPage {
 
@@ -29,17 +29,8 @@ public interface OverviewPage {
     @Name("No finished backup")
     MessageRef noFinishedBackup();
 
-    @Name("Behind")
-    MessageRef behind();
-
-    @Name("Issues")
-    MessageRef issues();
-
     @Name("Unreadable")
     MessageRef unreadable();
-
-    @Name("Partly unreadable")
-    MessageRef partlyUnreadable();
 
     @Name("Latest actions")
     MessageRef latestActions();
@@ -56,27 +47,27 @@ public interface OverviewPage {
     @Name("Needs attention")
     MessageRef needsAttention();
 
+    @Name("More alerts")
+    MessageRef moreAlerts(@Arg("count") @Example("3") int count);
+
     @Name("Alert action")
     MessageRef alertAction(@Arg("type") AlertType type);
 
     @Name("Open service")
     MessageRef openService(@Arg("service") @Example("SMP") String service);
 
+    @Name("Open run")
+    MessageRef openRun();
+
     @Name("Services")
     MessageRef services();
 
-    @Name("Version")
-    MessageRef version();
+    @Name("Outdated count")
+    MessageRef outdatedCount(@Arg("count") @Example("2") int count);
 
     @Name("Uptime")
     MessageRef uptime();
 
     @Name("Players unreported")
     MessageRef playersUnreported();
-
-    @Name("All current")
-    MessageRef allCurrent();
-
-    @Name("All healthy")
-    MessageRef allHealthy();
 }

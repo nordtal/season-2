@@ -1628,33 +1628,14 @@ export type TextArgs = {
   "steward.message-editor.underlined": Record<string, never>
   "steward.message-editor.value-style": Record<string, never>
   "steward.message-editor.variant": Record<string, never>
-  "steward.network.cpu": {
-    percent: Arg["text"]
-  }
-  "steward.network.memory": {
-    used: Arg["text"]
-  }
-  "steward.network.memory-of": {
-    used: Arg["text"]
-    limit: Arg["text"]
-  }
   "steward.network.more": {
     count: Arg["number"]
   }
-  "steward.network.no-image": Record<string, never>
   "steward.network.no-name": Record<string, never>
   "steward.network.no-service": Record<string, never>
-  "steward.network.not-running": Record<string, never>
-  "steward.network.open": {
-    service: Arg["text"]
-  }
   "steward.network.players": Record<string, never>
   "steward.network.players-online": {
     count: Arg["number"]
-  }
-  "steward.network.title": Record<string, never>
-  "steward.network.up": {
-    since: Arg["text"]
   }
   "steward.notifications.added": {
     at: Arg["instant"]
@@ -2091,16 +2072,15 @@ export type TextArgs = {
   "steward.overview.alert-action": {
     type: Arg["choice"]
   }
-  "steward.overview.all-current": Record<string, never>
-  "steward.overview.all-healthy": Record<string, never>
-  "steward.overview.behind": Record<string, never>
   "steward.overview.cores": {
     count: Arg["number"]
   }
-  "steward.overview.issues": Record<string, never>
   "steward.overview.latest-actions": Record<string, never>
   "steward.overview.latest-backup": Record<string, never>
   "steward.overview.memory": Record<string, never>
+  "steward.overview.more-alerts": {
+    count: Arg["number"]
+  }
   "steward.overview.needs-attention": Record<string, never>
   "steward.overview.network-state": {
     state: Arg["choice"]
@@ -2108,10 +2088,13 @@ export type TextArgs = {
   "steward.overview.no-finished-backup": Record<string, never>
   "steward.overview.none": Record<string, never>
   "steward.overview.nothing-recorded": Record<string, never>
+  "steward.overview.open-run": Record<string, never>
   "steward.overview.open-service": {
     service: Arg["text"]
   }
-  "steward.overview.partly-unreadable": Record<string, never>
+  "steward.overview.outdated-count": {
+    count: Arg["number"]
+  }
   "steward.overview.players-unreported": Record<string, never>
   "steward.overview.services": Record<string, never>
   "steward.overview.unreadable": Record<string, never>
@@ -2120,7 +2103,6 @@ export type TextArgs = {
     used: Arg["text"]
     total: Arg["text"]
   }
-  "steward.overview.version": Record<string, never>
   "steward.overview.whole-journal": Record<string, never>
   "steward.payments.amount": Record<string, never>
   "steward.payments.created": {

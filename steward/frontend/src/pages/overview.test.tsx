@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from "@tanstack/react-router"
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { OverviewPage } from "@/pages/overview"
@@ -24,6 +24,13 @@ const HOST = {
   memoryAvailableBytes: 4_000_000_000,
   diskTotalBytes: 100_000_000_000,
   diskUsedBytes: 40_000_000_000,
+}
+
+const OPEN_SEASON = {
+  opening: "LAUNCHED",
+  maintenance: false,
+  mode: "SMP",
+  anchoredGrants: 0,
 }
 
 function service(over: Record<string, unknown> = {}) {
@@ -84,7 +91,14 @@ function reading(alerts: Array<{ level?: string }>, unreadable: string | null = 
   return { checkedAt: new Date().toISOString(), unreadable, level, alerts }
 }
 
-function backend(over: { services?: unknown[]; backups?: unknown[]; alerts?: () => Promise<unknown> }) {
+function backend(over: {
+  services?: unknown[]
+  backups?: unknown[]
+  alerts?: () => Promise<unknown>
+  season?: Record<string, unknown>
+  activeRun?: Record<string, unknown>
+  journal?: unknown[]
+}) {
   return vi.fn<(url: string) => Promise<Response>>(async (url: string) => {
     if (url === "/api/services") {
       return json(200, {
@@ -96,23 +110,26 @@ function backend(over: { services?: unknown[]; backups?: unknown[]; alerts?: () 
     if (url === "/api/topology") return json(200, NETWORK_MAP)
     if (url === "/api/backups") return json(200, over.backups ?? [backup(2), dump(2)])
     if (url === "/api/alerts") return json(200, await (over.alerts?.() ?? Promise.resolve(reading([]))))
+    if (url === "/api/season") return json(200, over.season ?? OPEN_SEASON)
+    if (url === "/api/updates/active") return json(200, over.activeRun ?? {})
     if (url === "/api/agent") return json(200, { available: true })
     if (url.startsWith("/api/metrics")) return json(200, { points: [] })
     if (url.startsWith("/api/updates")) return json(200, [])
-    if (url.startsWith("/api/journal")) return json(200, { items: [], terms: [] })
+    if (url.startsWith("/api/journal")) return json(200, { items: over.journal ?? [], terms: [] })
     throw new Error(`the page asked for ${url}, which this test did not expect`)
   })
 }
 
 const nothing = () => null
-const noop = () => undefined
 
 function draw() {
   const root = createRootRoute()
   const routeTree = root.addChildren([
     createRoute({ getParentRoute: () => root, path: "/", component: OverviewPage }),
     createRoute({ getParentRoute: () => root, path: "/backups", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/backups/$id", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/updates", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/network", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/system", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/services/$name", component: nothing }),
@@ -133,21 +150,13 @@ function draw() {
   )
 }
 
-function issuesCard(): HTMLElement | null {
-  const label = screen.queryByText("Issues")
-  return label?.closest("[data-stat-card]") ?? null
-}
-
-const said = () => issuesCard()?.textContent ?? ""
-const COULD_NOT_READ = /could not/
-
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
 
-describe("OverviewPage - PageHead shows network state and online players without a leading dash", () => {
-  it("shows the player figure and network state in PageHead", async () => {
+describe("OverviewPage - PageHead shows network state, gate badge and online players", () => {
+  it("shows the player figure and network state with no gate badge during normal operation", async () => {
     vi.stubGlobal(
       "fetch",
       backend({
@@ -159,6 +168,23 @@ describe("OverviewPage - PageHead shows network state and online players without
     await waitFor(() => expect(screen.getByText("players online").closest("p")?.textContent).toContain("7"))
     expect(screen.getByRole("heading", { level: 1, name: "Overview" })).toBeTruthy()
     expect(screen.getByText("Healthy")).toBeTruthy()
+    expect(document.querySelector("[data-season-gate]")).toBeNull()
+  })
+
+  it("shows a Maintenance badge linking to /network when maintenance is on", async () => {
+    vi.stubGlobal("fetch", backend({ season: { ...OPEN_SEASON, maintenance: true } }))
+    draw()
+
+    const link = await screen.findByRole("link", { name: "Maintenance" })
+    expect(link.getAttribute("href")).toBe("/network")
+  })
+
+  it("shows a Closed badge linking to /network when the season is closed", async () => {
+    vi.stubGlobal("fetch", backend({ season: { ...OPEN_SEASON, opening: "CLOSED" } }))
+    draw()
+
+    const link = await screen.findByRole("link", { name: "Closed" })
+    expect(link.getAttribute("href")).toBe("/network")
   })
 
   it("never renders a dash before players online when no count was reported", async () => {
@@ -170,17 +196,54 @@ describe("OverviewPage - PageHead shows network state and online players without
   })
 })
 
-describe("OverviewPage - Needs attention deduplicates open alerts and provides actions", () => {
-  it("lists each open alert once with its action button", async () => {
+describe("OverviewPage - Active run strip", () => {
+  it("renders nothing when no run is active and shows the active run with Open run when running", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        activeRun: {
+          run: {
+            id: 42,
+            kind: "UPDATE",
+            status: "RUNNING",
+            actorKind: "ADMIN",
+            actorId: "admin",
+            scope: [],
+            requested: new Date().toISOString(),
+            scheduledFor: new Date().toISOString(),
+            moving: [],
+            stage: "INSTALLING",
+            steps: [],
+          },
+        },
+      }),
+    )
+    draw()
+
+    const strip = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-active-run="42"]')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    expect(strip.textContent).toContain("Update")
+    expect(strip.textContent).toContain("installing")
+    expect(within(strip).getByRole("link", { name: "Open run" }).getAttribute("href")).toBe("/updates/42")
+  })
+})
+
+describe("OverviewPage - Needs attention deduplicates, caps at 3 and formats service titles", () => {
+  it("deduplicates alerts, uses serviceTitle, caps at 3 rows and links overflow to /journal", async () => {
     vi.stubGlobal(
       "fetch",
       backend({
         alerts: () =>
           Promise.resolve(
             reading([
-              alert("smp", "down", { path: "/services/smp" }),
-              alert("smp", "down", { path: "/services/smp" }),
+              alert("hunger-games", "down", { path: "/services/hunger-games" }),
+              alert("hunger-games", "down", { path: "/services/hunger-games" }),
               alert("offsite", "warn", { type: "backup", path: "/backups" }),
+              alert("smp", "down", { path: "/services/smp" }),
+              alert("disk", "warn", { type: "disk", path: "/system" }),
             ]),
           ),
       }),
@@ -189,94 +252,48 @@ describe("OverviewPage - Needs attention deduplicates open alerts and provides a
 
     await waitFor(() => expect(screen.getByRole("heading", { name: "Needs attention" })).toBeTruthy())
     const rows = document.querySelectorAll("[data-attention-alert]")
-    expect(rows).toHaveLength(2)
-    expect(screen.getByRole("link", { name: "Open SMP" }).getAttribute("href")).toBe("/services/smp")
-    expect(screen.getByRole("link", { name: "Open backups" }).getAttribute("href")).toBe("/backups")
-  })
-})
-
-describe("OverviewPage - the Issues stat card reflects what Steward judged", () => {
-  it("names every alert's subject and is red when one is down", async () => {
-    vi.stubGlobal(
-      "fetch",
-      backend({ alerts: () => Promise.resolve(reading([alert("smp", "down"), alert("bot", "warn")])) }),
-    )
-    draw()
-
-    await waitFor(() => expect(said()).toContain("smp, bot"))
-    expect(said()).toContain("2")
-    expect(issuesCard()?.innerHTML).toContain("text-destructive")
-    expect(said()).not.toMatch(COULD_NOT_READ)
+    expect(rows).toHaveLength(3)
+    expect(rows[0].textContent).toContain("Hunger Games is not running")
+    expect(screen.getByRole("link", { name: "Open Hunger Games" }).getAttribute("href")).toBe("/services/hunger-games")
+    const overflow = screen.getByRole("link", { name: "1 more in journal" })
+    expect(overflow.getAttribute("href")).toBe("/journal")
   })
 
-  it("keeps the card waiting while steward has not read the stack yet", async () => {
-    vi.stubGlobal("fetch", backend({ alerts: () => Promise.resolve({ ...reading([]), checkedAt: undefined }) }))
-    draw()
-
-    await waitFor(() => expect(issuesCard()).not.toBeNull())
-    await waitFor(() => expect(issuesCard()!.querySelector("[data-slot='skeleton-text']")).not.toBeNull())
-    expect(said()).not.toContain("0")
-  })
-
-  it("says it could not read everything beside what it last knew", async () => {
-    vi.stubGlobal(
-      "fetch",
-      backend({ alerts: () => Promise.resolve(reading([alert("bot", "warn")], "the agent did not answer")) }),
-    )
-    draw()
-
-    await waitFor(() => expect(said()).toContain("bot"))
-    expect(said()).toMatch(COULD_NOT_READ)
-  })
-
-  it("draws a dash, never a zero, when alerts could not be fetched", async () => {
+  it("shows a complete subject-bearing sentence when /api/alerts fails", async () => {
     vi.stubGlobal("fetch", async (url: string) => {
       if (url === "/api/alerts") return json(503, { error: "Broken." })
       return backend({})(url)
     })
     draw()
 
-    await waitFor(() => expect(said()).toMatch(COULD_NOT_READ))
-    expect(said()).not.toContain("0")
-  })
-
-  it("shows a placeholder while reading, and a settled zero once a healthy stack answers", async () => {
-    let answer: (value: unknown) => void = noop
-    const held = new Promise<unknown>((resolve) => {
-      answer = resolve
-    })
-    vi.stubGlobal("fetch", backend({ alerts: () => held }))
-    draw()
-
-    await waitFor(() => expect(issuesCard()).not.toBeNull())
-    expect(said()).not.toContain("0")
-
-    await act(async () => {
-      answer(reading([]))
-    })
-
-    await waitFor(() => expect(said()).toContain("0"))
-    expect(said()).not.toMatch(COULD_NOT_READ)
+    await waitFor(() => expect(screen.getByText("Alerts could not be read.")).toBeTruthy())
   })
 })
 
-describe("OverviewPage - six uniform stat cards on one grid", () => {
-  it("renders CPU, Memory, Disk, Latest backup, Outdated services, and Issues in uniform cards", async () => {
+describe("OverviewPage - four uniform stat cards with usage bar fallbacks", () => {
+  it("renders CPU, Memory, Disk and Latest backup in uniform cards without Issues or Outdated cards", async () => {
     vi.stubGlobal("fetch", backend({}))
     draw()
 
     await waitFor(() => expect(screen.getByText("CPU")).toBeTruthy())
     const cards = [...document.querySelectorAll("[data-stat-card]")]
-    expect(cards).toHaveLength(6)
+    expect(cards).toHaveLength(4)
     const labels = cards.map((card) => card.querySelector("span")?.textContent ?? "")
-    expect(labels).toEqual(["CPU", "Memory", "Disk", "Latest backup", "Outdated services", "Issues"])
+    expect(labels).toEqual(["CPU", "Memory", "Disk", "Latest backup"])
     const figures = [...document.querySelectorAll("[data-stat-figure]")]
-    expect(figures).toHaveLength(6)
+    expect(figures).toHaveLength(4)
     for (const figure of figures) {
       expect(figure.className).toContain("text-figure")
       expect(figure.className).toContain("tnum")
       expect(figure.className).not.toContain("font-mono")
     }
+    // CPU, Memory and Disk render usage bars when metrics have no points; Latest backup has no bar.
+    await waitFor(() => {
+      expect(cards[0].querySelector('[role="meter"]')).not.toBeNull()
+      expect(cards[1].querySelector('[role="meter"]')).not.toBeNull()
+      expect(cards[2].querySelector('[role="meter"]')).not.toBeNull()
+    })
+    expect(cards[3].querySelector('[role="meter"]')).toBeNull()
   })
 
   it("links Latest backup to /backups and picks the deterministic newest archive", async () => {
@@ -307,29 +324,69 @@ describe("OverviewPage - six uniform stat cards on one grid", () => {
   })
 })
 
-describe("OverviewPage - dense clickable Services table and compact Network band", () => {
-  it("renders clickable service rows with version, CPU, memory, and uptime alongside the network band", async () => {
+describe("OverviewPage - Services table, outdated link, and non-alert Latest actions", () => {
+  it("renders 5-column Services table without Version or Network diagram, shows N outdated link, and preserves Ctrl+click", async () => {
+    const openSpy = vi.fn<(url?: string, target?: string, features?: string) => Window | null>()
+    vi.stubGlobal("open", openSpy)
     vi.stubGlobal(
       "fetch",
       backend({
         services: [
-          service({ service: "smp", players: 3 }),
+          service({ service: "smp", players: 3, drift: "OUTDATED" }),
           service({ service: "postgres", image: "postgres:17-alpine" }),
-          service({ service: "proxy", players: 3 }),
+          service({ service: "proxy", players: 3, drift: "OUTDATED" }),
         ],
       }),
     )
     draw()
 
     await waitFor(() => expect(document.querySelector('[data-service-row="smp"]')).not.toBeNull())
+    expect(screen.queryByRole("columnheader", { name: "Version" })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Network" })).toBeNull()
+
+    const outdatedLink = screen.getByRole("link", { name: "2 outdated" })
+    expect(outdatedLink.getAttribute("href")).toBe("/updates")
+
     const smpRow = document.querySelector<HTMLElement>('[data-service-row="smp"]')!
     expect(within(smpRow).getByRole("link", { name: "SMP" }).getAttribute("href")).toBe("/services/smp")
-    expect(smpRow.textContent).toContain("1.4.0")
+    expect(smpRow.textContent).not.toContain("1.4.0")
+
+    fireEvent.click(smpRow, { ctrlKey: true })
+    expect(openSpy).toHaveBeenCalledWith("/services/smp", "_blank", "noopener")
 
     const proxyRow = document.querySelector<HTMLElement>('[data-service-row="proxy"]')!
     expect(within(proxyRow).getByRole("link", { name: "Proxy" }).getAttribute("href")).toBe("/network")
+  })
 
-    await waitFor(() => expect(document.querySelector('[data-node="smp"]')).not.toBeNull())
-    expect(screen.getByRole("heading", { name: "Network" })).toBeTruthy()
+  it("filters out alert entries from Latest actions and places Open journal in the panel header", async () => {
+    const now = new Date().toISOString()
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        journal: [
+          {
+            key: "alert-1",
+            occurred: now,
+            actor: { kind: "SYSTEM" },
+            alert: alert("smp", "down"),
+          },
+          {
+            key: "entry-1",
+            occurred: now,
+            actor: { kind: "ADMIN", person: "admin" },
+            entry: {
+              action: "KEY_ADDED",
+              line: { key: "journal.action", args: { action: { kind: "choice", value: "key-added" } } },
+            },
+          },
+        ],
+      }),
+    )
+    draw()
+
+    await waitFor(() => expect(document.querySelectorAll("[data-overview-action]")).toHaveLength(1))
+    const actionsSection = screen.getByRole("heading", { name: "Latest actions" }).closest("section")!
+    expect(within(actionsSection).getByRole("link", { name: "Open journal" }).getAttribute("href")).toBe("/journal")
+    expect(actionsSection.textContent).not.toContain("is not running")
   })
 })

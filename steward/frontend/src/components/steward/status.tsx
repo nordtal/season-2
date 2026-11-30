@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils"
 import type { ImageState, LocalBuild, Service } from "@/lib/api"
 import { choice, t } from "@/lib/texts"
 import { Badge } from "@/components/ui/badge"
+import { QuestionIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -318,6 +319,40 @@ export function DriftBadge({
     <StatusBadge tone={DRIFT_TONE[shown] ?? "idle"} tipContent={driftTip(drift, image, localBuild)}>
       {t("steward.image.drift", { drift: choice(shown) })}
     </StatusBadge>
+  )
+}
+
+/** Compact icon mark for non-current image drift, carrying the same tooltip as {@link DriftBadge}. */
+export function DriftMark({
+  drift,
+  image,
+  localBuild,
+}: {
+  drift: ImageState
+  image?: string
+  localBuild?: LocalBuild
+}) {
+  const shown = shownDrift(drift, localBuild)
+  if (shown === "UP_TO_DATE") return null
+
+  const jars = localBuild?.jars ?? []
+  const word = t("steward.image.drift", {
+    drift: shown === "OUTDATED" ? "outdated" : shown === "LOCAL" ? "local" : "unknown",
+  })
+  const Icon = shown === "OUTDATED" ? TERM_ICON.update : shown === "LOCAL" ? TERM_ICON.localBuild : QuestionIcon
+  const mark = (
+    <Icon
+      className={cn("size-3 shrink-0", shown === "OUTDATED" ? "text-warning" : "text-muted-foreground")}
+      role="img"
+      aria-label={shown === "LOCAL" && jars.length > 0 ? `${word}: ${jars.join(", ")}` : word}
+    />
+  )
+  const tip = driftTip(drift, image, localBuild)
+  if (!tip) return mark
+  return (
+    <Tip content={tip} className="-m-2 p-2">
+      {mark}
+    </Tip>
   )
 }
 

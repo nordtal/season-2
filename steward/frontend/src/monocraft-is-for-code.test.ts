@@ -89,4 +89,18 @@ describe("Monocraft is for code and game text", () => {
     }
     expect(stale).toEqual([])
   })
+
+  it("never combines font-mono with text-figure", () => {
+    const offenders: string[] = []
+    for (const file of listSourceFiles(SOURCE)) {
+      const relative = path.relative(SOURCE, file).split(path.sep).join("/")
+      const lines = readFileSync(file, "utf8").split("\n")
+      lines.forEach((line, index) => {
+        if (/\btext-figure\b/.test(line) && /\bfont-mono\b/.test(line)) {
+          offenders.push(`${relative}:${index + 1}`)
+        }
+      })
+    }
+    assert.deepEqual(offenders, [], "Figures use Inter with tnum, never font-mono.")
+  })
 })

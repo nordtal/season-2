@@ -14,7 +14,49 @@ const ALLOWED = new Set(["lib/shortcuts.ts", "components/steward/message-editor/
 
 const KEY_LISTENER = /\.addEventListener\(\s*["']key(?:down|up|press)["']/
 const ON_KEY_PROP = /\.onkey(?:down|up|press)\s*=/
-const EMPTY_REGISTER = /\bregisterKeyListener\([^)]*,\s*\[\s*\]/
+
+/** Finds any `registerKeyListener(...)` call whose third argument is missing or an empty array literal. */
+function hasEmptyRegisterKeyListener(text: string): boolean {
+  const cleaned = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")
+  for (const match of cleaned.matchAll(/\bregisterKeyListener\s*\(/g)) {
+    let i = match.index + match[0].length
+    let paren = 1
+    let bracket = 0
+    let brace = 0
+    let inString: string | null = null
+    const args: string[] = []
+    let argStart = i
+    for (; i < cleaned.length && paren > 0; i++) {
+      const ch = cleaned[i]
+      if (inString) {
+        if (ch === "\\") i++
+        else if (ch === inString) inString = null
+        continue
+      }
+      if (ch === "'" || ch === '"' || ch === "`") {
+        inString = ch
+        continue
+      }
+      if (ch === "(") paren++
+      else if (ch === ")") {
+        paren--
+        if (paren === 0) {
+          args.push(cleaned.slice(argStart, i).trim())
+        }
+      } else if (ch === "[") bracket++
+      else if (ch === "]") bracket = Math.max(0, bracket - 1)
+      else if (ch === "{") brace++
+      else if (ch === "}") brace = Math.max(0, brace - 1)
+      else if (ch === "," && paren === 1 && bracket === 0 && brace === 0) {
+        args.push(cleaned.slice(argStart, i).trim())
+        argStart = i + 1
+      }
+    }
+    const shortcutsArg = args[2]
+    if (!shortcutsArg || /^\[\s*\]$/.test(shortcutsArg)) return true
+  }
+  return false
+}
 
 function listSourceFiles(directory: string): string[] {
   return readdirSync(directory, { recursive: true, encoding: "utf8" })
@@ -44,7 +86,7 @@ describe("shortcuts are listed", () => {
       const relative = path.relative(SOURCE, file).split(path.sep).join("/")
       if (relative === "lib/shortcuts.ts") continue
       const text = readFileSync(file, "utf8")
-      if (EMPTY_REGISTER.test(text)) offenders.push(relative)
+      if (hasEmptyRegisterKeyListener(text)) offenders.push(relative)
     }
     assert.deepEqual(offenders, [], "Every registerKeyListener call must declare at least one shortcut descriptor.")
   })

@@ -18,7 +18,8 @@ const EXEMPT = new Set([
  * and NPC canvas step-card roles. `text-sm` (14 px = body), `text-xs` (12 px = caption), and `max-md:text-base`
  * (iOS input zoom guard) stay allowed. Arbitrary bracketed font sizes such as `text-[9px]` or `text-[1.75rem]` fail.
  */
-const FORBIDDEN_SIZE = /(?<![\w:-])(?:[a-z0-9-]+:)*text-(?:lg|xl|[2-9]xl|base|\[(?:\d|\.)[^\]\s"'`]*\])(?![\w-])/g
+const FORBIDDEN_SIZE =
+  /(?<![\w:-])(?:[a-z0-9-]+:)*text-(?:lg|xl|[2-9]xl|base|\[(?:length:|(?:\d|\.)|(?:calc|clamp|min|max)\()[^\]\s"'`]*\])(?![\w-])/g
 
 const NPC_ONLY_SIZE = /(?<![\w:-])(?:[a-z0-9-]+:)*text-npc-(?:title|body)(?![\w-])/g
 

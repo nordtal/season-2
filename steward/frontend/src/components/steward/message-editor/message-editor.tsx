@@ -262,7 +262,7 @@ export function MessageEditor({
   )
 }
 
-function FallbackPanel({
+export function FallbackPanel({
   fallback,
   format,
   busy,
@@ -315,7 +315,7 @@ function FallbackPanel({
 /**
  * Kept apart from the text, so a run boundary made by A survives until the text changes from elsewhere.
  */
-function PlacePreview({
+export function PlacePreview({
   place,
   places,
   target,

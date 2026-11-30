@@ -1,5 +1,5 @@
 import { SpinnerIcon } from "@/components/ui/icons"
-import { useId } from "react"
+import { useId, type ReactNode } from "react"
 
 import { ShortcutKeys } from "@/components/steward/kbd"
 import { Hint } from "@/components/steward/status"
@@ -23,6 +23,7 @@ export function SaveBar({
   saveLabel = t("steward.form.save"),
   savingLabel = t("steward.form.saving"),
   discardLabel = t("steward.form.discard"),
+  extraActions,
   shortcutId,
   className,
 }: {
@@ -37,6 +38,7 @@ export function SaveBar({
   saveLabel?: string
   savingLabel?: string
   discardLabel?: string
+  extraActions?: ReactNode
   shortcutId?: string
   className?: string
 }) {
@@ -99,6 +101,7 @@ export function SaveBar({
         <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={onDiscard}>
           {discardLabel}
         </Button>
+        {extraActions}
         <Hint
           tip={
             <span className="inline-flex items-center gap-1.5">

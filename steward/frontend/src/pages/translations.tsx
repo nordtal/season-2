@@ -85,7 +85,7 @@ export function Translations({
   }, [])
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-2">
       <PageHead title={t("steward.shell.page", { page: "translations" })} />
       <QueryState query={texts} rows={8}>
         {(read) => (

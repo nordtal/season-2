@@ -1,9 +1,10 @@
 import { CheckIcon, FunnelSimpleIcon, MagnifyingGlassIcon, XIcon } from "@/components/ui/icons"
 import type { Icon } from "@/components/ui/icons"
-import { useState, type ReactNode, type Ref } from "react"
+import { useState, type KeyboardEvent, type ReactNode, type Ref } from "react"
 import { cn } from "@/lib/utils"
 
 import { t } from "@/lib/texts"
+import { Kbd } from "@/components/steward/kbd"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
@@ -37,6 +38,9 @@ export function SearchField({
   value,
   onValueChange,
   onSubmit,
+  onKeyDown,
+  inputRef,
+  shortcut,
   label,
   placeholder = t("steward.settings.search"),
   inputMode,
@@ -44,6 +48,9 @@ export function SearchField({
   value: string
   onValueChange: (value: string) => void
   onSubmit?: (value: string) => void
+  onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
+  inputRef?: Ref<HTMLInputElement>
+  shortcut?: string
   inputMode?: "numeric"
   label: string
   placeholder?: string
@@ -59,6 +66,7 @@ export function SearchField({
         <MagnifyingGlassIcon aria-hidden />
       </InputGroupAddon>
       <InputGroupInput
+        ref={inputRef}
         type="search"
         enterKeyHint="search"
         inputMode={inputMode}
@@ -68,6 +76,7 @@ export function SearchField({
         autoComplete="off"
         spellCheck={false}
         onChange={(event) => onValueChange(event.target.value)}
+        onKeyDown={onKeyDown}
         className="[&::-webkit-search-cancel-button]:hidden"
       />
       {value !== "" ? (
@@ -75,6 +84,10 @@ export function SearchField({
           <InputGroupButton size="icon-xs" aria-label={t("steward.settings.clear-search")} onClick={clear}>
             <XIcon aria-hidden />
           </InputGroupButton>
+        </InputGroupAddon>
+      ) : shortcut ? (
+        <InputGroupAddon align="inline-end">
+          <Kbd>{shortcut}</Kbd>
         </InputGroupAddon>
       ) : null}
     </InputGroup>

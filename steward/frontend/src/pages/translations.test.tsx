@@ -13,7 +13,6 @@ import {
   documents,
   draw,
   listing,
-  open,
   openItem,
   Page,
   source,
@@ -45,26 +44,29 @@ describe("the groups", () => {
     text({ key: "values.yes", bundle: "values", name: "Yes", shown: ["CHAT", "DISCORD_MESSAGE"] }),
   ])
 
-  it("lists the areas where texts appear, the values apart, and an opened area's texts alone", async () => {
+  it("lists player and member items by default, hides Steward texts behind the scope switch, and filters by surface chip", async () => {
     vi.stubGlobal("fetch", backend(fixture))
     draw(<Page />)
 
-    const areas = await screen.findByRole("list", { name: "Areas" })
+    const list = await screen.findByRole("list", { name: "Areas" })
     expect(
-      within(areas)
+      within(list)
         .getAllByRole("button")
-        .map((area) => area.textContent),
-    ).toEqual(["Discord1", "In game1", "Steward and admin1", "Building blocks1"])
-    expect(screen.queryByRole("button", { name: "Welcome" })).toBeNull()
+        .map((row) => row.textContent),
+    ).toEqual(["Granted", "Welcome", "Yes"])
+    expect(screen.queryByRole("button", { name: "Page title" })).toBeNull()
 
-    await open(/^Discord/)
-    screen.getByRole("button", { name: "Granted" })
-    expect(screen.queryByRole("button", { name: "Welcome" })).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "Areas" }))
-    await screen.findByRole("list", { name: "Areas" })
+    fireEvent.click(screen.getByRole("button", { name: /^Discord/ }))
+    expect(within(list).getByRole("button", { name: "Granted" })).toBeTruthy()
+    expect(within(list).queryByRole("button", { name: "Welcome" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }))
+    expect(within(list).getByRole("button", { name: "Welcome" })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("switch", { name: "Steward texts" }))
+    expect(await screen.findByRole("button", { name: "Page title" })).toBeTruthy()
   })
 
-  it("lists what the server's search finds, in every group at once", async () => {
+  it("lists what the server's search finds and opens the first hit", async () => {
     const asked: string[] = []
     vi.stubGlobal(
       "fetch",
@@ -79,6 +81,7 @@ describe("the groups", () => {
       }),
     )
     draw(<Page />)
+    fireEvent.click(await screen.findByRole("switch", { name: "Steward texts" }))
 
     fireEvent.change(await screen.findByRole("searchbox", { name: "Search the texts" }), {
       target: { value: "titel" },
@@ -90,16 +93,14 @@ describe("the groups", () => {
     expect(asked).toContain("titel")
   })
 
-  it("puts the search over the list, above the service filter and the language", async () => {
+  it("puts the search over the list, above the service filter", async () => {
     vi.stubGlobal("fetch", backend(listing(fixture.texts, { languages: ["en", "de"] })))
     draw(<Page />)
 
     const search = await screen.findByRole("searchbox", { name: "Search the texts" })
     const filter = screen.getByRole("combobox", { name: "Service" })
-    const language = screen.getByRole("tablist", { name: "Language" })
     expect(screen.getByRole("heading", { level: 1 }).closest("header")!.contains(search)).toBe(false)
     expect(search.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(filter.compareDocumentPosition(language) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it("says so when no jar ships a text", async () => {
@@ -130,10 +131,7 @@ describe("the service filter", () => {
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Service" }), { key: "Enter" })
     fireEvent.click(await screen.findByRole("option", { name: "Discord bot" }))
 
-    await open(/^Discord/)
     expect(await screen.findByRole("button", { name: "Granted" })).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Areas" }))
-    await screen.findByRole("list", { name: "Areas" })
     expect(screen.queryByRole("button", { name: /^In game/ })).toBeNull()
   })
 
@@ -212,7 +210,7 @@ describe("the pills", () => {
 })
 
 describe("the languages", () => {
-  it("offers the network's languages, and keeps a bundle that ships English only to English", async () => {
+  it("shows all expected languages simultaneously on short texts and keeps an English-only bundle to English", async () => {
     vi.stubGlobal(
       "fetch",
       backend(
@@ -228,16 +226,17 @@ describe("the languages", () => {
     draw(<Page />)
 
     await openItem("Page title")
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["EN", "DE", "NL"])
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /DE/ }))
     expect((await screen.findByRole("textbox", { name: "Page title" })).textContent).toBe("Page")
+    expect(screen.queryByRole("textbox", { name: "Page title (DE)" })).toBeNull()
 
     await openItem("Welcome")
-    expect((await screen.findByRole("textbox", { name: "Welcome" })).textContent).toBe("packaged-de-text")
+    expect((await screen.findByRole("textbox", { name: "Welcome (EN)" })).textContent).toBe("Welcome")
+    expect((await screen.findByRole("textbox", { name: "Welcome (DE)" })).textContent).toBe("packaged-de-text")
+    expect(screen.getByRole("textbox", { name: "Welcome (NL)" })).toBeTruthy()
   })
 })
 
-describe("the en/de toggle", () => {
+describe("dual-language short text", () => {
   const fixture = listing([
     text({
       texts: { en: ["Welcome"], de: ["packaged-de-text"] },
@@ -246,24 +245,14 @@ describe("the en/de toggle", () => {
     }),
   ])
 
-  it("shows English packaged text by default", async () => {
+  it("shows English packaged text and German override simultaneously", async () => {
     vi.stubGlobal("fetch", backend(fixture))
     draw(<Page />)
     await openItem("Welcome")
 
-    expect((await screen.findByRole("textbox", { name: "welcome" })).textContent).toBe("Welcome")
-  })
-
-  it("switches to the override once German is selected, rather than the packaged text", async () => {
-    vi.stubGlobal("fetch", backend(fixture))
-    draw(<Page />)
-    await openItem("Welcome")
-    await source("welcome")
-
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /DE/ }))
-
-    await screen.findByDisplayValue("override-de-text")
-    expect(screen.queryByDisplayValue("packaged-de-text")).toBeNull()
+    expect((await screen.findByRole("textbox", { name: "welcome (EN)" })).textContent).toBe("Welcome")
+    expect((await screen.findByRole("textbox", { name: "welcome (DE)" })).textContent).toBe("override-de-text")
+    expect(screen.queryByText("packaged-de-text")).toBeNull()
   })
 })
 
@@ -288,7 +277,7 @@ describe("saving", () => {
     draw(<Page />)
     await openItem("Greeting")
     fireEvent.change(await source("greeting"), { target: { value: "Hello there" } })
-    fireEvent.click(screen.getByRole("button", { name: /^Save/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
     expect(await screen.findByText(/the text never shows sender, which is passed to this message/)).toBeTruthy()
     expect(await screen.findByDisplayValue("Hello there")).toBeTruthy()
@@ -310,7 +299,7 @@ describe("saving", () => {
     draw(<Page />)
     await openItem("Welcome")
     fireEvent.change(await source("welcome"), { target: { value: "Howdy" } })
-    fireEvent.click(screen.getByRole("button", { name: /^Save/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
     await waitFor(() => expect(shown).toHaveBeenCalledWith("One text saved.", { description: message }))
   })
@@ -329,12 +318,9 @@ describe("saving", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Reset/ }))
     await screen.findByDisplayValue("Welcome")
-    fireEvent.click(screen.getByRole("button", { name: /^Save/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
-    /**
-     * The reset draft shows the packaged "Welcome" too, so only the saved draft's Save button going proves the round trip.
-     */
-    await waitFor(() => expect(asButton(screen.getByRole("button", { name: /^Save/ })).disabled).toBe(true))
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull())
     expect(await screen.findByDisplayValue("Welcome")).toBeTruthy()
     expect(screen.queryByRole("button", { name: /Reset/ })).toBeNull()
     expect(screen.queryByText("overridden")).toBeNull()
@@ -358,15 +344,14 @@ describe("saving", () => {
     draw(<Page />)
 
     await openItem("First")
-    fireEvent.change(await source("First"), { target: { value: "ONE" } })
+    fireEvent.change(await source("First (EN)"), { target: { value: "ONE" } })
     await openItem("Second")
-    fireEvent.mouseDown(await screen.findByRole("tab", { name: /DE/ }))
-    fireEvent.change(await source("Second"), { target: { value: "ZWEI" } })
+    fireEvent.change(await source("Second (DE)"), { target: { value: "ZWEI" } })
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
     await waitFor(() => expect(bodies).toHaveLength(1))
     expect(bodies[0]).toEqual({ changes: { "paper-common": { a: { de: ["ZWEI"] } } } })
-    expect(within(screen.getByRole("button", { name: "First" })).getByLabelText("Changed")).toBeTruthy()
+    expect(within(screen.getByRole("button", { name: "First" })).getByLabelText("Unsaved")).toBeTruthy()
   })
 })
 
@@ -388,11 +373,10 @@ describe("the sections of an area", () => {
     )
     draw(<Page />)
 
-    await open(/^In game/)
-    const graves = await screen.findByRole("region", { name: "Graves" })
-    const row = within(graves).getByRole("button", { name: "Decay warning" })
-    expect(row.textContent).toContain("Decay")
-    expect(screen.getByRole("region", { name: "In game" }).textContent).toContain("Welcome")
+    const item = await openItem("Decay warning")
+    expect(within(item).getByText("Decay")).toBeTruthy()
+    expect(screen.getAllByText("Graves").length).toBeGreaterThan(0)
+    expect(screen.getByRole("button", { name: "Welcome" })).toBeTruthy()
     expect(screen.queryByText("grave.decay.warning")).toBeNull()
   })
 })
@@ -415,30 +399,24 @@ function twoKeys() {
 }
 
 describe("one text open at a time", () => {
-  it("lists each text as its name and its words, with no field until it is opened", async () => {
+  it("opens the first item automatically beside the list without markup in its row", async () => {
     twoKeys()
     draw(<Page />)
 
-    await open(/^In game/)
     const row = await screen.findByRole("button", { name: "First" })
-    expect(row.textContent).toContain("Hello")
-    expect(row.textContent).toContain("player")
+    expect(row.getAttribute("aria-current")).toBe("true")
     expect(row.textContent).not.toContain("<gray>")
-    expect(screen.queryByRole("textbox")).toBeNull()
+    expect(await screen.findByRole("textbox", { name: "First" })).toBeTruthy()
   })
 
-  it("opens a text under its name beside the list, and goes back to its area's list", async () => {
+  it("opens another text beside the list and marks it selected", async () => {
     twoKeys()
     draw(<Page />)
 
-    const item = await openItem("First")
-    within(item).getByRole("heading", { level: 2, name: "First" })
-    expect(within(item).getByRole("textbox", { name: "First" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "First" }).getAttribute("aria-current")).toBe("true")
-    screen.getByRole("button", { name: "Second" })
-
-    fireEvent.click(within(item).getByRole("button", { name: "Back" }))
-    await waitFor(() => expect(screen.queryByRole("article")).toBeNull())
+    const item = await openItem("Second")
+    within(item).getByRole("heading", { level: 2, name: "Second" })
+    expect(within(item).getByRole("textbox", { name: "Second" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Second" }).getAttribute("aria-current")).toBe("true")
     screen.getByRole("button", { name: "First" })
   })
 
@@ -454,8 +432,8 @@ describe("one text open at a time", () => {
 
     expect((await screen.findByRole("textbox", { name: "Second" })).textContent).toBe("two")
     expect(screen.queryByRole("textbox", { name: "First" })).toBeNull()
-    expect(within(screen.getByRole("button", { name: "First" })).getByLabelText("Changed")).toBeTruthy()
-    expect(asButton(screen.getByRole("button", { name: "Save" })).disabled).toBe(true)
+    expect(within(screen.getByRole("button", { name: "First" })).getByLabelText("Unsaved")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull()
   })
 
   it("drops the open text's draft alone with Discard, which shows its stored text again", async () => {
@@ -470,10 +448,9 @@ describe("one text open at a time", () => {
     fireEvent.click(screen.getByRole("button", { name: "Discard" }))
 
     expect(asTextArea(screen.getByRole("textbox", { name: "Second" })).value).toBe("two")
-    expect(asButton(screen.getByRole("button", { name: "Save" })).disabled).toBe(true)
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull()
     const first = screen.getByRole("button", { name: "First" })
-    expect(first.textContent).toContain("Hi")
-    expect(within(first).getByLabelText("Changed")).toBeTruthy()
+    expect(within(first).getByLabelText("Unsaved")).toBeTruthy()
   })
 })
 
@@ -584,7 +561,7 @@ describe("the two views", () => {
 })
 
 describe("a jump from the command palette", () => {
-  it("opens the text and switches it to the language of the hit", async () => {
+  it("opens the text and switches the preview to the language of the hit", async () => {
     vi.stubGlobal(
       "fetch",
       backend(
@@ -600,8 +577,22 @@ describe("a jump from the command palette", () => {
     setPendingTextJump({ id: "smp/welcome", language: "de" })
 
     await waitFor(() =>
-      expect(screen.getByRole("textbox", { name: "Welcome" }).textContent).toBe("packaged-de-welcome"),
+      expect(screen.getByRole("textbox", { name: "Welcome (DE)" }).textContent).toBe("packaged-de-welcome"),
     )
+    expect(screen.getByRole("radio", { name: "DE" }).getAttribute("aria-checked")).toBe("true")
+  })
+})
+
+describe("virtualised list", () => {
+  it("renders at most 60 rows in the DOM across 2,000 items", async () => {
+    const many = Array.from({ length: 2000 }, (_, i) =>
+      text({ key: `item.${i}`, name: `Item ${i}`, texts: { en: [`Text ${i}`] } }),
+    )
+    vi.stubGlobal("fetch", backend(listing(many)))
+    draw(<Page />)
+
+    await screen.findByRole("button", { name: "Item 0" })
+    expect(screen.getAllByRole("listitem").length).toBeLessThanOrEqual(60)
   })
 })
 

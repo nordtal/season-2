@@ -40,19 +40,16 @@ describe("a document in English only", { timeout: 15_000 }, () => {
     )
     draw(<Page />)
 
-    fireEvent.mouseDown(await screen.findByRole("tab", { name: "DE" }))
-    fireEvent.click(await screen.findByRole("button", { name: /^Discord/ }))
+    fireEvent.click(await screen.findByRole("button", { name: "Welcome" }))
+    fireEvent.click(await screen.findByRole("radio", { name: "DE" }))
     const row = await screen.findByRole("button", { name: "Update run" })
-    expect(within(row).getByText("English only")).toBeTruthy()
-    expect(within(row).queryByText("not translated")).toBeNull()
-
     fireEvent.click(row)
     const card = await screen.findByRole("article", { name: "Update run" })
     expect(within(card).getByText("English only")).toBeTruthy()
     expect(within(card).queryByText("not translated")).toBeNull()
     // The open item offers no language to switch to.
-    expect(within(card).queryByRole("tab", { name: "DE" })).toBeNull()
-    expect(await within(card).findByText("drawn in en")).toBeTruthy()
+    expect(within(card).queryByRole("radio", { name: "DE" })).toBeNull()
+    expect(await screen.findByText("drawn in en")).toBeTruthy()
     expect(asked).not.toContain("de")
   })
 })

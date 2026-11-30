@@ -238,9 +238,9 @@ describe("the previews", () => {
       ),
     )
     draw(<Page />)
-    const item = await openItem("Restart notice")
+    await openItem("Restart notice")
 
-    expect(await within(item).findByText("The network")).toBeTruthy()
+    expect(await screen.findByText("The network")).toBeTruthy()
     expect(screen.queryByText("restart.what.network")).toBeNull()
     const show = screen.getByRole("button", { name: "Show in game to my player" })
     fireEvent.click(show)
@@ -258,7 +258,7 @@ describe("the previews", () => {
     ])
   })
 
-  it("draws a row's first words as a preview does, with each value's example and its picked case", async () => {
+  it("draws a document's folded part with each value's example and its picked case", async () => {
     const milestone = view(
       {
         name: "milestone",
@@ -281,9 +281,9 @@ describe("the previews", () => {
     draw(<Page />)
 
     await openItem("Milestone", /^Discord/)
-    const row = (await screen.findAllByRole("button", { name: "Milestone" }))[0]
-    await waitFor(() => expect(row.textContent).toContain("The Nether is complete, 2 days early."))
-    expect(row.textContent).not.toContain("{")
+    const editor = await screen.findByRole("region", { name: "Milestone" })
+    fireEvent.click(within(editor).getByRole("button", { name: "Text block" }))
+    await waitFor(() => expect(editor.textContent).toContain("The Nether is complete, 2 days early."))
   })
 
   it("folds a document's part to its first words as a preview draws them", async () => {

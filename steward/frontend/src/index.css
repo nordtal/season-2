@@ -211,6 +211,13 @@
     var(--app-height) - var(--content-top, 0px) - var(--content-bottom, 1.5rem) - 8rem
   );
 
+  /* The Translations three-pane workspace: full viewport below the page head, 20 rem list and 26 rem docked preview. */
+  --spacing-translations-workspace: calc(
+    var(--app-height) - var(--content-top, 0px) - var(--content-bottom, 1.5rem) - 5.5rem
+  );
+  --spacing-translations-list: 20rem;
+  --spacing-translations-preview: 24rem;
+
   /* Six type roles (title 20 px, heading 15 px, body 14 px, label 13 px, caption 12 px, figure 24 px) plus 11 px badge floor. */
   --text-title: 1.25rem;
   --text-heading: 0.9375rem;

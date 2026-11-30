@@ -45,6 +45,7 @@ every 4px up to 24px, every 8px up to 48px, then 64, 80, 96 and 128px. `SPACING_
 - `list` is the height of a scrolling list inside a page, dialog or drawer.
 - `npc-canvas`, `npc-inspector` and `npc-node` size the NPC dialogue workspace below its head.
 - `settings-workspace` is the height of a settings topic's frame below the page head and its tabs.
+- `translations-workspace`, `translations-list` and `translations-preview` size the Translations three-pane workspace.
 
 ## Surfaces
 

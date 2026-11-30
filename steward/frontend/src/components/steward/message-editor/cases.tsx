@@ -99,7 +99,7 @@ function ChoiceCases({
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-1">
         <Tabs value={name} onValueChange={setPicked} className="min-w-0">
-          <TabsList className="h-auto flex-wrap justify-start p-0.5">
+          <TabsList className="group-data-horizontal/tabs:h-auto flex-wrap justify-start p-0.5">
             {keys.map((key) => (
               <TabsTrigger key={key} value={key} className="flex-none gap-1.5 px-2 text-xs">
                 <CaseName name={key} numbers={numbersOf(key, choice.plural, context.language)} />

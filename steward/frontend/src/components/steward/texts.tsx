@@ -150,10 +150,13 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
     setDraftValue(TEXTS_FILE, id, Object.keys(changed).length > 0 ? changed : undefined)
   }
 
-  /** Saves the draft of the text `id` alone. */
-  function submit(id: string) {
+  /** Saves the draft of the text `id` alone, then calls `onDone` when saved. */
+  function submit(id: string, onDone?: () => void) {
     const changed = draft[id]
-    if (!changed) return
+    if (!changed) {
+      onDone?.()
+      return
+    }
     const label = t("steward.settings.texts-saved", { count: Object.keys(changed).length })
     save.mutate(
       { changes: changesOf({ [id]: changed }, byId) },
@@ -162,6 +165,7 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
           setDraftValue(TEXTS_FILE, id, undefined)
           setWarnings(saved.warnings)
           announceSave(label, saved.reload)
+          onDone?.()
         },
       },
     )
@@ -232,8 +236,13 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
 
   return {
     nodes,
+    draft,
     draftIds,
     drafts,
+    set,
+    colours: colours ?? NETWORK_COLOURS,
+    takeOverOf,
+    takingOver: takeOver.isPending,
     setDocumentDraft: (id: string, next: Document | undefined) => setDraftValue(DOCUMENTS_FILE, id, next),
     languagesOf: (bundle: string) => languages.get(bundle) ?? [ENGLISH],
     submit,

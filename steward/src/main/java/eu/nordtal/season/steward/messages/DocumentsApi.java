@@ -129,6 +129,7 @@ public final class DocumentsApi {
      * @param written  the admin's document, carried over to the jar's declaration, or {@code null} for none
      * @param outdated whether the admin's document was written over another packaged one than the jar's
      * @param adapted  what the carry-over changed
+     * @param status   per-item and per-language status metadata
      */
     public record DocumentView(
             DocumentDeclaration declaration,
@@ -139,7 +140,8 @@ public final class DocumentsApi {
             String hash,
             @Nullable Document written,
             boolean outdated,
-            List<DocumentMerge.Adaptation> adapted) {}
+            List<DocumentMerge.Adaptation> adapted,
+            TranslationStatus status) {}
 
     /**
      * A document to draw, with the declaration whose examples fill it.
@@ -746,6 +748,7 @@ public final class DocumentsApi {
                         .distinct()
                         .toList())
                 .forEach(document -> written.put(document.namespace() + "/" + document.name(), document));
+        final List<String> networkLanguages = MessagesApi.languages(settings);
         final List<DocumentView> views = new ArrayList<>();
         shipped.forEach((id, each) -> {
             final Documents.Packaged own = each.packaged();
@@ -753,6 +756,10 @@ public final class DocumentsApi {
             final DocumentMerge.Merged merged = admin == null
                     ? new DocumentMerge.Merged(own.document(), List.of())
                     : DocumentMerge.merge(own, admin.document(), admin.replaced());
+            final @Nullable Document writtenDocument = admin == null ? null : merged.document();
+            final boolean outdated = admin != null && !admin.replaced().equals(own.hash());
+            final TranslationStatus status = TranslationStatus.ofDocument(
+                    own.declaration(), own.document(), writtenDocument, outdated, networkLanguages);
             views.add(new DocumentView(
                     own.declaration().withExampleValues(),
                     Value.withExampleValues(own.declaration().named()),
@@ -760,9 +767,10 @@ public final class DocumentsApi {
                     own.declaration().shape().game(),
                     own.document(),
                     own.hash(),
-                    admin == null ? null : merged.document(),
-                    admin != null && !admin.replaced().equals(own.hash()),
-                    merged.adaptations()));
+                    writtenDocument,
+                    outdated,
+                    merged.adaptations(),
+                    status));
         });
         final Map<String, Part> byName = sharedParts();
         final List<SharedPartView> sharedParts = store.sharedParts().stream()
@@ -776,6 +784,6 @@ public final class DocumentsApi {
                                 .map(view -> view.declaration().id())
                                 .toList()))
                 .toList();
-        return new DocumentList(views, MessagesApi.languages(settings), sharedParts);
+        return new DocumentList(views, networkLanguages, sharedParts);
     }
 }

@@ -58,7 +58,13 @@ const PLACES: Record<string, MessageSurface> = {
 }
 
 function text(over: Partial<MessageEntry> & { key: string }): MessageText {
-  return { entry: message({ shown: ["CHAT"], ...over }), path: "smp/smp", services: ["smp"], previews: {} }
+  return {
+    entry: message({ shown: ["CHAT"], ...over }),
+    path: "smp/smp",
+    services: ["smp"],
+    previews: {},
+    status: { changed: false, missing: false, identical: false, fallenBack: false, languages: {} },
+  }
 }
 
 function steward(key: string, section: string[]): MessageText {

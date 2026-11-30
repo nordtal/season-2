@@ -76,9 +76,14 @@ export function entry(over: Partial<MessageEntry> & { key: string }): MessageEnt
   }
 }
 
+const EMPTY_STATUS = { changed: false, missing: false, identical: false, fallenBack: false, languages: {} }
+
 /** One text of the smp jar, shown by smp alone and reached by no preview unless a test says otherwise. */
-export function text(over: Partial<MessageEntry> & { key: string }, around: Partial<Omit<MessageText, "entry">> = {}) {
-  return { entry: entry(over), path: "smp/smp", services: ["smp"], previews: {}, ...around }
+export function text(
+  over: Partial<MessageEntry> & { key: string },
+  around: Partial<Omit<MessageText, "entry">> = {},
+): MessageText {
+  return { entry: entry(over), path: "smp/smp", services: ["smp"], previews: {}, status: EMPTY_STATUS, ...around }
 }
 
 export function listing(texts: MessageText[], over: Partial<MessageTexts> = {}): MessageTexts {
@@ -113,6 +118,7 @@ export function view(
     named: {},
     outdated: false,
     adapted: [],
+    status: EMPTY_STATUS,
     ...around,
   }
 }
@@ -234,20 +240,20 @@ function shown(label: string | RegExp): HTMLElement | undefined {
   return screen.queryAllByRole("button", { name: label })[0]
 }
 
-/** Opens the item `name` names from wherever the list stands, through `area`, and hands back the open item. */
-export async function openItem(name: string, area: RegExp = /^In game/): Promise<HTMLElement> {
-  await waitFor(() => expect(shown(name) ?? shown(area) ?? shown("Areas")).toBeDefined())
-  if (!shown(name)) {
-    const areas = shown("Areas")
-    if (areas) fireEvent.click(areas)
-    fireEvent.click(await screen.findByRole("button", { name: area }))
+/** Opens the item `name` names from the flat list (enabling Steward scope when needed) and hands back the open item. */
+export async function openItem(name: string, area?: RegExp): Promise<HTMLElement> {
+  if (area && /Steward/i.test(area.source)) {
+    const toggle = await screen.findByRole("switch", { name: "Steward texts" })
+    if (toggle.getAttribute("aria-checked") !== "true") fireEvent.click(toggle)
   }
-  fireEvent.click((await screen.findAllByRole("button", { name }))[0])
+  await waitFor(() => expect(shown(name)).toBeDefined())
+  fireEvent.click(screen.getAllByRole("button", { name })[0])
   return screen.findByRole("article", { name })
 }
 
-/** Switches the open key to its source, B, and hands back the field `label` names. */
+/** Switches the open key (or a specific language section) to its source and hands back the field `label` names. */
 export async function source(label: string): Promise<HTMLTextAreaElement> {
-  fireEvent.click(await screen.findByRole("button", { name: "Source" }))
+  const buttons = await screen.findAllByRole("button", { name: "Source" })
+  for (const button of buttons) fireEvent.click(button)
   return asTextArea(await screen.findByRole("textbox", { name: label }))
 }

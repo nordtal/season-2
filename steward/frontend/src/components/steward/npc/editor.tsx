@@ -43,6 +43,7 @@ import { measureKey, useNpc, useNpcMeasurements, useNpcMenus, usePublishNpc, use
 import { message, t } from "@/lib/texts"
 import { useDebounced } from "@/lib/use-debounced"
 import { cn } from "@/lib/utils"
+import { registerKeyListener } from "@/lib/shortcuts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { EditorHead } from "@/components/steward/npc/editor-head"
 import { type SourcePort, StepCanvas, type TooLong, parseEdgeId } from "@/components/steward/npc/graph"
@@ -367,8 +368,13 @@ function Editor({
         focusField(`step-text:${picked}:0:en`)
       }
     }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
+    return registerKeyListener("npc-editor", onKeyDown, [
+      { id: "npc.undo", keys: "Mod+Z", label: "Undo dialogue edit", scope: "Editor" },
+      { id: "npc.redo", keys: "Mod+Shift+Z", label: "Redo dialogue edit", scope: "Editor" },
+      { id: "npc.deselect", keys: "Escape", label: "Clear selection", scope: "Editor" },
+      { id: "npc.delete", keys: "Delete", label: "Delete selected step or link", scope: "Editor" },
+      { id: "npc.edit-step", keys: "Enter", label: "Edit selected step text", scope: "Editor" },
+    ])
   }, [
     conflict,
     focusField,

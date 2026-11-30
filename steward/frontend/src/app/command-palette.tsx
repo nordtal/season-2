@@ -33,6 +33,7 @@ import { DIALOGUE_FILE, NETWORK, NETWORK_PAGE } from "@/components/steward/setti
 import { NPC_PAGE } from "@/lib/npc-paths"
 import { pluginFileId, pluginLabel } from "@/lib/settings-tree"
 import { runKind, runStatus } from "@/components/steward/status"
+import { useShortcut } from "@/lib/shortcuts"
 import { t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 
@@ -142,17 +143,15 @@ export function CommandPalette() {
     if (!open) setSearch("")
   }
 
-  React.useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key.toLowerCase() !== "k") return
-      if (!event.metaKey && !event.ctrlKey) return
-      if (!openRef.current && isEditable(event.target)) return
-      event.preventDefault()
-      setOpen((previous) => !previous)
-    }
-    document.addEventListener("keydown", onKeyDown)
-    return () => document.removeEventListener("keydown", onKeyDown)
-  }, [])
+  useShortcut({
+    id: "global.command-palette",
+    keys: "Mod+K",
+    label: "Command palette",
+    scope: "Global",
+    allowInInput: true,
+    when: (event) => openRef.current || !isEditable(event.target),
+    run: () => setOpen((previous) => !previous),
+  })
 
   return (
     <CommandDialog

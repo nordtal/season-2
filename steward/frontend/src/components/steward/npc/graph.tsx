@@ -10,6 +10,7 @@ import {
   useReactFlowStoreApi,
   useViewport,
 } from "@xyflow/react"
+import { registerKeyListener } from "@/lib/shortcuts"
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -304,11 +305,12 @@ function StepCanvasInner({
 
       let cancelled = false
       let hovered: string | null = null
+      let releaseKey = () => {}
       const stop = () => {
         window.removeEventListener("pointermove", onMove)
         window.removeEventListener("pointerup", onUp)
         window.removeEventListener("pointercancel", onCancel)
-        window.removeEventListener("keydown", onKeyDown, true)
+        releaseKey()
         document.body.style.cursor = previousCursor
         setStartGhost(null)
         setHoverTarget(null)
@@ -338,7 +340,7 @@ function StepCanvasInner({
       window.addEventListener("pointermove", onMove)
       window.addEventListener("pointerup", onUp)
       window.addEventListener("pointercancel", onCancel)
-      window.addEventListener("keydown", onKeyDown, true)
+      releaseKey = registerKeyListener("npc-graph.drag-start", onKeyDown, [], { capture: true })
     },
     [findStepAtPoint, onMoveStart],
   )
@@ -530,9 +532,10 @@ function StepCanvasInner({
         setHover(null)
         store.optionsStore.getState().cancelConnection()
       }
+      let releaseKey = () => {}
       const cleanup = () => {
         window.removeEventListener("pointermove", onPointerMove)
-        window.removeEventListener("keydown", onKeyDown, true)
+        releaseKey()
       }
       connectingRef.current = {
         nodeId: params.nodeId,
@@ -543,7 +546,7 @@ function StepCanvasInner({
         cleanup,
       }
       window.addEventListener("pointermove", onPointerMove)
-      window.addEventListener("keydown", onKeyDown, true)
+      releaseKey = registerKeyListener("npc-graph.connect", onKeyDown, [], { capture: true })
     },
     [findStepAtPoint, setHover, store],
   )

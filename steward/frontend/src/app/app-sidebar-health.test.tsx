@@ -37,7 +37,7 @@ function draw(fetchImpl: ReturnType<typeof vi.fn>) {
 
   const root = createRootRoute()
   const routeTree = root.addChildren([
-    createRoute({ getParentRoute: () => root, path: "/", component: () => <NavList marker="text" /> }),
+    createRoute({ getParentRoute: () => root, path: "/", component: () => <NavList /> }),
     createRoute({ getParentRoute: () => root, path: "/services/$name", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/operations/updates", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/operations/updates/$id", component: nothing }),

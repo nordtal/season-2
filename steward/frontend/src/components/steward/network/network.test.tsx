@@ -262,16 +262,15 @@ describe("a stopped node says nothing rather than half of something", () => {
  * The test renders `Wires` itself, because `geometry.test.ts` would stay green if the deduplication broke.
  */
 describe("the view collapses a group's edges into one drawn line each", () => {
-  it("draws one traffic edge into each group and one data foot out of the Paper group", async () => {
+  it("draws one traffic edge into each group and one data edge out of the Paper group", async () => {
     draw()
     await waitFor(() => expect(within(box("smp")).getByLabelText("healthy")).toBeTruthy())
 
     const edgeKeys = [...document.querySelectorAll("[data-edge]")].map((el) => datasetOf(el).edge)
     expect(edgeKeys.filter((key) => key === "proxy-paper")).toHaveLength(1)
     expect(edgeKeys.filter((key) => key === "steward-steward-ops")).toHaveLength(1)
-    expect(edgeKeys).toHaveLength(5)
-
-    expect(document.querySelectorAll("[data-foot]")).toHaveLength(4)
+    expect(edgeKeys.filter((key) => key === "paper-postgres")).toHaveLength(1)
+    expect(edgeKeys).toHaveLength(9)
   })
 })
 

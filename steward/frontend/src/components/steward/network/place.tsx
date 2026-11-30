@@ -9,11 +9,11 @@ import { type Box, EDGE_COLOR, type Geometry, type Point, Wires, bundle, collaps
  * `y` stays absolute. Cards in different lanes never share a row where they collide at `minWidth`.
  */
 
-/** Measured from the card's rows plus room for the toolbar. */
-export const NODE = { width: 144, height: 76 }
+/** Measured from the compact node card's rows plus room for the toolbar. */
+export const NODE = { width: 136, height: 64 }
 
 /** It is larger than `GROUP_PADDING`, so a frame is not cut off. */
-export const MARGIN = 16
+export const MARGIN = 12
 
 export type Spot = { id: NodeId; lane: number; y: number }
 
@@ -66,31 +66,31 @@ export function place(arrangement: Arrangement, width: number): Placed {
 /**
  * The gap inside a group and the padding of its frame, in pixels, because members are placed by centre point.
  */
-export const GROUP_GAP = 4
-export const GROUP_PADDING = 10
+export const GROUP_GAP = 6
+export const GROUP_PADDING = 8
 
 type PlacedGroup = Placed["groups"][number]
 type PlacedSpot = Placed["spots"][number]
 
 export function groupMemberSpots(group: PlacedGroup): PlacedSpot[] {
-  const total = group.members.length * NODE.height + (group.members.length - 1) * GROUP_GAP
-  let y = group.y - total / 2 + NODE.height / 2
+  const total = group.members.length * NODE.width + (group.members.length - 1) * GROUP_GAP
+  let x = group.x - total / 2 + NODE.width / 2
   return group.members.map((id) => {
-    const spot = { id, x: group.x, y }
-    y += NODE.height + GROUP_GAP
+    const spot = { id, x, y: group.y }
+    x += NODE.width + GROUP_GAP
     return spot
   })
 }
 
 export function groupBox(group: PlacedGroup): Box {
   const members = groupMemberSpots(group)
-  const top = members[0].y - NODE.height / 2
-  const bottom = members[members.length - 1].y + NODE.height / 2
+  const left = members[0].x - NODE.width / 2
+  const right = members[members.length - 1].x + NODE.width / 2
   return {
-    x: group.x - NODE.width / 2 - GROUP_PADDING,
-    y: top - GROUP_PADDING,
-    width: NODE.width + GROUP_PADDING * 2,
-    height: bottom - top + GROUP_PADDING * 2,
+    x: left - GROUP_PADDING,
+    y: group.y - NODE.height / 2 - GROUP_PADDING,
+    width: right - left + GROUP_PADDING * 2,
+    height: NODE.height + GROUP_PADDING * 2,
   }
 }
 

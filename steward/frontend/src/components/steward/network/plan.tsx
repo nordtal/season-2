@@ -1,34 +1,29 @@
 import type { Arrangement } from "./place"
 
 /**
- * The cards of the middle lane each get a row that no side card uses, because at `minWidth` the lanes overlap.
+ * Compact horizontal network band (280 px tall): traffic flows left to right across three rows
+ * so the diagram stays within 320 px below the services table and latest actions.
  */
 export const PLAN: Arrangement = {
-  minWidth: 372,
-  /**
-   * Past this width the three lanes are so far apart that the arrows outgrow the cards, so the picture is centred.
-   */
-  maxWidth: 720,
-  height: 956,
-  junction: { lane: 0.5, y: 520 },
+  minWidth: 860,
+  maxWidth: 1040,
+  height: 280,
   spots: [
-    { id: "players", lane: 0.5, y: 40 },
+    { id: "players", lane: 0, y: 140 },
 
-    { id: "caddy", lane: 0, y: 170 },
-    { id: "proxy", lane: 1, y: 170 },
+    { id: "caddy", lane: 0.22, y: 48 },
+    { id: "proxy", lane: 0.22, y: 232 },
 
-    { id: "steward", lane: 0, y: 300 },
+    { id: "steward", lane: 0.44, y: 48 },
 
-    { id: "postgres", lane: 0.5, y: 430 },
+    { id: "postgres", lane: 0.58, y: 140 },
 
-    { id: "discord-bot", lane: 0.5, y: 888 },
+    { id: "discord-bot", lane: 1, y: 140 },
   ],
   groups: [
-    /** The Paper servers, which only `proxy` routes to. Their frame runs from 562 to 818. */
-    { id: "paper", members: ["limbo", "smp", "hunger-games"], lane: 1, y: 690 },
-    /**
-     * What only `steward` calls. Its frame runs from 642 to 818 and ends on the Paper group's bottom line.
-     */
-    { id: "steward-ops", members: ["steward-agent", "steward-bunq"], lane: 0, y: 730 },
+    /** The Paper servers that `proxy` routes to, laid out horizontally along the bottom row. */
+    { id: "paper", members: ["limbo", "smp", "hunger-games"], lane: 0.74, y: 232 },
+    /** Services that only `steward` calls, laid out horizontally along the top row. */
+    { id: "steward-ops", members: ["steward-agent", "steward-bunq"], lane: 0.82, y: 48 },
   ],
 }

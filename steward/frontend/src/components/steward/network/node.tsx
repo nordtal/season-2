@@ -131,7 +131,7 @@ export function ServiceNode({
     <div
       data-node={id}
       className={cn(
-        "relative z-10 flex h-(--node-h) w-(--node-w) flex-col gap-0.5 rounded-md border bg-card px-2.5 py-1.5",
+        "relative z-10 flex h-(--node-h) w-(--node-w) flex-col rounded-md border bg-card px-2 py-1",
         ingress ? "border-dashed border-border bg-background" : "border-border",
         className,
       )}

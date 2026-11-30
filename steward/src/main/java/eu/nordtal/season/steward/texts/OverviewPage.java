@@ -1,5 +1,7 @@
 package eu.nordtal.season.steward.texts;
 
+import eu.nordtal.season.database.alert.Alert;
+import eu.nordtal.season.database.alert.AlertType;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.messages.spec.Arg;
 import eu.nordtal.season.messages.spec.Name;
@@ -47,4 +49,34 @@ public interface OverviewPage {
 
     @Name("Whole journal")
     MessageRef wholeJournal();
+
+    @Name("Network state")
+    MessageRef networkState(@Arg("state") Alert.Level state);
+
+    @Name("Needs attention")
+    MessageRef needsAttention();
+
+    @Name("Alert action")
+    MessageRef alertAction(@Arg("type") AlertType type);
+
+    @Name("Open service")
+    MessageRef openService(@Arg("service") @Example("SMP") String service);
+
+    @Name("Services")
+    MessageRef services();
+
+    @Name("Version")
+    MessageRef version();
+
+    @Name("Uptime")
+    MessageRef uptime();
+
+    @Name("Players unreported")
+    MessageRef playersUnreported();
+
+    @Name("All current")
+    MessageRef allCurrent();
+
+    @Name("All healthy")
+    MessageRef allHealthy();
 }

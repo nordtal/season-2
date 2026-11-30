@@ -1,5 +1,5 @@
 import { PlusIcon } from "@/components/ui/icons"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link, useNavigate, useParams } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 
 import type { Npc, NpcView } from "@/lib/api"
@@ -9,7 +9,8 @@ import { setNpcDraft, useNpcDraft, useNpcDraftIds } from "@/lib/npc-drafts"
 import { useNpcs } from "@/lib/queries-npcs"
 import { t } from "@/lib/texts"
 import { DataTable, type Column } from "@/components/steward/data-table"
-import { npcTitle } from "@/components/steward/npc/editor"
+import { NpcEditor, npcTitle } from "@/components/steward/npc/editor"
+import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { QueryState, SkeletonText } from "@/components/steward/query-state"
 import { SettingsService } from "@/components/steward/reference-picker"
@@ -111,18 +112,52 @@ const COLUMNS: Column<Row>[] = [
   },
 ]
 
-/** The NPCs tab without an NPC open: every NPC, and the dialogue settings every NPC shares. */
+/** The NPCs route (`/npcs`): PageHead with Create NPC, the NPC list, and shared dialogue defaults. */
+export function NpcsPage() {
+  const navigate = useNavigate()
+  const create = () => {
+    const id = crypto.randomUUID()
+    setNpcDraft(id, { npc: blankNpc(id), base: 0 })
+    void navigate(npcPath(id))
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHead
+        title={t("steward.npcs.title")}
+        actions={
+          <Button type="button" size="sm" onClick={create}>
+            <PlusIcon aria-hidden />
+            {t("steward.npcs.create")}
+          </Button>
+        }
+      />
+      <div className="flex flex-col gap-10">
+        <NpcList />
+        <DialogueSettings />
+      </div>
+    </div>
+  )
+}
+
+/** One NPC's editor route (`/npcs/$id`). */
+export function NpcDetailPage() {
+  const { id } = useParams({ from: "/npcs/$id" })
+  return <NpcEditor key={id} id={id} />
+}
+
+/** Exported for tests that render the list and dialogue settings directly. */
 export function NpcsTab() {
   return (
     <div className="flex flex-col gap-10">
-      <NpcList />
+      <NpcList showCreate />
       <DialogueSettings />
     </div>
   )
 }
 
 /** Every NPC of the game, and the drafts of those that were never published. A row opens its editor. */
-function NpcList() {
+function NpcList({ showCreate = false }: { showCreate?: boolean }) {
   const npcs = useNpcs()
   const drafts = useNpcDraftIds()
   const navigate = useNavigate()
@@ -141,12 +176,14 @@ function NpcList() {
   }
   return (
     <section className="flex flex-col gap-4">
-      <div>
-        <Button type="button" onClick={create}>
-          <PlusIcon aria-hidden />
-          {t("steward.npcs.create")}
-        </Button>
-      </div>
+      {showCreate ? (
+        <div>
+          <Button type="button" onClick={create}>
+            <PlusIcon aria-hidden />
+            {t("steward.npcs.create")}
+          </Button>
+        </div>
+      ) : null}
       <QueryState query={npcs} isEmpty={(views) => rows(views).length === 0} empty={{ title: t("steward.npcs.none") }}>
         {(views) => (
           <DataTable

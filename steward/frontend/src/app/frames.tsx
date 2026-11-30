@@ -1,18 +1,18 @@
 import { Link, Outlet, useNavigate } from "@tanstack/react-router"
 import { ListIcon, MagnifyingGlassIcon, SidebarIcon, XIcon } from "@/components/ui/icons"
-import { createContext, useState } from "react"
+import { createContext, useEffect, useState } from "react"
 
 import { NavList } from "@/app/app-sidebar"
 import { useCrumbs, useDocumentTitle } from "@/app/breadcrumbs"
+import { navigation } from "@/app/navigation"
 import { StewardMark } from "@/app/steward-mark"
 import { UserMenu } from "@/app/user-menu"
 import { ShortcutKeys } from "@/components/steward/kbd"
 import { Hint } from "@/components/steward/status"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useSidebar } from "@/components/ui/sidebar"
-import { useIsCompactDesktop } from "@/hooks/use-mobile"
 import type { Me } from "@/lib/api"
-import { useShortcut } from "@/lib/shortcuts"
+import { registerShortcut, useShortcut } from "@/lib/shortcuts"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 
@@ -34,6 +34,17 @@ export function AppFrame({ me }: { me: Me }) {
   useDocumentTitle(useCrumbs())
   useNavigationShortcuts()
 
+  useShortcut(
+    {
+      id: "shell.close-navigation",
+      keys: "Escape",
+      label: t("steward.shell.close-navigation"),
+      scope: "Navigation",
+      run: () => nav.close(),
+    },
+    (nav.isMobile && nav.shown) || (nav.compact && nav.shown),
+  )
+
   return (
     <div className="relative flex h-(--app-height) w-full bg-frame">
       {nav.isMobile ? <PhoneFrame me={me} nav={nav} /> : <DesktopFrame me={me} nav={nav} />}
@@ -43,72 +54,38 @@ export function AppFrame({ me }: { me: Me }) {
 
 function useNavigationShortcuts() {
   const navigate = useNavigate()
-  useShortcut({
-    id: "nav.overview",
-    keys: "g o",
-    label: "Go to Overview",
-    scope: "Navigation",
-    run: () => void navigate({ to: "/" }),
-  })
-  useShortcut({
-    id: "nav.journal",
-    keys: "g j",
-    label: "Go to Journal",
-    scope: "Navigation",
-    run: () => void navigate({ to: "/journal" }),
-  })
-  useShortcut({
-    id: "nav.updates",
-    keys: "g u",
-    label: "Go to Updates",
-    scope: "Navigation",
-    run: () => void navigate({ to: "/operations/updates" }),
-  })
-  useShortcut({
-    id: "nav.backups",
-    keys: "g b",
-    label: "Go to Backups",
-    scope: "Navigation",
-    run: () => void navigate({ to: "/operations/backups" }),
-  })
-  useShortcut({
-    id: "nav.translations",
-    keys: "g t",
-    label: "Go to Translations",
-    scope: "Navigation",
-    run: () => void navigate({ to: "/translations" }),
-  })
-  useShortcut({
-    id: "nav.access",
-    keys: "g a",
-    label: "Go to Access",
-    scope: "Navigation",
-    run: () => void navigate({ to: "/access" }),
-  })
-  useShortcut({
-    id: "nav.payments",
-    keys: "g p",
-    label: "Go to Payments",
-    scope: "Navigation",
-    run: () => void navigate({ to: "/payments" }),
-  })
+  useEffect(() => {
+    const cleanups: (() => void)[] = []
+    for (const group of navigation()) {
+      for (const entry of group.entries) {
+        if (!entry.shortcut) continue
+        cleanups.push(
+          registerShortcut({
+            id: `nav.${entry.id}`,
+            keys: entry.shortcut,
+            label: t("steward.shell.go-to", { page: entry.label }),
+            scope: "Navigation",
+            run: () => void navigate({ to: entry.to, params: entry.params }),
+          }),
+        )
+      }
+    }
+    return () => {
+      for (const cleanup of cleanups) cleanup()
+    }
+  }, [navigate])
 }
 
 type Nav = ReturnType<typeof useNav>
 
 function useNav() {
-  const { open, openMobile, isMobile, setOpenMobile, toggleSidebar } = useSidebar()
-  const compact = useIsCompactDesktop()
-  const [compactExpanded, setCompactExpanded] = useState(false)
-
-  const shown = isMobile ? openMobile : compact ? compactExpanded : open
-  const toggle = isMobile ? toggleSidebar : compact ? () => setCompactExpanded((was) => !was) : toggleSidebar
+  const { shown, isMobile, compact, setOpenMobile, setCompactExpanded, toggleSidebar } = useSidebar()
 
   return {
     shown,
     isMobile,
     compact,
-    toggle,
+    toggle: toggleSidebar,
     follow: () => {
       if (isMobile) setOpenMobile(false)
       else if (compact) setCompactExpanded(false)
@@ -121,17 +98,25 @@ function useNav() {
 }
 
 function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
-  const { shown, toggle, follow } = nav
+  const { shown, compact, toggle, follow, close } = nav
   const collapsed = !shown
+  const overlayExpanded = compact && shown
 
   return (
     <>
+      {overlayExpanded ? (
+        <>
+          <div className="w-rail shrink-0" aria-hidden />
+          <div aria-hidden onClick={close} className="fixed inset-0 z-30 bg-overlay/40" />
+        </>
+      ) : null}
       <aside
         aria-label={t("steward.shell.navigation")}
         className={cn(
           "flex shrink-0 flex-col bg-sidebar transition-[width]",
           MOTION,
           collapsed ? "w-rail" : "w-sidebar",
+          overlayExpanded && "fixed inset-y-0 left-0 z-40 border-r border-sidebar-border shadow-lg",
         )}
       >
         <div
@@ -142,8 +127,8 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
         >
           <Brand collapsed={collapsed} />
           <div className={cn("flex shrink-0 items-center gap-0.5", collapsed && "flex-col")}>
-            <SearchButton />
-            <NavToggle shown={shown} onToggle={toggle} glyph="panel" />
+            <SearchButton side={collapsed ? "right" : undefined} />
+            <NavToggle shown={shown} onToggle={toggle} glyph="panel" side={collapsed ? "right" : undefined} />
           </div>
         </div>
 
@@ -166,10 +151,9 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
         </div>
       </aside>
 
-      {/* Workspace sheet inset by 8 px on desktop, sitting one surface level above the frame. */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col p-2 pl-0 [--content-bottom:max(1.5rem,env(safe-area-inset-bottom))] [--content-top:0px]">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-background">
-          <Content className="px-6 pt-3" />
+          <Content className="px-6 pt-1.5" />
         </div>
       </div>
     </>
@@ -182,7 +166,7 @@ function PhoneFrame({ me, nav }: { me: Me; nav: Nav }) {
 
   return (
     <div className="relative flex min-h-0 w-full flex-1 flex-col bg-background">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col" aria-hidden={shown || undefined} inert={shown}>
         <PhoneBarSlot value={slot}>
           <Content className="px-4 pt-[calc(env(safe-area-inset-top)+var(--blur-clearance)+(--spacing(3)))] [--content-bottom:1.5rem]" />
         </PhoneBarSlot>
@@ -192,7 +176,6 @@ function PhoneFrame({ me, nav }: { me: Me; nav: Nav }) {
         <div aria-hidden onClick={close} className="absolute inset-0 z-30 bg-overlay/50 transition-opacity" />
       ) : null}
 
-      {/* Docked bottom bar: sits in normal flex flow so it reserves its height and never covers page content. */}
       <div className="relative z-40 flex shrink-0 flex-col border-t border-border bg-frame pb-[env(safe-area-inset-bottom)]">
         <div
           className={cn(
@@ -240,7 +223,17 @@ function Content({ className }: { className: string }) {
   )
 }
 
-function NavToggle({ shown, onToggle, glyph }: { shown: boolean; onToggle: () => void; glyph: "panel" | "menu" }) {
+function NavToggle({
+  shown,
+  onToggle,
+  glyph,
+  side,
+}: {
+  shown: boolean
+  onToggle: () => void
+  glyph: "panel" | "menu"
+  side?: "right" | "top" | "bottom" | "left"
+}) {
   const button = (
     <button
       type="button"
@@ -275,6 +268,7 @@ function NavToggle({ shown, onToggle, glyph }: { shown: boolean; onToggle: () =>
   if (glyph === "menu") return button
   return (
     <Hint
+      side={side}
       tip={
         <span className="inline-flex items-center gap-1.5">
           <span>{t("steward.shell.navigation")}</span>
@@ -334,9 +328,10 @@ export function openCommandPalette() {
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }))
 }
 
-function SearchButton() {
+function SearchButton({ side }: { side?: "right" | "top" | "bottom" | "left" }) {
   return (
     <Hint
+      side={side}
       tip={
         <span className="inline-flex items-center gap-1.5">
           <span>{t("steward.shell.search-pages")}</span>

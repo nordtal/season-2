@@ -13,7 +13,6 @@ import {
   type Slot,
 } from "@/lib/api"
 import { type Language, LONGEST_NAME } from "@/lib/npc"
-import { NPC_PAGE } from "@/lib/npc-paths"
 import { ARTWORK, SKIN_SIDE, readPicture, readSkin } from "@/lib/npc-skin"
 import { artworkAddress, measureKey, useCopySkin, useUploadArtwork, useUploadSkin } from "@/lib/queries-npcs"
 import { useGameData } from "@/lib/queries-settings"
@@ -169,7 +168,7 @@ function Place({ npc, edit }: { npc: Npc; edit: Edit }) {
   return (
     <section className="flex flex-col gap-3">
       <Heading>{t("steward.npcs.place")}</Heading>
-      <SettingsService value={NPC_PAGE}>
+      <SettingsService value="smp">
         <FixedPlace
           id="npc-place"
           name={t("steward.npcs.place")}

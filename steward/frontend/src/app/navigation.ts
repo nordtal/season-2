@@ -2,20 +2,20 @@ import { TERM_ICON, type Glyph } from "@/components/steward/term-icons"
 import type { LinkProps } from "@tanstack/react-router"
 
 import { serviceGlyph } from "@/components/steward/service-name"
-import { topologyOf } from "@/components/steward/network/topology"
-import { useServices, useTopology } from "@/lib/queries"
-import { NPC_PAGE } from "@/lib/npc-paths"
-import { withRunningStandbys } from "@/lib/services"
 import { serviceTitle } from "@/lib/words"
 import { t } from "@/lib/texts"
 
-/** A route missing here is unreachable. */
+/** A route missing here is unreachable from the sidebar. */
 
 export type NavEntry = {
   id: string
   label: string
   note: string
   icon: Glyph
+  /** Compose service name when this entry shows a live health dot. */
+  service?: string
+  /** Two-key `g <letter>` navigation chord registered in the shortcut registry. */
+  shortcut?: string
   keywords?: string[]
 } & (
   | { to: "/services/$name"; params: { name: string } }
@@ -28,11 +28,11 @@ export type NavGroup = {
   entries: NavEntry[]
 }
 
-/** `services` holds the names that `/api/topology` serves, in the order of the network table, and the running standbys. */
-export function navigation(services: readonly string[]): NavGroup[] {
+/** The 14-row task sidebar: top, Network, Content, People, System. */
+export function navigation(): NavGroup[] {
   return [
     {
-      id: "overview",
+      id: "top",
       entries: [
         {
           id: "overview",
@@ -40,80 +40,8 @@ export function navigation(services: readonly string[]): NavGroup[] {
           to: "/",
           note: t("steward.shell.note", { page: "overview" }),
           icon: TERM_ICON.overview,
+          shortcut: "g o",
           keywords: ["home", "dashboard", "health", "overview", "status"],
-        },
-      ],
-    },
-    {
-      id: "services",
-      label: t("steward.shell.page", { page: "services" }),
-      entries: services.map((name) => ({
-        id: `service-${name}`,
-        label: serviceTitle(name),
-        to: "/services/$name",
-        params: { name },
-        note: t("steward.shell.service-note", { name: serviceTitle(name) }),
-        icon: serviceGlyph(name),
-        keywords: [
-          name,
-          "container",
-          "log",
-          "console",
-          "restart",
-          // The NPCs are a tab of this page.
-          ...(name === NPC_PAGE ? ["npc", "dialogue", "figure", "skin", "character", "villager"] : []),
-        ],
-      })),
-    },
-    {
-      id: "operations",
-      label: t("steward.shell.page", { page: "operations" }),
-      entries: [
-        {
-          id: "operations-updates",
-          label: t("steward.shell.page", { page: "updates" }),
-          to: "/operations/updates",
-          note: t("steward.shell.note", { page: "updates" }),
-          icon: TERM_ICON.update,
-          keywords: ["update", "drift", "image", "plugin", "restart", "schedule"],
-        },
-        {
-          /** The id of the list page, because "latest" is not a backup's name. */
-          id: "operations-backups",
-          label: t("steward.shell.page", { page: "backups" }),
-          to: "/operations/backups",
-          note: t("steward.shell.note", { page: "backups" }),
-          icon: TERM_ICON.backup,
-          keywords: ["backup", "archive", "snapshot", "retention", "google drive", "offsite", "restore"],
-        },
-      ],
-    },
-    {
-      id: "the-rest",
-      entries: [
-        {
-          id: "translations",
-          label: t("steward.shell.page", { page: "translations" }),
-          to: "/translations",
-          note: t("steward.shell.note", { page: "translations" }),
-          icon: TERM_ICON.translations,
-          keywords: ["translations", "texts", "messages", "language", "wording", "german"],
-        },
-        {
-          id: "access",
-          label: t("steward.shell.page", { page: "access" }),
-          to: "/access",
-          note: t("steward.shell.note", { page: "access" }),
-          icon: TERM_ICON.people,
-          keywords: ["access", "whitelist", "roles", "accounts", "players", "discord", "link"],
-        },
-        {
-          id: "payments",
-          label: t("steward.shell.page", { page: "payments" }),
-          to: "/payments",
-          note: t("steward.shell.note", { page: "payments" }),
-          icon: TERM_ICON.payments,
-          keywords: ["bunq", "contribution", "money", "payments"],
         },
         {
           id: "journal",
@@ -121,7 +49,149 @@ export function navigation(services: readonly string[]): NavGroup[] {
           to: "/journal",
           note: t("steward.shell.note", { page: "journal" }),
           icon: TERM_ICON.journal,
+          shortcut: "g j",
           keywords: ["audit", "history", "trail", "log", "alert", "issue", "problem", "warning", "down", "run"],
+        },
+      ],
+    },
+    {
+      id: "network",
+      label: t("steward.shell.page", { page: "network" }),
+      entries: [
+        {
+          id: "network",
+          label: t("steward.shell.page", { page: "network" }),
+          to: "/network",
+          note: t("steward.shell.note", { page: "network" }),
+          icon: serviceGlyph("proxy"),
+          service: "proxy",
+          shortcut: "g n",
+          keywords: ["proxy", "gate", "router", "season", "launch", "maintenance", "game mode", "queue"],
+        },
+        {
+          id: "service-smp",
+          label: serviceTitle("smp"),
+          to: "/services/$name",
+          params: { name: "smp" },
+          note: t("steward.shell.service-note", { name: serviceTitle("smp") }),
+          icon: serviceGlyph("smp"),
+          service: "smp",
+          shortcut: "g m",
+          keywords: ["smp", "survival", "console", "plugins", "settings"],
+        },
+        {
+          id: "service-hunger-games",
+          label: serviceTitle("hunger-games"),
+          to: "/services/$name",
+          params: { name: "hunger-games" },
+          note: t("steward.shell.service-note", { name: serviceTitle("hunger-games") }),
+          icon: serviceGlyph("hunger-games"),
+          service: "hunger-games",
+          shortcut: "g h",
+          keywords: ["hunger-games", "arena", "round", "console", "plugins", "settings"],
+        },
+        {
+          id: "service-limbo",
+          label: serviceTitle("limbo"),
+          to: "/services/$name",
+          params: { name: "limbo" },
+          note: t("steward.shell.service-note", { name: serviceTitle("limbo") }),
+          icon: serviceGlyph("limbo"),
+          service: "limbo",
+          shortcut: "g l",
+          keywords: ["limbo", "waiting", "console", "plugins", "settings"],
+        },
+        {
+          id: "service-discord-bot",
+          label: serviceTitle("discord-bot"),
+          to: "/services/$name",
+          params: { name: "discord-bot" },
+          note: t("steward.shell.service-note", { name: serviceTitle("discord-bot") }),
+          icon: serviceGlyph("discord-bot"),
+          service: "discord-bot",
+          shortcut: "g d",
+          keywords: ["discord", "discord-bot", "bot", "announcements", "console", "settings"],
+        },
+      ],
+    },
+    {
+      id: "content",
+      label: t("steward.shell.page", { page: "content" }),
+      entries: [
+        {
+          id: "npcs",
+          label: t("steward.shell.page", { page: "npcs" }),
+          to: "/npcs",
+          note: t("steward.shell.note", { page: "npcs" }),
+          icon: TERM_ICON.npc,
+          shortcut: "g c",
+          keywords: ["npc", "npcs", "dialogue", "figure", "skin", "character", "villager"],
+        },
+        {
+          id: "translations",
+          label: t("steward.shell.page", { page: "translations" }),
+          to: "/translations",
+          note: t("steward.shell.note", { page: "translations" }),
+          icon: TERM_ICON.translations,
+          shortcut: "g t",
+          keywords: ["translations", "texts", "messages", "language", "wording", "german"],
+        },
+      ],
+    },
+    {
+      id: "people",
+      label: t("steward.shell.page", { page: "people" }),
+      entries: [
+        {
+          id: "users",
+          label: t("steward.shell.page", { page: "users" }),
+          to: "/users",
+          note: t("steward.shell.note", { page: "users" }),
+          icon: TERM_ICON.people,
+          shortcut: "g a",
+          keywords: ["users", "access", "whitelist", "roles", "accounts", "players", "discord", "link"],
+        },
+        {
+          id: "payments",
+          label: t("steward.shell.page", { page: "payments" }),
+          to: "/payments",
+          note: t("steward.shell.note", { page: "payments" }),
+          icon: TERM_ICON.payments,
+          shortcut: "g p",
+          keywords: ["bunq", "contribution", "money", "payments", "prices"],
+        },
+      ],
+    },
+    {
+      id: "system",
+      label: t("steward.shell.page", { page: "system" }),
+      entries: [
+        {
+          id: "updates",
+          label: t("steward.shell.page", { page: "updates" }),
+          to: "/updates",
+          note: t("steward.shell.note", { page: "updates" }),
+          icon: TERM_ICON.update,
+          shortcut: "g u",
+          keywords: ["update", "drift", "image", "plugin", "restart", "schedule"],
+        },
+        {
+          id: "backups",
+          label: t("steward.shell.page", { page: "backups" }),
+          to: "/backups",
+          note: t("steward.shell.note", { page: "backups" }),
+          icon: TERM_ICON.backup,
+          shortcut: "g b",
+          keywords: ["backup", "archive", "snapshot", "retention", "google drive", "offsite", "restore"],
+        },
+        {
+          id: "system",
+          label: t("steward.shell.page", { page: "system" }),
+          to: "/system",
+          note: t("steward.shell.note", { page: "system" }),
+          icon: TERM_ICON.service,
+          shortcut: "g s",
+          keywords: ["system", "caddy", "steward", "steward-agent", "steward-bunq", "postgres", "settings", "index"],
         },
       ],
     },
@@ -129,8 +199,5 @@ export function navigation(services: readonly string[]): NavGroup[] {
 }
 
 export function useNavigation(): NavGroup[] {
-  const topology = useTopology()
-  const rows = useServices()
-  const names = topology.data ? topologyOf(topology.data).names : []
-  return navigation(withRunningStandbys(names, rows.data?.services ?? []))
+  return navigation()
 }

@@ -122,7 +122,7 @@ function MetricRow() {
       </MetricTile>
 
       {/* `/operations/backups` holds what this number summarises. */}
-      <Link to="/operations/backups" className="flex min-w-0 flex-col gap-1.5">
+      <Link to="/backups" className="flex min-w-0 flex-col gap-1.5">
         <Stat
           label={t("steward.overview.latest-backup")}
           value={newest ? relative(newest.modified) : backups.data ? t("steward.overview.none") : undefined}

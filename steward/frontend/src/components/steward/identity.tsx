@@ -201,7 +201,7 @@ function PersonPageLink({ discordId }: { discordId: string }) {
 
   return (
     <Link
-      to="/access/$id"
+      to="/users/$id"
       params={{ id: discordId }}
       className="inline-flex items-center gap-1.5 self-start text-sm underline-offset-4 outline-none tap-target hover:text-primary hover:underline focus-visible:underline"
     >

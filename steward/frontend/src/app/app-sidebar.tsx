@@ -1,13 +1,10 @@
 import { Link, useRouterState } from "@tanstack/react-router"
 
 import { useNavigation } from "@/app/navigation"
-import { useServices, useTopology } from "@/lib/queries"
-import { HealthDot, Hint } from "@/components/steward/status"
-import { SkeletonText } from "@/components/ui/skeleton"
+import { useServices } from "@/lib/queries"
+import { HealthDot, Hint, ServiceState } from "@/components/steward/status"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
-
-const WAITING_ROWS = [0, 1, 2, 3]
 
 function rowClass(isActive: boolean): string {
   return isActive
@@ -20,36 +17,39 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
   const groups = useNavigation()
   const active = activeEntryId(pathname, groups)
   const services = useServices()
-  const topology = useTopology()
 
   return (
     <nav
       aria-label={t("steward.shell.pages")}
-      className={cn("flex flex-col", collapsed ? "items-center gap-3" : "gap-3")}
+      className={cn("flex flex-col", collapsed ? "items-center gap-2" : "gap-3")}
     >
-      {groups.map((group) => (
-        <div key={group.id} className={cn("flex flex-col", collapsed ? "items-center gap-0.5" : "gap-0.5")}>
+      {groups.map((group, groupIndex) => (
+        <div
+          key={group.id}
+          className={cn(
+            "flex flex-col",
+            collapsed ? "items-center gap-0.5" : "gap-0.5",
+            collapsed && groupIndex > 0 && "border-t border-sidebar-border pt-2",
+          )}
+        >
           {group.label && !collapsed ? (
             <div className="flex h-6 items-center px-2.5 text-caption text-muted-foreground">{group.label}</div>
           ) : null}
           <ul className={cn("flex flex-col gap-0.5", collapsed && "items-center")}>
-            {group.id === "services" && topology.isPending
-              ? WAITING_ROWS.map((index) => (
-                  <li
-                    key={index}
-                    className={cn("flex min-h-row items-center", collapsed ? "justify-center" : "gap-2 px-2.5")}
-                  >
-                    <span className="size-4 shrink-0" />
-                    {collapsed ? null : <SkeletonText width="short" className="text-body" />}
-                  </li>
-                ))
-              : null}
             {group.entries.map((entry) => {
               const isActive = entry.id === active
-              const service =
-                group.id === "services"
-                  ? services.data?.services.find((row) => row.service === entry.params?.name)
-                  : undefined
+              const service = entry.service
+                ? services.data?.services.find((row) => row.service === entry.service)
+                : undefined
+              const tipContent =
+                entry.service && service ? (
+                  <span className="flex items-center gap-2">
+                    <span>{entry.label}</span>
+                    <ServiceState service={service} />
+                  </span>
+                ) : (
+                  entry.label
+                )
               const link = (
                 <Link
                   to={entry.to}
@@ -65,7 +65,7 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
                 >
                   <entry.icon className="size-4 shrink-0" aria-hidden />
                   {collapsed ? null : <span className="min-w-0 flex-1 truncate">{entry.label}</span>}
-                  {group.id === "services" ? (
+                  {entry.service ? (
                     collapsed ? (
                       <HealthDot service={service} className="absolute top-1 right-1" />
                     ) : (
@@ -77,7 +77,7 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
               return (
                 <li key={entry.id}>
                   {collapsed ? (
-                    <Hint tip={entry.label} side="right">
+                    <Hint tip={tipContent} side="right">
                       {link}
                     </Hint>
                   ) : (
@@ -107,7 +107,9 @@ export function activeEntryId(
   let longest = -1
   for (const group of groups) {
     for (const entry of group.entries) {
-      const candidates = [resolveHref(entry.to, entry.params), fixedPart(entry.to)]
+      const candidates = entry.params
+        ? [resolveHref(entry.to, entry.params)]
+        : [resolveHref(entry.to, entry.params), fixedPart(entry.to)]
       for (const candidate of candidates) {
         if (matches(pathname, candidate) && candidate.length > longest) {
           best = entry.id

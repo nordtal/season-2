@@ -65,7 +65,7 @@ function useGoogleResult() {
     const text = t("steward.backups.google-result", { result })
     if (result === "connected") toast.success(text)
     else toast.error(text)
-    void navigate({ to: "/operations/backups", replace: true })
+    void navigate({ to: "/backups", replace: true })
   }, [result, navigate])
 }
 

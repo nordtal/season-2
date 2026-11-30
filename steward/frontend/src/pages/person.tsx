@@ -22,7 +22,7 @@ import { PaymentsTable } from "@/pages/payments"
  * One person: who they are, what they may do, and everything Steward knows them by. Sessions are left out, because nothing records a login per person yet.
  */
 export function PersonPage() {
-  const { id } = useParams({ from: "/access/$id" })
+  const { id } = useParams({ from: "/users/$id" })
   const people = usePeople()
   const person = people.data?.find((candidate) => candidate.discordId === id)
 

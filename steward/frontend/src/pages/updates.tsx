@@ -257,7 +257,7 @@ function Runs() {
             rows={answer ? rows : undefined}
             waiting={4}
             rowKey={(run) => run.id}
-            onRowClick={(run) => navigate({ to: "/operations/updates/$id", params: { id: String(run.id) } })}
+            onRowClick={(run) => navigate({ to: "/updates/$id", params: { id: String(run.id) } })}
             columns={[
               {
                 head: t("steward.updates.run"),
@@ -266,7 +266,7 @@ function Runs() {
                 waiting: <SkeletonText width="short" />,
                 render: (run) => (
                   <Link
-                    to="/operations/updates/$id"
+                    to="/updates/$id"
                     params={{ id: String(run.id) }}
                     className="underline-offset-4 tap-target hover:text-primary hover:underline"
                     onClick={(event) => event.stopPropagation()}

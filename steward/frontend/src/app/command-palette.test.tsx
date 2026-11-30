@@ -337,7 +337,7 @@ describe("CommandPalette - finding a run", () => {
     const item = await screen.findByText(/Run #91/)
     fireEvent.click(item)
     expect(navigateSpy).toHaveBeenCalledWith({
-      to: "/operations/backups/$id",
+      to: "/backups/$id",
       params: { id: "91" },
     })
   })
@@ -438,8 +438,7 @@ describe("CommandPalette - finding a setting", () => {
     fireEvent.click(await screen.findByText("Max players"))
 
     expect(navigateSpy).toHaveBeenCalledWith({
-      to: "/services/$name",
-      params: { name: "proxy" },
+      to: "/network",
       search: { tab: "settings", file: "network/players" },
     })
     expect(takePendingJump("network")).toEqual({ file: "network/players", path: "max-players" })

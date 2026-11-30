@@ -176,7 +176,7 @@ function PersonLink({ person }: { person: Person }) {
       }
     >
       <Link
-        to="/access/$id"
+        to="/users/$id"
         params={{ id: person.discordId }}
         onPointerEnter={(event) => setCut(cutOff(event.currentTarget))}
         onFocus={(event) => setCut(cutOff(event.currentTarget))}
@@ -372,7 +372,7 @@ export function AccessPage() {
                   columns={peopleColumns(list, now)}
                   rows={paged}
                   rowKey={(person) => person.discordId}
-                  onRowClick={(person) => navigate({ to: "/access/$id", params: { id: person.discordId } })}
+                  onRowClick={(person) => navigate({ to: "/users/$id", params: { id: person.discordId } })}
                   sort={sort}
                   onSortChange={(next) => {
                     setSort(next)

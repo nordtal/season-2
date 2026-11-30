@@ -66,15 +66,15 @@ function draw() {
   const routeTree = root.addChildren([
     createRoute({
       getParentRoute: () => root,
-      path: "/operations/updates/$id",
+      path: "/updates/$id",
       component: UpdateRunPage,
     }),
-    createRoute({ getParentRoute: () => root, path: "/operations/updates", component: () => null }),
-    createRoute({ getParentRoute: () => root, path: "/operations/backups/$id", component: () => null }),
+    createRoute({ getParentRoute: () => root, path: "/updates", component: () => null }),
+    createRoute({ getParentRoute: () => root, path: "/backups/$id", component: () => null }),
   ])
   const router = createRouter({
     routeTree,
-    history: createMemoryHistory({ initialEntries: ["/operations/updates/79"] }),
+    history: createMemoryHistory({ initialEntries: ["/updates/79"] }),
   })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
@@ -172,7 +172,7 @@ describe("a run's stages give their coarse facts and open to their steps", () =>
     vi.stubGlobal("fetch", backend([], "DONE", "BACKUP"))
     const router = draw()
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/operations/backups/79"))
+    await waitFor(() => expect(router.state.location.pathname).toBe("/backups/79"))
   })
 
   it("says nothing is written yet while a run has no step", async () => {

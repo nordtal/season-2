@@ -66,7 +66,7 @@ function allysBackend() {
 describe("PersonPage - one person on an address of their own", () => {
   it("is titled with the name and draws their figures", async () => {
     vi.stubGlobal("fetch", allysBackend())
-    draw(<PersonPage />, `/access/${ALLY}`)
+    draw(<PersonPage />, `/users/${ALLY}`)
 
     expect(await screen.findByRole("heading", { level: 1, name: "Ally" })).toBeTruthy()
     expect(await screen.findByText("AliceMC")).toBeTruthy()
@@ -80,7 +80,7 @@ describe("PersonPage - one person on an address of their own", () => {
 
   it("says a person chose no country, and that times show in the network's zone", async () => {
     vi.stubGlobal("fetch", backend())
-    draw(<PersonPage />, `/access/${BOB}`)
+    draw(<PersonPage />, `/users/${BOB}`)
 
     expect(await screen.findByText("Not chosen")).toBeTruthy()
     expect(screen.getByText("The network's zone")).toBeTruthy()
@@ -88,7 +88,7 @@ describe("PersonPage - one person on an address of their own", () => {
 
   it("reveals the Discord id in the identity popover, on request", async () => {
     vi.stubGlobal("fetch", allysBackend())
-    draw(<PersonPage />, `/access/${ALLY}`)
+    draw(<PersonPage />, `/users/${ALLY}`)
 
     await screen.findByRole("heading", { level: 1, name: "Ally" })
     const face = assertElement(screen.getByText("Discord server").parentElement, "the guild figure")
@@ -102,7 +102,7 @@ describe("PersonPage - one person on an address of their own", () => {
   it("asks for this person's own payments and journal, not a page of everybody's", async () => {
     const fetch = allysBackend()
     vi.stubGlobal("fetch", fetch)
-    draw(<PersonPage />, `/access/${ALLY}`)
+    draw(<PersonPage />, `/users/${ALLY}`)
 
     expect(await screen.findByText("AB12CD")).toBeTruthy()
     expect((await screen.findAllByText("Access granted")).length).toBeGreaterThan(0)
@@ -114,7 +114,7 @@ describe("PersonPage - one person on an address of their own", () => {
 
   it("names nobody concerned in the journal, since every entry there concerns them", async () => {
     vi.stubGlobal("fetch", allysBackend())
-    draw(<PersonPage />, `/access/${ALLY}`)
+    draw(<PersonPage />, `/users/${ALLY}`)
 
     const journal = assertElement((await screen.findByText("Journal")).closest("section"), "the journal panel")
     await within(journal).findAllByText("Access granted")
@@ -123,7 +123,7 @@ describe("PersonPage - one person on an address of their own", () => {
 
   it("lists their periods without a dialog to open first", async () => {
     vi.stubGlobal("fetch", allysBackend())
-    draw(<PersonPage />, `/access/${ALLY}`)
+    draw(<PersonPage />, `/users/${ALLY}`)
 
     const periods = assertElement((await screen.findByText("Periods")).closest("section"), "the periods panel")
     expect(await within(periods).findByText("by hand")).toBeTruthy()
@@ -132,7 +132,7 @@ describe("PersonPage - one person on an address of their own", () => {
 
   it("offers the actions as buttons, and Revoke asks before it acts", async () => {
     vi.stubGlobal("fetch", allysBackend())
-    draw(<PersonPage />, `/access/${ALLY}`)
+    draw(<PersonPage />, `/users/${ALLY}`)
 
     await screen.findByRole("heading", { level: 1, name: "Ally" })
     expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull()
@@ -142,7 +142,7 @@ describe("PersonPage - one person on an address of their own", () => {
 
   it("draws empty panels for somebody with no payment and no entry", async () => {
     vi.stubGlobal("fetch", backend())
-    draw(<PersonPage />, `/access/${BOB}`)
+    draw(<PersonPage />, `/users/${BOB}`)
 
     expect(await screen.findByText("No payment request yet")).toBeTruthy()
     expect(await screen.findByText("No entries yet")).toBeTruthy()
@@ -150,7 +150,7 @@ describe("PersonPage - one person on an address of their own", () => {
 
   it("says nobody has this id rather than drawing an empty person", async () => {
     vi.stubGlobal("fetch", backend())
-    draw(<PersonPage />, "/access/999999999999999999")
+    draw(<PersonPage />, "/users/999999999999999999")
 
     expect(await screen.findByText("No user with this ID")).toBeTruthy()
     expect(screen.queryByText("Periods")).toBeNull()
@@ -178,7 +178,7 @@ describe("PersonPage - one person on an address of their own", () => {
         removeStack: (_url, body) => removed.push(body),
       }),
     )
-    draw(<PersonPage />, `/access/${ALLY}`)
+    draw(<PersonPage />, `/users/${ALLY}`)
 
     const panel = assertElement((await screen.findByText("Inventories")).closest("section"), "the inventories panel")
     expect(await within(panel).findByText("stored")).toBeTruthy()
@@ -201,7 +201,7 @@ describe("PersonPage - one person on an address of their own", () => {
         openInventory: (body) => opened.push(body),
       }),
     )
-    draw(<PersonPage />, `/access/${ALLY}`)
+    draw(<PersonPage />, `/users/${ALLY}`)
 
     const panel = assertElement((await screen.findByText("Inventories")).closest("section"), "the inventories panel")
     const buttons = await within(panel).findAllByRole("button", { name: "Edit in game" })

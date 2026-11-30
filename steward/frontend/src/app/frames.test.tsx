@@ -23,14 +23,19 @@ const ME: Me = {
 }
 
 const PATHS = [
+  "/network",
   "/services/$name",
-  "/operations/updates",
-  "/operations/updates/$id",
-  "/operations/backups",
-  "/operations/backups/$id",
-  "/access",
+  "/npcs",
+  "/translations",
+  "/updates",
+  "/updates/$id",
+  "/backups",
+  "/backups/$id",
+  "/users",
   "/payments",
   "/journal",
+  "/system",
+  "/account",
 ]
 
 function drawAt(path: string, { open = true }: { open?: boolean } = {}) {
@@ -130,7 +135,7 @@ describe("the frame on a desktop", () => {
     await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
     fireEvent.click(screen.getByRole("button", { name: /Account/ }))
 
-    expect(await screen.findByText("YubiKey")).toBeTruthy()
+    expect(await screen.findByRole("link", { name: "Account settings" })).toBeTruthy()
     expect(screen.getByRole("button", { name: /Sign out/ })).toBeTruthy()
   })
 

@@ -234,12 +234,12 @@ export function CancelButton({ run }: { run: Run }) {
 
 /** The page of one update run. A backup run goes to its page under Backups. */
 export function UpdateRunPage() {
-  const { id } = useParams({ from: "/operations/updates/$id" })
+  const { id } = useParams({ from: "/updates/$id" })
   return (
     <RunPage
       id={id}
       title={t("steward.operations.run", { id })}
-      list={{ to: "/operations/updates", label: t("steward.operations.all-updates") }}
+      list={{ to: "/updates", label: t("steward.operations.all-updates") }}
     />
   )
 }
@@ -256,7 +256,7 @@ export function RunPage({
   id: string
   title: string
   /** The page of the kind's runs, which the button leads back to. */
-  list: { to: "/operations/updates" | "/operations/backups"; label: string }
+  list: { to: "/updates" | "/backups"; label: string }
   /** What the kind adds, drawn before the report. The run is undefined while it loads. */
   children?: (run: Run | undefined) => ReactNode
 }) {

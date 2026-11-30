@@ -19,7 +19,7 @@ describe("AccessPage - the whole row opens the person's page", () => {
     const row = await rowFor("Ally")
     fireEvent.click(assertElement(row.querySelector('[data-label="Last seen"]'), "the last seen cell"))
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/access/214906139328839681"))
+    await waitFor(() => expect(router.state.location.pathname).toBe("/users/214906139328839681"))
   })
 
   it("leaves a click on a value to its own dialog, and a click inside that dialog too", async () => {
@@ -52,7 +52,7 @@ describe("AccessPage - the whole row opens the person's page", () => {
 
     fireEvent.pointerDown(seen, { pointerType: "mouse" })
     fireEvent.click(seen)
-    await waitFor(() => expect(router.state.location.pathname).toBe("/access/100000000000000001"))
+    await waitFor(() => expect(router.state.location.pathname).toBe("/users/100000000000000001"))
   })
 
   it("draws last seen after the badges on a phone, on the person's one line", async () => {

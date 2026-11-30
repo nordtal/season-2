@@ -30,10 +30,9 @@ import { Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { entryHaystack, rankHits, rankValue, searchAcross, searchValue, setPendingJump } from "@/lib/settings-search"
 import { TranslationHits } from "@/app/translation-hits"
 import { DIALOGUE_FILE, NETWORK, NETWORK_PAGE } from "@/components/steward/settings"
-import { NPC_PAGE } from "@/lib/npc-paths"
 import { pluginFileId, pluginLabel } from "@/lib/settings-tree"
 import { runKind, runStatus } from "@/components/steward/status"
-import { useShortcut } from "@/lib/shortcuts"
+import { hasOpenModal, useShortcut } from "@/lib/shortcuts"
 import { t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 
@@ -63,9 +62,6 @@ function runSearchValue(run: Run): string {
     ].join(" "),
   )
 }
-
-/** The service whose Router tab holds the launch date, maintenance and the game mode. */
-const ROUTER_SERVICE = "proxy"
 
 const ROUTER_KEYWORDS = [
   "router",
@@ -146,10 +142,11 @@ export function CommandPalette() {
   useShortcut({
     id: "global.command-palette",
     keys: "Mod+K",
-    label: "Command palette",
+    label: t("steward.shell.command-palette"),
     scope: "Global",
     allowInInput: true,
-    when: (event) => openRef.current || !isEditable(event.target),
+    allowInModal: true,
+    when: (event) => openRef.current || (!hasOpenModal() && !isEditable(event.target)),
     run: () => setOpen((previous) => !previous),
   })
 
@@ -202,24 +199,20 @@ export function CommandPalette() {
                   </CommandItem>
                 )
               })}
-              {group.entries.some((entry) => entry.id === `service-${ROUTER_SERVICE}`) ? (
+              {group.entries.some((entry) => entry.id === "network") ? (
                 <CommandItem
                   value={`page-${group.id}-router`}
-                  keywords={[searchValue(t("steward.router.tab"), ROUTER_KEYWORDS.join(" "))]}
+                  keywords={[searchValue(t("steward.shell.gate"), ROUTER_KEYWORDS.join(" "))]}
                   onSelect={() => {
                     setOpen(false)
-                    void navigate({
-                      to: "/services/$name",
-                      params: { name: ROUTER_SERVICE },
-                      search: { tab: "router" },
-                    })
+                    void navigate({ to: "/network" })
                   }}
                   className="min-h-control gap-2.5"
                 >
                   <TERM_ICON.season aria-hidden className="size-4 text-muted-foreground" />
-                  <span className="min-w-0 flex-1 truncate">{t("steward.router.tab")}</span>
+                  <span className="min-w-0 flex-1 truncate">{t("steward.shell.gate")}</span>
                   <CommandShortcut className="truncate text-muted-foreground/70">
-                    {serviceTitle(ROUTER_SERVICE)}
+                    {t("steward.shell.page", { page: "network" })}
                   </CommandShortcut>
                 </CommandItem>
               ) : null}
@@ -303,16 +296,20 @@ export function CommandPalette() {
                     onSelect={() => {
                       setOpen(false)
                       const jump = { file: hit.location.path, path: hit.entry.path }
-                      // The NPC dialogue settings are in the NPCs tab, the rest of the network's on the proxy's page.
                       if (hit.location.path === DIALOGUE_FILE) {
                         setPendingJump(DIALOGUE_FILE, jump)
-                        void navigate({ to: "/services/$name", params: { name: NPC_PAGE }, search: { tab: "npcs" } })
+                        void navigate({ to: "/npcs" })
+                        return
+                      }
+                      if (service === NETWORK || service === NETWORK_PAGE) {
+                        setPendingJump(service, jump)
+                        void navigate({ to: "/network", search: { tab: "settings", file: hit.location.path } })
                         return
                       }
                       setPendingJump(service, jump)
                       void navigate({
                         to: "/services/$name",
-                        params: { name: service === NETWORK ? NETWORK_PAGE : service },
+                        params: { name: service },
                         search: { tab: "settings", file: hit.location.path },
                       })
                     }}

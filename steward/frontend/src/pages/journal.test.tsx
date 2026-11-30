@@ -236,7 +236,7 @@ describe("JournalPage - a run is one row that links to its page", () => {
     draw(<JournalPage />)
 
     const link = await screen.findByRole("link", { name: "Update" })
-    expect(link.getAttribute("href")).toBe("/operations/updates/42")
+    expect(link.getAttribute("href")).toBe("/updates/42")
     expect(screen.getByText("pull failed")).toBeTruthy()
     expect(screen.getAllByText("failed").length).toBeGreaterThan(0)
   })
@@ -260,7 +260,7 @@ describe("JournalPage - a backup run", () => {
     draw(<JournalPage />)
 
     const link = await screen.findByRole("link", { name: "Backup" })
-    expect(link.getAttribute("href")).toBe("/operations/backups/249")
+    expect(link.getAttribute("href")).toBe("/backups/249")
   })
 })
 

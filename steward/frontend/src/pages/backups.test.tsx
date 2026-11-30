@@ -243,8 +243,8 @@ function draw() {
   const root = createRootRoute()
   const routeTree = root.addChildren([
     createRoute({ getParentRoute: () => root, path: "/", component: BackupsPage }),
-    createRoute({ getParentRoute: () => root, path: "/operations/updates/$id", component: nothing }),
-    createRoute({ getParentRoute: () => root, path: "/operations/backups/$id", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/backups/$id", component: nothing }),
   ])
   const history = createMemoryHistory({ initialEntries: ["/"] })
   const router = createRouter({ routeTree, history })
@@ -262,13 +262,13 @@ function draw() {
 function drawDetail(id: string) {
   const root = createRootRoute()
   const routeTree = root.addChildren([
-    createRoute({ getParentRoute: () => root, path: "/operations/backups/$id", component: BackupRunDetailPage }),
-    createRoute({ getParentRoute: () => root, path: "/operations/backups", component: nothing }),
-    createRoute({ getParentRoute: () => root, path: "/operations/updates/$id", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/backups/$id", component: BackupRunDetailPage }),
+    createRoute({ getParentRoute: () => root, path: "/backups", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
   ])
   const router = createRouter({
     routeTree,
-    history: createMemoryHistory({ initialEntries: [`/operations/backups/${id}`] }),
+    history: createMemoryHistory({ initialEntries: [`/backups/${id}`] }),
   })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -441,7 +441,7 @@ describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
     const row = asElement((await screen.findByText("#41")).closest("tr"))
     fireEvent.click(within(row).getByText(/2026/))
 
-    await waitFor(() => expect(history.location.pathname).toBe("/operations/backups/41"))
+    await waitFor(() => expect(history.location.pathname).toBe("/backups/41"))
   })
 
   it("labels the column 'Initiated by' and never prints the raw Discord id", async () => {
@@ -583,7 +583,7 @@ describe("BackupRunDetailPage - a run's own archives, downloadable (item 6)", ()
     drawDetail("41")
 
     const back = await screen.findByRole("link", { name: "All backups" })
-    expect(back.getAttribute("href")).toBe("/operations/backups")
+    expect(back.getAttribute("href")).toBe("/backups")
   })
 
   it("says so when no run matches the id, rather than drawing an empty page", async () => {
@@ -674,7 +674,7 @@ describe("BackupRunDetailPage - a run's own archives, downloadable (item 6)", ()
     vi.stubGlobal("fetch", backend({ runs: [run({ kind: "RESTART", steps: [] })], backups: [] }))
     const router = drawDetail("41")
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/operations/updates/41"))
+    await waitFor(() => expect(router.state.location.pathname).toBe("/updates/41"))
   })
 })
 

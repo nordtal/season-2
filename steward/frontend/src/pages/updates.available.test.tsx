@@ -73,13 +73,13 @@ function nothing() {
 function draw() {
   const root = createRootRoute()
   const routeTree = root.addChildren([
-    createRoute({ getParentRoute: () => root, path: "/operations/updates", component: UpdatesPage }),
-    createRoute({ getParentRoute: () => root, path: "/operations/updates/$id", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/updates", component: UpdatesPage }),
+    createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/services/$name", component: nothing }),
   ])
   const router = createRouter({
     routeTree,
-    history: createMemoryHistory({ initialEntries: ["/operations/updates"] }),
+    history: createMemoryHistory({ initialEntries: ["/updates"] }),
   })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 

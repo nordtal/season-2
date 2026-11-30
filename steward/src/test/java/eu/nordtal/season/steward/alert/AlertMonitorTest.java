@@ -275,7 +275,7 @@ class AlertMonitorTest {
         assertEquals(AlertType.RUN, alert.type());
         assertEquals("The update failed", AdminPlain.of(alert.title()));
         assertEquals(List.of("Run " + failed), AdminPlain.of(alert.lines()));
-        assertEquals("/operations/updates/" + failed, alert.path());
+        assertEquals("/updates/" + failed, alert.path());
         assertNotNull(alerts.getFirst().raised());
     }
 

@@ -61,7 +61,7 @@ public enum UpdateKind {
 
     /** Returns the path of the page of run {@code id} of this kind in Steward: Backups for a backup, else Updates. */
     public String page(final long id) {
-        return (this == BACKUP ? "/operations/backups/" : "/operations/updates/") + id;
+        return (this == BACKUP ? "/backups/" : "/updates/") + id;
     }
 
     /** Returns whether this kind stops servers or interrupts their players, which a countdown warns of. */

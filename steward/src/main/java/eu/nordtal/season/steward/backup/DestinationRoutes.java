@@ -46,7 +46,7 @@ public final class DestinationRoutes {
     static final String CALLBACK = "/api/backup-destinations/google/callback";
 
     /** Where the callback sends the browser back to. */
-    static final String PAGE = "/operations/backups";
+    static final String PAGE = "/backups";
 
     /** How long a consent may take before its state expires. */
     static final Duration CONSENT = Duration.ofMinutes(10);

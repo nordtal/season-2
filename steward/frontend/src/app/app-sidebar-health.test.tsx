@@ -66,7 +66,11 @@ function draw(fetchImpl: ReturnType<typeof vi.fn>) {
 }
 
 function row(name: string): HTMLElement {
-  return asElement(screen.getByText(name).closest("a"))
+  const link = screen
+    .getAllByText(name)
+    .map((el) => el.closest("a"))
+    .find((el): el is HTMLAnchorElement => el !== null)
+  return asElement(link ?? null)
 }
 
 afterEach(() => {
@@ -74,10 +78,11 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("NavList - the health dot on a service row", () => {
+describe("NavList - health dots and open alert cues", () => {
   it("marks the one unhealthy service and draws nothing on the healthy ones", async () => {
     const fetchImpl = vi.fn<(url: string) => Promise<Response>>(async (url: string) => {
       if (url === "/api/topology") return json(NETWORK_MAP)
+      if (url === "/api/alerts") return json({ checkedAt: new Date().toISOString(), level: "ok", alerts: [] })
       if (url === "/api/services") {
         return json({
           services: [
@@ -103,11 +108,73 @@ describe("NavList - the health dot on a service row", () => {
 
   it("never shows the fine colour before the query has answered", async () => {
     const fetchImpl = vi.fn<(url: string) => Promise<Response>>((url: string) =>
-      url === "/api/topology" ? Promise.resolve(json(NETWORK_MAP)) : new Promise<Response>(() => {}),
+      url === "/api/topology"
+        ? Promise.resolve(json(NETWORK_MAP))
+        : url === "/api/alerts"
+          ? Promise.resolve(json({ checkedAt: new Date().toISOString(), level: "ok", alerts: [] }))
+          : new Promise<Response>(() => {}),
     )
     draw(fetchImpl)
 
     await waitFor(() => expect(within(row("SMP")).getByLabelText(/not read/i)).toBeTruthy())
     expect(within(row("Limbo")).getByLabelText(/not read/i)).toBeTruthy()
+  })
+
+  it("marks navigation entries with red or amber alert dots whose accessible name gives the cause", async () => {
+    const fetchImpl = vi.fn<(url: string) => Promise<Response>>(async (url: string) => {
+      if (url === "/api/topology") return json(NETWORK_MAP)
+      if (url === "/api/services") {
+        return json({
+          services: [service({ service: "smp" }), service({ service: "limbo" })],
+          drift: { checkedAt: new Date().toISOString(), reached: true, unverifiable: [] },
+        })
+      }
+      if (url === "/api/alerts") {
+        return json({
+          checkedAt: new Date().toISOString(),
+          level: "down",
+          alerts: [
+            {
+              type: "backup",
+              level: "warn",
+              subject: "offsite copy",
+              title: { key: "alert.no-offsite", args: {} },
+              detail: [{ key: "alert.missing", args: { subject: { kind: "text", value: "offsite copy" } } }],
+              measured: [],
+              path: "/backups",
+            },
+            {
+              type: "service",
+              level: "down",
+              subject: "hunger-games",
+              title: { key: "alert.not-running", args: { service: { kind: "text", value: "hunger-games" } } },
+              detail: [
+                {
+                  key: "alert.docker-state",
+                  args: {
+                    service: { kind: "text", value: "hunger-games" },
+                    state: { kind: "text", value: "exited" },
+                  },
+                },
+              ],
+              measured: [],
+              path: "/services/hunger-games",
+            },
+          ],
+        })
+      }
+      throw new Error(`the sidebar asked for ${url}, which this test did not expect`)
+    })
+    draw(fetchImpl)
+
+    const backupsDot = await waitFor(() => within(row("Backups")).getByRole("img"))
+    expect(backupsDot.getAttribute("data-alert-dot")).toBe("warn")
+    expect(backupsDot.className).toContain("bg-warning")
+    expect(backupsDot.getAttribute("aria-label")).toContain("No offsite copy")
+
+    const systemDot = await waitFor(() => within(row("System")).getByRole("img"))
+    expect(systemDot.getAttribute("data-alert-dot")).toBe("down")
+    expect(systemDot.className).toContain("bg-destructive")
+    expect(systemDot.getAttribute("aria-label")).toContain("Hunger Games is not running")
   })
 })

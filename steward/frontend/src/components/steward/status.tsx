@@ -1,23 +1,30 @@
 import { cn } from "@/lib/utils"
 
-import type { ImageState, LocalBuild, Service } from "@/lib/api"
+import type { Alert, ImageState, LocalBuild, Service } from "@/lib/api"
+import { alertAccessibleSummary, alertParts, worstAlertLevel } from "@/lib/alerts"
 import { choice, t } from "@/lib/texts"
-import { Badge } from "@/components/ui/badge"
 import { QuestionIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { ComponentProps, ReactElement, ReactNode } from "react"
 
-/** Every badge also shows a word, so colour is never the only signal. */
+/** Every status cue shows a dot and a word, so colour is never the only signal. */
 
 export type Tone = "ok" | "warn" | "down" | "idle"
 
 export const TONES: Record<Tone, string> = {
-  ok: "border-success/30 bg-success/12 text-success",
-  warn: "border-warning/30 bg-warning/12 text-warning",
-  down: "border-destructive/30 bg-destructive/12 text-destructive",
-  idle: "border-border bg-secondary text-muted-foreground",
+  ok: "text-muted-foreground",
+  warn: "text-warning",
+  down: "text-destructive",
+  idle: "text-muted-foreground",
+}
+
+const STATUS_DOT: Record<Tone, string> = {
+  ok: "bg-muted-foreground/60",
+  warn: "bg-warning",
+  down: "bg-destructive",
+  idle: "bg-muted-foreground/45",
 }
 
 export function StatusBadge({
@@ -32,25 +39,104 @@ export function StatusBadge({
   className?: string
 }) {
   const badge = (
-    <Badge
-      variant="outline"
+    <span
+      data-slot="status-badge"
+      data-tone={tone}
       /**
        * `max-w-full` and the span around a plain text make a long badge in a table card end in an ellipsis and not
-       * in a silent cut: an ellipsis needs a box of its own, which the badge's flex box does not give its text.
+       * in a silent cut: an ellipsis needs a box of its own, which the flex box does not give its text.
        */
-      className={cn("max-w-full font-medium", TONES[tone], className)}
+      className={cn(
+        "inline-flex min-h-5 max-w-full shrink-0 items-center gap-1.5 text-caption font-medium whitespace-nowrap [&>svg]:size-3 [&>svg]:shrink-0",
+        TONES[tone],
+        className,
+      )}
     >
+      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", STATUS_DOT[tone])} />
       {typeof children === "string" ? (
         <span className="min-w-0 overflow-hidden text-ellipsis">{children}</span>
       ) : (
         children
       )}
-    </Badge>
+    </span>
   )
   if (!tipContent) return badge
   return (
     /** `max-w-full` is set here too, because this span is the grid item in a table card. */
     <Tip content={tipContent}>{badge}</Tip>
+  )
+}
+
+/** Renders the tooltip body for one or more open alerts: each alert's headline with its cause below it. */
+export function AlertTooltipContent({ alerts }: { alerts: readonly Alert[] }) {
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {alerts.map((alert) => {
+        const { title, detail } = alertParts(alert)
+        return (
+          <li key={`${alert.type}:${alert.subject}:${alert.title.key}`} className="flex flex-col gap-0.5">
+            <span className="text-caption font-medium text-popover-foreground">{title}</span>
+            {detail ? <span className="text-caption text-muted-foreground">{detail}</span> : null}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/**
+ * Red or amber dot for open alerts, carrying the cause as its accessible name and optionally in a tooltip.
+ */
+export function AlertDot({
+  alerts,
+  className,
+  tip = false,
+}: {
+  alerts: readonly Alert[]
+  className?: string
+  tip?: boolean
+}) {
+  const level = worstAlertLevel(alerts)
+  if (!level) return null
+  const label = alertAccessibleSummary(alerts)
+  const dot = (
+    <span
+      role="img"
+      aria-label={label}
+      data-alert-dot={level}
+      className={cn("size-2 shrink-0 rounded-full", level === "down" ? "bg-destructive" : "bg-warning", className)}
+    />
+  )
+  return tip ? <Tip content={<AlertTooltipContent alerts={alerts} />}>{dot}</Tip> : dot
+}
+
+/**
+ * Inline problem cue for an affected row, card or page head: shows the alert dot and concise cause,
+ * with full details on hover and keyboard focus.
+ */
+export function AlertCue({ alerts, className }: { alerts: readonly Alert[]; className?: string }) {
+  const level = worstAlertLevel(alerts)
+  if (!level) return null
+  const first = alertParts(alerts[0])
+  const label = alertAccessibleSummary(alerts)
+  return (
+    <Tip content={<AlertTooltipContent alerts={alerts} />} className="min-w-0">
+      <span
+        data-alert-cue={level}
+        className={cn(
+          "inline-flex min-w-0 max-w-full items-center gap-1.5 text-caption font-medium",
+          level === "down" ? "text-destructive" : "text-warning",
+          className,
+        )}
+      >
+        <span
+          role="img"
+          aria-label={label}
+          className={cn("size-2 shrink-0 rounded-full", level === "down" ? "bg-destructive" : "bg-warning")}
+        />
+        <span className="min-w-0 truncate">{first.detail ?? first.title}</span>
+      </span>
+    </Tip>
   )
 }
 

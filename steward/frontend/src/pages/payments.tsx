@@ -15,7 +15,8 @@ import type { Payment } from "@/lib/api"
 import { count, date, euros, time, NO_VALUE } from "@/lib/format"
 import { choice, t } from "@/lib/texts"
 import { useNow } from "@/lib/use-now"
-import { usePayments, usePeople, useSettle } from "@/lib/queries"
+import { alertsForPath } from "@/lib/alerts"
+import { useAlerts, usePayments, usePeople, useSettle } from "@/lib/queries"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Entity } from "@/components/steward/entity"
 import { DataTable, type Column } from "@/components/steward/data-table"
@@ -23,7 +24,7 @@ import { FilterBar, FilterChoice, FilterMenu, FilterOption, SearchField } from "
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { Stat } from "@/components/steward/stat"
-import { StatusBadge, Tip, type Tone } from "@/components/steward/status"
+import { AlertCue, StatusBadge, Tip, type Tone } from "@/components/steward/status"
 import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
 
@@ -212,6 +213,8 @@ export function PaymentsTable({
 export function PaymentsPage() {
   const payments = usePayments()
   const people = usePeople()
+  const alerts = useAlerts()
+  const paymentAlerts = alertsForPath("/payments", alerts.data?.alerts)
   const [needle, setNeedle] = useState("")
   const [status, setStatus] = useState("")
   const [onlyOverdue, setOnlyOverdue] = useState(false)
@@ -219,7 +222,10 @@ export function PaymentsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHead title={t("steward.payments.title")} />
+      <PageHead
+        title={t("steward.payments.title")}
+        state={paymentAlerts.length > 0 ? <AlertCue alerts={paymentAlerts} /> : undefined}
+      />
 
       <QueryState
         query={payments}

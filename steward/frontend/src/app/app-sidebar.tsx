@@ -2,8 +2,9 @@ import { Link, useRouterState } from "@tanstack/react-router"
 
 import { useNavigation } from "@/app/navigation"
 import { ShortcutKeys } from "@/components/steward/kbd"
-import { useServices } from "@/lib/queries"
-import { HealthDot, Hint, ServiceState } from "@/components/steward/status"
+import { alertAccessibleSummary, alertsForNavEntry } from "@/lib/alerts"
+import { useAlerts, useServices } from "@/lib/queries"
+import { AlertDot, AlertTooltipContent, HealthDot, Hint, ServiceState } from "@/components/steward/status"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 
@@ -18,6 +19,7 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
   const groups = useNavigation()
   const active = activeEntryId(pathname, groups)
   const services = useServices()
+  const alerts = useAlerts()
 
   return (
     <nav
@@ -42,23 +44,38 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
               const service = entry.service
                 ? services.data?.services.find((row) => row.service === entry.service)
                 : undefined
-              const tipContent =
-                (entry.service && service) || entry.shortcut ? (
-                  <span className="flex items-center gap-2">
-                    <span>{entry.label}</span>
-                    {entry.service && service ? <ServiceState service={service} /> : null}
-                    {entry.shortcut ? <ShortcutKeys keys={entry.shortcut} /> : null}
-                  </span>
+              const entryAlerts = alertsForNavEntry(entry.id, alerts.data?.alerts, groups)
+              const hasAlerts = entryAlerts.length > 0
+              const alertSummary = hasAlerts ? alertAccessibleSummary(entryAlerts) : undefined
+
+              const collapsedTip =
+                hasAlerts || (entry.service && service) || entry.shortcut ? (
+                  <div className="flex flex-col gap-1.5">
+                    <span className="flex items-center gap-2">
+                      <span>{entry.label}</span>
+                      {entry.service && service && !hasAlerts ? <ServiceState service={service} /> : null}
+                      {entry.shortcut ? <ShortcutKeys keys={entry.shortcut} /> : null}
+                    </span>
+                    {hasAlerts ? <AlertTooltipContent alerts={entryAlerts} /> : null}
+                  </div>
                 ) : (
                   entry.label
                 )
+
+              const tipContent = collapsed ? (
+                collapsedTip
+              ) : hasAlerts ? (
+                <AlertTooltipContent alerts={entryAlerts} />
+              ) : undefined
+
               const link = (
                 <Link
                   to={entry.to}
                   params={entry.params}
                   onClick={onFollow}
                   aria-current={isActive ? "page" : undefined}
-                  aria-label={collapsed ? entry.label : undefined}
+                  aria-label={collapsed ? (alertSummary ? `${entry.label}: ${alertSummary}` : entry.label) : undefined}
+                  data-nav-entry={entry.id}
                   className={cn(
                     "relative flex min-h-row pointer-coarse:min-h-control items-center rounded-md text-body transition-colors duration-150 ease-out focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
                     collapsed ? "size-control justify-center" : "gap-2.5 px-2.5",
@@ -67,7 +84,9 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
                 >
                   <entry.icon className="size-4 shrink-0" aria-hidden />
                   {collapsed ? null : <span className="min-w-0 flex-1 truncate">{entry.label}</span>}
-                  {entry.service ? (
+                  {hasAlerts ? (
+                    <AlertDot alerts={entryAlerts} className={collapsed ? "absolute top-1 right-1" : undefined} />
+                  ) : entry.service ? (
                     collapsed ? (
                       <HealthDot service={service} className="absolute top-1 right-1" />
                     ) : (
@@ -78,7 +97,7 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
               )
               return (
                 <li key={entry.id}>
-                  {collapsed ? (
+                  {tipContent ? (
                     <Hint tip={tipContent} side="right">
                       {link}
                     </Hint>

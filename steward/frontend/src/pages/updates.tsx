@@ -9,13 +9,14 @@ import type { AvailableChange, Run } from "@/lib/api"
 import { LOCALE, count, dateTime, relative, NO_VALUE } from "@/lib/format"
 import { message, t } from "@/lib/texts"
 import { versionJump } from "@/lib/version-jump"
-import { useAvailable, useRefreshAvailable, useRuns, useSchedule } from "@/lib/queries"
+import { alertsForPath } from "@/lib/alerts"
+import { useAlerts, useAvailable, useRefreshAvailable, useRuns, useSchedule } from "@/lib/queries"
 import { Actor } from "@/components/steward/entity"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { RunRail } from "@/components/steward/run-rail"
 import { Stat } from "@/components/steward/stat"
-import { AvailableBadge, RunStatus, Tip, runKind } from "@/components/steward/status"
+import { AlertCue, AvailableBadge, RunStatus, Tip, runKind } from "@/components/steward/status"
 import { Failure, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/steward/data-table"
@@ -27,11 +28,14 @@ import { ScheduleDialog } from "@/components/steward/group-form"
  */
 export function UpdatesPage() {
   const refresh = useRefreshAvailable()
+  const alerts = useAlerts()
+  const updateAlerts = alertsForPath("/updates", alerts.data?.alerts)
 
   return (
     <div className="flex flex-col gap-6">
       <PageHead
         title={t("steward.updates.title")}
+        state={updateAlerts.length > 0 ? <AlertCue alerts={updateAlerts} /> : undefined}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <ScheduleDialog job="update" empty={t("steward.updates.no-section")} noDay={t("steward.updates.no-day")} />

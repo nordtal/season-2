@@ -5,7 +5,8 @@ import { cn } from "@/lib/utils"
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 
 import { bytes, dateTime, percent, relative, NO_VALUE } from "@/lib/format"
-import { useConfigs, useMetrics, useService } from "@/lib/queries"
+import { alertsForService } from "@/lib/alerts"
+import { useAlerts, useConfigs, useMetrics, useService } from "@/lib/queries"
 import { ServiceConsole } from "@/components/steward/console"
 import { NETWORK, NETWORK_PAGE, ServiceSettings } from "@/components/steward/settings"
 import { RouterTab } from "@/components/steward/router/router-tab"
@@ -19,7 +20,7 @@ import { RecreateButton, useRecreateGate } from "@/components/steward/recreate"
 import { ServiceOnlineLine } from "@/components/steward/online"
 import { AskButton, CancelButton, ENDINGS, StageBadge, cancellable } from "@/pages/operations"
 import { runPath } from "@/lib/run-path"
-import { DriftBadge, RunStatus, ServiceState, restingMode, runKind } from "@/components/steward/status"
+import { AlertCue, DriftBadge, RunStatus, ServiceState, restingMode, runKind } from "@/components/steward/status"
 import type { Run } from "@/lib/api"
 import { touches, useRunLock } from "@/lib/run-lock"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
@@ -187,6 +188,8 @@ function ServiceView({
   onFile: (file: string | undefined, replace?: boolean) => void
 }) {
   const service = useService(name)
+  const alerts = useAlerts()
+  const serviceAlerts = alertsForService(name, alerts.data?.alerts)
   const configs = useConfigs()
   const tabs = useServiceTabs(name, gateFirst)
   const { run } = useRunLock()
@@ -245,7 +248,12 @@ function ServiceView({
     <Tabs value={tab} onValueChange={(next) => isTab(next) && onTab(next, file)} className="gap-2">
       <PageHead
         title={heading}
-        state={<StateBadges service={service.data} className="items-center" />}
+        state={
+          <>
+            <StateBadges service={service.data} className="items-center" />
+            <AlertCue alerts={serviceAlerts} />
+          </>
+        }
         actions={<ServiceActions name={name} service={service.data} />}
         tabs={tabStrip}
       />

@@ -107,8 +107,8 @@ void main() {
     for (int i = 0; i < 4; i++) {
         ivec2 at = clamp(ivec2(floor(corner + vec2(i & 1, i >> 1) - 0.5)), ivec2(0), atlas - 1);
         vec4 texel = texelFetch(Sampler0, at, 0);
-        if (wallIsFallback(texel)) {
-            // nordtal: clip the shader-mod fallback quad in vanilla with zero fragment shader cost
+        if (channel == WALL_FALLBACK_TINT && wallIsFallback(texel)) {
+            // nordtal: this shader draws the wall itself, so the fallback's face goes at no fragment cost
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             return;
         }

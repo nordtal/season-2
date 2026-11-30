@@ -100,6 +100,7 @@ final class WallDisplay {
                 look,
                 at.getX(),
                 at.getZ(),
+                viewer.skyward(),
                 panel -> grounds.at(at.getWorld(), drawn.wall(), panel, eye, now));
         final Band.Change change = Band.change(viewer.seen(), seen);
         packets.remove(id, viewer.forget(change.removed()));
@@ -138,6 +139,8 @@ final class WallDisplay {
             return;
         }
         viewer.turn(skyward, clock.millis());
+        // Each panel changes its model with the turn, as the fallback of a shader pack differs between the two.
+        show(walls, player, Objects.requireNonNull(player.getLocation()));
         settle(player.getUniqueId(), viewer, world, List.copyOf(viewer.shown().values()));
     }
 

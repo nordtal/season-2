@@ -3,6 +3,7 @@ package eu.nordtal.season.smp.wall;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -10,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import eu.nordtal.season.smp.config.CustomBorderSpec;
 import eu.nordtal.season.spec.Specs;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -421,11 +423,11 @@ class WallTest {
 
     @Test
     void thePixelLookFadesItsLastThreeBlocksAndTheFieldFadesInItsShader() {
-        assertEquals("border/pixel", Look.PIXEL.model(26.9));
-        assertEquals("border/pixel_fade_3", Look.PIXEL.model(27.5));
-        assertEquals("border/pixel_fade_2", Look.PIXEL.model(28.5));
-        assertEquals("border/pixel_fade_1", Look.PIXEL.model(29.5));
-        assertEquals("border/field", Look.FIELD.model(29.5));
+        assertEquals("border/pixel", Look.PIXEL.model(26.9, 2, false));
+        assertEquals("border/pixel_fade_3", Look.PIXEL.model(27.5, 2, false));
+        assertEquals("border/pixel_fade_2", Look.PIXEL.model(28.5, 2, true));
+        assertEquals("border/pixel_fade_1", Look.PIXEL.model(29.5, 2, false));
+        assertEquals("border/field_2", Look.FIELD.model(29.5, 2, false));
     }
 
     @Test
@@ -434,8 +436,19 @@ class WallTest {
         assertEquals(Look.FIELD, Look.of(World.Environment.CUSTOM));
         assertEquals(Look.NETHER, Look.of(World.Environment.NETHER));
         assertEquals(Look.END, Look.of(World.Environment.THE_END));
-        assertEquals("border/nether", Look.NETHER.model(29.5));
-        assertEquals("border/end", Look.END.model(29.5));
+        assertEquals("border/nether_0", Look.NETHER.model(29.5, 0, false));
+        assertEquals("border/end_sky_7", Look.END.model(29.5, 7, true));
+    }
+
+    @Test
+    void neighbouringPanelsAlternateBetweenEveryVariantWithoutAFixedOrder() {
+        final List<Integer> variants = new ArrayList<>();
+        for (int x = 0; x < 64; x++) {
+            variants.add(new Panel(x + 0.5, 10.25, 180).variant(Look.VARIANTS));
+        }
+        assertEquals(Set.of(0, 1, 2, 3, 4, 5, 6, 7), Set.copyOf(variants));
+        assertNotEquals(variants.subList(0, 8), variants.subList(8, 16));
+        assertEquals(variants.get(5), new Panel(5.5, 10.25, 180).variant(Look.VARIANTS));
     }
 
     @Test
@@ -468,12 +481,13 @@ class WallTest {
         final Band.Ground ground = new Band.Ground(64, 2);
 
         for (final Look look : List.of(Look.FIELD, Look.NETHER, Look.END)) {
-            final Map<Panel, Band.Seen> seen = Band.seen(wall, look, 50, 0, panel -> ground);
+            final Map<Panel, Band.Seen> seen = Band.seen(wall, look, 50, 0, false, panel -> ground);
             assertFalse(seen.isEmpty());
             assertTrue(seen.values().stream().allMatch(panel -> panel.ground().equals(ground)));
-            assertEquals(Band.seen(wall, Look.FIELD, 50, 0, panel -> ground).keySet(), seen.keySet());
+            assertEquals(
+                    Band.seen(wall, Look.FIELD, 50, 0, false, panel -> ground).keySet(), seen.keySet());
         }
-        assertTrue(Band.seen(wall, Look.PIXEL, 50, 0, panel -> ground).values().stream()
+        assertTrue(Band.seen(wall, Look.PIXEL, 50, 0, false, panel -> ground).values().stream()
                 .allMatch(panel -> panel.ground().equals(Band.Ground.UNKNOWN)));
     }
 
@@ -505,7 +519,7 @@ class WallTest {
 
     /** Whether a player standing at 50, 0 on the wall's ground is sent the panel at {@code x} on its edge at z 0. */
     private static boolean seenAt(final Wall wall, final Look look, final double x) {
-        return Band.seen(wall, look, 50, 0, panel -> new Band.Ground(64, 0)).keySet().stream()
+        return Band.seen(wall, look, 50, 0, false, panel -> new Band.Ground(64, 0)).keySet().stream()
                 .anyMatch(panel -> Math.abs(panel.z() - Wall.INSET) < 1e-9 && Math.abs(panel.x() - x) < 1e-9);
     }
 

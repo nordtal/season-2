@@ -13,26 +13,42 @@ class BandTest {
     private static final Wall LONG = new Wall(List.of(WallTest.area(0, 0, 300, 0, 300, 10, 0, 10)));
 
     @Test
-    void onTheGroundPanelsFitTheirBandTightlyForOverworldAndNether() {
+    void aGroundedPanelKeepsOneHeightBelowItsUpperEndSoTheFallbackKeepsItsScale() {
         final Band.Ground flat = new Band.Ground(64, 0);
-        assertEquals(new Band.Range(61, 64 + Band.OVERWORLD_ABOVE), Band.groundedRange(Look.FIELD, flat, 64, 5));
-        assertEquals(new Band.Range(61, 64 + Band.ABOVE), Band.groundedRange(Look.NETHER, flat, 64, 5));
+        assertEquals(
+                new Band.Range(64 + Band.OVERWORLD_ABOVE - Band.depth(Look.FIELD), 64 + Band.OVERWORLD_ABOVE),
+                Band.groundedRange(Look.FIELD, flat, 64, 5));
+        assertEquals(
+                new Band.Range(64 + Band.ABOVE - 36, 64 + Band.ABOVE), Band.groundedRange(Look.NETHER, flat, 64, 5));
+
+        final Band.Ground risen = new Band.Ground(64, Grounds.MAX_RISE);
+        assertEquals(new Band.Range(61, 84 + Band.ABOVE), Band.groundedRange(Look.NETHER, risen, 64, 5));
 
         final Band.Ground sloped = new Band.Ground(64, 4, 2, 6);
+        final Band.Range range = Band.groundedRange(Look.FIELD, sloped, 64, 5);
+        assertEquals(64 + 4 + Band.OVERWORLD_ABOVE + 3, range.top());
+        assertEquals(range.top() - Band.depth(Look.FIELD), range.bottom());
+
+        final Band.Ground oddStep = new Band.Ground(64, 0, 1, 0);
         assertEquals(
-                new Band.Range(61, 64 + 4 + Band.OVERWORLD_ABOVE + 3), Band.groundedRange(Look.FIELD, sloped, 64, 5));
+                64 + Band.ABOVE + 1,
+                Band.groundedRange(Look.NETHER, oddStep, 64, 5).top());
     }
 
     @Test
     void netherPanelsStayAnchoredToTerrainOverDropsWhileOverworldSupportsCaveAndFloatBands() {
         final Band.Ground chasmLava = new Band.Ground(32, 0);
         // Standing on a ledge at y 70 over a Nether chasm keeps the chasm panel anchored to lava at y 32.
-        assertEquals(new Band.Range(29, 32 + Band.ABOVE), Band.groundedRange(Look.NETHER, chasmLava, 70, 5));
+        assertEquals(
+                32 + Band.ABOVE,
+                Band.groundedRange(Look.NETHER, chasmLava, 70, 5).top());
         // In the Overworld, a nearby floating player expands the panel to cover their floating band.
         assertEquals(new Band.Range(29, 70 + Band.OVERWORLD_ABOVE), Band.groundedRange(Look.FIELD, chasmLava, 70, 10));
         // In an Overworld cave below surface ground, nearby panels follow the cave height.
         final Band.Ground surface = new Band.Ground(70, 0);
-        assertEquals(new Band.Range(17, 20 + Band.OVERWORLD_ABOVE), Band.groundedRange(Look.FIELD, surface, 20, 10));
+        assertEquals(
+                20 + Band.OVERWORLD_ABOVE,
+                Band.groundedRange(Look.FIELD, surface, 20, 10).top());
     }
 
     @Test
@@ -41,10 +57,10 @@ class BandTest {
         final Band.Range grounded = Band.groundedRange(Look.FIELD, flat, 64, 5);
         final Band.Range sky = Band.skyRange(flat, grounded, -64, 320);
 
-        assertEquals(new Band.Range(61, 320), sky);
+        assertEquals(new Band.Range(grounded.bottom(), 320), sky);
         assertEquals(grounded, Band.range(grounded, sky, 0));
         assertEquals(sky, Band.range(grounded, sky, 1));
-        assertEquals(new Band.Range(61, (grounded.top() + 320) / 2), Band.range(grounded, sky, 0.5));
+        assertEquals(new Band.Range(grounded.bottom(), (grounded.top() + 320) / 2), Band.range(grounded, sky, 0.5));
 
         final Band.Range unknownGrounded = Band.groundedRange(Look.END, Band.Ground.UNKNOWN, 64, 5);
         final Band.Range unknownSky = Band.skyRange(Band.Ground.UNKNOWN, unknownGrounded, 0, 256);
@@ -88,7 +104,7 @@ class BandTest {
 
     /** Whether a player at 150, 0 is sent the panel {@code along} blocks away. */
     private static boolean sent(final Look look, final double along) {
-        return Band.seen(LONG, look, 150, 0, panel -> new Band.Ground(64, 0)).keySet().stream()
+        return Band.seen(LONG, look, 150, 0, false, panel -> new Band.Ground(64, 0)).keySet().stream()
                 .anyMatch(panel -> Math.abs(panel.z() - Wall.INSET) < 1e-9 && Math.abs(panel.x() - 150 - along) < 1e-9);
     }
 

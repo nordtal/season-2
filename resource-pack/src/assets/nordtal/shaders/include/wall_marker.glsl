@@ -9,6 +9,7 @@ const vec3 WALL_MARKER = vec3(74.0, 99.0, 217.0) / 255.0;
 const vec3 WALL_MARKER_NETHER = vec3(217.0, 99.0, 74.0) / 255.0;
 const vec3 WALL_MARKER_END = vec3(154.0, 74.0, 217.0) / 255.0;
 const vec3 WALL_MARKER_FALLBACK = vec3(74.0, 99.0, 218.0) / 255.0;
+const ivec3 WALL_FALLBACK_TINT = ivec3(254, 255, 253);
 const float WALL_UPPER = 1.5 / 255.0;
 
 const int WALL_NONE = 0;
@@ -20,7 +21,9 @@ bool wallIsMarker(vec4 texel, vec3 marker) {
     return texel.a > 0.002 && all(lessThan(abs(texel.rgb - marker), vec3(0.0019)));
 }
 
-// Corner marker on the shader-mod fallback quad: alpha 1/255 is invisible under Iris, and vanilla clips it in item.vsh.
+// The fallback is the textured wall a shader pack draws, since a shader pack replaces core/item. Each of its faces has
+// this texel in every corner, invisible at alpha 1 of 255, and the tint WALL_FALLBACK_TINT. core/item.vsh drops a
+// vertex that has both. The tint keeps a vertex of another item, whose sprite touches that corner in the atlas.
 bool wallIsFallback(vec4 texel) {
     return texel.a > 0.002 && texel.a < WALL_UPPER && all(lessThan(abs(texel.rgb - WALL_MARKER_FALLBACK), vec3(0.0019)));
 }

@@ -14,6 +14,7 @@ import { SearchField } from "@/components/steward/filter-bar"
 import { ListRow } from "@/components/steward/list-row"
 import type { MessageDraft } from "@/components/steward/message-editor/message-editor"
 import { DraftDot } from "@/components/steward/settings-view"
+import { ServiceName } from "@/components/steward/service-name"
 import { Hint, StatusBadge } from "@/components/steward/status"
 import { SERVICE_ICON, TERM_ICON } from "@/components/steward/term-icons"
 import { Pills, type TextsModel } from "@/components/steward/texts"
@@ -26,6 +27,7 @@ export type WorkspaceItem = Item & {
   area: Area
   section: Section
   surface: TextGroup
+  services: string[]
   itemKind: "TEXT" | "DOCUMENT" | "BLOCK"
   status: ItemStatusFlags
   haystack: string
@@ -67,12 +69,12 @@ export function statusFlagsOf(
     changed: server?.changed ?? false,
     missing: server ? server.missing : missingFallback,
     identical: server?.identical ?? false,
-    fallenBack: (server?.fallenBack ?? false) || fallbackFromApi,
+    fallenBack: server ? server.fallenBack : fallbackFromApi,
     draft,
   }
 }
 
-function matchesStatus(flags: ItemStatusFlags, filter: StatusFilter): boolean {
+export function matchesStatus(flags: ItemStatusFlags, filter: StatusFilter): boolean {
   if (filter === "CHANGED") return flags.changed
   if (filter === "MISSING") return flags.missing
   if (filter === "IDENTICAL") return flags.identical
@@ -157,7 +159,7 @@ function StatusDots({ flags }: { flags: ItemStatusFlags }) {
     <span className="flex shrink-0 items-center gap-1">
       {dots.map((dot) => (
         <Hint key={dot.key} tip={dot.label}>
-          <span aria-label={dot.label} className={cn("size-2 rounded-full", dot.color)} />
+          <span role="img" aria-label={dot.label} className={cn("size-2 rounded-full", dot.color)} />
         </Hint>
       ))}
     </span>
@@ -171,7 +173,7 @@ function FilterChip({
   onClick,
 }: {
   active: boolean
-  label: string
+  label: ReactNode
   count: number
   onClick: () => void
 }) {
@@ -200,13 +202,15 @@ function FilterChip({
 export function TranslationsList({
   scopedItems,
   filteredItems,
+  availableServices,
+  service,
+  onService,
   stewardCount,
   selectedId,
   query,
   onQuery,
   filters,
   onFilters,
-  serviceFilter,
   onSelect,
   onSearchKeyDown,
   searchInputRef,
@@ -214,13 +218,15 @@ export function TranslationsList({
 }: {
   scopedItems: WorkspaceItem[]
   filteredItems: WorkspaceItem[]
+  availableServices: string[]
+  service: string | undefined
+  onService: (next: string | undefined) => void
   stewardCount: number
   selectedId: string | undefined
   query: string
   onQuery: (next: string) => void
   filters: ListFilters
   onFilters: (next: ListFilters) => void
-  serviceFilter: ReactNode
   onSelect: (item: WorkspaceItem) => void
   onSearchKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
   searchInputRef: RefObject<HTMLInputElement | null>
@@ -311,25 +317,40 @@ export function TranslationsList({
   }, [flatRows, scrollTop])
 
   // Cross-filter chip counts against the search-matched scope and the other active facets.
+  const serviceCounts = useMemo(() => {
+    const counts: Record<string, number> = {}
+    for (const item of scopedItems) {
+      if (filters.surface !== undefined && item.surface !== filters.surface) continue
+      if (filters.kind !== undefined && item.itemKind !== filters.kind) continue
+      if (filters.status !== undefined && !matchesStatus(item.status, filters.status)) continue
+      for (const name of item.services) {
+        counts[name] = (counts[name] ?? 0) + 1
+      }
+    }
+    return counts
+  }, [scopedItems, filters.surface, filters.kind, filters.status])
+
   const surfaceCounts = useMemo(() => {
     const counts: Record<TextGroup, number> = { GAME: 0, DISCORD: 0, STEWARD: 0, VALUES: 0 }
     for (const item of scopedItems) {
+      if (service !== undefined && !item.services.includes(service)) continue
       if (filters.kind !== undefined && item.itemKind !== filters.kind) continue
       if (filters.status !== undefined && !matchesStatus(item.status, filters.status)) continue
       counts[item.surface]++
     }
     return counts
-  }, [scopedItems, filters.kind, filters.status])
+  }, [scopedItems, service, filters.kind, filters.status])
 
   const kindCounts = useMemo(() => {
     const counts: Record<KindFilter, number> = { TEXT: 0, DOCUMENT: 0, BLOCK: 0 }
     for (const item of scopedItems) {
+      if (service !== undefined && !item.services.includes(service)) continue
       if (filters.surface !== undefined && item.surface !== filters.surface) continue
       if (filters.status !== undefined && !matchesStatus(item.status, filters.status)) continue
       counts[item.itemKind]++
     }
     return counts
-  }, [scopedItems, filters.surface, filters.status])
+  }, [scopedItems, service, filters.surface, filters.status])
 
   const statusCounts = useMemo(() => {
     const counts: Record<StatusFilter, number> = {
@@ -340,6 +361,7 @@ export function TranslationsList({
       DRAFT: 0,
     }
     for (const item of scopedItems) {
+      if (service !== undefined && !item.services.includes(service)) continue
       if (filters.surface !== undefined && item.surface !== filters.surface) continue
       if (filters.kind !== undefined && item.itemKind !== filters.kind) continue
       if (item.status.changed) counts.CHANGED++
@@ -349,15 +371,18 @@ export function TranslationsList({
       if (item.status.draft) counts.DRAFT++
     }
     return counts
-  }, [scopedItems, filters.surface, filters.kind])
+  }, [scopedItems, service, filters.surface, filters.kind])
 
-  const hasActiveFilter = filters.surface !== undefined || filters.kind !== undefined || filters.status !== undefined
+  const hasActiveFilter =
+    service !== undefined || filters.surface !== undefined || filters.kind !== undefined || filters.status !== undefined
 
   const surfaces: TextGroup[] = filters.includeSteward ? ["GAME", "DISCORD", "STEWARD"] : ["GAME", "DISCORD"]
   const kinds: KindFilter[] = ["TEXT", "DOCUMENT", "BLOCK"]
   const statuses: StatusFilter[] = ["DRAFT", "FALLEN_BACK", "MISSING", "IDENTICAL", "CHANGED"]
+  const shownServices = availableServices.filter((name) => (serviceCounts[name] ?? 0) > 0 || service === name)
   const shownSurfaces = surfaces.filter((surface) => surfaceCounts[surface] > 0 || filters.surface === surface)
   const shownKinds = kinds.filter((kind) => kindCounts[kind] > 0 || filters.kind === kind)
+  const showServiceGroup = shownServices.length > 0
   const showSurfaceGroup = shownSurfaces.length > 1 || filters.surface !== undefined
   const showKindGroup = shownKinds.length > 1 || filters.kind !== undefined
   const shownStatuses = statuses.filter((status) => statusCounts[status] > 0 || filters.status === status)
@@ -379,9 +404,8 @@ export function TranslationsList({
           />
         </div>
 
-        <div className="flex min-w-0 items-center justify-between gap-2">
-          <div className="min-w-0 flex-1">{serviceFilter}</div>
-          {stewardCount > 0 ? (
+        {stewardCount > 0 ? (
+          <div className="flex min-w-0 items-center justify-between gap-2">
             <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-caption text-muted-foreground select-none">
               <Switch
                 size="sm"
@@ -400,8 +424,22 @@ export function TranslationsList({
                 {stewardCount}
               </Badge>
             </label>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
+
+        {showServiceGroup ? (
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("steward.texts.service")}>
+            {shownServices.map((name) => (
+              <FilterChip
+                key={name}
+                active={service === name}
+                label={<ServiceName service={name} />}
+                count={serviceCounts[name] ?? 0}
+                onClick={() => onService(service === name ? undefined : name)}
+              />
+            ))}
+          </div>
+        ) : null}
 
         {showSurfaceGroup || showKindGroup ? (
           <div className="flex flex-wrap items-center gap-1">
@@ -465,7 +503,10 @@ export function TranslationsList({
               type="button"
               variant="ghost"
               size="xs"
-              onClick={() => onFilters({ ...filters, surface: undefined, kind: undefined, status: undefined })}
+              onClick={() => {
+                onService(undefined)
+                onFilters({ ...filters, surface: undefined, kind: undefined, status: undefined })
+              }}
             >
               {t("steward.texts.clear-filters")}
             </Button>
@@ -510,7 +551,7 @@ export function TranslationsList({
             ) : null}
             <div
               role="list"
-              aria-label={t("steward.texts.areas")}
+              aria-label={t("steward.shell.page", { page: "translations" })}
               className="relative w-full"
               style={{ height: Math.max(0, totalHeight - (stickySection ? ROW_HEIGHT : 0)) }}
             >
@@ -652,7 +693,9 @@ export function ItemMarks({
         <StatusBadge tone="down">{t("steward.texts.status", { status: choice("FALLEN_BACK") })}</StatusBadge>
       ) : null}
       {item.status.draft ? <DraftDot /> : null}
-      {item.status.missing ? <StatusBadge tone="warn">{t("steward.texts.untranslated")}</StatusBadge> : null}
+      {item.status.missing ? (
+        <StatusBadge tone="warn">{t("steward.texts.status", { status: choice("MISSING") })}</StatusBadge>
+      ) : null}
       {item.status.changed && card.kind === "text" && Object.keys(card.text.entry.overrides).length > 0 ? (
         <StatusBadge tone="idle">{t("steward.texts.status", { status: choice("CHANGED") })}</StatusBadge>
       ) : null}
@@ -728,6 +771,3 @@ export function useMaxWidth(maxPx: number): boolean {
   }, [query])
   return matches
 }
-
-/** Filters items by status chip. Exported for reuse in the workspace controller. */
-export { matchesStatus }

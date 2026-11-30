@@ -9,6 +9,7 @@ import eu.nordtal.season.messages.MessageOverride;
 import eu.nordtal.season.messages.PackagedTexts;
 import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.messages.document.DocumentDeclaration;
+import eu.nordtal.season.messages.document.DocumentMerge;
 import eu.nordtal.season.messages.document.DocumentSpec;
 import eu.nordtal.season.messages.document.Line;
 import eu.nordtal.season.messages.document.Part;
@@ -95,7 +96,7 @@ class TranslationStatusTest {
         final Document missingDe = new Document(List.of(Part.text(
                 List.of(new Line(new Text(Map.of("en", List.of("Welcome"))), null, null, null)))));
         final TranslationStatus sMissing =
-                TranslationStatus.ofDocument(bilingual, missingDe, null, false, List.of("en", "de"));
+                TranslationStatus.ofDocument(bilingual, missingDe, null, List.of(), List.of("en", "de"));
         assertFalse(sMissing.changed());
         assertTrue(sMissing.missing());
         assertFalse(sMissing.identical());
@@ -103,18 +104,35 @@ class TranslationStatusTest {
 
         final Document identicalDoc = new Document(List.of(Part.text(List.of(
                 new Line(new Text(Map.of("en", List.of("Nordtal"), "de", List.of("Nordtal"))), null, null, null)))));
-        final TranslationStatus sIdentical =
-                TranslationStatus.ofDocument(bilingual, missingDe, identicalDoc, true, List.of("en", "de"));
-        assertTrue(sIdentical.changed());
-        assertFalse(sIdentical.missing());
-        assertTrue(sIdentical.identical());
-        assertTrue(sIdentical.fallenBack());
+        final TranslationStatus sAdapted = TranslationStatus.ofDocument(
+                bilingual,
+                missingDe,
+                identicalDoc,
+                List.of(new DocumentMerge.Adaptation(DocumentMerge.Change.SLOT_ADDED, "extra")),
+                List.of("en", "de"));
+        assertTrue(sAdapted.changed());
+        assertFalse(sAdapted.missing());
+        assertTrue(sAdapted.identical());
+        assertFalse(sAdapted.fallenBack());
+        assertFalse(sAdapted.languages().get("en").fallenBack());
+        assertFalse(sAdapted.languages().get("de").fallenBack());
+
+        final TranslationStatus sSetAside = TranslationStatus.ofDocument(
+                bilingual,
+                missingDe,
+                identicalDoc,
+                List.of(new DocumentMerge.Adaptation(DocumentMerge.Change.SET_ASIDE, "broken")),
+                List.of("en", "de"));
+        assertTrue(sSetAside.fallenBack());
+        assertTrue(sSetAside.languages().get("en").fallenBack());
+        assertTrue(sSetAside.languages().get("de").fallenBack());
 
         final DocumentDeclaration englishOnly = new DocumentDeclaration(
                 "discord", "admin", "Admin", true, "Admin", DocumentSpec.Shape.MESSAGE, 0, Map.of(), List.of());
         final TranslationStatus sEnglishOnly =
-                TranslationStatus.ofDocument(englishOnly, missingDe, null, false, List.of("en", "de"));
+                TranslationStatus.ofDocument(englishOnly, missingDe, null, List.of(), List.of("en", "de"));
         assertFalse(sEnglishOnly.missing());
         assertFalse(sEnglishOnly.identical());
+        assertFalse(sEnglishOnly.fallenBack());
     }
 }

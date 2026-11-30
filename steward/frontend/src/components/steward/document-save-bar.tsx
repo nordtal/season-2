@@ -24,6 +24,7 @@ export function DocumentSaveBar({
   draft,
   language,
   onDraft,
+  onSaved,
   onSaveAndNext,
   saveHandleRef,
 }: {
@@ -31,6 +32,7 @@ export function DocumentSaveBar({
   draft: Document
   language: Language
   onDraft: (draft: Document | undefined) => void
+  onSaved?: (sent: Document) => void
   onSaveAndNext?: () => void
   saveHandleRef?: RefObject<DocumentSaveHandle | null>
 }) {
@@ -48,18 +50,20 @@ export function DocumentSaveBar({
 
   const submit = useCallback(
     (onDone?: () => void) => {
+      const sent = draft
       save.mutate(
-        { declaration: view.declaration, document: draft },
+        { declaration: view.declaration, document: sent },
         {
           onSuccess: () => {
-            onDraft(undefined)
+            if (onSaved) onSaved(sent)
+            else onDraft(undefined)
             toast.success(t("steward.document-editor.saved", { document: name }))
             onDone?.()
           },
         },
       )
     },
-    [save, view.declaration, draft, onDraft, name],
+    [save, view.declaration, draft, onDraft, onSaved, name],
   )
 
   useEffect(() => {

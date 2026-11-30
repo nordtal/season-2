@@ -726,6 +726,7 @@ public final class MessagesApi {
         }
     }
 
+    /** Returns the body field {@code field}, which must be a text. */
     private static String textOf(final JsonObject body, final String field) {
         final JsonElement value = body.get(field);
         if (value == null
@@ -776,6 +777,7 @@ public final class MessagesApi {
         return all;
     }
 
+    /** Returns the variants of a language, and none for a {@code null}. */
     private static List<String> variantsOf(final String key, final @Nullable JsonElement value) {
         if (value == null || value.isJsonNull()) {
             return List.of();

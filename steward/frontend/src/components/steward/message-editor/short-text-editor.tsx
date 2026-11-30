@@ -223,7 +223,7 @@ function LanguageSection({
           {typed !== undefined ? (
             <StatusBadge tone="idle">{t("steward.texts.status", { status: choice("DRAFT") })}</StatusBadge>
           ) : null}
-          {liveMissing ? (
+          {multiLanguage && liveMissing ? (
             <StatusBadge tone="warn">{t("steward.texts.status", { status: choice("MISSING") })}</StatusBadge>
           ) : null}
           {liveIdentical ? (

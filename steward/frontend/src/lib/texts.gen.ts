@@ -2991,8 +2991,6 @@ export type TextArgs = {
   "steward.system.services": Record<string, never>
   "steward.system.settings": Record<string, never>
   "steward.system.settings-index": Record<string, never>
-  "steward.texts.all-services": Record<string, never>
-  "steward.texts.areas": Record<string, never>
   "steward.texts.clear-filters": Record<string, never>
   "steward.texts.count": {
     count: Arg["number"]
@@ -3028,7 +3026,6 @@ export type TextArgs = {
   "steward.texts.status-label": Record<string, never>
   "steward.texts.steward-scope": Record<string, never>
   "steward.texts.surface-label": Record<string, never>
-  "steward.texts.untranslated": Record<string, never>
   "steward.texts.used-in": Record<string, never>
   "steward.texts.uses-count": {
     count: Arg["number"]

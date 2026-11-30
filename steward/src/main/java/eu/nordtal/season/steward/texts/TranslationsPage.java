@@ -15,9 +15,6 @@ public interface TranslationsPage {
     @Name("Service filter")
     MessageRef service();
 
-    @Name("All services")
-    MessageRef allServices();
-
     @Name("Search")
     MessageRef search();
 
@@ -29,12 +26,6 @@ public interface TranslationsPage {
 
     @Name("No item open")
     MessageRef noneOpen();
-
-    @Name("Areas")
-    MessageRef areas();
-
-    @Name("Not translated")
-    MessageRef untranslated();
 
     @Name("Uses count")
     MessageRef usesCount(@Arg("count") @Example("2") int count);

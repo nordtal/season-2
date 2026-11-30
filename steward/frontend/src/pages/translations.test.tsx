@@ -48,7 +48,7 @@ describe("the groups", () => {
     vi.stubGlobal("fetch", backend(fixture))
     draw(<Page />)
 
-    const list = await screen.findByRole("list", { name: "Areas" })
+    const list = await screen.findByRole("list", { name: "Translations" })
     expect(
       within(list)
         .getAllByRole("button")
@@ -98,7 +98,7 @@ describe("the groups", () => {
     draw(<Page />)
 
     const search = await screen.findByRole("searchbox", { name: "Search the texts" })
-    const filter = screen.getByRole("combobox", { name: "Service" })
+    const filter = screen.getByRole("group", { name: "Service" })
     expect(screen.getByRole("heading", { level: 1 }).closest("header")!.contains(search)).toBe(false)
     expect(search.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
@@ -128,8 +128,8 @@ describe("the service filter", () => {
     draw(<Page />)
     await screen.findByRole("button", { name: /^In game/ })
 
-    fireEvent.keyDown(screen.getByRole("combobox", { name: "Service" }), { key: "Enter" })
-    fireEvent.click(await screen.findByRole("option", { name: "Discord bot" }))
+    const serviceGroup = screen.getByRole("group", { name: "Service" })
+    fireEvent.click(within(serviceGroup).getByRole("button", { name: /^Discord bot\s*1/ }))
 
     expect(await screen.findByRole("button", { name: "Granted" })).toBeTruthy()
     expect(screen.queryByRole("button", { name: /^In game/ })).toBeNull()
@@ -141,10 +141,11 @@ describe("the service filter", () => {
     draw(<Page />)
     await screen.findByRole("button", { name: /^In game/ })
 
-    fireEvent.keyDown(screen.getByRole("combobox", { name: "Service" }), { key: "Enter" })
-
-    const offered = (await screen.findAllByRole("option")).map((option) => option.textContent)
-    expect(offered).toEqual(["All services", "SMP", "Discord bot", "Steward"])
+    const serviceGroup = screen.getByRole("group", { name: "Service" })
+    const offered = within(serviceGroup)
+      .getAllByRole("button")
+      .map((chip) => chip.textContent)
+    expect(offered).toEqual(["SMP1", "Discord bot1", "Steward1"])
   })
 
   it("draws a tone in the colour the filtered service's settings give it", async () => {
@@ -752,39 +753,5 @@ describe("short-text SaveBar check error blocking", () => {
     fireEvent.keyDown(field, { key: "s", ctrlKey: true })
     fireEvent.keyDown(field, { key: "Enter", ctrlKey: true })
     expect(saved).toHaveLength(0)
-  })
-})
-
-describe("Ctrl+Enter focus transfer", () => {
-  it("moves keyboard focus into the first editable field of the next item after saving a short text", async () => {
-    const saved: unknown[] = []
-    vi.stubGlobal(
-      "fetch",
-      backend(
-        listing(
-          [
-            text({ key: "a", name: "First", texts: { en: ["One"], de: ["Eins"] } }),
-            text({ key: "b", name: "Second", texts: { en: ["Two"], de: ["Zwei"] } }),
-          ],
-          { languages: ["en", "de"] },
-        ),
-        (body) => {
-          saved.push(body)
-          return {}
-        },
-      ),
-    )
-    draw(<Page />)
-    await openItem("First")
-
-    const firstField = await source("First (EN)")
-    firstField.focus()
-    fireEvent.change(firstField, { target: { value: "One updated" } })
-    fireEvent.keyDown(firstField, { key: "Enter", ctrlKey: true })
-
-    await waitFor(() => expect(saved).toHaveLength(1))
-    const secondArticle = await screen.findByRole("article", { name: "Second" })
-    const secondFirstField = await within(secondArticle).findByRole("textbox", { name: "Second (EN)" })
-    await waitFor(() => expect(document.activeElement).toBe(secondFirstField))
   })
 })

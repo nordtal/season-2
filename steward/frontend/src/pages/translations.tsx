@@ -1,19 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 
-import type { DocumentList, MessageTexts } from "@/lib/api"
 import { DOCUMENT_LEAF } from "@/lib/settings-tree"
 import { useDocuments, useMessageTexts } from "@/lib/queries"
 import { onPendingTextJump, takePendingTextJump } from "@/lib/settings-search"
-import { servicePlace } from "@/lib/services"
 import { t } from "@/lib/texts"
 import { PageHead } from "@/components/steward/page-head"
-import { ServiceName } from "@/components/steward/service-name"
 import { QueryState } from "@/components/steward/query-state"
 import type { Target } from "@/components/steward/settings-view"
 import { TEXTS_FILE } from "@/components/steward/texts"
 import { TranslationsView, type TranslationsState } from "@/components/steward/translations-view"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 export type TranslationsSearch = { service?: string } & TranslationsState
 
@@ -27,9 +23,6 @@ export function translationsSearch(search: Record<string, unknown>): Translation
   )
 }
 
-/** The first choice of the filter. A service is named in lowercase, so none is called this. */
-const EVERY_SERVICE = "ALL"
-
 /** A counter and not state, because the number only has to differ from the last one. */
 let jumps = 0
 
@@ -38,7 +31,8 @@ export function TranslationsPage() {
   const navigate = useNavigate({ from: "/translations" })
   const { service, ...state } = search
   const onState = useCallback(
-    (next: TranslationsState) => void navigate({ search: (kept) => ({ ...kept, ...next }) }),
+    (next: TranslationsState, options?: { replace?: boolean }) =>
+      void navigate({ search: (kept) => ({ ...kept, ...next }), replace: options?.replace }),
     [navigate],
   )
   return (
@@ -64,7 +58,7 @@ export function Translations({
   service: string | undefined
   onService: (service: string | undefined) => void
   state: TranslationsState
-  onState: (next: TranslationsState) => void
+  onState: (next: TranslationsState, options?: { replace?: boolean }) => void
 }) {
   const texts = useMessageTexts()
   const documents = useDocuments()
@@ -93,9 +87,7 @@ export function Translations({
             texts={read}
             documents={documents.data}
             service={service}
-            serviceFilter={
-              <ServiceFilter texts={read} documents={documents.data} service={service} onService={onService} />
-            }
+            onService={onService}
             state={state}
             onState={onState}
             target={target}
@@ -103,43 +95,5 @@ export function Translations({
         )}
       </QueryState>
     </div>
-  )
-}
-
-function ServiceFilter({
-  texts,
-  documents,
-  service,
-  onService,
-}: {
-  texts: MessageTexts | undefined
-  documents: DocumentList | undefined
-  service: string | undefined
-  onService: (service: string | undefined) => void
-}) {
-  const services = useMemo(
-    () =>
-      [
-        ...new Set([...(texts?.texts ?? []), ...(documents?.documents ?? [])].flatMap((shown) => shown.services)),
-      ].toSorted((a, b) => servicePlace(a) - servicePlace(b) || a.localeCompare(b)),
-    [texts, documents],
-  )
-  return (
-    <Select
-      value={service ?? EVERY_SERVICE}
-      onValueChange={(value) => onService(value === EVERY_SERVICE ? undefined : value)}
-    >
-      <SelectTrigger aria-label={t("steward.texts.service")} className="min-w-0 flex-1">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={EVERY_SERVICE}>{t("steward.texts.all-services")}</SelectItem>
-        {services.map((name) => (
-          <SelectItem key={name} value={name}>
-            <ServiceName service={name} />
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   )
 }

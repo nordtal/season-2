@@ -759,7 +759,7 @@ public final class DocumentsApi {
             final @Nullable Document writtenDocument = admin == null ? null : merged.document();
             final boolean outdated = admin != null && !admin.replaced().equals(own.hash());
             final TranslationStatus status = TranslationStatus.ofDocument(
-                    own.declaration(), own.document(), writtenDocument, outdated, networkLanguages);
+                    own.declaration(), own.document(), writtenDocument, merged.adaptations(), networkLanguages);
             views.add(new DocumentView(
                     own.declaration().withExampleValues(),
                     Value.withExampleValues(own.declaration().named()),

@@ -287,7 +287,7 @@ describe("an open document", { timeout: 15_000 }, () => {
     draw(<Page />)
 
     const card = await openItem("Donation", /^Discord/)
-    expect(within(card).getByText("Not translated")).toBeTruthy()
+    expect(within(card).getByText("Missing language")).toBeTruthy()
     const row = screen.getByRole("button", { name: "Donation" })
     expect(within(row).getByLabelText("Missing language")).toBeTruthy()
   })
@@ -742,7 +742,7 @@ describe("a jump from the command palette", () => {
   it("opens the text in the language of the hit", async () => {
     serve()
     draw(<Page />)
-    await screen.findByRole("button", { name: /^Discord/ })
+    await screen.findByRole("button", { name: /^Discord\s*\d/ })
 
     setPendingTextJump({ id: "smp/welcome", language: "en" })
 
@@ -754,7 +754,7 @@ describe("a jump from the command palette", () => {
   it("opens a document in the language of the hit", async () => {
     serve()
     draw(<Page />)
-    await screen.findByRole("button", { name: /^Discord/ })
+    await screen.findByRole("button", { name: /^Discord\s*\d/ })
 
     setPendingTextJump({ id: "document:discord/contribution", language: "de" })
 

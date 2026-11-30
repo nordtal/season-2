@@ -1,30 +1,26 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { EyeIcon, EyeSlashIcon, ListIcon } from "@/components/ui/icons"
 
 import type { BlockUses, DocumentList, MessageTexts } from "@/lib/api"
-import { setDraftValue } from "@/lib/drafts"
 import { documentId, documentOf } from "@/lib/documents"
 import { ENGLISH, type Language } from "@/lib/message-text"
 import { useTranslationSearch } from "@/lib/queries"
+import { servicePlace } from "@/lib/services"
 import { useShortcut } from "@/lib/shortcuts"
 import { isBuildingBlock } from "@/lib/text-places"
 import { t } from "@/lib/texts"
-import { areasOf, hitItemId, type Item, untranslated } from "@/lib/translation-items"
+import { areasOf, hitItemId, untranslated } from "@/lib/translation-items"
 import { DocumentEditor } from "@/components/steward/document-editor"
-import { DocumentSaveBar, type DocumentSaveHandle } from "@/components/steward/document-save-bar"
+import type { DocumentSaveHandle } from "@/components/steward/document-save-bar"
 import { LanguageToggle } from "@/components/steward/document-fields"
 import { EmptyState } from "@/components/steward/empty-state"
-import { ShortcutKeys } from "@/components/steward/kbd"
-import { DocumentPreview } from "@/components/steward/message-editor/document-preview"
 import { OpenBlock } from "@/components/steward/message-editor/preview"
-import { ShortTextEditor, ShortTextPreview } from "@/components/steward/message-editor/short-text-editor"
-import { SaveBar } from "@/components/steward/save-bar"
+import { ShortTextEditor } from "@/components/steward/message-editor/short-text-editor"
 import { Segmented } from "@/components/steward/segmented"
 import type { Highlight, Target } from "@/components/steward/settings-view"
 import { SharedPartEditor } from "@/components/steward/shared-parts"
 import { SplitView } from "@/components/steward/split-view"
-import { Hint } from "@/components/steward/status"
-import { TEXTS_FILE, useTextsModel } from "@/components/steward/texts"
+import { useTextsModel } from "@/components/steward/texts"
 import {
   documentFor,
   haystackOf,
@@ -40,7 +36,15 @@ import {
   type ListFilters,
   type WorkspaceItem,
 } from "@/components/steward/translations-list"
-import { Badge } from "@/components/ui/badge"
+import {
+  blockKey,
+  editedIn,
+  hasOpenMenuOrListbox,
+  inEnglishOnly,
+  openState,
+  TranslationsPreviewPane,
+  TranslationsSaveBar,
+} from "@/components/steward/translations-preview-pane"
 import { Button } from "@/components/ui/button"
 import {
   ResponsiveDialog,
@@ -56,24 +60,6 @@ type MobileScreen = "LIST" | "EDITOR" | "PREVIEW"
 
 const NO_USES: BlockUses = { texts: [], documents: [] }
 
-function blockKey(item: Item): string | undefined {
-  return item.card.kind === "text" && isBuildingBlock(item.card.text.entry) ? item.card.text.entry.key : undefined
-}
-
-function openState(item: WorkspaceItem): TranslationsState {
-  return item.card.kind !== "text"
-    ? { area: item.area.id, document: item.id, text: undefined }
-    : { area: item.area.id, document: undefined, text: item.id }
-}
-
-function inEnglishOnly(item: Item): boolean {
-  return item.card.kind === "document" && item.card.view.declaration.englishOnly
-}
-
-function editedIn(item: Item, language: Language): Language {
-  return inEnglishOnly(item) ? ENGLISH : language
-}
-
 /**
  * Viewport-filling three-pane Translations workspace: virtualised 32 px list with filters and instant search,
  * dual-language short-text editor or document editor, and docked live preview.
@@ -82,7 +68,7 @@ export function TranslationsView({
   texts,
   documents,
   service,
-  serviceFilter,
+  onService,
   state,
   onState,
   target,
@@ -90,9 +76,9 @@ export function TranslationsView({
   texts: MessageTexts
   documents: DocumentList | undefined
   service: string | undefined
-  serviceFilter: ReactNode
+  onService: (service: string | undefined) => void
   state: TranslationsState
-  onState: (next: TranslationsState) => void
+  onState: (next: TranslationsState, options?: { replace?: boolean }) => void
   target: Target | null
 }) {
   const model = useTextsModel(texts, documents, service)
@@ -134,6 +120,22 @@ export function TranslationsView({
     [texts.languages, texts.texts, shared.languages, languagesOf],
   )
 
+  const availableServices = useMemo(
+    () =>
+      [...new Set([...texts.texts, ...(documents?.documents ?? [])].flatMap((shown) => shown.services))].toSorted(
+        (a, b) => servicePlace(a) - servicePlace(b) || a.localeCompare(b),
+      ),
+    [texts.texts, documents?.documents],
+  )
+
+  const documentServices = useMemo(() => {
+    const byId = new Map<string, string[]>()
+    for (const view of documents?.documents ?? []) {
+      byId.set(documentId(view.declaration), view.services)
+    }
+    return byId
+  }, [documents?.documents])
+
   const allItems = useMemo<WorkspaceItem[]>(() => {
     const nonEnglish = languages.filter((lang) => lang !== ENGLISH)
     return areas.flatMap((area) =>
@@ -147,14 +149,19 @@ export function TranslationsView({
                 ? item.card.view.status
                 : undefined
           const missingFallback = nonEnglish.some((lang) => untranslated(item.card, lang, languagesOf))
-          const fallbackFromApi =
-            shared.fallenBack.has(item.id) || (item.card.kind === "document" && item.card.view.outdated)
+          const fallbackFromApi = shared.fallenBack.has(item.id)
           const itemKind: WorkspaceItem["itemKind"] =
             item.card.kind === "document"
               ? "DOCUMENT"
               : item.card.kind === "shared" || isBuildingBlock(item.card.text.entry)
                 ? "BLOCK"
                 : "TEXT"
+          const services =
+            item.card.kind === "text"
+              ? item.card.text.services
+              : item.card.kind === "document"
+                ? item.card.view.services
+                : [...new Set(item.card.shared.documents.flatMap((id) => documentServices.get(id) ?? []))]
           const status = liveDraftStatus(
             statusFlagsOf(serverStatus, isDraft, fallbackFromApi, missingFallback),
             item,
@@ -166,6 +173,7 @@ export function TranslationsView({
             area,
             section,
             surface: area.id,
+            services,
             itemKind,
             status,
             haystack: haystackOf(item, section.label, area.label),
@@ -173,7 +181,7 @@ export function TranslationsView({
         }),
       ),
     )
-  }, [areas, draft, draftIds, drafts, languages, languagesOf, shared.fallenBack])
+  }, [areas, documentServices, draft, draftIds, drafts, languages, languagesOf, shared.fallenBack])
 
   const stewardCount = useMemo(() => allItems.filter((item) => item.surface === "STEWARD").length, [allItems])
 
@@ -191,14 +199,22 @@ export function TranslationsView({
     return scopedItems.filter((item) => item.haystack.includes(trimmed) || Boolean(serverIds?.has(item.id)))
   }, [scopedItems, query, searched.data])
 
-  const filteredItems = useMemo(() => {
-    return queryMatchedItems.filter((item) => {
-      if (filters.surface !== undefined && item.surface !== filters.surface) return false
-      if (filters.kind !== undefined && item.itemKind !== filters.kind) return false
-      if (filters.status !== undefined && !matchesStatus(item.status, filters.status)) return false
-      return true
-    })
-  }, [queryMatchedItems, filters])
+  const filterWith = useCallback(
+    (items: WorkspaceItem[], nextFilters: ListFilters, nextService: string | undefined) =>
+      items.filter((item) => {
+        if (nextService !== undefined && !item.services.includes(nextService)) return false
+        if (nextFilters.surface !== undefined && item.surface !== nextFilters.surface) return false
+        if (nextFilters.kind !== undefined && item.itemKind !== nextFilters.kind) return false
+        if (nextFilters.status !== undefined && !matchesStatus(item.status, nextFilters.status)) return false
+        return true
+      }),
+    [],
+  )
+
+  const filteredItems = useMemo(
+    () => filterWith(queryMatchedItems, filters, service),
+    [filterWith, queryMatchedItems, filters, service],
+  )
 
   const openId = state.document ?? state.text
   const open = useMemo(() => {
@@ -209,6 +225,14 @@ export function TranslationsView({
     return filteredItems[0]
   }, [allItems, filteredItems, openId])
 
+  // Write the shown fallback item to the URL so edits never swap the open item out from under the admin.
+  useEffect(() => {
+    const hasExact = openId !== undefined && allItems.some((item) => item.id === openId)
+    if (!hasExact && filteredItems.length > 0) {
+      onState(openState(filteredItems[0]), { replace: true })
+    }
+  }, [openId, allItems, filteredItems, onState])
+
   const selectItem = useCallback(
     (item: WorkspaceItem) => {
       onState(openState(item))
@@ -216,6 +240,34 @@ export function TranslationsView({
       setMobileScreen("EDITOR")
     },
     [onState],
+  )
+
+  const handleFilters = useCallback(
+    (nextFilters: ListFilters) => {
+      setFilters(nextFilters)
+      const nextScoped = nextFilters.includeSteward ? allItems : allItems.filter((item) => item.surface !== "STEWARD")
+      const trimmed = query.trim().toLowerCase()
+      const serverIds = searched.data ? new Set(searched.data.map(hitItemId)) : null
+      const nextQueryMatched = trimmed
+        ? nextScoped.filter((item) => item.haystack.includes(trimmed) || Boolean(serverIds?.has(item.id)))
+        : nextScoped
+      const nextFiltered = filterWith(nextQueryMatched, nextFilters, service)
+      if (nextFiltered.length > 0 && open && !open.status.draft && !nextFiltered.some((item) => item.id === open.id)) {
+        onState(openState(nextFiltered[0]), { replace: true })
+      }
+    },
+    [allItems, filterWith, onState, open, query, searched.data, service],
+  )
+
+  const handleService = useCallback(
+    (nextService: string | undefined) => {
+      onService(nextService)
+      const nextFiltered = filterWith(queryMatchedItems, filters, nextService)
+      if (nextFiltered.length > 0 && open && !open.status.draft && !nextFiltered.some((item) => item.id === open.id)) {
+        onState(openState(nextFiltered[0]), { replace: true })
+      }
+    },
+    [filterWith, filters, onService, onState, open, queryMatchedItems],
   )
 
   // Command palette jump opens the target item (turning on Steward scope if needed) in the hit's language.
@@ -256,11 +308,11 @@ export function TranslationsView({
     if (trimmed === autoOpenedQuery.current) return
     if (filteredItems.length > 0) {
       autoOpenedQuery.current = trimmed
-      if (filteredItems[0].id !== open?.id) {
-        onState(openState(filteredItems[0]))
+      if (filteredItems[0].id !== openId) {
+        onState(openState(filteredItems[0]), { replace: true })
       }
     }
-  }, [query, filteredItems, open?.id, onState])
+  }, [query, filteredItems, openId, onState])
 
   const moveSelection = useCallback(
     (delta: -1 | 1) => {
@@ -269,7 +321,7 @@ export function TranslationsView({
       const nextIndex = currentIndex < 0 ? 0 : Math.min(filteredItems.length - 1, Math.max(0, currentIndex + delta))
       const next = filteredItems[nextIndex]
       if (next && next.id !== open?.id) {
-        onState(openState(next))
+        onState(openState(next), { replace: true })
       }
     },
     [filteredItems, open, onState],
@@ -287,18 +339,38 @@ export function TranslationsView({
     }
   }, [])
 
+  // Remember the open item's filtered position so Save and next still advances to the successor if typing removes it from the active filter.
+  const lastFilteredPosRef = useRef<{ openId: string; index: number; nextId: string | undefined } | null>(null)
+  useEffect(() => {
+    if (!open) return
+    const index = filteredItems.findIndex((item) => item.id === open.id)
+    if (index >= 0) {
+      lastFilteredPosRef.current = { openId: open.id, index, nextId: filteredItems[index + 1]?.id }
+    }
+  }, [filteredItems, open])
+
   const openNextFiltered = useCallback(() => {
     if (filteredItems.length === 0) return
     const currentIndex = open ? filteredItems.findIndex((item) => item.id === open.id) : -1
-    const nextIndex = currentIndex >= 0 && currentIndex + 1 < filteredItems.length ? currentIndex + 1 : 0
-    const next = filteredItems[nextIndex]
+    let next: WorkspaceItem | undefined
+    if (currentIndex >= 0) {
+      next = filteredItems[currentIndex + 1] ?? filteredItems[0]
+    } else if (open && lastFilteredPosRef.current?.openId === open.id) {
+      const remembered = lastFilteredPosRef.current
+      next =
+        (remembered.nextId ? filteredItems.find((item) => item.id === remembered.nextId) : undefined) ??
+        filteredItems[remembered.index] ??
+        filteredItems[0]
+    } else {
+      next = filteredItems[0]
+    }
     if (!next) return
     if (next.id === open?.id) {
       focusEditor()
       return
     }
     pendingFocusId.current = next.id
-    onState(openState(next))
+    onState(openState(next), { replace: true })
   }, [filteredItems, open, onState, focusEditor])
 
   useEffect(() => {
@@ -354,12 +426,20 @@ export function TranslationsView({
     }
   }, [query])
 
-  // Register all Translations keyboard shortcuts in the central registry (lib/shortcuts.ts).
+  const isListEnterTarget = (eventTarget: EventTarget | null): boolean => {
+    if (hasOpenMenuOrListbox(eventTarget)) return false
+    if (eventTarget === document.body || eventTarget === document.documentElement) return true
+    if (!(eventTarget instanceof HTMLElement)) return false
+    const list = listContainerRef.current?.querySelector('[data-slot="translations-virtual-list"]')
+    return Boolean(list?.contains(eventTarget))
+  }
+
   useShortcut({
     id: "translations.search",
     keys: "/",
     label: t("steward.texts.shortcut-search"),
     scope: "List",
+    when: (event) => !hasOpenMenuOrListbox(event.target),
     run: () => {
       if (isDrawerList) setListDrawerOpen(true)
       else if (isTogglePreview) setPreviewOpen(false)
@@ -374,6 +454,7 @@ export function TranslationsView({
     keys: "ArrowDown",
     label: t("steward.texts.shortcut-next"),
     scope: "List",
+    when: (event) => !hasOpenMenuOrListbox(event.target),
     run: () => moveSelection(1),
   })
   useShortcut({
@@ -381,6 +462,7 @@ export function TranslationsView({
     keys: "j",
     label: t("steward.texts.shortcut-next"),
     scope: "List",
+    when: (event) => !hasOpenMenuOrListbox(event.target),
     run: () => moveSelection(1),
   })
   useShortcut({
@@ -388,6 +470,7 @@ export function TranslationsView({
     keys: "ArrowUp",
     label: t("steward.texts.shortcut-previous"),
     scope: "List",
+    when: (event) => !hasOpenMenuOrListbox(event.target),
     run: () => moveSelection(-1),
   })
   useShortcut({
@@ -395,6 +478,7 @@ export function TranslationsView({
     keys: "k",
     label: t("steward.texts.shortcut-previous"),
     scope: "List",
+    when: (event) => !hasOpenMenuOrListbox(event.target),
     run: () => moveSelection(-1),
   })
   useShortcut({
@@ -402,7 +486,7 @@ export function TranslationsView({
     keys: "Enter",
     label: t("steward.texts.shortcut-edit"),
     scope: "List",
-    when: () => Boolean(open),
+    when: (event) => Boolean(open) && isListEnterTarget(event.target),
     run: () => focusEditor(),
   })
   useShortcut({
@@ -464,13 +548,15 @@ export function TranslationsView({
     <TranslationsList
       scopedItems={queryMatchedItems}
       filteredItems={filteredItems}
+      availableServices={availableServices}
+      service={service}
+      onService={handleService}
       stewardCount={stewardCount}
       selectedId={open?.id}
       query={query}
       onQuery={setQuery}
       filters={filters}
-      onFilters={setFilters}
-      serviceFilter={serviceFilter}
+      onFilters={handleFilters}
       onSelect={selectItem}
       onSearchKeyDown={handleSearchKeyDown}
       searchInputRef={searchInputRef}
@@ -505,54 +591,18 @@ export function TranslationsView({
   }, [open, documents])
 
   const previewPaneContent = open ? (
-    <div data-slot="translations-preview-pane" className="flex h-full min-h-0 flex-col bg-background">
-      <div className="flex h-page-head shrink-0 items-center justify-between gap-2 border-b border-border px-4">
-        <span className="text-label font-medium text-foreground">{t("steward.texts.live-preview")}</span>
-        {open.card.kind === "document" && inEnglishOnly(open) ? (
-          <Badge variant="outline" className="text-badge text-muted-foreground">
-            EN
-          </Badge>
-        ) : open.card.kind === "text" || isPhone ? (
-          <LanguageToggle
-            languages={open.card.kind === "text" ? openTextLanguages : languages}
-            language={previewLanguage}
-            onLanguage={setLanguage}
-          />
-        ) : null}
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
-        <OpenBlock value={openBlock}>
-          {open.card.kind === "text" ? (
-            <ShortTextPreview
-              entry={open.card.text.entry}
-              path={open.card.text.path}
-              service={service}
-              colours={model.colours}
-              places={model.shared.places}
-              draft={model.draft[open.id]}
-              previews={open.card.text.previews}
-              language={previewLanguage}
-            />
-          ) : open.card.kind === "document" ? (
-            <DocumentPreview
-              declaration={open.card.view.declaration}
-              game={open.card.view.game}
-              document={documentFor(model, open.card)}
-              language={previewLanguage}
-            />
-          ) : sharedBase ? (
-            <DocumentPreview
-              declaration={sharedBase.declaration}
-              game={sharedBase.game}
-              document={{ parts: [sharedPartFor(model, open.card)] }}
-              language={previewLanguage}
-            />
-          ) : (
-            <EmptyState title={t("steward.texts.live-preview")} />
-          )}
-        </OpenBlock>
-      </div>
-    </div>
+    <TranslationsPreviewPane
+      open={open}
+      model={model}
+      service={service}
+      languages={languages}
+      openTextLanguages={openTextLanguages}
+      previewLanguage={previewLanguage}
+      onLanguage={setLanguage}
+      openBlock={openBlock}
+      sharedBase={sharedBase}
+      isPhone={isPhone}
+    />
   ) : null
 
   const editorPaneContent = open ? (
@@ -661,58 +711,16 @@ export function TranslationsView({
               </div>
             </div>
 
-            {open.card.kind === "text" ? (
-              <SaveBar
-                changes={openDraftCount}
-                saving={model.save.isPending}
-                error={shortTextError?.message}
-                onJumpToError={shortTextError ? jumpToShortTextError : undefined}
-                onDiscard={() => setDraftValue(TEXTS_FILE, open.id, undefined)}
-                onSave={() => model.submit(open.id)}
-                saveLabel={t("steward.document-editor.save")}
-                discardLabel={t("steward.document-editor.discard")}
-                extraActions={
-                  <Hint
-                    tip={
-                      <span className="inline-flex items-center gap-1.5">
-                        <span>{t("steward.texts.shortcut-save-next")}</span>
-                        <ShortcutKeys keys="Mod+Enter" />
-                      </span>
-                    }
-                  >
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      disabled={openDraftCount === 0 || model.save.isPending || Boolean(shortTextError)}
-                      onClick={saveAndNext}
-                    >
-                      {t("steward.texts.save-and-next")}
-                    </Button>
-                  </Hint>
-                }
-              />
-            ) : open.card.kind === "document" ? (
-              (() => {
-                const docCard = open.card
-                return (
-                  <DocumentSaveBar
-                    key={open.id}
-                    view={docCard.view}
-                    draft={documentFor(model, docCard)}
-                    language={editedIn(open, language)}
-                    onDraft={(next) =>
-                      model.setDocumentDraft(
-                        open.id,
-                        next && JSON.stringify(next) !== JSON.stringify(documentOf(docCard.view)) ? next : undefined,
-                      )
-                    }
-                    onSaveAndNext={saveAndNext}
-                    saveHandleRef={docSaveRef}
-                  />
-                )
-              })()
-            ) : null}
+            <TranslationsSaveBar
+              open={open}
+              model={model}
+              language={language}
+              openDraftCount={openDraftCount}
+              shortTextError={shortTextError}
+              onJumpToError={jumpToShortTextError}
+              onSaveAndNext={saveAndNext}
+              docSaveRef={docSaveRef}
+            />
           </>
         )
         return open.card.kind === "document" ? (
@@ -738,7 +746,7 @@ export function TranslationsView({
             <Segmented
               value={mobileScreen}
               onChange={setMobileScreen}
-              ariaLabel={t("steward.texts.areas")}
+              ariaLabel={t("steward.shell.page", { page: "translations" })}
               className="w-full"
               options={[
                 { value: "LIST", label: t("steward.texts.open-list") },
@@ -777,7 +785,7 @@ export function TranslationsView({
         <ResponsiveDialog open={listDrawerOpen} onOpenChange={setListDrawerOpen}>
           <ResponsiveDialogContent showCloseButton={false} className="flex h-list flex-col p-0 sm:max-w-md">
             <ResponsiveDialogHeader className="sr-only">
-              <ResponsiveDialogTitle>{t("steward.texts.areas")}</ResponsiveDialogTitle>
+              <ResponsiveDialogTitle>{t("steward.shell.page", { page: "translations" })}</ResponsiveDialogTitle>
             </ResponsiveDialogHeader>
             {listNode}
           </ResponsiveDialogContent>

@@ -105,7 +105,9 @@ describe("a building block", () => {
       within(screen.getByRole("group", { name: "Kind" })).getByRole("button", { name: /^Building block/ }),
     )
     expect(rows()).toEqual(["Access", "Network", "Spare"])
-    expect(within(screen.getByRole("list", { name: "Areas" })).queryByRole("button", { name: "Welcome" })).toBeNull()
+    expect(
+      within(screen.getByRole("list", { name: "Translations" })).queryByRole("button", { name: "Welcome" }),
+    ).toBeNull()
   })
 })
 

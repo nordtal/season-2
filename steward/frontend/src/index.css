@@ -211,7 +211,7 @@
     var(--app-height) - var(--content-top, 0px) - var(--content-bottom, 1.5rem) - 8rem
   );
 
-  /* The Translations three-pane workspace: full viewport below the page head, 20 rem list and 26 rem docked preview. */
+  /* The Translations three-pane workspace: full viewport below the page head, 20 rem list and 24 rem docked preview. */
   --spacing-translations-workspace: calc(
     var(--app-height) - var(--content-top, 0px) - var(--content-bottom, 1.5rem) - 5.5rem
   );

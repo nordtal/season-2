@@ -73,8 +73,8 @@ export function SaveBar({
         className,
       )}
     >
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="text-label font-medium text-foreground tnum">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <span className="shrink-0 whitespace-nowrap text-label font-medium text-foreground tnum">
           {t("steward.form.changed", { count: changes })}
         </span>
         {error ? (
@@ -82,12 +82,12 @@ export function SaveBar({
             <button
               type="button"
               onClick={onJumpToError}
-              className="truncate rounded-sm text-label text-destructive underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="min-w-0 truncate rounded-sm text-left text-label text-destructive underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               {error}
             </button>
           ) : (
-            <span role="alert" className="truncate text-label text-destructive">
+            <span role="alert" className="min-w-0 truncate text-label text-destructive">
               {error}
             </span>
           )

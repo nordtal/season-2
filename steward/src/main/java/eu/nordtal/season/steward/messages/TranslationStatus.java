@@ -4,6 +4,7 @@ import eu.nordtal.season.internalapi.agent.MessageEntry;
 import eu.nordtal.season.messages.MessageOverride;
 import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.messages.document.DocumentDeclaration;
+import eu.nordtal.season.messages.document.DocumentMerge;
 import eu.nordtal.season.messages.document.Text;
 import eu.nordtal.season.messages.text.MessageCheck;
 import java.util.LinkedHashMap;
@@ -103,9 +104,11 @@ public record TranslationStatus(
             final DocumentDeclaration declaration,
             final Document packaged,
             final @Nullable Document written,
-            final boolean outdated,
+            final List<DocumentMerge.Adaptation> adaptations,
             final List<String> networkLanguages) {
         final Document active = Objects.requireNonNullElse(written, packaged);
+        final boolean fallenBack =
+                adaptations.stream().anyMatch(adaptation -> adaptation.change() == DocumentMerge.Change.SET_ASIDE);
         final Set<String> expected = new LinkedHashSet<>();
         expected.add(ENGLISH);
         if (!declaration.englishOnly()) {
@@ -134,12 +137,11 @@ public record TranslationStatus(
                     && texts.stream()
                             .filter(text -> hasLanguageText(text, ENGLISH))
                             .allMatch(text -> sameText(text, ENGLISH, language));
-            final boolean fallenBack = outdated;
             byLanguage.put(language, new LanguageStatus(changed, missing, identical, fallenBack));
             anyMissing |= missing;
             anyIdentical |= identical;
         }
-        return new TranslationStatus(documentChanged, anyMissing, anyIdentical, outdated, Map.copyOf(byLanguage));
+        return new TranslationStatus(documentChanged, anyMissing, anyIdentical, fallenBack, Map.copyOf(byLanguage));
     }
 
     private static List<String> effectiveOf(final MessageEntry entry, final String language) {

@@ -226,3 +226,56 @@ describe("calm status look", () => {
     ])
   })
 })
+
+/** Hover, selection, expanded and pressed states must not paint muted or card fills because both alias the page tone. */
+const PAGE_TONE_INTERACTIVE_STATE =
+  /(?<![\w-])(?:[\w[\]-]+:)*(?:hover|aria-(?:current|selected|pressed|expanded)|aria-\[(?:current|selected|pressed|expanded)=[^\]]+\]|data-selected|data-\[state=selected\]|has-aria-expanded):bg-(?:muted|card)(?:\/\d+)?(?![\w-])/g
+
+/** Skeleton primitives must not paint muted or card fills because placeholders would merge into the page tone. */
+const PAGE_TONE_FILL = /(?<![\w-])bg-(?:muted|card)(?:\/\d+)?(?![\w-])/g
+
+function findSurfaceStateOffenders(file: string): string[] {
+  const relative = path.relative(SOURCE, file).split(path.sep).join("/")
+  if (THEME.has(relative)) return []
+  const text = readFileSync(file, "utf8")
+  const interactive = [...text.matchAll(PAGE_TONE_INTERACTIVE_STATE)].map((match) => `${relative}: ${match[0]}`)
+  const skeleton =
+    relative === "components/ui/skeleton.tsx"
+      ? [...text.matchAll(PAGE_TONE_FILL)].map((match) => `${relative}: ${match[0]}`)
+      : text
+          .split("\n")
+          .filter((line) => line.includes("skeleton-shimmer"))
+          .flatMap((line) => [...line.matchAll(PAGE_TONE_FILL)].map((match) => `${relative}: ${match[0]}`))
+  return [...interactive, ...skeleton]
+}
+
+const surfaceStateOffenders = listSourceFiles(SOURCE).flatMap(findSurfaceStateOffenders)
+
+describe("surface state contrast", () => {
+  it("keeps muted and card fills off hover, selection and skeleton states", () => {
+    assert.deepEqual(
+      surfaceStateOffenders,
+      [],
+      "Muted and card alias the page tone under the neutral palette. Use solid control or accent fills for hover, selection and skeleton states (DESIGN.md).",
+    )
+  })
+
+  it("recognises muted and card fills on hover, selection and skeleton states", () => {
+    const sample =
+      "hover:bg-muted/50 [a]:hover:bg-card aria-[current=true]:bg-muted aria-pressed:bg-muted data-selected:bg-muted data-[state=selected]:bg-muted has-aria-expanded:bg-muted/50 aria-expanded:bg-card"
+    expect([...sample.matchAll(PAGE_TONE_INTERACTIVE_STATE)].map((match) => match[0])).toEqual([
+      "hover:bg-muted/50",
+      "[a]:hover:bg-card",
+      "aria-[current=true]:bg-muted",
+      "aria-pressed:bg-muted",
+      "data-selected:bg-muted",
+      "data-[state=selected]:bg-muted",
+      "has-aria-expanded:bg-muted/50",
+      "aria-expanded:bg-card",
+    ])
+    expect([..."skeleton-shimmer bg-muted bg-card/50 bg-control".matchAll(PAGE_TONE_FILL)].map((m) => m[0])).toEqual([
+      "bg-muted",
+      "bg-card/50",
+    ])
+  })
+})

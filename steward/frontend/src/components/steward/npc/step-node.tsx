@@ -268,7 +268,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
                 data-row-kind="answer"
                 className="flex min-h-8 items-center justify-between gap-2 rounded-md bg-secondary py-1 pr-1 pl-2 text-npc-body leading-snug text-secondary-foreground"
               >
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-sm bg-muted text-sm font-medium text-muted-foreground tnum">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-sm border border-input bg-control text-sm font-medium text-muted-foreground tnum">
                   {index + 1}
                 </span>
                 <TruncatedLabel

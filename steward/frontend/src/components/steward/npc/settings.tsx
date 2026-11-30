@@ -284,7 +284,7 @@ function Skin({ npc, published, edit }: { npc: Npc; published: Npc | undefined; 
     <section className="flex flex-col gap-3">
       <Heading>{t("steward.npcs.skin")}</Heading>
       <div className="flex items-start gap-4">
-        <FigureCard npc={npc} className="h-40 shrink-0 rounded-lg bg-card p-2" />
+        <FigureCard npc={npc} className="h-40 shrink-0 rounded-lg border border-border bg-card p-2" />
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <p className="text-sm">
             {npc.skin === undefined
@@ -378,7 +378,7 @@ function Plate({ npc, edit }: { npc: Npc; edit: Edit }) {
   return (
     <section className="flex flex-col gap-3">
       <Heading>{t("steward.npcs.plate")}</Heading>
-      <div className="flex h-16 items-center justify-center overflow-hidden rounded-lg bg-muted px-4">
+      <div className="flex h-16 items-center justify-center overflow-hidden rounded-lg border border-border bg-card px-4">
         <PlateSketch npc={npc} />
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -510,7 +510,7 @@ function Portrait({ npc, published, edit }: { npc: Npc; published: Npc | undefin
             alt=""
             width={80}
             height={80}
-            className="size-20 shrink-0 rounded-lg bg-card"
+            className="size-20 shrink-0 rounded-lg border border-border bg-card"
             // Small pictures keep their pixels; larger ones are smoothed, closer to the pack's box average.
             style={{ imageRendering: small ? "pixelated" : "auto" }}
             onLoad={(event) => setSmall(event.currentTarget.naturalWidth <= 80)}

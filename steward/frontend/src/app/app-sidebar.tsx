@@ -10,8 +10,8 @@ import { cn } from "@/lib/utils"
 
 function rowClass(isActive: boolean): string {
   return isActive
-    ? "bg-card text-foreground ring-1 ring-border"
-    : "text-muted-foreground hover:bg-card/60 hover:text-foreground"
+    ? "bg-control text-foreground ring-1 ring-border"
+    : "text-muted-foreground hover:bg-control hover:text-foreground"
 }
 
 export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void; collapsed?: boolean }) {

@@ -201,8 +201,8 @@ function ListButton({
       aria-current={current || undefined}
       onClick={onClick}
       className={cn(
-        "flex w-full min-w-0 items-center gap-2 p-3 text-left outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring",
-        current && "bg-muted/60",
+        "flex w-full min-w-0 items-center gap-2 p-3 text-left outline-none hover:bg-control focus-visible:ring-2 focus-visible:ring-ring",
+        current && "bg-control",
       )}
     >
       {children}

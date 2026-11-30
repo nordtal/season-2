@@ -141,7 +141,7 @@ export function FilterOption({
       variant="ghost"
       aria-pressed={pressed}
       onClick={() => onPressedChange(!pressed)}
-      className="justify-start font-normal aria-pressed:bg-muted"
+      className="justify-start font-normal aria-pressed:bg-control"
     >
       <icons.Icon aria-hidden data-icon="inline-start" className="text-muted-foreground" />
       {children}

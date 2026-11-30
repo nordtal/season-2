@@ -241,7 +241,7 @@ function Figure({
     <Value
       person={person}
       dialog={term}
-      className="h-6 gap-1 border border-border bg-muted/40 px-2 text-sm tabular-nums hover:bg-muted"
+      className="h-6 gap-1 border border-border bg-control px-2 text-sm tabular-nums hover:bg-control-hover"
     >
       {/* Hidden and still named on a desktop, so the button says what it sets. */}
       <Icon

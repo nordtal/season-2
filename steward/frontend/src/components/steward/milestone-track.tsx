@@ -306,7 +306,7 @@ function TaskPopover({ task, active, onAsk }: { task: TrackTask; active: boolean
           type="button"
           aria-label={name}
           className={cn(
-            "flex w-full min-w-0 flex-col justify-center gap-1 rounded-md bg-muted/50 px-2 py-1.5 text-left text-xs outline-none pointer-coarse:min-h-control hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50",
+            "flex w-full min-w-0 flex-col justify-center gap-1 rounded-md border border-border bg-card px-2 py-1.5 text-left text-xs outline-none pointer-coarse:min-h-control hover:bg-control focus-visible:ring-2 focus-visible:ring-ring/50",
             !active && !task.completed && "text-muted-foreground",
           )}
         >

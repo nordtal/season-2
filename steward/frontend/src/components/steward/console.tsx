@@ -117,7 +117,7 @@ export function ServiceConsole({
           <Select value={String(limit)} onValueChange={(value) => setLimit(Number(value))}>
             <SelectTrigger
               aria-label={t("steward.service-page.lines")}
-              className="border-0 bg-transparent font-sans text-foreground shadow-none hover:bg-muted dark:bg-transparent dark:hover:bg-muted/50 [&_svg]:text-foreground"
+              className="border-0 bg-transparent font-sans text-foreground shadow-none hover:bg-control dark:bg-transparent dark:hover:bg-control [&_svg]:text-foreground"
             >
               <SelectValue />
             </SelectTrigger>
@@ -509,7 +509,7 @@ function ConsoleSuggestions({
           onClick={() => onTake(word)}
           className={cn(
             "flex h-9 cursor-pointer items-center truncate px-3 sm:h-7 pointer-coarse:min-h-control",
-            index === chosen ? "bg-accent text-accent-foreground" : "hover:bg-muted",
+            index === chosen ? "bg-accent text-accent-foreground" : "hover:bg-control",
           )}
         >
           {word.name}

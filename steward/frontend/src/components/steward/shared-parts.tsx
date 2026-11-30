@@ -65,7 +65,7 @@ export function SharedPartMenu({
           <Hint tip={t("steward.document-editor.shared-part", { name: part.shared })}>
             <Badge asChild={openShared !== undefined} variant="outline" className="min-w-0 shrink">
               {openShared ? (
-                <button type="button" onClick={openShared} className="cursor-pointer hover:bg-muted">
+                <button type="button" onClick={openShared} className="cursor-pointer hover:bg-control">
                   {badge}
                 </button>
               ) : (

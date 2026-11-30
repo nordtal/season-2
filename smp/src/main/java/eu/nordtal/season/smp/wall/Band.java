@@ -74,12 +74,16 @@ final class Band {
 
     /** The panels a player at {@code x}, {@code z} sees, each with its model and ground. */
     static Map<Panel, Seen> seen(
-            final Wall wall, final Look look, final double x, final double z, final Function<Panel, Ground> ground) {
+            final Wall wall,
+            final Look look,
+            final double x,
+            final double z,
+            final boolean skyward,
+            final Function<Panel, Ground> ground) {
         final Map<Panel, Seen> seen = new HashMap<>();
         for (final Panel panel : wall.near(x, z, reach(look))) {
-            seen.put(
-                    panel,
-                    new Seen(look.model(panel.distance(x, z)), look.field() ? ground.apply(panel) : Ground.UNKNOWN));
+            final String model = look.model(panel.distance(x, z), panel.variant(Look.VARIANTS), skyward);
+            seen.put(panel, new Seen(model, look.field() ? ground.apply(panel) : Ground.UNKNOWN));
         }
         return seen;
     }
@@ -99,28 +103,40 @@ final class Band {
     }
 
     /**
-     * The tight grounded vertical bounds of one field panel for both the vanilla shader and shader-mod fallback.
+     * How far a grounded field panel reaches below its upper end, in blocks.
+     * The fallback of a shader pack stretches with the panel, so one height keeps its wall and snow at one scale.
+     */
+    static double depth(final Look look) {
+        return above(look) + BELOW + Grounds.MAX_RISE;
+    }
+
+    /**
+     * The grounded vertical bounds of one field panel: {@link #depth(Look)} below its upper end, or its whole band.
      * Covers the terrain band and, in open-sky worlds, the local cave or floating band when the player is near.
      */
     static Range groundedRange(final Look look, final Ground ground, final double feetY, final double distance) {
         final double above = above(look);
         final double floorFeet = Math.floor(feetY);
         if (ground.equals(Ground.UNKNOWN)) {
-            return new Range(floorFeet - BELOW, floorFeet + above);
+            return below(look, floorFeet + above, floorFeet - BELOW);
         }
-        final double seamUp = Math.max(0, Math.max(ground.left(), ground.right())) * 0.5;
-        double bottom = ground.foot() - BELOW;
+        // Round seam rise up to whole blocks so the shader-pack fallback stays aligned with the world's block grid.
+        final double seamUp = Math.ceil(Math.max(0, Math.max(ground.left(), ground.right())) * 0.5);
         double top = ground.foot() + ground.rise() + above + seamUp;
         if (look != Look.NETHER) {
             if (feetY < ground.foot() - 2.0 && distance <= CAVE_FAR) {
-                return new Range(floorFeet - BELOW, floorFeet + above);
+                return below(look, floorFeet + above, floorFeet - BELOW);
             }
             if (feetY > ground.foot() + FLOAT_START && distance <= FLOAT_FAR) {
-                bottom = Math.min(bottom, floorFeet - BELOW);
                 top = Math.max(top, floorFeet + above);
             }
         }
-        return new Range(bottom, top);
+        return below(look, top, ground.foot() - BELOW);
+    }
+
+    /** The range from {@code top} down to {@code bottom}, and at least {@link #depth(Look)} tall. */
+    private static Range below(final Look look, final double top, final double bottom) {
+        return new Range(Math.min(bottom, top - depth(look)), top);
     }
 
     /** The skyward vertical bounds of a field panel stretched up to the build limit. */

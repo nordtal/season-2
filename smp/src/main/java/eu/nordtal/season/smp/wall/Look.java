@@ -16,6 +16,9 @@ enum Look {
     END("border/end"),
     PIXEL("border/pixel");
 
+    /** The patterns a field's panels alternate between, so the fallback of a shader pack repeats no strip. */
+    static final int VARIANTS = 8;
+
     /** The pixel look fades its last panels through these models, the outermost first, one block each. */
     private static final String[] PIXEL_FADE = {"border/pixel_fade_1", "border/pixel_fade_2", "border/pixel_fade_3"};
 
@@ -48,11 +51,14 @@ enum Look {
         return field() ? 16 : 8;
     }
 
-    /** The item model, in the namespace {@code nordtal}, of a panel this far from the player. */
-    String model(final double distance) {
+    /**
+     * The item model, in the namespace {@code nordtal}, of a panel this far from the player.
+     * A field's model carries the panel's {@code variant} and whether the wall stands {@code skyward}.
+     */
+    String model(final double distance, final int variant, final boolean skyward) {
         if (field()) {
             // The shader fades a field by its distance from the camera.
-            return model;
+            return model + (skyward ? "_sky_" : "_") + variant;
         }
         final int fromEnd = (int) Math.floor(Band.RADIUS - distance);
         return fromEnd >= 0 && fromEnd < PIXEL_FADE.length ? PIXEL_FADE[fromEnd] : model;

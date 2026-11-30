@@ -161,12 +161,17 @@ public final class StationMenus implements Listener {
 
         @Override
         public void close(final Player player) {
-            player.closeDialog();
-            if (player.getVehicle() instanceof RideableMinecart cart && !rides.driving(cart)) {
-                cart.removePassenger(player);
-            }
+            closeRide(player, rides::driving);
         }
     };
+
+    /** Closes the ride dialog and dismounts {@code player} from a standing minecart. */
+    static void closeRide(final Player player, final java.util.function.Predicate<RideableMinecart> driving) {
+        player.closeDialog();
+        if (player.getVehicle() instanceof RideableMinecart cart && !driving.test(cart)) {
+            cart.removePassenger(player);
+        }
+    }
 
     public StationMenus(
             final RailNetworks networks,

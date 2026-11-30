@@ -1,5 +1,7 @@
 package eu.nordtal.season.smp.rail;
 
+import eu.nordtal.season.packbuilder.map.MapArea;
+import eu.nordtal.season.packbuilder.map.MapPack;
 import eu.nordtal.season.packrendering.ui.Letters;
 import java.util.ArrayList;
 import java.util.List;
@@ -7,46 +9,40 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Computes the ride map's tile viewport, panning, zooming and clipped rail pixel runs.
- * Supports 4 to 64 blocks per pixel over the play area inside the 320 by 192 viewport, and places station labels.
+ * Supports 4 to 64 blocks per pixel over the play area inside the 288 by 192 viewport, and places station labels.
  */
 final class RideMapView {
 
-    /** The play area origin and side in blocks, matching {@code MapArea.PLAY}. */
-    static final int PLAY_MIN_X = 0;
+    /** The play area origin and side in blocks, from {@link MapArea#PLAY}. */
+    static final int PLAY_MIN_X = MapArea.PLAY.minX();
 
-    static final int PLAY_MIN_Z = 0;
-    static final int PLAY_SIZE = 9984;
+    static final int PLAY_MIN_Z = MapArea.PLAY.minZ();
+    static final int PLAY_SIZE = MapArea.PLAY.size();
 
-    /** The five zoom steps in blocks per pixel, matching {@code MapPack.SCALES}. */
-    static final List<Integer> SCALES = List.of(4, 8, 16, 32, 64);
+    /** The five zoom steps in blocks per pixel, from {@link MapPack#SCALES}. */
+    static final List<Integer> SCALES = MapPack.SCALES;
 
-    static final int SCALE_MIN = 4;
+    static final int SCALE_MIN = SCALES.getFirst();
     static final int SCALE_DEFAULT = 8;
-    static final int SCALE_MAX = 64;
+    static final int SCALE_MAX = SCALES.getLast();
 
-    /** Pixels along one side of a map pack glyph, matching {@code MapPack.GLYPH}. */
-    static final int TILE_PX = 32;
+    /** Pixels along one side of a map pack glyph, from {@link MapPack#GLYPH}. */
+    static final int TILE_PX = MapPack.GLYPH;
 
-    /** The glyph rows one text line draws, each lowered by {@link #TILE_PX}, matching {@code MapPack.ROWS}. */
-    static final int TILE_ROWS = 6;
+    /** The glyph rows one text line draws, each lowered by {@link #TILE_PX}, from {@link MapPack#ROWS}. */
+    static final int TILE_ROWS = MapPack.ROWS;
 
-    /** The glyph columns drawn across the 320 px viewport. */
-    static final int TILE_COLUMNS = 10;
+    /** The glyph columns drawn across the 288 px viewport. */
+    static final int TILE_COLUMNS = 9;
 
     /** The glyphs one pan moves the view. */
     static final int PAN_TILES = 2;
 
-    /** The map fonts' name before the blocks per pixel, matching {@code MapPack.FONT}. */
-    static final String FONT = "nordtal:terrain_v3_";
+    /** The map fonts' name before the blocks per pixel, from {@link MapPack#FONT}. */
+    static final String FONT = MapPack.FONT;
 
-    /** First codepoint of each map font, matching {@code MapPack.FIRST_CODEPOINT}. */
-    static final int FIRST_CODEPOINT = 0xF0000;
-
-    /** Codepoint offset from one glyph row to the next lower one, matching {@code MapPack.ROW_OFFSET}. */
-    static final int ROW_OFFSET = 0x2000;
-
-    /** Inner terrain viewport dimensions inside the 322 by 194 dark frame. */
-    static final int VIEW_WIDTH = 320;
+    /** Inner terrain viewport dimensions inside the 290 by 194 dark frame. */
+    static final int VIEW_WIDTH = 288;
 
     static final int VIEW_HEIGHT = 192;
 
@@ -201,7 +197,7 @@ final class RideMapView {
 
         /** Returns the glyph for tile ({@code tx}, {@code ty}) drawn {@code row} glyph rows below the text line. */
         String tileGlyph(final int tx, final int ty, final int row) {
-            return Character.toString(FIRST_CODEPOINT + ty * columns() + tx + row * ROW_OFFSET);
+            return Character.toString(MapPack.tileCodepoint(columns(), tx, ty, row));
         }
 
         String mapFont() {

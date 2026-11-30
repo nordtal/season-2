@@ -141,7 +141,7 @@ final class RideDialog {
 
     static final int MAP_Y = 0;
     static final int MAP_LEFT_W = DialogPanel.TILE;
-    static final int MAP_RIGHT_W = 66;
+    static final int MAP_RIGHT_W = 34;
     static final int MAP_OUTER_W = MAP_LEFT_W + MAP_RIGHT_W;
     static final int MAP_OUTER_H = 194;
     static final int MAP_INNER_X = 1;
@@ -545,14 +545,16 @@ final class RideDialog {
         if (view.visible(view.pixelX(origin.x()), view.pixelY(origin.z()))) {
             return;
         }
+        final RideMapView.Viewport recentered = RideMapView.centredOn(view.scale(), origin.x(), origin.z());
+        if (recentered.equals(view)) {
+            return;
+        }
         final String label = document.label("recenter");
         final int width = Math.min(
                 ZOOM_IN_X - 7 - RECENTER_X,
                 Math.max(76, Letters.visibleWidth(label) + Symbol.BEFORE_TEXT + 2 * BodyLine.PAD));
-        final BodyLine.Press recenterPress = new BodyLine.Press(
-                send.click(player -> answers.update(
-                        player, state.withViewport(RideMapView.centredOn(view.scale(), origin.x(), origin.z())))),
-                null);
+        final BodyLine.Press recenterPress =
+                new BodyLine.Press(send.click(player -> answers.update(player, state.withViewport(recentered))), null);
         canvas.plate(RECENTER_X, CONTROLS_Y, width, Symbol.CART, label, Look.NORMAL, recenterPress);
     }
 

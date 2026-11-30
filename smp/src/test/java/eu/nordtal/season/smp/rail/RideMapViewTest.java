@@ -45,10 +45,13 @@ class RideMapViewTest {
         assertFalse(full.canPanRight());
         assertFalse(full.canPanUp());
         assertFalse(full.canPanDown());
-        assertEquals(82, full.offsetX());
+        assertEquals(66, full.offsetX());
+
+        final RideMapView.Viewport regional = new RideMapView.Viewport(32, 0, 0);
+        assertEquals(0, regional.offsetX());
 
         final RideMapView.Viewport max = new RideMapView.Viewport(16, 99, 99);
-        assertEquals(10, max.tileX());
+        assertEquals(11, max.tileX());
         assertEquals(14, max.tileY());
         assertFalse(max.canPanRight());
         assertFalse(max.canPanDown());
@@ -340,13 +343,13 @@ class RideMapViewTest {
     @Test
     void theCartBadgeClearsNearbyMarkersAndClampedViewportEdges() {
         final RideMapView.Viewport view = new RideMapView.Viewport(RideMapView.SCALE_DEFAULT, 0, 0);
-        for (final int[] point : new int[][] {{80, 50}, {5, 50}, {80, 2}, {0, 0}, {319, 191}}) {
+        for (final int[] point : new int[][] {{80, 50}, {5, 50}, {80, 2}, {0, 0}, {287, 191}}) {
             final int x = point[0];
             final int y = point[1];
             final RailPos origin = new RailPos(x * view.scale(), 64, y * view.scale());
             final List<RideMapView.Marker> markers = List.of(
                     new RideMapView.Marker(x, y, "Spawn"),
-                    new RideMapView.Marker(Math.clamp(x - 17, 0, 319), Math.clamp(y - 10, 0, 191), ""));
+                    new RideMapView.Marker(Math.clamp(x - 17, 0, 287), Math.clamp(y - 10, 0, 191), ""));
             final int[] badge = RideMapView.badgeBox(origin, true, view, markers);
 
             assertNotNull(badge);

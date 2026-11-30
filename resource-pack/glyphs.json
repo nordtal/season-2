@@ -2720,7 +2720,7 @@
         {
           "range": "FE8A0-FE8A7",
           "title": "Ride map frame",
-          "about": "The ride map background and dark 1 px frame in two tiles (256 + 66 = 322 x 194).",
+          "about": "The ride map background and dark 1 px frame in two tiles (256 + 34 = 290 x 194).",
           "glyphs": [
             {
               "code": "FE8A0",
@@ -2730,7 +2730,7 @@
               "height": 194,
               "ascent": 7,
               "status": "keep",
-              "about": "Left 256 x 194 tile of the 322 x 194 dark frame with #2B2B2B interior."
+              "about": "Left 256 x 194 tile of the 290 x 194 dark frame with #2B2B2B interior."
             },
             {
               "code": "FE8A1",
@@ -2740,7 +2740,7 @@
               "height": 194,
               "ascent": 7,
               "status": "keep",
-              "about": "Right 66 x 194 tile of the 322 x 194 dark frame with #2B2B2B interior."
+              "about": "Right 34 x 194 tile of the 290 x 194 dark frame with #2B2B2B interior."
             },
             {
               "code": "FE8A2",
@@ -2750,7 +2750,7 @@
               "height": 194,
               "ascent": 7,
               "status": "keep",
-              "about": "Left 256 x 194 tile of the 322 x 194 dark 1 px frame drawn over terrain tiles."
+              "about": "Left 256 x 194 tile of the 290 x 194 dark 1 px frame drawn over terrain tiles."
             },
             {
               "code": "FE8A3",
@@ -2760,7 +2760,7 @@
               "height": 194,
               "ascent": 7,
               "status": "keep",
-              "about": "Right 66 x 194 tile of the 322 x 194 dark 1 px frame drawn over terrain tiles."
+              "about": "Right 34 x 194 tile of the 290 x 194 dark 1 px frame drawn over terrain tiles."
             }
           ]
         }

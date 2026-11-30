@@ -101,6 +101,11 @@ public final class MapPack {
         return FIRST_CODEPOINT + ty * columns + tx;
     }
 
+    /** Returns the codepoint of tile ({@code tx}, {@code ty}) drawn {@code row} glyph rows below the text line. */
+    public static int tileCodepoint(final int columns, final int tx, final int ty, final int row) {
+        return codepoint(columns, tx, ty) + row * ROW_OFFSET;
+    }
+
     private static BufferedImage sheet(
             final BufferedImage whole, final int sx, final int sy, final int sheetCols, final int sheetRows) {
         final int width = sheetCols * GLYPH;
@@ -123,7 +128,7 @@ public final class MapPack {
         for (int dy = 0; dy < sheetRows; dy++) {
             final StringBuilder line = new StringBuilder(sheetCols * 2);
             for (int dx = 0; dx < sheetCols; dx++) {
-                line.appendCodePoint(codepoint(columns, sx + dx, sy + dy) + row * ROW_OFFSET);
+                line.appendCodePoint(tileCodepoint(columns, sx + dx, sy + dy, row));
             }
             lines.add(line.toString());
         }

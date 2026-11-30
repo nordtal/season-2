@@ -103,9 +103,9 @@ class RideDialogTest {
     void theDestinationsDistanceStandsClearAboveItsNameAndPin() {
         assertEquals(0, RideDialog.MAP_Y);
         assertEquals(177, RideDialog.ACTION_Y);
-        assertEquals(333, RideDialog.ITIN_LINE_X);
-        assertEquals(345, RideDialog.ITIN_TEXT_X);
-        assertEquals(153, RideDialog.ITIN_TEXT_W);
+        assertEquals(301, RideDialog.ITIN_LINE_X);
+        assertEquals(313, RideDialog.ITIN_TEXT_X);
+        assertEquals(185, RideDialog.ITIN_TEXT_W);
         assertEquals(151, RideDialog.DEST_DIST_Y);
         assertEquals(160, RideDialog.DEST_NAME_Y);
         assertEquals(2, RideDialog.DEST_NAME_Y - RideDialog.LINE_BOTTOM_Y);
@@ -114,13 +114,13 @@ class RideDialogTest {
     }
 
     @Test
-    void longStationNamesFitInSmallFontInTheItineraryAndThirtyTwoCharsFitInOneListRow() {
-        final String longName = "Ferry Landing at Saltmarsh";
-        assertEquals(MenuFont.fold(longName), MenuFont.fit(longName, RideDialog.ITIN_TEXT_W));
-        final String longest = "Bernsteinbucht am Nordfjordhafen";
-        assertEquals(32, longest.length());
-        final int room = BodyLine.rowRoom(RideDialog.ROW, false, "12,400 m");
-        assertTrue(Letters.visibleWidth(longest) <= room, "room " + room + " for " + Letters.visibleWidth(longest));
+    void thirtyTwoCharacterStationNamesFitInFullInTheItineraryAndInOneListRow() {
+        for (final String longest : List.of("Ferry Landing at Saltmarsh Point", "Bernsteinbucht am Nordfjordhafen")) {
+            assertEquals(32, longest.length());
+            assertEquals(MenuFont.fold(longest), MenuFont.fit(longest, RideDialog.ITIN_TEXT_W));
+            final int room = BodyLine.rowRoom(RideDialog.ROW, false, "12,400 m");
+            assertTrue(Letters.visibleWidth(longest) <= room, "room " + room + " for " + Letters.visibleWidth(longest));
+        }
     }
 
     @Test
@@ -215,6 +215,60 @@ class RideDialogTest {
                         NOOP)
                 .build(FocusRing.Ground.BEVEL_FOOT);
         assertTrue(containsGlyph(pannedBuilt, "Recenter"), "recenter appears when cart leaves viewport");
+
+        final RideDialog.Context outsidePlay = new RideDialog.Context(
+                new RailGraph(List.of(new RailPos(-1000, 64, -1000)), List.of(), List.of()),
+                new RailPos(-1000, 64, -1000),
+                List.of(),
+                Set.of(),
+                List.of(new RideList.Stop(destId, "Harbour", 480, true)),
+                "Spawn");
+        final Component clampedBuilt = RideDialog.buildMapCanvas(
+                        rideDocument(),
+                        outsidePlay,
+                        RideDialog.State.initial()
+                                .withViewport(new RideMapView.Viewport(RideMapView.SCALE_DEFAULT, 0, 0)),
+                        fakeSend(),
+                        NOOP)
+                .build(FocusRing.Ground.BEVEL_FOOT);
+        assertFalse(containsGlyph(clampedBuilt, "Recenter"), "recenter stays hidden when clamped view cannot move");
+    }
+
+    @Test
+    void closingTheRideDialogDismountsAStandingCartAndLeavesADrivenCartAlone() {
+        final boolean[] closed = {false};
+        final boolean[] ejected = {false};
+        final org.bukkit.entity.minecart.RideableMinecart cart =
+                (org.bukkit.entity.minecart.RideableMinecart) java.lang.reflect.Proxy.newProxyInstance(
+                        RideDialogTest.class.getClassLoader(),
+                        new Class<?>[] {org.bukkit.entity.minecart.RideableMinecart.class},
+                        (proxy, method, args) -> {
+                            if (method.getName().equals("removePassenger")) {
+                                ejected[0] = true;
+                                return true;
+                            }
+                            throw new UnsupportedOperationException(method.getName());
+                        });
+        final Player rider = (Player) java.lang.reflect.Proxy.newProxyInstance(
+                RideDialogTest.class.getClassLoader(), new Class<?>[] {Player.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("closeDialog")) {
+                        closed[0] = true;
+                        return null;
+                    }
+                    if (method.getName().equals("getVehicle")) {
+                        return cart;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+
+        StationMenus.closeRide(rider, ignored -> true);
+        assertTrue(closed[0]);
+        assertFalse(ejected[0], "a driven cart must not be dismounted");
+
+        closed[0] = false;
+        StationMenus.closeRide(rider, ignored -> false);
+        assertTrue(closed[0]);
+        assertTrue(ejected[0], "a standing cart must be dismounted on close");
     }
 
     @Test

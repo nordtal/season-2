@@ -94,7 +94,7 @@ dependencies {
 
     testImplementation(testFixtures(project(":common")))
     testImplementation(testFixtures(project(":pack-rendering")))
-    testImplementation(project(":pack-builder"))
+    implementation(project(":pack-builder"))
     testImplementation(rigGenerator.output)
 
     // :database and :settings only compile against JDBI.

@@ -171,9 +171,13 @@ final class WallDisplay {
             } else if (change.remodelled().containsKey(panel)) {
                 final Viewer.Shown before =
                         Objects.requireNonNull(viewer.shown().get(panel));
+                final Band.Range beforeTarget = viewer.skyward()
+                        ? Band.skyRange(
+                                before.seen().ground(), before.grounded(), world.getMinHeight(), world.getMaxHeight())
+                        : before.grounded();
                 final int entity = viewer.remodel(panel, after, grounded);
                 packets.remodel(id, entity, after);
-                if (!before.grounded().equals(grounded)) {
+                if (!beforeTarget.equals(target)) {
                     packets.stretch(id, entity, y, target, ticks);
                 }
             } else {

@@ -286,14 +286,14 @@ function TypedReferenceList({
       {values.map((value, index) => (
         <span
           key={`${value}-${index}`}
-          className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-md border border-border bg-card py-0.5 pr-1 pl-2 text-xs"
+          className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-md border border-border bg-control py-0.5 pr-1 pl-2 text-xs"
         >
           <span className="truncate">{value}</span>
           <button
             type="button"
             disabled={disabled}
             aria-label={t("steward.form.remove-named", { name: value })}
-            className="rounded-sm p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none"
+            className="rounded-sm p-0.5 text-muted-foreground hover:bg-control-hover hover:text-foreground disabled:pointer-events-none"
             onClick={() => onChange(values.filter((_, at) => at !== index))}
           >
             <XIcon aria-hidden className="size-3.5" />

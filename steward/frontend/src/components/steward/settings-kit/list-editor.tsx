@@ -127,7 +127,7 @@ export function ListEditor<R>({
             aria-selected={selected === undefined ? undefined : selected === index}
             className={cn(
               "col-span-full grid min-h-row grid-cols-subgrid items-center border-b border-border py-1",
-              selected === index && "bg-card",
+              selected === index && "bg-control",
               dragged !== null && dragged !== index && "transition-colors",
             )}
             onFocusCapture={() => onSelect?.(index)}

@@ -44,20 +44,27 @@ final class RideMapView {
     /** Inner terrain viewport dimensions inside the 290 by 194 dark frame. */
     static final int VIEW_WIDTH = 288;
 
-    static final int VIEW_HEIGHT = 192;
+    static final int VIEW_HEIGHT = MapPack.VIEW_HEIGHT;
 
     /** The widest name a map label shows before it is cut with an ellipsis. */
     static final int LABEL_TEXT = 97;
 
     private static final int BADGE_W = 17;
     private static final int BADGE_H = 13;
+    private static final int MAX_BADGE_SHIFT = 10;
+    private static final int BADGE_MARKER_ADVANTAGE = 2;
 
     private static final int MAX_LABEL_SHIFT = 4;
     private static final int LABEL_MARKER_ADVANTAGE = 2;
     private static final int ROUTE_PIXEL_COST = (LABEL_TEXT + 2) * LabelBox.HEIGHT + 1;
 
-    /** A station marker's side in pixels, centred on its station. */
+    /** A station marker's side in pixels at close/mid zooms, centred on its station. */
     static final int MARKER = 9;
+
+    /** A smaller station marker's side in pixels for unselected stations at far zooms (32 and 64 bpp). */
+    static final int MARKER_SMALL = 5;
+
+    private static final int FAR_ZOOM_SCALE = 32;
 
     /** Rasterized layer priority, painted in ascending order. */
     enum Layer {
@@ -97,8 +104,13 @@ final class RideMapView {
         }
     }
 
-    /** A station on the map at viewport pixel ({@code px}, {@code py}) with the name its label shows. */
-    record Marker(int px, int py, String name) {}
+    /** A station on the map at viewport pixel ({@code px}, {@code py}) with its label name and rendered side. */
+    record Marker(int px, int py, String name, int size) {
+
+        Marker(final int px, final int py, final String name) {
+            this(px, py, name, MARKER);
+        }
+    }
 
     /** One viewport state: zoom scale (4 to 64 blocks/px) and top-left terrain tile indices. */
     record Viewport(int scale, int tileX, int tileY) {
@@ -125,6 +137,11 @@ final class RideMapView {
         /** Horizontal pixel offset centring the play area when it is narrower than the viewport. */
         int offsetX() {
             return Math.max(0, (VIEW_WIDTH - PLAY_SIZE / scale) / 2);
+        }
+
+        /** Vertical pixel offset centring the play area when it is shorter than the viewport. */
+        int offsetY() {
+            return MapPack.verticalOffset(PLAY_SIZE / scale);
         }
 
         int maxTileX() {
@@ -179,7 +196,7 @@ final class RideMapView {
                 return this;
             }
             final int centreBlockX = PLAY_MIN_X + (tileX * TILE_PX + VIEW_WIDTH / 2 - offsetX()) * scale;
-            final int centreBlockZ = PLAY_MIN_Z + (tileY * TILE_PX + VIEW_HEIGHT / 2) * scale;
+            final int centreBlockZ = PLAY_MIN_Z + (tileY * TILE_PX + VIEW_HEIGHT / 2 - offsetY()) * scale;
             return centredOn(nextScale, centreBlockX, centreBlockZ);
         }
 
@@ -188,7 +205,7 @@ final class RideMapView {
         }
 
         int pixelY(final int blockZ) {
-            return Math.floorDiv(blockZ - PLAY_MIN_Z, scale) - tileY * TILE_PX;
+            return Math.floorDiv(blockZ - PLAY_MIN_Z, scale) - tileY * TILE_PX + offsetY();
         }
 
         boolean visible(final int px, final int py) {
@@ -492,17 +509,35 @@ final class RideMapView {
         return best;
     }
 
-    /** Returns the left edge of a marker centred on viewport x {@code px}, kept inside the viewport. */
+    /** Returns the rendered marker side for a station at {@code scale}: smaller for unselected far-zoom markers. */
+    static int markerSize(final int scale, final boolean destination) {
+        return !destination && scale >= FAR_ZOOM_SCALE ? MARKER_SMALL : MARKER;
+    }
+
+    /** Returns the left edge of a {@code size}-px marker centred on viewport x {@code px}, inside the viewport. */
+    static int markerX(final int px, final int size) {
+        return Math.clamp(px - size / 2, 0, VIEW_WIDTH - size);
+    }
+
+    /** Returns the top edge of a {@code size}-px marker centred on viewport y {@code py}, inside the viewport. */
+    static int markerY(final int py, final int size) {
+        return Math.clamp(py - size / 2, 0, VIEW_HEIGHT - size);
+    }
+
+    /** Returns the left edge of a standard marker centred on viewport x {@code px}, kept inside the viewport. */
     static int markerX(final int px) {
-        return Math.clamp(px - MARKER / 2, 0, VIEW_WIDTH - MARKER);
+        return markerX(px, MARKER);
     }
 
-    /** Returns the top edge of a marker centred on viewport y {@code py}, kept inside the viewport. */
+    /** Returns the top edge of a standard marker centred on viewport y {@code py}, kept inside the viewport. */
     static int markerY(final int py) {
-        return Math.clamp(py - MARKER / 2, 0, VIEW_HEIGHT - MARKER);
+        return markerY(py, MARKER);
     }
 
-    /** Finds the nearest clear box to the cart badge's preferred position inside the viewport. */
+    /**
+     * Finds a clear box for the cart badge near {@code origin}, or {@code null} when crowded.
+     * Limits the shift so the badge never drifts closer to another station than to the rider's own position.
+     */
     static int @Nullable [] badgeBox(
             final RailPos origin, final boolean atStation, final Viewport view, final List<Marker> markers) {
         final int ox = view.pixelX(origin.x());
@@ -512,31 +547,86 @@ final class RideMapView {
         }
         final int maxX = VIEW_WIDTH - BADGE_W;
         final int maxY = VIEW_HEIGHT - BADGE_H;
-        final int preferredX = Math.clamp(atStation ? markerX(ox) - BADGE_W : ox - BADGE_W / 2, 0, maxX);
-        final int preferredY = Math.clamp(atStation ? markerY(oy) - BADGE_H - 2 : oy - BADGE_H / 2, 0, maxY);
-        for (int distance = 0; distance <= maxX + maxY; distance++) {
-            final int left = Math.max(0, preferredX - distance);
-            final int right = Math.min(maxX, preferredX + distance);
-            for (int x = left; x <= right; x++) {
-                final int dy = distance - Math.abs(x - preferredX);
-                final int top = preferredY - dy;
-                if (top >= 0 && badgeClearsMarkers(x, top, markers)) {
-                    return new int[] {x, top, BADGE_W, BADGE_H};
-                }
-                final int bottom = preferredY + dy;
-                if (dy > 0 && bottom <= maxY && badgeClearsMarkers(x, bottom, markers)) {
-                    return new int[] {x, bottom, BADGE_W, BADGE_H};
+        final int[][] anchors = badgeAnchors(ox, oy, atStation, originMarkerSize(ox, oy, view, markers), maxX, maxY);
+        for (int distance = 0; distance <= MAX_BADGE_SHIFT; distance++) {
+            for (final int[] anchor : anchors) {
+                final int[] found =
+                        searchBadgeRing(anchor[0], anchor[1], distance, maxX, maxY, ox, oy, atStation, markers);
+                if (found != null) {
+                    return found;
                 }
             }
         }
         return null;
     }
 
-    private static boolean badgeClearsMarkers(final int x, final int y, final List<Marker> markers) {
+    private static int originMarkerSize(final int ox, final int oy, final Viewport view, final List<Marker> markers) {
         for (final Marker marker : markers) {
-            final int left = markerX(marker.px());
-            final int top = markerY(marker.py());
-            if (x + BADGE_W >= left && left + MARKER >= x && y + BADGE_H >= top && top + MARKER >= y) {
+            if (marker.px() == ox && marker.py() == oy) {
+                return marker.size();
+            }
+        }
+        return markerSize(view.scale(), false);
+    }
+
+    private static int[][] badgeAnchors(
+            final int ox, final int oy, final boolean atStation, final int size, final int maxX, final int maxY) {
+        if (!atStation) {
+            return new int[][] {{Math.clamp(ox - BADGE_W / 2, 0, maxX), Math.clamp(oy - BADGE_H / 2, 0, maxY)}};
+        }
+        final int left = markerX(ox, size);
+        final int top = markerY(oy, size);
+        final int above = top - BADGE_H - 2;
+        final int below = top + size + 2;
+        final int west = left - BADGE_W;
+        final int east = left + size;
+        return new int[][] {
+            {Math.clamp(west, 0, maxX), Math.clamp(above, 0, maxY)},
+            {Math.clamp(east, 0, maxX), Math.clamp(above, 0, maxY)},
+            {Math.clamp(west, 0, maxX), Math.clamp(below, 0, maxY)},
+            {Math.clamp(east, 0, maxX), Math.clamp(below, 0, maxY)}
+        };
+    }
+
+    private static int @Nullable [] searchBadgeRing(
+            final int anchorX,
+            final int anchorY,
+            final int distance,
+            final int maxX,
+            final int maxY,
+            final int ox,
+            final int oy,
+            final boolean atStation,
+            final List<Marker> markers) {
+        final int left = Math.max(0, anchorX - distance);
+        final int right = Math.min(maxX, anchorX + distance);
+        for (int x = left; x <= right; x++) {
+            final int dy = distance - Math.abs(x - anchorX);
+            final int top = anchorY - dy;
+            if (top >= 0 && badgeFits(x, top, ox, oy, atStation, markers)) {
+                return new int[] {x, top, BADGE_W, BADGE_H};
+            }
+            final int bottom = anchorY + dy;
+            if (dy > 0 && bottom <= maxY && badgeFits(x, bottom, ox, oy, atStation, markers)) {
+                return new int[] {x, bottom, BADGE_W, BADGE_H};
+            }
+        }
+        return null;
+    }
+
+    private static boolean badgeFits(
+            final int x, final int y, final int ox, final int oy, final boolean atStation, final List<Marker> markers) {
+        final double minOtherDistance = rectPointDistance(x, y, BADGE_W, BADGE_H, ox, oy) + BADGE_MARKER_ADVANTAGE;
+        for (final Marker marker : markers) {
+            final int size = marker.size();
+            final int left = markerX(marker.px(), size);
+            final int top = markerY(marker.py(), size);
+            if (x + BADGE_W >= left && left + size >= x && y + BADGE_H >= top && top + size >= y) {
+                return false;
+            }
+            final boolean isOriginStation = atStation && marker.px() == ox && marker.py() == oy;
+            if (!isOriginStation
+                    && rectPointDistance(x, y, BADGE_W, BADGE_H, left + size / 2, top + size / 2) < minOtherDistance) {
                 return false;
             }
         }
@@ -545,13 +635,14 @@ final class RideMapView {
 
     /** Candidate positions around a marker: sides, aligned above and below, and diagonal corners, 1 px clear. */
     private static int[][] sides(final Marker marker, final int width) {
-        final int x = markerX(marker.px());
-        final int y = markerY(marker.py());
-        final int top = y + MARKER / 2 - LabelBox.HEIGHT / 2;
-        final int centre = x + MARKER / 2 - width / 2;
+        final int size = marker.size();
+        final int x = markerX(marker.px(), size);
+        final int y = markerY(marker.py(), size);
+        final int top = y + size / 2 - LabelBox.HEIGHT / 2;
+        final int centre = x + size / 2 - width / 2;
         final int above = y - 1 - LabelBox.HEIGHT;
-        final int below = y + MARKER + 1;
-        final int right = x + MARKER + 1;
+        final int below = y + size + 1;
+        final int right = x + size + 1;
         final int left = x - 1 - width;
         return new int[][] {
             {right, top},
@@ -559,9 +650,9 @@ final class RideMapView {
             {centre, above},
             {centre, below},
             {x, above},
-            {x + MARKER - width, above},
+            {x + size - width, above},
             {x, below},
-            {x + MARKER - width, below},
+            {x + size - width, below},
             {right, above},
             {left, above},
             {right, below},
@@ -576,14 +667,16 @@ final class RideMapView {
             final List<int[]> avoid,
             final List<LabelBox> placed) {
         final Marker marker = markers.get(markerIndex);
-        final double minOtherDistance =
-                markerDistance(box, markerX(marker.px()), markerY(marker.py())) + LABEL_MARKER_ADVANTAGE;
+        final double minOtherDistance = markerDistance(
+                        box, markerX(marker.px(), marker.size()), markerY(marker.py(), marker.size()), marker.size())
+                + LABEL_MARKER_ADVANTAGE;
         for (int index = 0; index < markers.size(); index++) {
             final Marker other = markers.get(index);
-            final int x = markerX(other.px());
-            final int y = markerY(other.py());
-            if (box.overlaps(x - 1, y - 1, MARKER + 2, MARKER + 2)
-                    || (index != markerIndex && markerDistance(box, x, y) < minOtherDistance)) {
+            final int size = other.size();
+            final int x = markerX(other.px(), size);
+            final int y = markerY(other.py(), size);
+            if (box.overlaps(x - 1, y - 1, size + 2, size + 2)
+                    || (index != markerIndex && markerDistance(box, x, y, size) < minOtherDistance)) {
                 return true;
             }
         }
@@ -601,11 +694,15 @@ final class RideMapView {
     }
 
     /** Measures from the rendered marker centre to the nearest pixel of the label box. */
-    private static double markerDistance(final LabelBox box, final int markerX, final int markerY) {
-        final int x = markerX + MARKER / 2;
-        final int y = markerY + MARKER / 2;
-        final int dx = x - Math.clamp(x, box.x(), box.x() + box.width() - 1);
-        final int dy = y - Math.clamp(y, box.y(), box.y() + LabelBox.HEIGHT - 1);
+    private static double markerDistance(final LabelBox box, final int markerX, final int markerY, final int size) {
+        return rectPointDistance(
+                box.x(), box.y(), box.width(), LabelBox.HEIGHT, markerX + size / 2, markerY + size / 2);
+    }
+
+    private static double rectPointDistance(
+            final int rx, final int ry, final int rw, final int rh, final int px, final int py) {
+        final int dx = px - Math.clamp(px, rx, rx + rw - 1);
+        final int dy = py - Math.clamp(py, ry, ry + rh - 1);
         return Math.sqrt(dx * dx + dy * dy);
     }
 

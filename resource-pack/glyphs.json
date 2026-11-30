@@ -8354,6 +8354,16 @@
               "ascent": 7,
               "status": "keep",
               "about": "7 x 8 white tintable destination pin for the itinerary destination row."
+            },
+            {
+              "code": "FE917",
+              "title": "Small map station disc",
+              "constant": "UI_MAP_DISC_SMALL",
+              "texture": "nordtal:ui/kit/map_disc_small.png",
+              "height": 5,
+              "ascent": 7,
+              "status": "keep",
+              "about": "5 x 5 round station marker for far map zooms: dark outline, white ring and dark centre."
             }
           ]
         },

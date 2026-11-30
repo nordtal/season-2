@@ -57,8 +57,12 @@ class RideTerrainTest {
 
             final BufferedImage content = composite(body, view.mapFont(), MapPack.files(Map.of(scale, terrain(scale))));
             final int startX = 1 + view.offsetX();
+            final int startY = 1 + view.offsetY();
             final int width = Math.min(RideMapView.VIEW_WIDTH, RideMapView.PLAY_SIZE / scale);
-            assertAll(() -> assertTopTerrainRow(content, startX, width, scale), () -> assertFooterGap(content, scale));
+            final int height = Math.min(RideMapView.VIEW_HEIGHT, RideMapView.PLAY_SIZE / scale);
+            assertAll(
+                    () -> assertTerrainBounds(content, startX, startY, width, height, scale),
+                    () -> assertFooterGap(content, scale));
         }
     }
 
@@ -75,10 +79,20 @@ class RideTerrainTest {
         return terrain;
     }
 
-    private static void assertTopTerrainRow(
-            final BufferedImage content, final int startX, final int width, final int scale) {
+    private static void assertTerrainBounds(
+            final BufferedImage content,
+            final int startX,
+            final int startY,
+            final int width,
+            final int height,
+            final int scale) {
         for (int x = startX; x < startX + width; x++) {
-            assertEquals(TERRAIN, content.getRGB(x, 1), "top terrain row at " + x + ", scale " + scale);
+            assertEquals(TERRAIN, content.getRGB(x, startY), "top terrain row at " + x + ", scale " + scale);
+            assertEquals(
+                    TERRAIN, content.getRGB(x, startY + height - 1), "bottom terrain row at " + x + ", scale " + scale);
+            if (startY > 1) {
+                assertEquals(0xFF2B2B2B, content.getRGB(x, 1), "centred top margin at " + x + ", scale " + scale);
+            }
         }
     }
 

@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 
 import { bytes, dateTime, percent, relative, NO_VALUE } from "@/lib/format"
-import { alertsForService, currentAlerts, partitionServiceAlerts } from "@/lib/alerts"
+import { alertsForService, alertsUnavailableCause, currentAlerts, partitionServiceAlerts } from "@/lib/alerts"
 import { useAlerts, useConfigs, useMetrics, useService } from "@/lib/queries"
 import { ServiceConsole } from "@/components/steward/console"
 import { NETWORK, NETWORK_PAGE, ServiceSettings } from "@/components/steward/settings"
@@ -20,7 +20,15 @@ import { RecreateButton, useRecreateGate } from "@/components/steward/recreate"
 import { ServiceOnlineLine } from "@/components/steward/online"
 import { AskButton, CancelButton, ENDINGS, StageBadge, cancellable } from "@/pages/operations"
 import { runPath } from "@/lib/run-path"
-import { AlertCue, DriftBadge, RunStatus, ServiceState, restingMode, runKind } from "@/components/steward/status"
+import {
+  AlertCue,
+  AlertsUnavailableBadge,
+  DriftBadge,
+  RunStatus,
+  ServiceState,
+  restingMode,
+  runKind,
+} from "@/components/steward/status"
 import type { Alert, Run } from "@/lib/api"
 import { touches, useRunLock } from "@/lib/run-lock"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
@@ -189,6 +197,7 @@ function ServiceView({
 }) {
   const service = useService(name)
   const alerts = useAlerts()
+  const alertsUnavailable = alertsUnavailableCause(alerts)
   const serviceAlerts = alertsForService(name, currentAlerts(alerts))
   const { stateAlerts, extraAlerts } = partitionServiceAlerts(service.data, serviceAlerts)
   const configs = useConfigs()
@@ -252,7 +261,11 @@ function ServiceView({
         state={
           <>
             <StateBadges service={service.data} alerts={stateAlerts} className="items-center" />
-            {extraAlerts.length > 0 ? <AlertCue alerts={extraAlerts} /> : null}
+            {alertsUnavailable ? (
+              <AlertsUnavailableBadge cause={alertsUnavailable} />
+            ) : extraAlerts.length > 0 ? (
+              <AlertCue alerts={extraAlerts} />
+            ) : null}
           </>
         }
         actions={<ServiceActions name={name} service={service.data} />}

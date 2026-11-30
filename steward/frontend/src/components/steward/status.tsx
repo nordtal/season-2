@@ -151,6 +151,19 @@ export function AlertCue({ alerts, className }: { alerts: readonly Alert[]; clas
   )
 }
 
+/** Shows that alert readings could not be read, carrying the concrete cause in its tooltip. */
+export function AlertsUnavailableBadge({ cause, className }: { cause: string; className?: string }) {
+  return (
+    <StatusBadge
+      tone="warn"
+      tipContent={t("steward.overview.alerts-unavailable-cause", { cause })}
+      className={className}
+    >
+      {t("steward.overview.alerts-unavailable")}
+    </StatusBadge>
+  )
+}
+
 /** The trigger is a focusable span, so a mark that is not a control still answers the keyboard. */
 export function Tip({ content, children, className }: { content: ReactNode; children: ReactNode; className?: string }) {
   return (

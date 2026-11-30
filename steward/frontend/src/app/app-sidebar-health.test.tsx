@@ -290,5 +290,79 @@ describe("NavList - health dots and open alert cues", () => {
     await waitFor(() => expect(within(row("SMP")).queryByLabelText(/not read/i)).toBeNull())
     expect(within(row("Backups")).queryByRole("img")).toBeNull()
     expect(document.querySelector("[data-alert-dot]")).toBeNull()
+    const unavailable = await screen.findByText("Alerts unavailable")
+    expect(tipOf(unavailable)).toContain("docker socket refused")
+  })
+
+  it("keeps keyboard focus on an expanded navigation link when alerts appear and clear", async () => {
+    let alertsBody: unknown = { checkedAt: new Date().toISOString(), level: "ok", alerts: [] }
+    const fetchImpl = vi.fn<(url: string) => Promise<Response>>(async (url: string) => {
+      if (url === "/api/topology") return json(NETWORK_MAP)
+      if (url === "/api/services") {
+        return json({
+          services: [service({ service: "proxy" }), service({ service: "smp" }), service({ service: "limbo" })],
+          drift: { checkedAt: new Date().toISOString(), reached: true, unverifiable: [] },
+        })
+      }
+      if (url === "/api/alerts") return json(alertsBody)
+      throw new Error(`the sidebar asked for ${url}, which this test did not expect`)
+    })
+
+    vi.stubGlobal("fetch", fetchImpl)
+    const root = createRootRoute()
+    const routeTree = root.addChildren([
+      createRoute({ getParentRoute: () => root, path: "/", component: () => <NavList /> }),
+      createRoute({ getParentRoute: () => root, path: "/network", component: nothing }),
+      createRoute({ getParentRoute: () => root, path: "/services/$name", component: nothing }),
+      createRoute({ getParentRoute: () => root, path: "/npcs", component: nothing }),
+      createRoute({ getParentRoute: () => root, path: "/translations", component: nothing }),
+      createRoute({ getParentRoute: () => root, path: "/updates", component: nothing }),
+      createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
+      createRoute({ getParentRoute: () => root, path: "/backups", component: nothing }),
+      createRoute({ getParentRoute: () => root, path: "/backups/$id", component: nothing }),
+      createRoute({ getParentRoute: () => root, path: "/users", component: nothing }),
+      createRoute({ getParentRoute: () => root, path: "/payments", component: nothing }),
+      createRoute({ getParentRoute: () => root, path: "/journal", component: nothing }),
+      createRoute({ getParentRoute: () => root, path: "/system", component: nothing }),
+    ])
+    const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ["/"] }) })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <SidebarProvider>
+            <RouterProvider router={router} />
+          </SidebarProvider>
+        </TooltipProvider>
+      </QueryClientProvider>,
+    )
+
+    const backupsLink = await waitFor(() => row("Backups"))
+    backupsLink.focus()
+    expect(document.activeElement).toBe(backupsLink)
+
+    alertsBody = {
+      checkedAt: new Date().toISOString(),
+      level: "warn",
+      alerts: [
+        {
+          type: "backup",
+          level: "warn",
+          subject: "offsite copy",
+          title: { key: "alert.no-offsite", args: {} },
+          detail: [],
+          measured: [],
+          path: "/backups",
+        },
+      ],
+    }
+    await queryClient.invalidateQueries({ queryKey: ["alerts"] })
+    await waitFor(() => expect(within(row("Backups")).getByRole("img")).toBeTruthy())
+    expect(document.activeElement).toBe(backupsLink)
+
+    alertsBody = { checkedAt: new Date().toISOString(), level: "ok", alerts: [] }
+    await queryClient.invalidateQueries({ queryKey: ["alerts"] })
+    await waitFor(() => expect(within(row("Backups")).queryByRole("img")).toBeNull())
+    expect(document.activeElement).toBe(backupsLink)
   })
 })

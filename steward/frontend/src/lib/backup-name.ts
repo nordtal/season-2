@@ -36,5 +36,5 @@ function compareBackup(a: Backup, b: Backup): number {
   const bTime = Date.parse(b.modified)
   if (Number.isFinite(aTime) && Number.isFinite(bTime) && aTime !== bTime) return bTime - aTime
   if (a.bytes !== b.bytes) return b.bytes - a.bytes
-  return a.name.localeCompare(b.name)
+  return a.name < b.name ? -1 : a.name > b.name ? 1 : 0
 }

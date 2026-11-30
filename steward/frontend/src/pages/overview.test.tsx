@@ -493,4 +493,22 @@ describe("OverviewPage - full-width Services table with problem cues and shownDr
     const hgRow = await waitFor(() => document.querySelector<HTMLElement>('[data-service-row="hunger-games"]')!)
     expect(hgRow.getAttribute("data-service-problem")).toBeNull()
   })
+
+  it("shows Alerts unavailable instead of a skeleton when the first reading is unreadable without checkedAt", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        alerts: () =>
+          Promise.resolve({
+            level: "warn",
+            unreadable: "docker socket refused",
+            alerts: [],
+          }),
+      }),
+    )
+    draw()
+
+    const badge = await screen.findByText("Alerts unavailable")
+    expect(tipOf(badge)).toContain("docker socket refused")
+  })
 })

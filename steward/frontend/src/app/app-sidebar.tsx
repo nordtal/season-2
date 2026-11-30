@@ -2,9 +2,16 @@ import { Link, useRouterState } from "@tanstack/react-router"
 
 import { pathMatches, resolveHref, useNavigation } from "@/app/navigation"
 import { ShortcutKeys } from "@/components/steward/kbd"
-import { alertAccessibleSummary, alertsForNavEntry, currentAlerts } from "@/lib/alerts"
+import { alertAccessibleSummary, alertsForNavEntry, alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
 import { useAlerts, useServices } from "@/lib/queries"
-import { AlertDot, AlertTooltipContent, HealthDot, Hint, ServiceState } from "@/components/steward/status"
+import {
+  AlertDot,
+  AlertsUnavailableBadge,
+  AlertTooltipContent,
+  HealthDot,
+  Hint,
+  ServiceState,
+} from "@/components/steward/status"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 
@@ -23,6 +30,7 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
   const services = useServices()
   const alerts = useAlerts()
   const openAlerts = currentAlerts(alerts)
+  const alertsUnavailable = alertsUnavailableCause(alerts)
 
   return (
     <nav
@@ -100,19 +108,32 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
               )
               return (
                 <li key={entry.id}>
-                  {tipContent ? (
-                    <Hint tip={tipContent} side="right">
-                      {link}
-                    </Hint>
-                  ) : (
-                    link
-                  )}
+                  <Hint tip={tipContent} side="right">
+                    {link}
+                  </Hint>
                 </li>
               )
             })}
           </ul>
         </div>
       ))}
+      {alertsUnavailable ? (
+        collapsed ? (
+          <Hint tip={t("steward.overview.alerts-unavailable-cause", { cause: alertsUnavailable })} side="right">
+            <span
+              role="img"
+              tabIndex={0}
+              aria-label={`${t("steward.overview.alerts-unavailable")}. ${t("steward.overview.alerts-unavailable-cause", { cause: alertsUnavailable })}`}
+              data-alerts-unavailable=""
+              className="size-2 shrink-0 rounded-full bg-warning focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            />
+          </Hint>
+        ) : (
+          <div className="px-2.5">
+            <AlertsUnavailableBadge cause={alertsUnavailable} />
+          </div>
+        )
+      ) : null}
     </nav>
   )
 }

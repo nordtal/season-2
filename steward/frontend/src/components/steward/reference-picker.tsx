@@ -504,8 +504,8 @@ function Options({
               role="option"
               aria-selected={on}
               className={cn(
-                "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-control",
-                on && "bg-control",
+                "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm",
+                on ? "bg-control-hover font-medium text-foreground" : "hover:bg-control",
               )}
               style={asTree && choice.depth ? { paddingLeft: `${0.5 + choice.depth * 1.25}rem` } : undefined}
               onClick={() => onPick(choice)}
@@ -523,9 +523,7 @@ function Options({
                   {choice.id}
                 </span>
               )}
-              {multi ? (
-                <CheckIcon aria-hidden className={cn("size-4 shrink-0", on ? "opacity-100" : "opacity-0")} />
-              ) : null}
+              <CheckIcon aria-hidden className={cn("size-4 shrink-0", on ? "opacity-100" : "opacity-0")} />
             </button>
           )
         })}

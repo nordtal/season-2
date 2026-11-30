@@ -6,6 +6,7 @@ import {
   alertsForBackups,
   alertsForHostMetric,
   alertsForService,
+  alertsUnavailableCause,
   currentAlerts,
   deduplicateAlerts,
   partitionServiceAlerts,
@@ -13,7 +14,7 @@ import {
 } from "@/lib/alerts"
 import { latestBackup } from "@/lib/backup-name"
 import { bytes, count, percent, relativeShort, NO_VALUE } from "@/lib/format"
-import { errorMessage, type Alert, type AlertLevel, type MetricPoint, type Service } from "@/lib/api"
+import type { Alert, AlertLevel, MetricPoint, Service } from "@/lib/api"
 import {
   useActiveRun,
   useAlerts,
@@ -41,6 +42,7 @@ import { UsageBar } from "@/components/steward/stat"
 import {
   AlertCue,
   AlertDot,
+  AlertsUnavailableBadge,
   AlertTooltipContent,
   DriftMark,
   Hint,
@@ -91,17 +93,13 @@ export function OverviewPage() {
 }
 
 function NetworkStateBadge({ alerts }: { alerts: ReturnType<typeof useAlerts> }) {
-  const waiting = alerts.isPending || (alerts.data !== undefined && alerts.data.checkedAt === undefined)
-  if (waiting && !alerts.error) {
-    return <Skeleton className="h-5 w-16 rounded-full" />
+  const unavailableCause = alertsUnavailableCause(alerts)
+  if (unavailableCause) {
+    return <AlertsUnavailableBadge cause={unavailableCause} />
   }
-  if (alerts.error || alerts.data?.unreadable) {
-    const cause = alerts.data?.unreadable ?? errorMessage(alerts.error)
-    return (
-      <StatusBadge tone="warn" tipContent={t("steward.overview.alerts-unavailable-cause", { cause })}>
-        {t("steward.overview.alerts-unavailable")}
-      </StatusBadge>
-    )
+  const waiting = alerts.isPending || (alerts.data !== undefined && alerts.data.checkedAt === undefined)
+  if (waiting) {
+    return <Skeleton className="h-5 w-16 rounded-full" />
   }
   const level: AlertLevel = alerts.data?.level ?? "ok"
   const openAlerts = deduplicateAlerts(alerts.data?.alerts ?? [])

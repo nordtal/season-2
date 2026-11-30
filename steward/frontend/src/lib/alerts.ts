@@ -1,5 +1,5 @@
 import { pathMatches, resolveHref, type NavGroup } from "@/app/navigation"
-import type { Alert, AlertLevel, Alerts } from "@/lib/api"
+import { errorMessage, type Alert, type AlertLevel, type Alerts } from "@/lib/api"
 import { isInfraService } from "@/lib/services"
 import { message, type MessageRef } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
@@ -10,6 +10,13 @@ export type OpenAlertLevel = Exclude<AlertLevel, "ok">
 export function currentAlerts(alerts: { data?: Alerts; error?: unknown }): readonly Alert[] | undefined {
   if (alerts.error || alerts.data?.unreadable) return undefined
   return alerts.data?.alerts
+}
+
+/** Returns the failure cause when the latest alerts reading failed or is unreadable, or undefined otherwise. */
+export function alertsUnavailableCause(alerts: { data?: Alerts; error?: unknown }): string | undefined {
+  if (alerts.data?.unreadable) return alerts.data.unreadable
+  if (alerts.error) return errorMessage(alerts.error)
+  return undefined
 }
 
 /** Deduplicates open alerts by type, subject and title key so each open alert appears once. */

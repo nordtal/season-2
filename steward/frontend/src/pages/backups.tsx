@@ -8,7 +8,7 @@ import { api, errorMessage, type Backup, type Run, type RunArchive } from "@/lib
 import { archived, latestBackup } from "@/lib/backup-name"
 import { bytes, count, dateTime, parseInstant, relative, NO_VALUE } from "@/lib/format"
 import { useAlerts, useBackups, useRestore, useRuns, useSchedule } from "@/lib/queries"
-import { alertsForBackups, currentAlerts } from "@/lib/alerts"
+import { alertsForBackups, alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
 import { choice, span, t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Actor } from "@/components/steward/entity"
@@ -16,7 +16,7 @@ import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { Stat } from "@/components/steward/stat"
 import { When } from "@/components/steward/when"
-import { AlertCue, RunStatus, runKind } from "@/components/steward/status"
+import { AlertCue, AlertsUnavailableBadge, RunStatus, runKind } from "@/components/steward/status"
 import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -39,10 +39,13 @@ const RETENTION_KEYS = [
  * Everything about the backups. A secret is never drawn. A backup and a restore are runs like every other.
  */
 export function BackupsPage() {
+  const alerts = useAlerts()
+  const alertsUnavailable = alertsUnavailableCause(alerts)
   return (
     <div className="flex flex-col gap-6">
       <PageHead
         title={t("steward.backups.title")}
+        state={alertsUnavailable ? <AlertsUnavailableBadge cause={alertsUnavailable} /> : undefined}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <ScheduleDialog

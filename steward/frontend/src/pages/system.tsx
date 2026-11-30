@@ -5,10 +5,10 @@ import { PageHead } from "@/components/steward/page-head"
 import { QueryState, SkeletonText } from "@/components/steward/query-state"
 import { serviceGlyph } from "@/components/steward/service-name"
 import { DIALOGUE_FILE, NETWORK, NETWORK_PAGE, ServiceSettings } from "@/components/steward/settings"
-import { AlertCue, DriftBadge, ServiceState } from "@/components/steward/status"
+import { AlertCue, AlertsUnavailableBadge, DriftBadge, ServiceState } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { alertsForService, currentAlerts, partitionServiceAlerts } from "@/lib/alerts"
+import { alertsForService, alertsUnavailableCause, currentAlerts, partitionServiceAlerts } from "@/lib/alerts"
 import type { Alert, ConfigLocation, Service } from "@/lib/api"
 import { bytes, percent, NO_VALUE } from "@/lib/format"
 import { useAlerts, useConfigs, useServices } from "@/lib/queries"
@@ -183,6 +183,7 @@ export function SystemPage() {
   const navigate = useNavigate({ from: "/system" })
   const services = useServices()
   const alerts = useAlerts()
+  const alertsUnavailable = alertsUnavailableCause(alerts)
   const configs = useConfigs()
   const tab: SystemTab = search.tab ?? "services"
 
@@ -226,6 +227,7 @@ export function SystemPage() {
     >
       <PageHead
         title={t("steward.shell.page", { page: "system" })}
+        state={alertsUnavailable ? <AlertsUnavailableBadge cause={alertsUnavailable} /> : undefined}
         tabs={
           <TabsList variant="line">
             <TabsTrigger value="services" className="px-3">

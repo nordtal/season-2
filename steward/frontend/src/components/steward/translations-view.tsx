@@ -427,7 +427,7 @@ function ItemRow({ page, item, trail = item.trail }: { page: Page; item: Placed;
         aria-label={item.name}
         aria-current={current || undefined}
         onClick={() => page.onOpen(item)}
-        className="flex w-full min-w-0 items-center gap-3 px-3 py-2.5 text-left outline-none hover:bg-control focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-control pointer-coarse:min-h-12"
+        className="flex w-full min-w-0 items-center gap-3 px-3 py-2.5 text-left outline-none hover:bg-popover focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-control aria-[current=true]:hover:bg-control-hover pointer-coarse:min-h-12"
       >
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">

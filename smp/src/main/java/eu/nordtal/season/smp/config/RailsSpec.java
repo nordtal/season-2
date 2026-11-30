@@ -18,7 +18,7 @@ import java.util.List;
 public interface RailsSpec {
 
     @Order(1)
-    @Name("Acceleration (blocks per second, each second)")
+    @Name("Acceleration")
     @Key("acceleration")
     @Positive
     @Explain("How fast a minecart speeds up, and how fast it brakes for a stop ahead.")
@@ -27,7 +27,7 @@ public interface RailsSpec {
     }
 
     @Order(2)
-    @Name("Top speed (blocks per second)")
+    @Name("Top speed")
     @Key("top-speed")
     @Positive
     @NoExplanationNeeded
@@ -36,7 +36,7 @@ public interface RailsSpec {
     }
 
     @Order(3)
-    @Name("Station width (blocks)")
+    @Name("Station width")
     @Key("station-width")
     @NotNegative
     @Explain("A station this close along the rails is left out of the ride menu: the rider is already there.")
@@ -45,7 +45,7 @@ public interface RailsSpec {
     }
 
     @Order(4)
-    @Name("Switch before a junction (blocks)")
+    @Name("Switch before a junction")
     @Key("junction-switch")
     @Between(least = 2, most = 16)
     @Explain("How far before a junction set the wrong way a minecart switches it.")
@@ -54,7 +54,7 @@ public interface RailsSpec {
     }
 
     @Order(5)
-    @Name("Crawl speed at a junction (blocks per second)")
+    @Name("Crawl speed at a junction")
     @Key("crawl-speed")
     @Between(least = 1, most = 10)
     @NoExplanationNeeded

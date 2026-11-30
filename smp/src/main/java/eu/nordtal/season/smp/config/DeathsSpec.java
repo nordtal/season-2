@@ -53,7 +53,7 @@ public interface DeathsSpec {
 
     /** The hours a grave lasts before it decays, where 0 turns decay off. */
     @Order(44)
-    @Name("Grave max age (hours)")
+    @Name("Grave max age")
     @Key("grave-max-age-hours")
     @NotNegative
     @NoExplanationNeeded

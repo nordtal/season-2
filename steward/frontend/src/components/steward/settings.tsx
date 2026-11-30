@@ -110,7 +110,7 @@ export function ServiceSettings({
         files.find((item) => item.readable)?.id ??
         pluginLeaves.find((leaf) => leaf.file.readable)?.id)
       : undefined)
-  const topic = topicOfFile(shown)
+  const topic = topicOfFile(shown) ?? (shown ? topics.find((entry) => Object.hasOwn(entry.fields, shown)) : undefined)
   const TopicView = topic ? TOPIC_VIEWS[topic.id] : undefined
   const selected = files.find((item) => item.id === shown)
   const selectedPlugin = pluginLeaves.find((leaf) => leaf.id === shown)
@@ -172,7 +172,7 @@ export function ServiceSettings({
                     <FileRow
                       key={row.id}
                       item={row.item}
-                      selected={row.id === shown}
+                      selected={row.id === (topic ? topicFile(topic.id) : shown)}
                       dirty={row.dirty}
                       onSelect={() => onFile(row.id)}
                     />

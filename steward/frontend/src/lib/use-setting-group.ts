@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from "react"
 
 import { errorMessage, type ConfigDocument } from "@/lib/api"
 import { announceSave } from "@/lib/announce-save"
-import { clearDraft, setDraftValue, useDraft } from "@/lib/drafts"
+import { clearDraft, clearSavedDraft, setDraftValue, useDraft } from "@/lib/drafts"
 import { useConfig, useSaveConfig } from "@/lib/queries"
 import {
   fieldId,
@@ -121,9 +121,9 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
 
   const set = useCallback(
     (path: string, value: Json) => {
-      setDraftValue(id, path, sameJson(valueAt(stored, path), value) ? undefined : value)
+      setDraftValue(id, path, !mutation.isPending && sameJson(valueAt(stored, path), value) ? undefined : value)
     },
-    [id, stored],
+    [id, stored, mutation.isPending],
   )
   const unread = useCallback((path: string, problem: string | null) => {
     setUnread((before) => {
@@ -190,12 +190,13 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
     save: () => {
       if (document === undefined || changes === 0) return
       const label = t("steward.settings.settings-saved", { count: changes })
-      setSent(JSON.stringify(draft))
+      const saving = structuredClone(draft)
+      setSent(JSON.stringify(saving))
       mutation.mutate(
-        { revision: document.revision, changes: draft },
+        { revision: document.revision, changes: saving },
         {
           onSuccess: (saved) => {
-            clearDraft(id)
+            clearSavedDraft(id, saving)
             setRestartDue(saved.reload.status === "RESTART_REQUIRED")
             announceSave(label, saved.reload)
           },
@@ -205,6 +206,7 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
     discard: () => {
       clearDraft(id)
       setUnread({})
+      setSent(null)
     },
   }
 }
@@ -230,8 +232,9 @@ export function combined(states: SavableGroup[]) {
   return {
     changes: states.reduce((total, state) => total + state.changes, 0),
     saving: states.some((state) => state.saving),
-    error: errors[0]?.message ?? states.find((state) => state.saveError !== null)?.saveError ?? null,
+    error: errors[0]?.message ?? null,
     errorField: errors[0]?.id,
+    saveError: states.find((state) => state.saveError !== null)?.saveError ?? null,
     save: () => states.forEach((state) => state.save()),
     discard: () => states.forEach((state) => state.discard()),
   }

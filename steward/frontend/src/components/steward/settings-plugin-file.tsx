@@ -2,7 +2,7 @@ import { useRef } from "react"
 
 import type { ConfigDocument, PluginFile, PluginFileView } from "@/lib/api"
 import { announceSave } from "@/lib/announce-save"
-import { clearDraft, setDraftValue, useDraft } from "@/lib/drafts"
+import { clearDraft, clearSavedDraft, setDraftValue, useDraft } from "@/lib/drafts"
 import { usePluginFile, useSavePluginFile } from "@/lib/queries"
 import { Failure, QueryState } from "@/components/steward/query-state"
 import { SaveDraft } from "@/components/steward/group-draft"
@@ -80,11 +80,12 @@ function PluginText({ id, label, view }: { id: string; label: string; view: Plug
 
   function submit() {
     if (draft === undefined) return
+    const saving = draft
     save.mutate(
-      { revision: view.revision, text: draft },
+      { revision: view.revision, text: saving },
       {
         onSuccess: (saved) => {
-          clearDraft(id)
+          clearSavedDraft(id, { text: saving })
           announceSave(t("steward.settings.file-saved", { file: label }), saved.reload)
         },
       },

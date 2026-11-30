@@ -18,7 +18,7 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
 }
 
-function backend(put: (body: unknown) => Response, id: GroupId = ID, held?: JsonObject) {
+function backend(put: (body: unknown) => Response | Promise<Response>, id: GroupId = ID, held?: JsonObject) {
   const url = `/api/setting-groups/${id}`
   const puts: unknown[] = []
   vi.stubGlobal(
@@ -153,5 +153,53 @@ describe("useSettingGroup", () => {
     expect(result.current.get("worlds")[0]?.enabled).toBe(firstWorld.enabled)
     expect(result.current.changes).toBe(0)
     expect(puts).toEqual([])
+  })
+
+  it("keeps edits typed while a save is in flight", async () => {
+    let finish: ((response: Response) => void) | undefined
+    backend(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const { result } = mount()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => result.current.set("death-penalty", 8))
+    act(() => result.current.save())
+    await waitFor(() => expect(result.current.saving).toBe(true))
+
+    act(() => result.current.set("death-penalty", 9))
+    act(() => result.current.set("grave-max-age-hours", 48))
+
+    act(() => finish?.(json(configSaved(documentOf(ID, { "death-penalty": 8 }, "r2")))))
+    await waitFor(() => expect(result.current.saving).toBe(false))
+
+    expect(result.current.get("death-penalty")).toBe(9)
+    expect(result.current.get("grave-max-age-hours")).toBe(48)
+    expect(result.current.changes).toBe(2)
+  })
+
+  it("surfaces a non-refusal save failure without blocking a retry", async () => {
+    let fail = true
+    const puts = backend(() =>
+      fail ? json({ error: "Bad gateway." }, 502) : json(configSaved(documentOf(ID, { "death-penalty": 8 }, "r2"))),
+    )
+    const { result } = mount()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => result.current.set("death-penalty", 8))
+    act(() => result.current.save())
+    await waitFor(() => expect(result.current.saveError).toBe("Bad gateway."))
+
+    const bar = combined([result.current])
+    expect(bar.error).toBeNull()
+    expect(bar.saveError).toBe("Bad gateway.")
+
+    fail = false
+    act(() => result.current.save())
+    await waitFor(() => expect(result.current.changes).toBe(0))
+    expect(puts).toHaveLength(2)
   })
 })

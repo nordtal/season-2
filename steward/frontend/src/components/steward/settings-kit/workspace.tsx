@@ -101,6 +101,7 @@ export function SettingsWorkspace({
         changes={draft.changes}
         saving={draft.saving}
         error={draft.error}
+        saveError={draft.saveError}
         onJumpToError={draft.errorField === undefined ? undefined : () => focusField(draft.errorField)}
         onDiscard={draft.discard}
         onSave={draft.save}

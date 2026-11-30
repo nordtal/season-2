@@ -26,11 +26,13 @@ function backend({
   held = {},
   draft,
   refuse,
+  putResponse,
 }: {
   held?: Partial<Record<GroupId, JsonObject>>
   /** The draft the admin's player has open in the game. */
   draft?: Record<string, unknown>
   refuse?: Record<string, unknown>
+  putResponse?: (id: GroupId, body: unknown) => Response | undefined
 } = {}) {
   const puts: { group: string; body: unknown }[] = []
   const runs = new Map<string, Record<string, unknown>>()
@@ -48,7 +50,10 @@ function backend({
         const id = url.slice(GROUPS.length)
         if (!isGroupId(id)) throw new Error(`no group ${id}`)
         if (method === "GET") return json(documentOf(id, held[id]))
-        puts.push({ group: id, body: JSON.parse(init?.body ?? "null") })
+        const body: unknown = JSON.parse(init?.body ?? "null")
+        puts.push({ group: id, body })
+        const custom = putResponse?.(id, body)
+        if (custom) return custom
         return refuse ? json(refuse, 422) : json(configSaved(documentOf(id, held[id], "r2")))
       }
       if (url === "/api/smp/capture") return json({ taker: "READY" })
@@ -158,6 +163,68 @@ describe("the Gameplay topic", { timeout: 15_000 }, () => {
     expect(worlds[0]).toHaveProperty("value", "nordtal_nether")
     fireEvent.change(worlds[1] ?? document.body, { target: { value: "nordtal_the_end" } })
     expect(worlds[1]).toHaveProperty("value", "nordtal_the_end")
+  })
+
+  it("lets the admin retry Save after a failed save without a refusal", async () => {
+    let fail = true
+    const puts = backend({
+      putResponse: () => (fail ? json({ error: "Bad gateway." }, 502) : undefined),
+    })
+    draw(<GameplaySettings title="Gameplay" />)
+
+    const penalty = await screen.findByLabelText("Death penalty")
+    fireEvent.change(penalty, { target: { value: "8" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(within(savebar()).getByRole("alert").textContent).toBe("Bad gateway."))
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", false)
+
+    fail = false
+    fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(puts).toHaveLength(2))
+  })
+
+  it("clears a number error when another board is selected in the inspector", async () => {
+    backend({
+      held: {
+        "smp/boards": {
+          boards: [
+            { kind: "AURA", world: "nordtal", x: 10, y: 64, z: 20, yaw: 0 },
+            { kind: "PLAYTIME", world: "nordtal", x: 30, y: 64, z: 40, yaw: 90 },
+          ],
+        },
+      },
+    })
+    draw(<GameplaySettings title="Gameplay" />)
+
+    const rows = await screen.findAllByRole("option")
+    fireEvent.click(rows[1] ?? document.body)
+    const xInput = document.getElementById("smp/boards:boards.1.x")
+    if (!(xInput instanceof HTMLInputElement)) throw new Error("board 1 X input missing")
+    fireEvent.change(xInput, { target: { value: "abc" } })
+    expect(xInput.getAttribute("aria-invalid")).toBe("true")
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
+
+    fireEvent.click(rows[0] ?? document.body)
+    await waitFor(() => expect(document.querySelector('[data-slot="save-bar"]')).toBeNull())
+
+    fireEvent.click(rows[1] ?? document.body)
+    const xAgain = document.getElementById("smp/boards:boards.1.x")
+    expect(xAgain).toHaveProperty("value", "30")
+    expect(xAgain?.getAttribute("aria-invalid")).toBeNull()
+  })
+
+  it("restores an emptied number field when Discard is clicked", async () => {
+    backend()
+    draw(<GameplaySettings title="Gameplay" />)
+
+    const penalty = await screen.findByLabelText("Death penalty")
+    fireEvent.change(screen.getByLabelText("Top speed"), { target: { value: "40" } })
+    fireEvent.change(penalty, { target: { value: "" } })
+    expect(penalty).toHaveProperty("value", "")
+
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }))
+    await waitFor(() => expect(penalty).toHaveProperty("value", "5"))
   })
 })
 
@@ -342,5 +409,30 @@ describe("the Border topic", { timeout: 15_000 }, () => {
     fireEvent.click(await screen.findByRole("button", { name: /Spawn/ }))
     const name = screen.getByLabelText("Name")
     await waitFor(() => expect(document.activeElement).toBe(name))
+  })
+
+  it("clears a corner number error when another area is selected", async () => {
+    const second = {
+      name: "Harbor",
+      corners: [
+        { x: 100, z: 100 },
+        { x: 200, z: 100 },
+        { x: 150, z: 200 },
+      ],
+    }
+    backend({
+      held: { "smp/custom-border": { worlds: [{ world: "nordtal", enabled: true, polygons: [spawn, second] }] } },
+    })
+    draw(<BorderSettings title="Border" />)
+
+    fireEvent.click(await screen.findByRole("button", { name: /Spawn/ }))
+    const cornerX = document.getElementById("smp/custom-border:worlds.0.polygons.0.corners.1.x")
+    if (!(cornerX instanceof HTMLInputElement)) throw new Error("corner X input missing")
+    fireEvent.change(cornerX, { target: { value: "12a" } })
+    expect(cornerX.getAttribute("aria-invalid")).toBe("true")
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
+
+    fireEvent.click(screen.getByRole("button", { name: /Harbor/ }))
+    await waitFor(() => expect(document.querySelector('[data-slot="save-bar"]')).toBeNull())
   })
 })

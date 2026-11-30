@@ -1,5 +1,5 @@
 import { ArrowCounterClockwiseIcon, PlusIcon, XIcon } from "@/components/ui/icons"
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import { Field, type FieldWidth } from "@/components/steward/field"
 import { ReferencePicker } from "@/components/steward/reference-picker"
@@ -49,17 +49,45 @@ export function NumberBox({
 }) {
   const [text, setText] = useState(String(value))
   const [held, setHeld] = useState(value)
-  // A value set from outside, such as a reset or a drag on the plan, replaces what was typed.
-  if (held !== value) {
+  const [forId, setForId] = useState(id)
+  const [wasInvalid, setWasInvalid] = useState(false)
+  const problemFor = useRef<{ id: string | undefined; clear: () => void } | null>(null)
+  const invalid = props["aria-invalid"] === true
+  // Switching to another record, a value set from outside or a Discard replaces what was typed.
+  if (forId !== id) {
+    setForId(id)
+    setHeld(value)
+    setText(String(value))
+    setWasInvalid(false)
+  } else if (held !== value) {
     setHeld(value)
     if (numberProblem(text, whole) !== null || Number(text) !== value) setText(String(value))
+  } else if (wasInvalid && !invalid && numberProblem(text, whole) !== null) {
+    setWasInvalid(false)
+    setText(String(value))
   }
-  const report = useRef(onProblem)
-  useLayoutEffect(() => {
-    report.current = onProblem
-  })
-  // A field that leaves the page takes its unread text with it. The callback is a new one each render.
-  useEffect(() => () => report.current?.(null), [])
+  if (invalid && !wasInvalid) setWasInvalid(true)
+  else if (!invalid && wasInvalid) setWasInvalid(false)
+  // A field that leaves the page or switches to another record clears the problem it reported for its prior id.
+  useEffect(() => {
+    if (problemFor.current !== null && problemFor.current.id !== id) {
+      problemFor.current.clear()
+      problemFor.current = null
+    }
+    return () => {
+      const prior = problemFor.current
+      if (prior !== null && prior.id === id) {
+        prior.clear()
+        problemFor.current = null
+      }
+    }
+  }, [id])
+  useEffect(() => {
+    if (numberProblem(text, whole) === null && problemFor.current !== null) {
+      problemFor.current.clear()
+      problemFor.current = null
+    }
+  }, [text, whole])
   return (
     <Input
       {...props}
@@ -74,6 +102,7 @@ export function NumberBox({
         setText(next)
         const problem = numberProblem(next, whole)
         onProblem?.(problem)
+        problemFor.current = problem === null ? null : { id, clear: () => onProblem?.(null) }
         if (problem === null) {
           setHeld(Number(next))
           onChange(Number(next))

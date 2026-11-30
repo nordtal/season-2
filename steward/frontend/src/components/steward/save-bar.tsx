@@ -16,6 +16,7 @@ export function SaveBar({
   changes,
   saving = false,
   error,
+  saveError,
   onJumpToError,
   onDiscard,
   onSave,
@@ -28,6 +29,8 @@ export function SaveBar({
   changes: number
   saving?: boolean
   error?: string | null
+  /** A failed save that names no field, shown without blocking a retry. */
+  saveError?: string | null
   onJumpToError?: () => void
   onDiscard: () => void
   onSave: () => void
@@ -39,7 +42,7 @@ export function SaveBar({
 }) {
   const instanceId = useId()
   const resolvedShortcutId = shortcutId ?? `editor.save.${instanceId}`
-  const visible = changes > 0 || Boolean(error)
+  const visible = changes > 0 || Boolean(error) || Boolean(saveError)
   const canSave = changes > 0 && !saving && !error
 
   // Keep Ctrl/Cmd+S bound while the bar is visible so a blocked or in-flight save never triggers the browser's save dialog.
@@ -86,6 +89,10 @@ export function SaveBar({
               {error}
             </span>
           )
+        ) : saveError ? (
+          <span role="alert" className="truncate text-label text-destructive">
+            {saveError}
+          </span>
         ) : null}
       </div>
       <div className="flex shrink-0 items-center gap-2">

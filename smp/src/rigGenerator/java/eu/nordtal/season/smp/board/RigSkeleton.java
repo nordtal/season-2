@@ -26,7 +26,7 @@ final class RigSkeleton {
     private static final double MAX_BEND = 85.0;
 
     /** Two boxes that share a plane at a joint differ by this much there, so one of them always covers the other. */
-    private static final double INSET = 0.02;
+    private static final double INSET = 0.01;
 
     /** A bent thigh runs this far up into the hips, whose flat underside stays closed. */
     private static final double HIP_TUCK = 0.5;
@@ -143,23 +143,25 @@ final class RigSkeleton {
                 4.634, 0.446, null, 0.0, pose, Map.of("l", new HeldSpec("minecraft:iron_sword", -32.3, -26.8, 0.85)));
     }
 
-    /** Returns the box of each part around its joint. Neighbours never share a plane where they overlap. */
+    /** Returns the box of each part around its joint. Connected limbs narrow in X and Z down the chain. */
     static Map<String, Box> boxes(final boolean slim) {
         final double halfArm = (slim ? 3.0 : 4.0) / 2.0;
         final double one = INSET;
         final double two = 2.0 * INSET;
+        final double three = 3.0 * INSET;
+        final double four = 4.0 * INSET;
         final Map<String, Box> out = new LinkedHashMap<>();
         out.put("head", new Box(-4, 4, 0, 8, -4, 4));
         out.put("chest", new Box(-4, 4, 0, 8, -2, 2));
         out.put("hips", new Box(-4 + one, 4 - one, 0, 4, -2 + one, 2 - one));
         for (final String side : List.of("r", "l")) {
-            // The inner faces of both thighs meet, so a leg is inset on its outer face only.
+            // The inner faces of both thighs meet, so a thigh is inset on its outer face only; lower parts nest inside.
             final boolean right = side.equals("r");
             out.put("uarm_" + side, new Box(-halfArm, halfArm, -4, 2, -2 + one, 2 - one));
             out.put("larm_" + side, new Box(-halfArm + one, halfArm - one, -6, 0, -2 + two, 2 - two));
             out.put("thigh_" + side, leg(right, two, 0.0, -6, two));
-            out.put("shin_" + side, leg(right, 0.0, one, -4, one));
-            out.put("foot_" + side, leg(right, one, 0.0, -2, two));
+            out.put("shin_" + side, leg(right, three, one, -4, three));
+            out.put("foot_" + side, leg(right, four, two, -2, four));
         }
         return out;
     }

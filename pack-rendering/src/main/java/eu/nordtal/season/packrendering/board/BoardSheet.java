@@ -42,16 +42,16 @@ public final class BoardSheet {
     /** {@code label} stands at the row's right end, and {@code ratio} fills its bar from 0 to 1. */
     public record ObjectiveLine(String name, String label, double ratio, boolean done) {}
 
-    static final TextColor INK = TextColor.color(0x16120E);
-    static final TextColor TITLE_INK = TextColor.color(0x241B14);
-    static final TextColor MILESTONE = TextColor.color(0x4A2B16);
-    static final TextColor GREEN = TextColor.color(0x06290C);
-    static final TextColor RED = TextColor.color(0x4A0B08);
-    static final TextColor FADED = TextColor.color(0x3E2F23);
+    static final TextColor INK = TextColor.color(0x080605);
+    static final TextColor TITLE_INK = TextColor.color(0x100B08);
+    static final TextColor MILESTONE = TextColor.color(0x160B04);
+    static final TextColor GREEN = TextColor.color(0x021204);
+    static final TextColor RED = TextColor.color(0x1F0302);
+    static final TextColor FADED = TextColor.color(0x18110C);
 
-    static final int BAR_EMPTY = 0xFF645038;
-    static final int BAR_FILLING = 0xFF2E1C0E;
-    static final int BAR_DONE = 0xFF093110;
+    static final int BAR_EMPTY = 0xFF56442F;
+    static final int BAR_FILLING = 0xFF201309;
+    static final int BAR_DONE = 0xFF05220A;
 
     private static final Key FONT = Key.key(Glyphs.FONT_BOARD);
     private static final String[] SHIELDS = {

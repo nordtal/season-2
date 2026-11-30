@@ -111,25 +111,29 @@ final class Band {
     }
 
     /**
-     * The grounded vertical bounds of one field panel: {@link #depth(Look)} below its upper end, or its whole band.
-     * Covers the terrain band and, in open-sky worlds, the local cave or floating band when the player is near.
+     * Grounded vertical bounds of one field panel: from {@link #BELOW} under the foot in the Nether, bounded elsewhere.
+     * In open-sky worlds, spans at least {@link #depth(Look)} below its top and covers nearby cave or floating bands.
      */
     static Range groundedRange(final Look look, final Ground ground, final double feetY, final double distance) {
         final double above = above(look);
         final double floorFeet = Math.floor(feetY);
         if (ground.equals(Ground.UNKNOWN)) {
+            if (look == Look.NETHER) {
+                return new Range(floorFeet - BELOW, floorFeet + above);
+            }
             return below(look, floorFeet + above, floorFeet - BELOW);
         }
         // Round seam rise up to whole blocks so the shader-pack fallback stays aligned with the world's block grid.
         final double seamUp = Math.ceil(Math.max(0, Math.max(ground.left(), ground.right())) * 0.5);
         double top = ground.foot() + ground.rise() + above + seamUp;
-        if (look != Look.NETHER) {
-            if (feetY < ground.foot() - 2.0 && distance <= CAVE_FAR) {
-                return below(look, floorFeet + above, floorFeet - BELOW);
-            }
-            if (feetY > ground.foot() + FLOAT_START && distance <= FLOAT_FAR) {
-                top = Math.max(top, floorFeet + above);
-            }
+        if (look == Look.NETHER) {
+            return new Range(ground.foot() - BELOW, top);
+        }
+        if (feetY < ground.foot() - 2.0 && distance <= CAVE_FAR) {
+            return below(look, floorFeet + above, floorFeet - BELOW);
+        }
+        if (feetY > ground.foot() + FLOAT_START && distance <= FLOAT_FAR) {
+            top = Math.max(top, floorFeet + above);
         }
         return below(look, top, ground.foot() - BELOW);
     }

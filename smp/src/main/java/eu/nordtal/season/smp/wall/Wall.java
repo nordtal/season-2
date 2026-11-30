@@ -248,6 +248,8 @@ final class Wall {
         final int count = (int) Math.ceil(length);
         final double[] normal = edge.normal();
         final float yaw = (float) Math.toDegrees(Math.atan2(edge.dz(), edge.dx()));
+        final long edgeSeed = Double.doubleToLongBits(edge.from().x()) * 0x9E3779B97F4A7C15L
+                ^ Double.doubleToLongBits(edge.from().z());
         for (int i = 0; i < count; i++) {
             final double along = Math.max(0.5, Math.min(i + 0.5, length - 0.5)) / length;
             final double x = edge.from().x() + edge.dx() * along;
@@ -260,7 +262,7 @@ final class Wall {
                 final double pz = z + sign * normal[1] * INSET;
                 // Orient yaw so (-sin(yaw), cos(yaw)) always points inward.
                 final float orientedYaw = left ? yaw : (yaw + 180f) % 360f;
-                final Panel panel = new Panel(px, pz, orientedYaw);
+                final Panel panel = new Panel(px, pz, orientedYaw, i, edgeSeed);
                 cells.computeIfAbsent(
                                 key(
                                         Math.floorDiv((int) Math.floor(px), CELL),

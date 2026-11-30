@@ -2,7 +2,6 @@
     "textures": {
         "layer0": "nordtal:item/border/nether",
         "veil": "nordtal:item/border/nether_veil",
-        "body": "nordtal:item/border/nether_body",
         "particle": "nordtal:item/border/nether"
     },
     "elements": [
@@ -16,21 +15,12 @@
             }
         },
         {
-            "from": [0, 8.88889, 8],
+            "from": [0, 0, 8],
             "to": [16, 16, 8],
             "shade": false,
             "faces": {
-                "north": { "uv": [12, 0, 14, 16], "texture": "#veil", "tintindex": 1 },
-                "south": { "uv": [12, 0, 14, 16], "texture": "#veil", "tintindex": 1 }
-            }
-        },
-        {
-            "from": [0, 0, 8],
-            "to": [16, 8.88889, 8],
-            "shade": false,
-            "faces": {
-                "north": { "uv": [12, 0, 14, 5], "texture": "#body", "tintindex": 1 },
-                "south": { "uv": [12, 0, 14, 5], "texture": "#body", "tintindex": 1 }
+                "north": { "uv": [6, 0, 7, 16], "texture": "#veil", "tintindex": 1 },
+                "south": { "uv": [6, 0, 7, 16], "texture": "#veil", "tintindex": 1 }
             }
         }
     ]

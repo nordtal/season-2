@@ -376,64 +376,24 @@ class PackModelTest {
                 .orEmpty()
                 .map { "nordtal:rig/${it.nameWithoutExtension}" }
                 .sorted()
+        val borderVariants =
+            listOf("end", "field", "nether")
+                .flatMap { look ->
+                    (0 until 16).map { "nordtal:border/${look}_$it" } +
+                        (0 until 16).map { "nordtal:border/${look}_sky_$it" }
+                }.sorted()
         assertEquals(
             (
                 listOf(
                     "nordtal:blank",
                     "nordtal:board/sign",
-                    "nordtal:border/end_0",
-                    "nordtal:border/end_1",
-                    "nordtal:border/end_2",
-                    "nordtal:border/end_3",
-                    "nordtal:border/end_4",
-                    "nordtal:border/end_5",
-                    "nordtal:border/end_6",
-                    "nordtal:border/end_7",
-                    "nordtal:border/end_sky_0",
-                    "nordtal:border/end_sky_1",
-                    "nordtal:border/end_sky_2",
-                    "nordtal:border/end_sky_3",
-                    "nordtal:border/end_sky_4",
-                    "nordtal:border/end_sky_5",
-                    "nordtal:border/end_sky_6",
-                    "nordtal:border/end_sky_7",
-                    "nordtal:border/field_0",
-                    "nordtal:border/field_1",
-                    "nordtal:border/field_2",
-                    "nordtal:border/field_3",
-                    "nordtal:border/field_4",
-                    "nordtal:border/field_5",
-                    "nordtal:border/field_6",
-                    "nordtal:border/field_7",
-                    "nordtal:border/field_sky_0",
-                    "nordtal:border/field_sky_1",
-                    "nordtal:border/field_sky_2",
-                    "nordtal:border/field_sky_3",
-                    "nordtal:border/field_sky_4",
-                    "nordtal:border/field_sky_5",
-                    "nordtal:border/field_sky_6",
-                    "nordtal:border/field_sky_7",
-                    "nordtal:border/nether_0",
-                    "nordtal:border/nether_1",
-                    "nordtal:border/nether_2",
-                    "nordtal:border/nether_3",
-                    "nordtal:border/nether_4",
-                    "nordtal:border/nether_5",
-                    "nordtal:border/nether_6",
-                    "nordtal:border/nether_7",
-                    "nordtal:border/nether_sky_0",
-                    "nordtal:border/nether_sky_1",
-                    "nordtal:border/nether_sky_2",
-                    "nordtal:border/nether_sky_3",
-                    "nordtal:border/nether_sky_4",
-                    "nordtal:border/nether_sky_5",
-                    "nordtal:border/nether_sky_6",
-                    "nordtal:border/nether_sky_7",
-                    "nordtal:border/pixel",
-                    "nordtal:border/pixel_fade_1",
-                    "nordtal:border/pixel_fade_2",
-                    "nordtal:border/pixel_fade_3",
-                ) + boxes + capes +
+                ) + borderVariants +
+                    listOf(
+                        "nordtal:border/pixel",
+                        "nordtal:border/pixel_fade_1",
+                        "nordtal:border/pixel_fade_2",
+                        "nordtal:border/pixel_fade_3",
+                    ) + boxes + capes +
                     listOf(
                         "nordtal:rig/cape/none",
                         "nordtal:rig/head",

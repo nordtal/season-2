@@ -100,11 +100,11 @@ float wallNoise(vec2 at, vec2 period, int seed) {
 
 // Distance-faded two-octave body mottling shared by Overworld, Nether and End walls.
 float wallBlobs(float away, vec2 fineAt, vec2 finePeriod, int fineSeed, vec2 broadAt, vec2 broadPeriod, int broadSeed) {
-    float broadW = 1.0 - smoothstep(55.0, 90.0, away);
+    float broadW = 1.0 - smoothstep(35.0, 60.0, away);
     if (broadW <= 0.005) {
         return 0.5;
     }
-    float fineW = 1.0 - smoothstep(30.0, 55.0, away);
+    float fineW = 1.0 - smoothstep(18.0, 35.0, away);
     float b1 = fineW > 0.005 ? mix(0.5, wallNoise(fineAt, finePeriod, fineSeed), fineW) : 0.5;
     float b2 = wallNoise(broadAt, broadPeriod, broadSeed);
     return mix(0.5, 0.55 * b1 + 0.45 * b2, broadW);
@@ -221,15 +221,15 @@ float wallFlakes(vec2 texel, float gameTime, float lane, float cell, float share
 // with distance once its texels shrink below a screen pixel, skipping its hash work at flight range.
 float wallSnow(vec2 texel, float gameTime, float away) {
     float snow = 0.0;
-    float nearW = 1.0 - smoothstep(42.0, 72.0, away);
+    float nearW = 1.0 - smoothstep(28.0, 48.0, away);
     if (nearW > 0.005) {
         snow = max(snow, wallFlakes(texel, gameTime, 16.0, 18.0, 0.56, 1, 1.4, 31) * nearW);
     }
-    float midW = 1.0 - smoothstep(28.0, 50.0, away);
+    float midW = 1.0 - smoothstep(18.0, 32.0, away);
     if (midW > 0.005) {
         snow = max(snow, wallFlakes(texel, gameTime, 16.0, 8.0, 0.65, 0, 1.0, 32) * midW);
     }
-    float farW = 1.0 - smoothstep(18.0, 34.0, away);
+    float farW = 1.0 - smoothstep(12.0, 22.0, away);
     if (farW > 0.005) {
         snow = max(snow, 0.5 * wallFlakes(texel, gameTime, 16.0, 7.0, 0.70, 0, 0.65, 33) * farW);
     }
@@ -302,6 +302,14 @@ vec4 wallField(vec4 coord, vec3 view, float fromTop, float fromBottom, float fad
         return vec4(WALL_FLAKE, min(WALL_FLAKE_ALPHA * snow * (1.0 + 0.2 * close), 0.97) * reach);
     }
 
+    #ifdef OIT_ALPHA_ONLY
+    // Beyond 60 blocks with sub-pixel detail and columns, solid/rise equal 1, blobs/fold equal 0.5 and snow is 0.
+    if (depth >= 4.5 && detail <= 0.005 && columns <= 0.005 && away >= 60.0) {
+        float alpha = WALL_SHADE[2].a + 0.2 * 0.02 * WALL_PULSE_BODY;
+        return vec4(0.0, 0.0, 0.0, min(alpha * (1.0 + 0.2 * close), 0.97) * reach);
+    }
+    #endif
+
     int column = wallWrap(q.x, 65536.0);
     float own = 0.5;
     float own2 = 0.5;
@@ -319,20 +327,23 @@ vec4 wallField(vec4 coord, vec3 view, float fromTop, float fromBottom, float fad
         bright = (kind > 1.0 - WALL_BRIGHT ? 1.0 : 0.0) * columns;
     }
 
-    // Curtain waves: drop higher-frequency octaves smoothly once sub-pixel at flight distance.
-    float x = mix(coord.x, (q.x + 0.5) / 16.0, columns);
-    float fold1 = wallNoise(vec2(x / 3.2 - gameTime * 600.0, gameTime * 300.0), vec2(600.0, 300.0), 1);
-    float fold2W = 1.0 - smoothstep(45.0, 75.0, away);
-    float fold2 = fold2W > 0.005
-        ? mix(0.5, wallNoise(vec2(x / 1.25 + gameTime * 1200.0, gameTime * 420.0 + 17.5), vec2(1200.0, 420.0), 2), fold2W)
-        : 0.5;
-    float fold3 = columns > 0.005
-        ? mix(0.5, wallNoise(vec2(x / 0.5 - gameTime * 3600.0, gameTime * 600.0 + 41.0), vec2(3600.0, 600.0), 5), columns)
-        : 0.5;
-    float fold = smoothstep(0.24, 0.76, 0.52 * fold1 + 0.33 * fold2 + 0.15 * fold3);
-
     float turn = mix(WALL_BODY_HIGH, WALL_BODY_LOW, mix(0.5, own3, columns));
     float solid = wallEase(turn, turn + WALL_BODY_LENGTH, depth);
+
+    // Curtain waves: drop higher-frequency octaves smoothly once sub-pixel, and skip deep far body.
+    float fold = 0.5;
+    if (solid < 0.995 || depth < 4.5 || away < 36.0) {
+        float x = mix(coord.x, (q.x + 0.5) / 16.0, columns);
+        float fold1 = wallNoise(vec2(x / 3.2 - gameTime * 600.0, gameTime * 300.0), vec2(600.0, 300.0), 1);
+        float fold2W = 1.0 - smoothstep(32.0, 56.0, away);
+        float fold2 = fold2W > 0.005
+            ? mix(0.5, wallNoise(vec2(x / 1.25 + gameTime * 1200.0, gameTime * 420.0 + 17.5), vec2(1200.0, 420.0), 2), fold2W)
+            : 0.5;
+        float fold3 = columns > 0.005
+            ? mix(0.5, wallNoise(vec2(x / 0.5 - gameTime * 3600.0, gameTime * 600.0 + 41.0), vec2(3600.0, 600.0), 5), columns)
+            : 0.5;
+        fold = smoothstep(0.24, 0.76, 0.52 * fold1 + 0.33 * fold2 + 0.15 * fold3);
+    }
 
     vec4 ray = vec4(0.0);
     float rise = 1.0;
@@ -379,7 +390,7 @@ vec4 wallField(vec4 coord, vec3 view, float fromTop, float fromBottom, float fad
     float alpha = mix(ray.a, body.a, solid);
 
     float pulse = 0.02;
-    if (columns > 0.005) {
+    if (columns > 0.005 && away < 40.0) {
         float climb = 480.0 + 120.0 * floor(own2 * 2.999);
         float y = q.y - floor(gameTime * climb * 24.0) + floor(own * 24.0);
         float cellAt = floor(y / 24.0);

@@ -1,0 +1,37 @@
+{
+    "textures": {
+        "layer0": "nordtal:item/border/end",
+        "veil": "nordtal:item/border/end_veil",
+        "body": "nordtal:item/border/end_body",
+        "particle": "nordtal:item/border/end"
+    },
+    "elements": [
+        {
+            "from": [0, 0, 8],
+            "to": [16, 16, 8],
+            "shade": false,
+            "faces": {
+                "north": { "uv": [0, 0, 16, 16], "texture": "#layer0", "tintindex": 0 },
+                "south": { "uv": [0, 0, 16, 16], "texture": "#layer0", "tintindex": 0 }
+            }
+        },
+        {
+            "from": [0, 8.88889, 8],
+            "to": [16, 16, 8],
+            "shade": false,
+            "faces": {
+                "north": { "uv": [9, 0, 10, 16], "texture": "#veil", "tintindex": 1 },
+                "south": { "uv": [9, 0, 10, 16], "texture": "#veil", "tintindex": 1 }
+            }
+        },
+        {
+            "from": [0, 0, 8],
+            "to": [16, 8.88889, 8],
+            "shade": false,
+            "faces": {
+                "north": { "uv": [9, 0, 10, 5], "texture": "#body", "tintindex": 1 },
+                "south": { "uv": [9, 0, 10, 5], "texture": "#body", "tintindex": 1 }
+            }
+        }
+    ]
+}

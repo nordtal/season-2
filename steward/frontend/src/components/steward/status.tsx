@@ -78,13 +78,15 @@ export function Tip({ content, children, className }: { content: ReactNode; chil
  */
 export function Hint({
   tip,
+  side,
   children,
   style,
   ...props
-}: { tip?: ReactNode; children: ReactElement<{ disabled?: boolean }> } & Omit<
-  ComponentProps<typeof TooltipTrigger>,
-  "asChild" | "children"
->) {
+}: {
+  tip?: ReactNode
+  side?: ComponentProps<typeof TooltipContent>["side"]
+  children: ReactElement<{ disabled?: boolean }>
+} & Omit<ComponentProps<typeof TooltipTrigger>, "asChild" | "children">) {
   const shown = Boolean(tip)
   return (
     <Tooltip>
@@ -95,7 +97,11 @@ export function Hint({
       >
         {children}
       </TooltipTrigger>
-      {shown ? <TooltipContent className="max-w-xs">{tip}</TooltipContent> : null}
+      {shown ? (
+        <TooltipContent side={side} className="max-w-xs">
+          {tip}
+        </TooltipContent>
+      ) : null}
     </Tooltip>
   )
 }

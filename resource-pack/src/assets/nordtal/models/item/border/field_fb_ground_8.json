@@ -1,0 +1,130 @@
+{
+    "textures": {
+        "top": "nordtal:item/border/field_top",
+        "particle": "nordtal:item/border/field_body",
+        "body": "nordtal:item/border/field_body",
+        "particles": "nordtal:item/border/particles"
+    },
+    "elements": [
+        {
+            "from": [
+                4.0,
+                -16,
+                8
+            ],
+            "to": [
+                12.0,
+                16,
+                8
+            ],
+            "shade": false,
+            "faces": {
+                "north": {
+                    "uv": [
+                        0,
+                        0,
+                        16,
+                        16
+                    ],
+                    "texture": "#body",
+                    "tintindex": 0
+                },
+                "south": {
+                    "uv": [
+                        0,
+                        0,
+                        16,
+                        16
+                    ],
+                    "texture": "#body",
+                    "tintindex": 0
+                }
+            }
+        },
+        {
+            "from": [
+                4.0,
+                16,
+                8
+            ],
+            "to": [
+                12.0,
+                22,
+                8
+            ],
+            "shade": false,
+            "faces": {
+                "north": {
+                    "uv": [
+                        0,
+                        0,
+                        16,
+                        16
+                    ],
+                    "texture": "#top",
+                    "tintindex": 0
+                },
+                "south": {
+                    "uv": [
+                        0,
+                        0,
+                        16,
+                        16
+                    ],
+                    "texture": "#top",
+                    "tintindex": 0
+                }
+            }
+        },
+        {
+            "from": [
+                4.0,
+                16,
+                7.92
+            ],
+            "to": [
+                12.0,
+                32,
+                7.92
+            ],
+            "shade": false,
+            "faces": {
+                "north": {
+                    "uv": [
+                        0,
+                        0,
+                        16,
+                        16
+                    ],
+                    "texture": "#particles",
+                    "tintindex": 1
+                }
+            }
+        },
+        {
+            "from": [
+                4.0,
+                16,
+                8.08
+            ],
+            "to": [
+                12.0,
+                32,
+                8.08
+            ],
+            "shade": false,
+            "faces": {
+                "south": {
+                    "uv": [
+                        0,
+                        0,
+                        16,
+                        16
+                    ],
+                    "texture": "#particles",
+                    "tintindex": 1
+                }
+            }
+        }
+    ]
+}

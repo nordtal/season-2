@@ -16,8 +16,8 @@ enum Look {
     END("border/end"),
     PIXEL("border/pixel");
 
-    /** The patterns a field's panels alternate between, so the fallback of a shader pack repeats no strip. */
-    static final int VARIANTS = 16;
+    /** The patterns a field's panels alternate between along an edge. */
+    static final int VARIANTS = 8;
 
     /** The pixel look fades its last panels through these models, the outermost first, one block each. */
     private static final String[] PIXEL_FADE = {"border/pixel_fade_1", "border/pixel_fade_2", "border/pixel_fade_3"};
@@ -51,14 +51,35 @@ enum Look {
         return field() ? 16 : 8;
     }
 
-    /**
-     * The item model, in the namespace {@code nordtal}, of a panel this far from the player.
-     * A field's model carries the panel's {@code variant} and whether the wall stands {@code skyward}.
-     */
+    /** The item model, in namespace {@code nordtal}, of a field strip {@code width} columns wide (1 to 8). */
+    String stripModel(final int width) {
+        return model + "_strip_" + width;
+    }
+
+    /** The item model of a grounded shader-pack fallback strip {@code width} columns wide (1, 2, 4 or 8). */
+    String fallbackGroundModel(final int width) {
+        return fallbackGroundModel(width, false);
+    }
+
+    /** The item model of a grounded fallback strip, omitting particles beyond the particle fade distance. */
+    String fallbackGroundModel(final int width, final boolean far) {
+        return model + (far ? "_fb_ground_far_" : "_fb_ground_") + width;
+    }
+
+    /** The item model of a floating shader-pack fallback strip {@code width} columns wide (1, 2, 4 or 8). */
+    String fallbackFloatModel(final int width) {
+        return model + "_fb_float_" + width;
+    }
+
+    /** The item model of a 96-block flight fallback segment {@code width} columns wide, plain or top-faded. */
+    String fallbackSkyModel(final int width, final boolean top) {
+        return model + (top ? "_fb_sky_top_" : "_fb_sky_") + width;
+    }
+
+    /** The item model, in the namespace {@code nordtal}, of a pixel panel this far from the player. */
     String model(final double distance, final int variant, final boolean skyward) {
         if (field()) {
-            // The shader fades a field by its distance from the camera.
-            return model + (skyward ? "_sky_" : "_") + variant;
+            return stripModel(1);
         }
         final int fromEnd = (int) Math.floor(Band.RADIUS - distance);
         return fromEnd >= 0 && fromEnd < PIXEL_FADE.length ? PIXEL_FADE[fromEnd] : model;

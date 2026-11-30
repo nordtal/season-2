@@ -1,0 +1,79 @@
+{
+    "textures": {
+        "top": "nordtal:item/border/end_top",
+        "particle": "nordtal:item/border/end_body",
+        "body": "nordtal:item/border/end_body"
+    },
+    "elements": [
+        {
+            "from": [
+                7.0,
+                -16,
+                8
+            ],
+            "to": [
+                9.0,
+                16,
+                8
+            ],
+            "shade": false,
+            "faces": {
+                "north": {
+                    "uv": [
+                        0,
+                        0,
+                        4,
+                        16
+                    ],
+                    "texture": "#body",
+                    "tintindex": 0
+                },
+                "south": {
+                    "uv": [
+                        0,
+                        0,
+                        4,
+                        16
+                    ],
+                    "texture": "#body",
+                    "tintindex": 0
+                }
+            }
+        },
+        {
+            "from": [
+                7.0,
+                16,
+                8
+            ],
+            "to": [
+                9.0,
+                19,
+                8
+            ],
+            "shade": false,
+            "faces": {
+                "north": {
+                    "uv": [
+                        0,
+                        0,
+                        4,
+                        16
+                    ],
+                    "texture": "#top",
+                    "tintindex": 0
+                },
+                "south": {
+                    "uv": [
+                        0,
+                        0,
+                        4,
+                        16
+                    ],
+                    "texture": "#top",
+                    "tintindex": 0
+                }
+            }
+        }
+    ]
+}

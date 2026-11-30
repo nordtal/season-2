@@ -16,7 +16,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.util.BoundingBox;
 
-/** Manages packet-based wall panels, ground heights and skyward stretches for online viewers. */
+/** Manages packet-based wall strips, ground heights and skyward stretches for online viewers. */
 final class WallDisplay {
 
     private final WallPackets packets = new WallPackets();
@@ -45,7 +45,7 @@ final class WallDisplay {
     void clear(final Player player) {
         final Viewer viewer = viewers.remove(player.getUniqueId());
         if (viewer != null) {
-            packets.remove(player.getUniqueId(), viewer.forget(viewer.shown().keySet()));
+            packets.remove(player.getUniqueId(), viewer.forgetAll());
         }
     }
 
@@ -93,30 +93,24 @@ final class WallDisplay {
         }
         final Viewer viewer = viewers.computeIfAbsent(id, ignored -> new Viewer(world));
         final Look look = drawn.look();
-        final int eye = (int) Math.floor(at.getY() + player.getEyeHeight());
-        final long now = clock.millis();
-        final boolean skyModel = viewer.skyModel(now);
-        final Map<Panel, Band.Seen> seen = Band.seen(
-                drawn.wall(),
-                look,
-                at.getX(),
-                at.getZ(),
-                skyModel,
-                panel -> grounds.at(at.getWorld(), drawn.wall(), panel, eye, now));
-        viewer.markSkyModelShown(skyModel);
+        if (look.field()) {
+            packets.remove(id, viewer.forget(viewer.shown().keySet()));
+            showStrips(id, viewer, drawn, player, at);
+            return;
+        }
+        packets.remove(id, viewer.forgetFields(viewer.fieldStrips().keySet()));
+        packets.remove(id, viewer.forgetFallbacks(viewer.fallbackStrips().keySet()));
+        final Map<Panel, Band.Seen> seen =
+                Band.seen(drawn.wall(), look, at.getX(), at.getZ(), false, panel -> Band.Ground.UNKNOWN);
         final Band.Change change = Band.change(viewer.seen(), seen);
         packets.remove(id, viewer.forget(change.removed()));
-        if (look.field()) {
-            showField(id, viewer, look, seen, change, at);
-        } else {
-            change.remodelled()
-                    .forEach((panel, after) ->
-                            packets.remodel(id, viewer.remodel(panel, after, new Band.Range(0, 0)), after));
-            showPixel(id, viewer, change, Band.base(at.getY()));
-        }
+        change.remodelled()
+                .forEach((panel, after) ->
+                        packets.remodel(id, viewer.remodel(panel, after, new Band.Range(0, 0)), after));
+        showPixel(id, viewer, change, Band.base(at.getY()));
     }
 
-    /** Stretches the field's panels up to the build limit once the player flies, and back once they are down. */
+    /** Stretches the field's strips up to the build limit once the player flies, and back once they are down. */
     void stretch(final Map<String, Walls.Drawn> walls, final Player player) {
         final Viewer viewer = viewers.get(player.getUniqueId());
         final Walls.Drawn drawn = walls.get(player.getWorld().getName());
@@ -138,85 +132,150 @@ final class WallDisplay {
                         body.getMinY(),
                         body.getMaxZ())));
         final long now = clock.millis();
+        final Location at = Objects.requireNonNull(player.getLocation());
         if (skyward != viewer.skyward()) {
             viewer.turn(skyward, now);
-            // Switch to the sky model on takeoff; on landing, keep it until contraction reaches grounded height.
-            if (skyward) {
-                show(walls, player, Objects.requireNonNull(player.getLocation()));
-            }
+            show(walls, player, at);
             settle(
                     player.getUniqueId(),
                     viewer,
                     world,
-                    List.copyOf(viewer.shown().values()));
-        } else if (viewer.skyModelShown() != viewer.skyModel(now)) {
-            show(walls, player, Objects.requireNonNull(player.getLocation()));
+                    List.copyOf(viewer.fieldStrips().values()));
+            return;
+        }
+        final int reveal =
+                Strips.skyRevealCount(at.getY(), viewer.stretched(now), world.getMinHeight(), world.getMaxHeight());
+        if (reveal != viewer.lastSkyReveal()) {
+            show(walls, player, at);
         }
     }
 
-    /** Updates remodelled and range-shifted panels, spawns new ones and finishes any active stretch. */
-    private void showField(
-            final UUID id,
-            final Viewer viewer,
-            final Look look,
-            final Map<Panel, Band.Seen> seen,
-            final Band.Change change,
-            final Location at) {
+    private void showStrips(
+            final UUID id, final Viewer viewer, final Walls.Drawn drawn, final Player player, final Location at) {
         final World world = at.getWorld();
+        final Look look = drawn.look();
+        final int eye = (int) Math.floor(at.getY() + player.getEyeHeight());
+        final long now = clock.millis();
+        final Map<Panel, Band.Ground> panelGrounds = new HashMap<>();
+        for (final Panel panel : drawn.wall().near(at.getX(), at.getZ(), Band.reach(look))) {
+            panelGrounds.put(panel, grounds.at(world, drawn.wall(), panel, eye, now));
+        }
         final double y = Band.anchor(world.getMaxHeight());
         final float viewRange = Band.viewRange(world.getMinHeight(), world.getMaxHeight());
-        final long now = clock.millis();
         final double stretched = viewer.stretched(now);
         final int left = viewer.left(now);
-        final List<Viewer.Shown> spawned = new ArrayList<>();
-        seen.forEach((panel, after) -> {
-            final Band.Range grounded =
-                    Band.groundedRange(look, after.ground(), at.getY(), panel.distance(at.getX(), at.getZ()));
-            final Band.Range sky = Band.skyRange(after.ground(), grounded, world.getMinHeight(), world.getMaxHeight());
-            final Band.Range current = Band.range(grounded, sky, stretched);
-            final Band.Range target = viewer.skyward() ? sky : grounded;
-            final int ticks = left > 0 ? left : Band.GROUND_TICKS;
-            if (change.added().containsKey(panel)) {
+        final Map<Strips.FieldKey, Strips.FieldStrip> fields = Strips.fieldStrips(
+                look, panelGrounds, at.getX(), at.getY(), at.getZ(), world.getMinHeight(), world.getMaxHeight());
+        syncFieldStrips(id, viewer, world, y, viewRange, stretched, left, fields);
+
+        final Map<Strips.FallbackKey, Strips.FallbackStrip> fallbacks = Strips.fallbackStrips(
+                look,
+                panelGrounds,
+                at.getX(),
+                at.getY(),
+                at.getZ(),
+                viewer.skyward(),
+                stretched,
+                world.getMinHeight(),
+                world.getMaxHeight());
+        viewer.markSkyReveal(Strips.skyRevealCount(at.getY(), stretched, world.getMinHeight(), world.getMaxHeight()));
+        syncFallbackStrips(id, viewer, y, viewRange, fallbacks);
+    }
+
+    private void syncFieldStrips(
+            final UUID id,
+            final Viewer viewer,
+            final World world,
+            final double y,
+            final float viewRange,
+            final double stretched,
+            final int left,
+            final Map<Strips.FieldKey, Strips.FieldStrip> targetStrips) {
+        final List<Strips.FieldKey> removed = new ArrayList<>();
+        for (final Strips.FieldKey key : viewer.fieldStrips().keySet()) {
+            if (!targetStrips.containsKey(key)) {
+                removed.add(key);
+            }
+        }
+        packets.remove(id, viewer.forgetFields(removed));
+
+        final List<Viewer.ShownField> spawned = new ArrayList<>();
+        final int ticks = left > 0 ? left : Band.GROUND_TICKS;
+        for (final Strips.FieldStrip strip : targetStrips.values()) {
+            final Band.Range current = Band.range(strip.grounded(), strip.sky(), stretched);
+            final Band.Range target = viewer.skyward() ? strip.sky() : strip.grounded();
+            final Viewer.ShownField before = viewer.fieldStrips().get(strip.key());
+            if (before == null) {
                 final int entity = packets.newId();
-                viewer.add(panel, entity, y, after, grounded);
-                packets.spawnField(id, entity, panel, y, viewRange, current, after);
-                spawned.add(Objects.requireNonNull(viewer.shown().get(panel)));
-            } else if (change.remodelled().containsKey(panel)) {
-                final Viewer.Shown before =
-                        Objects.requireNonNull(viewer.shown().get(panel));
-                final Band.Range beforeTarget = viewer.skyward()
-                        ? Band.skyRange(
-                                before.seen().ground(), before.grounded(), world.getMinHeight(), world.getMaxHeight())
-                        : before.grounded();
-                final int entity = viewer.remodel(panel, after, grounded);
-                packets.remodel(id, entity, after);
-                if (!beforeTarget.equals(target)) {
-                    packets.stretch(id, entity, y, target, ticks);
-                }
+                viewer.addField(strip, entity, y);
+                packets.spawnFieldStrip(id, entity, strip, y, viewRange, current);
+                spawned.add(Objects.requireNonNull(viewer.fieldStrips().get(strip.key())));
             } else {
-                final int entity = viewer.updateGrounded(panel, grounded);
-                if (entity >= 0) {
-                    packets.stretch(id, entity, y, target, ticks);
+                final Band.Range beforeTarget = viewer.skyward() ? before.sky() : before.grounded();
+                final boolean appearanceChanged = !before.appearance().equals(strip.appearance());
+                final boolean rangeChanged = !beforeTarget.equals(target);
+                if (appearanceChanged || rangeChanged) {
+                    final int entity = viewer.updateField(strip);
+                    if (appearanceChanged) {
+                        packets.remodelFieldStrip(id, entity, strip.appearance());
+                    }
+                    if (rangeChanged) {
+                        packets.stretchFieldStrip(id, entity, y, target, ticks);
+                    }
                 }
             }
-        });
+        }
         if (!spawned.isEmpty() && left > 0) {
             settle(id, viewer, world, spawned);
         }
     }
 
-    /** Sends the panels the stretch's target a tick later, as the client stretches only a panel it has ticked. */
-    private void settle(final UUID id, final Viewer viewer, final World world, final Collection<Viewer.Shown> panels) {
+    private void syncFallbackStrips(
+            final UUID id,
+            final Viewer viewer,
+            final double y,
+            final float viewRange,
+            final Map<Strips.FallbackKey, Strips.FallbackStrip> targetStrips) {
+        final List<Strips.FallbackKey> removed = new ArrayList<>();
+        for (final Strips.FallbackKey key : viewer.fallbackStrips().keySet()) {
+            if (!targetStrips.containsKey(key)) {
+                removed.add(key);
+            }
+        }
+        packets.remove(id, viewer.forgetFallbacks(removed));
+
+        for (final Strips.FallbackStrip strip : targetStrips.values()) {
+            final Viewer.ShownFallback before = viewer.fallbackStrips().get(strip.key());
+            if (before == null) {
+                final int entity = packets.newId();
+                viewer.addFallback(strip, entity, y);
+                packets.spawnFallbackStrip(id, entity, strip, y, viewRange);
+            } else {
+                final boolean modelChanged = !before.model().equals(strip.model());
+                final boolean moved = before.anchorY() != strip.anchorY();
+                if (modelChanged || moved) {
+                    final int entity = viewer.updateFallback(strip);
+                    if (modelChanged) {
+                        packets.remodelFallbackStrip(id, entity, strip.model());
+                    }
+                    if (moved) {
+                        packets.moveFallbackStrip(id, entity, y, strip.anchorY(), Band.GROUND_TICKS);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Sends field strips their stretch target a tick later, as the client stretches only an entity it has ticked. */
+    private void settle(
+            final UUID id, final Viewer viewer, final World world, final Collection<Viewer.ShownField> strips) {
         nextTick.accept(() -> {
             if (viewers.get(id) == viewer) {
                 final double y = Band.anchor(world.getMaxHeight());
                 final int ticks = viewer.left(clock.millis());
-                for (final Viewer.Shown panel : panels) {
-                    final Band.Range target = viewer.skyward()
-                            ? Band.skyRange(
-                                    panel.seen().ground(), panel.grounded(), world.getMinHeight(), world.getMaxHeight())
-                            : panel.grounded();
-                    packets.stretch(id, panel.id(), y, target, ticks);
+                for (final Viewer.ShownField strip : strips) {
+                    final Band.Range target = viewer.skyward() ? strip.sky() : strip.grounded();
+                    packets.stretchFieldStrip(id, strip.id(), y, target, ticks);
                 }
             }
         });

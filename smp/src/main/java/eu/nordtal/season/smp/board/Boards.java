@@ -232,7 +232,6 @@ public final class Boards {
             entity.setSeeThrough(false);
             entity.setPersistent(false);
             entity.setViewRange(1.0f);
-            entity.setShadowed(false);
             entity.setDefaultBackground(false);
             // A wrapped line would leave its column.
             entity.setLineWidth(NO_WRAPPING);
@@ -242,6 +241,8 @@ public final class Boards {
 
     /** Gives a text everything of its cell but its place. */
     private static void frame(final TextDisplay entity, final BoardSheet.Cell cell) {
+        // A text shadow doubles stroke density so ink stays legible under shader bloom.
+        entity.setShadowed(cell.background() == 0);
         entity.setBackgroundColor(Color.fromARGB(cell.background()));
         entity.setAlignment(
                 switch (cell.align()) {

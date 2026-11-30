@@ -55,4 +55,22 @@ class RigPosesTest {
                     RepositoryRoot.read("resource-pack/src/assets/nordtal/models/item/rig/cape/" + hash + ".json"));
         }
     }
+
+    @Test
+    void connectedLimbBoxesNarrowInXAndZDownTheChain() {
+        for (final boolean slim : List.of(false, true)) {
+            final Map<String, RigSkeleton.Box> boxes = RigSkeleton.boxes(slim);
+            assertNarrower(boxes.get("chest"), boxes.get("hips"), "hips in chest");
+            for (final String side : List.of("r", "l")) {
+                assertNarrower(boxes.get("uarm_" + side), boxes.get("larm_" + side), "larm in uarm " + side);
+                assertNarrower(boxes.get("thigh_" + side), boxes.get("shin_" + side), "shin in thigh " + side);
+                assertNarrower(boxes.get("shin_" + side), boxes.get("foot_" + side), "foot in shin " + side);
+            }
+        }
+    }
+
+    private static void assertNarrower(final RigSkeleton.Box parent, final RigSkeleton.Box child, final String pair) {
+        assertTrue(child.x0() > parent.x0() && child.x1() < parent.x1(), pair + " x");
+        assertTrue(child.z0() > parent.z0() && child.z1() < parent.z1(), pair + " z");
+    }
 }

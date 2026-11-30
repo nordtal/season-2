@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
-/** Dense 32 px selectable row for lists and virtualised panes. */
+/** Dense 32 px selectable row for lists. */
 export function ListRow({
   selected = false,
   leading,

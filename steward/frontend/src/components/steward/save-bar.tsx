@@ -1,9 +1,11 @@
 import { SpinnerIcon } from "@/components/ui/icons"
+import { useId } from "react"
 
 import { ShortcutKeys } from "@/components/steward/kbd"
 import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
 import { useShortcut } from "@/lib/shortcuts"
+import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 
 /**
@@ -17,10 +19,10 @@ export function SaveBar({
   onJumpToError,
   onDiscard,
   onSave,
-  saveLabel = "Save",
-  savingLabel = "Saving",
-  discardLabel = "Discard",
-  shortcutId = "editor.save",
+  saveLabel = t("steward.form.save"),
+  savingLabel = t("steward.form.saving"),
+  discardLabel = t("steward.form.discard"),
+  shortcutId,
   className,
 }: {
   changes: number
@@ -35,22 +37,28 @@ export function SaveBar({
   shortcutId?: string
   className?: string
 }) {
+  const instanceId = useId()
+  const resolvedShortcutId = shortcutId ?? `editor.save.${instanceId}`
+  const visible = changes > 0 || Boolean(error)
   const canSave = changes > 0 && !saving && !error
 
+  // Keep Ctrl/Cmd+S bound while the bar is visible so a blocked or in-flight save never triggers the browser's save dialog.
   useShortcut(
     {
-      id: shortcutId,
+      id: resolvedShortcutId,
       keys: "Mod+S",
-      label: "Save changes",
+      label: saveLabel,
       scope: "Editor",
       allowInInput: true,
-      when: () => canSave,
-      run: () => onSave(),
+      run: () => {
+        if (canSave) onSave()
+        else if (error && !saving) onJumpToError?.()
+      },
     },
-    changes > 0,
+    visible,
   )
 
-  if (changes === 0 && !error) return null
+  if (!visible) return null
 
   return (
     <div
@@ -62,14 +70,14 @@ export function SaveBar({
     >
       <div className="flex min-w-0 items-center gap-3">
         <span className="text-label font-medium text-foreground tnum">
-          {changes === 1 ? "1 unsaved change" : `${changes} unsaved changes`}
+          {t("steward.form.changed", { count: changes })}
         </span>
         {error ? (
           onJumpToError ? (
             <button
               type="button"
               onClick={onJumpToError}
-              className="truncate text-label text-destructive underline-offset-4 hover:underline focus-visible:outline-none"
+              className="truncate rounded-sm text-label text-destructive underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               {error}
             </button>

@@ -54,12 +54,14 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
 | -------- | --------------------------------------------------------- | -------------------------------------------- |
 | frame    | the outer shell background and the sidebar                | `frame`, `sidebar`, `sidebar-border`         |
 | page     | the workspace sheet                                       | `background`, `foreground`                   |
-| raised   | a card, a table row on a phone, the console, a section    | `card`, `card-foreground`, `muted` as tint   |
+| raised   | a card, a table row on a phone, the console, a section    | `card`, `card-foreground`, `muted`           |
 | floating | a popover, a menu, a tooltip, a dialog, a drawer, a toast | `popover`, `popover-foreground`              |
 | control  | an input, a select, a secondary button, a pill, a keycap  | `control`, `control-foreground`, `secondary` |
 
-- Each level differs from the level below by at least 1.10:1 (frame sits at least 1.08:1 below page).
-- A hairline (`border`) measures at least 1.5:1 on page and raised surfaces.
+- Each level differs from the level below by at least 1.10:1 (`frame` to `page`, `page` to `raised`,
+  `raised` to `floating`, `floating` to `control`). `muted` aliases `card` so no sixth surface tone exists.
+- Every hairline (`border` on page and raised surfaces, and `sidebar-border` on the frame) measures at least
+  1.5:1.
 - A control edge (`input`) measures at least 1.8:1 on `control` and 2.2:1 on page and raised surfaces.
 - A nested surface's radius is the outer radius less the space between them, never more. `rounded-inherit`
   gives a scrolling viewport its box's radius.
@@ -101,6 +103,7 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
   - `text-caption` (or `text-xs`): 12 px, metadata, timestamps and secondary hints.
   - `text-figure`: 24 px, prominent figures and stats.
   - `text-badge`: 11 px, compact badges and icon counts (the minimum text size).
+  - `text-npc-title` (18 px) and `text-npc-body` (16 px): zoomed NPC dialogue canvas step cards.
   - `text-inline`: 0.75em, inline placeholder chip inside running text.
 - Numbers in tables, inputs and `.tnum` elements use tabular figures.
 - No class draws text in all capitals. _(checked in `no-uppercase-text.test.ts`)_
@@ -121,7 +124,7 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
 - **Badge** (`components/ui/badge.tsx`) and **StatusBadge** (`components/steward/status.tsx`): one pill shape
   and four status tones (`ok`, `warn`, `down`, `idle`).
 - **Segmented** (`components/steward/segmented.tsx`): compact option group with a clear selected state.
-- **ListRow** (`components/steward/list-row.tsx`): 32 px selectable row for lists and virtualised views.
+- **ListRow** (`components/steward/list-row.tsx`): 32 px selectable row for lists.
 - **Toolbar** (`components/steward/toolbar.tsx`): compact control strip. Icon-only buttons live in toolbars
   or row action slots and always carry a `Hint` naming the action and shortcut.
 - **Kbd** (`components/steward/kbd.tsx`): keycap mark for shortcuts.
@@ -138,24 +141,22 @@ Every global shortcut is declared once in `src/lib/shortcuts.ts`, shown in its c
 the `?` shortcut sheet (`src/app/shortcuts-sheet.tsx`). Global `keydown` listeners outside the registry fail
 the build. _(checked in `shortcuts-are-listed.test.ts`)_
 
-| Key               | Effect                                 |
-| ----------------- | -------------------------------------- |
-| `Ctrl/Cmd + K`    | Open command palette                   |
-| `Ctrl/Cmd + B`    | Toggle sidebar and icon rail           |
-| `G` then a letter | Go to a sidebar page                   |
-| `/`               | Focus the view's search field          |
-| Arrows, `J`, `K`  | Move through a list                    |
-| `Enter`           | Open the selected row                  |
-| `Escape`          | Close the open panel or return to list |
-| `Ctrl/Cmd + S`    | Save the active draft                  |
-| `Ctrl/Cmd + Z`    | Undo (with `Shift` to redo) in a draft |
-| `?`               | Open the keyboard shortcuts sheet      |
+| Key                              | Effect                                           |
+| -------------------------------- | ------------------------------------------------ |
+| `Ctrl/Cmd + K`                   | Open command palette                             |
+| `Ctrl/Cmd + B`                   | Toggle sidebar and icon rail                     |
+| `G` then a letter                | Go to a sidebar page                             |
+| `Ctrl/Cmd + S`                   | Save the active draft (`SaveBar`)                |
+| `Ctrl/Cmd + Z`, `Shift`, `Cmd+Y` | Undo and redo in the NPC dialogue editor         |
+| `Delete`, `Backspace`, `Enter`   | Delete or edit the selected step in NPC dialogue |
+| `Escape`                         | Clear selection or cancel a drag in NPC dialogue |
+| `?`                              | Open the keyboard shortcuts sheet                |
 
 ## States
 
 - **Loading**: `Skeleton` and `SkeletonText` through `QueryState`. _(checked in `one-waiting-state.test.ts`)_
 - **Empty**: `EmptyState` renders one quiet line and an optional action, never a dashed box.
-- **Error**: `Failure` reports the cause with a retry action; field errors appear directly beneath the field
+- **Error**: `Failure` reports the cause with a retry action. Field errors appear directly beneath the field
   and link from `SaveBar`.
 - **Dirty draft**: changed fields carry a default marker, `SaveBar` counts changes and binds `Ctrl+S`.
 

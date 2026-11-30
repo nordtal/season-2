@@ -8,7 +8,7 @@ import { createCn } from "cn/config"
 export const cn = createCn({
   extend: {
     theme: {
-      text: ["title", "heading", "body", "label", "caption", "figure", "badge", "inline"],
+      text: ["title", "heading", "body", "label", "caption", "figure", "badge", "npc-title", "npc-body", "inline"],
       container: ["page", "rows", "person"],
       spacing: [
         "list",
@@ -19,6 +19,7 @@ export const cn = createCn({
         "rail",
         "page-head",
         "savebar",
+        "inspector",
         "field-xs",
         "field-sm",
         "field-md",

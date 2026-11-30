@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 
 /** Docked panel that edits or inspects the current selection in place. */
@@ -12,7 +13,7 @@ export function Inspector({
   state,
   actions,
   onClose,
-  closeLabel = "Close panel",
+  closeLabel = t("steward.form.close"),
   footer,
   children,
   className,
@@ -29,7 +30,7 @@ export function Inspector({
   return (
     <aside
       data-slot="inspector"
-      className={cn("flex min-h-0 w-full flex-col bg-card text-card-foreground lg:w-npc-inspector", className)}
+      className={cn("flex min-h-0 w-full flex-col bg-card text-card-foreground lg:w-inspector", className)}
     >
       <div className="flex min-h-row shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">

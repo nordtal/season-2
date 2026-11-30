@@ -11,6 +11,13 @@ export function standsAlone(value: ReactNode): boolean {
   return typeof value === "number" || (typeof value === "string" && BARE_NUMBER.test(value) && /\d/.test(value))
 }
 
+/** Whether a string value reads as a figure or measurement (starts with a digit, currency symbol or sign). */
+function isFigure(value: ReactNode): boolean {
+  if (typeof value === "number") return true
+  if (typeof value !== "string") return false
+  return standsAlone(value) || /^[+\u2212\-€$£]?\d/u.test(value.trim())
+}
+
 /**
  * Without `value` it shows the label and a bar where the number will be, so nothing moves when the number arrives.
  */
@@ -29,12 +36,14 @@ export function Stat({
   className?: string
   valueClassName?: string
 }) {
+  const figure = value === undefined || isFigure(value)
   return (
     <div className={cn("flex min-w-0 flex-col gap-0.5", className)}>
       <span className="text-caption font-medium font-heading text-muted-foreground">{label}</span>
       <span
         className={cn(
-          "truncate text-figure font-semibold tnum",
+          "truncate font-semibold tnum",
+          figure ? "text-figure" : "text-heading",
           tone === "ok" && "text-success",
           tone === "warn" && "text-warning",
           tone === "down" && "text-destructive",

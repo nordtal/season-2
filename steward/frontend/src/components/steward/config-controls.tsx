@@ -169,7 +169,11 @@ function TextControl({
           spellCheck={false}
           aria-invalid={problem !== null}
           aria-describedby={problem === null ? undefined : `${id}-problem`}
-          className="font-mono text-sm max-md:text-base"
+          className={
+            entry.type === "INTEGER" || entry.type === "DECIMAL"
+              ? "text-sm tnum max-md:text-base"
+              : "font-mono text-sm max-md:text-base"
+          }
           onChange={(event) => onChange(event.target.value)}
         />
         <FieldProblem id={`${id}-problem`} problem={problem} />
@@ -186,7 +190,11 @@ function TextControl({
         spellCheck={false}
         aria-invalid={problem !== null}
         aria-describedby={problem === null ? undefined : `${id}-problem`}
-        className="font-mono text-sm max-md:text-base"
+        className={
+          entry.type === "INTEGER" || entry.type === "DECIMAL"
+            ? "text-sm tnum max-md:text-base"
+            : "font-mono text-sm max-md:text-base"
+        }
         onChange={(event) => onChange(event.target.value)}
       />
       <FieldProblem id={`${id}-problem`} problem={problem} />
@@ -359,7 +367,11 @@ function ListRows({
                   spellCheck={false}
                   aria-invalid={problem !== null}
                   aria-describedby={problem === null ? undefined : `${id}-${index}-problem`}
-                  className="font-mono text-sm max-md:text-base"
+                  className={
+                    entry.type === "INTEGER" || entry.type === "DECIMAL"
+                      ? "text-sm tnum max-md:text-base"
+                      : "font-mono text-sm max-md:text-base"
+                  }
                   aria-label={t("steward.settings.entry", { index: index + 1 })}
                   onChange={(event) => onChange(items.map((old, at) => (at === index ? event.target.value : old)))}
                 />

@@ -6,16 +6,27 @@ import { describe, expect, it } from "vitest"
 
 const SOURCE = path.dirname(fileURLToPath(import.meta.url))
 
-/** Reads `--name: #rrggbb` declarations from the theme stylesheets. */
-function readHexTokens(): Map<string, string> {
-  const tokens = new Map<string, string>()
+/** Reads `--name: #rrggbb` and `--name: var(--other)` declarations from the theme stylesheets. */
+function readTokens(): Map<string, string> {
+  const raw = new Map<string, string>()
   for (const file of ["brand.gen.css", "index.css"]) {
     const text = readFileSync(path.join(SOURCE, file), "utf8")
-    for (const [, name, value] of text.matchAll(/--([\w-]+)\s*:\s*(#[0-9a-fA-F]{6})\b/g)) {
-      tokens.set(name, value.toLowerCase())
+    for (const [, name, value] of text.matchAll(/--([\w-]+)\s*:\s*(#[0-9a-fA-F]{6}|var\(--[\w-]+\))\s*;/g)) {
+      raw.set(name, value.toLowerCase())
     }
   }
-  return tokens
+  const resolved = new Map<string, string>()
+  for (const [name] of raw) {
+    let current: string | undefined = raw.get(name)
+    let depth = 0
+    while (current && current.startsWith("var(--") && depth < 8) {
+      const target = current.slice(6, -1)
+      current = raw.get(target)
+      depth += 1
+    }
+    if (current?.startsWith("#")) resolved.set(name, current)
+  }
+  return resolved
 }
 
 function luminance(hex: string): number {
@@ -34,34 +45,51 @@ function contrast(first: string, second: string): number {
 
 function token(tokens: Map<string, string>, name: string): string {
   const value = tokens.get(name)
-  expect(value, `index.css must define --${name} as a hex colour`).toBeDefined()
+  expect(value, `index.css must define --${name} as a hex colour or token alias`).toBeDefined()
   return value!
 }
 
 describe("surface contrast ladder", () => {
-  const tokens = readHexTokens()
+  const tokens = readTokens()
 
-  it("separates the five surface levels", () => {
+  it("separates every adjacent pair of the five surface levels by at least 1.10:1", () => {
     const frame = token(tokens, "frame")
     const page = token(tokens, "background")
     const raised = token(tokens, "card")
     const floating = token(tokens, "popover")
     const control = token(tokens, "control")
 
-    expect(contrast(page, frame), "page vs frame").toBeGreaterThanOrEqual(1.08)
+    expect(contrast(page, frame), "page vs frame").toBeGreaterThanOrEqual(1.1)
     expect(contrast(raised, page), "raised vs page").toBeGreaterThanOrEqual(1.1)
     expect(contrast(floating, raised), "floating vs raised").toBeGreaterThanOrEqual(1.1)
+    expect(contrast(control, floating), "control vs floating").toBeGreaterThanOrEqual(1.1)
     expect(contrast(control, raised), "control vs raised").toBeGreaterThanOrEqual(1.1)
     expect(contrast(control, page), "control vs page").toBeGreaterThanOrEqual(1.25)
   })
 
-  it("keeps hairlines and control edges readable on page and raised surfaces", () => {
+  it("keeps surface aliases on the five-step ladder with no sixth tone", () => {
+    const ladder = new Set([
+      token(tokens, "frame"),
+      token(tokens, "background"),
+      token(tokens, "card"),
+      token(tokens, "popover"),
+      token(tokens, "control"),
+    ])
+    for (const alias of ["sidebar", "muted", "secondary", "accent"] as const) {
+      expect(ladder.has(token(tokens, alias)), `--${alias} must match one of the five ladder tones`).toBe(true)
+    }
+  })
+
+  it("keeps hairlines and control edges readable on every surface", () => {
+    const sidebar = token(tokens, "sidebar")
+    const sidebarBorder = token(tokens, "sidebar-border")
     const page = token(tokens, "background")
     const raised = token(tokens, "card")
     const control = token(tokens, "control")
     const border = token(tokens, "border")
     const input = token(tokens, "input")
 
+    expect(contrast(sidebarBorder, sidebar), "sidebar-border on sidebar").toBeGreaterThanOrEqual(1.5)
     expect(contrast(border, page), "border on page").toBeGreaterThanOrEqual(1.5)
     expect(contrast(border, raised), "border on raised").toBeGreaterThanOrEqual(1.5)
     expect(contrast(input, control), "input edge on control").toBeGreaterThanOrEqual(1.8)

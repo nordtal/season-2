@@ -7,45 +7,46 @@ import { assert, describe, expect, it } from "vitest"
 const SOURCE = path.dirname(fileURLToPath(import.meta.url))
 
 /**
- * Components that render what the game or code spells: game text previews, console lines, commands,
- * identifiers, coordinates, keys, or code files. Bare figures and stats use Inter tabular numerals instead.
+ * Exact `font-mono` occurrence budgets per file for what the game or code spells: game text previews, console lines,
+ * commands, identifiers, coordinates, keycaps, or code files. Adding `font-mono` to a figure inside an allowed file
+ * fails the count check.
  */
-const ALLOWED = new Map<string, string>([
-  ["app/authenticator-app.tsx", "TOTP secret and verification code"],
-  ["app/notifications.tsx", "setting group identifier in read-only notice"],
-  ["app/user-menu.tsx", "Discord snowflake identifier"],
-  ["components/steward/code-editor.tsx", "YAML and JSON configuration files"],
-  ["components/steward/colour-control.tsx", "hex colour code"],
-  ["components/steward/config-controls.tsx", "raw config identifiers and values"],
-  ["components/steward/console.tsx", "server console output and command input"],
-  ["components/steward/document-editor.tsx", "document message key and placeholders"],
-  ["components/steward/document-fields.tsx", "command, glyph, and item identifiers"],
-  ["components/steward/game-groups/parts.tsx", "coordinate and identifier inputs"],
-  ["components/steward/game-groups/places.tsx", "world coordinates"],
-  ["components/steward/game-groups/spawn-exceptions-editor.tsx", "world coordinates"],
-  ["components/steward/identity.tsx", "UUID and Discord snowflake copy field"],
-  ["components/steward/kbd.tsx", "keyboard shortcut keycap"],
-  ["components/steward/message-editor/cases.tsx", "message case key"],
-  ["components/steward/message-editor/colour-menu.tsx", "hex colour code"],
-  ["components/steward/message-editor/document-preview.tsx", "game inventory slot label"],
-  ["components/steward/message-editor/message-editor.tsx", "message key identifier"],
-  ["components/steward/message-editor/parts.tsx", "message part key"],
-  ["components/steward/message-editor/preview.tsx", "Minecraft game text preview"],
-  ["components/steward/message-editor/source-editor.tsx", "message source markup"],
-  ["components/steward/message-editor/visual-editor.tsx", "Minecraft game text editor"],
-  ["components/steward/message-preview.tsx", "Minecraft game text preview"],
-  ["components/steward/message-text.tsx", "Minecraft game text and placeholders"],
-  ["components/steward/milestone-track.tsx", "milestone and objective identifiers"],
-  ["components/steward/npc/preview.tsx", "in-game NPC dialogue preview"],
-  ["components/steward/reference-picker.tsx", "Minecraft resource identifiers"],
-  ["components/steward/repeatable-cards.tsx", "config identifier input"],
-  ["components/steward/section-summary.tsx", "world coordinates summary"],
-  ["components/steward/texts.tsx", "message key in warning"],
-  ["pages/backups.tsx", "archive filename and command output"],
-  ["pages/npcs.tsx", "NPC world coordinates"],
-  ["pages/payments.tsx", "payment reference identifier"],
-  ["pages/person.tsx", "UUID and Discord snowflake"],
-  ["pages/updates.tsx", "image tag and version identifier"],
+const ALLOWED = new Map<string, { count: number; reason: string }>([
+  ["app/authenticator-app.tsx", { count: 2, reason: "TOTP secret and verification code" }],
+  ["app/notifications.tsx", { count: 1, reason: "setting group identifier in read-only notice" }],
+  ["app/user-menu.tsx", { count: 1, reason: "Discord snowflake identifier" }],
+  ["components/steward/code-editor.tsx", { count: 1, reason: "YAML and JSON configuration files" }],
+  ["components/steward/colour-control.tsx", { count: 2, reason: "hex colour code" }],
+  ["components/steward/config-controls.tsx", { count: 4, reason: "raw non-numeric config identifiers and values" }],
+  ["components/steward/console.tsx", { count: 1, reason: "server console output and command input" }],
+  ["components/steward/document-editor.tsx", { count: 2, reason: "document message key and placeholders" }],
+  ["components/steward/document-fields.tsx", { count: 6, reason: "command, glyph, and item identifiers" }],
+  ["components/steward/game-groups/parts.tsx", { count: 2, reason: "coordinate and identifier inputs" }],
+  ["components/steward/game-groups/places.tsx", { count: 1, reason: "world coordinates" }],
+  ["components/steward/game-groups/spawn-exceptions-editor.tsx", { count: 1, reason: "world coordinates" }],
+  ["components/steward/identity.tsx", { count: 1, reason: "UUID and Discord snowflake copy field" }],
+  ["components/steward/kbd.tsx", { count: 1, reason: "keyboard shortcut keycap" }],
+  ["components/steward/message-editor/cases.tsx", { count: 2, reason: "message case key" }],
+  ["components/steward/message-editor/colour-menu.tsx", { count: 1, reason: "hex colour code" }],
+  ["components/steward/message-editor/document-preview.tsx", { count: 4, reason: "game inventory slot label" }],
+  ["components/steward/message-editor/message-editor.tsx", { count: 1, reason: "message key identifier" }],
+  ["components/steward/message-editor/parts.tsx", { count: 5, reason: "message part key" }],
+  ["components/steward/message-editor/preview.tsx", { count: 4, reason: "Minecraft game text preview" }],
+  ["components/steward/message-editor/source-editor.tsx", { count: 1, reason: "message source markup" }],
+  ["components/steward/message-editor/visual-editor.tsx", { count: 3, reason: "Minecraft game text editor" }],
+  ["components/steward/message-preview.tsx", { count: 3, reason: "Minecraft game text preview" }],
+  ["components/steward/message-text.tsx", { count: 1, reason: "Minecraft game text and placeholders" }],
+  ["components/steward/milestone-track.tsx", { count: 1, reason: "milestone and objective identifiers" }],
+  ["components/steward/npc/preview.tsx", { count: 2, reason: "in-game NPC dialogue preview" }],
+  ["components/steward/reference-picker.tsx", { count: 7, reason: "Minecraft resource identifiers" }],
+  ["components/steward/repeatable-cards.tsx", { count: 1, reason: "config identifier input" }],
+  ["components/steward/section-summary.tsx", { count: 1, reason: "world coordinates summary" }],
+  ["components/steward/texts.tsx", { count: 1, reason: "message key in warning" }],
+  ["pages/backups.tsx", { count: 1, reason: "archive filename and command output" }],
+  ["pages/npcs.tsx", { count: 1, reason: "NPC world coordinates" }],
+  ["pages/payments.tsx", { count: 1, reason: "payment reference identifier" }],
+  ["pages/person.tsx", { count: 1, reason: "UUID and Discord snowflake" }],
+  ["pages/updates.tsx", { count: 1, reason: "image tag and version identifier" }],
 ])
 
 function listSourceFiles(directory: string): string[] {
@@ -54,14 +55,20 @@ function listSourceFiles(directory: string): string[] {
     .map((file) => path.join(directory, file))
 }
 
+function countFontMono(text: string): number {
+  return text.match(/\bfont-mono\b/g)?.length ?? 0
+}
+
 describe("Monocraft is for code and game text", () => {
-  it("uses font-mono only in the listed components", () => {
+  it("uses font-mono only within the exact listed occurrences", () => {
     const offenders: string[] = []
     for (const file of listSourceFiles(SOURCE)) {
       const relative = path.relative(SOURCE, file).split(path.sep).join("/")
-      if (ALLOWED.has(relative)) continue
-      const text = readFileSync(file, "utf8")
-      if (/\bfont-mono\b/.test(text)) offenders.push(relative)
+      const count = countFontMono(readFileSync(file, "utf8"))
+      if (count === 0) continue
+      const entry = ALLOWED.get(relative)
+      if (!entry) offenders.push(`${relative} (${count})`)
+      else if (count > entry.count) offenders.push(`${relative} (${count} > ${entry.count})`)
     }
     assert.deepEqual(
       offenders,
@@ -70,12 +77,12 @@ describe("Monocraft is for code and game text", () => {
     )
   })
 
-  it("keeps no stale entry in the allowlist", () => {
+  it("keeps no stale or oversized entry in the allowlist", () => {
     const stale: string[] = []
-    for (const [relative] of ALLOWED) {
+    for (const [relative, entry] of ALLOWED) {
       try {
-        const text = readFileSync(path.join(SOURCE, relative), "utf8")
-        if (!/\bfont-mono\b/.test(text)) stale.push(`${relative} uses no font-mono`)
+        const count = countFontMono(readFileSync(path.join(SOURCE, relative), "utf8"))
+        if (count !== entry.count) stale.push(`${relative}: expected ${entry.count}, found ${count}`)
       } catch {
         stale.push(`${relative} does not exist`)
       }

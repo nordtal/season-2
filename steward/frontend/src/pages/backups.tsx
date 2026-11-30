@@ -5,7 +5,7 @@ import { TERM_ICON } from "@/components/steward/term-icons"
 import { toast } from "sonner"
 
 import { api, errorMessage, type Backup, type Run, type RunArchive } from "@/lib/api"
-import { archived } from "@/lib/backup-name"
+import { archived, latestBackup } from "@/lib/backup-name"
 import { bytes, count, dateTime, parseInstant, relative, NO_VALUE } from "@/lib/format"
 import { useBackups, useRestore, useRuns, useSchedule } from "@/lib/queries"
 import { choice, span, t } from "@/lib/texts"
@@ -79,9 +79,7 @@ function Summary() {
   const { document } = useStewardConfig()
   const at = entryAt(document, "backup.at")?.value
 
-  const files = backups.data ?? []
-  const finished = files.filter((backup) => !backup.partial)
-  const newest = finished[0]
+  const newest = latestBackup(backups.data)
 
   return (
     <div className="grid grid-cols-2 gap-x-4 gap-y-5 lg:grid-cols-3">

@@ -301,11 +301,8 @@ public final class StewardPreview {
 
     /** Gives the stand-in agent the jars and plugin files that the preview shows. */
     private static void furnish(final AgentStandIn agent) throws IOException {
-        // smp's descriptor sits where the agent reads it, so Steward draws each group with the editor smp's jar names.
-        eu.nordtal.season.stewardagent.PluginJars.write(
-                agent.configs.resolve("smp/smp.jar"),
-                "{\"id\": \"smp\", \"editors\": {\"milestones\": \"milestones\", \"wheel\": \"wheel\"}}",
-                java.util.Map.of());
+        // smp's and discord-bot's descriptors sit where the agent reads them, with bilingual texts and a document.
+        StewardPreviewJars.write(agent);
         final Path plugins = agent.volumes.resolve("smp/plugins");
         write(plugins.resolve("CoreProtect/config.yml"), """
                 # CoreProtect Config

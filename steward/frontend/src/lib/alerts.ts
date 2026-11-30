@@ -21,14 +21,25 @@ export function deduplicateAlerts(items: readonly Alert[]): Alert[] {
 
 /** Renders an alert message ref with display titles instead of raw container IDs. */
 export function formatAlertMessage(ref: MessageRef): string {
-  const serviceArg = ref.args?.service
+  const args = ref.args
+  if (!args) return message(ref)
+  const serviceArg = args.service
+  const servicesArg = args.services
+  if (serviceArg?.kind !== "text" && servicesArg?.kind !== "text") return message(ref)
+  const nextArgs = { ...args }
   if (serviceArg?.kind === "text") {
-    return message({
-      ...ref,
-      args: { ...ref.args, service: { kind: "text", value: serviceTitle(serviceArg.value) } },
-    })
+    nextArgs.service = { kind: "text", value: serviceTitle(serviceArg.value) }
   }
-  return message(ref)
+  if (servicesArg?.kind === "text") {
+    nextArgs.services = {
+      kind: "text",
+      value: servicesArg.value
+        .split(",")
+        .map((part) => serviceTitle(part.trim()))
+        .join(", "),
+    }
+  }
+  return message({ ...ref, args: nextArgs })
 }
 
 /** Returns the worst open level across a list of alerts, or undefined when none are open. */
@@ -41,10 +52,17 @@ export function worstAlertLevel(alerts: readonly Alert[]): OpenAlertLevel | unde
   return worst
 }
 
+const REDUNDANT_MISSING_TITLES = new Set(["alert.no-offsite", "alert.no-backup", "alert.no-dump"])
+
 /** Returns the headline and detail lines of one alert in plain readable text. */
 export function alertParts(alert: Alert): { title: string; detail?: string } {
   const title = formatAlertMessage(alert.title)
-  const detail = alert.detail[0] ? formatAlertMessage(alert.detail[0]) : undefined
+  const firstDetail = alert.detail[0]
+  if (!firstDetail) return { title }
+  if (firstDetail.key === "alert.missing" && REDUNDANT_MISSING_TITLES.has(alert.title.key)) {
+    return { title }
+  }
+  const detail = formatAlertMessage(firstDetail)
   return { title, detail: detail && detail !== title ? detail : undefined }
 }
 
@@ -71,7 +89,7 @@ function pathMatches(pathname: string, href: string): boolean {
 
 /**
  * Maps an open alert to the sidebar navigation entry ID that leads to its target page.
- * Non-primary services without their own sidebar link route to `system`.
+ * Services without their own sidebar link route to `network`.
  */
 export function navEntryIdForAlert(alert: Alert, groups: readonly NavGroup[]): string | null {
   const path = alert.path || "/"
@@ -88,7 +106,7 @@ export function navEntryIdForAlert(alert: Alert, groups: readonly NavGroup[]): s
   }
   if (best) return best
   if (path === "/") return "overview"
-  if (path.startsWith("/services/")) return "system"
+  if (path.startsWith("/services/")) return "network"
   return "journal"
 }
 
@@ -139,4 +157,22 @@ export function alertsForBackups(alerts: readonly Alert[] | undefined, scope: "a
 export function alertsForHostMetric(alerts: readonly Alert[] | undefined, metric: "disk" | "memory"): Alert[] {
   if (!alerts || alerts.length === 0) return []
   return deduplicateAlerts(alerts).filter((alert) => alert.type === metric)
+}
+
+/**
+ * Splits a service's open alerts into those already represented by its down state badge
+ * (whose cause moves into that badge's tooltip) and separate alerts that still need an AlertCue.
+ */
+export function partitionServiceAlerts(
+  service: { alert?: AlertLevel } | undefined,
+  alerts: readonly Alert[],
+): { stateAlerts: Alert[]; extraAlerts: Alert[] } {
+  if (service?.alert !== "down") return { stateAlerts: [], extraAlerts: [...alerts] }
+  const stateAlerts: Alert[] = []
+  const extraAlerts: Alert[] = []
+  for (const alert of alerts) {
+    if (alert.type === "service") stateAlerts.push(alert)
+    else extraAlerts.push(alert)
+  }
+  return { stateAlerts, extraAlerts }
 }

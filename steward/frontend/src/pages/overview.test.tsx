@@ -91,7 +91,7 @@ function alert(subject: string, level: "warn" | "down", over: Record<string, unk
   }
 }
 
-function reading(alerts: Array<{ level?: string }>, unreadable: string | null = null) {
+function reading(alerts: Array<Record<string, unknown> & { level?: string }>, unreadable: string | null = null) {
   const level = alerts.some((item) => item.level === "down") ? "down" : alerts.length > 0 || unreadable ? "warn" : "ok"
   return { checkedAt: new Date().toISOString(), unreadable, level, alerts }
 }
@@ -329,13 +329,20 @@ describe("OverviewPage - full-width Services table with problem cues and shownDr
     expect(screen.queryByRole("heading", { name: "Needs attention" })).toBeNull()
     expect(screen.queryByRole("heading", { name: "Latest actions" })).toBeNull()
 
+    // Overview head names what is down and links to it instead of showing a blanket Down.
+    const downLink = screen.getByRole("link", { name: "1 service down" })
+    expect(downLink.getAttribute("href")).toBe("/services/hunger-games")
+    expect(screen.queryByText("Down")).toBeNull()
+
     // Only proxy counts as outdated; smp has a localBuild so shownDrift is LOCAL.
     const outdatedLink = screen.getByRole("link", { name: "1 outdated" })
     expect(outdatedLink.getAttribute("href")).toBe("/updates")
 
+    // Down service shows its state once without a second red AlertCue.
     const hgRow = document.querySelector<HTMLElement>('[data-service-row="hunger-games"]')!
     expect(hgRow.getAttribute("data-service-problem")).toBe("down")
-    expect(hgRow.querySelector('[data-alert-cue="down"]')).not.toBeNull()
+    expect(hgRow.querySelector('[data-slot="status-badge"][data-tone="down"]')).not.toBeNull()
+    expect(hgRow.querySelector("[data-alert-cue]")).toBeNull()
 
     const smpRow = document.querySelector<HTMLElement>('[data-service-row="smp"]')!
     expect(within(smpRow).getByRole("link", { name: "SMP" }).getAttribute("href")).toBe("/services/smp")
@@ -344,5 +351,65 @@ describe("OverviewPage - full-width Services table with problem cues and shownDr
 
     const proxyRow = document.querySelector<HTMLElement>('[data-service-row="proxy"]')!
     expect(within(proxyRow).getByRole("link", { name: "Proxy" }).getAttribute("href")).toBe("/network")
+  })
+
+  it("keeps Memory and Disk GiB detail with warning dots and shows plain backup alert headline", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        alerts: () =>
+          Promise.resolve(
+            reading([
+              {
+                type: "memory",
+                level: "warn",
+                subject: "memory",
+                title: { key: "alert.memory", args: {} },
+                detail: [
+                  {
+                    key: "alert.memory-use",
+                    args: { percent: { kind: "number", value: 88 }, threshold: { kind: "number", value: 85 } },
+                  },
+                ],
+                measured: [],
+                path: "/",
+              },
+              {
+                type: "disk",
+                level: "warn",
+                subject: "disk",
+                title: { key: "alert.disk", args: {} },
+                detail: [
+                  {
+                    key: "alert.disk-use",
+                    args: { percent: { kind: "number", value: 92 }, threshold: { kind: "number", value: 85 } },
+                  },
+                ],
+                measured: [],
+                path: "/",
+              },
+              {
+                type: "backup",
+                level: "warn",
+                subject: "offsite copy",
+                title: { key: "alert.no-offsite", args: {} },
+                detail: [{ key: "alert.missing", args: { subject: { kind: "text", value: "offsite copy" } } }],
+                measured: [],
+                path: "/backups",
+              },
+            ]),
+          ),
+      }),
+    )
+    draw()
+
+    await waitFor(() => expect(screen.getByText("No offsite copy yet")).toBeTruthy())
+    expect(document.body.textContent).not.toContain("offsite copy: there is none yet.")
+
+    const cards = [...document.querySelectorAll<HTMLElement>("[data-stat-card]")]
+    expect(cards[1].textContent).toContain("GiB")
+    expect(cards[1].querySelector('[data-alert-dot="warn"]')).not.toBeNull()
+    expect(cards[2].textContent).toContain("GiB")
+    expect(cards[2].querySelector('[data-alert-dot="warn"]')).not.toBeNull()
   })
 })

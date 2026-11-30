@@ -154,7 +154,7 @@ function peopleColumns(list: Person[], now: number): Column<Person>[] {
       phone: null,
       className: "text-muted-foreground",
       render: (person) => (
-        <span className={person.online ? "font-medium text-success" : undefined}>{lastSeen(person)}</span>
+        <span className={person.online ? "font-medium text-foreground" : undefined}>{lastSeen(person)}</span>
       ),
     },
     { head: "", phone: "action", render: (person) => <PersonActions person={person} menu /> },

@@ -111,32 +111,43 @@ export function AlertDot({
 }
 
 /**
- * Inline problem cue for an affected row, card or page head: shows the alert dot and concise cause,
- * with full details on hover and keyboard focus.
+ * Inline problem cue for an affected row, card or page head: shows the alert dot and plain headline,
+ * with the cause once on hover and keyboard focus.
  */
 export function AlertCue({ alerts, className }: { alerts: readonly Alert[]; className?: string }) {
   const level = worstAlertLevel(alerts)
   if (!level) return null
   const first = alertParts(alerts[0])
   const label = alertAccessibleSummary(alerts)
-  return (
-    <Tip content={<AlertTooltipContent alerts={alerts} />} className="min-w-0">
+  const tipContent =
+    alerts.length > 1 ? (
+      <AlertTooltipContent alerts={alerts} />
+    ) : first.detail ? (
+      <span className="text-caption text-popover-foreground">{first.detail}</span>
+    ) : null
+  const cue = (
+    <span
+      data-alert-cue={level}
+      className={cn(
+        "inline-flex min-w-0 max-w-full items-center gap-1.5 text-caption font-medium",
+        level === "down" ? "text-destructive" : "text-warning",
+        className,
+      )}
+    >
       <span
-        data-alert-cue={level}
-        className={cn(
-          "inline-flex min-w-0 max-w-full items-center gap-1.5 text-caption font-medium",
-          level === "down" ? "text-destructive" : "text-warning",
-          className,
-        )}
-      >
-        <span
-          role="img"
-          aria-label={label}
-          className={cn("size-2 shrink-0 rounded-full", level === "down" ? "bg-destructive" : "bg-warning")}
-        />
-        <span className="min-w-0 truncate">{first.detail ?? first.title}</span>
-      </span>
+        role="img"
+        aria-label={label}
+        className={cn("size-2 shrink-0 rounded-full", level === "down" ? "bg-destructive" : "bg-warning")}
+      />
+      <span className="min-w-0 truncate">{first.title}</span>
+    </span>
+  )
+  return tipContent ? (
+    <Tip content={tipContent} className="min-w-0">
+      {cue}
     </Tip>
+  ) : (
+    cue
   )
 }
 
@@ -220,14 +231,19 @@ export function held(service: ServiceHealth): boolean {
   return service.hold !== undefined && service.state !== "running"
 }
 
-export function ServiceState({ service }: { service: ServiceHealth }) {
+export function ServiceState({ service, alerts }: { service: ServiceHealth; alerts?: readonly Alert[] }) {
   const { state, health, hold, lastRun } = service
   const tone = serviceTone(service)
+  const downTip = alerts && alerts.length > 0 ? <AlertTooltipContent alerts={alerts} /> : undefined
   if (state !== "running" && service.oneShot && lastRun) {
     return (
       <StatusBadge
         tone={tone}
-        tipContent={t("steward.service.exited", { code: lastRun.exitCode, at: lastRun.finishedAt })}
+        tipContent={
+          tone === "down" && downTip
+            ? downTip
+            : t("steward.service.exited", { code: lastRun.exitCode, at: lastRun.finishedAt })
+        }
       >
         {t("steward.service.state", { state: tone === "ok" ? "completed" : "failed" })}
       </StatusBadge>
@@ -236,7 +252,7 @@ export function ServiceState({ service }: { service: ServiceHealth }) {
   if (state !== "running") {
     if (tone === "down") {
       return (
-        <StatusBadge tone="down" tipContent={t("steward.service.docker-state", { state })}>
+        <StatusBadge tone="down" tipContent={downTip ?? t("steward.service.docker-state", { state })}>
           {t("steward.service.state", { state })}
         </StatusBadge>
       )
@@ -265,7 +281,7 @@ export function ServiceState({ service }: { service: ServiceHealth }) {
   }
   if (tone === "down") {
     return (
-      <StatusBadge tone="down" tipContent={t("steward.service.unhealthy")}>
+      <StatusBadge tone="down" tipContent={downTip ?? t("steward.service.unhealthy")}>
         {t("steward.service.state", { state: "unhealthy" })}
       </StatusBadge>
     )
@@ -296,7 +312,7 @@ export function ServiceState({ service }: { service: ServiceHealth }) {
 }
 
 const DOT_TONE: Record<Tone, string> = {
-  ok: "bg-success",
+  ok: "bg-muted-foreground/60",
   warn: "bg-warning",
   down: "bg-destructive",
   /**

@@ -2,7 +2,14 @@ import { useState, type MouseEvent, type ReactNode } from "react"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "@/lib/utils"
 
-import { alertsForBackups, alertsForHostMetric, alertsForService, worstAlertLevel } from "@/lib/alerts"
+import {
+  alertsForBackups,
+  alertsForHostMetric,
+  alertsForService,
+  deduplicateAlerts,
+  partitionServiceAlerts,
+  worstAlertLevel,
+} from "@/lib/alerts"
 import { latestBackup } from "@/lib/backup-name"
 import { bytes, count, percent, relative, NO_VALUE } from "@/lib/format"
 import type { Alert, AlertLevel, MetricPoint, Service } from "@/lib/api"
@@ -32,7 +39,10 @@ import { ServiceName } from "@/components/steward/service-name"
 import { UsageBar } from "@/components/steward/stat"
 import {
   AlertCue,
+  AlertDot,
+  AlertTooltipContent,
   DriftMark,
+  Hint,
   RunStatus,
   ServiceState,
   StatusBadge,
@@ -88,6 +98,36 @@ function NetworkStateBadge({ alerts }: { alerts: ReturnType<typeof useAlerts> })
     return <StatusBadge tone="warn">{t("steward.overview.network-state", { state: "warn" })}</StatusBadge>
   }
   const level: AlertLevel = alerts.data?.level ?? "ok"
+  const openAlerts = deduplicateAlerts(alerts.data?.alerts ?? [])
+  if (level === "down") {
+    const downAlerts = openAlerts.filter((item) => item.level === "down")
+    if (downAlerts.length > 0) {
+      const allServices = downAlerts.every((item) => item.type === "service")
+      const label = allServices
+        ? t("steward.overview.services-down", { count: downAlerts.length })
+        : t("steward.overview.outages", { count: downAlerts.length })
+      const target =
+        downAlerts.length === 1 && downAlerts[0].path && downAlerts[0].path !== "/" ? downAlerts[0].path : "/journal"
+      return (
+        <Hint tip={<AlertTooltipContent alerts={downAlerts} />}>
+          <Link
+            to={target}
+            data-network-outage=""
+            className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <StatusBadge tone="down">{label}</StatusBadge>
+          </Link>
+        </Hint>
+      )
+    }
+  }
+  if (level === "warn" && openAlerts.length > 0) {
+    return (
+      <StatusBadge tone="warn" tipContent={<AlertTooltipContent alerts={openAlerts} />}>
+        {t("steward.overview.network-state", { state: "warn" })}
+      </StatusBadge>
+    )
+  }
   return <StatusBadge tone={level}>{t("steward.overview.network-state", { state: level })}</StatusBadge>
 }
 
@@ -393,8 +433,8 @@ function MetricStatCard({
 }
 
 /**
- * Uniform stat card shape: label, Inter tabular figure at one shared height/baseline, single-line detail,
- * optional alert cue, and an optional 28 px curve/bar slot so every card on the grid aligns identically.
+ * Uniform stat card shape: label with optional alert dot, Inter tabular figure at one shared height/baseline,
+ * single-line detail, and an optional 28 px curve/bar slot so every card on the grid aligns identically.
  */
 function OverviewStatCard({
   label,
@@ -422,23 +462,21 @@ function OverviewStatCard({
         interactive && "transition-colors group-hover:border-input",
       )}
     >
-      <span className="h-4 truncate font-heading text-caption leading-4 font-medium text-muted-foreground">
-        {label}
-      </span>
+      <div className="flex h-4 items-center justify-between gap-2">
+        <span className="truncate font-heading text-caption leading-4 font-medium text-muted-foreground">{label}</span>
+        {hasAlerts && alerts ? <AlertDot alerts={alerts} tip /> : null}
+      </div>
       <span
         data-stat-figure=""
         className={cn(
           "mt-1 h-8 truncate text-figure leading-8 font-semibold tnum",
-          tone === "ok" && "text-success",
           tone === "warn" && "text-warning",
           tone === "down" && "text-destructive",
         )}
       >
         {value === undefined ? <SkeletonText width="short" className="h-6" /> : value}
       </span>
-      <span className="mt-0.5 h-4 truncate text-caption leading-4 text-muted-foreground">
-        {hasAlerts && alerts ? <AlertCue alerts={alerts} /> : (detail ?? "\u00A0")}
-      </span>
+      <span className="mt-0.5 h-4 truncate text-caption leading-4 text-muted-foreground">{detail ?? "\u00A0"}</span>
       {curve ? <div className="mt-2 flex h-7 w-full items-end">{curve}</div> : null}
     </div>
   )
@@ -526,6 +564,7 @@ function ServicesPanel({ alerts }: { alerts?: readonly Alert[] }) {
               <TableBody>
                 {rows.map((row) => {
                   const rowAlerts = alertsForService(row.service, alerts)
+                  const { stateAlerts, extraAlerts } = partitionServiceAlerts(row, rowAlerts)
                   const problem = worstAlertLevel(rowAlerts)
                   return (
                     <TableRow
@@ -567,9 +606,9 @@ function ServicesPanel({ alerts }: { alerts?: readonly Alert[] }) {
                       </TableCell>
                       <TableCell className="px-2.5 py-1">
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <ServiceState service={row} />
+                          <ServiceState service={row} alerts={stateAlerts} />
                           <DriftMark drift={row.drift} image={row.image} localBuild={row.localBuild} />
-                          {rowAlerts.length > 0 ? <AlertCue alerts={rowAlerts} /> : null}
+                          {extraAlerts.length > 0 ? <AlertCue alerts={extraAlerts} /> : null}
                         </span>
                       </TableCell>
                       <TableCell className="hidden px-2.5 py-0 text-right text-label text-muted-foreground tnum md:table-cell">

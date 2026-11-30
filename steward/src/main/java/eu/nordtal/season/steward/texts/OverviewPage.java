@@ -37,6 +37,12 @@ public interface OverviewPage {
     @Name("Network state")
     MessageRef networkState(@Arg("state") Alert.Level state);
 
+    @Name("Services down")
+    MessageRef servicesDown(@Arg("count") @Example("1") int count);
+
+    @Name("Outages")
+    MessageRef outages(@Arg("count") @Example("1") int count);
+
     @Name("Open run")
     MessageRef openRun();
 

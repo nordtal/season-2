@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 
 import type { Icon } from "@/components/ui/icons"
 
+import { formatAlertMessage } from "@/lib/alerts"
 import type { Alert, AlertLevel, AlertType, JournalItem, JournalTerm, Measure } from "@/lib/api"
 import { LOCALE, relative, time } from "@/lib/format"
 import { useAlerts, useJournal } from "@/lib/queries"
@@ -27,7 +28,11 @@ import { When } from "@/components/steward/when"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
-const FILL: Record<AlertLevel, string> = { ok: "bg-success", warn: "bg-warning", down: "bg-destructive" }
+const FILL: Record<AlertLevel, string> = {
+  ok: "bg-muted-foreground/45",
+  warn: "bg-warning",
+  down: "bg-destructive",
+}
 
 const ALERT_ICON: Record<AlertType, Icon> = {
   service: TERM_ICON.down,
@@ -128,7 +133,7 @@ function AlertLines({ alert, meters }: { alert: Alert; meters: boolean }) {
     <>
       {alert.detail.map((line, index) => (
         <p key={index} className="text-sm break-words whitespace-pre-line text-muted-foreground">
-          <MessageText text={message(line)} />
+          <MessageText text={formatAlertMessage(line)} />
         </p>
       ))}
       {meters
@@ -181,7 +186,7 @@ function OpenNow() {
                       to={alert.path}
                       className="min-w-0 text-sm font-medium break-words underline-offset-4 tap-target hover:underline"
                     >
-                      {message(alert.title)}
+                      {formatAlertMessage(alert.title)}
                     </Link>
                   </div>
                   <AlertLines alert={alert} meters />
@@ -233,7 +238,7 @@ function TermBadge({ term }: { term: JournalTerm }) {
 
 function itemTitle(item: JournalItem): string {
   if (item.run) return runKind(item.run.kind)
-  if (item.alert) return message(item.alert.title)
+  if (item.alert) return formatAlertMessage(item.alert.title)
   return item.entry ? actionLabel(item.entry.action) : ""
 }
 

@@ -8,7 +8,7 @@ import { DIALOGUE_FILE, NETWORK, NETWORK_PAGE, ServiceSettings } from "@/compone
 import { AlertCue, DriftBadge, ServiceState } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { alertsForService } from "@/lib/alerts"
+import { alertsForService, partitionServiceAlerts } from "@/lib/alerts"
 import type { Alert, ConfigLocation, Service } from "@/lib/api"
 import { bytes, percent, NO_VALUE } from "@/lib/format"
 import { useAlerts, useConfigs, useServices } from "@/lib/queries"
@@ -123,11 +123,12 @@ function serviceColumns(alerts: readonly Alert[] | undefined): Column<Service>[]
       phone: { line: 1, side: "end" },
       render: (row) => {
         const rowAlerts = alertsForService(row.service, alerts)
+        const { stateAlerts, extraAlerts } = partitionServiceAlerts(row, rowAlerts)
         return (
           <span className="inline-flex flex-wrap items-center gap-2">
-            <ServiceState service={row} />
+            <ServiceState service={row} alerts={stateAlerts} />
             <DriftBadge drift={row.drift} image={row.image} localBuild={row.localBuild} />
-            {rowAlerts.length > 0 ? <AlertCue alerts={rowAlerts} /> : null}
+            {extraAlerts.length > 0 ? <AlertCue alerts={extraAlerts} /> : null}
           </span>
         )
       },

@@ -2082,11 +2082,17 @@ export type TextArgs = {
   "steward.overview.no-finished-backup": Record<string, never>
   "steward.overview.none": Record<string, never>
   "steward.overview.open-run": Record<string, never>
+  "steward.overview.outages": {
+    count: Arg["number"]
+  }
   "steward.overview.outdated-count": {
     count: Arg["number"]
   }
   "steward.overview.players-unreported": Record<string, never>
   "steward.overview.services": Record<string, never>
+  "steward.overview.services-down": {
+    count: Arg["number"]
+  }
   "steward.overview.uptime": Record<string, never>
   "steward.overview.used-of": {
     used: Arg["text"]

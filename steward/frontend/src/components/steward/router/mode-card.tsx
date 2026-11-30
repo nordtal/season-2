@@ -52,26 +52,28 @@ function ModeRow({ router, mode, service }: { router: Router; mode: SeasonMode; 
   const free = !active && !switchHolds(switchState(router))
 
   return (
-    <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0 md:grid-cols-[auto_minmax(0,1fr)_auto]">
-      <ServiceIcon service={name} className={cn("size-5", !active && "text-muted-foreground")} />
-      <div className="flex min-w-0 flex-col gap-1">
-        <div className="flex items-center gap-2">
-          <Link to="/services/$name" params={{ name }} className="font-medium hover:underline">
-            {modeName(mode)}
-          </Link>
-          {active ? <Badge variant="secondary">{t("steward.router.active")}</Badge> : null}
-        </div>
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
-          <ServerBadge router={router} state={state} />
-          <span>{mode === "SMP" ? t("steward.router.access-needed") : t("steward.router.every-member")}</span>
-          {!active && state === "by-hand" && players > 0 ? (
-            <span className="tnum">{t("steward.router.admins-on-it", { count: players })}</span>
-          ) : null}
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0">
+      <div className="flex min-w-0 items-center gap-3">
+        <ServiceIcon service={name} className={cn("size-5 shrink-0", !active && "text-muted-foreground")} />
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <Link to="/services/$name" params={{ name }} className="font-medium hover:underline">
+              {modeName(mode)}
+            </Link>
+            {active ? <Badge variant="secondary">{t("steward.router.active")}</Badge> : null}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+            <ServerBadge router={router} state={state} />
+            <span>{mode === "SMP" ? t("steward.router.access-needed") : t("steward.router.every-member")}</span>
+            {!active && state === "by-hand" && players > 0 ? (
+              <span className="tnum">{t("steward.router.admins-on-it", { count: players })}</span>
+            ) : null}
+          </div>
         </div>
       </div>
       {active ? (
         <span
-          className="col-start-2 flex items-center gap-1 text-sm tnum md:col-start-3"
+          className="ml-auto flex shrink-0 items-center gap-1 text-sm tnum"
           aria-label={t("steward.router.players-on", { count: players })}
         >
           <TERM_ICON.people aria-hidden className="size-3.5 text-muted-foreground" />
@@ -124,7 +126,7 @@ function RowActions({ router, mode, state }: { router: Router; mode: SeasonMode;
   const quiet = state === "resting" ? "START" : state === "by-hand" ? "DOWN" : null
 
   return (
-    <div className="col-span-full flex flex-wrap items-center justify-end gap-1.5 md:col-span-1">
+    <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
       {quiet ? (
         <>
           <Hint

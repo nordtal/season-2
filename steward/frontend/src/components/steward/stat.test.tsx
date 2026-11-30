@@ -46,8 +46,8 @@ describe("UsageBar - the arithmetic", () => {
 
 describe("UsageBar - the colour, which is the reason it is not shadcn's Progress", () => {
   it.each([
-    [0, "bg-success"],
-    [79, "bg-success"],
+    [0, "bg-muted-foreground/45"],
+    [79, "bg-muted-foreground/45"],
     [80, "bg-warning"],
     [89, "bg-warning"],
     [90, "bg-destructive"],
@@ -62,9 +62,10 @@ describe("UsageBar - the colour, which is the reason it is not shadcn's Progress
     expect(fill().className).toContain("bg-warning")
   })
 
-  it("stays green for an unmeasured ceiling instead of drawing a red full bar", () => {
+  it("stays neutral grey for an unmeasured ceiling instead of drawing a red or green bar", () => {
     render(<UsageBar used={5} total={0} />)
-    expect(fill().className).toContain("bg-success")
+    expect(fill().className).toContain("bg-muted-foreground/45")
+    expect(fill().className).not.toContain("bg-success")
   })
 })
 

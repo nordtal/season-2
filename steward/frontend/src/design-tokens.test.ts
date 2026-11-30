@@ -176,16 +176,18 @@ describe("design tokens", () => {
   })
 })
 
-/** Translucent status fills (`bg-success/12`, `bg-warning/10`, `bg-destructive/15`) and coloured side borders. */
-const TINTED_STATUS_FILL = /(?<![\w-])bg-(?:success|warning|destructive)\/\d+/g
+/** Translucent status fills (`bg-warning/10`, `bg-destructive/15`), coloured side borders, and green normal-state classes. */
+const TINTED_STATUS_FILL = /(?<![\w-])bg-(?:warning|destructive)\/\d+/g
 const COLOURED_SIDE_BORDER = /(?<![\w-])border-l-(?:success|warning|destructive)\b/g
+const SUCCESS_STATUS_CLASS = /(?<![\w-])(?:bg|text|border|ring|fill|stroke)-success(?:\/\d+)?\b/g
 
-/** Interactive destructive controls and inline code syntax highlights that are not status surfaces. */
+/** Interactive destructive controls, transient action-confirmation toasts and inline code highlights that are not status surfaces. */
 const CALM_EXEMPT = new Set<string>([
   "components/ui/button.tsx: bg-destructive/15",
   "components/ui/button.tsx: bg-destructive/25",
   "components/ui/dropdown-menu.tsx: bg-destructive/10",
   "components/ui/dropdown-menu.tsx: bg-destructive/20",
+  "components/ui/sonner.tsx: text-success",
   "components/steward/message-editor/source-editor.tsx: bg-destructive/15",
 ])
 
@@ -195,21 +197,32 @@ function findCalmOffenders(file: string): string[] {
   const text = readFileSync(file, "utf8")
   const fills = [...text.matchAll(TINTED_STATUS_FILL)].map((match) => `${relative}: ${match[0]}`)
   const borders = [...text.matchAll(COLOURED_SIDE_BORDER)].map((match) => `${relative}: ${match[0]}`)
-  return [...fills, ...borders]
+  const greens = [...text.matchAll(SUCCESS_STATUS_CLASS)].map((match) => `${relative}: ${match[0]}`)
+  return [...fills, ...borders, ...greens]
 }
 
 const calmOffenders = listSourceFiles(SOURCE).flatMap(findCalmOffenders)
 
 describe("calm status look", () => {
-  it("uses no translucent tinted status fills and no coloured side borders", () => {
+  it("uses no translucent tinted status fills, no coloured side borders and no green on normal states", () => {
     assert.deepEqual(
       calmOffenders.filter((offender) => !CALM_EXEMPT.has(offender)),
       [],
-      "Status elements use a dot plus word with no translucent tinted fills and no coloured side borders (DESIGN.md).",
+      "Status elements use muted grey for normal states, amber or red only for problems, and no translucent tinted fills or coloured side borders (DESIGN.md).",
     )
   })
 
   it("exempts only non-status interactive classes that still occur", () => {
     expect([...CALM_EXEMPT].filter((exempt) => !calmOffenders.includes(exempt))).toEqual([])
+  })
+
+  it("recognises success colour classes on normal states", () => {
+    const sample = "bg-success text-success bg-success/15 border-success"
+    expect([...sample.matchAll(SUCCESS_STATUS_CLASS)].map((match) => match[0])).toEqual([
+      "bg-success",
+      "text-success",
+      "bg-success/15",
+      "border-success",
+    ])
   })
 })

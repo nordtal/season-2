@@ -74,7 +74,7 @@ export function Heading({ children, actions }: { children: string; actions?: Rea
 export function Room({ measurement }: { measurement: NpcTextMeasurement | undefined }) {
   if (measurement === undefined) return <div className="h-1 rounded-full bg-muted" />
   const tall = measurement.lines.length > measurement.lineLimit
-  const tone = measurement.fits ? "bg-success" : "bg-warning"
+  const tone = measurement.fits ? "bg-muted-foreground/45" : "bg-warning"
   const share = tall ? 1 : Math.min(1, measurement.room === 0 ? 0 : measurement.width / measurement.room)
   return (
     <>

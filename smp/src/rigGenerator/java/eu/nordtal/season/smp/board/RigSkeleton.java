@@ -10,7 +10,7 @@ import org.joml.Vector3d;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Solves the top-three figure skeleton, joint mitre slopes and display transforms in skin pixels.
+ * Solves the top-three figure skeleton and how far each box runs past its bent joints, in skin pixels.
  * A figure faces +z with +x to its left and +y up, with its hips joint at the origin.
  */
 final class RigSkeleton {
@@ -24,6 +24,12 @@ final class RigSkeleton {
     private static final double BREATH_NOD = 1.0;
     private static final double BREATH_CAPE = 1.4;
     private static final double MAX_BEND = 85.0;
+
+    /** Two boxes that share a plane at a joint differ by this much there, so one of them always covers the other. */
+    private static final double INSET = 0.02;
+
+    /** A bent thigh runs this far up into the hips, whose flat underside stays closed. */
+    private static final double HIP_TUCK = 0.5;
 
     record Box(double x0, double x1, double y0, double y1, double z0, double z1) {}
 
@@ -64,16 +70,9 @@ final class RigSkeleton {
             PoseSpec pose,
             Map<String, HeldSpec> items) {}
 
-    record Slope(double sx, double sz) {
-        static final Slope ZERO = new Slope(0.0, 0.0);
-
-        boolean nonZero() {
-            return Math.abs(sx) > 1e-4 || Math.abs(sz) > 1e-4;
-        }
-    }
-
-    record CutInfo(double top, double bottom, Slope topSlope, Slope botSlope) {
-        static final CutInfo NONE = new CutInfo(0.0, 0.0, Slope.ZERO, Slope.ZERO);
+    /** How far a box runs past its top and its bottom joint. */
+    record Reach(double top, double bottom) {
+        static final Reach NONE = new Reach(0.0, 0.0);
     }
 
     private RigSkeleton() {}
@@ -144,21 +143,42 @@ final class RigSkeleton {
                 4.634, 0.446, null, 0.0, pose, Map.of("l", new HeldSpec("minecraft:iron_sword", -32.3, -26.8, 0.85)));
     }
 
+    /** Returns the box of each part around its joint. Neighbours never share a plane where they overlap. */
     static Map<String, Box> boxes(final boolean slim) {
         final double halfArm = (slim ? 3.0 : 4.0) / 2.0;
+        final double one = INSET;
+        final double two = 2.0 * INSET;
         final Map<String, Box> out = new LinkedHashMap<>();
         out.put("head", new Box(-4, 4, 0, 8, -4, 4));
         out.put("chest", new Box(-4, 4, 0, 8, -2, 2));
-        out.put("hips", new Box(-4, 4, 0, 4, -2, 2));
+        out.put("hips", new Box(-4 + one, 4 - one, 0, 4, -2 + one, 2 - one));
         for (final String side : List.of("r", "l")) {
-            out.put("uarm_" + side, new Box(-halfArm, halfArm, -4, 2, -2, 2));
-            out.put("larm_" + side, new Box(-halfArm, halfArm, -6, 0, -2, 2));
-            // A 0.02 px Z inset lets hips win cleanly on Rank 1's shared Z plane without vertex depth bias.
-            out.put("thigh_" + side, new Box(-2, 2, -6, 0, -1.98, 1.98));
-            out.put("shin_" + side, new Box(-2, 2, -4, 0, -1.98, 1.98));
-            out.put("foot_" + side, new Box(-2, 2, -2, 0, -1.98, 1.98));
+            // The inner faces of both thighs meet, so a leg is inset on its outer face only.
+            final boolean right = side.equals("r");
+            out.put("uarm_" + side, new Box(-halfArm, halfArm, -4, 2, -2 + one, 2 - one));
+            out.put("larm_" + side, new Box(-halfArm + one, halfArm - one, -6, 0, -2 + two, 2 - two));
+            out.put("thigh_" + side, leg(right, two, 0.0, -6, two));
+            out.put("shin_" + side, leg(right, 0.0, one, -4, one));
+            out.put("foot_" + side, leg(right, one, 0.0, -2, two));
         }
         return out;
+    }
+
+    private static Box leg(
+            final boolean right, final double outer, final double inner, final double bottom, final double depth) {
+        final double x0 = -2 + (right ? outer : inner);
+        final double x1 = 2 - (right ? inner : outer);
+        return new Box(x0, x1, bottom, 0, -2 + depth, 2 - depth);
+    }
+
+    /** Returns the size of a part's box in whole skin pixels: width, height and depth. */
+    static int[] pixels(final String part, final boolean slim) {
+        final Box box = boxes(slim).get(part);
+        return new int[] {
+            (int) Math.round(box.x1() - box.x0()),
+            (int) Math.round(box.y1() - box.y0()),
+            (int) Math.round(box.z1() - box.z0())
+        };
     }
 
     static PoseSpec fitPose(final PoseSpec pose, final boolean slim) {
@@ -306,104 +326,63 @@ final class RigSkeleton {
         out.put("foot_" + side, new Placed(mul(level, shin), ankle, new Vector3d(1, 1, 1)));
     }
 
-    /** Computes 3D bisector-plane mitre cuts for bend joints and capped 0.5 px hip tucks for bent thighs. */
-    static Map<String, CutInfo> cuts(final Map<String, Placed> solved, final boolean slim) {
-        final Map<String, Box> table = boxes(slim);
-        final Map<String, double[]> topReach = new LinkedHashMap<>();
-        final Map<String, double[]> botReach = new LinkedHashMap<>();
-        final Map<String, Slope> topSlopes = new LinkedHashMap<>();
-        final Map<String, Slope> botSlopes = new LinkedHashMap<>();
-        for (final String name : table.keySet()) {
-            topReach.put(name, new double[] {0.0});
-            botReach.put(name, new double[] {0.0});
-            topSlopes.put(name, Slope.ZERO);
-            botSlopes.put(name, Slope.ZERO);
+    /**
+     * Returns how far each box runs past its bent joints.
+     * Two equal boxes that each run on to the far edge of the plane halving their bend close it without a gap.
+     */
+    static Map<String, Reach> reaches(final Map<String, Placed> solved, final boolean slim) {
+        final Map<String, double[]> reach = new LinkedHashMap<>();
+        for (final String name : boxes(slim).keySet()) {
+            reach.put(name, new double[2]);
         }
-        // Waist: symmetric 50/50 mitre between hips (top) and chest (bottom).
-        applySymmetricMitre(solved, table, "hips", "chest", true, topReach, botReach, topSlopes, botSlopes);
+        mitre(solved, slim, "hips", "chest", true, reach);
         for (final String side : List.of("r", "l")) {
-            // Hips stay flat at y = 0; each thigh tucks cleanly into the flat bottom with its cap closed.
-            applyFlatHipCut(solved, "hips", "thigh_" + side, topReach, topSlopes);
-            applySymmetricMitre(
-                    solved, table, "thigh_" + side, "shin_" + side, false, topReach, botReach, topSlopes, botSlopes);
-            applySymmetricMitre(
-                    solved, table, "shin_" + side, "foot_" + side, false, topReach, botReach, topSlopes, botSlopes);
-            applySymmetricMitre(
-                    solved, table, "uarm_" + side, "larm_" + side, false, topReach, botReach, topSlopes, botSlopes);
+            if (turned(solved, "hips", "thigh_" + side) != null) {
+                reach.get("thigh_" + side)[0] = HIP_TUCK;
+            }
+            mitre(solved, slim, "thigh_" + side, "shin_" + side, false, reach);
+            mitre(solved, slim, "shin_" + side, "foot_" + side, false, reach);
+            mitre(solved, slim, "uarm_" + side, "larm_" + side, false, reach);
         }
-        final Map<String, CutInfo> out = new LinkedHashMap<>();
-        for (final String name : table.keySet()) {
-            out.put(
-                    name,
-                    new CutInfo(
-                            topReach.get(name)[0], botReach.get(name)[0], topSlopes.get(name), botSlopes.get(name)));
-        }
+        final Map<String, Reach> out = new LinkedHashMap<>();
+        reach.forEach((name, ends) -> out.put(name, new Reach(ends[0], ends[1])));
         return out;
     }
 
-    private static void applySymmetricMitre(
+    private static void mitre(
             final Map<String, Placed> solved,
-            final Map<String, Box> table,
+            final boolean slim,
             final String parent,
             final String child,
             final boolean parentTop,
-            final Map<String, double[]> topReach,
-            final Map<String, double[]> botReach,
-            final Map<String, Slope> topSlopes,
-            final Map<String, Slope> botSlopes) {
+            final Map<String, double[]> reach) {
+        final Matrix3d rel = turned(solved, parent, child);
+        if (rel == null) {
+            return;
+        }
+        final Vector3d toward = new Vector3d(0, parentTop ? 1.0 : -1.0, 0);
+        final Vector3d halving =
+                new Vector3d(toward).add(transform(rel, toward)).normalize();
+        final Vector3d halvingOfChild =
+                transform(new Matrix3d(rel).transpose(), halving).normalize();
+        reach.get(parent)[parentTop ? 0 : 1] = rise(halving, pixels(parent, slim));
+        reach.get(child)[parentTop ? 1 : 0] = rise(halvingOfChild, pixels(child, slim));
+    }
+
+    /** Returns the turn from {@code parent} to {@code child}, or nothing for a straight joint. */
+    private static @Nullable Matrix3d turned(
+            final Map<String, Placed> solved, final String parent, final String child) {
         final Matrix3d rel = mul(
                 new Matrix3d(solved.get(parent).turn()).transpose(),
                 solved.get(child).turn());
         final double trace = rel.m00 + rel.m11 + rel.m22;
         final double angle = Math.toDegrees(Math.acos(Math.clamp((trace - 1.0) / 2.0, -1.0, 1.0)));
-        if (angle < 0.05) {
-            return;
-        }
-        final Vector3d toward = new Vector3d(0, parentTop ? 1.0 : -1.0, 0);
-        final Vector3d nParent =
-                new Vector3d(toward).add(transform(rel, toward)).normalize();
-        final Vector3d nChild =
-                transform(new Matrix3d(rel).transpose(), nParent).normalize();
-        final Slope parentSlope = new Slope(nParent.x / nParent.y, nParent.z / nParent.y);
-        final Slope childSlope = new Slope(nChild.x / nChild.y, nChild.z / nChild.y);
-        final Box pBox = table.get(parent);
-        final Box cBox = table.get(child);
-        final double pExtent = Math.abs(parentSlope.sx()) * ((pBox.x1() - pBox.x0()) / 2.0)
-                + Math.abs(parentSlope.sz()) * ((pBox.z1() - pBox.z0()) / 2.0)
-                + 0.05;
-        final double cExtent = Math.abs(childSlope.sx()) * ((cBox.x1() - cBox.x0()) / 2.0)
-                + Math.abs(childSlope.sz()) * ((cBox.z1() - cBox.z0()) / 2.0)
-                + 0.05;
-        if (parentTop) {
-            topReach.get(parent)[0] = pExtent;
-            topSlopes.put(parent, parentSlope);
-            botReach.get(child)[0] = cExtent;
-            botSlopes.put(child, childSlope);
-        } else {
-            botReach.get(parent)[0] = pExtent;
-            botSlopes.put(parent, parentSlope);
-            topReach.get(child)[0] = cExtent;
-            topSlopes.put(child, childSlope);
-        }
+        return angle < 0.05 ? null : rel;
     }
 
-    private static void applyFlatHipCut(
-            final Map<String, Placed> solved,
-            final String hips,
-            final String thigh,
-            final Map<String, double[]> topReach,
-            final Map<String, Slope> topSlopes) {
-        final Matrix3d rel = mul(
-                new Matrix3d(solved.get(hips).turn()).transpose(),
-                solved.get(thigh).turn());
-        final double trace = rel.m00 + rel.m11 + rel.m22;
-        final double angle = Math.toDegrees(Math.acos(Math.clamp((trace - 1.0) / 2.0, -1.0, 1.0)));
-        if (angle < 0.05) {
-            return;
-        }
-        // Tuck the thigh 0.5 px into the flat hip bottom with its top cap closed, staying inside hips at 40 deg.
-        topReach.get(thigh)[0] = 0.5;
-        topSlopes.put(thigh, Slope.ZERO);
+    /** Returns how far the plane with {@code normal} rises from a box's axis to its furthest edge. */
+    private static double rise(final Vector3d normal, final int[] pixels) {
+        return Math.abs(normal.x / normal.y) * pixels[0] / 2.0 + Math.abs(normal.z / normal.y) * pixels[2] / 2.0;
     }
 
     static Placed held(final Map<String, Placed> solved, final String side, final HeldSpec item) {

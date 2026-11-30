@@ -5,14 +5,18 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.RepositoryRoot;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.bukkit.Color;
 import org.junit.jupiter.api.Test;
 
 class RigSkinTest {
@@ -52,5 +56,50 @@ class RigSkinTest {
             assertTrue(models.remove(RigSkin.NO_CAPE));
             assertEquals(RigSkin.CAPES, models);
         }
+    }
+
+    @Test
+    void skinDownloadRejectsAddressesOutsideMojangsTextureHost() {
+        assertEquals(
+                Optional.of(URI.create("https://textures.minecraft.net/texture/abc123")),
+                RigSkins.source("http://textures.minecraft.net/texture/abc123"));
+        assertEquals(Optional.empty(), RigSkins.source("https://example.com/texture/abc123"));
+        assertEquals(Optional.empty(), RigSkins.source("https://textures.minecraft.net/texture/abc123?x=1"));
+        assertEquals(Optional.empty(), RigSkins.source("not a uri"));
+    }
+
+    @Test
+    void skinImageBlendsOuterLayerMirrorsLegacyLimbsAndRejectsWrongSizes() {
+        assertTrue(RigSkinImage.of(new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB))
+                .isEmpty());
+        final BufferedImage modern = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+        // Chest front top-left inner pixel is at (20, 20), outer jacket at (20, 36).
+        modern.setRGB(20, 20, 0xFF102030);
+        modern.setRGB(20, 36, 0x80F06010);
+        // Chin pixel for the neck.
+        modern.setRGB(RigBody.NECK_U, RigBody.NECK_V, 0xFF445566);
+        final RigSkinImage skin = RigSkinImage.of(modern).orElseThrow();
+        final List<Color> chest = skin.colors("chest", false);
+        assertEquals(RigBody.faces(8, 8, 4).size(), chest.size());
+        assertEquals(Color.fromRGB(0x80, 0x40, 0x20), chest.get(0));
+        final List<Color> neck = skin.colors(RigBody.NECK, false);
+        assertEquals(6, neck.size());
+        assertEquals(Color.fromRGB(0x44, 0x55, 0x66), neck.get(0));
+
+        // Legacy 64x32 skin mirrors right leg front (4..7, 20..31) onto left leg front (20..23, 52..63).
+        final BufferedImage legacy = new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB);
+        legacy.setRGB(4, 20, 0xFFAABBCC);
+        final RigSkinImage mirrored = RigSkinImage.of(legacy).orElseThrow();
+        final List<Color> leftThigh = mirrored.colors("thigh_l", false);
+        // Left thigh front row 0 has 4 columns; x=4 mirrors to x=23 (column 3).
+        assertEquals(Color.fromRGB(0xAA, 0xBB, 0xCC), leftThigh.get(3));
+
+        // Default skins are bundled in the jar for both slim and wide UUIDs.
+        assertEquals(
+                RigBody.faces(3, 6, 4).size(),
+                RigSkinImage.byDefault(new UUID(0L, 0L)).colors("uarm_r", true).size());
+        assertEquals(
+                RigBody.faces(4, 6, 4).size(),
+                RigSkinImage.byDefault(new UUID(0L, 9L)).colors("uarm_r", false).size());
     }
 }

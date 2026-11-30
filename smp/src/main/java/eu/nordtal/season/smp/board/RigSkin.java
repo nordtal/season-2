@@ -15,10 +15,10 @@ import org.bukkit.profile.PlayerTextures;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The look of an account on a figure: its signed profile, its arm shape and its cape's model in the pack.
+ * The look of an account on a figure: its signed profile, its arm shape, its cape's model and its skin's pixels.
  * {@code skin} is the skin's address, empty for an account without a skin of its own.
  */
-record RigSkin(UUID id, PlayerProfile profile, String skin, boolean slim, String cape) {
+record RigSkin(UUID id, PlayerProfile profile, String skin, boolean slim, String cape, RigSkinImage image) {
 
     private static final String CAPES_RESOURCE = "/rig/rig-capes.txt";
 
@@ -30,12 +30,18 @@ record RigSkin(UUID id, PlayerProfile profile, String skin, boolean slim, String
     /** The default skins the client knows. It gives the first half slim arms. */
     private static final int DEFAULT_SKINS = 18;
 
-    static RigSkin of(final UUID id, final PlayerProfile profile) {
+    static RigSkin of(final UUID id, final PlayerProfile profile, final RigSkinImage image) {
         final PlayerTextures textures = profile.getTextures();
         final URL skin = textures.getSkin();
         final boolean slim =
                 skin == null ? slimByDefault(id) : textures.getSkinModel() == PlayerTextures.SkinModel.SLIM;
-        return new RigSkin(id, profile, skin == null ? "" : skin.toString(), slim, capeModel(textures.getCape()));
+        return new RigSkin(id, profile, address(profile), slim, capeModel(textures.getCape()), image);
+    }
+
+    /** Returns the address of the skin of {@code profile}, empty for an account without a skin of its own. */
+    static String address(final PlayerProfile profile) {
+        final URL skin = profile.getTextures().getSkin();
+        return skin == null ? "" : skin.toString();
     }
 
     /** Returns whether the client draws the default skin of {@code id} with slim arms. */
@@ -60,7 +66,8 @@ record RigSkin(UUID id, PlayerProfile profile, String skin, boolean slim, String
                 && id.equals(other.id)
                 && skin.equals(other.skin)
                 && slim == other.slim
-                && cape.equals(other.cape);
+                && cape.equals(other.cape)
+                && image == other.image;
     }
 
     private static Set<String> loadCapes() {

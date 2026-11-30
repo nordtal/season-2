@@ -29,24 +29,42 @@ repositoryRootTestInputs {
     reads("compose.yml")
     reads("deploy/minecraft/entrypoint.sh")
     readsTree("smp/src/main/resources/documents/smp")
-    reads("resource-pack/src/assets/nordtal/shaders/include/rig_table.glsl")
-    readsTree("resource-pack/src/assets/nordtal/items/rig/cape")
-    readsTree("resource-pack/src/assets/nordtal/models/item/rig/cape")
+    readsTree("resource-pack/src/assets/nordtal/items/rig")
+    readsTree("resource-pack/src/assets/nordtal/models/item/rig")
     readsTree("resource-pack/src/assets/nordtal/textures/item/rig/cape")
 }
 
-// The rig generator writes rig-poses.tsv, rig_table.glsl and the cape models from RigSkeleton and the pack's cape PNGs.
+// The rig generator writes rig-poses.tsv and the pack's box and cape models from RigSkeleton, RigBody and the cape PNGs.
 val rigGenerator =
     sourceSets.create("rigGenerator") {
-        compileClasspath += sourceSets.main.get().compileClasspath
-        runtimeClasspath += sourceSets.main.get().compileClasspath + sourceSets.main.get().runtimeClasspath
+        compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
+        runtimeClasspath +=
+            sourceSets.main.get().output + sourceSets.main.get().compileClasspath + sourceSets.main.get().runtimeClasspath
     }
 tasks.register<JavaExec>("generateRig") {
-    description = "Writes the top-three rig poses, shader table and cape models into the repository."
+    description = "Writes the top-three rig poses and the box and cape models into the repository."
     classpath = rigGenerator.runtimeClasspath
     mainClass.set("eu.nordtal.season.smp.board.RigGenerator")
     args(rootProject.projectDir.path)
 }
+
+// The client's default skins, which colour the figure of an account without a skin of its own. They come from the
+// client jar that Loom downloads for :bridge-mod, so the repository holds none of them.
+val vanillaClient = configurations.dependencyScope("vanillaClient")
+val vanillaClientFiles = configurations.resolvable("vanillaClientFiles") { extendsFrom(vanillaClient.get()) }
+dependencies { "vanillaClient"(project(":bridge-mod", "vanillaClient")) }
+val defaultSkins =
+    tasks.register<Sync>("defaultSkins") {
+        description = "Copies the client's default skins into the plugin's resources."
+        val skins = "assets/minecraft/textures/entity/player/"
+        from(zipTree(vanillaClientFiles.map { it.incoming.files.singleFile })) {
+            include("$skins*/*.png")
+            eachFile { path = "rig/skins/" + path.removePrefix(skins) }
+            includeEmptyDirs = false
+        }
+        into(layout.buildDirectory.dir("generated/default-skins"))
+    }
+tasks.named<ProcessResources>("processResources") { from(defaultSkins) }
 
 // The default wheel prizes for the pack's wheel, written from DefaultSmp on the plugin's classpath without Paper.
 val prizeList =

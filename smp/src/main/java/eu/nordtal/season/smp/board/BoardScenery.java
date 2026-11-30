@@ -39,7 +39,8 @@ final class BoardScenery {
 
     private static final int LIGHT_Y = 2;
     private static final String LANTERN_LIGHT = "minecraft:light[level=15]";
-    private static final String SHEET_LIGHT = "minecraft:light[level=13]";
+    private static final String SHEET_LIGHT = "minecraft:light[level=15]";
+    private static final String PREVIOUS_SHEET_LIGHT = "minecraft:light[level=13]";
 
     private final BoardPlace place;
     private final List<Entity> entities = new ArrayList<>();
@@ -73,10 +74,11 @@ final class BoardScenery {
                         new Transformation(corner, turn, new Vector3f(1f, 1f, 1f), new Quaternionf()));
             }));
             // A displayed lantern gives no light of its own.
-            light(place.at(x, LIGHT_Y, 1), LANTERN_LIGHT);
-            light(place.at(x, LIGHT_Y, -1), LANTERN_LIGHT);
+            light(place.at(x, LIGHT_Y, 1), LANTERN_LIGHT, false);
+            light(place.at(x, LIGHT_Y, -1), LANTERN_LIGHT, false);
         }
-        light(place.at(0, LIGHT_Y, 1), SHEET_LIGHT);
+        light(place.at(0, LIGHT_Y, 0), SHEET_LIGHT, false);
+        light(place.at(0, LIGHT_Y, 1), SHEET_LIGHT, true);
     }
 
     BoardPlace place() {
@@ -99,10 +101,11 @@ final class BoardScenery {
     }
 
     // A light of the board's own level is one a stopped server left behind. Any other light is a builder's.
-    private void light(final Location at, final String light) {
+    private void light(final Location at, final String light, final boolean upgradePrevious) {
         final Block block = at.getBlock();
         final BlockData data = Bukkit.createBlockData(light);
-        if (block.getType().isAir()) {
+        if (block.getType().isAir()
+                || (upgradePrevious && block.getBlockData().matches(Bukkit.createBlockData(PREVIOUS_SHEET_LIGHT)))) {
             block.setBlockData(data, false);
             lights.add(block);
         } else if (block.getBlockData().matches(data)) {

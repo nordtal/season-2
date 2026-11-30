@@ -369,6 +369,13 @@ class PackModelTest {
                 .orEmpty()
                 .map { "nordtal:rig/cape/${it.nameWithoutExtension}" }
                 .sorted()
+        val boxes =
+            root
+                .resolve("src/assets/nordtal/items/rig")
+                .listFiles { file -> file.extension == "json" && file.nameWithoutExtension.startsWith("box_") }
+                .orEmpty()
+                .map { "nordtal:rig/${it.nameWithoutExtension}" }
+                .sorted()
         assertEquals(
             (
                 listOf(
@@ -426,10 +433,10 @@ class PackModelTest {
                     "nordtal:border/pixel_fade_1",
                     "nordtal:border/pixel_fade_2",
                     "nordtal:border/pixel_fade_3",
-                ) + capes +
+                ) + boxes + capes +
                     listOf(
                         "nordtal:rig/cape/none",
-                        "nordtal:rig/segment",
+                        "nordtal:rig/head",
                         "nordtal:station_rail",
                         "nordtal:tunnel_miner/bottom",
                         "nordtal:tunnel_miner/bottom_aimed",

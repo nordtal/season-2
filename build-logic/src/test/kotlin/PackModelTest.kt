@@ -379,8 +379,18 @@ class PackModelTest {
         val borderVariants =
             listOf("end", "field", "nether")
                 .flatMap { look ->
-                    (0 until 16).map { "nordtal:border/${look}_$it" } +
-                        (0 until 16).map { "nordtal:border/${look}_sky_$it" }
+                    (1..8).map { "nordtal:border/${look}_strip_$it" } +
+                        listOf(1, 2, 4, 8).flatMap { w ->
+                            buildList {
+                                add("nordtal:border/${look}_fb_ground_$w")
+                                add("nordtal:border/${look}_fb_ground_far_$w")
+                                if (look != "nether") {
+                                    add("nordtal:border/${look}_fb_float_$w")
+                                }
+                                add("nordtal:border/${look}_fb_sky_$w")
+                                add("nordtal:border/${look}_fb_sky_top_$w")
+                            }
+                        }
                 }.sorted()
         assertEquals(
             (

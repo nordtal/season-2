@@ -422,12 +422,17 @@ class WallTest {
     }
 
     @Test
-    void thePixelLookFadesItsLastThreeBlocksAndTheFieldFadesInItsShader() {
+    void thePixelLookFadesItsLastThreeBlocksAndTheFieldUsesStripModels() {
         assertEquals("border/pixel", Look.PIXEL.model(26.9, 2, false));
         assertEquals("border/pixel_fade_3", Look.PIXEL.model(27.5, 2, false));
         assertEquals("border/pixel_fade_2", Look.PIXEL.model(28.5, 2, true));
         assertEquals("border/pixel_fade_1", Look.PIXEL.model(29.5, 2, false));
-        assertEquals("border/field_2", Look.FIELD.model(29.5, 2, false));
+        assertEquals("border/field_strip_8", Look.FIELD.stripModel(8));
+        assertEquals("border/field_fb_ground_4", Look.FIELD.fallbackGroundModel(4));
+        assertEquals("border/field_fb_ground_far_4", Look.FIELD.fallbackGroundModel(4, true));
+        assertEquals("border/field_fb_float_2", Look.FIELD.fallbackFloatModel(2));
+        assertEquals("border/field_fb_sky_8", Look.FIELD.fallbackSkyModel(8, false));
+        assertEquals("border/field_fb_sky_top_8", Look.FIELD.fallbackSkyModel(8, true));
     }
 
     @Test
@@ -436,8 +441,8 @@ class WallTest {
         assertEquals(Look.FIELD, Look.of(World.Environment.CUSTOM));
         assertEquals(Look.NETHER, Look.of(World.Environment.NETHER));
         assertEquals(Look.END, Look.of(World.Environment.THE_END));
-        assertEquals("border/nether_0", Look.NETHER.model(29.5, 0, false));
-        assertEquals("border/end_sky_7", Look.END.model(29.5, 7, true));
+        assertEquals("border/nether_strip_1", Look.NETHER.model(29.5, 0, false));
+        assertEquals("border/end_fb_sky_top_4", Look.END.fallbackSkyModel(4, true));
     }
 
     @Test

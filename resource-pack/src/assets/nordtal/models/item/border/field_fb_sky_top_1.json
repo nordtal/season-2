@@ -1,0 +1,114 @@
+{
+    "textures": {
+        "body": "nordtal:item/border/field_body",
+        "particle": "nordtal:item/border/field_body",
+        "fade": "nordtal:item/border/field_fade"
+    },
+    "elements": [
+        {
+            "from": [
+                7.75,
+                -16,
+                8
+            ],
+            "to": [
+                8.25,
+                0,
+                8
+            ],
+            "shade": false,
+            "faces": {
+                "north": {
+                    "uv": [
+                        0,
+                        0,
+                        2,
+                        16
+                    ],
+                    "texture": "#body",
+                    "tintindex": 0
+                },
+                "south": {
+                    "uv": [
+                        0,
+                        0,
+                        2,
+                        16
+                    ],
+                    "texture": "#body",
+                    "tintindex": 0
+                }
+            }
+        },
+        {
+            "from": [
+                7.75,
+                0,
+                8
+            ],
+            "to": [
+                8.25,
+                16,
+                8
+            ],
+            "shade": false,
+            "faces": {
+                "north": {
+                    "uv": [
+                        0,
+                        0,
+                        2,
+                        16
+                    ],
+                    "texture": "#body",
+                    "tintindex": 0
+                },
+                "south": {
+                    "uv": [
+                        0,
+                        0,
+                        2,
+                        16
+                    ],
+                    "texture": "#body",
+                    "tintindex": 0
+                }
+            }
+        },
+        {
+            "from": [
+                7.75,
+                16,
+                8
+            ],
+            "to": [
+                8.25,
+                32,
+                8
+            ],
+            "shade": false,
+            "faces": {
+                "north": {
+                    "uv": [
+                        0,
+                        0,
+                        2,
+                        16
+                    ],
+                    "texture": "#fade",
+                    "tintindex": 0
+                },
+                "south": {
+                    "uv": [
+                        0,
+                        0,
+                        2,
+                        16
+                    ],
+                    "texture": "#fade",
+                    "tintindex": 0
+                }
+            }
+        }
+    ]
+}

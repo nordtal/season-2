@@ -17,12 +17,7 @@ import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.Topology;
 import eu.nordtal.season.settings.Database;
-import eu.nordtal.season.settings.DatabaseSettings;
 import eu.nordtal.season.settings.DatabaseSpec;
-import eu.nordtal.season.settings.DistancesSpec;
-import eu.nordtal.season.settings.Environment;
-import eu.nordtal.season.settings.Group;
-import eu.nordtal.season.settings.network.NetworkSettings;
 import eu.nordtal.season.steward.alert.Thresholds;
 import eu.nordtal.season.steward.auth.DiscordAuth;
 import eu.nordtal.season.steward.auth.SecondFactor;
@@ -34,7 +29,6 @@ import eu.nordtal.season.steward.data.Data;
 import eu.nordtal.season.steward.stack.StackApi;
 import eu.nordtal.season.stewardagent.AgentStandIn;
 import eu.nordtal.season.stewardagent.FakeHost;
-import eu.nordtal.season.stewardagent.config.AgentSettings;
 import eu.nordtal.season.stewardagent.plan.Change;
 import eu.nordtal.season.stewardagent.plan.PluginFiles;
 import eu.nordtal.season.stewardagent.plan.UpdatePlan;
@@ -296,21 +290,13 @@ public final class StewardPreview {
     }
 
     /**
-     * Publishes smp's {@code distances} and network {@code npc-dialogue} groups and steward-agent's {@code runs}
-     * group as each does at its start.
+     * Publishes every setting group of the season as its process does at its start.
      *
-     * smp's settings tab then has a Nordtal group, its NPCs tab the dialogue settings, and the backup schedule dialog
-     * its retention fields.
+     * Every settings page then shows its groups, the NPCs tab the dialogue settings, and the backup schedule dialog its
+     * retention fields.
      */
     private static void publishServerGroups(final TestDatabase postgres) throws Exception {
-        AgentSettings.runs(AgentSettings.stored(postgres.dataSource(), LoggerFactory.getLogger(StewardPreview.class)));
-        final var smp = DatabaseSettings.over(
-                SettingStore.using(postgres.dataSourceAs(DatabaseRole.SMP)),
-                "smp",
-                new Environment("NONE", "distances", variable -> null),
-                LoggerFactory.getLogger(StewardPreview.class));
-        smp.load(Group.of("distances", DistancesSpec.class));
-        smp.load(NetworkSettings.NPC_DIALOGUE);
+        SettingRoots.publish(SettingStore.using(postgres.dataSource()));
     }
 
     /** Gives the stand-in agent the jars and plugin files that the preview shows. */
@@ -318,8 +304,7 @@ public final class StewardPreview {
         // smp's descriptor sits where the agent reads it, so Steward draws each group with the editor smp's jar names.
         eu.nordtal.season.stewardagent.PluginJars.write(
                 agent.configs.resolve("smp/smp.jar"),
-                "{\"id\": \"smp\", \"editors\": {\"milestones\": \"milestones\", \"advancement-awards\": "
-                        + "\"advancement-awards\", \"wheel\": \"wheel\"}}",
+                "{\"id\": \"smp\", \"editors\": {\"milestones\": \"milestones\", \"wheel\": \"wheel\"}}",
                 java.util.Map.of());
         final Path plugins = agent.volumes.resolve("smp/plugins");
         write(plugins.resolve("CoreProtect/config.yml"), """

@@ -70,6 +70,7 @@ public final class ApiTypes {
         Files.writeString(BrandCss.TARGET, BrandCss.render(), StandardCharsets.UTF_8);
         TextTypes.main(args);
         TextPages.main(args);
+        SettingTypes.main(args);
     }
 
     private void reach(final Class<?> type) {

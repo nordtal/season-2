@@ -1,21 +1,8 @@
-import type { ConfigBreach, ConfigDocument, ConfigEntry } from "@/lib/api"
-import { ApiError } from "@/lib/api"
+import type { ConfigDocument, ConfigEntry } from "@/lib/api"
 import { type Draft, draftSections, draftText } from "@/components/steward/configuration"
 import type { SectionValues } from "@/components/steward/repeatable-cards"
 import { problemOf } from "@/components/steward/config-controls"
-import {
-  type Breach,
-  breaches,
-  controlOf,
-  type Json,
-  type JsonObject,
-  type RuleNode,
-  unread,
-} from "@/lib/setting-rules"
-import { choice, t } from "@/lib/texts"
-
-/** A schema node with the name the form shows for it, so a breach is worded with the field's label. */
-type Labelled = RuleNode & { label: string; children?: Record<string, Labelled> }
+import { type Breach, breaches, type Json, type JsonObject, type Labelled, unread } from "@/lib/setting-rules"
 
 /** A group as the evaluator reads it: the schema the entries describe, the values the draft leaves, the skipped paths. */
 export type RuleTree = { schema: Labelled; values: JsonObject; skipped: Set<string> }
@@ -120,61 +107,4 @@ export function ruleTree(document: ConfigDocument, draft: Draft): RuleTree {
 /** Every breach of the declared rules in the group the draft leaves. */
 export function formBreaches(tree: RuleTree): Breach[] {
   return breaches(tree.schema, tree.values, tree.skipped)
-}
-
-function nodeAt(schema: Labelled, setting: string): { node?: Labelled; parent: Labelled } {
-  let parent = schema
-  let node: Labelled | undefined
-  for (const key of setting.split(".")) {
-    if (node !== undefined) parent = node
-    node = parent.children?.[key]
-    if (node === undefined) break
-  }
-  return { node, parent }
-}
-
-/** `breach` in words, with the field's label and, for a rule that names a sibling, the sibling's label. */
-export function worded(schema: Labelled, breach: Breach): string {
-  const { node, parent } = nodeAt(schema, breach.setting)
-  const value =
-    breach.rule === "ABOVE" && breach.value !== null
-      ? (parent.children?.[breach.value]?.label ?? breach.value)
-      : (breach.value ?? "")
-  return t("steward.settings.breach", {
-    setting: node?.label ?? breach.setting,
-    rule: choice(breach.rule),
-    value,
-  })
-}
-
-/** Returns each control's id with the first breach it shows, in words. */
-export function breachesById(schema: Labelled, found: Breach[]): Map<string, string> {
-  const byId = new Map<string, string>()
-  for (const breach of found) {
-    const id = controlOf(schema, breach)
-    if (!byId.has(id)) byId.set(id, worded(schema, breach))
-  }
-  return byId
-}
-
-function isBreach(value: unknown): value is ConfigBreach {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "setting" in value &&
-    typeof value.setting === "string" &&
-    "rule" in value &&
-    typeof value.rule === "string" &&
-    "entries" in value &&
-    Array.isArray(value.entries) &&
-    value.entries.every((index) => typeof index === "number")
-  )
-}
-
-/** The broken rule a refused save names, or null for any other failure. */
-export function refusalOf(error: unknown): Breach | null {
-  if (!(error instanceof ApiError) || error.code !== "SETTINGS_REFUSED") return null
-  const refusal = error.body?.refusal
-  if (!isBreach(refusal)) return null
-  return { setting: refusal.setting, entries: refusal.entries, rule: refusal.rule, value: refusal.value ?? null }
 }

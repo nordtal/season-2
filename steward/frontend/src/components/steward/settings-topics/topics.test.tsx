@@ -6,12 +6,14 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { AwardsSettings } from "@/components/steward/settings-topics/awards"
 import { BorderSettings } from "@/components/steward/settings-topics/border"
 import { GameplaySettings } from "@/components/steward/settings-topics/gameplay"
+import { TextSetting } from "@/components/steward/settings-kit/fields"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { clearDraft } from "@/lib/drafts"
 import { configSaved } from "@/lib/query-fixtures"
 import { documentOf } from "@/lib/setting-fixtures"
 import { GROUP_IDS, isGroupId, type GroupId } from "@/lib/setting-groups"
 import type { JsonObject } from "@/lib/setting-rules"
+import { useSettingGroup } from "@/lib/use-setting-group"
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
@@ -91,6 +93,7 @@ describe("the Gameplay topic", { timeout: 15_000 }, () => {
     draw(<GameplaySettings title="Gameplay" />)
 
     const penalty = await screen.findByLabelText("Death penalty")
+    expect(screen.queryByText("Applies on save")).toBeNull()
     expect(screen.queryByLabelText("Changed")).toBeNull()
     fireEvent.change(penalty, { target: { value: "8" } })
     fireEvent.change(screen.getByLabelText("Top speed"), { target: { value: "40" } })
@@ -205,6 +208,29 @@ describe("the Awards topic", { timeout: 15_000 }, () => {
 
     expect(within(table).getAllByRole("row")).toHaveLength(3)
     expect(screen.getByRole("button", { name: "Add" })).toHaveProperty("disabled", true)
+  })
+
+  it("shows one notice above the table instead of per-row warnings when game data is missing", async () => {
+    backend({ held: { "smp/advancement-awards": { "advancement-awards": awards } } })
+    draw(<AwardsSettings title="Awards" />)
+
+    const table = await screen.findByRole("table", { name: "Advancement awards" })
+    expect((await screen.findByRole("status")).textContent).toBe("Game data has not been reported by any server yet.")
+    expect(table.querySelectorAll("svg.text-warning")).toHaveLength(0)
+  })
+})
+
+function RestartFieldProbe() {
+  const worlds = useSettingGroup("smp/worlds")
+  return <TextSetting group={worlds} path="world-nordtal" />
+}
+
+describe("restart notes on settings kit fields", { timeout: 15_000 }, () => {
+  it("notes on the field itself when its group only applies after a restart", async () => {
+    backend()
+    draw(<RestartFieldProbe />)
+
+    expect(await screen.findByText("Applies after a restart")).toBeTruthy()
   })
 })
 

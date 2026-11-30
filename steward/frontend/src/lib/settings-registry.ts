@@ -8,10 +8,24 @@ import { t } from "@/lib/texts"
 
 export type TopicId = "gameplay" | "awards" | "border"
 
+export type SettingsSection = "world" | "play" | "rewards" | "appearance" | "season" | "service"
+
+/** Purpose groups for the Settings sidebar, ordered by what an admin looks for. */
+export const SETTINGS_SECTIONS: readonly { id: SettingsSection; title: () => string }[] = [
+  { id: "world", title: () => t("steward.settings-kit.section-world") },
+  { id: "play", title: () => t("steward.settings-kit.section-play") },
+  { id: "rewards", title: () => t("steward.settings-kit.section-rewards") },
+  { id: "appearance", title: () => t("steward.settings-kit.section-appearance") },
+  { id: "season", title: () => t("steward.settings-kit.section-season") },
+  { id: "service", title: () => t("steward.settings-kit.section-service") },
+]
+
 export type SettingsTopic = {
   id: TopicId
   /** The service whose Settings tab lists the topic. */
   service: string
+  /** The purpose group in the Settings sidebar that holds the topic. */
+  section: SettingsSection
   title: () => string
   /** The file under `src/` that draws the topic, in which the guard looks for each field's control. */
   source: string
@@ -23,6 +37,7 @@ export const TOPICS: readonly SettingsTopic[] = [
   {
     id: "gameplay",
     service: "smp",
+    section: "play",
     title: () => t("steward.settings-kit.topic-gameplay"),
     source: "components/steward/settings-topics/gameplay.tsx",
     fields: {
@@ -45,6 +60,7 @@ export const TOPICS: readonly SettingsTopic[] = [
   {
     id: "awards",
     service: "smp",
+    section: "rewards",
     title: () => t("steward.settings-kit.topic-awards"),
     source: "components/steward/settings-topics/awards.tsx",
     fields: {
@@ -58,6 +74,7 @@ export const TOPICS: readonly SettingsTopic[] = [
   {
     id: "border",
     service: "smp",
+    section: "world",
     title: () => t("steward.settings-kit.topic-border"),
     source: "components/steward/settings-topics/border.tsx",
     fields: {
@@ -79,6 +96,48 @@ export const TOPICS: readonly SettingsTopic[] = [
     },
   },
 ]
+
+const GROUP_SECTION: Partial<Record<string, SettingsSection>> = {
+  "smp/worlds": "world",
+  "smp/distances": "world",
+  "smp/spawn": "world",
+  "smp/spawn-exceptions": "world",
+  "smp/duels": "play",
+  "smp/milestones": "rewards",
+  "smp/wheel": "rewards",
+  "smp/colours": "appearance",
+  "smp/sounds": "appearance",
+  "smp/nametags": "appearance",
+  "limbo/config": "world",
+  "limbo/distances": "world",
+  "limbo/colours": "appearance",
+  "hunger-games/config": "world",
+  "hunger-games/distances": "world",
+  "hunger-games/colours": "appearance",
+  "hunger-games/sounds": "appearance",
+  "network/season": "season",
+  "network/language-and-time": "season",
+  "network/players": "season",
+  "network/prestige": "season",
+  "network/prices": "season",
+  "proxy/pack": "appearance",
+  "proxy/colours": "appearance",
+  "proxy/gate": "service",
+  "proxy/network": "service",
+  "proxy/queue": "service",
+  "discord-bot/access": "service",
+  "discord-bot/onboarding": "service",
+  "discord-bot/bot": "service",
+  "steward/steward": "service",
+  "steward/alerts": "service",
+  "steward/web": "service",
+  "steward-agent/runs": "service",
+}
+
+/** The purpose group that lists `group` in the Settings sidebar. */
+export function sectionOfGroup(group: string): SettingsSection {
+  return GROUP_SECTION[group] ?? "service"
+}
 
 /**
  * The groups the generated form still draws. The list only shrinks: a group leaves it when a topic takes it, and the

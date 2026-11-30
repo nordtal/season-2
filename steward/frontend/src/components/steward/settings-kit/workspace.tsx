@@ -4,7 +4,6 @@ import { EmptyState } from "@/components/steward/empty-state"
 import { Failure, SkeletonText } from "@/components/steward/query-state"
 import { RecreateButton } from "@/components/steward/recreate"
 import { SaveBar } from "@/components/steward/save-bar"
-import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { ApiError } from "@/lib/api"
 import { combined, type SavableGroup } from "@/lib/use-setting-group"
@@ -44,7 +43,6 @@ export function SettingsWorkspace({
   const missing = failure instanceof ApiError && failure.status === 404
   const draft = combined(groups)
   const restarting = [...new Set(groups.filter((group) => group.restartDue).map((group) => group.group.service))]
-  const live = groups.every((group) => group.group.live)
 
   useEffect(() => {
     if (!loading) focusField(focus)
@@ -85,9 +83,6 @@ export function SettingsWorkspace({
     >
       <header className="flex min-h-control shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2">
         <h2 className="font-heading text-heading font-semibold tracking-tight">{title}</h2>
-        <Badge variant="outline">
-          {live ? t("steward.settings.applies-on-save") : t("steward.settings.applies-after-restart")}
-        </Badge>
       </header>
       {restarting.map((service) => (
         <div

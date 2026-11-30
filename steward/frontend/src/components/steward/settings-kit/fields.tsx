@@ -135,6 +135,7 @@ function Shell<G extends GroupId>({
       id={id}
       label={node.label}
       explanation={node.explanation || undefined}
+      note={group.group.live ? undefined : t("steward.settings.applies-after-restart")}
       unit={unit}
       width={width}
       changed={changed}
@@ -285,7 +286,7 @@ function TypedReferenceList({
       {values.map((value, index) => (
         <span
           key={`${value}-${index}`}
-          className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-md border border-border bg-muted/40 py-0.5 pr-1 pl-2 text-xs"
+          className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-md border border-border bg-card py-0.5 pr-1 pl-2 text-xs"
         >
           <span className="truncate">{value}</span>
           <button

@@ -18,8 +18,23 @@ public interface SettingsKit {
     @Name("Topic border")
     MessageRef topicBorder();
 
-    @Name("Topics")
-    MessageRef topics();
+    @Name("Section world")
+    MessageRef sectionWorld();
+
+    @Name("Section play")
+    MessageRef sectionPlay();
+
+    @Name("Section rewards")
+    MessageRef sectionRewards();
+
+    @Name("Section appearance")
+    MessageRef sectionAppearance();
+
+    @Name("Section season")
+    MessageRef sectionSeason();
+
+    @Name("Section service")
+    MessageRef sectionService();
 
     @Name("Reset")
     MessageRef reset(@Arg("setting") @Example("Top speed") String setting);

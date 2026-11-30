@@ -31,6 +31,7 @@ export function Field({
   label,
   hint,
   explanation,
+  note,
   unit,
   width = "full",
   changed = false,
@@ -45,6 +46,8 @@ export function Field({
   hint?: ReactNode
   /** Inline explanation shown between label and control only when a change can break something. */
   explanation?: ReactNode
+  /** Quiet note beside the field, such as when a change only applies after a restart. */
+  note?: ReactNode
   /** Suffix drawn inside the field's right edge (e.g. "ms", "blocks", "%"). */
   unit?: string
   width?: FieldWidth
@@ -60,8 +63,9 @@ export function Field({
   const childId = isValidElement<ControlProps>(children) ? children.props.id : undefined
   const fieldId = id ?? childId ?? generatedId
   const explanationId = explanation ? `${fieldId}-explanation` : undefined
+  const noteId = note ? `${fieldId}-note` : undefined
   const errorId = error ? `${fieldId}-error` : undefined
-  const describedBy = [explanationId, errorId].filter(Boolean).join(" ") || undefined
+  const describedBy = [explanationId, noteId, errorId].filter(Boolean).join(" ") || undefined
 
   const control = isValidElement<ControlProps>(children)
     ? cloneElement(children, {
@@ -95,6 +99,11 @@ export function Field({
       {explanation ? (
         <p id={explanationId} className="text-caption text-muted-foreground">
           {explanation}
+        </p>
+      ) : null}
+      {note ? (
+        <p id={noteId} className="text-caption text-muted-foreground">
+          {note}
         </p>
       ) : null}
       <div className="flex min-w-0 items-center gap-1">

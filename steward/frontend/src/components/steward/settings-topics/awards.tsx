@@ -38,7 +38,9 @@ function Awards({ group }: { group: SettingGroupState<"smp/advancement-awards"> 
     () => group.group.schema.children?.[LIST]?.children?.advancement?.refers ?? NO_REFERENCE,
     [group.group],
   )
-  const { choices, icons } = useChoices(reference, undefined)
+  const { choices, icons, pending } = useChoices(reference, undefined)
+  const listed = choices.choices.length > 0
+  const unavailable = !pending && choices.unavailable !== undefined && !listed
   const unawarded: ConfigReference = useMemo(
     () => ({ ...reference, except: [...(reference.except ?? []), ...awards.map((award) => award.advancement)] }),
     [reference, awards],
@@ -113,7 +115,12 @@ function Awards({ group }: { group: SettingGroupState<"smp/advancement-awards"> 
         />
       </FilterBar>
       <ScrollArea className="min-h-0 flex-1">
-        <div className="px-4 py-3">
+        <div className="flex flex-col gap-3 px-4 py-3">
+          {unavailable ? (
+            <p role="status" className="text-caption text-muted-foreground">
+              {choices.unavailable}
+            </p>
+          ) : null}
           <ListEditor
             id={fieldId(group.id, LIST)}
             label={list.label}
@@ -127,7 +134,7 @@ function Awards({ group }: { group: SettingGroupState<"smp/advancement-awards"> 
                 key: "advancement",
                 header: group.node(`${LIST}.advancement`).label,
                 track: "minmax(0,1fr)",
-                render: (row) => <Advancement row={row} icons={icons} registry={choices.registry} />,
+                render: (row) => <Advancement row={row} icons={icons} registry={choices.registry} listed={listed} />,
               },
               amount("aura"),
               amount("spins"),
@@ -152,18 +159,20 @@ function Advancement({
   row,
   icons,
   registry,
+  listed,
 }: {
   row: Row
   icons: GameIcons | undefined
   registry: string | undefined
+  listed: boolean
 }) {
   return (
     <span className="flex min-w-0 items-center gap-2">
       {row.choice ? (
         <Mark choice={row.choice} icons={icons} registry={registry} size={24} />
-      ) : (
+      ) : listed ? (
         <TERM_ICON.warning aria-hidden className="size-6 shrink-0 text-warning" />
-      )}
+      ) : null}
       <span className="line-clamp-2 min-w-0 sm:line-clamp-1">{row.name}</span>
     </span>
   )

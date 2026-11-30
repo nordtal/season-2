@@ -6,7 +6,16 @@ import { cn } from "@/lib/utils"
 import { ApiError, type ConfigLocation, type PluginDescriptor, type PluginFile } from "@/lib/api"
 import { setOpened, useDirtyFiles, useOpened } from "@/lib/drafts"
 import { useConfigs, useDescriptors, usePluginFiles, useService } from "@/lib/queries"
-import { topicFile, topicOfFile, topicOfGroup, topicsOf, type SettingsTopic } from "@/lib/settings-registry"
+import {
+  SETTINGS_SECTIONS,
+  sectionOfGroup,
+  topicFile,
+  topicOfFile,
+  topicOfGroup,
+  topicsOf,
+  type SettingsSection,
+  type SettingsTopic,
+} from "@/lib/settings-registry"
 import { onPendingJump, takePendingJump } from "@/lib/settings-search"
 import {
   ancestorsOf,
@@ -28,7 +37,6 @@ import { SettingsService } from "@/components/steward/reference-picker"
 import { Thumbnail } from "@/components/steward/plugins"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { t } from "@/lib/texts"
-import { StewardMark } from "@/app/steward-mark"
 
 /** The service under which the network's own settings are published. Every process reads them. */
 export const NETWORK = "network"
@@ -153,36 +161,20 @@ export function ServiceSettings({
           <Empty title={t("steward.settings.no-files")} />
         ) : (
           <>
-            {topics.length > 0 ? (
-              <section aria-label={t("steward.settings-kit.topics")} className="flex flex-col gap-0.5">
-                {topics.map((entry) => (
-                  <FileRow
-                    key={entry.id}
-                    item={{ label: entry.title(), readable: true, writable: true }}
-                    selected={topicFile(entry.id) === shown}
-                    dirty={groupsOf(entry).some((group) => dirtyIds.has(group))}
-                    icon={<StewardMark className="size-4 shrink-0" />}
-                    onSelect={() => onFile(topicFile(entry.id))}
-                  />
-                ))}
-              </section>
-            ) : null}
-            {[
-              { live: true, heading: t("steward.settings.applies-on-save") },
-              { live: false, heading: t("steward.settings.applies-after-restart") },
-            ].map(({ live, heading }) => {
-              const section = files.filter((item) => item.location.live === live)
-              return section.length === 0 ? null : (
-                <section key={heading} className="flex flex-col gap-0.5 not-first:mt-3">
+            {SETTINGS_SECTIONS.map(({ id: sectionId, title: sectionTitle }) => {
+              const rows = sectionRows(sectionId, topics, files, dirtyIds)
+              if (rows.length === 0) return null
+              const heading = sectionTitle()
+              return (
+                <section key={sectionId} className="flex flex-col gap-0.5 not-first:mt-3">
                   <h2 className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{heading}</h2>
-                  {section.map((item) => (
+                  {rows.map((row) => (
                     <FileRow
-                      key={item.id}
-                      item={item}
-                      selected={item.id === shown}
-                      dirty={dirtyIds.has(item.id)}
-                      icon={<StewardMark className="size-4 shrink-0" />}
-                      onSelect={() => onFile(item.id)}
+                      key={row.id}
+                      item={row.item}
+                      selected={row.id === shown}
+                      dirty={row.dirty}
+                      onSelect={() => onFile(row.id)}
                     />
                   ))}
                 </section>
@@ -361,6 +353,26 @@ function descriptorOf(descriptors: PluginDescriptor[], id: string): PluginDescri
   return descriptors.find((descriptor) => descriptor.id === id)
 }
 
+function sectionRows(
+  section: SettingsSection,
+  topics: SettingsTopic[],
+  files: FileItem[],
+  dirtyIds: ReadonlySet<string>,
+): { id: string; item: Pick<FileItem, "label" | "readable" | "writable">; dirty: boolean }[] {
+  return [
+    ...topics
+      .filter((entry) => entry.section === section)
+      .map((entry) => ({
+        id: topicFile(entry.id),
+        item: { label: entry.title(), readable: true, writable: true },
+        dirty: groupsOf(entry).some((group) => dirtyIds.has(group)),
+      })),
+    ...files
+      .filter((item) => sectionOfGroup(item.id) === section)
+      .map((item) => ({ id: item.id, item, dirty: dirtyIds.has(item.id) })),
+  ].toSorted((a, b) => a.item.label.localeCompare(b.item.label))
+}
+
 function FileRow({
   item,
   selected,
@@ -371,7 +383,7 @@ function FileRow({
   item: Pick<FileItem, "label" | "readable" | "writable">
   selected: boolean
   dirty: boolean
-  icon: ReactNode
+  icon?: ReactNode
   onSelect: () => void
 }) {
   return (

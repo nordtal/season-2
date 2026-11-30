@@ -66,7 +66,7 @@ describe("the file row", () => {
     await screen.findByText("Milestones")
     const nav = screen.getByRole("navigation", { name: "Files" })
     const lines = Array.from(nav.querySelectorAll("h3, button")).map((node) => node.textContent?.trim())
-    expect(lines).toEqual(["Config", "Milestones", "Sounds"])
+    expect(lines).toEqual(["Milestones", "Sounds", "Config"])
   })
 
   it("draws no group headings", async () => {

@@ -2810,10 +2810,15 @@ export type TextArgs = {
     service: Arg["text"]
   }
   "steward.settings-kit.row-actions": Record<string, never>
+  "steward.settings-kit.section-appearance": Record<string, never>
+  "steward.settings-kit.section-play": Record<string, never>
+  "steward.settings-kit.section-rewards": Record<string, never>
+  "steward.settings-kit.section-season": Record<string, never>
+  "steward.settings-kit.section-service": Record<string, never>
+  "steward.settings-kit.section-world": Record<string, never>
   "steward.settings-kit.topic-awards": Record<string, never>
   "steward.settings-kit.topic-border": Record<string, never>
   "steward.settings-kit.topic-gameplay": Record<string, never>
-  "steward.settings-kit.topics": Record<string, never>
   "steward.settings-kit.unit-aura": Record<string, never>
   "steward.settings-kit.unit-blocks": Record<string, never>
   "steward.settings-kit.unit-blocks-per-second": Record<string, never>
@@ -2828,7 +2833,6 @@ export type TextArgs = {
   }
   "steward.settings.all": Record<string, never>
   "steward.settings.applies-after-restart": Record<string, never>
-  "steward.settings.applies-on-save": Record<string, never>
   "steward.settings.back-to-files": Record<string, never>
   "steward.settings.back-to-top": Record<string, never>
   "steward.settings.breach": {

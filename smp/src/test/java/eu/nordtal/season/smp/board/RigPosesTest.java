@@ -8,9 +8,6 @@ import eu.nordtal.season.common.RepositoryRoot;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import org.bukkit.entity.Display;
 import org.junit.jupiter.api.Test;
 
 class RigPosesTest {
@@ -18,38 +15,9 @@ class RigPosesTest {
     private static final RigPoses POSES = RigPoses.load();
 
     @Test
-    void aBrightnessNamesItsRowInTheShaderTable() {
-        assertEquals(new Display.Brightness(8, 8), POSES.brightness(0));
-        assertEquals(new Display.Brightness(8, 9), POSES.brightness(1));
-        assertEquals(new Display.Brightness(9, 8), POSES.brightness(8));
-        assertEquals(new Display.Brightness(10, 12), POSES.brightness(20));
-    }
-
-    @Test
-    void theCommittedPosesAndShaderTableMatchTheRigGenerator() {
-        final RigGenerator.Output expected = RigGenerator.generate();
-        assertEquals(expected.posesTsv(), RepositoryRoot.read("smp/src/main/resources/rig/rig-poses.tsv"));
-        assertEquals(
-                expected.shaderTableGlsl(),
-                RepositoryRoot.read("resource-pack/src/assets/nordtal/shaders/include/rig_table.glsl"));
-    }
-
-    @Test
-    void thePackTableHasTheLightEncodingAndTheRowsThePosesName() {
-        final String table = RepositoryRoot.read("resource-pack/src/assets/nordtal/shaders/include/rig_table.glsl");
-        assertEquals(POSES.blockBase(), define(table, "RIG_BLOCK_BASE"));
-        assertEquals(POSES.skyBase(), define(table, "RIG_SKY_BASE"));
-        assertEquals(POSES.skySpan(), define(table, "RIG_SKY_SPAN"));
-        assertEquals(POSES.variants(), define(table, "RIG_COUNT"));
-        for (int slot = 0; slot < RigPoses.SLOTS; slot++) {
-            for (final boolean slim : List.of(false, true)) {
-                for (int step = 0; step < POSES.steps(); step++) {
-                    for (final RigPoses.Part part : POSES.pose(slot, slim, step).values()) {
-                        assertTrue(part.variant() < POSES.variants(), "variant " + part.variant());
-                    }
-                }
-            }
-        }
+    void theCommittedPosesAndBoxModelsMatchTheRigGenerator() {
+        assertEquals(RigGenerator.generate(), RepositoryRoot.read("smp/src/main/resources/rig/rig-poses.tsv"));
+        RigGenerator.boxFiles().forEach((path, content) -> assertEquals(content, RepositoryRoot.read(path), path));
     }
 
     @Test
@@ -57,7 +25,7 @@ class RigPosesTest {
         for (int slot = 0; slot < RigPoses.SLOTS; slot++) {
             final Map<String, RigPoses.Part> rest = POSES.pose(slot, false, 0);
             assertEquals(rest.keySet(), POSES.pose(slot, false, 11).keySet());
-            assertTrue(rest.containsKey("head") && rest.containsKey("hat") && rest.containsKey("cape"));
+            assertTrue(rest.containsKey("head") && rest.containsKey(RigBody.NECK) && rest.containsKey("cape"));
             assertFalse(rest.containsKey("hipcol_l"), "hips do not extend down over the legs");
             assertFalse(rest.containsKey("hipcol_r"), "hips do not extend down over the legs");
             assertTrue(POSES.moving(slot, false).contains("chest"));
@@ -86,12 +54,5 @@ class RigPosesTest {
                     RigGenerator.capeModelJson(hash),
                     RepositoryRoot.read("resource-pack/src/assets/nordtal/models/item/rig/cape/" + hash + ".json"));
         }
-    }
-
-    private static int define(final String table, final String name) {
-        final Matcher matcher =
-                Pattern.compile("#define " + name + " (\\d+)(\\.0)?\\b").matcher(table);
-        assertTrue(matcher.find(), name);
-        return Integer.parseInt(matcher.group(1));
     }
 }

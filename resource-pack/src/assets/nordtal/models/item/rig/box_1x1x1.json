@@ -1,0 +1,11 @@
+{
+  "textures": { "pixel": "nordtal:item/rig/pixel", "particle": "nordtal:item/rig/pixel" },
+  "elements": [
+    { "from": [7.5, 7.5, 8.5], "to": [8.5, 8.5, 8.5], "faces": { "south": { "texture": "#pixel", "tintindex": 0 } } },
+    { "from": [7.5, 7.5, 7.5], "to": [8.5, 8.5, 7.5], "faces": { "north": { "texture": "#pixel", "tintindex": 1 } } },
+    { "from": [7.5, 7.5, 7.5], "to": [7.5, 8.5, 8.5], "faces": { "west": { "texture": "#pixel", "tintindex": 2 } } },
+    { "from": [8.5, 7.5, 7.5], "to": [8.5, 8.5, 8.5], "faces": { "east": { "texture": "#pixel", "tintindex": 3 } } },
+    { "from": [7.5, 8.5, 7.5], "to": [8.5, 8.5, 8.5], "faces": { "up": { "texture": "#pixel", "tintindex": 4 } } },
+    { "from": [7.5, 7.5, 7.5], "to": [8.5, 7.5, 8.5], "faces": { "down": { "texture": "#pixel", "tintindex": 5 } } }
+  ]
+}

@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import org.bukkit.entity.Display;
 import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
 import org.joml.Vector3f;
@@ -21,7 +20,7 @@ import org.joml.Vector3fc;
 
 /**
  * Holds the key poses of the three figures at the aura board, read from {@code rig/rig-poses.tsv}.
- * The rig generator writes that file together with the pack's {@code rig_table.glsl}, so both change together.
+ * The rig generator writes that file.
  */
 final class RigPoses {
 
@@ -29,11 +28,8 @@ final class RigPoses {
 
     private static final String RESOURCE = "/rig/rig-poses.tsv";
 
-    /**
-     * One display of a figure at one key pose.
-     * {@code variant} is the row of the pack's table that draws the display as a body part, or -1 for a plain item.
-     */
-    record Part(int variant, Vector3fc translation, Quaternionfc left, Vector3fc scale, Quaternionfc right) {}
+    /** One display of a figure at one key pose. */
+    record Part(Vector3fc translation, Quaternionfc left, Vector3fc scale, Quaternionfc right) {}
 
     /** A place in the aura board's own coordinates. */
     record Spot(double x, double y, double z) {}
@@ -41,12 +37,8 @@ final class RigPoses {
     /** The key poses of one slot with one arm shape, and the displays that move during a breath. */
     private record Figure(List<Map<String, Part>> steps, Set<String> moving) {}
 
-    private final int blockBase;
-    private final int skyBase;
-    private final int skySpan;
     private final int steps;
     private final int ticks;
-    private final int variants;
     private final Map<Integer, Spot> homes = new HashMap<>();
     private final Map<Integer, Spot> badges = new HashMap<>();
     private final Map<Integer, Map<String, String>> held = new HashMap<>();
@@ -61,7 +53,7 @@ final class RigPoses {
             }
             final String[] cells = line.split("\t", -1);
             switch (cells[0]) {
-                case "light", "breath", "variants" -> heads.put(cells[0], cells);
+                case "breath" -> heads.put(cells[0], cells);
                 case "home" -> homes.put(Integer.parseInt(cells[1]), spot(cells));
                 case "badge" -> badges.put(Integer.parseInt(cells[1]), spot(cells));
                 case "held" ->
@@ -75,13 +67,8 @@ final class RigPoses {
                 default -> throw new IllegalArgumentException("unknown line in " + RESOURCE + ": " + cells[0]);
             }
         }
-        final String[] lightLine = head(heads, "light");
-        blockBase = Integer.parseInt(lightLine[1]);
-        skyBase = Integer.parseInt(lightLine[2]);
-        skySpan = Integer.parseInt(lightLine[3]);
         steps = Integer.parseInt(head(heads, "breath")[1]);
         ticks = Integer.parseInt(head(heads, "breath")[2]);
-        variants = Integer.parseInt(head(heads, "variants")[1]);
         parts.forEach((figure, bySteps) -> figures.put(figure, figure(bySteps)));
     }
 
@@ -110,23 +97,6 @@ final class RigPoses {
     /** The server ticks between two key poses. */
     int ticks() {
         return ticks;
-    }
-
-    /** The rows of the pack's table. */
-    int variants() {
-        return variants;
-    }
-
-    int blockBase() {
-        return blockBase;
-    }
-
-    int skyBase() {
-        return skyBase;
-    }
-
-    int skySpan() {
-        return skySpan;
     }
 
     /** Returns where the displays of {@code slot} stand. */
@@ -159,11 +129,6 @@ final class RigPoses {
         return slot * steps / SLOTS;
     }
 
-    /** Returns the display brightness that names {@code variant} to the pack's entity shader. */
-    Display.Brightness brightness(final int variant) {
-        return new Display.Brightness(blockBase + variant / skySpan, skyBase + variant % skySpan);
-    }
-
     private Figure figure(final Map<Integer, Map<String, Part>> bySteps) {
         final Map<String, Part> rest = bySteps.getOrDefault(0, Map.of());
         final List<Map<String, Part>> poses = new ArrayList<>();
@@ -192,10 +157,9 @@ final class RigPoses {
     private static Part part(final String[] cells) {
         final float[] numbers = new float[14];
         for (int index = 0; index < numbers.length; index++) {
-            numbers[index] = Float.parseFloat(cells[6 + index]);
+            numbers[index] = Float.parseFloat(cells[5 + index]);
         }
         return new Part(
-                Integer.parseInt(cells[5]),
                 new Vector3f(numbers[0], numbers[1], numbers[2]),
                 new Quaternionf(numbers[3], numbers[4], numbers[5], numbers[6]),
                 new Vector3f(numbers[7], numbers[8], numbers[9]),

@@ -2,6 +2,7 @@ package eu.nordtal.season.smp.board;
 
 import eu.nordtal.season.packrendering.Glyphs;
 import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.CustomModelData;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -26,11 +27,12 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Shows the first three of the aura board as breathing figures beside it. Main thread only.
- * A body part is a player head that the pack's entity shader redraws, so a figure takes any account's skin in place.
+ * A body part is a box of the pack with a tinted face per skin pixel, so a figure takes any account's skin in place.
  */
 final class TopThree {
 
-    private static final Key SEGMENT = Key.key("nordtal", "rig/segment");
+    private static final Key HEAD = Key.key("nordtal", "rig/head");
+    private static final String HEAD_PART = "head";
     private static final Key FONT = Key.key(Glyphs.FONT_BOARD);
     private static final String[] SHIELDS = {Glyphs.BOARD_SHIELD_1, Glyphs.BOARD_SHIELD_2, Glyphs.BOARD_SHIELD_3};
     private static final String CAPE = "cape";
@@ -164,17 +166,13 @@ final class TopThree {
     private void spawn(final BoardPlace at, final int slot, final RigSkin skin) {
         final RigPoses.Spot home = poses.home(slot);
         final int own = tick / poses.ticks() - poses.late(slot);
-        final ItemStack head = head(skin);
         poses.pose(slot, skin.slim(), own)
                 .forEach((name, part) -> slots[slot].parts.put(
                         name,
                         at.world().spawn(at.unturned(home.x(), home.y(), home.z()), ItemDisplay.class, display -> {
                             display.setPersistent(false);
                             display.setViewRange(VIEW_RANGE);
-                            display.setItemStack(item(slot, name, skin, head));
-                            if (part.variant() >= 0) {
-                                display.setBrightness(poses.brightness(part.variant()));
-                            }
+                            display.setItemStack(item(slot, name, skin));
                             display.setTransformation(transformation(at, part));
                         })));
         final RigPoses.Spot badge = poses.badge(slot);
@@ -199,17 +197,13 @@ final class TopThree {
     }
 
     private void change(final BoardPlace at, final int slot, final RigSkin skin, final int step) {
-        final ItemStack head = head(skin);
         final Map<String, RigPoses.Part> pose = poses.pose(slot, skin.slim(), step - poses.late(slot));
         slots[slot].parts.forEach((name, display) -> {
             if (!poses.held(slot).containsKey(name)) {
-                display.setItemStack(item(slot, name, skin, head));
+                display.setItemStack(item(slot, name, skin));
             }
             final RigPoses.Part part = pose.get(name);
             if (part != null) {
-                if (part.variant() >= 0) {
-                    display.setBrightness(poses.brightness(part.variant()));
-                }
                 move(display, transformation(at, part), 0);
             }
         });
@@ -244,7 +238,7 @@ final class TopThree {
                 translation, at.turn().mul(part.left()), new Vector3f(part.scale()), new Quaternionf(part.right()));
     }
 
-    private ItemStack item(final int slot, final String name, final RigSkin skin, final ItemStack head) {
+    private ItemStack item(final int slot, final String name, final RigSkin skin) {
         final String heldItem = poses.held(slot).get(name);
         if (heldItem != null) {
             final Material material = Material.matchMaterial(heldItem);
@@ -255,13 +249,27 @@ final class TopThree {
             cape.setData(DataComponentTypes.ITEM_MODEL, Key.key("nordtal", "rig/cape/" + skin.cape()));
             return cape;
         }
-        return head;
+        if (name.equals(HEAD_PART)) {
+            return head(skin);
+        }
+        final ItemStack box = ItemStack.of(Material.PAPER);
+        final String model = name.equals(RigBody.NECK)
+                ? RigBody.NECK_MODEL
+                : RigBody.part(name, skin.slim()).model();
+        box.setData(DataComponentTypes.ITEM_MODEL, Key.key("nordtal", model));
+        box.setData(
+                DataComponentTypes.CUSTOM_MODEL_DATA,
+                CustomModelData.customModelData()
+                        .addColors(skin.image().colors(name, skin.slim()))
+                        .build());
+        return box;
     }
 
+    // The client fetches the skin of a head itself and draws the head with its outer layer.
     private static ItemStack head(final RigSkin skin) {
         final ItemStack head = ItemStack.of(Material.PLAYER_HEAD);
         head.setData(DataComponentTypes.PROFILE, ResolvableProfile.resolvableProfile(skin.profile()));
-        head.setData(DataComponentTypes.ITEM_MODEL, SEGMENT);
+        head.setData(DataComponentTypes.ITEM_MODEL, HEAD);
         return head;
     }
 

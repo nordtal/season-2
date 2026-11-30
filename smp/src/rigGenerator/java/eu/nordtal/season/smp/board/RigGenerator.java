@@ -5,75 +5,44 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
+import java.util.TreeMap;
 import java.util.stream.Stream;
 import org.joml.Matrix3d;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 
 /**
- * Generates {@code rig-poses.tsv}, {@code rig_table.glsl}, {@code rig-capes.txt} and cape pack JSONs.
+ * Generates {@code rig-poses.tsv}, {@code rig-capes.txt} and the pack's models of the body boxes and the capes.
  * Run through {@code :smp:generateRig}; {@code RigPosesTest} verifies the committed files match its output.
  */
 final class RigGenerator {
 
     static final int STEPS = 21;
     static final int TICKS = 4;
-    static final int BLOCK_BASE = 8;
-    static final int SKY_BASE = 8;
-    static final int SKY_SPAN = 8;
-    static final int MAX_VARIANTS = (16 - BLOCK_BASE) * SKY_SPAN;
+    /** The folders of the pack that hold an item and its model. */
+    private static final String ITEMS = "resource-pack/src/assets/nordtal/items/";
+
+    private static final String MODELS = "resource-pack/src/assets/nordtal/models/item/";
+
+    /** The texture every body box draws, a white pixel that each face tints. */
+    private static final String PIXEL = "nordtal:item/rig/pixel";
+
+    /** The edge of a model's space, of which a body pixel takes one sixteenth. */
+    private static final double MODEL_MIDDLE = 8.0;
 
     private static final double BADGE_LIFT = 0.28;
-    private static final double HAT = 9.0 / 8.5;
-    private static final double LAP = 0.05;
     private static final Matrix3d HALF_TURN = RigSkeleton.ry(180.0);
 
-    private static final Map<String, Integer> KIND = Map.ofEntries(
-            Map.entry("thigh_r", 0),
-            Map.entry("thigh_l", 1),
-            Map.entry("shin_r", 2),
-            Map.entry("shin_l", 3),
-            Map.entry("chest", 4),
-            Map.entry("hips", 5),
-            Map.entry("uarm_r", 6),
-            Map.entry("uarm_l", 7),
-            Map.entry("larm_r", 10),
-            Map.entry("larm_l", 11),
-            Map.entry("foot_r", 14),
-            Map.entry("foot_l", 15),
-            Map.entry("neck", 16),
-            Map.entry("head", 17),
-            Map.entry("hat", 18));
-
-    record Variant(int kind, int topQ, int botQ, int topSxM, int topSzM, int botSxM, int botSzM)
-            implements Comparable<Variant> {
-
-        private static final Comparator<Variant> ORDER = Comparator.comparingInt(Variant::kind)
-                .thenComparingInt(Variant::topQ)
-                .thenComparingInt(Variant::botQ)
-                .thenComparingInt(Variant::topSxM)
-                .thenComparingInt(Variant::topSzM)
-                .thenComparingInt(Variant::botSxM)
-                .thenComparingInt(Variant::botSzM);
-
-        @Override
-        public int compareTo(final Variant other) {
-            return ORDER.compare(this, other);
-        }
-    }
-
-    record DisplayTransform(int variant, Vector3d translation, Quaternionf left, Vector3d scale, Quaternionf right) {
+    record DisplayTransform(Vector3d translation, Quaternionf left, Vector3d scale, Quaternionf right) {
 
         boolean sameAs(final DisplayTransform other) {
-            return variant == other.variant
-                    && eq(translation.x, other.translation.x)
+            return eq(translation.x, other.translation.x)
                     && eq(translation.y, other.translation.y)
                     && eq(translation.z, other.translation.z)
                     && eq(left.x, other.left.x)
@@ -100,10 +69,8 @@ final class RigGenerator {
             RigSkeleton.PoseSpec pose,
             Map<String, RigSkeleton.Placed> rest,
             Vector3d anchor,
-            Map<String, RigSkeleton.CutInfo> cuts,
+            Map<String, RigSkeleton.Reach> reaches,
             Map<String, RigSkeleton.HeldSpec> items) {}
-
-    record Output(String posesTsv, String shaderTableGlsl) {}
 
     private RigGenerator() {}
 
@@ -112,26 +79,113 @@ final class RigGenerator {
             throw new IllegalArgumentException("usage: RigGenerator <repo-root>");
         }
         final Path root = Path.of(args[0]);
-        final Output output = generate();
         final Path posesPath = root.resolve("smp/src/main/resources/rig/rig-poses.tsv");
-        final Path tablePath = root.resolve("resource-pack/src/assets/nordtal/shaders/include/rig_table.glsl");
         Files.createDirectories(posesPath.getParent());
-        Files.writeString(posesPath, output.posesTsv(), StandardCharsets.UTF_8);
-        Files.writeString(tablePath, output.shaderTableGlsl(), StandardCharsets.UTF_8);
+        Files.writeString(posesPath, generate(), StandardCharsets.UTF_8);
+        for (final Map.Entry<String, String> file : boxFiles().entrySet()) {
+            Files.writeString(root.resolve(file.getKey()), file.getValue(), StandardCharsets.UTF_8);
+        }
         writeCapes(root);
     }
 
-    static Output generate() {
+    /** Returns the poses of the three figures as the lines of {@code rig-poses.tsv}. */
+    static String generate() {
         final List<RigSkeleton.SpotSpec> slots = RigSkeleton.slots();
         final List<List<FigureData>> figures = new ArrayList<>();
         for (int slot = 0; slot < slots.size(); slot++) {
             figures.add(List.of(figure(slot, slots.get(slot), false), figure(slot, slots.get(slot), true)));
         }
-        final List<Variant> table = collectVariants(figures);
-        if (table.size() > MAX_VARIANTS) {
-            throw new IllegalStateException("too many rig variants: " + table.size() + " > " + MAX_VARIANTS);
+        return buildPosesTsv(figures);
+    }
+
+    /** Returns every file of the pack that draws a body box, by its path in the repository. */
+    static Map<String, String> boxFiles() {
+        final Map<String, String> files = new TreeMap<>();
+        final Set<List<Integer>> sizes = new LinkedHashSet<>();
+        sizes.add(List.of(1, 1, 1));
+        for (final boolean slim : List.of(false, true)) {
+            for (final String name : RigSkeleton.boxes(slim).keySet()) {
+                if (!name.equals("head")) {
+                    final RigBody.Part part = RigBody.part(name, slim);
+                    sizes.add(List.of(
+                            part.limb().width(), part.rows(), part.limb().depth()));
+                }
+            }
         }
-        return new Output(buildPosesTsv(figures, table), buildShaderTable(table));
+        for (final List<Integer> size : sizes) {
+            final String model = RigBody.model(size.get(0), size.get(1), size.get(2));
+            final List<RigBody.Face> faces = RigBody.faces(size.get(0), size.get(1), size.get(2));
+            files.put(ITEMS + model + ".json", boxItemJson(model, faces.size()));
+            files.put(MODELS + model + ".json", boxModelJson(size.get(0), size.get(1), size.get(2), faces));
+        }
+        return files;
+    }
+
+    private static String boxItemJson(final String model, final int tints) {
+        final StringBuilder out = new StringBuilder("{\n  \"model\": {\n    \"type\": \"minecraft:model\",\n");
+        out.append("    \"model\": \"nordtal:item/").append(model).append("\",\n    \"tints\": [\n");
+        for (int index = 0; index < tints; index++) {
+            out.append("      { \"type\": \"minecraft:custom_model_data\", \"index\": ")
+                    .append(index)
+                    .append(", \"default\": -1 }")
+                    .append(index + 1 < tints ? ",\n" : "\n");
+        }
+        return out.append("    ]\n  }\n}\n").toString();
+    }
+
+    /** Returns a model of one flat element per pixel of the box's surface, each with its own tint. */
+    private static String boxModelJson(
+            final int width, final int rows, final int depth, final List<RigBody.Face> faces) {
+        final double x0 = MODEL_MIDDLE - width / 2.0;
+        final double y1 = MODEL_MIDDLE + rows / 2.0;
+        final double z0 = MODEL_MIDDLE - depth / 2.0;
+        final StringBuilder out = new StringBuilder("{\n  \"textures\": { \"pixel\": \"")
+                .append(PIXEL)
+                .append("\", \"particle\": \"")
+                .append(PIXEL)
+                .append("\" },\n  \"elements\": [\n");
+        for (int tint = 0; tint < faces.size(); tint++) {
+            final RigBody.Face face = faces.get(tint);
+            final int c = face.column();
+            final int r = face.row();
+            // A strip of a skin runs right, front, left, back around its box, so left and back count against x and z.
+            final double[] box = switch (face.side()) {
+                case FRONT -> new double[] {x0 + c, y1 - r - 1, z0 + depth, x0 + c + 1, y1 - r, z0 + depth};
+                case BACK -> new double[] {x0 + width - c - 1, y1 - r - 1, z0, x0 + width - c, y1 - r, z0};
+                case RIGHT -> new double[] {x0, y1 - r - 1, z0 + c, x0, y1 - r, z0 + c + 1};
+                case LEFT ->
+                    new double[] {x0 + width, y1 - r - 1, z0 + depth - c - 1, x0 + width, y1 - r, z0 + depth - c};
+                case TOP -> new double[] {x0 + c, y1, z0 + r, x0 + c + 1, y1, z0 + r + 1};
+                case BOTTOM ->
+                    new double[] {x0 + c, y1 - rows, z0 + depth - r - 1, x0 + c + 1, y1 - rows, z0 + depth - r};
+            };
+            final String direction = switch (face.side()) {
+                case FRONT -> "south";
+                case BACK -> "north";
+                case RIGHT -> "west";
+                case LEFT -> "east";
+                case TOP -> "up";
+                case BOTTOM -> "down";
+            };
+            out.append(String.format(
+                    Locale.ROOT,
+                    "    { \"from\": [%s, %s, %s], \"to\": [%s, %s, %s], \"faces\": { \"%s\": { \"texture\":"
+                            + " \"#pixel\", \"tintindex\": %d } } }%s\n",
+                    number(box[0]),
+                    number(box[1]),
+                    number(box[2]),
+                    number(box[3]),
+                    number(box[4]),
+                    number(box[5]),
+                    direction,
+                    tint,
+                    tint + 1 < faces.size() ? "," : ""));
+        }
+        return out.append("  ]\n}\n").toString();
+    }
+
+    private static String number(final double value) {
+        return value == Math.rint(value) ? Long.toString((long) value) : Double.toString(value);
     }
 
     static List<String> capeHashes(final Path repoRoot) throws IOException {
@@ -195,98 +249,20 @@ final class RigGenerator {
             anchorX = spot.touchX() - maxX * RigSkeleton.PX;
         }
         final Vector3d anchor = new Vector3d(anchorX, height * RigSkeleton.PX, spot.posZ());
-        return new FigureData(slot, slim, fitted, rest, anchor, RigSkeleton.cuts(rest, slim), spot.items());
+        return new FigureData(slot, slim, fitted, rest, anchor, RigSkeleton.reaches(rest, slim), spot.items());
     }
 
-    private static List<Variant> collectVariants(final List<List<FigureData>> figures) {
-        final Set<Variant> found = new TreeSet<>();
-        found.add(variantOf(KIND.get("neck"), RigSkeleton.CutInfo.NONE));
-        found.add(variantOf(KIND.get("head"), RigSkeleton.CutInfo.NONE));
-        found.add(variantOf(KIND.get("hat"), RigSkeleton.CutInfo.NONE));
-        for (final List<FigureData> shapes : figures) {
-            for (final FigureData fig : shapes) {
-                for (final String name : RigSkeleton.boxes(fig.slim()).keySet()) {
-                    if (!name.equals("head")) {
-                        final int kind = KIND.get(name) + (fig.slim() && name.contains("arm") ? 2 : 0);
-                        found.add(variantOf(kind, fig.cuts().get(name)));
-                    }
-                }
-            }
-        }
-        return List.copyOf(found);
-    }
-
-    private static Variant variantOf(final int kind, final RigSkeleton.CutInfo cut) {
-        return new Variant(
-                kind,
-                quarter(cut.top()),
-                quarter(cut.bottom()),
-                milli(cut.topSlope().sx()),
-                milli(cut.topSlope().sz()),
-                milli(cut.botSlope().sx()),
-                milli(cut.botSlope().sz()));
-    }
-
-    private static int quarter(final double pixels) {
-        return Math.clamp(Math.round(pixels * 4.0), 0, 16);
-    }
-
-    private static int milli(final double slope) {
-        return (int) Math.round(slope * 1000.0);
-    }
-
-    private static String buildShaderTable(final List<Variant> table) {
+    private static String buildPosesTsv(final List<List<FigureData>> figures) {
         final StringBuilder out = new StringBuilder();
-        out.append("// Written by :smp:generateRig together with smp's rig-poses.tsv. Lightmap UV2 names a row.\n");
-        out.append("#define RIG_BLOCK_BASE ").append(BLOCK_BASE).append('\n');
-        out.append("#define RIG_SKY_BASE ").append(SKY_BASE).append('\n');
-        out.append("#define RIG_SKY_SPAN ").append(SKY_SPAN).append('\n');
-        out.append("#define RIG_COUNT ").append(table.size()).append('\n');
-        out.append("// Kind, and the quarter skin pixels the box runs past its top and bottom joint.\n");
-        out.append("const ivec3 RIG_PART[")
-                .append(table.size())
-                .append("] = ivec3[")
-                .append(table.size())
-                .append("](\n");
-        for (int i = 0; i < table.size(); i++) {
-            final Variant v = table.get(i);
-            out.append(String.format(Locale.ROOT, "    ivec3(%d, %d, %d)", v.kind(), v.topQ(), v.botQ()));
-            out.append(i + 1 < table.size() ? ",\n" : ");\n");
-        }
-        out.append("// Mitre plane slopes (top sx, top sz, bottom sx, bottom sz) in rows per skin pixel.\n");
-        out.append("const vec4 RIG_SLOPE[")
-                .append(table.size())
-                .append("] = vec4[")
-                .append(table.size())
-                .append("](\n");
-        for (int i = 0; i < table.size(); i++) {
-            final Variant v = table.get(i);
-            out.append(String.format(
-                    Locale.ROOT,
-                    "    vec4(%.3f, %.3f, %.3f, %.3f)",
-                    v.topSxM() / 1000.0,
-                    v.topSzM() / 1000.0,
-                    v.botSxM() / 1000.0,
-                    v.botSzM() / 1000.0));
-            out.append(i + 1 < table.size() ? ",\n" : ");\n");
-        }
-        return out.toString();
-    }
-
-    private static String buildPosesTsv(final List<List<FigureData>> figures, final List<Variant> table) {
-        final StringBuilder out = new StringBuilder();
-        out.append("# Written by :smp:generateRig together with rig_table.glsl.\n");
-        out.append(String.format(Locale.ROOT, "light\t%d\t%d\t%d\n", BLOCK_BASE, SKY_BASE, SKY_SPAN));
+        out.append("# Written by :smp:generateRig.\n");
         out.append(String.format(Locale.ROOT, "breath\t%d\t%d\n", STEPS, TICKS));
-        out.append(String.format(Locale.ROOT, "variants\t%d\n", table.size()));
         for (int slot = 0; slot < figures.size(); slot++) {
-            appendSlot(out, slot, figures.get(slot), table);
+            appendSlot(out, slot, figures.get(slot));
         }
         return out.toString();
     }
 
-    private static void appendSlot(
-            final StringBuilder out, final int slot, final List<FigureData> shapes, final List<Variant> table) {
+    private static void appendSlot(final StringBuilder out, final int slot, final List<FigureData> shapes) {
         final Vector3d home = shapes.get(0).anchor();
         out.append(String.format(Locale.ROOT, "home\t%d\t%.6f\t%.6f\t%.6f\n", slot, home.x, home.y, home.z));
         final Vector3d badge = badgeSpot(shapes, home);
@@ -298,7 +274,7 @@ final class RigGenerator {
         for (int shape = 0; shape < 2; shape++) {
             final FigureData fig = shapes.get(shape);
             final Vector3d shift = new Vector3d(fig.anchor()).sub(home);
-            final List<Map<String, DisplayTransform>> frames = cycle(fig, shift, table);
+            final List<Map<String, DisplayTransform>> frames = cycle(fig, shift);
             for (int step = 0; step < STEPS; step++) {
                 final Map<String, DisplayTransform> frame = frames.get(step);
                 for (final Map.Entry<String, DisplayTransform> entry : frame.entrySet()) {
@@ -331,12 +307,11 @@ final class RigGenerator {
         return new Vector3d(middle.x, home.y + (maxTop + 0.5) * RigSkeleton.PX + BADGE_LIFT, middle.z);
     }
 
-    private static List<Map<String, DisplayTransform>> cycle(
-            final FigureData fig, final Vector3d shift, final List<Variant> table) {
+    private static List<Map<String, DisplayTransform>> cycle(final FigureData fig, final Vector3d shift) {
         final List<Map<String, DisplayTransform>> frames = new ArrayList<>(STEPS);
         for (int step = 0; step < STEPS; step++) {
             final double breath = 0.5 - 0.5 * Math.cos(2.0 * Math.PI * step / STEPS);
-            frames.add(displays(fig, breath, shift, table));
+            frames.add(displays(fig, breath, shift));
         }
         for (int step = 1; step < STEPS; step++) {
             for (final Map.Entry<String, DisplayTransform> entry :
@@ -353,7 +328,7 @@ final class RigGenerator {
     }
 
     private static Map<String, DisplayTransform> displays(
-            final FigureData fig, final double breath, final Vector3d shift, final List<Variant> table) {
+            final FigureData fig, final double breath, final Vector3d shift) {
         final Map<String, RigSkeleton.Placed> solved = RigSkeleton.solve(fig.pose(), fig.slim(), breath);
         final Map<String, DisplayTransform> out = new LinkedHashMap<>();
         for (final Map.Entry<String, RigSkeleton.Box> entry :
@@ -363,45 +338,37 @@ final class RigGenerator {
                 continue;
             }
             final RigSkeleton.Box box = entry.getValue();
-            final RigSkeleton.CutInfo cut = fig.cuts().get(name);
-            final int kind = KIND.get(name) + (fig.slim() && name.contains("arm") ? 2 : 0);
-            final Variant variant = variantOf(kind, cut);
-            final double up = variant.topQ() > 0 ? variant.topQ() * 0.25 + LAP : 0.0;
-            final double down = variant.botQ() > 0 ? variant.botQ() * 0.25 + LAP : 0.0;
+            final RigSkeleton.Reach reach = fig.reaches().get(name);
+            final RigBody.Part part = RigBody.part(name, fig.slim());
             out.put(
                     name,
-                    segment(
+                    box(
                             solved.get(name),
-                            new Vector3d(box.x0(), box.y0() - down, box.z0()),
-                            new Vector3d(box.x1(), box.y1() + up, box.z1()),
-                            table.indexOf(variant),
+                            new Vector3d(box.x0(), box.y0() - reach.bottom(), box.z0()),
+                            new Vector3d(box.x1(), box.y1() + reach.top(), box.z1()),
+                            new Vector3d(
+                                    part.limb().width(),
+                                    part.rows(),
+                                    part.limb().depth()),
                             shift));
         }
+        // The head is a player head, whose model is a cube of one block.
         out.put(
                 "head",
-                segment(
+                box(
                         solved.get("head"),
                         new Vector3d(-4, 0, -4),
                         new Vector3d(4, 8, 4),
-                        table.indexOf(variantOf(KIND.get("head"), RigSkeleton.CutInfo.NONE)),
+                        new Vector3d(16, 16, 16),
                         shift));
-        final double grow = 4.0 * HAT;
+        // The neck stays inside the chest at every angle of the head and fills the gap a tilted head opens.
         out.put(
-                "hat",
-                segment(
-                        solved.get("head"),
-                        new Vector3d(-grow, 4.0 - grow, -grow),
-                        new Vector3d(grow, 4.0 + grow, grow),
-                        table.indexOf(variantOf(KIND.get("hat"), RigSkeleton.CutInfo.NONE)),
-                        shift));
-        // Compact centered neck plug stays strictly inside the 8x4 chest at every head angle.
-        out.put(
-                "neck",
-                segment(
+                RigBody.NECK,
+                box(
                         solved.get("head"),
                         new Vector3d(-1.5, -0.8, -1.1),
                         new Vector3d(1.5, 0.2, 1.1),
-                        table.indexOf(variantOf(KIND.get("neck"), RigSkeleton.CutInfo.NONE)),
+                        new Vector3d(1, 1, 1),
                         shift));
         out.put("cape", plain(solved.get("cape"), shift));
         fig.items()
@@ -409,11 +376,12 @@ final class RigGenerator {
         return out;
     }
 
-    private static DisplayTransform segment(
+    /** Returns the display that stretches a model of {@code pixels} over the box from {@code lo} to {@code hi}. */
+    private static DisplayTransform box(
             final RigSkeleton.Placed placed,
             final Vector3d lo,
             final Vector3d hi,
-            final int variantIndex,
+            final Vector3d pixels,
             final Vector3d shift) {
         final Vector3d size = new Vector3d(hi).sub(lo).mul(placed.scale());
         final Vector3d mid = new Vector3d(lo).add(hi).mul(0.5).mul(placed.scale());
@@ -422,13 +390,16 @@ final class RigGenerator {
                 .mul(RigSkeleton.PX)
                 .add(shift);
         return new DisplayTransform(
-                variantIndex, at, RigSkeleton.quat(placed.turn()), size.mul(RigSkeleton.PX), new Quaternionf());
+                at,
+                RigSkeleton.quat(placed.turn()),
+                size.div(pixels).mul(RigSkeleton.PX * 16.0),
+                RigSkeleton.quat(HALF_TURN));
     }
 
     private static DisplayTransform plain(final RigSkeleton.Placed placed, final Vector3d shift) {
         final Vector3d at = new Vector3d(placed.origin()).mul(RigSkeleton.PX).add(shift);
         final Vector3d scale = new Vector3d(placed.scale()).mul(RigSkeleton.PX * 16.0);
-        return new DisplayTransform(-1, at, RigSkeleton.quat(placed.turn()), scale, RigSkeleton.quat(HALF_TURN));
+        return new DisplayTransform(at, RigSkeleton.quat(placed.turn()), scale, RigSkeleton.quat(HALF_TURN));
     }
 
     private static void appendPart(
@@ -440,12 +411,11 @@ final class RigGenerator {
             final DisplayTransform transform) {
         out.append(String.format(
                 Locale.ROOT,
-                "part\t%d\t%d\t%d\t%s\t%d\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\n",
+                "part\t%d\t%d\t%d\t%s\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f\n",
                 slot,
                 shape,
                 step,
                 name,
-                transform.variant(),
                 transform.translation().x,
                 transform.translation().y,
                 transform.translation().z,

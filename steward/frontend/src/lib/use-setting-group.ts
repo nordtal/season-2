@@ -121,9 +121,9 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
 
   const set = useCallback(
     (path: string, value: Json) => {
-      setDraftValue(id, path, !mutation.isPending && sameJson(valueAt(stored, path), value) ? undefined : value)
+      setDraftValue(id, path, sameJson(valueAt(stored, path), value) ? undefined : value)
     },
-    [id, stored, mutation.isPending],
+    [id, stored],
   )
   const unread = useCallback((path: string, problem: string | null) => {
     setUnread((before) => {

@@ -181,6 +181,33 @@ describe("useSettingGroup", () => {
     expect(result.current.changes).toBe(2)
   })
 
+  it("drops a value typed back to its stored value while a save is in flight", async () => {
+    let finish: ((response: Response) => void) | undefined
+    const puts = backend(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const { result } = mount()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => result.current.set("death-penalty", 8))
+    act(() => result.current.save())
+    await waitFor(() => expect(result.current.saving).toBe(true))
+
+    act(() => result.current.set("death-penalty", 5))
+    expect(result.current.changes).toBe(0)
+
+    act(() => finish?.(json({ error: "Bad gateway." }, 502)))
+    await waitFor(() => expect(result.current.saving).toBe(false))
+
+    expect(result.current.changes).toBe(0)
+    expect(result.current.get("death-penalty")).toBe(5)
+    act(() => result.current.save())
+    expect(puts).toHaveLength(1)
+  })
+
   it("surfaces a non-refusal save failure without blocking a retry", async () => {
     let fail = true
     const puts = backend(() =>

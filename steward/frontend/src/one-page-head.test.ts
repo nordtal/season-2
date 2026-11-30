@@ -282,6 +282,325 @@ function parseLocalImports(cleaned: string): Map<string, string> {
   return imports
 }
 
+/** Removes balanced outer parentheses surrounding the entire expression. */
+function unwrapOuterParens(raw: string): string {
+  let expr = raw.trim()
+  while (expr.startsWith("(") && expr.endsWith(")")) {
+    let depth = 0
+    let inString: string | null = null
+    let matchesEnd = true
+    for (let i = 0; i < expr.length; i++) {
+      const ch = expr[i]
+      if (inString) {
+        if (ch === "\\") i++
+        else if (ch === inString) inString = null
+        continue
+      }
+      if (ch === "'" || ch === '"' || ch === "`") {
+        inString = ch
+        continue
+      }
+      if (ch === "(") depth++
+      else if (ch === ")") {
+        depth--
+        if (depth === 0 && i < expr.length - 1) {
+          matchesEnd = false
+          break
+        }
+      }
+    }
+    if (!matchesEnd || depth !== 0) break
+    expr = expr.slice(1, -1).trim()
+  }
+  return expr
+}
+
+/** Splits a top-level ternary expression into its consequent and alternate branches, or returns null. */
+function splitTopLevelTernary(expr: string): { consequent: string; alternate: string } | null {
+  let paren = 0
+  let brace = 0
+  let bracket = 0
+  let inString: string | null = null
+  let questionIndex = -1
+  let ternaryDepth = 0
+
+  for (let i = 0; i < expr.length; i++) {
+    const ch = expr[i]
+    if (inString) {
+      if (ch === "\\") i++
+      else if (ch === inString) inString = null
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch === "`") {
+      inString = ch
+      continue
+    }
+    if (ch === "(") paren++
+    else if (ch === ")") paren = Math.max(0, paren - 1)
+    else if (ch === "{") brace++
+    else if (ch === "}") brace = Math.max(0, brace - 1)
+    else if (ch === "[") bracket++
+    else if (ch === "]") bracket = Math.max(0, bracket - 1)
+    else if (paren === 0 && brace === 0 && bracket === 0) {
+      if (ch === "?" && expr[i + 1] !== "." && expr[i + 1] !== "?" && expr[i - 1] !== "?") {
+        if (questionIndex === -1) {
+          questionIndex = i
+        } else {
+          ternaryDepth++
+        }
+      } else if (ch === ":" && questionIndex !== -1) {
+        if (ternaryDepth === 0) {
+          return {
+            consequent: expr.slice(questionIndex + 1, i).trim(),
+            alternate: expr.slice(i + 1).trim(),
+          }
+        }
+        ternaryDepth--
+      }
+    }
+  }
+  return null
+}
+
+/** Finds the index of a top-level two-character operator (`&&`, `||`, `??`), or -1 if absent. */
+function findTopLevelBinaryOp(expr: string, op: "&&" | "||" | "??"): number {
+  let paren = 0
+  let brace = 0
+  let bracket = 0
+  let inString: string | null = null
+  for (let i = 0; i < expr.length - 1; i++) {
+    const ch = expr[i]
+    if (inString) {
+      if (ch === "\\") i++
+      else if (ch === inString) inString = null
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch === "`") {
+      inString = ch
+      continue
+    }
+    if (ch === "(") paren++
+    else if (ch === ")") paren = Math.max(0, paren - 1)
+    else if (ch === "{") brace++
+    else if (ch === "}") brace = Math.max(0, brace - 1)
+    else if (ch === "[") bracket++
+    else if (ch === "]") bracket = Math.max(0, bracket - 1)
+    else if (paren === 0 && brace === 0 && bracket === 0 && expr.startsWith(op, i)) {
+      return i
+    }
+  }
+  return -1
+}
+
+/** Finds the end index (exclusive) of a JSX opening tag starting at `start`, plus tag name and self-closing flag. */
+function scanJsxOpeningTag(
+  source: string,
+  start: number,
+): { tagName: string; end: number; selfClosing: boolean } | null {
+  if (source[start] !== "<") return null
+  if (source.startsWith("<>", start)) {
+    return { tagName: "", end: start + 2, selfClosing: false }
+  }
+  const nameMatch = /^<([A-Za-z][\w.-]*)/.exec(source.slice(start))
+  if (!nameMatch) return null
+  const tagName = nameMatch[1]
+  let i = start + nameMatch[0].length
+  let brace = 0
+  let inString: string | null = null
+  while (i < source.length) {
+    const ch = source[i]
+    if (inString) {
+      if (ch === "\\") i += 2
+      else {
+        if (ch === inString) inString = null
+        i++
+      }
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch === "`") {
+      inString = ch
+      i++
+      continue
+    }
+    if (ch === "{") brace++
+    else if (ch === "}") brace = Math.max(0, brace - 1)
+    else if (ch === ">" && brace === 0) {
+      const selfClosing = source[i - 1] === "/"
+      return { tagName, end: i + 1, selfClosing }
+    }
+    i++
+  }
+  return null
+}
+
+/** Finds the end index (exclusive) of a JSX element starting at `start`. */
+function scanJsxElementEnd(source: string, start: number): number {
+  const open = scanJsxOpeningTag(source, start)
+  if (!open) return start + 1
+  if (open.selfClosing) return open.end
+  let depth = 1
+  let i = open.end
+  let brace = 0
+  let inString: string | null = null
+  while (i < source.length && depth > 0) {
+    const ch = source[i]
+    if (brace > 0) {
+      if (inString) {
+        if (ch === "\\") i += 2
+        else {
+          if (ch === inString) inString = null
+          i++
+        }
+        continue
+      }
+      if (ch === "'" || ch === '"' || ch === "`") {
+        inString = ch
+        i++
+        continue
+      }
+      if (ch === "{") brace++
+      else if (ch === "}") brace--
+      i++
+      continue
+    }
+    if (ch === "{") {
+      brace = 1
+      i++
+      continue
+    }
+    if (source.startsWith("</", i)) {
+      const closeEnd = source.indexOf(">", i + 2)
+      if (closeEnd === -1) return source.length
+      depth--
+      i = closeEnd + 1
+      continue
+    }
+    if (ch === "<") {
+      const nested = scanJsxOpeningTag(source, i)
+      if (nested) {
+        if (!nested.selfClosing) depth++
+        i = nested.end
+        continue
+      }
+    }
+    i++
+  }
+  return i
+}
+
+/** Extracts direct child JSX elements and `{...}` expressions inside a non-self-closing JSX element. */
+function directJsxChildren(source: string, contentStart: number, contentEnd: number): string[] {
+  const children: string[] = []
+  let i = contentStart
+  while (i < contentEnd) {
+    const ch = source[i]
+    if (ch === "{") {
+      let depth = 1
+      let j = i + 1
+      let inString: string | null = null
+      while (j < contentEnd && depth > 0) {
+        const c = source[j]
+        if (inString) {
+          if (c === "\\") j += 2
+          else {
+            if (c === inString) inString = null
+            j++
+          }
+          continue
+        }
+        if (c === "'" || c === '"' || c === "`") {
+          inString = c
+          j++
+          continue
+        }
+        if (c === "{") depth++
+        else if (c === "}") depth--
+        j++
+      }
+      children.push(source.slice(i + 1, j - 1).trim())
+      i = j
+      continue
+    }
+    if (ch === "<" && !source.startsWith("</", i)) {
+      const childEnd = scanJsxElementEnd(source, i)
+      children.push(source.slice(i, childEnd).trim())
+      i = childEnd
+      continue
+    }
+    i++
+  }
+  return children
+}
+
+/** Checks that a return or JSX child expression renders `PageHead` or `Navigate` across every branch. */
+function expressionAlwaysRendersPageHead(
+  rawExpr: string,
+  relativeFile: string,
+  ownerName: string,
+  imports: Map<string, string>,
+  visited: Set<string>,
+): boolean {
+  const expr = unwrapOuterParens(rawExpr)
+  if (!expr) return false
+
+  if (expr.startsWith("<")) {
+    const open = scanJsxOpeningTag(expr, 0)
+    if (!open) return false
+    if (open.tagName === "PageHead" || open.tagName === "Navigate") return true
+    if (/^[A-Z]\w*$/.test(open.tagName)) {
+      if (open.tagName !== ownerName && componentAlwaysRendersPageHead(relativeFile, open.tagName, new Set(visited))) {
+        return true
+      }
+      const importedFile = imports.get(open.tagName)
+      if (importedFile && componentAlwaysRendersPageHead(importedFile, open.tagName, new Set(visited))) {
+        return true
+      }
+    }
+    if (open.selfClosing) return false
+    const elementEnd = scanJsxElementEnd(expr, 0)
+    const closingStart = expr.lastIndexOf("</", elementEnd)
+    if (closingStart <= open.end) return false
+    return directJsxChildren(expr, open.end, closingStart).some((child) =>
+      expressionAlwaysRendersPageHead(child, relativeFile, ownerName, imports, visited),
+    )
+  }
+
+  const arrowMatch = /^(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>\s*([\s\S]+)$/.exec(expr)
+  if (arrowMatch) {
+    const body = arrowMatch[1].trim()
+    if (body.startsWith("{") && body.endsWith("}")) {
+      const returns = directReturnExpressions(body.slice(1, -1))
+      return (
+        returns.length > 0 &&
+        returns.every((ret) => expressionAlwaysRendersPageHead(ret, relativeFile, ownerName, imports, visited))
+      )
+    }
+    return expressionAlwaysRendersPageHead(body, relativeFile, ownerName, imports, visited)
+  }
+
+  const ternary = splitTopLevelTernary(expr)
+  if (ternary) {
+    return (
+      expressionAlwaysRendersPageHead(ternary.consequent, relativeFile, ownerName, imports, visited) &&
+      expressionAlwaysRendersPageHead(ternary.alternate, relativeFile, ownerName, imports, visited)
+    )
+  }
+
+  if (findTopLevelBinaryOp(expr, "&&") !== -1) return false
+
+  for (const op of ["??", "||"] as const) {
+    const idx = findTopLevelBinaryOp(expr, op)
+    if (idx !== -1) {
+      return (
+        expressionAlwaysRendersPageHead(expr.slice(0, idx), relativeFile, ownerName, imports, visited) &&
+        expressionAlwaysRendersPageHead(expr.slice(idx + 2), relativeFile, ownerName, imports, visited)
+      )
+    }
+  }
+
+  return false
+}
+
 /** Checks that every direct return path of `name` renders `PageHead`, redirects, or delegates to a component that does. */
 function componentAlwaysRendersPageHead(relativeFile: string, name: string, visited = new Set<string>()): boolean {
   const key = `${relativeFile}:${name}`
@@ -299,20 +618,7 @@ function componentAlwaysRendersPageHead(relativeFile: string, name: string, visi
   const returns = directReturnExpressions(body)
   if (returns.length === 0) return false
   const imports = parseLocalImports(cleaned)
-  return returns.every((expr) => {
-    if (/<PageHead\b/.test(expr) || /<Navigate\b/.test(expr)) return true
-    for (const match of expr.matchAll(/<([A-Z]\w*)\b/g)) {
-      const helper = match[1]
-      if (helper !== name && componentAlwaysRendersPageHead(relativeFile, helper, new Set(visited))) {
-        return true
-      }
-      const importedFile = imports.get(helper)
-      if (importedFile && componentAlwaysRendersPageHead(importedFile, helper, new Set(visited))) {
-        return true
-      }
-    }
-    return false
-  })
+  return returns.every((expr) => expressionAlwaysRendersPageHead(expr, relativeFile, name, imports, visited))
 }
 
 describe("one page head", () => {
@@ -349,6 +655,19 @@ describe("one page head", () => {
       if (/<h[2-6][^>]*\btext-title\b/.test(text)) offenders.push(`${relative} (<h2..h6 text-title)`)
     }
     assert.deepEqual(offenders, [], "Only PageHead may render an h1 or a title-sized heading.")
+  })
+
+  it("rejects conditional and ternary expressions that omit PageHead on any branch", () => {
+    const emptyImports = new Map<string, string>()
+    const check = (expr: string) =>
+      expressionAlwaysRendersPageHead(expr, "pages/service.tsx", "NetworkPage", emptyImports, new Set())
+
+    expect(check('search.tab === "plugins" ? <div>Plugins without a header</div> : <ServiceView />')).toBe(false)
+    expect(check('search.tab === "plugins" ? <PageHead title="Plugins" /> : <ServiceView />')).toBe(true)
+    expect(check("ready ? <PageHead title='A' /> : other ? <div>No head</div> : <PageHead title='B' />")).toBe(false)
+    expect(check("ready && <PageHead title='Ready' />")).toBe(false)
+    expect(check("<div>{ready ? <PageHead title='A' /> : <p>No head</p>}</div>")).toBe(false)
+    expect(check("<div><PageHead title='A' />{ready ? <p>Yes</p> : <p>No</p>}</div>")).toBe(true)
   })
 
   it("has removed PageHeader", () => {

@@ -285,6 +285,7 @@ export function ReferencePicker({
       return (
         <div className="flex min-w-0 items-center gap-1.5">
           {typed}
+          {action}
           <Hint tip={choices.unavailable}>
             <span
               tabIndex={0}
@@ -299,7 +300,14 @@ export function ReferencePicker({
     }
     return (
       <div className="flex flex-col gap-1.5">
-        {typed}
+        {action === undefined ? (
+          typed
+        ) : (
+          <div className="flex min-w-0 items-center gap-1.5">
+            {typed}
+            {action}
+          </div>
+        )}
         <p className="text-xs text-muted-foreground">{choices.unavailable}</p>
       </div>
     )

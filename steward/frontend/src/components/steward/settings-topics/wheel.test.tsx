@@ -57,6 +57,22 @@ describe("the Wheel topic", { timeout: 15_000 }, () => {
     expect(changesOf(puts, "smp/wheel")).toEqual({ "wheel-prizes": [prize("minecraft:emerald", 3, data)] })
   })
 
+  it("imports a prize from the game while no server has reported game data", async () => {
+    const data = await itemData(stack("minecraft:emerald", {}))
+    const puts = backend({
+      held: { "smp/wheel": { "wheel-prizes": [prize("minecraft:diamond", 3)] } },
+      takeIn: { item: "minecraft:emerald", data },
+    })
+    draw(<WheelSettings title="Wheel" />)
+
+    fireEvent.click(await screen.findByRole("button", { name: "Import from game" }))
+    await waitFor(() => expect(screen.getByText("1 changed")).toBeTruthy())
+    fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(changesOf(puts, "smp/wheel")).toEqual({ "wheel-prizes": [prize("minecraft:emerald", 3, data)] })
+  })
+
   it("drops a prize's item data when another item is picked", async () => {
     const data = await itemData(stack("minecraft:diamond", {}))
     const puts = backend({

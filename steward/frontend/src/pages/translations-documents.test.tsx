@@ -506,7 +506,7 @@ describe("an open document", { timeout: 15_000 }, () => {
         values: { aura: { kind: "number", example: "3" } },
       },
       { parts: [{ type: "TEXT", lines: [{ text: { en: "<good>Won</good>" } }] }] },
-      { game: true, services: ["smp"], named: { aura: { kind: "number", example: "3" } } },
+      { game: true, services: ["smp"] },
     )
     vi.stubGlobal("fetch", backend(texts, undefined, { documents: documents([title]), render: () => ({}) }))
     draw(<Page />)
@@ -542,7 +542,7 @@ describe("an open document", { timeout: 15_000 }, () => {
         ],
       },
       { parts: [{ type: "ITEM", slot: "owner", lines: [{ text: { en: "Owner" }, when: "known" }] }] },
-      { game: true, services: ["smp"], named: { loot: { kind: "number", example: "3" } } },
+      { game: true, services: ["smp"] },
     )
     vi.stubGlobal("fetch", backend(texts, undefined, { documents: documents([grave]), render: () => ({}) }))
     draw(<Page />)

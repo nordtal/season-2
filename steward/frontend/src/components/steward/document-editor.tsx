@@ -30,9 +30,9 @@ import {
   withLine,
   type PartPath,
 } from "@/lib/document-edit"
-import { languagesOf } from "@/lib/documents"
+import { documentNamed, languagesOf } from "@/lib/documents"
 import { ENGLISH, type Language } from "@/lib/message-text"
-import { useDocumentDrawing, useGameAction, useSaveDocument } from "@/lib/queries"
+import { useDocumentDrawing, useDocuments, useGameAction, useSaveDocument } from "@/lib/queries"
 import { choice, t } from "@/lib/texts"
 import { useDebounced } from "@/lib/use-debounced"
 import { useShortcut } from "@/lib/shortcuts"
@@ -113,10 +113,12 @@ export function DocumentEditor({
   const changed = JSON.stringify(draft) !== JSON.stringify(shown)
   const problems = drawing.data?.problems ?? []
   const refused = problems.some((problem) => problem.error)
+  const globals = useDocuments().data?.globals ?? {}
   const [added, setAdded] = useState<PartPath>()
   const context: Context = {
     view,
     language,
+    globals,
     problems,
     onPart: (path, change) => onDraft({ parts: changePart(draft.parts, path, change) }),
     onMove: (path, by) => onDraft({ parts: movePart(draft.parts, path, by) }),
@@ -321,7 +323,13 @@ function PartEditor({
   const drawLine = useDrawLine()
   const first = firstWords(part, context.language)
   const words =
-    first && drawLine(first.source, view.game ? "MINIMESSAGE" : "DISCORD_MARKDOWN", argsOf(view.named), first.language)
+    first &&
+    drawLine(
+      first.source,
+      view.game ? "MINIMESSAGE" : "DISCORD_MARKDOWN",
+      argsOf({ ...view.declaration.values, ...view.slotLabels }, context.globals),
+      first.language,
+    )
   return (
     <div ref={box} className={cn("min-w-0 rounded-md border", open && !empty && "bg-muted/40")}>
       <div className="flex min-w-0 items-center gap-1 p-1 max-md:flex-wrap">
@@ -369,9 +377,15 @@ function PartEditor({
         )}
         className="px-2 pb-1"
       />
-      {open && (!empty || Object.keys(view.named).length > 0) ? (
+      {open && (!empty || Object.keys(documentNamed(view, context.globals)).length > 0) ? (
         <div className="flex min-w-0 flex-col gap-2 border-t p-2">
-          <WhenField view={view} of="PART" when={part.when} onWhen={(when) => set((it) => ({ ...it, when }))} />
+          <WhenField
+            view={view}
+            of="PART"
+            globals={context.globals}
+            when={part.when}
+            onWhen={(when) => set((it) => ({ ...it, when }))}
+          />
           {empty ? null : <PartBody part={part} path={path} context={context} set={set} />}
         </div>
       ) : null}
@@ -568,7 +582,14 @@ function LineEditor({
           </Select>
         )}
         <span className="flex-1" />
-        <WhenField view={view} of="LINE" values={entry} when={line.when} onWhen={(when) => onLine({ ...line, when })} />
+        <WhenField
+          view={view}
+          of="LINE"
+          values={entry}
+          globals={context.globals}
+          when={line.when}
+          onWhen={(when) => onLine({ ...line, when })}
+        />
         {removable ? (
           <IconButton label={t("steward.document-editor.remove")} onPress={() => onLine(undefined)}>
             <TrashIcon aria-hidden />
@@ -607,7 +628,12 @@ function ItemEditor({
           <span className="text-xs">{t("steward.document-editor.link")}</span>
         )}
         <span className="flex-1" />
-        <WhenField view={view} when={item.when} onWhen={(when) => onItem({ ...item, when })} />
+        <WhenField
+          view={view}
+          globals={context.globals}
+          when={item.when}
+          onWhen={(when) => onItem({ ...item, when })}
+        />
         {locked ? (
           <Required />
         ) : (

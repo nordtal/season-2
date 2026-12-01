@@ -610,6 +610,7 @@ export type PluginDescriptor = {
 
 export type MessageTexts = {
   texts: MessageText[]
+  globals: MessageArg[]
   languages: string[]
   colours: Record<string, Record<string, string>>
   places: Record<string, MessageSurface>
@@ -640,6 +641,7 @@ export type MessageSyntax = {
 
 export type DocumentList = {
   documents: DocumentView[]
+  globals: Record<string, DocumentValue>
   languages: string[]
 }
 
@@ -1262,6 +1264,17 @@ export type MessageText = {
   status: TranslationStatus
 }
 
+export type MessageArg = {
+  name: string
+  kind?: string
+  type?: string
+  global: boolean
+  example?: string
+  action: boolean
+  takes?: string[]
+  exampleValue?: unknown
+}
+
 export type MessageSurface = "GAME" | "DISCORD" | "STEWARD"
 
 export type BlockUses = {
@@ -1280,7 +1293,7 @@ export type MessageFallbackReason = "STALE" | "REFUSED"
 
 export type DocumentView = {
   declaration: DocumentDeclaration
-  named: Record<string, DocumentValue>
+  slotLabels: Record<string, DocumentValue>
   services: string[]
   game: boolean
   packaged: Document
@@ -1289,6 +1302,15 @@ export type DocumentView = {
   outdated: boolean
   adapted: DocumentAdaptation[]
   status: TranslationStatus
+}
+
+export type DocumentValue = {
+  kind: string
+  example: string
+  type?: string
+  choices?: string[]
+  takes?: string[]
+  exampleValue?: unknown
 }
 
 export type DocumentDeclaration = {
@@ -1673,13 +1695,6 @@ export type TranslationStatus = {
   languages: Record<string, TranslationLanguageStatus>
 }
 
-export type DocumentValue = {
-  kind: string
-  example: string
-  takes?: string[]
-  exampleValue?: unknown
-}
-
 export type DocumentAdaptation = {
   change: DocumentChange
   subject: string
@@ -1800,17 +1815,6 @@ export type ReferenceKind =
   | "DISCORD_CHANNEL"
   | "DISCORD_USER"
   | "WORLD"
-
-export type MessageArg = {
-  name: string
-  kind?: string
-  type?: string
-  global: boolean
-  example?: string
-  action: boolean
-  takes?: string[]
-  exampleValue?: unknown
-}
 
 export type TranslationLanguageStatus = {
   changed: boolean

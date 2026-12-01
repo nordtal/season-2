@@ -1,4 +1,12 @@
-import type { Document, DocumentDeclaration, DocumentPart, DocumentView, MessageText } from "@/lib/api"
+import type {
+  Document,
+  DocumentDeclaration,
+  DocumentPart,
+  DocumentValue,
+  DocumentView,
+  MessageArg,
+  MessageText,
+} from "@/lib/api"
 import { ENGLISH, type Language } from "@/lib/message-text"
 
 /** One card of the Translations page: a document or a text of a bundle. */
@@ -14,6 +22,34 @@ export function documentOf(view: DocumentView): Document {
 
 export function documentId(declaration: DocumentDeclaration): string {
   return `${declaration.namespace}/${declaration.name}`
+}
+
+function roleOf(name: string): string {
+  const dot = name.indexOf(".")
+  return dot < 0 ? name : name.slice(0, dot)
+}
+
+/** Merges an entry's local placeholders with the top-level globals, skipping any global role shadowed locally. */
+export function withGlobalArgs(args: readonly MessageArg[], globals: readonly MessageArg[] = []): MessageArg[] {
+  if (globals.length === 0) return [...args]
+  const localRoles = new Set(args.filter((arg) => !arg.action && !arg.global).map((arg) => roleOf(arg.name)))
+  const seen = new Set(args.map((arg) => arg.name))
+  return [...args, ...globals.filter((arg) => !seen.has(arg.name) && !localRoles.has(roleOf(arg.name)))]
+}
+
+/** Merges a document's local values, button slot labels and non-shadowed globals into one lookup map. */
+export function documentNamed(
+  view: DocumentView,
+  globals: Record<string, DocumentValue> = {},
+): Record<string, DocumentValue> {
+  const local: Record<string, DocumentValue> = { ...view.declaration.values, ...view.slotLabels }
+  const localRoles = new Set(Object.keys(local).map(roleOf))
+  for (const [name, value] of Object.entries(globals)) {
+    if (!(name in local) && !localRoles.has(roleOf(name))) {
+      local[name] = value
+    }
+  }
+  return local
 }
 
 /** Returns every text the document shows, each as its versions in every language. */

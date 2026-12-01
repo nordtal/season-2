@@ -13,13 +13,16 @@ import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.MessageArg;
 import eu.nordtal.season.internalapi.agent.MessageEntry;
+import eu.nordtal.season.messages.MessageJson;
 import eu.nordtal.season.messages.MessageOverride;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.PackagedTexts;
 import eu.nordtal.season.messages.Tone;
+import eu.nordtal.season.messages.context.Contexts;
 import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.messages.spec.Display;
+import eu.nordtal.season.messages.spec.MessageSchema;
 import eu.nordtal.season.messages.text.Declaration;
 import eu.nordtal.season.messages.text.Filling;
 import eu.nordtal.season.messages.text.MessageCheck;
@@ -57,6 +60,9 @@ public final class MessagesApi {
 
     private static final StewardTexts.Steward.Answer ANSWER =
             StewardTexts.TEXTS.steward().answer();
+
+    /** Steward's own interface texts stay static resources in code and leave Translations. */
+    private static final String STEWARD_BUNDLE = MessageSchema.bundle(StewardTexts.class);
 
     /** A lowercase language tag. */
     private static final Pattern LANGUAGE = Pattern.compile("[a-z]{2,3}(-[a-z0-9]+)*");
@@ -456,8 +462,15 @@ public final class MessagesApi {
     private List<Found> union() {
         final Map<String, Found> byId = new LinkedHashMap<>();
         for (final AgentWire.BundleRef location : agent.bundles()) {
-            for (final MessageEntry entry :
+            for (final MessageEntry raw :
                     agent.bundle(location.service(), location.module()).entries()) {
+                if (STEWARD_BUNDLE.equals(raw.bundle())) {
+                    continue;
+                }
+                final MessageEntry entry = raw.args().stream().anyMatch(MessageArg::global)
+                        ? raw.withArgs(
+                                raw.args().stream().filter(arg -> !arg.global()).toList())
+                        : raw;
                 final Found found = byId.computeIfAbsent(
                         idOf(entry), id -> new Found(entry, location, new ArrayList<>(), Map.of()));
                 if (!found.services().contains(location.service())) {
@@ -512,10 +525,11 @@ public final class MessagesApi {
                 .orElseThrow(() -> new RequestRefused(404, ANSWER.noBundle(asked)));
     }
 
-    /** Returns the key from the bundle's jar and refuses an undeclared key. */
+    /** Returns the key from the bundle's jar and refuses an undeclared or static Steward key. */
     private MessageEntry entryOf(final AgentWire.BundleRef location, final String key) {
         return agent.bundle(location.service(), location.module()).entries().stream()
-                .filter(candidate -> candidate.key().equals(key))
+                .filter(candidate -> !STEWARD_BUNDLE.equals(candidate.bundle())
+                        && candidate.key().equals(key))
                 .findFirst()
                 .orElseThrow(() -> new RequestRefused(400, ANSWER.noMessage(identityOf(location), key)));
     }
@@ -528,6 +542,7 @@ public final class MessagesApi {
     /**
      * The answer to {@code list}.
      *
+     * @param globals   the global placeholders every message can name, sent once at the top level
      * @param languages the network's languages, the default first
      * @param colours   each tone's colour by tag, for each service that shows a text
      * @param places    every place a text can be shown with its surface
@@ -535,6 +550,7 @@ public final class MessagesApi {
      */
     public record Texts(
             List<Text> texts,
+            List<MessageArg> globals,
             List<String> languages,
             Map<String, Map<String, String>> colours,
             Map<String, Display.Surface> places,
@@ -644,7 +660,29 @@ public final class MessagesApi {
         for (final Display place : Display.values()) {
             places.put(place.name(), place.surface());
         }
-        return new Texts(texts, networkLanguages, colours, places, uses(union));
+        return new Texts(texts, globalArgs(), networkLanguages, colours, places, uses(union));
+    }
+
+    /** Returns the global placeholders once, in {@link Contexts#GLOBAL_ROLES} order, with typed examples. */
+    static List<MessageArg> globalArgs() {
+        final List<MessageArg> globals = new ArrayList<>();
+        for (final String role : Contexts.GLOBAL_ROLES) {
+            final Class<?> type = Objects.requireNonNull(Contexts.GLOBALS.get(role), role);
+            final String contextType = Contexts.type(type);
+            for (final Contexts.Attribute attribute : Contexts.attributes(type)) {
+                final Object typed = attribute.kind().typedExample(attribute.example(), false);
+                globals.add(new MessageArg(
+                        role + "." + attribute.name(),
+                        attribute.kind().token(),
+                        contextType,
+                        true,
+                        attribute.example(),
+                        false,
+                        null,
+                        typed == null ? null : MessageJson.typed(typed)));
+            }
+        }
+        return List.copyOf(globals);
     }
 
     /** Returns each building block with the texts and documents that name it themselves, as {@code Texts.uses}. */

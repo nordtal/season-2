@@ -57,7 +57,7 @@ beforeEach(() => {
   vi.mocked(useServices).mockReturnValue(queryResult(services([])))
   vi.mocked(usePluginFilesOf).mockReturnValue([])
   vi.mocked(useTranslationSearch).mockReturnValue(queryResult([]))
-  vi.mocked(useDocuments).mockReturnValue(queryResult({ documents: [], languages: ["en", "de"] }))
+  vi.mocked(useDocuments).mockReturnValue(queryResult({ documents: [], globals: {}, languages: ["en", "de"] }))
   vi.mocked(useMessageSyntax).mockReturnValue(queryResult({ tones: {}, kinds: {} }))
   vi.mocked(useMessageExamples).mockReturnValue(queryResult({}))
 })
@@ -169,6 +169,7 @@ function oneBundle(entries: MessageEntry[]) {
       previews: {},
       status: { changed: false, missing: false, identical: false, fallenBack: false, languages: {} },
     })),
+    globals: [],
     languages: [],
     colours: {},
     places: {},

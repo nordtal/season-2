@@ -11,6 +11,7 @@ import type {
   Warning,
 } from "@/lib/api"
 import { announceSave } from "@/lib/announce-save"
+import { withGlobalArgs } from "@/lib/documents"
 import { draftValue, setDraftValue, useDraft } from "@/lib/drafts"
 import {
   currentOf,
@@ -127,7 +128,7 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
     const entry = byId.get(id)?.entry
     if (!entry) return null
     const text = currentOf(entry, draft[id], language) || currentOf(entry, draft[id], ENGLISH)
-    return drawLine(text, formatOf(entry.format), entry.args, language, entry.bundle)
+    return drawLine(text, formatOf(entry.format), withGlobalArgs(entry.args, texts.globals), language, entry.bundle)
   }
 
   function set(id: string, language: Language, value: string[] | null | undefined) {

@@ -290,11 +290,6 @@ public final class MessageBundles {
                 attributes(argName, declaration, typeOfRole, false, args);
             }
         }
-        for (final MessageSchema.GlobalJson global : schema.globals()) {
-            if (entry.args().stream().noneMatch(arg -> global.name().equals(arg.name()))) {
-                attributes(global.name(), declaration, typeOfRole, true, args);
-            }
-        }
         return new SchemaEntry(
                 entry.key(),
                 entry.name(),

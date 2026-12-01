@@ -85,7 +85,7 @@ export function text(
 }
 
 export function listing(texts: MessageText[], over: Partial<MessageTexts> = {}): MessageTexts {
-  return { texts, languages: [], colours: {}, places: PLACES, uses: {}, ...over }
+  return { texts, globals: [], languages: [], colours: {}, places: PLACES, uses: {}, ...over }
 }
 
 /**
@@ -113,7 +113,7 @@ export function view(
     game: false,
     packaged: document,
     hash: "packaged",
-    named: {},
+    slotLabels: {},
     outdated: false,
     adapted: [],
     status: EMPTY_STATUS,
@@ -122,7 +122,7 @@ export function view(
 }
 
 export function documents(views: DocumentView[], over: Partial<DocumentList> = {}): DocumentList {
-  return { documents: views, languages: ["en"], ...over }
+  return { documents: views, globals: {}, languages: ["en"], ...over }
 }
 
 /** What the editor asks besides the texts; a test answers any of them otherwise. */

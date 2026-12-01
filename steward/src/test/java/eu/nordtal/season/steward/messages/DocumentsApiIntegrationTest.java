@@ -133,19 +133,38 @@ class DocumentsApiIntegrationTest {
         assertFalse(view.get("game").getAsBoolean());
         assertEquals(
                 "text",
-                view.getAsJsonObject("named")
+                view.getAsJsonObject("slotLabels")
                         .getAsJsonObject("join.label")
                         .get("kind")
                         .getAsString());
+        assertFalse(view.has("named"));
     }
 
     @Test
-    void eachValueCarriesItsExampleReadAsItsKind() throws Exception {
-        final JsonObject view = view();
+    void eachValueCarriesItsExampleReadAsItsKindAndGlobalsLiveAtTopLevel() throws Exception {
+        final JsonObject list = GSON.fromJson(send("GET", "/api/documents", new byte[0], 200), JsonObject.class);
+        final JsonObject view = list.getAsJsonArray("documents").get(0).getAsJsonObject();
 
         assertEquals(
                 JsonParser.parseString("{\"kind\":\"text\",\"value\":\"Alex\"}"),
-                view.getAsJsonObject("named").getAsJsonObject("player").get("exampleValue"));
+                view.getAsJsonObject("declaration")
+                        .getAsJsonObject("values")
+                        .getAsJsonObject("player")
+                        .get("exampleValue"));
+        assertFalse(
+                view.getAsJsonObject("declaration").getAsJsonObject("values").has("server.name"));
+        assertEquals(
+                "play.nordtal.eu",
+                list.getAsJsonObject("globals")
+                        .getAsJsonObject("network.address")
+                        .get("example")
+                        .getAsString());
+        assertEquals(
+                "network",
+                list.getAsJsonObject("globals")
+                        .getAsJsonObject("network.address")
+                        .get("type")
+                        .getAsString());
         assertEquals(
                 JsonParser.parseString("{\"kind\":\"duration\",\"value\":60}"),
                 view.getAsJsonObject("declaration")

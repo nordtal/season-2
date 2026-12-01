@@ -142,6 +142,29 @@ class MessagesApiIntegrationTest {
         assertEquals(List.of("Willkommen"), texts(welcome, "texts", "de"));
         assertEquals(List.of("Servus"), texts(welcome, "overrides", "de"));
         assertFalse(welcome.getAsJsonObject("overrides").has("en"), "no override means no language: " + welcome);
+        assertTrue(
+                texts.getAsJsonArray("globals").asList().stream()
+                        .anyMatch(item -> "network.address"
+                                .equals(item.getAsJsonObject().get("name").getAsString())),
+                "globals are sent once at the top level");
+    }
+
+    @Test
+    void stewardOwnInterfaceBundleLeavesMessagesApi() throws Exception {
+        PluginJars.smp(
+                configs.resolve("smp/smp-0.9.1.jar"),
+                java.util.Map.of(
+                        "messages/smp/en.properties", "welcome=Welcome\n",
+                        "messages/steward/en.properties", "steward.shell.title=Steward\n"));
+
+        final JsonObject texts = GSON.fromJson(get("/api/messages"), JsonObject.class);
+        assertEquals(1, texts.getAsJsonArray("texts").size(), texts.toString());
+        assertEquals(
+                "smp",
+                text(texts, "smp", "welcome")
+                        .getAsJsonObject("entry")
+                        .get("bundle")
+                        .getAsString());
     }
 
     @Test

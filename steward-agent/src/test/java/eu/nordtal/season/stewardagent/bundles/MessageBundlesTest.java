@@ -171,7 +171,7 @@ class MessageBundlesTest {
             """;
 
     @Test
-    void aRoleBecomesOnePlaceholderPerAttributeOfItsTypeAndEveryMessageGetsTheGlobals() throws IOException {
+    void aRoleBecomesOnePlaceholderPerAttributeOfItsTypeAndGlobalsStayOutOfEntries() throws IOException {
         writeJar(
                 configs.resolve("smp/smp-0.9.1.jar"),
                 Map.of(
@@ -187,9 +187,7 @@ class MessageBundlesTest {
                 List.of(
                         new MessageArg("winner.name", "name", "player", false, "Alex", false),
                         new MessageArg("winner.self", "choice", "player", false, "false", false),
-                        new MessageArg("count", "number", null, false, "3", false),
-                        new MessageArg("server.name", "text", "service", true, "smp", false),
-                        new MessageArg("season.number", "number", "season", true, "2", false)),
+                        new MessageArg("count", "number", null, false, "3", false)),
                 withoutValues(won.args()));
         assertEquals("MINIMESSAGE", won.format());
         assertEquals(List.of("TITLE", "DISCORD_BUTTON"), won.shown());

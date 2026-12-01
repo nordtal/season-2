@@ -61,6 +61,11 @@ public record MessageEntry(
                 key, bundle, texts, overrides, inBundle, name, description, args, section, format, shown, limit);
     }
 
+    public MessageEntry withArgs(final List<MessageArg> args) {
+        return new MessageEntry(
+                key, bundle, texts, overrides, inBundle, name, description, args, section, format, shown, limit);
+    }
+
     public List<String> packaged(final String language) {
         return texts.getOrDefault(language, List.of());
     }

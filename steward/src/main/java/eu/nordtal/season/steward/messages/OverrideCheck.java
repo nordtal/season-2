@@ -2,6 +2,7 @@ package eu.nordtal.season.steward.messages;
 
 import eu.nordtal.season.internalapi.agent.MessageArg;
 import eu.nordtal.season.internalapi.agent.MessageEntry;
+import eu.nordtal.season.messages.context.Contexts;
 import eu.nordtal.season.messages.spec.Display;
 import eu.nordtal.season.messages.text.Declaration;
 import eu.nordtal.season.messages.text.MessageCheck;
@@ -47,6 +48,14 @@ public final class OverrideCheck {
                                 : arg.name().substring(0, arg.name().indexOf('.')));
             }
         }
+        Contexts.GLOBALS.forEach((role, type) -> {
+            if (!roles.contains(role)) {
+                Contexts.attributes(type)
+                        .forEach(attribute -> placeholders.putIfAbsent(
+                                role + "." + attribute.name(),
+                                new Declaration.Placeholder(attribute.kind().token(), attribute.example(), false)));
+            }
+        });
         final List<Display> shown = entry.shown().stream()
                 .flatMap(name -> Arrays.stream(Display.values())
                         .filter(place -> place.name().equals(name)))

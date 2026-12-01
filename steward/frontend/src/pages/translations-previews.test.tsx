@@ -275,7 +275,6 @@ describe("the previews", () => {
           },
         ],
       },
-      { named: { "milestone.name": { kind: "text", example: "The Nether" }, days: { kind: "number", example: "2" } } },
     )
     vi.stubGlobal("fetch", backend(listing([]), undefined, { documents: documents([milestone]) }))
     draw(<Page />)
@@ -301,7 +300,6 @@ describe("the previews", () => {
           },
         ],
       },
-      { named: values },
     )
     vi.stubGlobal("fetch", backend(listing([]), undefined, { documents: documents([milestone]) }))
     draw(<Page />)
@@ -333,7 +331,6 @@ describe("the previews", () => {
           { type: "TEXT", lines: [{ text: { en: "{title}" } }] },
         ],
       },
-      { named: { title } },
     )
     vi.stubGlobal("fetch", backend(listing([headline]), undefined, { documents: documents([run]) }))
     draw(<Page />)

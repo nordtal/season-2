@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef } from "react"
 import { ArrowCounterClockwiseIcon, EraserIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
 
 import type { MessageEntry, MessageExamples, MessageFallback, MessagePreviewTarget, TranslationStatus } from "@/lib/api"
+import { withGlobalArgs } from "@/lib/documents"
 import { languageName } from "@/lib/language-names"
 import { ENGLISH, overrideOf, packagedOf, type Language } from "@/lib/message-text"
-import { useGlyphs, useMessageCheck, useMessageExamples, useMessageSyntax } from "@/lib/queries"
+import { useGlyphs, useMessageCheck, useMessageExamples, useMessageSyntax, useMessageTexts } from "@/lib/queries"
 import { branchesOf, formatOf, longestLength, parse } from "@/lib/rich-text"
 import { previewPlacesOf, type Places } from "@/lib/text-places"
 import { choice, message, t } from "@/lib/texts"
@@ -174,7 +175,12 @@ function LanguageSection({
   onError: (language: Language, error: string | null) => void
 }) {
   const words = useWords()
-  const fill = fillOf(entry.args, examples, words(language, entry.bundle))
+  const messageTexts = useMessageTexts()
+  const args = useMemo(
+    () => withGlobalArgs(entry.args, messageTexts.data?.globals),
+    [entry.args, messageTexts.data?.globals],
+  )
+  const fill = fillOf(args, examples, words(language, entry.bundle))
   const packaged = packagedOf(entry, language)
   const override = overrideOf(entry, language)
   const stored = override ?? packaged
@@ -290,7 +296,7 @@ function LanguageSection({
               stored={stored[index] ?? ""}
               onText={(value) => writeVariant(index, value)}
               format={format}
-              args={entry.args}
+              args={args}
               fill={fill}
               tones={tones}
               kinds={kinds}
@@ -366,15 +372,20 @@ export function ShortTextPreview({
   const syntax = useMessageSyntax()
   const glyphs = useGlyphs()
   const examples = useMessageExamples()
+  const messageTexts = useMessageTexts()
   const words = useWords()
+  const args = useMemo(
+    () => withGlobalArgs(entry.args, messageTexts.data?.globals),
+    [entry.args, messageTexts.data?.globals],
+  )
   const tones = useMemo(
     () => (Object.keys(colours).length > 0 ? colours : (syntax.data?.tones ?? {})),
     [colours, syntax.data],
   )
   const toneTags = useMemo(() => Object.keys(tones), [tones])
   const format = formatOf(entry.format)
-  const fill = fillOf(entry.args, examples.data, words(language, entry.bundle))
-  const sent = sentOf(entry.args, examples.data)
+  const fill = fillOf(args, examples.data, words(language, entry.bundle))
+  const sent = sentOf(args, examples.data)
 
   const typed = draft?.[language]
   const packaged = packagedOf(entry, language)
@@ -387,7 +398,7 @@ export function ShortTextPreview({
   const drawn =
     runs === null
       ? null
-      : branchesOf(runs, format, toneTags, valuesOf(entry.args, examples.data), words(language, entry.bundle))
+      : branchesOf(runs, format, toneTags, valuesOf(args, examples.data), words(language, entry.bundle))
   const shownAt = previewPlacesOf(entry)
 
   if (drawn === null) return null

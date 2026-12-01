@@ -89,24 +89,25 @@ public final class DocumentsApi {
     /**
      * Every document once, with the one an admin wrote over it.
      *
+     * @param globals   the global placeholders every document can name, sent once at the top level
      * @param languages the network's languages, the default first
      */
-    public record DocumentList(List<DocumentView> documents, List<String> languages) {}
+    public record DocumentList(List<DocumentView> documents, Map<String, Value> globals, List<String> languages) {}
 
     /**
-     * @param services the services whose jars ship it
-     * @param game     whether the game draws it rather than Discord, as {@link DocumentSpec.Shape#game()} says
-     * @param packaged the document the jar ships
-     * @param hash     the SHA-256 of the packaged declaration and document
-     * @param named    every value a text may name, as {@link DocumentDeclaration#named()} lists them
-     * @param written  the admin's document, carried over to the jar's declaration, or {@code null} for none
-     * @param outdated whether the admin's document was written over another packaged one than the jar's
-     * @param adapted  what the carry-over changed
-     * @param status   per-item and per-language status metadata
+     * @param slotLabels each button slot's label placeholder ({@code <slot>.label}), apart from local values and globals
+     * @param services   the services whose jars ship it
+     * @param game       whether the game draws it rather than Discord, as {@link DocumentSpec.Shape#game()} says
+     * @param packaged   the document the jar ships
+     * @param hash       the SHA-256 of the packaged declaration and document
+     * @param written    the admin's document, carried over to the jar's declaration, or {@code null} for none
+     * @param outdated   whether the admin's document was written over another packaged one than the jar's
+     * @param adapted    what the carry-over changed
+     * @param status     per-item and per-language status metadata
      */
     public record DocumentView(
             DocumentDeclaration declaration,
-            Map<String, Value> named,
+            Map<String, Value> slotLabels,
             List<String> services,
             boolean game,
             Document packaged,
@@ -586,7 +587,7 @@ public final class DocumentsApi {
                     own.declaration(), own.document(), writtenDocument, merged.adaptations(), networkLanguages);
             views.add(new DocumentView(
                     own.declaration().withExampleValues(),
-                    Value.withExampleValues(own.declaration().named()),
+                    Value.withExampleValues(own.declaration().slotLabels()),
                     List.copyOf(each.services()),
                     own.declaration().shape().game(),
                     own.document(),
@@ -596,6 +597,6 @@ public final class DocumentsApi {
                     merged.adaptations(),
                     status));
         });
-        return new DocumentList(views, networkLanguages);
+        return new DocumentList(views, Value.withExampleValues(DocumentDeclaration.globals()), networkLanguages);
     }
 }

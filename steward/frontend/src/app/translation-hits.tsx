@@ -6,8 +6,8 @@ import { TERM_ICON } from "@/components/steward/term-icons"
 import { argsOf } from "@/components/steward/document-fields"
 import { useDrawLine } from "@/components/steward/message-editor/examples"
 import { Badge } from "@/components/ui/badge"
-import type { DocumentDeclaration, MessageArg, TranslationHit } from "@/lib/api"
-import { documentId } from "@/lib/documents"
+import type { MessageArg, TranslationHit } from "@/lib/api"
+import { documentId, withGlobalArgs } from "@/lib/documents"
 import { useDocuments, useMessageTexts, useTranslationSearch } from "@/lib/queries"
 import { formatOf, type Format } from "@/lib/rich-text"
 import { setPendingTextJump } from "@/lib/settings-search"
@@ -18,11 +18,6 @@ const MAX_HITS = 30
 
 /** One row: what the hit opens, the leaf it is on the Translations page and what it is shown by. */
 type Row = { hit: TranslationHit; leaf: string; name: string; format: Format; args: MessageArg[]; bundle?: string }
-
-/** Every value a document's text can name: its own and its slots'. */
-function argsOfDeclaration({ values, slots }: DocumentDeclaration): MessageArg[] {
-  return argsOf(Object.assign({}, values, ...slots.map((slot) => slot.values)))
-}
 
 /**
  * The texts and documents the server's search finds, in its order, each under its path on the Translations page with
@@ -48,11 +43,28 @@ export function TranslationHits({ search, open, onDone }: { search: string; open
         const entry = entries.get(hit.id)
         if (!entry) return []
         const format = formatOf(entry.format)
-        return [{ hit, leaf: hit.id, name: messageName(entry), format, args: entry.args, bundle: entry.bundle }]
+        return [
+          {
+            hit,
+            leaf: hit.id,
+            name: messageName(entry),
+            format,
+            args: withGlobalArgs(entry.args, texts?.globals),
+            bundle: entry.bundle,
+          },
+        ]
       }
       const view = views.get(hit.id)
       if (!view) return []
-      const args = argsOfDeclaration(view.declaration)
+      const args = argsOf(
+        Object.assign(
+          {},
+          view.declaration.values,
+          view.slotLabels,
+          ...view.declaration.slots.map((slot) => slot.values),
+        ),
+        documents?.globals,
+      )
       return [{ hit, leaf: `${DOCUMENT_LEAF}${hit.id}`, name: view.declaration.title, format: "MINIMESSAGE", args }]
     })
   }, [typed, hits, texts, documents])

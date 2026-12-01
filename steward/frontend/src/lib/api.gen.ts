@@ -709,6 +709,9 @@ export type Topic =
   | "GAME_DATA"
   | "COMMANDS"
   | "PACK"
+  | "NPCS"
+  | "ANNOUNCEMENTS"
+  | "BACKUP_DESTINATIONS"
 
 export type GuildEntry = {
   id: string

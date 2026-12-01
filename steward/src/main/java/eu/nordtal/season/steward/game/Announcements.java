@@ -47,15 +47,26 @@ public final class Announcements {
     private final AnnouncementBook book;
     private final Function<Context, DiscordAuth.Account> accounts;
     private final Consumer<Document> check;
+    private final Runnable onChange;
 
     /** @param check refuses a document that the bot's announcement document could not be saved as */
     public Announcements(
             final AnnouncementBook book,
             final Function<Context, DiscordAuth.Account> accounts,
             final Consumer<Document> check) {
+        this(book, accounts, check, () -> {});
+    }
+
+    /** @param onChange runs after any announcement draft or send mutation */
+    public Announcements(
+            final AnnouncementBook book,
+            final Function<Context, DiscordAuth.Account> accounts,
+            final Consumer<Document> check,
+            final Runnable onChange) {
         this.book = book;
         this.accounts = accounts;
         this.check = check;
+        this.onChange = onChange;
     }
 
     /** The answer to {@code GET /api/announcements}: the drafts and the sent ones, the newest first. */
@@ -93,7 +104,9 @@ public final class Announcements {
     /** {@code POST /api/announcements} writes a new draft. */
     public void create(final Context ctx) {
         final AnnouncementDraft draft = draftOf(ctx);
-        ctx.status(201).json(new AnnouncementCreated(book.create(draft.document(), draft.channels())));
+        final long id = book.create(draft.document(), draft.channels());
+        onChange.run();
+        ctx.status(201).json(new AnnouncementCreated(id));
     }
 
     /** {@code PUT /api/announcements/{id}} replaces a draft. A sent one is a 409. */
@@ -108,6 +121,7 @@ public final class Announcements {
         if (!book.change(id, draft.document(), draft.channels())) {
             throw refusal(id);
         }
+        onChange.run();
         ctx.status(204);
     }
 
@@ -117,6 +131,7 @@ public final class Announcements {
         if (!book.delete(id)) {
             throw refusal(id);
         }
+        onChange.run();
         ctx.status(204);
     }
 
@@ -134,6 +149,7 @@ public final class Announcements {
         final AnnouncementBook.Sent sent = book.send(
                         id, accounts.apply(ctx).actor(), Schedule.within(CommandApi.PATIENCE))
                 .orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
+        onChange.run();
         final Map<String, String> ids = new LinkedHashMap<>();
         sent.request()
                 .ifPresent(request -> sent.languages().forEach(tag -> ids.put(tag, "announce:" + request + ":" + tag)));

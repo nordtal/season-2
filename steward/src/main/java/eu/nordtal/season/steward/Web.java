@@ -66,6 +66,7 @@ import eu.nordtal.season.steward.journal.Journaling;
 import eu.nordtal.season.steward.journal.Unjournaled;
 import eu.nordtal.season.steward.live.LaunchBell;
 import eu.nordtal.season.steward.live.LiveFeed;
+import eu.nordtal.season.steward.live.LiveVersions;
 import eu.nordtal.season.steward.live.Topic;
 import eu.nordtal.season.steward.messages.DocumentsApi;
 import eu.nordtal.season.steward.metric.Metrics;
@@ -91,7 +92,6 @@ import io.javalin.json.JavalinGson;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -197,20 +197,6 @@ public final class Web {
 
     private final MessageOverrideStore overrides;
 
-    /** The channels whose signals can change what a page shows. See {@link #listen}. */
-    private static final List<Channel> LIVE_CHANNELS = List.of(
-            Channel.UPDATE,
-            Channel.SERVER,
-            Channel.BOT,
-            Channel.PAYMENT,
-            Channel.ADMIN,
-            Channel.SEASON,
-            Channel.SETTINGS,
-            Channel.ALERT,
-            Channel.GAME_DATA,
-            Channel.COMMAND_TREE,
-            Channel.PACK);
-
     /** How often {@link AlertMonitor#poll} reads the stack. */
     private static final Duration ALERT_POLL = Duration.ofSeconds(30);
 
@@ -264,6 +250,7 @@ public final class Web {
         this.database = databaseMessages(languages);
         this.stack = stack;
         this.data = data;
+        this.live = new LiveFeed(Waiting.on(clock), scheduler);
         this.sessions = new Sessions(data.dataSource(), Duration.ofDays(config.sessionDays()));
         final Credentials localCredentials = new Credentials(data.dataSource());
         final WebAuthn localWebauthn =
@@ -279,7 +266,8 @@ public final class Web {
         this.commands = new CommandApi(data, ctx -> account(ctx).orElseThrow(), database);
         this.games = new GameActions(data.dataSource(), commands, trackNames(stack, clock));
         this.inventories = new Inventories(data, games, ctx -> account(ctx).orElseThrow(), Waiting.on(clock));
-        this.announcements = announcementsOf(data, stack, ctx -> account(ctx).orElseThrow());
+        this.announcements =
+                announcementsOf(data, stack, ctx -> account(ctx).orElseThrow(), () -> live.ring(Topic.ANNOUNCEMENTS));
         this.npcs = npcsOf(data, commands, ctx -> account(ctx).orElseThrow());
         this.access = new AccessApi(data, ctx -> account(ctx).orElseThrow());
         this.roster = new RosterRoutes(data, texts.messages());
@@ -295,7 +283,8 @@ public final class Web {
         this.pack = new PackApi(PackBuildStore.using(data.dataSource()));
         this.season = new SeasonRoutes(data, ctx -> account(ctx).orElseThrow(), stack::online, clock);
         this.deployments = new AgentApi(agent, !agentToken.isBlank());
-        this.backupDestinations = backupDestinationsOf(config, agentToken, data, clock);
+        this.backupDestinations = backupDestinationsOf(
+                config, agentToken, data, clock, () -> live.ring(Topic.BACKUP_DESTINATIONS, Topic.JOURNAL));
         final PushSubscriptions localPushSubscriptions = new PushSubscriptions(data.dataSource());
         this.profile = new Profile(
                 this::requireSession,
@@ -313,13 +302,17 @@ public final class Web {
         this.alertRouter = wiring.router();
         this.alerts = new AlertRoutes(this::requireSession, wiring.monitor(), wiring.preferences());
         this.push = new PushEndpoints(this::requireSession, localPushSubscriptions, wiring.router(), localVapidKeys);
-        this.live = watchLive(data, clock);
+        watchLive(this.live, data, clock);
         this.overrides = MessageOverrideStore.using(data.dataSource());
     }
 
     /** The routes that connect Google accounts for remote backup copies. Without a backup key they offer nothing. */
     private DestinationRoutes backupDestinationsOf(
-            final WebSpec config, final String agentToken, final Data data, final Clock clock) {
+            final WebSpec config,
+            final String agentToken,
+            final Data data,
+            final Clock clock,
+            final Runnable onChange) {
         final @Nullable SecretBox box = SecretBox.of(config.backupKey()).orElse(null);
         return new DestinationRoutes(
                 box == null ? null : new Destinations(data.dataSource(), box),
@@ -331,7 +324,8 @@ public final class Web {
                 Map.of(BackupDestinationWire.STACK, agentToken, BackupDestinationWire.PLANE, config.planeBackupToken()),
                 data.audit(),
                 ctx -> account(ctx).orElseThrow(),
-                clock);
+                clock,
+                onChange);
     }
 
     /** The NPC editor's routes, which preview a draft through the SMP's inbox. */
@@ -347,22 +341,23 @@ public final class Web {
 
     /** The announcement routes, which check a draft against the bot's announcement document. */
     private static Announcements announcementsOf(
-            final Data data, final StackApi stack, final Function<Context, DiscordAuth.Account> accounts) {
+            final Data data,
+            final StackApi stack,
+            final Function<Context, DiscordAuth.Account> accounts,
+            final Runnable onChange) {
         return new Announcements(
                 AnnouncementBook.using(data.dataSource()),
                 accounts,
                 document -> stack.documents()
-                        .check(Announcements.TEMPLATE_NAMESPACE, Announcements.TEMPLATE_NAME, document));
+                        .check(Announcements.TEMPLATE_NAMESPACE, Announcements.TEMPLATE_NAME, document),
+                onChange);
     }
 
-    /** Maps each topic of the live stream to the reads that its routes answer with. */
-    private LiveFeed watchLive(final Data data, final Clock clock) {
-        final LiveFeed live = new LiveFeed(Waiting.on(clock), scheduler);
+    /** Maps each topic of the live stream to the lightweight version or read that backs it. */
+    private void watchLive(final LiveFeed live, final Data data, final Clock clock) {
+        final LiveVersions versions = new LiveVersions(data.dataSource());
         stack.watch(live);
-        live.watch(
-                Topic.RUNS,
-                () -> Arrays.asList(
-                        data.updates().recent(20), data.updates().open().orElse(null)));
+        live.watch(Topic.RUNS, versions::runs);
         live.watch(
                 Topic.REQUESTS,
                 () -> List.of(
@@ -370,13 +365,8 @@ public final class Web {
                         data.hungerGames().version(),
                         data.bot().version()));
         live.watch(Topic.JOURNAL, () -> data.journal().page(List.of(), null, 1));
-        live.watch(
-                Topic.PEOPLE,
-                () -> List.of(
-                        data.access().people(500),
-                        data.payments().recent(200),
-                        data.payments().allOpen()));
-        final LaunchBell launch = new LaunchBell(scheduler, clock, live::ring);
+        live.watch(Topic.PEOPLE, versions::people);
+        final LaunchBell launch = new LaunchBell(scheduler, clock, () -> live.ring(Topic.SEASON));
         live.watch(Topic.SEASON, () -> {
             final SeasonRoutes.Router router = season.read();
             launch.arm(router.launch());
@@ -395,7 +385,9 @@ public final class Web {
         live.watch(Topic.GAME_DATA, gameData::changes);
         live.watch(Topic.COMMANDS, consoleCommands::published);
         live.watch(Topic.PACK, pack::read);
-        return live;
+        live.watch(Topic.NPCS, versions::npcs);
+        live.watch(Topic.ANNOUNCEMENTS, versions::announcements);
+        live.watch(Topic.BACKUP_DESTINATIONS, backupDestinations::version);
     }
 
     private record AlertWiring(AlertMonitor monitor, AlertRouter router, AlertPreferences preferences) {}
@@ -436,9 +428,9 @@ public final class Web {
         overrides.follow(database, hub);
         hub.on(Channel.ALERT, "alert routing", () -> alertLane.execute(alertRouter::route));
         hub.on(Channel.UPDATE, "failed runs", () -> alertLane.execute(alertMonitor::runs));
-        for (final Channel channel : LIVE_CHANNELS) {
-            hub.on(channel, "the live stream", live::ring);
-        }
+        Topic.byChannel()
+                .forEach((channel, topics) ->
+                        hub.on(channel, "live topics for " + channel.sqlName(), () -> live.ring(topics)));
     }
 
     public Javalin start(final int port) {

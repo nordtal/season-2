@@ -63,18 +63,25 @@ class SignalHubTest {
     }
 
     @Test
-    void everyRefreshRunsOnEverySignalBecauseTheChannelIsNeverInspected() throws Exception {
-        final SignalHub hub = hub(channels -> FakeChannel.publishing(3), QUIET, BACKOFF);
+    void aSignalRunsOnlyTheRefreshesRegisteredForItsChannel() throws Exception {
+        final SignalHub hub =
+                hub(channels -> FakeChannel.publishing(Set.of(Channel.SEASON), Set.of(Channel.SEASON)), QUIET, BACKOFF);
 
         runBriefly(hub);
 
-        assertEquals(4, first.get(), "one refresh for the connect plus one per notification");
-        assertEquals(first.get(), second.get(), "two refreshes on one connection have to see exactly the same signals");
+        assertEquals(3, first.get(), "one refresh for the connect plus one per SEASON notification");
+        assertEquals(1, second.get(), "ADMIN only ran on connect and was not woken by SEASON signals");
     }
 
     @Test
     void aWatchHandsOnOnlyRowsThatDifferFromTheLastOnes() throws Exception {
-        final SignalHub hub = new SignalHub(channels -> FakeChannel.publishing(3), "test", LOGGER, QUIET, BACKOFF);
+        final SignalHub hub = new SignalHub(
+                channels -> FakeChannel.publishing(
+                        Set.of(Channel.MESSAGES), Set.of(Channel.MESSAGES), Set.of(Channel.MESSAGES)),
+                "test",
+                LOGGER,
+                QUIET,
+                BACKOFF);
         final Deque<String> reads = new ArrayDeque<>(List.of("a", "a", "b", "b"));
         final List<String> applied = new CopyOnWriteArrayList<>();
         hub.watch(Channel.MESSAGES, "the rows", null, reads::pop, applied::add);
@@ -86,7 +93,8 @@ class SignalHubTest {
 
     @Test
     void aWatchThatStartsFromWhatRunsHandsOnNothingUntilItChanges() throws Exception {
-        final SignalHub hub = new SignalHub(channels -> FakeChannel.publishing(1), "test", LOGGER, QUIET, BACKOFF);
+        final SignalHub hub = new SignalHub(
+                channels -> FakeChannel.publishing(Set.of(Channel.SETTINGS)), "test", LOGGER, QUIET, BACKOFF);
         final Deque<String> reads = new ArrayDeque<>(List.of("a", "b"));
         final List<String> applied = new CopyOnWriteArrayList<>();
         hub.watch(Channel.SETTINGS, "the rows", "a", reads::pop, applied::add);
@@ -115,7 +123,13 @@ class SignalHubTest {
 
     @Test
     void aRefreshThatThrowsDoesNotTakeTheLoopOrTheOtherRefreshesDown() throws Exception {
-        final SignalHub hub = new SignalHub(channels -> FakeChannel.publishing(3), "test", LOGGER, QUIET, BACKOFF);
+        final SignalHub hub = new SignalHub(
+                channels ->
+                        FakeChannel.publishing(Set.of(Channel.SEASON), Set.of(Channel.SEASON), Set.of(Channel.SEASON)),
+                "test",
+                LOGGER,
+                QUIET,
+                BACKOFF);
         hub.on(Channel.SEASON, "the broken thing", () -> {
             first.incrementAndGet();
             throw new IllegalStateException("the database went away mid-refresh");
@@ -252,7 +266,7 @@ class SignalHubTest {
     /** A scripted {@link Notifications}: a queue of answers, then quiet forever or an exception. */
     private static final class FakeChannel implements Notifications {
 
-        private final Deque<Boolean> script = new ArrayDeque<>();
+        private final Deque<Set<Channel>> script = new ArrayDeque<>();
         private final boolean dieWhenScriptRunsOut;
         private final CountDownLatch closing = new CountDownLatch(1);
         private volatile boolean closed;
@@ -265,10 +279,11 @@ class SignalHubTest {
             return new FakeChannel(false);
         }
 
-        static FakeChannel publishing(final int notifications) {
+        @SafeVarargs
+        static FakeChannel publishing(final Set<Channel>... notifications) {
             final FakeChannel channel = new FakeChannel(false);
-            for (int index = 0; index < notifications; index++) {
-                channel.script.add(Boolean.TRUE);
+            for (final Set<Channel> batch : notifications) {
+                channel.script.add(batch);
             }
             return channel;
         }
@@ -278,8 +293,8 @@ class SignalHubTest {
         }
 
         @Override
-        public boolean awaitNotification(final Duration timeout) throws SQLException {
-            final Boolean next;
+        public Set<Channel> awaitNotification(final Duration timeout) throws SQLException {
+            final Set<Channel> next;
             synchronized (script) {
                 next = script.poll();
             }
@@ -298,7 +313,7 @@ class SignalHubTest {
                 Thread.currentThread().interrupt();
                 throw new SQLException("interrupted", interrupted);
             }
-            return false;
+            return Set.of();
         }
 
         @Override

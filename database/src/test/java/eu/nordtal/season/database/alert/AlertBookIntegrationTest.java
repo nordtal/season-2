@@ -242,7 +242,9 @@ class AlertBookIntegrationTest {
                 .listen(Set.of(Channel.ALERT))) {
             bot.raise(DM, Actor.BOT);
 
-            assertTrue(listening.awaitNotification(Duration.ofSeconds(10)), "nobody heard of the alert");
+            assertTrue(
+                    listening.awaitNotification(Duration.ofSeconds(10)).contains(Channel.ALERT),
+                    "nobody heard of the alert");
         }
     }
 

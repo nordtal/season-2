@@ -43,7 +43,9 @@ class NpcApiTest extends WebTestSupport {
             assertEquals(
                     1,
                     GSON.fromJson(first.body(), JsonObject.class).get("version").getAsInt());
-            assertTrue(listening.awaitNotification(Duration.ofSeconds(10)), "the game heard of no change");
+            assertTrue(
+                    listening.awaitNotification(Duration.ofSeconds(10)).contains(Channel.NPC),
+                    "the game heard of no change");
         }
         final HttpResponse<String> second = put(npcs(id), publication(id, "Welcome back.", 1));
         assertEquals(200, second.statusCode(), second.body());

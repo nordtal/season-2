@@ -11,14 +11,15 @@ import {
   type NpcVersion,
   type NpcView,
 } from "@/lib/api"
+import { live } from "@/lib/live"
 import { LONGEST_TEXT } from "@/lib/npc"
 import { retryUnless404 } from "@/lib/queries-settings"
 import { keys } from "@/lib/query-keys"
 
-/** The NPC editor's hooks, one per endpoint. No topic tells of another admin's publication, so a stale draft meets a 409. */
+/** The NPC editor's hooks, one per endpoint. */
 
 export function useNpcs(enabled = true) {
-  return useQuery({ queryKey: keys.npcs, queryFn: () => api<NpcView[]>("/api/npcs"), enabled })
+  return useQuery({ queryKey: keys.npcs, queryFn: () => api<NpcView[]>("/api/npcs"), ...live("NPCS"), enabled })
 }
 
 /** One NPC as published. A 404 is an NPC that was never published, or one that was deleted. */

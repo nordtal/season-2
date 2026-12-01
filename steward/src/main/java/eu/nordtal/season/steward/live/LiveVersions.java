@@ -1,0 +1,50 @@
+package eu.nordtal.season.steward.live;
+
+import javax.sql.DataSource;
+import org.jdbi.v3.core.Jdbi;
+
+/** Lightweight version queries for {@link LiveFeed} topics, reading row counts and {@code xmin} watermarks. */
+public final class LiveVersions {
+
+    private final Jdbi jdbi;
+
+    public LiveVersions(final DataSource dataSource) {
+        this.jdbi = Jdbi.create(dataSource);
+    }
+
+    /** Returns a version token that changes when any run, run step or service hold changes. */
+    public String runs() {
+        return query("""
+                SELECT (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM steward_inbox)
+                    || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM run_step)
+                    || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM service_hold)
+                """);
+    }
+
+    /** Returns a version token that changes when any member, access grant or payment request changes. */
+    public String people() {
+        return query("""
+                SELECT (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM discord_user)
+                    || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM access_grant)
+                    || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM payment_request)
+                """);
+    }
+
+    /** Returns a version token that changes when any NPC row changes. */
+    public String npcs() {
+        return query("SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM npc");
+    }
+
+    /** Returns a version token that changes when any announcement or target channel row changes. */
+    public String announcements() {
+        return query("""
+                SELECT (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM announcement)
+                    || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM announcement_channel)
+                """);
+    }
+
+    private String query(final String sql) {
+        return jdbi.withHandle(
+                handle -> handle.createQuery(sql).mapTo(String.class).one());
+    }
+}

@@ -9,19 +9,24 @@ import eu.nordtal.season.internalapi.sse.Follows;
 import io.javalin.http.sse.SseClient;
 import java.io.Closeable;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** The live stream of the browser. It reads every topic after a hub signal and announces a changed answer. */
+/** The live stream of the browser. It reads affected topics after a hub signal and announces changed answers. */
 public final class LiveFeed implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(LiveFeed.class);
@@ -36,6 +41,7 @@ public final class LiveFeed implements AutoCloseable {
 
     private final Map<Topic, Supplier<?>> readings = new EnumMap<>(Topic.class);
     private final Map<Topic, String> versions = new ConcurrentHashMap<>();
+    private final Set<Topic> dirty = EnumSet.noneOf(Topic.class);
 
     /** The topics whose last read failed. */
     private final Set<Topic> failing = ConcurrentHashMap.newKeySet();
@@ -73,9 +79,36 @@ public final class LiveFeed implements AutoCloseable {
         thread.start();
     }
 
-    /** Requests a pass over every topic. Several requests make one pass. */
+    /** Requests a pass over every watched topic. Several requests make one pass. */
     public void ring() {
+        synchronized (this) {
+            dirty.addAll(readings.keySet());
+        }
         bell.ring();
+    }
+
+    /** Requests a pass over the named topics only. */
+    public void ring(final Topic... topics) {
+        if (topics.length == 0) {
+            return;
+        }
+        ring(Arrays.asList(topics));
+    }
+
+    /** Requests a pass over {@code topics} only. */
+    public void ring(final Iterable<Topic> topics) {
+        boolean any = false;
+        synchronized (this) {
+            for (final Topic topic : topics) {
+                if (readings.containsKey(topic)) {
+                    dirty.add(topic);
+                    any = true;
+                }
+            }
+        }
+        if (any) {
+            bell.ring();
+        }
     }
 
     /**
@@ -92,31 +125,53 @@ public final class LiveFeed implements AutoCloseable {
         });
     }
 
-    /** Adds a subscription and requests a pass. */
+    /** Adds a subscription and requests a baseline pass when no versions are cached yet. */
     Subscription subscribe() {
         final Subscription subscription = new Subscription();
         subscribers.add(subscription);
-        bell.ring();
+        if (versions.isEmpty()) {
+            ring();
+        } else {
+            bell.ring();
+        }
         return subscription;
     }
 
     /**
-     * Reads the topics of one pass and announces the ones whose answer changed.
+     * Reads the due topics of one pass and announces the ones whose answer changed.
      *
-     * @param signalled whether the hub signalled, which covers every topic. Else only timed topics are read.
+     * @param signalled whether the hub signalled. Reads dirty topics (or all if none marked), else timed topics.
      */
     void pass(final boolean signalled) {
         if (subscribers.isEmpty()) {
             versions.clear();
+            synchronized (this) {
+                dirty.clear();
+            }
             return;
         }
         final Map<Topic, Supplier<?>> due = new EnumMap<>(Topic.class);
         synchronized (this) {
-            readings.forEach((topic, reading) -> {
-                if (signalled || topic.timed()) {
-                    due.put(topic, reading);
+            if (signalled) {
+                if (dirty.isEmpty()) {
+                    due.putAll(readings);
+                } else {
+                    for (final Topic topic : dirty) {
+                        final Supplier<?> reading = readings.get(topic);
+                        if (reading != null) {
+                            due.put(topic, reading);
+                        }
+                    }
+                    dirty.clear();
                 }
-            });
+            } else {
+                readings.forEach((topic, reading) -> {
+                    if (topic.timed() || dirty.contains(topic)) {
+                        due.put(topic, reading);
+                    }
+                });
+                dirty.clear();
+            }
         }
         due.forEach(this::read);
     }
@@ -180,39 +235,75 @@ public final class LiveFeed implements AutoCloseable {
         }
     }
 
-    /** The queue of changes of one subscriber. */
+    /** The coalescing queue of changes of one subscriber, bounded to at most one pending event per {@link Topic}. */
     final class Subscription implements Closeable {
 
-        /** A queue item with a change, or {@code null} for the end. */
-        private record Item(@Nullable LiveEvent event) {}
-
-        private final LinkedBlockingQueue<Item> queue = new LinkedBlockingQueue<>();
+        private final ReentrantLock lock = new ReentrantLock();
+        private final Condition available = lock.newCondition();
+        private final LinkedHashMap<Topic, LiveEvent> pending = new LinkedHashMap<>();
+        private boolean closed;
 
         private void offer(final LiveEvent event) {
-            queue.add(new Item(event));
+            lock.lock();
+            try {
+                if (closed) {
+                    return;
+                }
+                pending.put(event.topic(), event);
+                available.signal();
+            } finally {
+                lock.unlock();
+            }
         }
 
         /** Waits for the next change and returns empty after a close or an interrupt. */
         Optional<LiveEvent> next() {
+            lock.lock();
             try {
-                return Optional.ofNullable(queue.take().event());
+                while (pending.isEmpty() && !closed) {
+                    available.await();
+                }
+                if (closed) {
+                    return Optional.empty();
+                }
+                return Optional.of(removeFirst());
             } catch (final InterruptedException ended) {
                 Thread.currentThread().interrupt();
                 return Optional.empty();
+            } finally {
+                lock.unlock();
             }
         }
 
         /** Returns the next change without waiting, or {@code null}. */
         @Nullable
         LiveEvent poll() {
-            final @Nullable Item next = queue.poll();
-            return next == null ? null : next.event();
+            lock.lock();
+            try {
+                return pending.isEmpty() ? null : removeFirst();
+            } finally {
+                lock.unlock();
+            }
+        }
+
+        private LiveEvent removeFirst() {
+            final Iterator<LiveEvent> iterator = pending.values().iterator();
+            final LiveEvent first = iterator.next();
+            iterator.remove();
+            return first;
         }
 
         @Override
         public void close() {
             subscribers.remove(this);
-            queue.add(new Item(null));
+            lock.lock();
+            try {
+                closed = true;
+                pending.clear();
+                available.signalAll();
+            } finally {
+                lock.unlock();
+            }
         }
     }
 }

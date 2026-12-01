@@ -23,6 +23,7 @@ import eu.nordtal.season.steward.auth.SecondFactor;
 import eu.nordtal.season.steward.auth.Sessions;
 import eu.nordtal.season.steward.auth.TestAuthenticator;
 import eu.nordtal.season.steward.config.ConnectionSpec;
+import eu.nordtal.season.steward.config.StewardSettings;
 import eu.nordtal.season.steward.config.WebSpec;
 import eu.nordtal.season.steward.data.Data;
 import eu.nordtal.season.steward.stack.StackApi;
@@ -44,6 +45,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
@@ -146,25 +148,19 @@ public final class StewardPreview {
         final Deque<AutoCloseable> started = new ArrayDeque<>();
         started.push(() -> deleteTree(scratch));
         try {
-            final TestDatabase postgres =
-                    options.dump() == null ? TestDatabase.fresh() : TestDatabase.restored(options.dump(), DUMP_OWNER);
-            if (options.dump() == null) {
-                StewardPreviewSettings.publish(postgres);
-                StewardPreviewFixtures.seed(postgres, ADMIN, Clock.systemUTC());
-            }
+            final Instant startedAt = Clock.systemUTC().instant();
+            final TestDatabase postgres = openDatabase(options, startedAt);
             final Database database = push(started, Database.open(asSteward(postgres), "steward-preview"));
             final ProcessScheduler scheduler = push(
                     started,
                     new ProcessScheduler(
                             "steward-preview", failure -> System.err.println("A task failed: " + failure)));
-            final AgentStandIn agent = startAgent(started, scratch, options);
+            final AgentStandIn agent = startAgent(started, scratch, options, startedAt);
             final StandInDiscord discord = push(started, new StandInDiscord());
             furnish(agent);
             furnishWhatIsNeverListed(agent.volumes.resolve("smp/plugins"));
             copyJars(options.jars(), agent.configs);
-            final Steward.Configs configs = java.util.Objects.requireNonNull(
-                    Steward.configsOf(asSteward(postgres), STAND_IN_ENDPOINTS, database),
-                    "the stored settings were refused");
+            final Steward.Configs configs = previewConfigs(postgres, database, options);
             final Data data = new Data(database, Clock.systemUTC());
             final AgentClient client = new AgentClient(agent.client());
             final WebSpec config = config(options.port(), discord);
@@ -199,9 +195,31 @@ public final class StewardPreview {
         }
     }
 
+    /** Loads Steward's stored settings under the preview environment unless restoring a dump. */
+    private static Steward.Configs previewConfigs(
+            final TestDatabase postgres, final Database database, final Options options) {
+        final eu.nordtal.season.settings.Environment environment =
+                options.dump() == null ? StewardPreviewSettings.environment() : StewardSettings.ENVIRONMENT;
+        return java.util.Objects.requireNonNull(
+                Steward.configsOf(asSteward(postgres), STAND_IN_ENDPOINTS, database, environment),
+                "the stored settings were refused");
+    }
+
+    /** Opens a fresh seeded database or restores {@code options.dump()}. */
+    private static TestDatabase openDatabase(final Options options, final Instant startedAt) throws Exception {
+        if (options.dump() != null) {
+            return TestDatabase.restored(options.dump(), DUMP_OWNER);
+        }
+        final TestDatabase postgres = TestDatabase.fresh();
+        StewardPreviewSettings.publish(postgres);
+        StewardPreviewFixtures.seed(postgres, ADMIN, startedAt);
+        return postgres;
+    }
+
     /** Starts the stand-in agent over the live stack's host, containers, volumes and backups. */
     private static AgentStandIn startAgent(
-            final Deque<AutoCloseable> started, final Path scratch, final Options options) throws IOException {
+            final Deque<AutoCloseable> started, final Path scratch, final Options options, final Instant now)
+            throws IOException {
         final FakeHost host = push(started, new FakeHost(scratch.resolve("proc"), LiveStack.HOST));
         final AgentStandIn agent = push(
                 started,
@@ -213,7 +231,7 @@ public final class StewardPreview {
                         LiveStack.residents(),
                         host.metrics()));
         LiveStack.fillVolumes(agent.volumes);
-        LiveStack.writeBackups(agent.backups, Clock.systemUTC().instant());
+        LiveStack.writeBackups(agent.backups, now);
         return agent;
     }
 

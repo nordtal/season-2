@@ -18,6 +18,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -111,7 +113,26 @@ class StewardPreviewFixturesTest {
 
         final JsonArray updates = get(http, preview, "/api/updates?limit=20").getAsJsonArray();
         assertTrue(updates.size() >= 4, "expected completed and failed update and backup runs");
-        assertFalse(get(http, preview, "/api/backups").getAsJsonArray().isEmpty());
+        final JsonArray backups = get(http, preview, "/api/backups").getAsJsonArray();
+        assertFalse(backups.isEmpty());
+        final Set<String> cataloguedVolumes = new HashSet<>();
+        for (final JsonElement element : backups) {
+            final JsonObject backup = element.getAsJsonObject();
+            if (backup.has("runId") && !backup.get("runId").isJsonNull()) {
+                assertFalse(backup.get("volume").isJsonNull(), "expected non-null volume on catalogued archive");
+                assertFalse(
+                        backup.get("stopVerified").isJsonNull(),
+                        "expected non-null stopVerified on catalogued archive");
+                assertTrue(backup.get("stopVerified").getAsBoolean(), "expected verified stop on seeded archive");
+                assertFalse(
+                        backup.get("tookMillis").isJsonNull(), "expected non-null tookMillis on catalogued archive");
+                cataloguedVolumes.add(backup.get("volume").getAsString());
+            }
+        }
+        assertEquals(
+                Set.of("database", "s2_mc-smp", "s2_mc-smp-plugins", "s2_mc-hunger-games"),
+                cataloguedVolumes,
+                "expected /api/backups to join all seeded archive catalogue entries");
         assertFalse(get(http, preview, "/api/schedule").getAsJsonObject().isEmpty());
     }
 
@@ -147,6 +168,22 @@ class StewardPreviewFixturesTest {
         final JsonObject backup =
                 get(http, preview, "/api/setting-groups/network/backup").getAsJsonObject();
         assertFalse(backup.getAsJsonArray("overriddenPaths").isEmpty(), "expected modified setting in network/backup");
+
+        final JsonObject steward =
+                get(http, preview, "/api/setting-groups/steward/steward").getAsJsonObject();
+        assertTrue(
+                containsString(steward.getAsJsonArray("environment"), "http-timeout-seconds"),
+                "expected http-timeout-seconds environment lock in steward/steward");
+
+        final JsonObject alerts =
+                get(http, preview, "/api/setting-groups/steward/alerts").getAsJsonObject();
+        assertTrue(
+                containsString(alerts.getAsJsonArray("environment"), "disk-percent"),
+                "expected disk-percent environment lock in steward/alerts");
+    }
+
+    private static boolean containsString(final JsonArray array, final String value) {
+        return array.asList().stream().anyMatch(element -> value.equals(element.getAsString()));
     }
 
     private static JsonElement get(final HttpClient http, final StewardPreview.Running preview, final String path)

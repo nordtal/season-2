@@ -23,15 +23,18 @@ final class StewardPreviewSettings {
 
     private StewardPreviewSettings() {}
 
+    /** Returns the preview environment applied when publishing and loading preview setting groups. */
+    static Environment environment() {
+        return Environment.of("NORDTAL_PREVIEW").reading(PREVIEW_ENV::get);
+    }
+
     /** Publishes every setting group with preview environment overrides applied. */
     static void publish(final TestDatabase postgres) throws SettingsException {
         final SettingStore store = SettingStore.using(postgres.dataSource());
+        final Environment environment = environment();
         for (final SettingRoots.Root root : SettingRoots.ROOTS) {
             DatabaseSettings.over(
-                            store,
-                            root.service(),
-                            Environment.of("NORDTAL_PREVIEW").reading(PREVIEW_ENV::get),
-                            LoggerFactory.getLogger(StewardPreviewSettings.class))
+                            store, root.service(), environment, LoggerFactory.getLogger(StewardPreviewSettings.class))
                     .load(unchecked(root.group()));
         }
     }

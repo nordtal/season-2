@@ -55,16 +55,23 @@ public final class GuildLanguages {
     }
 
     /**
-     * Builds the languages from entries, one per network language in any order. The result has the network's order.
+     * Builds the languages from optional per-language bindings in any order.
+     * Unbound network languages get an empty-channel binding with their default role name and emoji.
      *
-     * @throws IllegalArgumentException if the entry tags are not exactly the network's tags
+     * @throws IllegalArgumentException if any entry tag is duplicated or not spoken by the network
      */
     public static GuildLanguages of(final List<Language> languages, final Languages network) {
         final List<String> tags = languages.stream().map(Language::tag).toList();
         requireTagsOf(network, tags);
         final Map<String, Language> entries = new LinkedHashMap<>();
         languages.forEach(language -> entries.put(language.tag(), language));
-        return new GuildLanguages(network.tags().stream().map(entries::get).toList());
+        return new GuildLanguages(network.tags().stream()
+                .map(tag -> entries.getOrDefault(tag, unbound(tag)))
+                .toList());
+    }
+
+    private static Language unbound(final String tag) {
+        return new Language(tag, DiscordSettingRules.roleNameOf(tag, ""), "", "", "", "", "", "", emojiOf(tag, ""));
     }
 
     /**

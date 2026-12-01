@@ -5,6 +5,7 @@ import { PageHead } from "@/components/steward/page-head"
 import { QueryState, SkeletonText } from "@/components/steward/query-state"
 import { serviceGlyph } from "@/components/steward/service-name"
 import { DIALOGUE_FILE, NETWORK, NETWORK_PAGE, ServiceSettings } from "@/components/steward/settings"
+import { SystemEnvironmentCard } from "@/components/steward/system-environment-card"
 import { AlertCue, AlertsUnavailableBadge, DriftBadge, ServiceState } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -47,6 +48,13 @@ export function settingHome(location: ConfigLocation): SettingTarget {
   const service = location.service || "steward"
   const topic = topicOfGroup(location.path)
   const file = topic ? topicFile(topic.id) : location.path
+  if (location.path === "network/backup") {
+    return {
+      label: t("steward.shell.page", { page: "system" }),
+      to: "/system",
+      search: { tab: "settings", file },
+    }
+  }
   if (service === NETWORK || service === NETWORK_PAGE) {
     return {
       label: t("steward.shell.page", { page: "network" }),
@@ -256,6 +264,7 @@ export function SystemPage() {
             />
           )}
         </QueryState>
+        <SystemEnvironmentCard />
       </TabsContent>
 
       <TabsContent value="settings">

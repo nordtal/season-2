@@ -1,18 +1,32 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
 import { errorMessage, type PackStatus } from "@/lib/api"
 import { bytes, dateTime, time } from "@/lib/format"
 import { useAskForRun, useBuildPackAgain, usePackStatus } from "@/lib/queries"
 import { t } from "@/lib/texts"
+import { cn } from "@/lib/utils"
 import { AskThenAct } from "@/components/steward/ask-then-act"
-import { Pill } from "@/components/steward/milestones/parts"
 import { QueryState } from "@/components/steward/query-state"
 import { useRecreateGate } from "@/components/steward/recreate"
 import { Hint, runKind } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Button } from "@/components/ui/button"
 import { SpinnerIcon } from "@/components/ui/icons"
+
+function Pill({ tip, className, children }: { tip?: string; className?: string; children: ReactNode }) {
+  const pill = (
+    <span
+      className={cn(
+        "inline-flex h-6 max-w-full min-w-0 shrink-0 items-center gap-1 rounded-full border border-border bg-control px-2 text-xs text-foreground/80 tabular-nums",
+        className,
+      )}
+    >
+      {children}
+    </span>
+  )
+  return tip ? <Hint tip={tip}>{pill}</Hint> : pill
+}
 
 /**
  * The state of the resource pack the prizes are drawn into: the newest build, a way to build again after a failure,

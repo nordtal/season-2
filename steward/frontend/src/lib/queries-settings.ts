@@ -5,10 +5,13 @@ import {
   ApiError,
   shapedAs,
   isGlyphInfoList,
+  type ConfigBatchSaved,
   type ConfigChanges,
   type ConfigDocument,
+  type ConfigGroupSaveRequest,
   type ConfigSaved,
   type ConfigLocation,
+  type SystemEnvironment,
   type Document,
   type DocumentDeclaration,
   type DocumentDrawing,
@@ -81,6 +84,41 @@ export function useSaveConfig(file: string) {
         void client.invalidateQueries({ queryKey: keys.config(file) })
       }
     },
+  })
+}
+
+/** Saves several groups atomically in one transaction. A 409 refreshes every group in the batch. */
+export function useSaveConfigBatch() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (groups: ConfigGroupSaveRequest[]) =>
+      api<ConfigBatchSaved>("/api/setting-groups", {
+        method: "PUT",
+        body: { groups },
+      }),
+    onSuccess: (saved) => {
+      for (const item of saved.groups) {
+        client.setQueryData(keys.config(item.document.path), item.document)
+      }
+      void client.invalidateQueries({ queryKey: keys.schedule })
+    },
+    onError: (failure, groups) => {
+      if (failure instanceof ApiError && failure.status === 409) {
+        for (const item of groups) {
+          void client.invalidateQueries({ queryKey: keys.config(`${item.service}/${item.name}`) })
+        }
+      }
+    },
+  })
+}
+
+/** Read-only deploy constants and configured flags for Steward's environment-only secrets. */
+export function useSystemEnvironment(enabled = true) {
+  return useQuery({
+    queryKey: ["system-environment"] as const,
+    queryFn: () => api<SystemEnvironment>("/api/system/environment"),
+    staleTime: 5 * 60 * SECOND,
+    enabled,
   })
 }
 

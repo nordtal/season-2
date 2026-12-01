@@ -1,96 +1,14 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import type { ReactNode } from "react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, describe, expect, it } from "vitest"
 
 import { AwardsSettings } from "@/components/steward/settings-topics/awards"
 import { BorderSettings } from "@/components/steward/settings-topics/border"
 import { GameplaySettings } from "@/components/steward/settings-topics/gameplay"
+import { backend, draw, json, OPEN, resetTopics, savebar } from "@/components/steward/settings-topics/topic-fixtures"
 import { TextSetting } from "@/components/steward/settings-kit/fields"
-import { TooltipProvider } from "@/components/ui/tooltip"
-import { clearDraft } from "@/lib/drafts"
-import { configSaved } from "@/lib/query-fixtures"
-import { documentOf } from "@/lib/setting-fixtures"
-import { GROUP_IDS, isGroupId, type GroupId } from "@/lib/setting-groups"
-import type { JsonObject } from "@/lib/setting-rules"
 import { useSettingGroup } from "@/lib/use-setting-group"
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
-}
-
-const GROUPS = "/api/setting-groups/"
-const OPEN = "Your draft is open in the game. Only you see it until you save or discard it."
-
-function backend({
-  held = {},
-  draft,
-  refuse,
-  putResponse,
-}: {
-  held?: Partial<Record<GroupId, JsonObject>>
-  /** The draft the admin's player has open in the game. */
-  draft?: Record<string, unknown>
-  refuse?: Record<string, unknown>
-  putResponse?: (id: GroupId, body: unknown) => Response | undefined
-} = {}) {
-  const puts: { group: string; body: unknown }[] = []
-  const runs = new Map<string, Record<string, unknown>>()
-  let nextId = 1
-  const run = (answer: Record<string, unknown>) => {
-    const id = `smp:${nextId++}`
-    runs.set(id, { id, ...answer })
-    return json({ id, status: "PENDING" })
-  }
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<(url: string, init?: { method?: string; body?: string }) => Promise<Response>>(async (url, init) => {
-      const method = init?.method ?? "GET"
-      if (url.startsWith(GROUPS)) {
-        const id = url.slice(GROUPS.length)
-        if (!isGroupId(id)) throw new Error(`no group ${id}`)
-        if (method === "GET") return json(documentOf(id, held[id]))
-        const body: unknown = JSON.parse(init?.body ?? "null")
-        puts.push({ group: id, body })
-        const custom = putResponse?.(id, body)
-        if (custom) return custom
-        return refuse ? json(refuse, 422) : json(configSaved(documentOf(id, held[id], "r2")))
-      }
-      if (url === "/api/smp/capture") return json({ taker: "READY" })
-      if (url === "/api/smp/area-editor") return run({ status: "DONE" })
-      if (url === "/api/smp/area-draft") {
-        const step: unknown = JSON.parse(init?.body ?? "null")
-        const reads = typeof step === "object" && step !== null && "step" in step && step.step === "READ"
-        if (!reads) return run({ status: "DONE" })
-        return run(draft ? { status: "DONE", answer: draft } : { status: "REFUSED", reason: "NO_AREA_DRAFT" })
-      }
-      if (url.startsWith("/api/commands/")) return json(runs.get(url.slice("/api/commands/".length)))
-      return json({ error: "not in this test" }, 404)
-    }),
-  )
-  return puts
-}
-
-function draw(node: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  return render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider>{node}</TooltipProvider>
-    </QueryClientProvider>,
-  )
-}
-
-function savebar(): HTMLElement {
-  const bar = document.querySelector<HTMLElement>('[data-slot="save-bar"]')
-  if (bar === null) throw new Error("no SaveBar is drawn")
-  return bar
-}
-
-afterEach(() => {
-  cleanup()
-  for (const id of GROUP_IDS) clearDraft(id)
-  vi.unstubAllGlobals()
-})
+afterEach(resetTopics)
 
 describe("the Gameplay topic", { timeout: 15_000 }, () => {
   it("marks a changed value, counts it in the one SaveBar and saves it to its own group with Ctrl+S", async () => {
@@ -108,12 +26,16 @@ describe("the Gameplay topic", { timeout: 15_000 }, () => {
 
     fireEvent.keyDown(window, { key: "s", ctrlKey: true })
 
-    await waitFor(() => expect(puts).toHaveLength(2))
-    expect(puts).toContainEqual({
-      group: "smp/deaths-and-graves",
-      body: { revision: "r1", changes: { "death-penalty": 8 } },
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(puts[0]).toEqual({
+      group: "batch",
+      body: {
+        groups: [
+          { service: "smp", name: "deaths-and-graves", revision: "r1", changes: { "death-penalty": 8 } },
+          { service: "smp", name: "rails", revision: "r1", changes: { "top-speed": 40 } },
+        ],
+      },
     })
-    expect(puts).toContainEqual({ group: "smp/rails", body: { revision: "r1", changes: { "top-speed": 40 } } })
   })
 
   it("keeps a half-typed number out of the draft and names the field in the SaveBar", async () => {

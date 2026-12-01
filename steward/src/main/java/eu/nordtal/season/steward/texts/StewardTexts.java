@@ -352,12 +352,6 @@ public interface StewardTexts {
                     @Arg("expected") Expected expected,
                     @Arg("text") @Example("far") String text);
 
-            @Name("A section that has to stay")
-            MessageRef keepSection(
-                    @Arg("path") @Example("rewards") String path,
-                    @Arg("field") @Example("name") String field,
-                    @Arg("value") @Example("Diamond") String value);
-
             @Name("No such backup")
             MessageRef noBackup(@Arg("backup") @Example("17") String backup);
 

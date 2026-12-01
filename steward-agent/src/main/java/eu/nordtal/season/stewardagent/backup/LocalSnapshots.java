@@ -3,7 +3,7 @@ package eu.nordtal.season.stewardagent.backup;
 import eu.nordtal.season.database.DatabaseRole;
 import eu.nordtal.season.internalapi.agent.Retention;
 import eu.nordtal.season.internalapi.agent.SnapshotResult;
-import eu.nordtal.season.stewardagent.config.RunSpec;
+import eu.nordtal.season.settings.network.BackupSpec;
 import eu.nordtal.season.stewardagent.docker.Docker;
 import eu.nordtal.season.stewardagent.run.Snapshots;
 import java.nio.file.Path;
@@ -15,7 +15,7 @@ import java.util.function.Supplier;
 /**
  * Saves the volumes as tar archives from their mounts and dumps the database inside its own container.
  *
- * It reads the database service and the patience from the runs group at every call.
+ * It reads the database service and the patience from the {@code network/backup} group at every call.
  */
 public final class LocalSnapshots implements Snapshots {
 
@@ -24,7 +24,7 @@ public final class LocalSnapshots implements Snapshots {
 
     private final TarSnapshots tars;
     private final DatabaseDump dump;
-    private final Supplier<RunSpec> config;
+    private final Supplier<BackupSpec> config;
     private final Runnable afterDatabaseRestore;
     private final OffsiteCopy offsite;
 
@@ -41,7 +41,7 @@ public final class LocalSnapshots implements Snapshots {
             final Path sourcesRoot,
             final Path backups,
             final Clock clock,
-            final Supplier<RunSpec> config,
+            final Supplier<BackupSpec> config,
             final Runnable afterDatabaseRestore,
             final OffsiteCopy.Destination offsite) {
         this.tars = new TarSnapshots(sourcesRoot, backups, clock);
@@ -53,12 +53,12 @@ public final class LocalSnapshots implements Snapshots {
 
     @Override
     public SnapshotResult saveDatabase() {
-        final String service = config.get().backup().databaseService();
+        final String service = config.get().databaseService();
         if (service.isBlank()) {
             return SnapshotResult.failed(
                     DATABASE,
                     Duration.ZERO,
-                    "backup.database-service is empty, so no database dump was taken. Nothing is wrong with the"
+                    "database-service is empty, so no database dump was taken. Nothing is wrong with the"
                             + " database; nothing was saved of it either.");
         }
         return dump.save(service, DatabaseRole.BACKUP.roleName());
@@ -76,12 +76,12 @@ public final class LocalSnapshots implements Snapshots {
 
     @Override
     public Pruned prune(final Retention policy, final Collection<String> inBackup) {
-        return tars.prune(policy, inBackup, config.get().backup().budgetPercent());
+        return tars.prune(policy, inBackup, config.get().budgetPercent());
     }
 
     @Override
     public Room room(final Collection<String> volumes) {
-        return tars.room(volumes, config.get().backup().keepFreePercent());
+        return tars.room(volumes, config.get().keepFreePercent());
     }
 
     @Override
@@ -101,7 +101,7 @@ public final class LocalSnapshots implements Snapshots {
 
     @Override
     public SnapshotResult restoreDatabase(final String dump) {
-        final SnapshotResult restored = this.dump.restore(config.get().backup().databaseService(), dump);
+        final SnapshotResult restored = this.dump.restore(config.get().databaseService(), dump);
         if (!restored.ok()) {
             return restored;
         }
@@ -118,7 +118,7 @@ public final class LocalSnapshots implements Snapshots {
     }
 
     private Duration patience() {
-        final Duration patience = Duration.ofMinutes(config.get().backup().patienceMinutes());
+        final Duration patience = Duration.ofMinutes(config.get().patienceMinutes());
         return patience.compareTo(LEAST_PATIENCE) < 0 ? LEAST_PATIENCE : patience;
     }
 }

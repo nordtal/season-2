@@ -11,7 +11,6 @@ import { NETWORK, NETWORK_PAGE, ServiceSettings } from "@/components/steward/set
 import { RouterTab } from "@/components/steward/router/router-tab"
 import { ServicePlugins } from "@/components/steward/plugins"
 import { HungerGamesActions } from "@/components/steward/game-actions"
-import { SmpActions, TRACK_FILE } from "@/components/steward/milestone-track"
 import { Announcements } from "@/components/steward/announcements"
 import { PageHead } from "@/components/steward/page-head"
 import { Stat } from "@/components/steward/stat"
@@ -210,10 +209,8 @@ function ServiceView({
   const alertsUnavailable = alertsUnavailableCause(alerts)
   const serviceAlerts = alertsForService(name, currentAlerts(alerts))
   const { stateAlerts, extraAlerts } = partitionServiceAlerts(service.data, serviceAlerts)
-  const configs = useConfigs()
   const tabs = useServiceTabs(name, gateFirst)
   const { run } = useRunLock()
-  const hasTrackFile = (configs.data ?? []).some((item) => item.path === TRACK_FILE)
 
   /**
    * A tab that the service lacks goes back to its default tab and replaces the entry, so Back skips it.
@@ -309,7 +306,6 @@ function ServiceView({
           }
         />
         {/* Their own area under the console, because the header's actions are about the container. */}
-        {name === "smp" ? <SmpActions hasDefinition={hasTrackFile} /> : null}
         {name === "hunger-games" ? <HungerGamesActions /> : null}
       </TabsContent>
 

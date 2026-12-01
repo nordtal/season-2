@@ -10,7 +10,6 @@ import { npcPath } from "@/lib/npc-paths"
 import { readNpcDraft, setNpcDraft, useNpcDraft, useNpcDraftIds } from "@/lib/npc-drafts"
 import { finalRun } from "@/lib/queries-commands"
 import { useDuplicateNpc, useNpcs, useRemoveNpc } from "@/lib/queries-npcs"
-import { useConfigs, useDescriptors } from "@/lib/queries"
 import { onPendingJump, takePendingJump } from "@/lib/settings-search"
 import { useShortcut } from "@/lib/shortcuts"
 import { message, t } from "@/lib/texts"
@@ -21,12 +20,11 @@ import { FilterBar, SearchField } from "@/components/steward/filter-bar"
 import { NpcEditor, npcTitle } from "@/components/steward/npc/editor"
 import { NpcHead } from "@/components/steward/npc/preview"
 import { PageHead } from "@/components/steward/page-head"
-import { Panel } from "@/components/steward/panel"
 import { QueryState, SkeletonText } from "@/components/steward/query-state"
 import { RowActions as SharedRowActions, type RowAction } from "@/components/steward/row-actions"
 import { SettingsService } from "@/components/steward/reference-picker"
-import { DIALOGUE_FILE, NETWORK, fileItemOf } from "@/components/steward/settings"
-import { ConfigFile } from "@/components/steward/settings-config"
+import { DIALOGUE_FILE, NETWORK } from "@/components/steward/settings"
+import { NpcDialogueSettings } from "@/components/steward/settings-topics/npc-dialogue"
 import type { Target } from "@/components/steward/settings-view"
 import { Hint, StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
@@ -583,21 +581,9 @@ function NpcList() {
 
 /** How a dialogue types, zooms and ends, for every NPC on every server. A palette hit on one of them lands here. */
 function DialogueSettings({ target }: { target: Target | null }) {
-  const configs = useConfigs()
-  const descriptors = useDescriptors()
-  const location = configs.data?.find((each) => each.path === DIALOGUE_FILE)
-  if (configs.isSuccess && location === undefined) return null
   return (
-    <Panel title={t("steward.npcs.dialogue-settings")}>
-      <QueryState query={configs} rows={4}>
-        {() =>
-          location ? (
-            <SettingsService value={NETWORK}>
-              <ConfigFile item={fileItemOf(location, descriptors.data ?? [])} target={target} />
-            </SettingsService>
-          ) : null
-        }
-      </QueryState>
-    </Panel>
+    <SettingsService value={NETWORK}>
+      <NpcDialogueSettings title={t("steward.npcs.dialogue-settings")} focus={target?.id} />
+    </SettingsService>
   )
 }

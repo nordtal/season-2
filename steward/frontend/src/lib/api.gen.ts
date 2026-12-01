@@ -667,7 +667,33 @@ export type ConfigDocument = {
   readable: boolean
   writable: boolean
   revision: string
-  entries: ConfigEntry[]
+  values: Record<string, unknown>
+  overriddenPaths: string[]
+  environment: string[]
+  choiceLabels?: Record<string, ConfigChoiceLabels>
+}
+
+export type ConfigEntry = {
+  path: string
+  key: string
+  label: string
+  explanation: string
+  noExplanationNeeded: boolean
+  kind: ConfigShape
+  type: SettingType
+  editable: boolean
+  secret: boolean
+  environmentOverridden: boolean
+  filled: boolean
+  value?: string
+  items?: string[]
+  template?: ConfigEntry[]
+  sections?: ConfigEntry[][]
+  choices?: ConfigChoices
+  refers?: ConfigReference
+  appliesWhen?: ConfigCondition
+  rules?: ConfigRule[]
+  position?: Shape
 }
 
 export type ConfigSaved = {
@@ -675,10 +701,19 @@ export type ConfigSaved = {
   reload: ReloadOutcome
 }
 
+export type ConfigBatchSaveRequest = {
+  groups: ConfigGroupSaveRequest[]
+}
+
+export type ConfigBatchSaved = {
+  groups: ConfigSaved[]
+}
+
 export type ConfigRefused = {
   error: string
   code: string
   refusal?: ConfigBreach
+  group?: string
 }
 
 export type PluginDescriptor = {
@@ -1402,28 +1437,47 @@ export type ReloadOutcome = {
   message: MessageRef
 }
 
-export type ConfigEntry = {
-  path: string
+export type ConfigChoiceLabels = {
+  names?: Record<string, string>
+  icons?: Record<string, string>
+}
+
+export type ConfigShape = "SCALAR" | "LIST" | "MAP" | "SECTIONS"
+
+export type SettingType = "STRING" | "INTEGER" | "DECIMAL" | "BOOLEAN"
+
+export type ConfigChoices = {
+  values: string[]
+  strict: boolean
+  names?: Record<string, string>
+  icons?: Record<string, string>
+}
+
+export type ConfigReference = {
+  to: ReferenceKind
+  dependsOn?: string
+  optional: boolean
+  except?: string[]
+}
+
+export type ConfigCondition = {
   key: string
-  label: string
-  explanation: string
-  noExplanationNeeded: boolean
-  kind: ConfigShape
-  type: SettingType
-  editable: boolean
-  secret: boolean
-  environmentOverridden: boolean
-  filled: boolean
-  value?: string
-  items?: string[]
-  template?: ConfigEntry[]
-  sections?: ConfigEntry[][]
-  choices?: ConfigChoices
-  protectedEntry?: ConfigProtectedEntry
-  refers?: ConfigReference
-  appliesWhen?: ConfigCondition
-  rules?: ConfigRule[]
-  position?: Shape
+  values: string[]
+}
+
+export type ConfigRule = {
+  rule: SettingRule
+  limit?: number
+  field?: string
+}
+
+export type Shape = "SPOT" | "BLOCK" | "AREA" | "CENTRE"
+
+export type ConfigGroupSaveRequest = {
+  service: string
+  name: string
+  revision: string
+  changes: Record<string, unknown>
 }
 
 export type ConfigBreach = {
@@ -1844,41 +1898,22 @@ export type PluginGroup = "nordtal" | "preinstalled" | "added"
 
 export type ReloadStatus = "APPLIED" | "RESTART_REQUIRED"
 
-export type ConfigShape = "SCALAR" | "LIST" | "MAP" | "SECTIONS"
-
-export type SettingType = "STRING" | "INTEGER" | "DECIMAL" | "BOOLEAN"
-
-export type ConfigChoices = {
-  values: string[]
-  strict: boolean
-  names?: Record<string, string>
-  icons?: Record<string, string>
-}
-
-export type ConfigProtectedEntry = {
-  field: string
-  value: string
-}
-
-export type ConfigReference = {
-  to: ReferenceKind
-  dependsOn?: string
-  optional: boolean
-  except?: string[]
-}
-
-export type ConfigCondition = {
-  key: string
-  values: string[]
-}
-
-export type ConfigRule = {
-  rule: SettingRule
-  limit?: number
-  field?: string
-}
-
-export type Shape = "SPOT" | "BLOCK" | "AREA" | "CENTRE"
+export type ReferenceKind =
+  | "ITEM"
+  | "BLOCK"
+  | "ENTITY_TYPE"
+  | "ADVANCEMENT"
+  | "STATISTIC"
+  | "SUBJECT"
+  | "ENCHANTMENT"
+  | "BIOME"
+  | "MOB_EFFECT"
+  | "SOUND_EVENT"
+  | "DAMAGE_TYPE"
+  | "COLOUR"
+  | "DISCORD_CHANNEL"
+  | "DISCORD_USER"
+  | "WORLD"
 
 export type SettingRule =
   | "REQUIRED"
@@ -2061,23 +2096,6 @@ export type DocumentItem = {
   option?: Record<string, string | string[]>
   when?: string
 }
-
-export type ReferenceKind =
-  | "ITEM"
-  | "BLOCK"
-  | "ENTITY_TYPE"
-  | "ADVANCEMENT"
-  | "STATISTIC"
-  | "SUBJECT"
-  | "ENCHANTMENT"
-  | "BIOME"
-  | "MOB_EFFECT"
-  | "SOUND_EVENT"
-  | "DAMAGE_TYPE"
-  | "COLOUR"
-  | "DISCORD_CHANNEL"
-  | "DISCORD_USER"
-  | "WORLD"
 
 export type DocumentSlotType = "BUTTON" | "SELECT" | "LIST" | "LANGUAGES" | "INPUT" | "ITEM" | "LABEL"
 

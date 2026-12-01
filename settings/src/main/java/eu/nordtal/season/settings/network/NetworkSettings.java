@@ -63,6 +63,10 @@ public final class NetworkSettings {
     public static final Group<SoundsSpec> SOUNDS =
             Group.of("sounds", SoundsSpec.class).whileRunning().networkWide();
 
+    /** Backup schedule, retention and disk policy shared by Steward and steward-agent. */
+    public static final Group<BackupSpec> BACKUP =
+            Group.of("backup", BackupSpec.class).whileRunning().networkWide();
+
     /** The widest zoom: above it the view would widen instead of narrow. */
     public static final double MOST_ZOOM = 1.0;
 

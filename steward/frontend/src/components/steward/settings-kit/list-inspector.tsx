@@ -14,6 +14,7 @@ export function ListInspector<R>({
   rows,
   rowKey,
   rowLabel,
+  renderLabel,
   renderDetail,
   selected,
   onSelect,
@@ -28,7 +29,8 @@ export function ListInspector<R>({
   label: string
   rows: R[]
   rowKey: (row: R, index: number) => string
-  rowLabel: (row: R, index: number) => ReactNode
+  rowLabel?: (row: R, index: number) => ReactNode
+  renderLabel?: (row: R, index: number) => ReactNode
   renderDetail?: (row: R, index: number) => ReactNode
   selected: number | null
   onSelect: (index: number) => void
@@ -81,7 +83,7 @@ export function ListInspector<R>({
                   trailing={renderDetail?.(row, index)}
                   onClick={() => onSelect(index)}
                 >
-                  {rowLabel(row, index)}
+                  {renderLabel ? renderLabel(row, index) : rowLabel?.(row, index)}
                 </ListRow>
               ))}
             </div>

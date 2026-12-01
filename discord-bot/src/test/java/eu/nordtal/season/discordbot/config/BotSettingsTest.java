@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,8 +12,6 @@ import eu.nordtal.season.discordbot.Mark;
 import eu.nordtal.season.settings.MemorySettingStore;
 import eu.nordtal.season.settings.SettingsException;
 import eu.nordtal.season.settings.network.NetworkSettings;
-import eu.nordtal.season.spec.annotation.Protected;
-import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -209,21 +206,12 @@ class BotSettingsTest {
     }
 
     @Test
-    void aLanguageListWithoutTheDefaultLanguageStopsTheBotNamingIt() {
-        final String message = refused(access(List.of(language("de", 33, 40))));
-
-        assertTrue(message.contains("no entry for 'en'"), message);
-    }
-
-    @Test
-    void aNetworkLanguageWithoutAnEntryStopsTheBotNamingIt() {
-        final String message = refused(
+    void aNetworkLanguageWithoutAnEntryStillStartsTheBot() throws Exception {
+        final AccessSpec config = taken(
                 access(List.of(language("en", 30, 39), language("de", 33, 40))),
                 new Languages(List.of("en", "de", "fr")));
 
-        assertAll(
-                () -> assertTrue(message.contains("no entry for 'fr'"), message),
-                () -> assertTrue(message.contains("the network speaks"), message));
+        assertEquals(2, config.languages().size());
     }
 
     @Test
@@ -237,10 +225,10 @@ class BotSettingsTest {
     }
 
     @Test
-    void anEmptyLanguageListStopsTheBot() {
-        final String message = refused(access(List.of()));
+    void anEmptyLanguageListStillStartsTheBot() throws Exception {
+        final AccessSpec config = taken(access(List.of()));
 
-        assertTrue(message.contains("no entry for 'en'"), message);
+        assertEquals(0, config.languages().size());
     }
 
     @Test
@@ -366,27 +354,6 @@ class BotSettingsTest {
                 () -> assertTrue(
                         error.getMessage().contains("NORDTAL_BOT_TOKEN"),
                         "the message has to name the variable to set: " + error.getMessage()));
-    }
-
-    /** The {@code @Protected} annotation and the startup rule of the bot name the same fallback language.
-     *
-     * Steward holds the removal refusal, so nothing at runtime detects a difference.
-     */
-    @Test
-    void theLanguageStewardRefusesToRemoveIsTheOneThisBotFallsBackTo() throws Exception {
-        final Method languages = AccessSpec.class.getMethod("languages");
-        final Protected annotation = languages.getAnnotation(Protected.class);
-        assertNotNull(
-                annotation,
-                "AccessSpec#languages() must carry @Protected - without it"
-                        + " steward lets an operator remove the fallback language through the API,"
-                        + " and the bot only notices on its next restart");
-        assertEquals("tag", annotation.field(), "@Protected has to match on the element's own tag field");
-        assertEquals(
-                NetworkSettings.defaultLanguages().tags().getFirst(),
-                annotation.value(),
-                "the protected tag and the fallback tag are the same language or the rule protects"
-                        + " the wrong entry");
     }
 
     @Test

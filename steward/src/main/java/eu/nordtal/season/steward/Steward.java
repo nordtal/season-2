@@ -125,6 +125,7 @@ public final class Steward {
      */
     record Configs(
             Setting<StewardSpec> handle,
+            Setting<eu.nordtal.season.settings.network.BackupSpec> backup,
             WebSpec web,
             WebEnvironmentSpec webEnvironment,
             StewardEnvironmentSpec stewardEnvironment,
@@ -172,11 +173,13 @@ public final class Steward {
             settings.load(NetworkSettings.NPC_DIALOGUE);
             settings.load(eu.nordtal.season.settings.Colours.GROUP);
             settings.load(NetworkSettings.SOUNDS);
+            final Setting<eu.nordtal.season.settings.network.BackupSpec> backup = settings.load(NetworkSettings.BACKUP);
             final Setting<PricesSpec> prices = settings.load(NetworkSettings.PRICES);
             final Setting<LanguageAndTimeSpec> languageAndTime = settings.load(NetworkSettings.LANGUAGE_AND_TIME);
             final LanguageAndTimeSpec currentLanguageAndTime = languageAndTime.get();
             return new Configs(
                     handle,
+                    backup,
                     web,
                     webEnvironment,
                     stewardEnvironment,
@@ -221,9 +224,15 @@ public final class Steward {
         final Clock zoned = NetworkTime.dynamicClock(configs::currentZone);
         final Data data = new Data(database, zoned);
 
-        try (Schedules schedules =
-                        new Schedules(data.updates(), configs.handle()::get, CLOCK, configs::currentZone, scheduler);
-                StackApi stack = buildStack(configs.handle(), agent, database, data, configs::currentZone, scheduler)) {
+        try (Schedules schedules = new Schedules(
+                        data.updates(),
+                        configs.backup()::get,
+                        configs.handle()::get,
+                        CLOCK,
+                        configs::currentZone,
+                        scheduler);
+                StackApi stack = buildStack(
+                        configs.backup(), configs.handle(), agent, database, data, configs::currentZone, scheduler)) {
             // Starts after the readiness marker, so an interface failure cannot keep the servers down.
             final Web web = startWeb(configs, stack, agent, data, scheduler);
             try {
@@ -276,6 +285,7 @@ public final class Steward {
 
     /** Builds the stack routes the web serves. */
     static StackApi buildStack(
+            final Setting<eu.nordtal.season.settings.network.BackupSpec> backup,
             final Setting<StewardSpec> handle,
             final AgentClient agent,
             final Database database,
@@ -287,10 +297,11 @@ public final class Steward {
                 agent,
                 data.updates(),
                 () -> {
+                    final eu.nordtal.season.settings.network.BackupSpec currentBackup = backup.get();
                     final StewardSpec current = handle.get();
                     return new StackApi.Nightly(
-                            current.backup().at(),
-                            current.backup().days(),
+                            currentBackup.at(),
+                            currentBackup.days(),
                             current.update().at(),
                             current.update().days(),
                             zone.get());
@@ -347,13 +358,19 @@ public final class Steward {
         } catch (final SettingsException broken) {
             log.warn("language-and-time rejected, current values kept: cause={}", broken.getMessage());
         }
+        boolean backupChanged = false;
+        try {
+            backupChanged = configs.backup().reload();
+        } catch (final SettingsException broken) {
+            log.warn("backup settings rejected, current values kept: cause={}", broken.getMessage());
+        }
         boolean stewardChanged = false;
         try {
             stewardChanged = configs.handle().reload();
         } catch (final SettingsException broken) {
             log.warn("steward settings rejected, current values kept: cause={}", broken.getMessage());
         }
-        if (stewardChanged || zoneChanged) {
+        if (backupChanged || stewardChanged || zoneChanged) {
             schedules.arm();
         }
         if (stewardChanged && paymentLoop != null) {

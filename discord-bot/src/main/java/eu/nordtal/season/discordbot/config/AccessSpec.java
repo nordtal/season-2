@@ -1,6 +1,5 @@
 package eu.nordtal.season.discordbot.config;
 
-import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.settings.Refers;
 import eu.nordtal.season.settings.rule.Entries;
 import eu.nordtal.season.settings.rule.Longest;
@@ -11,7 +10,6 @@ import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
 import eu.nordtal.season.spec.annotation.Order;
-import eu.nordtal.season.spec.annotation.Protected;
 import eu.nordtal.season.spec.annotation.Reload;
 import java.util.List;
 
@@ -34,8 +32,6 @@ public interface AccessSpec {
     @Name("Languages")
     @Key("languages")
     @Entries(most = BotSettings.MAX_CHOICES)
-    // BotSettings#validateLanguages and steward's schema reader both read this annotation.
-    @Protected(field = "tag", value = Locales.DEFAULT_TAG)
     @NoExplanationNeeded
     default List<LanguageSpec> languages() {
         return DefaultLanguages.LIST;

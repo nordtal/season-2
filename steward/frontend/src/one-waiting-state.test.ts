@@ -59,28 +59,9 @@ const NO_WAITING_SHAPE = new Map<string, string>([
     "The tones and glyphs only colour a line of text drawn from the start; until they arrive it is drawn plain.",
   ],
   [
-    "components/steward/game-item.tsx",
-    "The catalogue only names an item's enchantments and translated text, which show by their id until it arrives;" +
-      " the tile or dialog that draws the item waited for its group.",
-  ],
-  [
-    "components/steward/config-controls.tsx",
-    "The catalogue only adds a choice's icon beside its name, which is drawn from the start.",
-  ],
-  [
-    "components/steward/milestones/parts.tsx",
-    "The catalogue only adds the objective type's icon, drawn by its name until then, and hides a subject field" +
-      " for a statistic that counts none; the editor that draws them waited for the group.",
-  ],
-  [
     "app/step-up.tsx",
     "useMe is read for one number in a sentence, behind a default of five minutes. There is no" +
       " surface to reserve.",
-  ],
-  [
-    "components/steward/game-groups/area-3d-editor.tsx",
-    "useSaveConfig is a mutation, and useConfig reads smp/worlds only to list world names beside the" +
-      " areas already loaded with the group. The editor waited for its group.",
   ],
   [
     "components/steward/message-editor/short-text-editor.tsx",
@@ -89,6 +70,15 @@ const NO_WAITING_SHAPE = new Map<string, string>([
   [
     "components/steward/translations-view.tsx",
     "useTranslationSearch adds server hits to the local list already drawn from the start; the page waited for the texts.",
+  ],
+  [
+    "components/steward/game-item.tsx",
+    "The catalogue only names an item's enchantments and translated text, which show by their id until it arrives;" +
+      " the tile or dialog that draws the item waited for its group.",
+  ],
+  [
+    "components/steward/settings-topics/milestones.tsx",
+    "useGameData only hides the subjects field when a statistic has no subject registry; SettingsWorkspace handles the loading state.",
   ],
 ])
 

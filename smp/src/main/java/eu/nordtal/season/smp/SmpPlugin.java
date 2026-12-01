@@ -430,6 +430,9 @@ public final class SmpPlugin extends NordtalPlugin {
 
     @Override
     protected <T> @Nullable SettingRefused refusesAtStart(final Group<T> group, final T value) {
+        if (value instanceof final CustomBorderSpec customBorder) {
+            return MilestoneProgressCheck.regionsRefusal(group.name(), milestoneSettings.get(), customBorder);
+        }
         if (!(value instanceof final MilestonesSpec milestones)) {
             return null;
         }
@@ -446,6 +449,11 @@ public final class SmpPlugin extends NordtalPlugin {
                     .getFirst();
             final String objective = first.objectiveKey() == null ? first.milestoneKey() : first.objectiveKey();
             return new SettingRefused(group.name(), SettingRule.OBJECTIVE_NAMES, objective, sentence);
+        }
+        final SettingRefused regionRefusal =
+                MilestoneProgressCheck.regionsRefusal(group.name(), milestones, customBorderSettings.get());
+        if (regionRefusal != null) {
+            return regionRefusal;
         }
         final StoredProgress stored = trackRows == null
                 ? StoredProgress.none()

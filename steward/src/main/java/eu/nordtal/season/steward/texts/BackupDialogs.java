@@ -12,7 +12,4 @@ public interface BackupDialogs {
 
     @Name("No night")
     MessageRef noNight();
-
-    @Name("Retention saved")
-    MessageRef retentionSaved();
 }

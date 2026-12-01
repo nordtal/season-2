@@ -1,0 +1,121 @@
+package eu.nordtal.season.settings.network;
+
+import eu.nordtal.season.settings.rule.Between;
+import eu.nordtal.season.settings.rule.Positive;
+import eu.nordtal.season.spec.annotation.ConfigSpec;
+import eu.nordtal.season.spec.annotation.Explain;
+import eu.nordtal.season.spec.annotation.Key;
+import eu.nordtal.season.spec.annotation.Name;
+import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
+import eu.nordtal.season.spec.annotation.Order;
+import java.util.List;
+
+/**
+ * Holds the {@code network/backup} group shared by Steward (schedule) and steward-agent (retention and disk policy).
+ */
+@ConfigSpec
+public interface BackupSpec {
+
+    @Order(1)
+    @Name("Time of day")
+    @Key("at")
+    @Explain("Empty means no nightly backup.")
+    default String at() {
+        return "04:45";
+    }
+
+    @Order(2)
+    @Name("Days")
+    @Key("days")
+    @Explain("An empty list means no nightly backup.")
+    default List<String> days() {
+        return List.of("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY");
+    }
+
+    /** The newest days in full, then one a week, then one a month, counted in days rather than files. */
+    @Order(3)
+    @Name("Retention")
+    @Key("retention")
+    @NoExplanationNeeded
+    RetentionSpec retention();
+
+    /** pg_dump runs inside this service, so its version matches. */
+    @Order(4)
+    @Name("Database service")
+    @Key("database-service")
+    @Explain("Empty turns off the database dump.")
+    default String databaseService() {
+        return "postgres";
+    }
+
+    /** Never a series' newest verified one. */
+    @Order(5)
+    @Name("Disk budget (percent)")
+    @Key("budget-percent")
+    @Between(least = 1, most = 100)
+    @Explain("Past it the oldest archive of the largest series is deleted.")
+    default int budgetPercent() {
+        return 30;
+    }
+
+    /** The refusal comes before anything stops, and the failed run alerts. */
+    @Order(6)
+    @Name("Free space kept (percent)")
+    @Key("keep-free-percent")
+    @Between(least = 0, most = 100)
+    @Explain("A backup that would leave less free than this is refused.")
+    default int keepFreePercent() {
+        return 10;
+    }
+
+    /** A FAILED result alerts the admins. */
+    @Order(7)
+    @Name("Patience (minutes)")
+    @Key("patience-minutes")
+    @Positive
+    @Explain("Past it the snapshot gives up and restarts the servers.")
+    default int patienceMinutes() {
+        return 30;
+    }
+
+    /** How long a backup is kept. {@code Retention} in steward-agent does the arithmetic. */
+    @ConfigSpec
+    interface RetentionSpec {
+
+        /** Several runs on one day count as that day. */
+        @Order(1)
+        @Name("Daily")
+        @Key("daily")
+        @NoExplanationNeeded
+        default int daily() {
+            return 14;
+        }
+
+        /** Counted from this week, so the first weeks overlap the daily window. */
+        @Order(2)
+        @Name("Weekly")
+        @Key("weekly")
+        @Explain("0 ends the history where the daily window ends.")
+        default int weekly() {
+            return 8;
+        }
+
+        /** Six months of history take six archives per volume. */
+        @Order(3)
+        @Name("Monthly")
+        @Key("monthly")
+        @Explain("0 turns the monthly step off.")
+        default int monthly() {
+            return 6;
+        }
+
+        /** Inside the window only the disk budget deletes. */
+        @Order(4)
+        @Name("Collapse after (days)")
+        @Key("collapse-after-days")
+        @NoExplanationNeeded
+        default int collapseAfterDays() {
+            return 3;
+        }
+    }
+}

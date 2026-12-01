@@ -222,19 +222,7 @@ class LiveSwapTest {
     }
 
     private static RunSpec defaults() {
-        return new RunSpec() {
-
-            @Override
-            public RunSpec.BackupSpec backup() {
-                return new RunSpec.BackupSpec() {
-
-                    @Override
-                    public RetentionSpec retention() {
-                        return new RetentionSpec() {};
-                    }
-                };
-            }
-        };
+        return new RunSpec() {};
     }
 
     /** A clock that moves only when the run sleeps, and a stand-in smp that settles each pack request it sees. */

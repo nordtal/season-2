@@ -27,7 +27,8 @@ describe("a setting group's values", () => {
   it("reads a nested group by the dotted path of each value and keeps the default of a value the document lacks", () => {
     const group = settingGroup("smp/border")
     const document = documentOf("smp/border", { "border-centre": { x: 12, z: -7 } })
-    const lacking = { ...document, entries: document.entries.filter((entry) => entry.path !== "end-border-diameter") }
+    const { "end-border-diameter": _omitted, ...rest } = document.values
+    const lacking = { ...document, values: rest }
     const values = valuesOf(group, lacking)
     expect(values["border-centre"]).toEqual({ x: 12, z: -7 })
     expect(values["end-border-diameter"]).toBe(group.defaults["end-border-diameter"])

@@ -28,8 +28,15 @@ public final class Routes {
      * The setting groups, as service/name, whose save needs a step-up.
      * They decide what the stack runs, Steward's sign-in, and the pack every player's client downloads.
      */
-    private static final Set<String> FRESH_KEY_GROUPS =
-            Set.of("steward/steward", "steward/web", "steward-agent/runs", "proxy/pack");
+    private static final Set<String> FRESH_KEY_GROUPS = Set.of(
+            "steward/steward",
+            "steward/web",
+            "steward-agent/runs",
+            "proxy/pack",
+            "network/prices",
+            "discord-bot/access",
+            "network/players",
+            "network/backup");
 
     private Routes() {}
 
@@ -93,6 +100,24 @@ public final class Routes {
     private static void settingRoutes(final StackApi api, final JavalinConfig config, final Caller caller) {
         config.routes.get("/api/descriptors", ctx -> ctx.json(api.agent.descriptors()), Gate.KEY_HELD);
         config.routes.get("/api/setting-groups", ctx -> api.settings.list(ctx), Gate.KEY_HELD);
+        config.routes.put(
+                "/api/setting-groups",
+                ctx -> {
+                    final var items = api.settings.parseBatch(ctx.body());
+                    for (final var item : items) {
+                        if (needsFreshKeyForSettings(item.service(), item.name())) {
+                            caller.requireFreshKey(ctx);
+                            break;
+                        }
+                    }
+                    final var saved = api.settings.saveBatch(items, caller.actor(ctx));
+                    for (final var item : items) {
+                        Journaling.line(ctx, new JournalDetail.SettingsSaved(item.service(), item.name()));
+                    }
+                    ctx.json(saved);
+                },
+                Gate.KEY_HELD,
+                Journaled.as(JournalAction.SAVE_SETTINGS));
         config.routes.get("/api/setting-groups/{service}/{name}", ctx -> api.settings.one(ctx), Gate.KEY_HELD);
         config.routes.put(
                 "/api/setting-groups/{service}/{name}",

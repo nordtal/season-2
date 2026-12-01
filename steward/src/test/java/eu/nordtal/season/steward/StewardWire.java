@@ -31,7 +31,6 @@ import eu.nordtal.season.messages.value.Kind;
 import eu.nordtal.season.settings.Refers;
 import eu.nordtal.season.settings.rule.DeclaredRule;
 import eu.nordtal.season.settings.rule.SettingRules;
-import eu.nordtal.season.spec.schema.SchemaNode;
 import eu.nordtal.season.steward.access.AccessApi;
 import eu.nordtal.season.steward.access.JournalPage;
 import eu.nordtal.season.steward.access.PackExemptionApi;
@@ -168,7 +167,11 @@ public final class StewardWire {
             PluginsForward.PluginFileEdit.class,
             SettingsDocument.Location.class,
             SettingsDocument.Document.class,
+            // The schema nodes in settings.gen.json and the place fields of the settings kit use its shape.
+            SettingsDocument.Entry.class,
             SettingsApi.Saved.class,
+            SettingsApi.BatchSaveRequest.class,
+            SettingsApi.BatchSaved.class,
             SettingsRefusal.Answer.class,
             AgentWire.Descriptor.class,
             MessagesApi.Texts.class,
@@ -249,7 +252,11 @@ public final class StewardWire {
             Map.entry(ImageResult.State.class, "ImageState"),
             Map.entry(SettingsDocument.Location.class, "ConfigLocation"),
             Map.entry(SettingsDocument.Document.class, "ConfigDocument"),
+            Map.entry(SettingsDocument.ChoiceLabels.class, "ConfigChoiceLabels"),
             Map.entry(SettingsApi.Saved.class, "ConfigSaved"),
+            Map.entry(SettingsApi.GroupSaveRequest.class, "ConfigGroupSaveRequest"),
+            Map.entry(SettingsApi.BatchSaveRequest.class, "ConfigBatchSaveRequest"),
+            Map.entry(SettingsApi.BatchSaved.class, "ConfigBatchSaved"),
             Map.entry(SettingsRefusal.Answer.class, "ConfigRefused"),
             Map.entry(SettingRules.Breach.class, "ConfigBreach"),
             Map.entry(DeclaredRule.class, "ConfigRule"),
@@ -257,7 +264,6 @@ public final class StewardWire {
             Map.entry(SettingsDocument.Shape.class, "ConfigShape"),
             Map.entry(SettingsDocument.Choices.class, "ConfigChoices"),
             Map.entry(SettingsDocument.Condition.class, "ConfigCondition"),
-            Map.entry(SchemaNode.ProtectedEntry.class, "ConfigProtectedEntry"),
             Map.entry(SettingsDocument.Reference.class, "ConfigReference"),
             Map.entry(Refers.To.class, "ReferenceKind"),
             Map.entry(Reloading.class, "ReloadOutcome"),

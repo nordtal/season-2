@@ -576,7 +576,8 @@ public final class StewardPreview {
             final Database database,
             final Data data,
             final ProcessScheduler scheduler) {
-        return Steward.buildStack(configs.handle(), client, database, data, configs.zone()::get, scheduler);
+        return Steward.buildStack(
+                configs.backup(), configs.handle(), client, database, data, configs.zone()::get, scheduler);
     }
 
     /** Makes the invented admin a member of the stand-in and an admin, the root of an empty tree or else below it. */

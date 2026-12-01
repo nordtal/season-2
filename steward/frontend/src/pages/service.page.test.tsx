@@ -47,10 +47,10 @@ function backend(
       return json(200, [
         {
           service: "smp",
-          name: "config.yml",
-          path: "smp/config.yml",
-          label: "",
-          live: true,
+          name: "worlds",
+          path: "smp/worlds",
+          label: "Worlds",
+          live: false,
           readable: true,
           writable: true,
         },
@@ -134,16 +134,6 @@ describe("ServicePage - the head and the tabs", () => {
     expect(tipOf(badge)).toContain("docker socket refused")
   })
 
-  it("puts the milestone track under the console, which a phone then reaches first", async () => {
-    vi.stubGlobal("EventSource", SilentEventSource)
-    vi.stubGlobal("fetch", backend(row("smp", { hasPlugins: true })))
-    draw("/services/smp")
-
-    const track = await screen.findByText("Milestone track")
-    const console = screen.getByRole("region", { name: "Console" })
-    expect(console.compareDocumentPosition(track) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
   it("gives the bot an Announcements tab, and no other service", async () => {
     vi.stubGlobal("EventSource", SilentEventSource)
     vi.stubGlobal("fetch", backend(row("discord-bot", { hasPlugins: false })))
@@ -157,7 +147,7 @@ describe("ServicePage - the head and the tabs", () => {
     cleanup()
     vi.stubGlobal("fetch", backend(row("smp", { hasPlugins: true })))
     draw("/services/smp")
-    expect(await screen.findByText("Milestone track")).toBeTruthy()
+    expect(await screen.findByRole("tab", { name: /console/i })).toBeTruthy()
     expect(screen.queryByRole("tab", { name: /announcements/i })).toBeNull()
   })
 
@@ -354,7 +344,7 @@ describe("ServicePage - leaving Settings on a wide screen", () => {
     vi.stubGlobal("fetch", backend(row("smp", { hasPlugins: true })))
     const router = draw("/services/smp?tab=settings")
 
-    await screen.findByRole("button", { name: /config/i })
+    await screen.findByRole("button", { name: /worlds/i })
     await waitFor(() => expect(router.state.location.search).toEqual({ tab: "settings" }))
 
     const console = screen.getByRole("tab", { name: /console/i })
@@ -372,7 +362,7 @@ describe("ServicePage - leaving Settings on a wide screen", () => {
     vi.stubGlobal("fetch", backend(row("smp", { hasPlugins: true })))
     const router = draw("/services/smp?tab=settings")
 
-    await screen.findByRole("button", { name: /config/i })
+    await screen.findByRole("button", { name: /worlds/i })
     await router.navigate({ to: "/services/$name", params: { name: "proxy" }, search: {} })
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(router.state.location.pathname).toBe("/services/proxy")

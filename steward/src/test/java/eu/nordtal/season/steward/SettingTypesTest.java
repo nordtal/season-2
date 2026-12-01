@@ -32,6 +32,6 @@ class SettingTypesTest {
         final List<String> ids =
                 SettingRoots.ROOTS.stream().map(SettingRoots.Root::id).toList();
         assertEquals(ids.stream().distinct().toList(), ids);
-        assertEquals(37, ids.size());
+        assertEquals(38, ids.size());
     }
 }

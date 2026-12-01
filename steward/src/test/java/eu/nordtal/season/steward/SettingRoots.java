@@ -9,7 +9,6 @@ import eu.nordtal.season.settings.Group;
 import eu.nordtal.season.settings.SettingsException;
 import eu.nordtal.season.settings.network.NetworkSettings;
 import eu.nordtal.season.steward.config.StewardSettings;
-import eu.nordtal.season.steward.config.WebSpec;
 import eu.nordtal.season.stewardagent.config.AgentSettings;
 import java.util.List;
 import org.slf4j.LoggerFactory;
@@ -63,16 +62,17 @@ public final class SettingRoots {
             new Root("steward", NetworkSettings.PRESTIGE),
             new Root("steward", Colours.GROUP),
             new Root("steward", NetworkSettings.SOUNDS),
+            new Root("steward", NetworkSettings.BACKUP),
             restart("proxy", "gate", "eu.nordtal.season.proxy.config.GateSpec"),
             live("proxy", "pack", "eu.nordtal.season.proxy.config.PackSpec"),
             new Root("steward", NetworkSettings.NPC_DIALOGUE),
             new Root("steward", NetworkSettings.PRICES),
-            restart("discord-bot", "access", "eu.nordtal.season.discordbot.config.AccessSpec"),
+            live("discord-bot", "access", "eu.nordtal.season.discordbot.config.AccessSpec"),
             live("discord-bot", "onboarding", "eu.nordtal.season.discordbot.config.OnboardingSpec"),
             restart("discord-bot", "bot", "eu.nordtal.season.discordbot.config.BotSpec"),
             new Root("steward", StewardSettings.stewardGroup()),
             new Root("steward", StewardSettings.alertsGroup()),
-            new Root("steward", Group.of("web", WebSpec.class)),
+            new Root("steward", StewardSettings.webGroup()),
             new Root("steward-agent", AgentSettings.runsGroup()));
 
     private SettingRoots() {}

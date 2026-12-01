@@ -5,7 +5,9 @@ import { Failure, SkeletonText } from "@/components/steward/query-state"
 import { RecreateButton } from "@/components/steward/recreate"
 import { SaveBar } from "@/components/steward/save-bar"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { announceSave } from "@/lib/announce-save"
 import { ApiError } from "@/lib/api"
+import { useSaveConfigBatch } from "@/lib/queries-settings"
 import { combined, type SavableGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
@@ -41,8 +43,48 @@ export function SettingsWorkspace({
   const loading = groups.some((group) => group.loading)
   const failure = groups.find((group) => group.failure !== null)?.failure ?? null
   const missing = failure instanceof ApiError && failure.status === 404
+  const batch = useSaveConfigBatch()
   const draft = combined(groups)
+  const refused = groups.filter((group) => group.document?.problem)
   const restarting = [...new Set(groups.filter((group) => group.restartDue).map((group) => group.group.service))]
+
+  const saveAll = () => {
+    const entries = groups
+      .map((group) => {
+        const payload = group.batchPayload()
+        return payload === null ? null : { group, ...payload }
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null)
+    if (entries.length === 0) return
+    if (entries.length === 1) {
+      entries[0].group.save()
+      return
+    }
+    const totalChanges = entries.reduce((sum, entry) => sum + Object.keys(entry.snapshot).length, 0)
+    const label = t("steward.settings.settings-saved", { count: totalChanges })
+    entries.forEach((entry) => entry.group.onBatchStarted(entry.snapshot))
+    batch.mutate(
+      entries.map((entry) => entry.request),
+      {
+        onSuccess: (result) => {
+          entries.forEach((entry, index) => {
+            const saved = result.groups[index]
+            if (saved) entry.group.onBatchSuccess(saved, entry.snapshot)
+          })
+          const restart = result.groups.find((item) => item.reload.status === "RESTART_REQUIRED")
+          announceSave(label, (restart ?? result.groups[0])?.reload)
+        },
+        onError: (error) => {
+          const err = error instanceof Error ? error : new Error(String(error))
+          const named = error instanceof ApiError ? error.body?.group : undefined
+          const refusalGroup = typeof named === "string" ? named : null
+          const matching = refusalGroup ? entries.filter((entry) => entry.group.id === refusalGroup) : []
+          const target = matching.length > 0 ? new Set(matching) : new Set([entries[0]])
+          entries.forEach((entry) => entry.group.onBatchError(target.has(entry) ? err : null))
+        },
+      },
+    )
+  }
 
   useEffect(() => {
     if (!loading) focusField(focus)
@@ -84,6 +126,15 @@ export function SettingsWorkspace({
       <header className="flex min-h-control shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2">
         <h2 className="font-heading text-heading font-semibold tracking-tight">{title}</h2>
       </header>
+      {refused.map((group) => (
+        <div
+          key={`${group.id}-problem`}
+          role="alert"
+          className="flex shrink-0 items-center gap-2 border-b border-border bg-card px-4 py-2 text-label text-destructive"
+        >
+          {t("steward.settings.refused", { problem: group.document?.problem ?? "" })}
+        </div>
+      ))}
       {restarting.map((service) => (
         <div
           key={service}
@@ -99,12 +150,12 @@ export function SettingsWorkspace({
       {body}
       <SaveBar
         changes={draft.changes}
-        saving={draft.saving}
+        saving={draft.saving || batch.isPending}
         error={draft.error}
         saveError={draft.saveError}
         onJumpToError={draft.errorField === undefined ? undefined : () => focusField(draft.errorField)}
         onDiscard={draft.discard}
-        onSave={draft.save}
+        onSave={saveAll}
         className="max-lg:sticky max-lg:bottom-0 max-lg:z-20"
       />
     </section>

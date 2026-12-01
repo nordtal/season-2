@@ -197,7 +197,12 @@ export function ReferenceMarks({
         const choice = choiceFor(choices.choices, value)
         const name = choice?.name ?? value
         if (choices.choices.length > 0 && !choice) {
-          return (
+          return named ? (
+            <span key={`${value}-${index}`} className="inline-flex min-w-0 items-center gap-1">
+              <TERM_ICON.warning aria-hidden className="size-4 shrink-0 text-warning" />
+              <span className="truncate text-xs">{value}</span>
+            </span>
+          ) : (
             <TERM_ICON.warning key={`${value}-${index}`} aria-label={value} className="size-5 shrink-0 text-warning" />
           )
         }
@@ -280,6 +285,7 @@ export function ReferencePicker({
       return (
         <div className="flex min-w-0 items-center gap-1.5">
           {typed}
+          {action}
           <Hint tip={choices.unavailable}>
             <span
               tabIndex={0}
@@ -294,7 +300,14 @@ export function ReferencePicker({
     }
     return (
       <div className="flex flex-col gap-1.5">
-        {typed}
+        {action === undefined ? (
+          typed
+        ) : (
+          <div className="flex min-w-0 items-center gap-1.5">
+            {typed}
+            {action}
+          </div>
+        )}
         <p className="text-xs text-muted-foreground">{choices.unavailable}</p>
       </div>
     )

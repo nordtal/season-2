@@ -1,10 +1,9 @@
-import { Hint } from "@/components/steward/status"
+import { Hint, Tip } from "@/components/steward/status"
 import { PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { useState, type ReactNode } from "react"
 
 import type { ConfigEntry, ConfigReference } from "@/lib/api"
 import { AskThenAct } from "@/components/steward/ask-then-act"
-import { problemOf } from "@/components/steward/config-controls"
 import { ReferencePicker } from "@/components/steward/reference-picker"
 import { type Term, TERM_ICON } from "@/components/steward/term-icons"
 import { Button } from "@/components/ui/button"
@@ -12,6 +11,35 @@ import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { cn } from "@/lib/utils"
 import { t } from "@/lib/texts"
+
+const WHOLE = /^[+-]?\d+$/
+const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/
+
+function numberProblem(entry: ConfigEntry, value: string): string | null {
+  const text = value.trim()
+  if (entry.type === "INTEGER") {
+    const fits = WHOLE.test(text) && BigInt(text) >= -(2n ** 63n) && BigInt(text) < 2n ** 63n
+    return fits ? null : t("steward.settings.not-of-type", { expected: "integer" })
+  }
+  if (entry.type === "DECIMAL") {
+    return NUMBER.test(text) ? null : t("steward.settings.not-of-type", { expected: "decimal" })
+  }
+  return null
+}
+
+export function Pill({ tip, className, children }: { tip?: string; className?: string; children: ReactNode }) {
+  const pill = (
+    <span
+      className={cn(
+        "inline-flex h-6 max-w-full min-w-0 shrink-0 items-center gap-1 rounded-full border border-border bg-control px-2 text-xs text-foreground/80 tabular-nums",
+        className,
+      )}
+    >
+      {children}
+    </span>
+  )
+  return tip ? <Tip content={tip}>{pill}</Tip> : pill
+}
 
 /** What a number field lets be typed: a sign and digits, and one point where the field takes a decimal. */
 const TYPING = { INTEGER: /^[+-]?\d*$/, DECIMAL: /^[+-]?\d*\.?\d*$/ } as const
@@ -45,7 +73,7 @@ export function NumberInput({
 }) {
   const Mark = term === undefined ? undefined : TERM_ICON[term]
   const typing = entry?.type === "INTEGER" || entry?.type === "DECIMAL" ? TYPING[entry.type] : undefined
-  const problem = entry === undefined || readOnly ? null : problemOf(entry, value)
+  const problem = entry === undefined || readOnly ? null : numberProblem(entry, value)
   return (
     <InputGroup className={cn("w-24 shrink-0", className)}>
       {Mark ? (
@@ -81,7 +109,7 @@ export function RemoveButton({ name, disabled, onRemove }: { name: string; disab
           type="button"
           variant="ghost"
           size="icon-sm"
-          aria-label={t("steward.settings.remove", { what: name })}
+          aria-label={t("steward.form.remove-named", { name })}
           disabled={disabled}
         >
           <TrashIcon aria-hidden />

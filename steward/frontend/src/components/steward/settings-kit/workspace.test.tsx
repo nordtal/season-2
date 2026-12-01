@@ -1,13 +1,60 @@
-import { cleanup, render } from "@testing-library/react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { NumberSetting, StringListSetting } from "@/components/steward/settings-kit/fields"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
-import { settingGroup } from "@/lib/setting-groups"
-import type { SavableGroup } from "@/lib/use-setting-group"
+import type { ConfigDocument, GameData } from "@/lib/api"
+import { clearDraft, setDraftValue } from "@/lib/drafts"
+import { fieldId, settingGroup } from "@/lib/setting-groups"
+import { useSettingGroup, type SavableGroup } from "@/lib/use-setting-group"
 
-afterEach(cleanup)
+const GAME: GameData = {
+  version: "26.2",
+  datapacks: [],
+  registries: {
+    item: [{ id: "minecraft:stone", text: "Stone" }],
+    statistic: [{ id: "minecraft:mined", text: "Mined", subject: "block" }],
+    block: [{ id: "minecraft:diamond_ore", text: "Diamond Ore" }],
+  },
+  tags: {},
+  worlds: {},
+}
 
-function dirtyGroup(): SavableGroup {
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
+}
+
+function doc(service: string, name: string, over: Partial<ConfigDocument> = {}): ConfigDocument {
+  return {
+    service,
+    name,
+    path: `${service}/${name}`,
+    label: name,
+    live: true,
+    readable: true,
+    writable: true,
+    revision: "rev-1",
+    values: {},
+    overriddenPaths: [],
+    environment: [],
+    ...over,
+  }
+}
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  clearDraft("smp/tunnel-miner")
+  clearDraft("network/language-and-time")
+})
+
+/** A batch save payload of one change to `service/name`. */
+const payload = (service: string, name: string) => () => ({
+  request: { service, name, revision: "r1", changes: { key: 1 } },
+  snapshot: { key: 1 },
+})
+function dirtyGroup(over: Partial<SavableGroup> = {}): SavableGroup {
   return {
     id: "smp/tunnel-miner",
     group: settingGroup("smp/tunnel-miner"),
@@ -21,15 +68,41 @@ function dirtyGroup(): SavableGroup {
     restartDue: false,
     save: vi.fn<() => void>(),
     discard: vi.fn<() => void>(),
+    batchPayload: vi.fn<SavableGroup["batchPayload"]>(() => null),
+    onBatchStarted: vi.fn<SavableGroup["onBatchStarted"]>(),
+    onBatchSuccess: vi.fn<SavableGroup["onBatchSuccess"]>(),
+    onBatchError: vi.fn<SavableGroup["onBatchError"]>(),
+    ...over,
   }
+}
+
+function ListForm() {
+  const group = useSettingGroup("network/language-and-time")
+  return (
+    <SettingsWorkspace title="Languages" groups={[group]}>
+      <StringListSetting group={group} path="languages" />
+    </SettingsWorkspace>
+  )
+}
+
+function EnvForm() {
+  const group = useSettingGroup("smp/tunnel-miner")
+  return (
+    <SettingsWorkspace title="Gameplay" groups={[group]}>
+      <NumberSetting group={group} path="time-factor" />
+    </SettingsWorkspace>
+  )
 }
 
 describe("SettingsWorkspace", () => {
   it("clips its frame without creating a scroll container that traps the sticky SaveBar below 1024 px", () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { container } = render(
-      <SettingsWorkspace title="Gameplay" groups={[dirtyGroup()]}>
-        <div>Controls</div>
-      </SettingsWorkspace>,
+      <QueryClientProvider client={queryClient}>
+        <SettingsWorkspace title="Gameplay" groups={[dirtyGroup()]}>
+          <div>Controls</div>
+        </SettingsWorkspace>
+      </QueryClientProvider>,
     )
 
     const workspace = container.querySelector('[data-slot="settings-workspace"]')
@@ -41,5 +114,137 @@ describe("SettingsWorkspace", () => {
     expect(saveBar).not.toBeNull()
     expect(saveBar?.className).toContain("max-lg:sticky")
     expect(saveBar?.className).toContain("max-lg:bottom-0")
+  })
+
+  it("puts a batch save's refusal on the group the answer names", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          json(
+            {
+              error: "Not saved.",
+              code: "SETTINGS_REFUSED",
+              refusal: { setting: "languages", entries: [], rule: "NOT_EMPTY", value: null },
+              group: "network/language-and-time",
+            },
+            422,
+          ),
+        ),
+      ),
+    )
+
+    const tunnel = dirtyGroup({ batchPayload: vi.fn<SavableGroup["batchPayload"]>(payload("smp", "tunnel-miner")) })
+    const languages = dirtyGroup({
+      id: "network/language-and-time",
+      group: settingGroup("network/language-and-time"),
+      batchPayload: vi.fn<SavableGroup["batchPayload"]>(payload("network", "language-and-time")),
+    })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <SettingsWorkspace title="Gameplay" groups={[tunnel, languages]}>
+          <div>Controls</div>
+        </SettingsWorkspace>
+      </QueryClientProvider>,
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(languages.onBatchError).toHaveBeenCalledWith(expect.any(Error)))
+    expect(tunnel.onBatchError).toHaveBeenCalledWith(null)
+  })
+
+  it("shows a Refused notice when a group's document carries a startup problem", () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <SettingsWorkspace
+          title="Gameplay"
+          groups={[
+            dirtyGroup({
+              changes: 0,
+              document: doc("smp", "tunnel-miner", { problem: "radius must be positive" }),
+            }),
+          ]}
+        >
+          <div>Controls</div>
+        </SettingsWorkspace>
+      </QueryClientProvider>,
+    )
+
+    expect(screen.getByRole("alert").textContent).toContain("Refused: radius must be positive")
+  })
+
+  it("disables environment-overridden controls, shows the env-override note and hides Reset", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url
+        if (url === "/api/setting-groups/smp/tunnel-miner") {
+          return Promise.resolve(
+            json(
+              doc("smp", "tunnel-miner", {
+                values: { "time-factor": 99 },
+                overriddenPaths: ["time-factor"],
+                environment: ["time-factor"],
+              }),
+            ),
+          )
+        }
+        return Promise.resolve(json(GAME))
+      }),
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <EnvForm />
+      </QueryClientProvider>,
+    )
+
+    const lockedInput = await screen.findByDisplayValue("99")
+    expect(lockedInput).toHaveProperty("disabled", true)
+    expect(screen.getByText("Environment override")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /Reset/i })).toBeNull()
+  })
+
+  it("shows a scalar list-entry breach on the list field and lets SaveBar jump to the control", async () => {
+    const langDoc = doc("network", "language-and-time", {
+      values: {
+        languages: ["en", "de"],
+        "time-zone": "Europe/Berlin",
+      },
+    })
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url
+        if (url === "/api/setting-groups/network/language-and-time") return Promise.resolve(json(langDoc))
+        if (url === "/api/game-data") return Promise.resolve(json(GAME))
+        return Promise.resolve(json({}))
+      }),
+    )
+    setDraftValue("network/language-and-time", "languages", ["en", "en"])
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ListForm />
+      </QueryClientProvider>,
+    )
+
+    const controlId = fieldId("network/language-and-time", "languages")
+    await screen.findByPlaceholderText("Languages")
+    const jump = await screen.findByRole("button", { name: /Languages contains en more than once/i })
+    const control = document.getElementById(controlId)
+    expect(control).not.toBeNull()
+    const scrollIntoView = vi.fn<() => void>()
+    const focus = vi.fn<() => void>()
+    if (control) {
+      control.scrollIntoView = scrollIntoView
+      control.focus = focus
+    }
+    fireEvent.click(jump)
+    expect(scrollIntoView).toHaveBeenCalled()
+    expect(focus).toHaveBeenCalled()
   })
 })

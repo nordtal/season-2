@@ -97,10 +97,14 @@ class LanguagesTest {
     }
 
     @Test
-    void aListWithNoEntryForTheDefaultLanguageIsRefused() {
-        final IllegalArgumentException error =
-                assertThrows(IllegalArgumentException.class, () -> GuildLanguages.of(List.of(DE), NETWORK));
-        assertTrue(error.getMessage().contains("no entry for 'en'"), error.getMessage());
+    void anUnboundNetworkLanguageGetsAnEmptyDefaultBinding() {
+        final GuildLanguages languages = GuildLanguages.of(List.of(DE), NETWORK);
+
+        assertEquals(
+                List.of("en", "de"),
+                languages.all().stream().map(GuildLanguages.Language::tag).toList());
+        assertEquals("English", languages.fallback().roleName());
+        assertEquals("", languages.fallback().linkChannelId());
     }
 
     @Test

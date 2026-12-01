@@ -36,6 +36,7 @@ public final class SettingsDocument {
     private final JsonObject schema;
     private final JsonObject defaults;
     private final JsonObject values;
+    private final List<String> overriddenPaths;
     private final Set<String> environment;
     private final String revision;
     private final Names names;
@@ -46,9 +47,16 @@ public final class SettingsDocument {
         this.schema = JsonParser.parseString(group.schema()).getAsJsonObject();
         this.defaults = JsonParser.parseString(group.defaults()).getAsJsonObject();
         this.values = defaults.deepCopy();
+        final List<String> overridden = new ArrayList<>();
         for (final SettingStore.Value value : stored) {
-            put(values, value.path(), JsonParser.parseString(value.value()));
+            final JsonObject node = nodeAt(value.path());
+            if (node != null && !flag(node, "secret")) {
+                put(values, value.path(), JsonParser.parseString(value.value()));
+                overridden.add(value.path());
+            }
         }
+        overridden.sort(String::compareTo);
+        this.overriddenPaths = List.copyOf(overridden);
         this.environment = new HashSet<>(group.environment());
         this.revision = revisionOf(stored);
     }
@@ -84,8 +92,11 @@ public final class SettingsDocument {
 
     Document document() {
         final Location location = describe(group);
-        final List<Entry> entries = new ArrayList<>();
-        collect(schema, "", entries);
+        final JsonObject clean = values.deepCopy();
+        filled(schema, clean);
+        stripSecrets(schema, clean);
+        final Map<String, ChoiceLabels> labels = new LinkedHashMap<>();
+        collectChoiceLabels(schema, "", labels);
         return new Document(
                 location.service(),
                 location.name(),
@@ -96,73 +107,48 @@ public final class SettingsDocument {
                 location.readable(),
                 location.writable(),
                 revision,
-                entries);
+                clean,
+                overriddenPaths,
+                group.environment().stream().sorted().toList(),
+                labels.isEmpty() ? null : labels);
     }
 
-    private void collect(final JsonObject node, final String prefix, final List<Entry> into) {
+    private void stripSecrets(final JsonObject node, final JsonObject target) {
+        for (final Map.Entry<String, JsonElement> child : children(node).entrySet()) {
+            final String key = child.getKey();
+            final JsonObject childNode = child.getValue().getAsJsonObject();
+            if (flag(childNode, "secret")) {
+                target.remove(key);
+                continue;
+            }
+            final JsonElement held = target.get(key);
+            if ("MAP".equals(kindOf(childNode)) && held instanceof final JsonObject nested) {
+                stripSecrets(childNode, nested);
+            } else if ("LIST".equals(kindOf(childNode))
+                    && !children(childNode).isEmpty()
+                    && held instanceof final JsonArray list) {
+                for (final JsonElement item : list) {
+                    if (item instanceof final JsonObject record) {
+                        stripSecrets(childNode, record);
+                    }
+                }
+            }
+        }
+    }
+
+    private void collectChoiceLabels(final JsonObject node, final String prefix, final Map<String, ChoiceLabels> into) {
         for (final Map.Entry<String, JsonElement> child : children(node).entrySet()) {
             final String path = prefix.isEmpty() ? child.getKey() : prefix + "." + child.getKey();
             final JsonObject childNode = child.getValue().getAsJsonObject();
-            final JsonElement value = at(values, path);
-            into.add(entry(path, child.getKey(), childNode, value, value != null && !isBlank(value)));
-            if ("MAP".equals(kindOf(childNode))) {
-                collect(childNode, path, into);
+            final Choices choices = choicesOf(childNode);
+            if (choices != null && (choices.names() != null || choices.icons() != null)) {
+                into.put(path, new ChoiceLabels(choices.names(), choices.icons()));
+            }
+            if ("MAP".equals(kindOf(childNode))
+                    || ("LIST".equals(kindOf(childNode)) && !children(childNode).isEmpty())) {
+                collectChoiceLabels(childNode, path, into);
             }
         }
-    }
-
-    private Entry entry(
-            final String path,
-            final String key,
-            final JsonObject node,
-            final @Nullable JsonElement value,
-            final boolean filled) {
-        final Shape kind = formKindOf(node);
-        final boolean secret = flag(node, "secret");
-        // A secret shows only whether it is set.
-        final boolean shown = !secret;
-        return new Entry(
-                path,
-                key,
-                label(node, key),
-                text(node, "explanation"),
-                flag(node, "noExplanationNeeded"),
-                kind,
-                typeOf(node, kind),
-                kind != Shape.MAP && !secret,
-                secret,
-                environment.contains(path),
-                secret ? environment.contains(path) : filled,
-                shown && kind == Shape.SCALAR ? (value == null || value.isJsonNull() ? "" : scalarText(value)) : null,
-                shown && kind == Shape.LIST ? itemsOf(value) : null,
-                shown && kind == Shape.SECTIONS ? templateOf(node) : null,
-                shown && kind == Shape.SECTIONS ? sectionsOf(node, path, value) : null,
-                choicesOf(node),
-                objectAt(node, "protectedEntry", SchemaNode.ProtectedEntry.class),
-                objectAt(node, "refers", Reference.class),
-                objectAt(node, "appliesWhen", Condition.class),
-                rulesOf(node),
-                positionOf(node));
-    }
-
-    /**
-     * Returns the shape of a place in a world the node holds, or {@code null} when it holds none.
-     * A shape this Steward does not know, from a newer jar, is drawn as the plain fields it holds.
-     */
-    private static Position.@Nullable Shape positionOf(final JsonObject node) {
-        final String shape = text(node, "position");
-        for (final Position.Shape known : Position.Shape.values()) {
-            if (known.name().equals(shape)) {
-                return known;
-            }
-        }
-        return null;
-    }
-
-    /** Returns the rules the node declares, or {@code null} for none, so the form checks a field as the save does. */
-    private static @Nullable List<DeclaredRule> rulesOf(final JsonObject node) {
-        final List<DeclaredRule> rules = DeclaredRule.on(node);
-        return rules.isEmpty() ? null : rules;
     }
 
     /** Returns the choices of the node with the plugin name and icon of each value. */
@@ -192,50 +178,6 @@ public final class SettingsDocument {
                 choices.values(), choices.strict(), key.isEmpty() ? null : named, items.isEmpty() ? null : icons);
     }
 
-    private List<List<Entry>> sectionsOf(final JsonObject node, final String path, final @Nullable JsonElement value) {
-        final List<List<Entry>> sections = new ArrayList<>();
-        if (value instanceof final JsonArray elements) {
-            for (int index = 0; index < elements.size(); index++) {
-                sections.add(fieldsOf(node, path + "[" + index + "]", elements.get(index)));
-            }
-        }
-        return sections;
-    }
-
-    private List<Entry> templateOf(final JsonObject node) {
-        final JsonObject blank =
-                node.get("defaults") instanceof final JsonObject defaulted ? defaulted : new JsonObject();
-        final List<Entry> fields = new ArrayList<>();
-        for (final Map.Entry<String, JsonElement> field : children(node).entrySet()) {
-            final JsonElement value = blank.get(field.getKey());
-            fields.add(entry(
-                    field.getKey(),
-                    field.getKey(),
-                    field.getValue().getAsJsonObject(),
-                    value,
-                    value != null && !isBlank(value)));
-        }
-        return fields;
-    }
-
-    /** A field the stored section lacks shows the template's default, and is not {@code filled} until a save. */
-    private List<Entry> fieldsOf(final JsonObject node, final String prefix, final JsonElement element) {
-        final List<Entry> fields = new ArrayList<>();
-        final JsonObject object = element.isJsonObject() ? element.getAsJsonObject() : new JsonObject();
-        final JsonObject blank =
-                node.get("defaults") instanceof final JsonObject defaulted ? defaulted : new JsonObject();
-        for (final Map.Entry<String, JsonElement> field : children(node).entrySet()) {
-            final boolean stored = object.has(field.getKey());
-            fields.add(entry(
-                    prefix + "." + field.getKey(),
-                    field.getKey(),
-                    field.getValue().getAsJsonObject(),
-                    stored ? object.get(field.getKey()) : blank.get(field.getKey()),
-                    stored));
-        }
-        return fields;
-    }
-
     /**
      * Returns the rows a save writes: JSON text per path, or {@code null} where the value equals the default.
      *
@@ -253,7 +195,6 @@ public final class SettingsDocument {
                 throw new RequestRefused(400, ANSWER.secretSetting(path));
             }
             final JsonElement value = SettingValues.convert(path, node, change.getValue());
-            SettingValues.refuseRemovingTheProtected(path, node, value);
             final JsonElement fallback = at(defaults, path);
             rows.put(path, value.equals(fallback) ? null : value.toString());
         }
@@ -346,18 +287,6 @@ public final class SettingsDocument {
         return text(node, "kind");
     }
 
-    private static Shape formKindOf(final JsonObject node) {
-        final Shape kind = Shape.valueOf(kindOf(node));
-        return kind == Shape.LIST && !children(node).isEmpty() ? Shape.SECTIONS : kind;
-    }
-
-    private static SettingType typeOf(final JsonObject node, final Shape kind) {
-        final JsonElement type = node.get("type");
-        return type == null || type.isJsonNull() || kind == Shape.SECTIONS
-                ? SettingType.STRING
-                : SettingType.valueOf(type.getAsString());
-    }
-
     private static boolean flag(final JsonObject node, final String field) {
         final JsonElement value = node.get(field);
         return value != null && value.isJsonPrimitive() && value.getAsBoolean();
@@ -376,24 +305,6 @@ public final class SettingsDocument {
     private static String text(final JsonObject node, final String field) {
         final JsonElement value = node.get(field);
         return value == null || value.isJsonNull() ? "" : value.getAsString();
-    }
-
-    private static boolean isBlank(final JsonElement value) {
-        return value.isJsonNull()
-                || (value.isJsonPrimitive() && value.getAsString().isBlank())
-                || (value.isJsonArray() && value.getAsJsonArray().isEmpty());
-    }
-
-    private static String scalarText(final JsonElement value) {
-        return value.isJsonPrimitive() ? value.getAsString() : value.toString();
-    }
-
-    private static List<String> itemsOf(final @Nullable JsonElement value) {
-        final List<String> items = new ArrayList<>();
-        if (value instanceof final JsonArray array) {
-            array.forEach(item -> items.add(scalarText(item)));
-        }
-        return items;
     }
 
     /** Returns the value at a dotted path, or {@code null} when a segment is absent. */
@@ -451,7 +362,14 @@ public final class SettingsDocument {
             boolean readable,
             boolean writable,
             String revision,
-            List<Entry> entries) {}
+            JsonObject values,
+            List<String> overriddenPaths,
+            List<String> environment,
+            @Nullable Map<String, ChoiceLabels> choiceLabels) {}
+
+    /** Localized choice names and icons resolved from plugin message bundles for one schema path. */
+    public record ChoiceLabels(
+            @Nullable Map<String, String> names, @Nullable Map<String, String> icons) {}
 
     /**
      * Holds one key of a group. A secret has {@code filled} but never its value.
@@ -475,7 +393,6 @@ public final class SettingsDocument {
             @Nullable List<Entry> template,
             @Nullable List<List<Entry>> sections,
             @Nullable Choices choices,
-            SchemaNode.@Nullable ProtectedEntry protectedEntry,
             @Nullable Reference refers,
             @Nullable Condition appliesWhen,
             @Nullable List<DeclaredRule> rules,

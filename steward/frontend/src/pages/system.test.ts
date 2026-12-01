@@ -37,12 +37,12 @@ describe("settingHome", () => {
     }
   })
 
-  it("keeps raw group paths for groups without a dedicated topic", () => {
+  it("links every remaining setting group to its dedicated topic", () => {
     expect(settingHome(location("smp", "worlds"))).toEqual({
       label: "SMP",
       to: "/services/$name",
       params: { name: "smp" },
-      search: { tab: "settings", file: "smp/worlds" },
+      search: { tab: "settings", file: "topic:worlds" },
     })
   })
 })

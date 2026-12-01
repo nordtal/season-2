@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
 
-import type { ConfigEntry, ConfigLocation, ConfigDocument } from "@/lib/api"
+import type { ConfigDocument, ConfigLocation } from "@/lib/api"
+import { documentOf } from "@/lib/setting-fixtures"
 import {
-  entryHaystack,
   rankValue,
   searchValue,
   matchesQuery,
@@ -12,23 +12,16 @@ import {
   setPendingTextJump,
   takePendingJump,
   takePendingTextJump,
+  type SearchableSetting,
 } from "@/lib/settings-search"
 
 /** A secret's value must never be findable. */
 
-function entry(over: Partial<ConfigEntry> & { path: string; key: string }): ConfigEntry {
+function entry(over: Partial<SearchableSetting> & { path: string }): SearchableSetting {
   return {
-    label: over.key,
+    label: over.path,
     explanation: "",
-    noExplanationNeeded: false,
-    filled: true,
-    value: "",
-    items: [],
-    kind: "SCALAR",
-    type: "STRING",
-    editable: true,
-    secret: false,
-    environmentOverridden: false,
+    valueText: "",
     ...over,
   }
 }
@@ -37,119 +30,76 @@ function location(over: Partial<ConfigLocation> & { path: string; name: string }
   return { service: "steward", label: "", live: true, readable: true, writable: true, ...over }
 }
 
-function document(path: string, entries: ConfigEntry[]): ConfigDocument {
-  return { ...location({ path, name: path }), revision: "r1", entries }
-}
-
 describe("entryHaystack / matchesQuery", () => {
   it("matches on the label", () => {
-    const e = entry({ path: "agent.base-url", key: "base-url", label: "Base url" })
+    const e = entry({ path: "agent.base-url", label: "Base url" })
     expect(matchesQuery(e, "base url")).toBe(true)
   })
 
   it("matches on the key path", () => {
-    const e = entry({ path: "agent.base-url", key: "base-url", label: "Base url" })
+    const e = entry({ path: "agent.base-url", label: "Base url" })
     expect(matchesQuery(e, "agent.base-url")).toBe(true)
   })
 
   it("matches on the current value", () => {
-    const e = entry({ path: "agent.base-url", key: "base-url", value: "http://steward:8081" })
+    const e = entry({ path: "agent.base-url", valueText: "http://steward:8081" })
     expect(matchesQuery(e, "8081")).toBe(true)
   })
 
   it("matches on the explanation text", () => {
     const e = entry({
       path: "limits.max-attempts",
-      key: "max-attempts",
       explanation: "How many times a failed job is retried before it is given up on.",
     })
     expect(matchesQuery(e, "given up")).toBe(true)
   })
 
   it("is case-insensitive", () => {
-    const e = entry({ path: "agent.base-url", key: "base-url", label: "Base url" })
+    const e = entry({ path: "agent.base-url", label: "Base url" })
     expect(matchesQuery(e, "BASE URL")).toBe(true)
   })
 
   it("finds nothing for an empty query", () => {
-    const e = entry({ path: "agent.base-url", key: "base-url", label: "Base url" })
+    const e = entry({ path: "agent.base-url", label: "Base url" })
     expect(matchesQuery(e, "   ")).toBe(false)
   })
 
-  it("excludes a MAP heading - it renders nowhere past two levels, so a hit on it would jump nowhere", () => {
-    const e = entry({ path: "agent.limits.retry", key: "retry", label: "Retry", kind: "MAP" })
-    expect(matchesQuery(e, "retry")).toBe(false)
-  })
-
-  it("RED, then fixed: a secret's known value must never be findable by that value", () => {
-    /** The entry carries the secret value anyway, so the guard holds without trusting the wire. */
+  it("RED, then fixed: a secret or unknown value must never be findable by that value", () => {
     const token = "MTA1NzE4.super-secret-discord-token"
-    const secretEntry = entry({
-      path: "discord.bot-token",
-      key: "bot-token",
-      label: "Bot token",
-      secret: true,
-      environmentOverridden: false,
-      value: token,
-    })
-
-    expect(matchesQuery(secretEntry, token)).toBe(false)
-    expect(entryHaystack(secretEntry)).not.toContain(token.toLowerCase())
+    const doc = documentOf("steward/steward", {})
+    const leaked: ConfigDocument = { ...doc, values: { ...doc.values, "api-key": token } }
+    expect(searchAcross([{ location: leaked, document: leaked }], token)).toEqual([])
   })
 
-  it("still finds a secret entry by its label or path - only the value is excluded", () => {
-    const secretEntry = entry({
-      path: "discord.bot-token",
-      key: "bot-token",
-      label: "Bot token",
-      secret: true,
-      environmentOverridden: false,
-      value: "irrelevant-if-leaked-would-be-bad",
-    })
-    expect(matchesQuery(secretEntry, "bot token")).toBe(true)
-    expect(matchesQuery(secretEntry, "discord.bot-token")).toBe(true)
-  })
-
-  it("does not match a secret's list items either", () => {
-    const secretEntry = entry({
-      path: "discord.webhooks",
-      key: "webhooks",
-      label: "Webhooks",
-      kind: "LIST",
-      secret: true,
-      environmentOverridden: false,
-      items: ["https://discord.com/api/webhooks/leak-me-not"],
-    })
-    expect(matchesQuery(secretEntry, "leak-me-not")).toBe(false)
+  it("still finds schema settings in the same group by label or path", () => {
+    const doc = documentOf("steward/steward", {})
+    const hits = searchAcross([{ location: doc, document: doc }], "bunq.poll-interval-seconds")
+    expect(hits.length).toBe(1)
   })
 })
 
 describe("searchAcross", () => {
   it("pairs a hit with the file it lives in, across several files", () => {
-    const steward = document("steward/steward", [
-      entry({ path: "agent.base-url", key: "base-url", value: "http://steward:8081" }),
-    ])
-    const bot = document("discord-bot/steward.yml", [entry({ path: "guild-id", key: "guild-id", value: "8081" })])
+    const steward: ConfigDocument = documentOf("steward/alerts", { "disk-percent": 8081 })
+    const proxy: ConfigDocument = documentOf("proxy/gate", { "link-code-ttl-minutes": 8081 })
     const hits = searchAcross(
       [
         { location: steward, document: steward },
-        { location: bot, document: bot },
+        { location: proxy, document: proxy },
       ],
       "8081",
     )
-    expect(hits.map((hit) => hit.location.path).toSorted()).toEqual(["discord-bot/steward.yml", "steward/steward"])
+    expect(hits.map((hit) => hit.location.path).toSorted()).toEqual(["proxy/gate", "steward/alerts"])
   })
 
   it("skips a file whose document has not loaded yet", () => {
-    const loc = location({ path: "steward/steward", name: "steward" })
+    const loc = location({ path: "steward/web", name: "web" })
     const hits = searchAcross([{ location: loc, document: undefined }], "anything")
     expect(hits).toEqual([])
   })
 
   it("returns nothing for an empty query without looking at any document", () => {
-    const steward = document("steward/steward", [
-      entry({ path: "agent.base-url", key: "base-url", value: "http://steward:8081" }),
-    ])
+    const steward = documentOf("steward/web", { "base-url": "https://steward.example:8081" })
     expect(searchAcross([{ location: steward, document: steward }], "")).toEqual([])
   })
 })

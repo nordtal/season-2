@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
 
 import { type ItemDetails, type ItemLine, detailsOf, readItemData, translationsOf } from "@/lib/item-data"
+import { GameIcon } from "@/components/steward/game-icon"
 import { Badge } from "@/components/ui/badge"
 import { useGameData } from "@/lib/queries"
 import { gameKey } from "@/lib/references"
@@ -30,6 +31,12 @@ export function useItemDetails(data: string): ItemDetails {
       registries[registry]?.find((entry) => entry.id === gameKey(id))?.text
     return detailsOf(stored.data, names, translationsOf(game.data))
   }, [stored.data, game.data])
+}
+
+/** Draws an item's sprite from the game catalogue, or its two-letter monogram until the catalogue arrives. */
+export function ItemIcon({ item, size, className }: { item: string; size: number; className?: string }) {
+  const game = useGameData()
+  return <GameIcon icons={game.data?.icons} item={item} size={size} className={className} />
 }
 
 /** The small purple badges of an item's enchantments; past `most` one badge counts the rest. */

@@ -74,6 +74,24 @@ export function clearSavedDraft(file: string, saved: Record<string, unknown>) {
   changed()
 }
 
+/** Drops each entry of `file`'s draft whose current value matches `valueOf(key)`. */
+export function pruneDraftMatches(file: string, valueOf: (key: string) => unknown) {
+  const current = drafts.get(file)
+  if (current === undefined) return
+  let removed = false
+  const next = { ...current }
+  for (const [key, value] of Object.entries(current)) {
+    if (sameDraftValue(value, valueOf(key))) {
+      delete next[key]
+      removed = true
+    }
+  }
+  if (!removed) return
+  if (Object.keys(next).length === 0) drafts.delete(file)
+  else drafts.set(file, next)
+  changed()
+}
+
 export function useDraft<T>(file: string, isValue: (value: unknown) => value is Record<string, T>): Record<string, T> {
   return useSyncExternalStore(subscribe, () => shapedAs(drafts.get(file) ?? NOTHING, isValue, file))
 }

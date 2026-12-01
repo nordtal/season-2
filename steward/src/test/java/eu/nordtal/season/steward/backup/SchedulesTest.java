@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
 import eu.nordtal.season.common.time.ManualScheduler;
 import eu.nordtal.season.database.update.UpdateDirectory;
-import eu.nordtal.season.steward.config.BackupSpec;
+import eu.nordtal.season.settings.network.BackupSpec;
 import eu.nordtal.season.steward.config.StewardSpec;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
@@ -24,7 +24,11 @@ class SchedulesTest {
     @Test
     void armingAgainPicksUpAScheduleThatChangedSinceTheLastArm() {
         try (Schedules schedules = new Schedules(
-                noDirectory(), config(), Clock.system(ZoneId.of("Europe/Berlin")), new ManualScheduler())) {
+                noDirectory(),
+                backupConfig(),
+                config(),
+                Clock.system(ZoneId.of("Europe/Berlin")),
+                new ManualScheduler())) {
             schedules.arm();
             assertArrayEquals(
                     new boolean[] {true, false}, schedules.running(), "by default only the backup runs on a clock");
@@ -39,13 +43,16 @@ class SchedulesTest {
         }
     }
 
-    /** Returns a StewardSpec whose schedule sections read the fields above. */
-    private StewardSpec config() {
-        final BackupSpec backup = section(
+    private BackupSpec backupConfig() {
+        return section(
                 BackupSpec.class,
                 (proxy, method, args) -> method.getName().equals("at")
                         ? backupAt
                         : InvocationHandler.invokeDefault(proxy, method, args));
+    }
+
+    /** Returns a StewardSpec whose schedule section reads the field above. */
+    private StewardSpec config() {
         final StewardSpec.UpdateSpec update = section(
                 StewardSpec.UpdateSpec.class,
                 (proxy, method, args) -> method.getName().equals("at")
@@ -54,7 +61,6 @@ class SchedulesTest {
                                 ? List.of("SUNDAY")
                                 : InvocationHandler.invokeDefault(proxy, method, args));
         return section(StewardSpec.class, (proxy, method, args) -> switch (method.getName()) {
-            case "backup" -> backup;
             case "update" -> update;
             default -> InvocationHandler.invokeDefault(proxy, method, args);
         });

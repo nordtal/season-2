@@ -29,6 +29,11 @@ import { Stat } from "@/components/steward/stat"
 import { Hint, StatusBadge, Tip, type Tone } from "@/components/steward/status"
 import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
+import { FormSection } from "@/components/steward/form-section"
+import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
+import { PricesFields } from "@/components/steward/settings-topics/prices"
+import { BunqFields } from "@/components/steward/settings-topics/steward-service"
+import { useSettingGroup } from "@/lib/use-setting-group"
 
 const PAYMENTS_PAGE_SIZE = 50
 
@@ -400,6 +405,21 @@ export function PaymentsPage() {
           )
         }}
       </QueryState>
+
+      <PaymentSettingsPanels />
     </div>
+  )
+}
+
+function PaymentSettingsPanels() {
+  const prices = useSettingGroup("network/prices")
+  const steward = useSettingGroup("steward/steward")
+  return (
+    <SettingsWorkspace title={t("steward.settings-kit.payment-settings")} groups={[prices, steward]}>
+      <PricesFields prices={prices} />
+      <FormSection title={t("steward.settings-kit.bunq-polling")} columns={2}>
+        <BunqFields steward={steward} />
+      </FormSection>
+    </SettingsWorkspace>
   )
 }

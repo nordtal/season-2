@@ -73,6 +73,10 @@ public interface SettingStore {
 
     Optional<Group> group(String service, String name);
 
+    /** One group's changes and revision guard inside {@link #changeAll}. */
+    record BatchChange(
+            String service, String name, Map<String, @Nullable String> values, Predicate<List<Value>> current) {}
+
     /**
      * Sets and removes values of one group in one transaction if {@code current} holds. The group may be unpublished.
      *
@@ -86,4 +90,11 @@ public interface SettingStore {
             Map<String, @Nullable String> values,
             Actor actor,
             Predicate<List<Value>> current);
+
+    /**
+     * Applies every group change in {@code batch} in one transaction.
+     *
+     * @return empty when all changes commit, or {@code service/name} of the first group whose revision check failed
+     */
+    Optional<String> changeAll(List<BatchChange> batch, Actor actor);
 }

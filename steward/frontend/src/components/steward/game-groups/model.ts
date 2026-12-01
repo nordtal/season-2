@@ -1,28 +1,11 @@
+import type { AreaShape } from "@/components/steward/game-groups/border-editor"
 import type { ConfigEntry } from "@/lib/api"
-import type { SectionValues } from "@/components/steward/repeatable-cards"
 
-/** The list whose entries hold every one of `keys`, or none when the jar sends another shape. */
-export function listEntry(entries: ConfigEntry[], keys: readonly string[]): ConfigEntry | undefined {
-  return entries.find((entry) => holds(entry, keys))
-}
-
-export function holds(entry: ConfigEntry, keys: readonly string[]): boolean {
-  return entry.kind === "SECTIONS" && keys.every((key) => entry.template?.some((candidate) => candidate.key === key))
-}
+export type SectionValues = Record<string, string>
 
 export function text(section: SectionValues, key: string): string {
   const value = section[key]
   return typeof value === "string" ? value : ""
-}
-
-/** A field that holds no number counts as nothing. */
-export function count(section: SectionValues, key: string): number {
-  const value = Number(text(section, key))
-  return Number.isFinite(value) ? value : 0
-}
-
-export function sum(sections: SectionValues[], key: string): number {
-  return sections.reduce((total, section) => total + count(section, key), 0)
 }
 
 /** A chance below one percent keeps two significant digits, so a rare prize does not read as nothing. */
@@ -32,17 +15,12 @@ export function chance(weight: number, total: number): string {
   return `${percent >= 1 ? percent.toFixed(1) : percent.toPrecision(2)}%`
 }
 
-export function field(entry: ConfigEntry, key: string): ConfigEntry | undefined {
-  return entry.template?.find((candidate) => candidate.key === key)
-}
-
-/** The box keys of a platform or a region, in the order a row shows them. */
-export const BOX = {
+const BOX = {
   min: ["min-x", "min-y", "min-z"],
   max: ["max-x", "max-y", "max-z"],
 } as const
 
-export const BOX_KEYS = ["world", ...BOX.min, ...BOX.max]
+const BOX_KEYS = ["world", ...BOX.min, ...BOX.max]
 
 /** An area's dialog: corner 1 and corner 2 as X and Z, then the height as Y from and Y to. */
 export const AREA = {
@@ -73,13 +51,13 @@ export function shapeOf(position: ConfigEntry["position"], keys: readonly string
   return position ? SHAPES[position] : placeShape(keys)
 }
 
-export const BLOCK_KEYS = ["world", "x", "y", "z"] as const
+const BLOCK_KEYS = ["world", "x", "y", "z"] as const
 
 /** The field that names a place, such as a loot point's "north"; a place that has it is titled by it. */
 export const LABEL = "label"
 
 /** The shape of a setting whose fields are `keys`, or none when it is not a place in a world. */
-export function placeShape(keys: readonly string[]): PlaceShape | undefined {
+function placeShape(keys: readonly string[]): PlaceShape | undefined {
   const holdsAll = (wanted: readonly string[]) => wanted.every((key) => keys.includes(key))
   const holdsOnly = (allowed: readonly string[]) => keys.every((key) => allowed.includes(key))
   if (holdsAll(BOX_KEYS) && holdsOnly(BOX_KEYS)) return "area"
@@ -88,4 +66,62 @@ export function placeShape(keys: readonly string[]): PlaceShape | undefined {
   // A labelled point in the one world of its game, such as a loot point. A bare X, Y and Z is a vector, not a place.
   if (holdsAll(["x", "y", "z", LABEL]) && holdsOnly(["x", "y", "z", LABEL])) return "block"
   return undefined
+}
+
+/** One 3D polygon area record as stored in Spawn protected-areas and Duels negotiation-area/arena. */
+export type Area3dEntry = {
+  name: string
+  world: string
+  "min-y": number
+  "max-y": number
+  corners: { x: number; z: number }[]
+}
+
+/** Reads the 3D polygon entries of `world` into the shapes the in-game area editor starts with. */
+export function shapesFrom3d(entries: readonly Area3dEntry[], world: string): AreaShape[] {
+  return entries
+    .filter((entry) => entry.world === world)
+    .map((entry) => ({
+      name: entry.name,
+      corners: entry.corners,
+      bottom: entry["min-y"],
+      top: entry["max-y"],
+    }))
+}
+
+/** Replaces the 3D polygon entries of `world` with `shapes`, keeping entries of other worlds unchanged. */
+export function withShapes3d(
+  entries: readonly Area3dEntry[],
+  world: string,
+  shapes: readonly AreaShape[],
+): Area3dEntry[] {
+  const kept = entries.filter((entry) => entry.world !== world)
+  const replaced: Area3dEntry[] = shapes.map((shape) => ({
+    name: shape.name,
+    world,
+    "min-y": shape.bottom,
+    "max-y": shape.top,
+    corners: shape.corners,
+  }))
+  return [...kept, ...replaced]
+}
+
+/** Collects the selectable worlds from existing 3D area entries and configured SMP worlds. */
+export function availableWorlds3d(
+  entries: readonly Area3dEntry[],
+  configuredWorlds: Record<string, unknown>,
+  fallbackWorld?: string,
+): string[] {
+  const seen = new Set<string>()
+  for (const entry of entries) {
+    if (entry.world !== "") seen.add(entry.world)
+  }
+  for (const [key, value] of Object.entries(configuredWorlds)) {
+    if (key.startsWith("world-") && typeof value === "string" && value !== "") {
+      seen.add(value)
+    }
+  }
+  if (fallbackWorld && fallbackWorld !== "") seen.add(fallbackWorld)
+  if (seen.size === 0) seen.add("nordtal")
+  return [...seen]
 }

@@ -208,6 +208,33 @@ public final class MemorySettingStore implements SettingStore {
         return true;
     }
 
+    @Override
+    public synchronized Optional<String> changeAll(final List<BatchChange> batch, final Actor actor) {
+        for (final BatchChange item : batch) {
+            final List<Value> mine = values.values().stream()
+                    .filter(value -> value.service().equals(item.service())
+                            && value.group().equals(item.name()))
+                    .toList();
+            if (!item.current().test(mine)) {
+                return Optional.of(item.service() + "/" + item.name());
+            }
+        }
+        for (final BatchChange item : batch) {
+            item.values().forEach((path, value) -> {
+                if (value == null) {
+                    values.remove(key(item.service(), item.name(), path));
+                    actors.remove(key(item.service(), item.name(), path));
+                } else {
+                    values.put(
+                            key(item.service(), item.name(), path),
+                            new Value(item.service(), item.name(), path, value));
+                    actors.put(key(item.service(), item.name(), path), actor);
+                }
+            });
+        }
+        return Optional.empty();
+    }
+
     private static String key(final String service, final String group, final String path) {
         return service + "/" + group + "/" + path;
     }

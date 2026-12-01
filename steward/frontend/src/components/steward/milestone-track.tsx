@@ -3,14 +3,15 @@ import { TERM_ICON } from "@/components/steward/term-icons"
 import { useState } from "react"
 import { cn } from "@/lib/utils"
 
-import type { ConfigDocument, ConfigEntry, SmpMilestone, SmpObjective, SmpTrack } from "@/lib/api"
+import type { ConfigDocument, ConfigReference, SmpMilestone, SmpObjective, SmpTrack } from "@/lib/api"
 import { date } from "@/lib/format"
 import { useConfig, useResetTrack, useSmpTrack } from "@/lib/queries"
+import { settingGroup, type SettingNode } from "@/lib/setting-groups"
 import { QueryState, SkeletonText } from "@/components/steward/query-state"
-import { SectionSummary } from "@/components/steward/section-summary"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { ActionDialog } from "@/components/steward/game-actions"
 import type { Ask } from "@/components/steward/game-actions"
+import { ReferenceMarks } from "@/components/steward/reference-picker"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -28,49 +29,131 @@ import { t } from "@/lib/texts"
 
 export const TRACK_FILE = "smp/milestones"
 
-export type TrackTask = SmpObjective & { fields: ConfigEntry[] }
-
-export type TrackStep = Omit<SmpMilestone, "objectives"> & { fields: ConfigEntry[]; objectives: TrackTask[] }
-
-/**
- * Returns the database's progress in the file's order, each step with its settings beside it.
- *
- * The code does not know what a milestone holds. The file's list of sections is the track. A section's `key` joins it to its row, as the settings cards title it, and the section's own list of sections holds the tasks. A section without a database row is not on the track yet. Without the file the database's order applies, and a row that the file no longer declares goes last.
- */
-export function trackSteps(progress: SmpTrack, definition?: ConfigDocument): TrackStep[] {
-  const rows = new Map(progress.milestones.map((milestone) => [milestone.key, milestone]))
-  const steps: TrackStep[] = []
-  for (const [key, section] of titled(definition?.entries ?? [])) {
-    const row = rows.get(key)
-    if (row === undefined) continue
-    rows.delete(key)
-    steps.push({ ...row, fields: details(section, row), objectives: tasks(row.objectives, section) })
-  }
-  for (const row of rows.values()) steps.push({ ...row, fields: [], objectives: tasks(row.objectives, []) })
-  return steps
+export type TrackDetail = {
+  key: string
+  label: string
+  value?: string
+  items?: string[]
+  refers?: ConfigReference
 }
 
-function tasks(progress: SmpObjective[], section: ConfigEntry[]): TrackTask[] {
-  const declared = titled(section)
-  const ordered = [...declared.keys()]
-  const at = (key: string) => (ordered.includes(key) ? ordered.indexOf(key) : ordered.length)
-  return progress
-    .toSorted((a, b) => at(a.key) - at(b.key))
-    .map((row) => ({ ...row, fields: details(declared.get(row.key) ?? [], row) }))
+export type TrackTask = SmpObjective & { details: TrackDetail[] }
+
+export type TrackStep = Omit<SmpMilestone, "objectives"> & { details: TrackDetail[]; objectives: TrackTask[] }
+
+type RawRecord = Record<string, unknown>
+
+function isRawRecord(value: unknown): value is RawRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-function titled(entries: ConfigEntry[]): Map<string, ConfigEntry[]> {
-  const sections = entries.find((entry) => entry.kind === "SECTIONS")?.sections ?? []
-  const out = new Map<string, ConfigEntry[]>()
-  for (const section of sections) {
-    const key = section.find((field) => field.key === "key")?.value
-    if (key) out.set(key, section)
+function rawList(value: unknown): RawRecord[] {
+  return Array.isArray(value) ? value.filter(isRawRecord) : []
+}
+
+function summarizeRecord(
+  record: RawRecord,
+  schemaChildren: Record<string, SettingNode> | undefined,
+  skip: ReadonlySet<string>,
+): TrackDetail[] {
+  const out: TrackDetail[] = []
+  for (const [key, value] of Object.entries(record)) {
+    if (skip.has(key) || value === null || value === undefined || value === "") continue
+    const node = schemaChildren?.[key]
+    const label = node?.label || key
+    if (Array.isArray(value)) {
+      if (value.length === 0) continue
+      const primitives = value.filter((item) => typeof item !== "object").map(String)
+      if (primitives.length > 0) out.push({ key, label, items: primitives, refers: node?.refers })
+      continue
+    }
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      out.push({ key, label, value: String(value), refers: node?.refers })
+    }
   }
   return out
 }
 
-function details(section: ConfigEntry[], row: object): ConfigEntry[] {
-  return section.filter((field) => !Object.hasOwn(row, field.key))
+/**
+ * Returns the database's progress in the file's order, each step with its settings beside it.
+ */
+export function trackSteps(progress: SmpTrack, definition?: ConfigDocument): TrackStep[] {
+  const rows = new Map(progress.milestones.map((milestone) => [milestone.key, milestone]))
+  const steps: TrackStep[] = []
+  const declared = rawList(definition?.values?.milestones)
+  const milestoneSchema = settingGroup("smp/milestones").schema.children?.milestones
+  const milestoneFields = milestoneSchema?.children
+  const objectiveFields = milestoneFields?.objectives?.children
+  for (const section of declared) {
+    const key = typeof section.key === "string" ? section.key : ""
+    const row = rows.get(key)
+    if (row === undefined) continue
+    rows.delete(key)
+    const skip = new Set(["objectives", ...Object.keys(row)])
+    steps.push({
+      ...row,
+      details: summarizeRecord(section, milestoneFields, skip),
+      objectives: tasks(row.objectives, rawList(section.objectives), objectiveFields),
+    })
+  }
+  for (const row of rows.values())
+    steps.push({ ...row, details: [], objectives: tasks(row.objectives, [], objectiveFields) })
+  return steps
+}
+
+function tasks(
+  progress: SmpObjective[],
+  declared: RawRecord[],
+  objectiveFields: Record<string, SettingNode> | undefined,
+): TrackTask[] {
+  const byKey = new Map<string, RawRecord>()
+  const ordered: string[] = []
+  for (const item of declared) {
+    const key = typeof item.key === "string" ? item.key : ""
+    if (!key) continue
+    byKey.set(key, item)
+    ordered.push(key)
+  }
+  const at = (key: string) => (ordered.includes(key) ? ordered.indexOf(key) : ordered.length)
+  return progress
+    .toSorted((a, b) => at(a.key) - at(b.key))
+    .map((row) => {
+      const section = byKey.get(row.key)
+      const skip = new Set(["reward-item", ...Object.keys(row)])
+      return { ...row, details: section ? summarizeRecord(section, objectiveFields, skip) : [] }
+    })
+}
+
+function DetailsList({ details }: { details: TrackDetail[] }) {
+  if (details.length === 0) return null
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+      {details.map((item) => (
+        <div key={item.key} className="contents">
+          <dt className="text-muted-foreground">{item.label}</dt>
+          <dd className="min-w-0 text-foreground">
+            {item.items ? (
+              item.refers ? (
+                <ReferenceMarks reference={item.refers} values={item.items} named />
+              ) : (
+                <span className="flex flex-wrap gap-1">
+                  {item.items.map((entry, idx) => (
+                    <span key={`${entry}-${idx}`} className="rounded bg-secondary px-1.5 py-0.5 text-xs">
+                      {entry}
+                    </span>
+                  ))}
+                </span>
+              )
+            ) : item.refers && item.value ? (
+              <ReferenceMarks reference={item.refers} values={[item.value]} named />
+            ) : (
+              <span className="truncate">{item.value}</span>
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
 }
 
 function share(task: TrackTask): number {
@@ -272,7 +355,7 @@ function StepPopover({ step, name, onUnlock }: { step: TrackStep; name: string; 
                 : t("steward.game.locked")}
           </PopoverDescription>
         </PopoverHeader>
-        <SectionSummary fields={step.fields} />
+        <DetailsList details={step.details} />
         <p className="text-xs tabular-nums text-muted-foreground">
           {t("steward.game.tasks", { finished, total: step.objectives.length })}
         </p>
@@ -335,7 +418,7 @@ function TaskPopover({ task, active, onAsk }: { task: TrackTask; active: boolean
             <span>{task.completed ? t("steward.game.done-at", { at: date(task.completedAt) }) : `${value} %`}</span>
           </div>
         </div>
-        <SectionSummary fields={task.fields} />
+        <DetailsList details={task.details} />
         {working ? (
           <Button
             type="button"

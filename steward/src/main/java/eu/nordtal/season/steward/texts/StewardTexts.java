@@ -355,6 +355,9 @@ public interface StewardTexts {
                     @Arg("bundle") @Example("steward") String bundle,
                     @Arg("key") @Example("steward.answer.no-bundle") String key);
 
+            @Name("Messages changed meanwhile")
+            MessageRef messagesChanged(@Arg("bundle") @Example("smp") String bundle);
+
             @Name("Override refused")
             MessageRef overrideRefused(
                     @Arg("key") @Example("steward.answer.no-bundle") String key,
@@ -385,6 +388,10 @@ public interface StewardTexts {
 
             @Name("No such document")
             MessageRef noDocument(
+                    @Arg("namespace") @Example("bot") String namespace, @Arg("name") @Example("rules") String name);
+
+            @Name("Document changed meanwhile")
+            MessageRef documentChanged(
                     @Arg("namespace") @Example("bot") String namespace, @Arg("name") @Example("rules") String name);
 
             @Name("Document refused")

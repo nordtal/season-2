@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,31 +25,14 @@ public final class BlockCatalog {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BlockCatalog.class);
 
-    private static final BlockCatalog PACKAGED = new BlockCatalog();
-
     private volatile Map<String, ParsedAdminBlock> adminBlocks = Map.of();
 
     private volatile List<AdminBlock> rawAdminBlocks = List.of();
 
     public BlockCatalog() {}
 
-    /** Returns an immutable catalog holding only the packaged {@code terms.*} and {@code values.*} blocks. */
-    public static BlockCatalog packaged() {
-        return PACKAGED;
-    }
-
-    /** Returns a catalog seeded with {@code blocks} layered over the packaged blocks. */
-    public static BlockCatalog of(final List<AdminBlock> blocks) {
-        final BlockCatalog catalog = new BlockCatalog();
-        catalog.update(blocks);
-        return catalog;
-    }
-
     /** Replaces the admin-defined building blocks held by this catalog. */
     public void update(final List<AdminBlock> blocks) {
-        if (this == PACKAGED) {
-            throw new UnsupportedOperationException("the packaged catalog is immutable");
-        }
         final List<AdminBlock> copy = List.copyOf(Objects.requireNonNull(blocks, "blocks"));
         final Map<String, ParsedAdminBlock> parsed = new LinkedHashMap<>();
         for (final AdminBlock block : copy) {
@@ -119,11 +101,6 @@ public final class BlockCatalog {
     /** Returns a {@link Filling.Blocks} view for checking texts in {@code language} with live admin blocks. */
     public Filling.Blocks forCheck(final String language) {
         return blocks(Locales.parse(language), MessageCheck.PACKAGED_BLOCKS);
-    }
-
-    /** Returns a per-language lookup suitable for {@link eu.nordtal.season.messages.document.DocumentCheck}. */
-    public Function<String, Filling.Blocks> forDocumentCheck() {
-        return this::forCheck;
     }
 
     private record ParsedAdminBlock(Declaration declaration, Map<String, MessageText> texts) {

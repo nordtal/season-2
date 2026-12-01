@@ -85,10 +85,11 @@ class DocumentsApiIntegrationTest {
         final javax.sql.DataSource database = TestDatabase.fresh().dataSource();
         store = DocumentStore.using(database);
         final DocumentsApi documents = new DocumentsApi(
-                new AgentClient(agent.client()),
+                eu.nordtal.season.steward.PackagedCatalog.uncached(new AgentClient(agent.client())),
                 store,
                 SettingStore.using(database),
-                MessageOverrideStore.using(database));
+                MessageOverrideStore.using(database),
+                eu.nordtal.season.database.message.AdminBlockStore.using(database));
         app = Javalin.create(config -> {
                     config.jsonMapper(new JavalinGson(Json.gson(), true));
                     config.http.maxRequestSize = DocumentsApi.IMAGE_BYTES;
@@ -488,6 +489,34 @@ class DocumentsApiIntegrationTest {
                 .contains("could not be sent:"));
         assertTrue(send("POST", "/api/document-preview", modal.toString().getBytes(UTF_8), 400)
                 .contains("is not a Discord message"));
+    }
+
+    @Test
+    void saveEnforcesOptimisticRevisionAndReturnsStructuredProblemsOnInvalidDocument() throws Exception {
+        final String initialRevision = view().get("revision").getAsString();
+        final String edited = WELCOME.replace("Welcome {player}", "Hi {player}");
+        final HttpResponse<String> saved = http.send(
+                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/documents/smp/welcome"))
+                        .header("If-Match", initialRevision)
+                        .PUT(HttpRequest.BodyPublishers.ofString(edited))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, saved.statusCode(), saved.body());
+
+        final HttpResponse<String> stale = http.send(
+                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/documents/smp/welcome"))
+                        .header("If-Match", initialRevision)
+                        .PUT(HttpRequest.BodyPublishers.ofString(WELCOME))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(409, stale.statusCode(), stale.body());
+
+        final String refused = send("PUT", "/api/documents/smp/welcome", """
+                {"parts":[{"type":"TEXT","lines":[{"text":{"en":"Missing join button"}}]}]}
+                """.getBytes(UTF_8), 400);
+        final JsonObject error = GSON.fromJson(refused, JsonObject.class);
+        assertTrue(error.has("problems"), refused);
+        assertTrue(error.getAsJsonArray("problems").size() >= 1, refused);
     }
 
     private static Documents.Packaged packaged() {

@@ -32,7 +32,7 @@ public record AdminBlock(String key, String name, List<Parameter> parameters, Ma
     public static final Pattern KEY =
             Pattern.compile("^snippets\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*)*$");
 
-    /** Valid parameter name shape: lowercase letters, digits and hyphens starting with a letter. */
+    /** Valid parameter name shape: lowercase letters and digits starting with a letter. */
     public static final Pattern PARAMETER_NAME = Pattern.compile("^[a-z][a-z0-9]*$");
 
     /** One optional placeholder declared by an admin building block. */

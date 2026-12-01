@@ -2,12 +2,14 @@ package eu.nordtal.season.database.announce;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.database.DatabaseRole;
 import eu.nordtal.season.database.TestDatabase;
+import eu.nordtal.season.database.document.DocumentStore;
 import eu.nordtal.season.database.inbox.BotRequest;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.Outcome;
@@ -120,5 +122,24 @@ class AnnouncementBookIntegrationTest {
         assertTrue(steward.send(none, ADMIN, WITHIN).isEmpty(), "a draft without a channel is not sent");
         assertTrue(steward.delete(none), "a draft is deleted");
         assertTrue(steward.find(none).isEmpty());
+    }
+
+    @Test
+    void createAndChangeRejectMissingUploadImagesAndAcceptStoredOnes() {
+        final TestDatabase database = TestDatabase.fresh();
+        final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final DocumentStore documents = DocumentStore.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final Document missingImage = Document.decode("""
+                {"parts": [{"type": "GALLERY", "media": ["upload://999999"]}]}""");
+        assertThrows(IllegalArgumentException.class, () -> steward.create(missingImage, Map.of()));
+
+        final long draftId = steward.create(HELLO, Map.of());
+        assertThrows(IllegalArgumentException.class, () -> steward.change(draftId, missingImage, Map.of()));
+
+        final long imageId = documents.upload("image/png", new byte[] {1, 2, 3, 4}, ADMIN);
+        final Document validImage =
+                Document.decode("{\"parts\": [{\"type\": \"GALLERY\", \"media\": [\"upload://" + imageId + "\"]}]}");
+        assertTrue(steward.change(draftId, validImage, Map.of()));
+        assertEquals(validImage, steward.find(draftId).orElseThrow().document());
     }
 }

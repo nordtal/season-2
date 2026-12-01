@@ -77,11 +77,6 @@ public final class PackagedCatalog {
         }
     }
 
-    /** Drops the cached snapshot so the next caller fetches fresh from steward-agent. */
-    public void invalidate() {
-        cached = null;
-    }
-
     private Snapshot fetch() {
         final List<AgentWire.BundleRef> refs = List.copyOf(agent.bundles());
         final Map<AgentWire.BundleRef, MessageBundle> bundles = new LinkedHashMap<>();

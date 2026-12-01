@@ -13,7 +13,9 @@ import eu.nordtal.season.messages.text.NodeJson;
 import io.javalin.http.Context;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /** Serves live admin, building-block and snippet trees over {@code /api/texts}; static UI chrome stays in code. */
 public final class WebTexts {
@@ -21,7 +23,11 @@ public final class WebTexts {
     /** The bundles of the page: the Steward texts, the admin texts and the validator messages. */
     public static final List<Class<?>> SPECS = List.of(StewardTexts.class, AdminTexts.class, CheckMessages.class);
 
-    private static final List<String> LIVE_PREFIXES = List.of("admin.", "terms.", "values.", "snippets.");
+    private static final Set<String> ADMIN_KEYS = MessageSchema.entries(AdminTexts.class).stream()
+            .map(MessageSchema.Entry::key)
+            .collect(Collectors.toUnmodifiableSet());
+
+    private static final List<String> BLOCK_PREFIXES = List.of("terms.", "values.", "snippets.");
 
     private final Messages messages;
 
@@ -79,6 +85,6 @@ public final class WebTexts {
     }
 
     private static boolean isLive(final String key) {
-        return LIVE_PREFIXES.stream().anyMatch(key::startsWith);
+        return ADMIN_KEYS.contains(key) || BLOCK_PREFIXES.stream().anyMatch(key::startsWith);
     }
 }

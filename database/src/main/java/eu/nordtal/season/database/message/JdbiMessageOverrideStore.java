@@ -103,8 +103,15 @@ final class JdbiMessageOverrideStore implements MessageOverrideStore {
         }
         final Set<String> distinctBundles = new LinkedHashSet<>();
         changes.forEach(item -> distinctBundles.add(item.bundle()));
-        final List<String> bundleList = List.copyOf(distinctBundles);
+        final List<String> bundleList = distinctBundles.stream().sorted().toList();
         return jdbi.inTransaction(handle -> {
+            // Transaction-scoped advisory locks serialize concurrent first saves when no rows exist for FOR UPDATE.
+            for (final String bundle : bundleList) {
+                handle.createQuery("SELECT pg_advisory_xact_lock(hashtext(:lockKey)) IS NULL")
+                        .bind("lockKey", "message_override:" + bundle)
+                        .mapTo(Boolean.class)
+                        .one();
+            }
             final List<MessageOverride> current = readOverrides(handle, bundleList, true);
             if (!expected.test(current)) {
                 return false;

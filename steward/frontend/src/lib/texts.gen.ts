@@ -728,6 +728,10 @@ export type TextArgs = {
   "steward.answer.discord-unreachable": {
     error: Arg["text"]
   }
+  "steward.answer.document-changed": {
+    namespace: Arg["text"]
+    name: Arg["text"]
+  }
   "steward.answer.document-refused": {
     document: Arg["text"]
     problem: Arg["text"]
@@ -784,6 +788,9 @@ export type TextArgs = {
     why: Arg["text"]
   }
   "steward.answer.last-factor": Record<string, never>
+  "steward.answer.messages-changed": {
+    bundle: Arg["text"]
+  }
   "steward.answer.no-access-token": Record<string, never>
   "steward.answer.no-announcement": {
     announcement: Arg["number"]

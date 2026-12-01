@@ -4,6 +4,7 @@ import eu.nordtal.season.messages.context.Contexts;
 import eu.nordtal.season.messages.text.Declaration;
 import eu.nordtal.season.messages.value.Kind;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -100,7 +101,7 @@ public record DocumentDeclaration(
     public Map<String, Value> named() {
         final Map<String, Value> named = new LinkedHashMap<>(values);
         named.putAll(slotLabels());
-        final Set<String> localRoles = new java.util.HashSet<>();
+        final Set<String> localRoles = new HashSet<>();
         named.keySet().forEach(name -> {
             final int dot = name.indexOf('.');
             localRoles.add(dot < 0 ? name : name.substring(0, dot));

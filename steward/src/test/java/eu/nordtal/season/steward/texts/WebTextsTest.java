@@ -1,6 +1,8 @@
 package eu.nordtal.season.steward.texts;
 
 import static eu.nordtal.season.database.AdminTexts.TEXTS;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -12,6 +14,7 @@ import eu.nordtal.season.database.alert.AlertType;
 import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.database.update.RunStage;
 import eu.nordtal.season.database.update.UpdateKind;
+import eu.nordtal.season.messages.AdminBlock;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.spec.Display;
@@ -19,6 +22,7 @@ import eu.nordtal.season.messages.spec.MessageSchema;
 import eu.nordtal.season.steward.alert.AlertRouter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -35,6 +39,17 @@ class WebTextsTest {
                 assertTrue(texts.hasTranslation(Locales.DEFAULT, entry.key()), entry.key());
             }
         }
+    }
+
+    @Test
+    void liveTextsExcludesStaticStewardAndCheckBundlesAndIncludesBlocks() {
+        texts.adminBlocks(List.of(new AdminBlock("snippets.note", "Note", List.of(), Map.of("en", "Live note"))));
+        final Map<String, List<List<Object>>> live = WebTexts.liveTexts(texts);
+        assertEquals(List.of(List.of("Live note")), live.get("snippets.note"));
+        assertTrue(live.keySet().stream().anyMatch(key -> key.startsWith("terms.")));
+        assertTrue(live.containsKey("run.title"));
+        assertFalse(live.keySet().stream().anyMatch(key -> key.startsWith("steward.")));
+        assertFalse(live.keySet().stream().anyMatch(key -> key.startsWith("check.")));
     }
 
     @Test

@@ -8,7 +8,6 @@ import eu.nordtal.season.database.announce.AnnouncementBook;
 import eu.nordtal.season.database.inbox.MessagePreview;
 import eu.nordtal.season.database.message.MessageOverrideStore;
 import eu.nordtal.season.database.setting.SettingStore;
-import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.MessageArg;
 import eu.nordtal.season.internalapi.agent.MessageEntry;
@@ -73,18 +72,6 @@ public final class MessagesApi {
     private final Supplier<List<AnnouncementBook.Announcement>> announcements;
 
     /**
-     * @param settings  the store of the network's languages and each service's colours
-     * @param documents the documents that a change of a building block draws anew
-     */
-    public MessagesApi(
-            final AgentClient agent,
-            final MessageOverrideStore overrides,
-            final SettingStore settings,
-            final DocumentsApi documents) {
-        this(PackagedCatalog.uncached(agent), overrides, settings, documents, List::of);
-    }
-
-    /**
      * @param catalog       the shared packaged-bundle catalog
      * @param settings      the store of the network's languages and each service's colours
      * @param documents     the documents that a change of a building block draws anew
@@ -105,7 +92,7 @@ public final class MessagesApi {
 
     /** {@code GET /api/messages} answers every text of every bundle with its packaged text and its override. */
     public void list(final Context ctx) {
-        ctx.json(texts(layered(union())));
+        ctx.json(texts(layeredWithRows(union())));
     }
 
     /** Returns every layered message entry without recomputing document usage. */
@@ -167,10 +154,10 @@ public final class MessagesApi {
                 overrides.changeAll(batch, actor, current -> TextRevisions.overridesMatch(expectedRevisions, current));
         if (!saved) {
             final String firstBundle = written.iterator().next();
-            throw new RequestRefused(409, ANSWER.settingsChanged(firstBundle, "messages"));
+            throw new RequestRefused(409, ANSWER.messagesChanged(firstBundle));
         }
         ctx.json(new Saved(
-                texts(layered(union)),
+                texts(layeredWithRows(union)),
                 warnings,
                 Reloading.applied(StewardTexts.TEXTS.steward().said().message())));
         return List.copyOf(written);
@@ -544,6 +531,10 @@ public final class MessagesApi {
     }
 
     private List<Found> layered(final List<Found> union) {
+        return layeredWithRows(union).entries();
+    }
+
+    private Layered layeredWithRows(final List<Found> union) {
         final Set<String> bundles =
                 union.stream().map(found -> found.entry().bundle()).collect(Collectors.toSet());
         final List<MessageOverride> storedRows = overrides.overrides(bundles);
@@ -553,7 +544,7 @@ public final class MessagesApi {
                     .computeIfAbsent(row.language(), ignored -> new TreeMap<>())
                     .put(row.variant(), row);
         }
-        return union.stream()
+        final List<Found> entries = union.stream()
                 .map(found -> {
                     final Map<String, List<String>> languages = new HashMap<>();
                     final Map<String, List<MessageOverride>> rows = new HashMap<>();
@@ -567,7 +558,10 @@ public final class MessagesApi {
                     return new Found(found.entry().withOverrides(languages), found.location(), found.services(), rows);
                 })
                 .toList();
+        return new Layered(entries, storedRows);
     }
+
+    private record Layered(List<Found> entries, List<MessageOverride> storedRows) {}
 
     private static String idOf(final MessageEntry entry) {
         return entry.bundle() + "/" + entry.key();
@@ -708,7 +702,8 @@ public final class MessagesApi {
             List<String> packaged,
             List<MessageRef> problems) {}
 
-    private Texts texts(final List<Found> union) {
+    private Texts texts(final Layered layered) {
+        final List<Found> union = layered.entries();
         final List<String> networkLanguages = languages(settings);
         final Map<String, List<String>> expectedLanguages = TranslationStatus.bundleLanguages(
                 union.stream().map(Found::entry).toList(), networkLanguages);
@@ -740,15 +735,21 @@ public final class MessagesApi {
                 colours,
                 places,
                 MessageCatalogMetadata.uses(entries, documents, announcements.get()),
-                revisionsByBundle(union));
+                revisionsByBundle(union, layered.storedRows()));
     }
 
-    private static Map<String, String> revisionsByBundle(final List<Found> union) {
+    private static Map<String, String> revisionsByBundle(
+            final List<Found> union, final List<MessageOverride> storedRows) {
         final Map<String, List<MessageOverride>> byBundle = new TreeMap<>();
         for (final Found found : union) {
-            final String bundle = found.entry().bundle();
-            final List<MessageOverride> list = byBundle.computeIfAbsent(bundle, ignored -> new ArrayList<>());
-            found.rows().values().forEach(list::addAll);
+            byBundle.computeIfAbsent(found.entry().bundle(), ignored -> new ArrayList<>());
+        }
+        // Hash every stored row of each bundle so orphaned keys match JdbiMessageOverrideStore.changeAll.
+        for (final MessageOverride row : storedRows) {
+            final List<MessageOverride> list = byBundle.get(row.bundle());
+            if (list != null) {
+                list.add(row);
+            }
         }
         final Map<String, String> revisions = new TreeMap<>();
         byBundle.forEach((bundle, rows) -> revisions.put(bundle, TextRevisions.ofOverrides(rows)));

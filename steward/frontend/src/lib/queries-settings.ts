@@ -204,11 +204,17 @@ export function useDocumentVersions(declaration: DocumentDeclaration, enabled: b
 export function useSaveDocument() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ declaration, document }: { declaration: DocumentDeclaration; document: Document | null }) =>
-      api<DocumentList>(
+    mutationFn: ({ declaration, document }: { declaration: DocumentDeclaration; document: Document | null }) => {
+      const cached = client.getQueryData<DocumentList>(keys.documents)
+      const revision = cached?.documents.find(
+        (view) => view.declaration.namespace === declaration.namespace && view.declaration.name === declaration.name,
+      )?.revision
+      const headers = document && revision ? { "If-Match": revision } : undefined
+      return api<DocumentList>(
         `/api/documents/${documentPath(declaration)}`,
-        document ? { method: "PUT", body: document } : { method: "DELETE" },
-      ),
+        document ? { method: "PUT", body: document, headers } : { method: "DELETE" },
+      )
+    },
     onSuccess: (list, { declaration }) => {
       client.setQueryData(keys.documents, list)
       void client.invalidateQueries({ queryKey: keys.documentVersions(documentPath(declaration)) })
@@ -231,7 +237,21 @@ export function useUploadImage() {
 export function useSaveMessageTexts() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (body: MessageChanges) => api<MessageSaveResult>("/api/messages", { method: "PUT", body }),
+    mutationFn: (body: MessageChanges) => {
+      let payload = body
+      if (!body.revisions) {
+        const cached = client.getQueryData<MessageTexts>(keys.messageTexts)
+        if (cached?.revisions) {
+          const picked: Record<string, string> = {}
+          for (const bundle of Object.keys(body.changes)) {
+            const revision = cached.revisions[bundle]
+            if (revision) picked[bundle] = revision
+          }
+          if (Object.keys(picked).length > 0) payload = { ...body, revisions: picked }
+        }
+      }
+      return api<MessageSaveResult>("/api/messages", { method: "PUT", body: payload })
+    },
     onSuccess: (saved) => {
       client.setQueryData(keys.messageTexts, saved.texts)
       void client.invalidateQueries({ queryKey: keys.messageFallbacks })

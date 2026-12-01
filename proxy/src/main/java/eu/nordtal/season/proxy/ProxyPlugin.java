@@ -743,6 +743,7 @@ public final class ProxyPlugin {
         swap.check();
     }
 
+    /** Refreshes the readiness heartbeat while the proxy is running. */
     private void startHeartbeat() {
         final Readiness readiness = Readiness.onDefaultPath(clock, logger::warn);
         heartbeat = scheduler.every(Duration.ZERO, Readiness.BEAT, readiness::refresh);
@@ -752,16 +753,12 @@ public final class ProxyPlugin {
     private void failClosed(final Exception failure) {
         logger.error("proxy not started, every login refused", failure);
         try {
-            final Messages shown = messages != null
-                    ? messages
-                    : Messages.load(getClass().getClassLoader(), "messages/database", languages.locales());
-            final AppliedDocuments fallbackDocs =
-                    new AppliedDocuments(getClass().getClassLoader(), Set.of("proxy"));
-            proxy.getEventManager()
-                    .register(
-                            this,
-                            new MisconfiguredGate(
-                                    logger, MessageRenderer.of(shown).reading(fallbackDocs)));
+            final ClassLoader loader = getClass().getClassLoader();
+            final Messages shown =
+                    messages != null ? messages : Messages.load(loader, "messages/database", languages.locales());
+            final MessageRenderer renderer =
+                    MessageRenderer.of(shown).reading(new AppliedDocuments(loader, Set.of("proxy")));
+            proxy.getEventManager().register(this, new MisconfiguredGate(logger, renderer));
         } catch (final RuntimeException broken) {
             logger.error("packaged messages unreadable, proxy stopped", broken);
             closeResources();

@@ -47,7 +47,7 @@ public final class TranslationBlocksApi {
     private static final StewardTexts.Steward.Answer ANSWER =
             StewardTexts.TEXTS.steward().answer();
 
-    private static final Pattern LANGUAGE = Pattern.compile("[a-z]{2,3}(-[A-Z]{2})?");
+    private static final Pattern LANGUAGE = Pattern.compile("[a-z]{2,3}(-[a-z0-9]+)*");
 
     private final AdminBlockStore store;
     private final MessagesApi messages;
@@ -278,14 +278,15 @@ public final class TranslationBlocksApi {
         checkCycles(block.key(), next);
 
         final DocumentsApi.Renderer before = documents.renderer(locales);
-        final DocumentsApi.Renderer after = DocumentsApi.renderer(locales, before.blocks(), next);
+        final DocumentsApi.Renderer after = DocumentsApi.renderer(locales, before.blocks(), next, before.environment());
 
         checkOwnTexts(block, after);
         checkReferencingMessages(block.key(), locales, before, after);
         for (final DocumentsApi.BlockChange change : documents.blockChanges(Set.of(block.key()), after)) {
             final List<String> breaks = change.breaks();
             if (!breaks.isEmpty()) {
-                throw new BadRequestResponse(change.declaration().id() + ": " + breaks.getFirst());
+                throw new RequestRefused(
+                        400, ANSWER.blockRefused(change.declaration().id(), breaks.getFirst()));
             }
         }
         store.save(block, actor);
@@ -315,8 +316,8 @@ public final class TranslationBlocksApi {
                     MessageCheck.check(text, ownDeclaration, MessageCheck.Mode.OVERRIDE, after.blocks(language));
             for (final MessageCheck.Problem problem : problems) {
                 if (problem.error()) {
-                    throw new BadRequestResponse(
-                            block.key() + " (" + language + "): " + MessageCheck.english(problem.text()));
+                    throw new RequestRefused(
+                            400, ANSWER.overrideRefused(block.key(), language, MessageCheck.english(problem.text())));
                 }
             }
         });
@@ -347,8 +348,11 @@ public final class TranslationBlocksApi {
                     final Set<String> had = errorTexts(version, decl, before.blocks(language));
                     for (final String err : errorTexts(version, decl, after.blocks(language))) {
                         if (!had.contains(err)) {
-                            throw new BadRequestResponse(
-                                    entry.bundle() + "/" + entry.key() + " (" + language + "): " + err);
+                            throw new RequestRefused(
+                                    400,
+                                    ANSWER.blockRefused(
+                                            entry.bundle() + "/" + entry.key(),
+                                            "its text in " + language + ": " + err));
                         }
                     }
                 }
@@ -394,7 +398,7 @@ public final class TranslationBlocksApi {
         for (int i = 0; i < queue.size(); i++) {
             final String current = queue.get(i);
             if (current.equals(start)) {
-                throw new BadRequestResponse("Not saved: building block " + start + " would include itself.");
+                throw new BadRequestResponse("Not saved: building block " + start + " includes itself.");
             }
             if (visited.add(current)) {
                 queue.addAll(edges.getOrDefault(current, Set.of()));
@@ -500,36 +504,37 @@ public final class TranslationBlocksApi {
     private static AdminBlock validated(final String key, final AdminBlockDraft draft) {
         final String name = draft.name().strip();
         if (name.isEmpty()) {
-            throw new BadRequestResponse("name must not be blank.");
+            throw new BadRequestResponse("Enter a name for the building block.");
         }
         final List<AdminBlock.Parameter> params =
                 draft.parameters() == null ? List.of() : List.copyOf(draft.parameters());
         final Set<String> seen = new HashSet<>();
         for (final AdminBlock.Parameter param : params) {
             if (!AdminBlock.PARAMETER_NAME.matcher(param.name()).matches()) {
-                throw new BadRequestResponse("Invalid parameter name: " + param.name());
+                throw new BadRequestResponse(
+                        param.name() + " is not a valid parameter name. Use lowercase letters and digits.");
             }
             if (!seen.add(param.name())) {
-                throw new BadRequestResponse("Duplicate parameter name: " + param.name());
+                throw new BadRequestResponse("Parameter " + param.name() + " is listed more than once.");
             }
             final Kind kind = Kind.byToken(param.kind())
-                    .orElseThrow(() -> new BadRequestResponse("Unknown parameter kind: " + param.kind()));
+                    .orElseThrow(() -> new BadRequestResponse(param.kind() + " is not a valid parameter kind."));
             if (param.example().isBlank() || kind.typedExample(param.example(), false) == null) {
-                throw new BadRequestResponse("Invalid example for parameter " + param.name() + " (" + param.kind()
-                        + "): " + param.example());
+                throw new BadRequestResponse(param.example() + " is not a valid " + param.kind()
+                        + " example for parameter " + param.name() + ".");
             }
         }
         final Map<String, String> texts = new LinkedHashMap<>();
         draft.texts().forEach((language, text) -> {
             if (!LANGUAGE.matcher(language).matches()) {
-                throw new BadRequestResponse("Invalid language tag: " + language);
+                throw new BadRequestResponse(language + " is not a valid language tag.");
             }
             if (text != null && !text.isBlank()) {
                 texts.put(language, text);
             }
         });
         if (!texts.containsKey(Locales.DEFAULT_TAG)) {
-            throw new BadRequestResponse("English text is required.");
+            throw new BadRequestResponse("Enter an English text for the building block.");
         }
         return new AdminBlock(key, name, params, texts);
     }

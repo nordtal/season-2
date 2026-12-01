@@ -11,12 +11,19 @@ import eu.nordtal.season.database.npc.NpcStore;
 import eu.nordtal.season.database.pack.PackBuildStore;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.messages.Messages;
+import eu.nordtal.season.messages.Palette;
+import eu.nordtal.season.messages.Tone;
+import eu.nordtal.season.messages.context.MessageEnvironment;
 import eu.nordtal.season.packbuilder.PackBuilderMain;
 import eu.nordtal.season.packbuilder.zip.ReproducibleZip;
+import eu.nordtal.season.settings.Colours;
 import eu.nordtal.season.settings.DatabaseSettings;
 import eu.nordtal.season.settings.PackState;
 import eu.nordtal.season.settings.SettingsException;
+import eu.nordtal.season.settings.network.LanguageAndTimeSpec;
 import eu.nordtal.season.settings.network.NetworkSettings;
+import eu.nordtal.season.settings.network.SeasonSpec;
+import eu.nordtal.season.spec.Specs;
 import eu.nordtal.season.stewardagent.apply.PackWriter;
 import java.io.IOException;
 import java.net.URISyntaxException;
@@ -32,6 +39,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -164,7 +173,7 @@ public final class PackBuilds {
     }
 
     private static Messages loadMessages(final SettingStore settings) {
-        java.util.Locale[] locales;
+        Locale[] locales;
         try {
             locales = NetworkSettings.languages(
                             DatabaseSettings.current(settings, SettingStore.NETWORK, NetworkSettings.LANGUAGE_AND_TIME))
@@ -172,7 +181,27 @@ public final class PackBuilds {
         } catch (final SettingsException unreadable) {
             locales = NetworkSettings.defaultLanguages().locales();
         }
-        return Messages.load(PackBuilds.class.getClassLoader(), List.of("messages/" + Messages.TERMS), locales);
+        return Messages.load(PackBuilds.class.getClassLoader(), List.of("messages/" + Messages.TERMS), locales)
+                .within(() -> currentEnvironment(settings));
+    }
+
+    private static MessageEnvironment currentEnvironment(final SettingStore settings) {
+        SeasonSpec season;
+        try {
+            season = DatabaseSettings.current(settings, SettingStore.NETWORK, NetworkSettings.SEASON);
+        } catch (final SettingsException unreadable) {
+            season = Specs.createDefault(SeasonSpec.class);
+        }
+        LanguageAndTimeSpec languageAndTime;
+        try {
+            languageAndTime =
+                    DatabaseSettings.current(settings, SettingStore.NETWORK, NetworkSettings.LANGUAGE_AND_TIME);
+        } catch (final SettingsException unreadable) {
+            languageAndTime = Specs.createDefault(LanguageAndTimeSpec.class);
+        }
+        final Map<Tone, String> colours = Colours.current(settings, "smp");
+        final Palette palette = tone -> colours.getOrDefault(tone, tone.hex());
+        return NetworkSettings.environment("smp", season, languageAndTime, palette);
     }
 
     /**

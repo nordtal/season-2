@@ -73,8 +73,10 @@ class TranslationBlocksApiIntegrationTest {
         final AdminBlockStore adminBlocks = AdminBlockStore.using(database);
         final DocumentStore documentStore = DocumentStore.using(database);
         announcements = AnnouncementBook.using(database);
-        final DocumentsApi documents = new DocumentsApi(client, documentStore, settings, overrides, adminBlocks);
-        final MessagesApi messages = new MessagesApi(client, overrides, settings, documents);
+        final eu.nordtal.season.steward.PackagedCatalog catalog =
+                eu.nordtal.season.steward.PackagedCatalog.uncached(client);
+        final DocumentsApi documents = new DocumentsApi(catalog, documentStore, settings, overrides, adminBlocks);
+        final MessagesApi messages = new MessagesApi(catalog, overrides, settings, documents, announcements::all);
         final TranslationBlocksApi blocks =
                 new TranslationBlocksApi(adminBlocks, messages, documents, announcements::all);
 

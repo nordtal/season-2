@@ -11,7 +11,6 @@ import eu.nordtal.season.database.message.MessageOverrideStore;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.discordrendering.DiscordRenderer;
 import eu.nordtal.season.discordrendering.DocumentRenderer;
-import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.messagerendering.GameDocument;
 import eu.nordtal.season.messagerendering.MessageRenderer;
@@ -22,8 +21,6 @@ import eu.nordtal.season.messages.Palette;
 import eu.nordtal.season.messages.Tone;
 import eu.nordtal.season.messages.Viewer;
 import eu.nordtal.season.messages.context.MessageEnvironment;
-import eu.nordtal.season.messages.context.NetworkContext;
-import eu.nordtal.season.messages.context.SeasonContext;
 import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.messages.document.DocumentCheck;
 import eu.nordtal.season.messages.document.DocumentDeclaration;
@@ -88,34 +85,6 @@ public final class DocumentsApi {
     private volatile @Nullable Renderer renderer;
 
     /**
-     * @param store     the admins' documents and images
-     * @param settings  the network's languages and prices
-     * @param overrides the admins' texts, of which the building blocks fill every drawing
-     */
-    public DocumentsApi(
-            final AgentClient agent,
-            final DocumentStore store,
-            final SettingStore settings,
-            final MessageOverrideStore overrides) {
-        this(PackagedCatalog.uncached(agent), store, settings, overrides, EMPTY_ADMIN_BLOCKS);
-    }
-
-    /**
-     * @param store       the admins' documents and images
-     * @param settings    the network's languages and prices
-     * @param overrides   the admins' texts, of which the building blocks fill every drawing
-     * @param adminBlocks the admin-defined building blocks
-     */
-    public DocumentsApi(
-            final AgentClient agent,
-            final DocumentStore store,
-            final SettingStore settings,
-            final MessageOverrideStore overrides,
-            final AdminBlockStore adminBlocks) {
-        this(PackagedCatalog.uncached(agent), store, settings, overrides, adminBlocks);
-    }
-
-    /**
      * @param catalog     the shared packaged-bundle catalog
      * @param store       the admins' documents and images
      * @param settings    the network's languages and prices
@@ -134,33 +103,6 @@ public final class DocumentsApi {
         this.overrides = overrides;
         this.adminBlocks = adminBlocks;
     }
-
-    private static final AdminBlockStore EMPTY_ADMIN_BLOCKS = new AdminBlockStore() {
-        @Override
-        public List<AdminBlock> blocks() {
-            return List.of();
-        }
-
-        @Override
-        public java.util.Optional<AdminBlock> block(final String key) {
-            return java.util.Optional.empty();
-        }
-
-        @Override
-        public void save(final AdminBlock block, final Actor actor) {
-            throw new UnsupportedOperationException("no admin block store configured");
-        }
-
-        @Override
-        public void remove(final String key, final Actor actor) {
-            throw new UnsupportedOperationException("no admin block store configured");
-        }
-
-        @Override
-        public List<Version> versions(final String key) {
-            return List.of();
-        }
-    };
 
     /**
      * Every document once, with the one an admin wrote over it.
@@ -448,7 +390,7 @@ public final class DocumentsApi {
                     400, ANSWER.documentRefused(declaration.id(), String.valueOf(missing.getMessage())));
         }
         if (!saved) {
-            throw new RequestRefused(409, ANSWER.settingsChanged(declaration.namespace(), declaration.name()));
+            throw new RequestRefused(409, ANSWER.documentChanged(declaration.namespace(), declaration.name()));
         }
         ctx.json(documents());
         return declaration.id();
@@ -609,16 +551,8 @@ public final class DocumentsApi {
     }
 
     private EnvironmentKey environmentKey() {
-        final SeasonSpec season = currentSeason();
-        final LanguageAndTimeSpec languageAndTime = currentLanguageAndTime();
-        final Map<Tone, String> palette = Map.copyOf(Colours.current(settings, SettingStore.NETWORK));
-        return new EnvironmentKey(
-                season.number(),
-                season.name(),
-                season.serverAddress(),
-                season.discordInvite(),
-                NetworkSettings.zone(languageAndTime),
-                palette);
+        return EnvironmentKey.of(
+                currentSeason(), currentLanguageAndTime(), Map.copyOf(Colours.current(settings, SettingStore.NETWORK)));
     }
 
     private SeasonSpec currentSeason() {
@@ -668,30 +602,56 @@ public final class DocumentsApi {
     }
 
     /** Snapshot of the network environment settings that invalidate the cached renderer. */
-    record EnvironmentKey(
-            int seasonNumber,
-            String seasonName,
-            String serverAddress,
-            String discordInvite,
-            ZoneId zone,
-            Map<Tone, String> colours) {
+    static final class EnvironmentKey {
 
-        static final EnvironmentKey DEFAULTS = new EnvironmentKey(
-                2,
-                "Season 2",
-                NetworkContext.NORDTAL.address(),
-                NetworkContext.NORDTAL.invite(),
-                ZoneId.of("Europe/Berlin"),
-                Map.of());
+        static final EnvironmentKey DEFAULTS =
+                of(Specs.createDefault(SeasonSpec.class), Specs.createDefault(LanguageAndTimeSpec.class), Map.of());
+
+        private final int seasonNumber;
+        private final String seasonName;
+        private final String serverAddress;
+        private final String discordInvite;
+        private final ZoneId zone;
+        private final Map<Tone, String> colours;
+        private final MessageEnvironment environment;
+
+        private EnvironmentKey(
+                final SeasonSpec season, final LanguageAndTimeSpec languageAndTime, final Map<Tone, String> colours) {
+            this.seasonNumber = season.number();
+            this.seasonName = season.name();
+            this.serverAddress = season.serverAddress();
+            this.discordInvite = season.discordInvite();
+            this.zone = NetworkSettings.zone(languageAndTime);
+            this.colours = Map.copyOf(colours);
+            final Palette palette = tone -> this.colours.getOrDefault(tone, tone.hex());
+            this.environment = NetworkSettings.environment("steward", season, languageAndTime, palette);
+        }
+
+        static EnvironmentKey of(
+                final SeasonSpec season, final LanguageAndTimeSpec languageAndTime, final Map<Tone, String> colours) {
+            return new EnvironmentKey(season, languageAndTime, colours);
+        }
 
         MessageEnvironment toMessageEnvironment() {
-            final Palette palette = tone -> colours.getOrDefault(tone, tone.hex());
-            return MessageEnvironment.of(
-                    "steward",
-                    new SeasonContext(seasonNumber, seasonName),
-                    new NetworkContext(NetworkContext.NORDTAL.name(), serverAddress, discordInvite),
-                    zone,
-                    palette);
+            return environment;
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            if (!(other instanceof EnvironmentKey that)) {
+                return false;
+            }
+            return seasonNumber == that.seasonNumber
+                    && seasonName.equals(that.seasonName)
+                    && serverAddress.equals(that.serverAddress)
+                    && discordInvite.equals(that.discordInvite)
+                    && zone.equals(that.zone)
+                    && colours.equals(that.colours);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(seasonNumber, seasonName, serverAddress, discordInvite, zone, colours);
         }
     }
 

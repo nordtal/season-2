@@ -3,6 +3,7 @@ package eu.nordtal.season.steward.settings;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import eu.nordtal.season.common.Sha256;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.inbox.SettingsChange;
 import eu.nordtal.season.database.message.MessageOverrideStore;
@@ -60,15 +61,10 @@ public final class SettingsApi {
         ctx.json(summaries());
     }
 
-    /** Returns every group with its changed values. The live settings topic changes its version when this changes. */
+    /** Returns every group with its changed values and environment-pinned paths. */
     public List<SettingsDocument.Location> summaries() {
         final List<SettingStore.Group> groups = store.groups();
-        final Map<String, List<SettingStore.Value>> stored = new HashMap<>();
-        for (final SettingStore.Value value : store.overrides(
-                groups.stream().map(SettingStore.Group::service).distinct().toList())) {
-            stored.computeIfAbsent(value.service() + "/" + value.group(), key -> new ArrayList<>())
-                    .add(value);
-        }
+        final Map<String, List<SettingStore.Value>> stored = overridesByGroup(groups);
         return groups.stream()
                 .map(group -> SettingsDocument.of(
                                 group,
@@ -76,6 +72,49 @@ public final class SettingsApi {
                                 key -> null)
                         .location())
                 .toList();
+    }
+
+    /** Fingerprint of one setting group for the live settings topic, covering stored rows, secrets and env locks. */
+    public record GroupVersion(
+            String service,
+            String name,
+            boolean live,
+            @Nullable String problem,
+            String revision,
+            List<String> environment,
+            String schemaHash,
+            String defaultsHash) {}
+
+    /**
+     * Returns the live version snapshot of every setting group.
+     * Covers each group's full stored-row revision (secrets included), schema and default hashes, problem state and
+     * merged consumer environment locks.
+     */
+    public List<GroupVersion> liveVersions() {
+        final List<SettingStore.Group> groups = store.groups();
+        final Map<String, List<SettingStore.Value>> stored = overridesByGroup(groups);
+        return groups.stream()
+                .map(group -> new GroupVersion(
+                        group.service(),
+                        group.name(),
+                        group.live(),
+                        group.problem(),
+                        SettingsDocument.revisionOf(
+                                stored.getOrDefault(group.service() + "/" + group.name(), List.of())),
+                        group.environment().stream().sorted().toList(),
+                        Sha256.hex(group.schema()),
+                        Sha256.hex(group.defaults())))
+                .toList();
+    }
+
+    private Map<String, List<SettingStore.Value>> overridesByGroup(final List<SettingStore.Group> groups) {
+        final Map<String, List<SettingStore.Value>> stored = new HashMap<>();
+        for (final SettingStore.Value value : store.overrides(
+                groups.stream().map(SettingStore.Group::service).distinct().toList())) {
+            stored.computeIfAbsent(value.service() + "/" + value.group(), key -> new ArrayList<>())
+                    .add(value);
+        }
+        return stored;
     }
 
     public void one(final Context ctx) {

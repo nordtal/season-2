@@ -3022,6 +3022,10 @@ export type TextArgs = {
   "steward.settings.clear-search": Record<string, never>
   "steward.settings.env-override": Record<string, never>
   "steward.settings.env-override-tip": Record<string, never>
+  "steward.settings.env-pinned-count": {
+    count: Arg["number"]
+  }
+  "steward.settings.env-short": Record<string, never>
   "steward.settings.every-tag": Record<string, never>
   "steward.settings.file-saved": {
     file: Arg["text"]

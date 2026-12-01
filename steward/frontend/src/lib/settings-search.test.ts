@@ -29,7 +29,16 @@ function entry(over: Partial<SearchableSetting> & { path: string }): SearchableS
 }
 
 function location(over: Partial<ConfigLocation> & { path: string; name: string }): ConfigLocation {
-  return { service: "steward", label: "", live: true, readable: true, writable: true, overrides: {}, ...over }
+  return {
+    service: "steward",
+    label: "",
+    live: true,
+    readable: true,
+    writable: true,
+    overrides: {},
+    environment: [],
+    ...over,
+  }
 }
 
 describe("entryHaystack / matchesQuery", () => {
@@ -121,6 +130,16 @@ describe("searchAcross", () => {
 
   it("returns nothing for an empty query", () => {
     expect(searchAcross([locationOf("steward/web", { "public-url": "https://steward.example:8081" })], "")).toEqual([])
+  })
+
+  it("marks environment-pinned settings without exposing a shadowed override value", () => {
+    const hits = searchAcross(
+      [locationOf("steward/web", { "public-url": "https://shadowed.example" }, ["public-url"])],
+      "public url",
+    )
+    expect(hits).toHaveLength(1)
+    expect(hits[0].entry.environmentOverridden).toBe(true)
+    expect(hits[0].entry.valueText).toBe("")
   })
 })
 

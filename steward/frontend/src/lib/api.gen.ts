@@ -656,6 +656,7 @@ export type ConfigLocation = {
   readable: boolean
   writable: boolean
   overrides: Record<string, unknown>
+  environment: string[]
 }
 
 export type ConfigDocument = {

@@ -26,8 +26,12 @@ export function documentOf(
   }
 }
 
-/** A group as the group list answers it, with `overrides` as its changed values. */
-export function locationOf(id: GroupId, overrides: Record<string, unknown> = {}): ConfigLocation {
+/** A group as the group list answers it, with `overrides` as its changed values and `environment` as env-pinned paths. */
+export function locationOf(
+  id: GroupId,
+  overrides: Record<string, unknown> = {},
+  environment: string[] = [],
+): ConfigLocation {
   const group = settingGroup(id)
   return {
     service: group.service,
@@ -38,5 +42,6 @@ export function locationOf(id: GroupId, overrides: Record<string, unknown> = {})
     readable: true,
     writable: true,
     overrides,
+    environment,
   }
 }

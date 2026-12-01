@@ -431,4 +431,11 @@ describe("JournalPage - one search field", () => {
     expect(screen.getByText("No earlier entries")).toBeTruthy()
     expect(screen.queryByText("No entries")).toBeNull()
   })
+
+  it("renders a single Alert thresholds heading when alert settings are embedded on the journal", async () => {
+    vi.stubGlobal("fetch", backend({}))
+    draw(<JournalPage />)
+
+    expect(await screen.findAllByRole("heading", { name: "Alert thresholds" })).toHaveLength(1)
+  })
 })

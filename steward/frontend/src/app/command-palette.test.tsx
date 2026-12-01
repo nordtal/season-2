@@ -390,6 +390,21 @@ describe("CommandPalette - finding a setting", () => {
       search: { tab: "settings", file: "topic:worlds", field: "smp/distances:view-distance" },
     })
   })
+
+  it('searching "alerts" returns both Journal and Alerts settings and routes Alerts hits to /system', async () => {
+    oneGroup(locationOf("steward/alerts"))
+    await search("alerts")
+
+    expect(screen.queryByText("Nothing found.")).toBeNull()
+    expect(screen.queryByRole("option", { name: "Journal" })).not.toBeNull()
+    const diskHit = await screen.findByText("Disk usage (percent)")
+    fireEvent.click(diskHit)
+
+    expect(navigateSpy).toHaveBeenCalledWith({
+      to: "/system",
+      search: { tab: "settings", file: "topic:alerts", field: "steward/alerts:disk-percent" },
+    })
+  })
 })
 
 describe("CommandPalette - finding a plugin's file", () => {

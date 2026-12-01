@@ -10,7 +10,7 @@ export function AlertsSettings({ title, focus, embedded = false }: TopicViewProp
   const alerts = useSettingGroup("steward/alerts")
   return (
     <SettingsWorkspace title={title} groups={[alerts]} focus={focus} embedded={embedded}>
-      <FormSection title={t("steward.settings-kit.alerts-thresholds")} columns={3}>
+      <FormSection title={embedded ? undefined : t("steward.settings-kit.alerts-thresholds")} columns={3}>
         <NumberSetting group={alerts} path="disk-percent" unit={t("steward.settings-kit.unit-percent")} />
         <NumberSetting group={alerts} path="memory-percent" unit={t("steward.settings-kit.unit-percent")} />
         <NumberSetting group={alerts} path="backup-age-hours" unit={t("steward.settings-kit.unit-hours")} />

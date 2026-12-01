@@ -5,9 +5,11 @@ import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.time.Scheduler;
 import eu.nordtal.season.common.time.Waiting;
 import eu.nordtal.season.database.JournalDetail;
+import eu.nordtal.season.database.announce.AnnouncementBook;
 import eu.nordtal.season.database.document.DocumentStore;
 import eu.nordtal.season.database.inbox.DocumentPreview;
 import eu.nordtal.season.database.inbox.MessagePreview;
+import eu.nordtal.season.database.message.AdminBlockStore;
 import eu.nordtal.season.database.message.MessageOverrideStore;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.database.update.UpdateDirectory;
@@ -16,6 +18,7 @@ import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.ImageResult;
 import eu.nordtal.season.settings.PackState;
+import eu.nordtal.season.steward.PackagedCatalog;
 import eu.nordtal.season.steward.alert.StackReading;
 import eu.nordtal.season.steward.backup.NightlyClock;
 import eu.nordtal.season.steward.journal.Journaling;
@@ -23,6 +26,7 @@ import eu.nordtal.season.steward.live.LiveFeed;
 import eu.nordtal.season.steward.live.Topic;
 import eu.nordtal.season.steward.messages.DocumentsApi;
 import eu.nordtal.season.steward.messages.MessagesApi;
+import eu.nordtal.season.steward.messages.TranslationBlocksApi;
 import eu.nordtal.season.steward.messages.TranslationSearch;
 import eu.nordtal.season.steward.settings.ServerTrial;
 import eu.nordtal.season.steward.settings.SettingsApi;
@@ -114,8 +118,11 @@ public final class StackApi implements AutoCloseable {
     /** The resolve, or {@code null} without sources, which makes the endpoint answer 503. */
     final @Nullable Refreshed<AgentWire.Resolve> available;
 
+    private static final Duration PACKAGED_CATALOG_TTL = Duration.ofSeconds(30);
+
     final MessagesApi messages;
     final DocumentsApi documents;
+    final TranslationBlocksApi translationBlocks;
     final TranslationSearch translationSearch;
     private final DiskUsage disk;
     /** The console line count per service, capped at {@code LOG_CAPACITY_MAX}. */
@@ -147,7 +154,9 @@ public final class StackApi implements AutoCloseable {
             final @Nullable Supplier<AgentWire.Resolve> resolve,
             final PluginsForward plugins,
             final MessageOverrideStore messageOverrides,
+            final AdminBlockStore adminBlocks,
             final DocumentStore documentStore,
+            final Supplier<List<AnnouncementBook.Announcement>> announcements,
             final SettingStore settings,
             final ServerTrial trial,
             final Supplier<Optional<SeasonMode>> mode,
@@ -158,11 +167,13 @@ public final class StackApi implements AutoCloseable {
         this.driftRefresh = scheduler.serial();
         this.updates = updates;
         this.plugins = plugins;
-        this.settings = new SettingsApi(settings, agent, messageOverrides, trial);
+        final PackagedCatalog catalog = PackagedCatalog.cached(agent, clock, PACKAGED_CATALOG_TTL);
+        this.settings = new SettingsApi(settings, catalog, messageOverrides, trial);
         this.agent = agent;
         this.nightly = nightly;
-        this.documents = new DocumentsApi(agent, documentStore, settings, messageOverrides);
-        this.messages = new MessagesApi(agent, messageOverrides, settings, documents);
+        this.documents = new DocumentsApi(catalog, documentStore, settings, messageOverrides, adminBlocks);
+        this.messages = new MessagesApi(catalog, messageOverrides, settings, documents, announcements);
+        this.translationBlocks = new TranslationBlocksApi(adminBlocks, messages, documents, announcements);
         this.translationSearch = new TranslationSearch(messages, documents);
         this.disk = new DiskUsage(agent, scheduler, clock::instant);
         this.logFollows = new LogFollows(agent, scheduler);

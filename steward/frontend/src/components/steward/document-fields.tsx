@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/icons"
 import { useId, useMemo, useRef, type ReactNode } from "react"
 
-import type { SharedPartView, DocumentPart, DocumentProblem, DocumentValue, DocumentView, MessageArg } from "@/lib/api"
+import type { DocumentPart, DocumentProblem, DocumentValue, DocumentView, MessageArg } from "@/lib/api"
 import {
   insertValue,
   readWhen,
@@ -19,7 +19,7 @@ import {
   type PartPath,
   type When,
 } from "@/lib/document-edit"
-import type { DocumentText } from "@/lib/documents"
+import { documentNamed, type DocumentText } from "@/lib/documents"
 import { languageName } from "@/lib/language-names"
 import { ENGLISH, type Language } from "@/lib/message-text"
 import { useMessageSyntax, useUploadImage } from "@/lib/queries"
@@ -44,8 +44,8 @@ export type Context = {
   view: DocumentView
   /** The one language edited and previewed. */
   language: Language
-  /** The shared parts saved, to insert and to show in the place that names one. */
-  sharedParts: readonly SharedPartView[]
+  /** The global context placeholders sent once at the top of `/api/documents`. */
+  globals: Record<string, DocumentValue>
   /** What the check found in the draft, each at the part it is in. */
   problems: readonly DocumentProblem[]
   /** Returns the draft with the part at `path` changed, or removed when `change` returns nothing. */
@@ -113,14 +113,16 @@ export function TextField({
   onText: (text: DocumentText) => void
   multiline?: boolean
 }) {
-  const { language } = context
-  const named = { ...context.view.named, ...values }
+  const { language, globals } = context
+  const local = { ...context.view.declaration.values, ...context.view.slotLabels, ...values }
+  const named = { ...documentNamed(context.view, globals), ...values }
   return (
     <Versions
       language={language}
       versions={versionsOf(text, language)}
       names={Object.keys(named)}
-      game={context.view.game ? named : undefined}
+      game={context.view.game ? local : undefined}
+      globals={globals}
       multiline={multiline}
       onVersions={(versions) => onText(withVersions(text, language, versions))}
     />
@@ -132,14 +134,16 @@ function Versions({
   versions,
   names,
   game,
+  globals,
   multiline,
   onVersions,
 }: {
   language: Language
   versions: string[]
   names: string[]
-  /** A game text's values, which it is written with in tones, glyphs and values as the game draws it. */
+  /** A game text's local values, which it is written with in tones, glyphs and values as the game draws it. */
   game?: Record<string, DocumentValue>
+  globals: Record<string, DocumentValue>
   multiline?: boolean
   onVersions: (versions: string[]) => void
 }) {
@@ -153,6 +157,7 @@ function Versions({
             revision={`${language}/${index}`}
             source={version}
             values={game}
+            globals={globals}
             onSource={(source) => onVersions(versions.map((each, at) => (at === index ? source : each)))}
             onRemove={versions.length > 1 ? () => onVersions(versions.filter((_, at) => at !== index)) : undefined}
           />
@@ -179,6 +184,7 @@ function GameVersion({
   revision,
   source,
   values,
+  globals,
   onSource,
   onRemove,
 }: {
@@ -186,12 +192,13 @@ function GameVersion({
   revision: string
   source: string
   values: Record<string, DocumentValue>
+  globals: Record<string, DocumentValue>
   onSource: (source: string) => void
   onRemove: (() => void) | undefined
 }) {
   const syntax = useMessageSyntax()
   const words = useWords()
-  const args = useMemo(() => argsOf(values), [values])
+  const args = useMemo(() => argsOf(values, globals), [values, globals])
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <RichField
@@ -218,16 +225,35 @@ function GameVersion({
   )
 }
 
-/** A document's values as the key editor's field names them; a value every document has carries a dot. */
-export function argsOf(values: Record<string, DocumentValue>): MessageArg[] {
-  return Object.entries(values).map(([name, value]) => ({
+function toDocumentArg(name: string, value: DocumentValue, global: boolean): MessageArg {
+  return {
     name,
     kind: value.kind,
-    global: name.includes("."),
+    type: value.type,
+    global,
     example: value.example,
     action: false,
+    takes: value.takes,
     exampleValue: value.exampleValue,
-  }))
+  }
+}
+
+/** A document's local values and top-level globals as the key editor's field names them. */
+export function argsOf(
+  values: Record<string, DocumentValue>,
+  globals: Record<string, DocumentValue> = {},
+): MessageArg[] {
+  const localRoles = new Set(
+    Object.keys(values).map((name) => (name.includes(".") ? name.slice(0, name.indexOf(".")) : name)),
+  )
+  const args = Object.entries(values).map(([name, value]) => toDocumentArg(name, value, false))
+  for (const [name, value] of Object.entries(globals)) {
+    const role = name.includes(".") ? name.slice(0, name.indexOf(".")) : name
+    if (!(name in values) && !localRoles.has(role)) {
+      args.push(toDocumentArg(name, value, true))
+    }
+  }
+  return args
 }
 
 function Version({
@@ -292,6 +318,7 @@ export function WhenField({
   view,
   of = "ITEM",
   values,
+  globals,
   when,
   onWhen,
 }: {
@@ -300,11 +327,12 @@ export function WhenField({
   of?: "PART" | "LINE" | "ITEM"
   /** A menu item's or label's own values, which its lines' conditions may name too. */
   values?: Record<string, DocumentValue>
+  globals?: Record<string, DocumentValue>
   when: string | undefined
   onWhen: (when: string | undefined) => void
 }) {
   const read = readWhen(when)
-  const names = Object.keys({ ...view.named, ...values })
+  const names = Object.keys({ ...documentNamed(view, globals), ...values })
   const first = names[0]
   if (first === undefined) return null
   const value = read.mode === "ALWAYS" ? first : read.value

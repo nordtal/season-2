@@ -728,6 +728,10 @@ export type TextArgs = {
   "steward.answer.discord-unreachable": {
     error: Arg["text"]
   }
+  "steward.answer.document-changed": {
+    namespace: Arg["text"]
+    name: Arg["text"]
+  }
   "steward.answer.document-refused": {
     document: Arg["text"]
     problem: Arg["text"]
@@ -784,6 +788,9 @@ export type TextArgs = {
     why: Arg["text"]
   }
   "steward.answer.last-factor": Record<string, never>
+  "steward.answer.messages-changed": {
+    bundle: Arg["text"]
+  }
   "steward.answer.no-access-token": Record<string, never>
   "steward.answer.no-announcement": {
     announcement: Arg["number"]
@@ -899,19 +906,6 @@ export type TextArgs = {
   }
   "steward.answer.settings-refused": {
     refusal: Arg["text"]
-  }
-  "steward.answer.shared-part-loop": {
-    name: Arg["text"]
-  }
-  "steward.answer.shared-part-name": {
-    name: Arg["text"]
-  }
-  "steward.answer.shared-part-named": {
-    name: Arg["text"]
-    document: Arg["text"]
-  }
-  "steward.answer.shared-part-unknown": {
-    name: Arg["text"]
   }
   "steward.answer.sign-in-elsewhere": Record<string, never>
   "steward.answer.sign-in-refused": {
@@ -1042,9 +1036,6 @@ export type TextArgs = {
   "steward.document-editor.add-line": Record<string, never>
   "steward.document-editor.add-link": Record<string, never>
   "steward.document-editor.add-text": Record<string, never>
-  "steward.document-editor.before-after": {
-    state: Arg["choice"]
-  }
   "steward.document-editor.beside": {
     part: Arg["choice"]
   }
@@ -1058,15 +1049,10 @@ export type TextArgs = {
     condition: Arg["choice"]
   }
   "steward.document-editor.constant": Record<string, never>
-  "steward.document-editor.delete-shared-part": Record<string, never>
-  "steward.document-editor.detach-shared-part": Record<string, never>
   "steward.document-editor.discard": Record<string, never>
   "steward.document-editor.english-only": Record<string, never>
   "steward.document-editor.english-only-note": Record<string, never>
   "steward.document-editor.image": Record<string, never>
-  "steward.document-editor.insert-shared-part": {
-    name: Arg["text"]
-  }
   "steward.document-editor.label": Record<string, never>
   "steward.document-editor.language": Record<string, never>
   "steward.document-editor.link": Record<string, never>
@@ -1083,30 +1069,9 @@ export type TextArgs = {
   "steward.document-editor.required": Record<string, never>
   "steward.document-editor.restore": Record<string, never>
   "steward.document-editor.save": Record<string, never>
-  "steward.document-editor.save-shared-part": Record<string, never>
-  "steward.document-editor.save-shared-part-named": {
-    name: Arg["text"]
-  }
   "steward.document-editor.saved": {
     document: Arg["text"]
   }
-  "steward.document-editor.shared-part": {
-    name: Arg["text"]
-  }
-  "steward.document-editor.shared-part-drawn": {
-    name: Arg["text"]
-  }
-  "steward.document-editor.shared-part-exists": {
-    name: Arg["text"]
-  }
-  "steward.document-editor.shared-part-menu": Record<string, never>
-  "steward.document-editor.shared-part-name": Record<string, never>
-  "steward.document-editor.shared-part-name-rule": Record<string, never>
-  "steward.document-editor.shared-part-saved": {
-    name: Arg["text"]
-    deleted: Arg["choice"]
-  }
-  "steward.document-editor.shared-part-unused": Record<string, never>
   "steward.document-editor.slot": {
     slot: Arg["text"]
   }
@@ -3012,7 +2977,6 @@ export type TextArgs = {
   "steward.texts.save-and-next": Record<string, never>
   "steward.texts.search": Record<string, never>
   "steward.texts.service": Record<string, never>
-  "steward.texts.shared-parts": Record<string, never>
   "steward.texts.shortcut-back": Record<string, never>
   "steward.texts.shortcut-edit": Record<string, never>
   "steward.texts.shortcut-next": Record<string, never>

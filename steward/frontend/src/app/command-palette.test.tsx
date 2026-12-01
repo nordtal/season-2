@@ -57,7 +57,7 @@ beforeEach(() => {
   vi.mocked(useServices).mockReturnValue(queryResult(services([])))
   vi.mocked(usePluginFilesOf).mockReturnValue([])
   vi.mocked(useTranslationSearch).mockReturnValue(queryResult([]))
-  vi.mocked(useDocuments).mockReturnValue(queryResult({ documents: [], languages: ["en", "de"], sharedParts: [] }))
+  vi.mocked(useDocuments).mockReturnValue(queryResult({ documents: [], globals: {}, languages: ["en", "de"] }))
   vi.mocked(useMessageSyntax).mockReturnValue(queryResult({ tones: {}, kinds: {} }))
   vi.mocked(useMessageExamples).mockReturnValue(queryResult({}))
 })
@@ -169,10 +169,12 @@ function oneBundle(entries: MessageEntry[]) {
       previews: {},
       status: { changed: false, missing: false, identical: false, fallenBack: false, languages: {} },
     })),
+    globals: [],
     languages: [],
     colours: {},
     places: {},
     uses: {},
+    revisions: {},
   }
   vi.mocked(useMessageTexts).mockReturnValue(queryResult(texts))
 }
@@ -647,22 +649,6 @@ describe("CommandPalette - finding a translation", () => {
     fireEvent.click(await screen.findByText("Payment link"))
 
     expect(takePendingTextJump()).toEqual({ id: "document:discord/payment-link", language: "de" })
-  })
-
-  it("finds a shared part and opens it under Building blocks", async () => {
-    oneBundle([])
-    vi.mocked(useDocuments).mockReturnValue(
-      queryResult({
-        ...DOCUMENTS,
-        sharedParts: [{ name: "rule-links", part: { type: "TEXT", lines: [] }, documents: [] }],
-      }),
-    )
-    found([{ kind: "SHARED_PART", id: "rule-links", language: "de", field: "TEXT", exact: true, text: "Rules" }])
-
-    await search("rules")
-    fireEvent.click(await screen.findByText("rule-links"))
-
-    expect(takePendingTextJump()).toEqual({ id: "shared-part/rule-links", language: "de" })
   })
 
   it("asks nothing before anything is typed", async () => {

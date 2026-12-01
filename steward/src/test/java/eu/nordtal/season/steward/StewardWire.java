@@ -50,6 +50,7 @@ import eu.nordtal.season.steward.game.GameDataRoutes;
 import eu.nordtal.season.steward.game.Inventories;
 import eu.nordtal.season.steward.messages.DocumentsApi;
 import eu.nordtal.season.steward.messages.MessagesApi;
+import eu.nordtal.season.steward.messages.TranslationBlocksApi;
 import eu.nordtal.season.steward.messages.TranslationSearch;
 import eu.nordtal.season.steward.messages.TranslationStatus;
 import eu.nordtal.season.steward.metric.Metrics;
@@ -159,6 +160,7 @@ public final class StewardWire {
             AgentWire.Descriptor.class,
             MessagesApi.Texts.class,
             MessagesApi.Saved.class,
+            MessagesApi.MessageVersion.class,
             MessagesApi.Fallback.class,
             MessagesApi.Syntax.class,
             DocumentsApi.DocumentList.class,
@@ -166,7 +168,9 @@ public final class StewardWire {
             DocumentsApi.DocumentDrawing.class,
             DocumentsApi.Uploaded.class,
             DocumentsApi.DocumentVersion.class,
-            DocumentsApi.SharedPartChange.class,
+            TranslationBlocksApi.Catalog.class,
+            TranslationBlocksApi.AdminBlockDraft.class,
+            TranslationBlocksApi.BlockVersion.class,
             MessageCheck.Problem.class,
             TranslationSearch.Hit.class,
             AgentWire.PluginAdded.class,

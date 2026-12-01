@@ -35,19 +35,11 @@ public final class ErrorHandlers {
         Objects.requireNonNull(database, "database");
         // The page recovers from SECOND_FACTOR_REQUIRED by running the ceremony and retrying the request.
         cfg.routes.exception(RequestRefused.class, (refused, ctx) -> {
-            final Map<String, Object> body = new LinkedHashMap<>();
-            body.put("error", texts.format(Locales.DEFAULT, refused.why()));
-            if (refused.code() != null) {
-                body.put("code", refused.code());
-            }
-            if (refused.retryable()) {
-                body.put("retryable", true);
-            }
             final Duration wait = refused.retryAfter();
             if (wait != null) {
                 ctx.header("Retry-After", String.valueOf(wait.toSeconds()));
             }
-            ctx.status(refused.status()).json(body);
+            ctx.status(refused.status()).json(requestRefusedBody(texts, refused));
         });
 
         // The form marks the setting by the refusal's setting, rule and entries, and shows the error beside it.
@@ -88,5 +80,20 @@ public final class ErrorHandlers {
                             "detail",
                             failure.body() == null ? "" : failure.body()));
         });
+    }
+
+    private static Map<String, Object> requestRefusedBody(final Messages texts, final RequestRefused refused) {
+        final Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", texts.format(Locales.DEFAULT, refused.why()));
+        if (refused.code() != null) {
+            body.put("code", refused.code());
+        }
+        if (refused.retryable()) {
+            body.put("retryable", true);
+        }
+        if (refused.problems() != null) {
+            body.put("problems", refused.problems());
+        }
+        return body;
     }
 }

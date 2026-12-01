@@ -35,7 +35,7 @@ const TEMPLATE: DocumentView = {
     values: {},
     slots: [],
   },
-  named: {},
+  slotLabels: {},
   services: ["discord-bot"],
   game: false,
   packaged: TEMPLATE_DOCUMENT,
@@ -43,6 +43,7 @@ const TEMPLATE: DocumentView = {
   outdated: false,
   adapted: [],
   status: { changed: false, missing: false, identical: false, fallenBack: false, languages: {} },
+  revision: "",
 }
 
 function field(key: string, value: string): ConfigEntry {
@@ -123,8 +124,7 @@ function backend(list: { drafts: AnnouncementView[]; sent: AnnouncementView[] })
       if (/^\/api\/announcements\/\d+$/.test(url)) return json(204, undefined)
       if (/^\/api\/announcements\/\d+\/send$/.test(url)) return json(202, { ids: { de: "announce:5:de" } })
       if (url.startsWith("/api/commands/")) return json(200, { id: "announce:5:de", status: "DONE" })
-      if (url === "/api/documents")
-        return json(200, { documents: [TEMPLATE], languages: ["en", "de"], sharedParts: [] })
+      if (url === "/api/documents") return json(200, { documents: [TEMPLATE], globals: {}, languages: ["en", "de"] })
       if (url === "/api/documents/render") return json(200, { components: 1, most: 40, problems: [] })
       if (url === "/api/setting-groups/discord-bot/access") return json(200, ACCESS)
       if (url === "/api/discord/channels") {

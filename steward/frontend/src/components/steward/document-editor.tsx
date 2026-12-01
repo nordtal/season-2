@@ -30,7 +30,7 @@ import {
   withLine,
   type PartPath,
 } from "@/lib/document-edit"
-import { languagesOf } from "@/lib/documents"
+import { documentNamed, languagesOf } from "@/lib/documents"
 import { ENGLISH, type Language } from "@/lib/message-text"
 import { useDocumentDrawing, useDocuments, useGameAction, useSaveDocument } from "@/lib/queries"
 import { choice, t } from "@/lib/texts"
@@ -56,19 +56,12 @@ import {
   WhenField,
   type Context,
 } from "@/components/steward/document-fields"
-import { SharedPartMenu } from "@/components/steward/shared-parts"
 import { DocumentVersions } from "@/components/steward/document-versions"
 import { DocumentPreview, PAUSE_MS } from "@/components/steward/message-editor/document-preview"
 import { useDrawLine } from "@/components/steward/message-editor/examples"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
@@ -120,16 +113,16 @@ export function DocumentEditor({
   const changed = JSON.stringify(draft) !== JSON.stringify(shown)
   const problems = drawing.data?.problems ?? []
   const refused = problems.some((problem) => problem.error)
-  const sharedParts = useDocuments().data?.sharedParts ?? []
+  const globals = useDocuments().data?.globals ?? {}
   const [added, setAdded] = useState<PartPath>()
   const context: Context = {
     view,
     language,
-    sharedParts,
+    globals,
     problems,
     onPart: (path, change) => onDraft({ parts: changePart(draft.parts, path, change) }),
     onMove: (path, by) => onDraft({ parts: movePart(draft.parts, path, by) }),
-    languages: languagesOf(draft, sharedParts),
+    languages: languagesOf(draft),
     onAdd: (path, part) => {
       const parts = addPart(draft.parts, path, part)
       setAdded(lastPath(parts, path))
@@ -327,14 +320,18 @@ function PartEditor({
   }, [added, path.length, context.added?.length])
   // A separator holds nothing to open.
   const empty = part.type === "SEPARATOR"
-  const saved = context.sharedParts.find((each) => each.name === part.shared)?.part
   const drawLine = useDrawLine()
-  const first = firstWords(saved ?? part, context.language)
+  const first = firstWords(part, context.language)
   const words =
-    first && drawLine(first.source, view.game ? "MINIMESSAGE" : "DISCORD_MARKDOWN", argsOf(view.named), first.language)
+    first &&
+    drawLine(
+      first.source,
+      view.game ? "MINIMESSAGE" : "DISCORD_MARKDOWN",
+      argsOf({ ...view.declaration.values, ...view.slotLabels }, context.globals),
+      first.language,
+    )
   return (
     <div ref={box} className={cn("min-w-0 rounded-md border", open && !empty && "bg-muted/40")}>
-      {/* The row is one line on every width. Only a shared part's badge wraps, onto a line of its own on a phone. */}
       <div className="flex min-w-0 items-center gap-1 p-1 max-md:flex-wrap">
         <span className="flex shrink-0 items-center">
           <Move first={at === 0} last={last} onMove={(by) => context.onMove(path, by)} />
@@ -370,7 +367,6 @@ function PartEditor({
             <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{words}</span>
           )}
         </button>
-        <SharedPartMenu part={part} context={context} set={set} />
       </div>
       <ProblemList
         problems={context.problems.filter(
@@ -381,16 +377,16 @@ function PartEditor({
         )}
         className="px-2 pb-1"
       />
-      {open && (!empty || Object.keys(view.named).length > 0) ? (
+      {open && (!empty || Object.keys(documentNamed(view, context.globals)).length > 0) ? (
         <div className="flex min-w-0 flex-col gap-2 border-t p-2">
-          <WhenField view={view} of="PART" when={part.when} onWhen={(when) => set((it) => ({ ...it, when }))} />
-          {empty ? null : part.shared ? (
-            <p className="text-xs text-muted-foreground">
-              {t("steward.document-editor.shared-part-drawn", { name: part.shared })}
-            </p>
-          ) : (
-            <PartBody part={part} path={path} context={context} set={set} />
-          )}
+          <WhenField
+            view={view}
+            of="PART"
+            globals={context.globals}
+            when={part.when}
+            onWhen={(when) => set((it) => ({ ...it, when }))}
+          />
+          {empty ? null : <PartBody part={part} path={path} context={context} set={set} />}
         </div>
       ) : null}
     </div>
@@ -586,7 +582,14 @@ function LineEditor({
           </Select>
         )}
         <span className="flex-1" />
-        <WhenField view={view} of="LINE" values={entry} when={line.when} onWhen={(when) => onLine({ ...line, when })} />
+        <WhenField
+          view={view}
+          of="LINE"
+          values={entry}
+          globals={context.globals}
+          when={line.when}
+          onWhen={(when) => onLine({ ...line, when })}
+        />
         {removable ? (
           <IconButton label={t("steward.document-editor.remove")} onPress={() => onLine(undefined)}>
             <TrashIcon aria-hidden />
@@ -625,7 +628,12 @@ function ItemEditor({
           <span className="text-xs">{t("steward.document-editor.link")}</span>
         )}
         <span className="flex-1" />
-        <WhenField view={view} when={item.when} onWhen={(when) => onItem({ ...item, when })} />
+        <WhenField
+          view={view}
+          globals={context.globals}
+          when={item.when}
+          onWhen={(when) => onItem({ ...item, when })}
+        />
         {locked ? (
           <Required />
         ) : (
@@ -722,9 +730,9 @@ function SectionBeside({
   )
 }
 
-/** The menu that adds a part, a shared part drawn in its place, or a slot the code fills that no part places yet. */
+/** The menu that adds a part or a slot the code fills that no part places yet. */
 function AddPart({ parts, path, context }: { parts: DocumentPart[]; path: PartPath; context: Context }) {
-  const { view, sharedParts, languages } = context
+  const { view, languages } = context
   const inside = path.length > 0
   const onAdd = (part: DocumentPart) => context.onAdd(path, part)
   const slots = inside ? [] : unplacedSlots(view.declaration, [])
@@ -738,7 +746,6 @@ function AddPart({ parts, path, context }: { parts: DocumentPart[]; path: PartPa
         : inside
           ? ADDED.filter((type) => type !== "CONTAINER")
           : ADDED
-  const insertable = sharedParts.filter((shared) => (kinds as readonly string[]).includes(shared.part.type))
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -751,12 +758,6 @@ function AddPart({ parts, path, context }: { parts: DocumentPart[]; path: PartPa
         {kinds.map((type) => (
           <DropdownMenuItem key={type} onSelect={() => onAdd(newPart(type, languages))}>
             {t("steward.document-editor.part", { part: choice(type) })}
-          </DropdownMenuItem>
-        ))}
-        {insertable.length > 0 ? <DropdownMenuSeparator /> : null}
-        {insertable.map((shared) => (
-          <DropdownMenuItem key={shared.name} onSelect={() => onAdd({ type: shared.part.type, shared: shared.name })}>
-            {t("steward.document-editor.insert-shared-part", { name: shared.name })}
           </DropdownMenuItem>
         ))}
         {missing.map((slot) => (

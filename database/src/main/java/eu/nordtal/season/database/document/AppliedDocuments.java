@@ -1,15 +1,22 @@
 package eu.nordtal.season.database.document;
 
+import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.database.inbox.DocumentPreview;
+import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.notify.SignalHub;
+import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.messages.document.DocumentMerge;
 import eu.nordtal.season.messages.document.DocumentSpec;
 import eu.nordtal.season.messages.document.Documents;
+import eu.nordtal.season.messages.text.Filling;
+import eu.nordtal.season.messages.text.MessageCheck;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 
 /** Holds a process's packaged documents and the ones admins wrote over them, each merged into this release. */
 public final class AppliedDocuments implements Documents.Source {
@@ -18,11 +25,30 @@ public final class AppliedDocuments implements Documents.Source {
     /** By namespace, then name. */
     private final Map<String, Map<String, Documents.Packaged>> packaged = new HashMap<>();
 
+    private volatile Function<String, Filling.Blocks> blocks;
+
+    private volatile List<DocumentStore.StoredDocument> stored = List.of();
+
     private volatile Map<String, Document> written = Map.of();
 
     /** Reads the documents of {@code namespaces} that the jar ships. */
     public AppliedDocuments(final ClassLoader loader, final Set<String> namespaces) {
+        this(loader, namespaces, language -> MessageCheck.PACKAGED_BLOCKS);
+    }
+
+    /** Reads the documents of {@code namespaces} and merges overrides against {@code messages}'s live blocks. */
+    public AppliedDocuments(final ClassLoader loader, final Set<String> namespaces, final Messages messages) {
+        this(
+                loader,
+                namespaces,
+                language -> Objects.requireNonNull(messages, "messages").blocks(Locales.parse(language)));
+    }
+
+    /** Reads the documents of {@code namespaces} and merges overrides against {@code blocks}. */
+    public AppliedDocuments(
+            final ClassLoader loader, final Set<String> namespaces, final Function<String, Filling.Blocks> blocks) {
         this.namespaces = Set.copyOf(namespaces);
+        this.blocks = Objects.requireNonNull(blocks, "blocks");
         this.namespaces.forEach(namespace -> packaged.put(namespace, Documents.packaged(loader, namespace)));
     }
 
@@ -32,22 +58,60 @@ public final class AppliedDocuments implements Documents.Source {
             hold(read);
             changed.run();
         });
+        hub.on(Channel.MESSAGES, "documents against building blocks", () -> {
+            if (remerge()) {
+                changed.run();
+            }
+        });
+    }
+
+    /**
+     * Takes the admins' documents on connect and on every change, merging against {@code messages}'s live blocks.
+     * Register {@link eu.nordtal.season.database.message.MessageOverrideStore#follow} before this call so admin
+     * blocks load before documents merge.
+     */
+    public void follow(
+            final DocumentStore store, final Messages messages, final SignalHub hub, final Runnable changed) {
+        Objects.requireNonNull(messages, "messages");
+        this.blocks = language -> messages.blocks(Locales.parse(language));
+        follow(store, hub, changed);
     }
 
     /** Takes the admins' documents, each merged into this jar's declaration. */
     public void hold(final List<DocumentStore.StoredDocument> read) {
+        final List<DocumentStore.StoredDocument> copy = List.copyOf(read);
+        this.stored = copy;
+        this.written = mergeAll(copy);
+    }
+
+    /** Re-merges the stored documents against the current building blocks and returns whether any changed. */
+    public boolean remerge() {
+        final List<DocumentStore.StoredDocument> current = this.stored;
+        if (current.isEmpty()) {
+            return false;
+        }
+        final Map<String, Document> next = mergeAll(current);
+        if (next.equals(this.written)) {
+            return false;
+        }
+        this.written = next;
+        return true;
+    }
+
+    private Map<String, Document> mergeAll(final List<DocumentStore.StoredDocument> read) {
+        final Function<String, Filling.Blocks> liveBlocks = this.blocks;
         final Map<String, Document> byId = new HashMap<>();
-        for (final DocumentStore.StoredDocument stored : read) {
+        for (final DocumentStore.StoredDocument entry : read) {
             final Documents.Packaged own =
-                    packaged.getOrDefault(stored.namespace(), Map.of()).get(stored.name());
+                    packaged.getOrDefault(entry.namespace(), Map.of()).get(entry.name());
             if (own != null) {
                 byId.put(
                         own.declaration().id(),
-                        DocumentMerge.merge(own, stored.document(), stored.replaced())
+                        DocumentMerge.merge(own, entry.document(), entry.replaced(), liveBlocks)
                                 .document());
             }
         }
-        written = Map.copyOf(byId);
+        return Map.copyOf(byId);
     }
 
     @Override

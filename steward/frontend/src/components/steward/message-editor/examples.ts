@@ -1,4 +1,5 @@
 import type { MessageArg, MessageExamples, MessageTexts } from "@/lib/api"
+import { withGlobalArgs } from "@/lib/documents"
 import { type Language, wordsOf } from "@/lib/message-text"
 import { useMessageExamples, useMessageSyntax, useMessageTexts } from "@/lib/queries"
 import { branchesOf, type Format, parse, plainText } from "@/lib/rich-text"
@@ -45,7 +46,7 @@ export function useWords(): (language: Language, bundle?: string) => Words | und
       // A nested message is filled with its own examples, as the server's preview does; its own bundle's key wins.
       const examples: Record<string, Record<string, unknown>> = {}
       for (const entry of entries.toSorted((a, b) => Number(a.bundle === bundle) - Number(b.bundle === bundle))) {
-        examples[entry.key] = valuesOf(entry.args, undefined)
+        examples[entry.key] = valuesOf(withGlobalArgs(entry.args, data.globals), undefined)
       }
       words = { ...wordsOf(entries, language, bundle), examples }
       known.set(key, words)

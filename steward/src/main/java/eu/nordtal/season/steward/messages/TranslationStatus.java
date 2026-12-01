@@ -6,6 +6,7 @@ import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.messages.document.DocumentDeclaration;
 import eu.nordtal.season.messages.document.DocumentMerge;
 import eu.nordtal.season.messages.document.Text;
+import eu.nordtal.season.messages.text.Filling;
 import eu.nordtal.season.messages.text.MessageCheck;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -75,6 +77,15 @@ public record TranslationStatus(
             final MessageEntry entry,
             final List<String> expectedLanguages,
             final Map<String, List<MessageOverride>> overrideRows) {
+        return ofMessage(entry, expectedLanguages, overrideRows, language -> MessageCheck.PACKAGED_BLOCKS);
+    }
+
+    /** Computes status metadata for one message entry against the building blocks of each language. */
+    static TranslationStatus ofMessage(
+            final MessageEntry entry,
+            final List<String> expectedLanguages,
+            final Map<String, List<MessageOverride>> overrideRows,
+            final Function<String, Filling.Blocks> blocks) {
         final List<String> english = effectiveOf(entry, ENGLISH);
         final Map<String, LanguageStatus> byLanguage = new LinkedHashMap<>();
         boolean anyChanged = false;
@@ -89,7 +100,8 @@ public record TranslationStatus(
             final boolean missing = isBlankList(effective);
             final boolean identical =
                     !ENGLISH.equals(language) && !missing && !isBlankList(english) && effective.equals(english);
-            final boolean fallenBack = isMessageFallenBack(entry, packaged, overrideRows.get(language));
+            final boolean fallenBack =
+                    isMessageFallenBack(entry, packaged, overrideRows.get(language), blocks.apply(language));
             byLanguage.put(language, new LanguageStatus(changed, missing, identical, fallenBack));
             anyChanged |= changed;
             anyMissing |= missing;
@@ -154,7 +166,10 @@ public record TranslationStatus(
     }
 
     private static boolean isMessageFallenBack(
-            final MessageEntry entry, final List<String> packaged, final @Nullable List<MessageOverride> rows) {
+            final MessageEntry entry,
+            final List<String> packaged,
+            final @Nullable List<MessageOverride> rows,
+            final Filling.Blocks blocks) {
         if (rows == null || rows.isEmpty()) {
             return false;
         }
@@ -162,7 +177,7 @@ public record TranslationStatus(
             return true;
         }
         for (final MessageOverride row : rows) {
-            for (final MessageCheck.Problem problem : OverrideCheck.problems(entry, row.text())) {
+            for (final MessageCheck.Problem problem : OverrideCheck.problems(entry, row.text(), blocks)) {
                 if (problem.error()) {
                     return true;
                 }

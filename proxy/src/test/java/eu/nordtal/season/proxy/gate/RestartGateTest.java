@@ -11,10 +11,6 @@ import eu.nordtal.season.database.access.AccessState;
 import eu.nordtal.season.database.access.MemberState;
 import eu.nordtal.season.messages.document.Sent;
 import eu.nordtal.season.proxy.ProxyRenderer;
-import eu.nordtal.season.proxy.config.GateSpec;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,7 +32,7 @@ class RestartGateTest {
     private static final Logger LOGGER = LoggerFactory.getLogger(RestartGateTest.class);
     private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-0000000000a1");
 
-    private final GateMessages gateMessages = new GateMessages(ProxyRenderer.RENDERER, defaults());
+    private final GateMessages gateMessages = new GateMessages(ProxyRenderer.RENDERER);
     private final FallbackCache locales = new FallbackCache(Duration.ofMinutes(15), Clock.systemUTC());
 
     @Test
@@ -130,39 +126,6 @@ class RestartGateTest {
                 Locale.GERMAN,
                 null,
                 new SeasonState(Instant.EPOCH, false, SeasonMode.SMP));
-    }
-
-    /** A {@link GateSpec} that answers every method with its declared default. */
-    private static GateSpec defaults() {
-        return (GateSpec) Proxy.newProxyInstance(
-                GateSpec.class.getClassLoader(), new Class<?>[] {GateSpec.class}, new NoConfiguration());
-    }
-
-    private static final class NoConfiguration implements InvocationHandler {
-        @Override
-        public Object invoke(final Object self, final Method method, final Object[] arguments) {
-            if (method.isDefault()) {
-                try {
-                    return InvocationHandler.invokeDefault(self, method, arguments);
-                } catch (final Throwable failure) {
-                    throw new IllegalStateException(method.getName(), failure);
-                }
-            }
-            final Class<?> returns = method.getReturnType();
-            if (returns == String.class) {
-                return "";
-            }
-            if (returns == boolean.class) {
-                return false;
-            }
-            if (returns == int.class) {
-                return 1;
-            }
-            if (returns == long.class) {
-                return 1L;
-            }
-            return null;
-        }
     }
 
     /** The packaged screen as a player reads it. */

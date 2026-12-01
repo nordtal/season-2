@@ -610,16 +610,25 @@ export type PluginDescriptor = {
 
 export type MessageTexts = {
   texts: MessageText[]
+  globals: MessageArg[]
   languages: string[]
   colours: Record<string, Record<string, string>>
   places: Record<string, MessageSurface>
   uses: Record<string, BlockUses>
+  revisions: Record<string, string>
 }
 
 export type MessageSaveResult = {
   texts: MessageTexts
   warnings: Warning[]
   reload: ReloadOutcome
+}
+
+export type MessageVersion = {
+  id: number
+  texts: string[]
+  actor: Actor
+  saved: string
 }
 
 export type MessageFallback = {
@@ -640,8 +649,8 @@ export type MessageSyntax = {
 
 export type DocumentList = {
   documents: DocumentView[]
+  globals: Record<string, DocumentValue>
   languages: string[]
-  sharedParts: SharedPartView[]
 }
 
 export type DocumentDraft = {
@@ -671,12 +680,22 @@ export type DocumentVersion = {
   saved: string
 }
 
-export type SharedPartChange = {
-  declaration: DocumentDeclaration
-  game: boolean
-  before: Document
-  after: Document
-  problems: string[]
+export type Catalog = {
+  blocks: TranslationBlock[]
+  languages: string[]
+}
+
+export type AdminBlockDraft = {
+  name: string
+  parameters?: Parameter[]
+  texts: Record<string, string>
+}
+
+export type BlockVersion = {
+  id: number
+  block?: AdminBlock
+  actor: Actor
+  saved: string
 }
 
 export type MessageProblem = {
@@ -1271,11 +1290,23 @@ export type MessageText = {
   status: TranslationStatus
 }
 
+export type MessageArg = {
+  name: string
+  kind?: string
+  type?: string
+  global: boolean
+  example?: string
+  action: boolean
+  takes?: string[]
+  exampleValue?: unknown
+}
+
 export type MessageSurface = "GAME" | "DISCORD" | "STEWARD"
 
 export type BlockUses = {
   texts: string[]
   documents: string[]
+  announcements: number[]
 }
 
 export type Warning = {
@@ -1289,7 +1320,7 @@ export type MessageFallbackReason = "STALE" | "REFUSED"
 
 export type DocumentView = {
   declaration: DocumentDeclaration
-  named: Record<string, DocumentValue>
+  slotLabels: Record<string, DocumentValue>
   services: string[]
   game: boolean
   packaged: Document
@@ -1298,12 +1329,16 @@ export type DocumentView = {
   outdated: boolean
   adapted: DocumentAdaptation[]
   status: TranslationStatus
+  revision: string
 }
 
-export type SharedPartView = {
-  name: string
-  part: DocumentPart
-  documents: string[]
+export type DocumentValue = {
+  kind: string
+  example: string
+  type?: string
+  choices?: string[]
+  takes?: string[]
+  exampleValue?: unknown
 }
 
 export type DocumentDeclaration = {
@@ -1329,7 +1364,31 @@ export type DocumentProblem = {
   part: number[]
 }
 
-export type TranslationKind = "TEXT" | "DOCUMENT" | "SHARED_PART"
+export type TranslationBlock = {
+  key: string
+  bundle: string
+  name: string
+  custom: boolean
+  parameters: BlockParameter[]
+  texts: Record<string, string>
+  examples: Record<string, string>
+  uses: Usage
+}
+
+export type Parameter = {
+  name: string
+  kind: string
+  example: string
+}
+
+export type AdminBlock = {
+  key: string
+  name: string
+  parameters: Parameter[]
+  texts: Record<string, string>
+}
+
+export type TranslationKind = "TEXT" | "DOCUMENT"
 
 export type TranslationField = "NAME" | "KEY" | "PARENT" | "TEXT"
 
@@ -1561,7 +1620,6 @@ export type DocumentPart = {
   media?: string[]
   items?: DocumentItem[]
   slot?: string
-  shared?: string
 }
 
 export type JournalRun = {
@@ -1689,13 +1747,6 @@ export type TranslationStatus = {
   languages: Record<string, TranslationLanguageStatus>
 }
 
-export type DocumentValue = {
-  kind: string
-  example: string
-  takes?: string[]
-  exampleValue?: unknown
-}
-
 export type DocumentAdaptation = {
   change: DocumentChange
   subject: string
@@ -1729,6 +1780,20 @@ export type MenuPart = {
   slot: string
   type: DocumentPartType
   lines: string[]
+}
+
+export type BlockParameter = {
+  name: string
+  kind: string
+  example: string
+  choices?: string[]
+}
+
+export type Usage = {
+  texts: string[]
+  documents: string[]
+  blocks: string[]
+  announcements: number[]
 }
 
 export type Gauge =
@@ -1816,17 +1881,6 @@ export type ReferenceKind =
   | "DISCORD_CHANNEL"
   | "DISCORD_USER"
   | "WORLD"
-
-export type MessageArg = {
-  name: string
-  kind?: string
-  type?: string
-  global: boolean
-  example?: string
-  action: boolean
-  takes?: string[]
-  exampleValue?: unknown
-}
 
 export type TranslationLanguageStatus = {
   changed: boolean

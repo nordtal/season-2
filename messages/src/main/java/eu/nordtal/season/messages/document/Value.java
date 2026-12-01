@@ -18,6 +18,8 @@ import org.jspecify.annotations.Nullable;
  *
  * @param kind the kind's token
  * @param example what a preview and the length check fill in
+ * @param type the context type of the role, for example {@code player}, or {@code null} for a plain value
+ * @param choices the valid kebab-case choice values for a choice kind, else {@code null}
  * @param takes the keys a message value, or each item of a list of messages, may take, else {@code null}
  * @param exampleValue the example read as its kind, as {@code {kind, value}}, where Steward's editor shows it, else
  *     {@code null}, which keeps it out of the declaration's hash
@@ -25,11 +27,18 @@ import org.jspecify.annotations.Nullable;
 public record Value(
         String kind,
         String example,
+        @Nullable String type,
+        @Nullable List<String> choices,
         @Nullable List<String> takes,
         @Nullable Object exampleValue) {
 
+    public Value {
+        choices = choices == null ? null : List.copyOf(choices);
+        takes = takes == null ? null : List.copyOf(takes);
+    }
+
     public Value(final String kind, final String example, final @Nullable List<String> takes) {
-        this(kind, example, takes, null);
+        this(kind, example, null, null, takes, null);
     }
 
     /** Returns the example as a value of its kind, or null where it reads as none. */
@@ -68,7 +77,13 @@ public record Value(
             final Object typed = value.typedExample();
             values.put(
                     name,
-                    new Value(value.kind, value.example, value.takes, typed == null ? null : MessageJson.typed(typed)));
+                    new Value(
+                            value.kind,
+                            value.example,
+                            value.type,
+                            value.choices,
+                            value.takes,
+                            typed == null ? null : MessageJson.typed(typed)));
         });
         return values;
     }
@@ -79,10 +94,17 @@ public record Value(
         for (final RecordComponent component : type.getRecordComponents()) {
             final Class<?> kind = component.getType();
             if (Contexts.isContext(kind)) {
+                final String contextType = Contexts.type(kind);
                 Contexts.attributes(kind)
                         .forEach(attribute -> values.put(
                                 component.getName() + "." + attribute.name(),
-                                new Value(attribute.kind().token(), attribute.example(), null)));
+                                new Value(
+                                        attribute.kind().token(),
+                                        attribute.example(),
+                                        contextType,
+                                        attribute.choices(),
+                                        null,
+                                        null)));
                 continue;
             }
             final MessageSchema.Arg arg = MessageSchema.arg(type.getName(), component.getName(), kind, component);
@@ -90,7 +112,10 @@ public record Value(
                 throw new IllegalStateException(
                         type.getName() + "." + component.getName() + " is no value a text shows");
             }
-            values.put(component.getName(), new Value(arg.kind(), arg.example(), arg.takes()));
+            final List<String> choices = arg.takes() == null ? Kind.choices(kind) : List.of();
+            values.put(
+                    component.getName(),
+                    new Value(arg.kind(), arg.example(), null, choices.isEmpty() ? null : choices, arg.takes(), null));
         }
         return values;
     }

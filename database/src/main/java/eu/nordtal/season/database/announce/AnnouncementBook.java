@@ -3,6 +3,7 @@ package eu.nordtal.season.database.announce;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.Jdbis;
 import eu.nordtal.season.database.JournalDetail;
+import eu.nordtal.season.database.LayoutImages;
 import eu.nordtal.season.database.audit.AuditLine;
 import eu.nordtal.season.database.audit.Journal;
 import eu.nordtal.season.database.audit.JournalAction;
@@ -119,6 +120,7 @@ public final class AnnouncementBook {
     public long create(final Document document, final Map<String, String> channels) {
         Objects.requireNonNull(document, "document");
         return jdbi.inTransaction(handle -> {
+            LayoutImages.requireStored(handle, document);
             final long id = handle.createQuery(
                             "INSERT INTO announcement (document, changed) VALUES (CAST(:document AS jsonb), now())"
                                     + " RETURNING id")
@@ -134,6 +136,7 @@ public final class AnnouncementBook {
     public boolean change(final long id, final Document document, final Map<String, String> channels) {
         Objects.requireNonNull(document, "document");
         return jdbi.inTransaction(handle -> {
+            LayoutImages.requireStored(handle, document);
             final int changed = handle.createUpdate("UPDATE announcement SET document = CAST(:document AS jsonb),"
                             + " changed = now() WHERE id = :id AND sent IS NULL")
                     .bind("document", document.json())

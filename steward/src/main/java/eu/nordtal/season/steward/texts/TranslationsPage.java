@@ -36,9 +36,6 @@ public interface TranslationsPage {
     @Name("Open a block")
     MessageRef openBlock();
 
-    @Name("Shared parts")
-    MessageRef sharedParts();
-
     @Name("Steward scope")
     MessageRef stewardScope();
 

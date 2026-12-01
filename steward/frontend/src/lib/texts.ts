@@ -109,11 +109,13 @@ function numberOf(value: number, locale: string): string {
 let current: Texts = PACKAGED.texts
 
 /**
- * Takes the texts Steward serves with an admin's overrides. A failure keeps the packaged texts.
+ * Merges live admin, building-block and snippet trees from Steward over the static packaged UI chrome.
+ * Static steward and check strings stay in texts.gen.json. A failure keeps the packaged texts.
  */
 export async function loadTexts(): Promise<void> {
   try {
-    current = await api<Texts>("/api/texts")
+    const live = await api<Texts>("/api/texts")
+    current = { ...PACKAGED.texts, ...live }
   } catch (error) {
     console.error("the texts could not be read, so the packaged ones show", error)
   }

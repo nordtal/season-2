@@ -138,7 +138,7 @@ public abstract class NordtalPlugin extends JavaPlugin {
     private Setting<PlayersSpec> players;
     private Setting<PrestigeSpec> prestigeSettings;
     private volatile Prestige prestige;
-    private SeasonSpec season;
+    private Setting<SeasonSpec> season;
     private LanguageAndTimeSpec languageAndTime;
     private WorldDistances worldDistances;
     private volatile ToneColours colours;
@@ -224,7 +224,7 @@ public abstract class NordtalPlugin extends JavaPlugin {
         worldDistances.apply(getServer().getWorlds());
         listen(worldDistances);
         messages = loadMessages();
-        documents = new AppliedDocuments(getClass().getClassLoader(), namespaces());
+        documents = new AppliedDocuments(getClass().getClassLoader(), namespaces(), messages);
         jdbi = Jdbis.over(pool);
         access = AccessReader.using(pool, clock);
         identities = new Identities(access::identities);
@@ -306,7 +306,7 @@ public abstract class NordtalPlugin extends JavaPlugin {
         players = setting(NetworkSettings.PLAYERS);
         prestigeSettings = setting(NetworkSettings.PRESTIGE);
         prestige = NetworkSettings.prestige(prestigeSettings.get());
-        season = setting(NetworkSettings.SEASON).get();
+        season = setting(NetworkSettings.SEASON);
         languageAndTime = setting(NetworkSettings.LANGUAGE_AND_TIME).get();
         clock = NetworkTime.clock(NetworkSettings.zone(languageAndTime));
         prepare();
@@ -363,8 +363,11 @@ public abstract class NordtalPlugin extends JavaPlugin {
                         getClass().getClassLoader(),
                         roots,
                         NetworkSettings.languages(languageAndTime).locales())
-                .within(NetworkSettings.environment(
-                        getName(), season, languageAndTime, tone -> colours().hex(tone)));
+                .within(() -> NetworkSettings.environment(
+                        getName(),
+                        season.get(),
+                        languageAndTime,
+                        tone -> colours().hex(tone)));
     }
 
     /** Hides the commands that a non-admin may not type. */
@@ -418,35 +421,33 @@ public abstract class NordtalPlugin extends JavaPlugin {
      */
     public final List<String> reload() {
         final List<String> problems = new ArrayList<>();
-        try {
-            colourSettings.reload();
+        if (reloadSetting(problems, "the colours", colourSettings)) {
             colours = ToneColours.parse(Colours.declared(colourSettings.get()), getLogger()::warning);
-        } catch (final SettingsException failure) {
-            problems.add("the colours: " + failure.getMessage());
         }
-        try {
-            distanceSettings.reload();
+        if (reloadSetting(problems, "the distances", distanceSettings)) {
             worldDistances.want(wantedDistances());
             PaperScheduler.of(this)
                     .onMain(() -> worldDistances.apply(getServer().getWorlds()));
-        } catch (final SettingsException failure) {
-            problems.add("the distances: " + failure.getMessage());
         }
-        try {
-            players.reload();
-        } catch (final SettingsException failure) {
-            problems.add("the network's players: " + failure.getMessage());
-        }
-        try {
-            prestigeSettings.reload();
+        reloadSetting(problems, "the network's players", players);
+        if (reloadSetting(problems, "the prestige tiers", prestigeSettings)) {
             prestige = NetworkSettings.prestige(prestigeSettings.get());
-        } catch (final SettingsException failure) {
-            problems.add("the prestige tiers: " + failure.getMessage());
         }
+        reloadSetting(problems, "the season", season);
         problems.addAll(reloadOwn());
         problems.forEach(
                 problem -> getLogger().severe("settings reload failed, current values kept: cause=" + problem));
         return List.copyOf(problems);
+    }
+
+    private static boolean reloadSetting(final List<String> problems, final String name, final Setting<?> setting) {
+        try {
+            setting.reload();
+            return true;
+        } catch (final SettingsException failure) {
+            problems.add(name + ": " + failure.getMessage());
+            return false;
+        }
     }
 
     /**

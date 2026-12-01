@@ -472,6 +472,8 @@ export type SettingValues = {
   "network/season": {
     number: number
     name: string
+    "server-address": string
+    "discord-invite": string
   }
   "network/language-and-time": {
     "default-language": string
@@ -512,7 +514,6 @@ export type SettingValues = {
     }
   }
   "proxy/gate": {
-    "discord-invite-url": string
     "link-code-ttl-minutes": number
     "fallback-cache-window-minutes": number
     "expiry-warning-lead-minutes": number

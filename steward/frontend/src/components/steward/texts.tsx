@@ -11,6 +11,7 @@ import type {
   Warning,
 } from "@/lib/api"
 import { announceSave } from "@/lib/announce-save"
+import { withGlobalArgs } from "@/lib/documents"
 import { draftValue, setDraftValue, useDraft } from "@/lib/drafts"
 import {
   currentOf,
@@ -95,10 +96,7 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
   const [warnings, setWarnings] = useState<Warning[]>([])
   const drafts = useDraft<Document>(DOCUMENTS_FILE, isDocumentDraftRecord)
   const views = useMemo(() => documents?.documents ?? [], [documents])
-  const nodes = useMemo(
-    () => textsTree(texts.texts, texts.places, views, undefined, documents?.sharedParts),
-    [texts.texts, texts.places, views, documents],
-  )
+  const nodes = useMemo(() => textsTree(texts.texts, texts.places, views), [texts.texts, texts.places, views])
   const byId = useMemo(() => new Map(texts.texts.map((text) => [textId(text.entry), text])), [texts.texts])
   const languages = useMemo(
     () =>
@@ -130,7 +128,7 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
     const entry = byId.get(id)?.entry
     if (!entry) return null
     const text = currentOf(entry, draft[id], language) || currentOf(entry, draft[id], ENGLISH)
-    return drawLine(text, formatOf(entry.format), entry.args, language, entry.bundle)
+    return drawLine(text, formatOf(entry.format), withGlobalArgs(entry.args, texts.globals), language, entry.bundle)
   }
 
   function set(id: string, language: Language, value: string[] | null | undefined) {

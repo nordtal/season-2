@@ -80,12 +80,24 @@ class MessagesApiIntegrationTest {
         store = MessageOverrideStore.using(database);
         settings = SettingStore.using(database);
         final AgentClient client = new AgentClient(agent.client());
+        final eu.nordtal.season.steward.PackagedCatalog catalog =
+                eu.nordtal.season.steward.PackagedCatalog.uncached(client);
         final MessagesApi messages = new MessagesApi(
-                client, store, settings, new DocumentsApi(client, DocumentStore.using(database), settings, store));
+                catalog,
+                store,
+                settings,
+                new DocumentsApi(
+                        catalog,
+                        DocumentStore.using(database),
+                        settings,
+                        store,
+                        eu.nordtal.season.database.message.AdminBlockStore.using(database)),
+                List::of);
         app = Javalin.create(config -> {
                     config.jsonMapper(new JavalinGson(new Gson(), true));
                     ErrorHandlers.install(config, WebTexts.load().messages(), Messages.load("messages/database"));
                     config.routes.get("/api/messages", messages::list);
+                    config.routes.get("/api/message-versions", messages::versions);
                     config.routes.get("/api/message-fallbacks", messages::fallbacks);
                     config.routes.get("/api/message-check", messages::check);
                     config.routes.get("/api/message-syntax", messages::syntax);
@@ -142,6 +154,29 @@ class MessagesApiIntegrationTest {
         assertEquals(List.of("Willkommen"), texts(welcome, "texts", "de"));
         assertEquals(List.of("Servus"), texts(welcome, "overrides", "de"));
         assertFalse(welcome.getAsJsonObject("overrides").has("en"), "no override means no language: " + welcome);
+        assertTrue(
+                texts.getAsJsonArray("globals").asList().stream()
+                        .anyMatch(item -> "network.address"
+                                .equals(item.getAsJsonObject().get("name").getAsString())),
+                "globals are sent once at the top level");
+    }
+
+    @Test
+    void stewardOwnInterfaceBundleLeavesMessagesApi() throws Exception {
+        PluginJars.smp(
+                configs.resolve("smp/smp-0.9.1.jar"),
+                java.util.Map.of(
+                        "messages/smp/en.properties", "welcome=Welcome\n",
+                        "messages/steward/en.properties", "steward.shell.title=Steward\n"));
+
+        final JsonObject texts = GSON.fromJson(get("/api/messages"), JsonObject.class);
+        assertEquals(1, texts.getAsJsonArray("texts").size(), texts.toString());
+        assertEquals(
+                "smp",
+                text(texts, "smp", "welcome")
+                        .getAsJsonObject("entry")
+                        .get("bundle")
+                        .getAsString());
     }
 
     @Test
@@ -623,9 +658,9 @@ class MessagesApiIntegrationTest {
                 GSON.fromJson(get("/api/messages"), JsonObject.class).getAsJsonObject("uses");
 
         assertEquals(GSON.fromJson("""
-                        {"terms.access":{"texts":["smp/welcome"],"documents":["smp/notice"]},
-                         "terms.network":{"texts":["terms/terms.whole"],"documents":[]},
-                         "terms.whole":{"texts":[],"documents":[]}}""", JsonObject.class), uses);
+                        {"terms.access":{"texts":["smp/welcome"],"documents":["smp/notice"],"announcements":[]},
+                         "terms.network":{"texts":["terms/terms.whole"],"documents":[],"announcements":[]},
+                         "terms.whole":{"texts":[],"documents":[],"announcements":[]}}""", JsonObject.class), uses);
     }
 
     /** Returns the text of each error of a drawing. */
@@ -665,6 +700,47 @@ class MessagesApiIntegrationTest {
                            "shown": ["DISCORD_EMBED"], "args": []}],
                          "contexts": {}, "globals": []}
                         """));
+    }
+
+    @Test
+    void saveEnforcesOptimisticRevisionsEvenWithOrphanedRowsAndRecordsVersions() throws Exception {
+        smpBundle();
+        final String initialRev = GSON.fromJson(get("/api/messages"), JsonObject.class)
+                .getAsJsonObject("revisions")
+                .get("smp")
+                .getAsString();
+
+        put("/api/messages", """
+                {"revisions": {"smp": "%s"},
+                 "changes": {"smp": {"welcome": {"en": ["Hello there"]}}}}
+                """.formatted(initialRev));
+
+        final HttpResponse<String> stale = send("PUT", "/api/messages", """
+                {"revisions": {"smp": "%s"},
+                 "changes": {"smp": {"welcome": {"en": ["Stale write"]}}}}
+                """.formatted(initialRev));
+        assertEquals(409, stale.statusCode(), stale.body());
+
+        // An orphaned override row for a key removed from jars must not cause a permanent 409.
+        store.change("smp", "removed.key", "en", List.of("Legacy"), List.of("Legacy"), Actor.STEWARD);
+        final String revWithOrphan = GSON.fromJson(get("/api/messages"), JsonObject.class)
+                .getAsJsonObject("revisions")
+                .get("smp")
+                .getAsString();
+        put("/api/messages", """
+                {"revisions": {"smp": "%s"},
+                 "changes": {"smp": {"welcome": {"en": ["Updated"]}}}}
+                """.formatted(revWithOrphan));
+
+        final var versions = GSON.fromJson(
+                get("/api/message-versions?bundle=smp&key=welcome&language=en"), com.google.gson.JsonArray.class);
+        assertEquals(2, versions.size());
+        assertEquals(
+                "Updated",
+                versions.get(0).getAsJsonObject().getAsJsonArray("texts").get(0).getAsString());
+        assertEquals(
+                "Hello there",
+                versions.get(1).getAsJsonObject().getAsJsonArray("texts").get(0).getAsString());
     }
 
     private void smpBundle() throws IOException {

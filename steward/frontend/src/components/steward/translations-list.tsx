@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 import { CaretRightIcon } from "@/components/ui/icons"
 
-import type { BlockUses, Document, DocumentPart, TranslationStatus } from "@/lib/api"
-import { documentId, documentOf, sharedPartId, type PageCard } from "@/lib/documents"
+import type { BlockUses, Document, TranslationStatus } from "@/lib/api"
+import { documentId, documentOf, type PageCard } from "@/lib/documents"
 import { ENGLISH, overrideOf, packagedOf, type Language } from "@/lib/message-text"
 import { isBuildingBlock, type TextGroup } from "@/lib/text-places"
 import { documentWords, type Area, type Item, type Section } from "@/lib/translation-items"
@@ -663,7 +663,7 @@ export function ItemMarks({
   uses: BlockUses | undefined
 }) {
   const card = item.card
-  const useTotal = uses ? uses.texts.length + uses.documents.length : undefined
+  const useTotal = uses ? uses.texts.length + uses.documents.length + uses.announcements.length : undefined
   const docFor = (docCard: PageCard & { kind: "document" }): Document =>
     model.drafts[documentId(docCard.view.declaration)] ?? documentOf(docCard.view)
   const docLang: Language = card.kind === "document" && card.view.declaration.englishOnly ? ENGLISH : language
@@ -674,7 +674,7 @@ export function ItemMarks({
           {t("steward.texts.uses-count", { count: useTotal })}
         </Badge>
       ) : null}
-      {card.kind === "shared" ? null : card.kind === "text" ? (
+      {card.kind === "text" ? (
         isBuildingBlock(card.text.entry) ? null : (
           <Pills entry={card.text.entry} places={model.shared.places} />
         )
@@ -711,12 +711,10 @@ export function haystackOf(item: Item, sectionLabel: string, areaLabel: string):
     parts.push(entry.bundle, entry.key)
     for (const variants of Object.values(entry.texts)) parts.push(...variants)
     for (const variants of Object.values(entry.overrides)) parts.push(...variants)
-  } else if (item.card.kind === "document") {
+  } else {
     parts.push(item.card.view.declaration.name, item.card.view.declaration.area)
     const doc = documentOf(item.card.view)
     parts.push(documentWords(doc, ENGLISH), documentWords(doc, "de"))
-  } else {
-    parts.push(item.card.shared.name)
   }
   return parts.join("\n").toLowerCase()
 }
@@ -745,10 +743,6 @@ export function liveDraftStatus(
       lang !== ENGLISH && primaryOf(lang).trim() !== "" && enPrimary.trim() !== "" && primaryOf(lang) === enPrimary,
   )
   return { ...base, missing, identical }
-}
-
-export function sharedPartFor(model: TextsModel, card: PageCard & { kind: "shared" }): DocumentPart {
-  return model.drafts[sharedPartId(card.shared.name)]?.parts[0] ?? card.shared.part
 }
 
 export function documentFor(model: TextsModel, card: PageCard & { kind: "document" }): Document {

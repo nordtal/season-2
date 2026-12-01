@@ -7,6 +7,7 @@ import eu.nordtal.season.database.payment.Tier;
 import eu.nordtal.season.database.payment.Tiers;
 import eu.nordtal.season.messages.Palette;
 import eu.nordtal.season.messages.context.MessageEnvironment;
+import eu.nordtal.season.messages.context.NetworkContext;
 import eu.nordtal.season.messages.context.SeasonContext;
 import eu.nordtal.season.settings.Group;
 import eu.nordtal.season.spec.Specs;
@@ -23,7 +24,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /** The groups every process shares.
- * The players, prestige and NPC dialogue groups apply while a process runs, the others at the next start.
+ * The players, season, prestige and NPC dialogue groups apply while a process runs, the others at the next start.
  */
 public final class NetworkSettings {
 
@@ -33,7 +34,7 @@ public final class NetworkSettings {
             .networkWide();
 
     public static final Group<SeasonSpec> SEASON =
-            Group.of("season", SeasonSpec.class).networkWide();
+            Group.of("season", SeasonSpec.class).whileRunning().networkWide();
 
     public static final Group<LanguageAndTimeSpec> LANGUAGE_AND_TIME = Group.of(
                     "language-and-time", LanguageAndTimeSpec.class)
@@ -193,13 +194,17 @@ public final class NetworkSettings {
         return new SeasonContext(spec.number(), spec.name());
     }
 
+    public static NetworkContext network(final SeasonSpec spec) {
+        return new NetworkContext(NetworkContext.NORDTAL.name(), spec.serverAddress(), spec.discordInvite());
+    }
+
     /** Returns what every message of {@code service} can name and how it shows times and tones. */
     public static MessageEnvironment environment(
             final String service,
             final SeasonSpec season,
             final LanguageAndTimeSpec languageAndTime,
             final Palette palette) {
-        return MessageEnvironment.of(service, season(season), zone(languageAndTime), palette);
+        return MessageEnvironment.of(service, season(season), network(season), zone(languageAndTime), palette);
     }
 
     public static ZoneId zone(final LanguageAndTimeSpec spec) {

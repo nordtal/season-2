@@ -10,10 +10,9 @@
           }
         },
         {
-          "when": "invite",
           "text": {
-            "en": "<newline><muted>Discord: <emphasis>{invite}</emphasis></muted>",
-            "de": "<newline><muted>Discord: <emphasis>{invite}</emphasis></muted>"
+            "en": "<newline><muted>Discord: <emphasis>{network.invite}</emphasis></muted>",
+            "de": "<newline><muted>Discord: <emphasis>{network.invite}</emphasis></muted>"
           }
         }
       ]

@@ -8,6 +8,7 @@ import { matches, same, titleOf } from "@/lib/announcements"
 import { urlOf, wideScreen } from "@/lib/query-fixtures"
 import { asButton } from "@/lib/test-elements"
 import { Announcements } from "@/components/steward/announcements"
+import { AnnouncementItem } from "@/components/steward/announcement-item"
 import { TooltipProvider } from "@/components/ui/tooltip"
 
 function json(status: number, body: unknown): Response {
@@ -283,6 +284,81 @@ describe("Announcements", () => {
 
     const items = await screen.findAllByRole("menuitem")
     expect(items.map((el) => el.textContent)).toEqual(["Weekly update", "Delete template"])
+  })
+
+  it("locks editing on a scheduled draft until its schedule is cancelled", async () => {
+    const scheduledDraft: AnnouncementView = {
+      ...draft(7, text("Planned", "Geplant"), { en: "222" }),
+      scheduledAt: "2030-01-01T10:00:00Z",
+    }
+    const calls = backend({ drafts: [scheduledDraft], sent: [] })
+    draw(<Announcements />)
+
+    fireEvent.click(await screen.findByRole("button", { name: /Planned/ }))
+    const article = await screen.findByRole("article", { name: "Planned" })
+    expect(within(article).getByText("Cancel the schedule before editing this draft.")).toBeTruthy()
+    expect(asButton(await within(article).findByRole("button", { name: "English channel" })).disabled).toBe(true)
+    expect(within(article).queryByRole("button", { name: "Save" })).toBeNull()
+
+    fireEvent.click(within(article).getByRole("button", { name: "Schedule" }))
+    const dialog = await screen.findByRole("dialog", { name: "Schedule announcement" })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel schedule" }))
+
+    await waitFor(() => expect(calls).toEqual([{ method: "PUT", url: "/api/announcements/7/schedule", body: {} }]))
+  })
+
+  it("resets unsaved local draft edits when the announcement transitions to scheduled externally", async () => {
+    const initial = draft(8, text("Original", "Original DE"), { de: "111", en: "222" })
+    backend({ drafts: [initial], sent: [] })
+    const renderedBodies: unknown[] = []
+    const baseFetch = globalThis.fetch
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (urlOf(input) === "/api/documents/render" && typeof init?.body === "string") {
+          renderedBodies.push(JSON.parse(init.body))
+        }
+        return baseFetch(input, init)
+      }),
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const renderItem = (announcement: AnnouncementView) => (
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <AnnouncementItem
+            announcement={announcement}
+            template={TEMPLATE}
+            globals={{}}
+            languages={["en", "de"]}
+            language="en"
+            onLanguage={() => {}}
+            heading="Original"
+            onBack={() => {}}
+            onOpened={() => {}}
+          />
+        </TooltipProvider>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(renderItem(initial))
+
+    const article = screen.getByRole("article", { name: "Original" })
+    fireEvent.click(await within(article).findByRole("button", { name: "Deutsch channel" }))
+    fireEvent.click(await screen.findByRole("option", { name: "none" }))
+    expect(await within(article).findByText("Not sent in this language")).toBeTruthy()
+
+    const scheduledDoc = text("Scheduled copy", "Geplant DE")
+    rerender(
+      renderItem({
+        ...draft(8, scheduledDoc, { de: "111", en: "222" }),
+        scheduledAt: "2030-01-01T10:00:00Z",
+      }),
+    )
+
+    await waitFor(() => expect(renderedBodies).toContainEqual(expect.objectContaining({ document: scheduledDoc })))
+    expect(within(article).queryByText("Not sent in this language")).toBeNull()
+    fireEvent.click(within(article).getByRole("button", { name: /Send to Discord/ }))
+    const dialog = await screen.findByRole("alertdialog")
+    expect(within(dialog).getByText(/#announcements-de, #announcements/)).toBeTruthy()
   })
 })
 

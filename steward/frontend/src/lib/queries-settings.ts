@@ -32,7 +32,6 @@ import {
   type BlockVersion,
   type Catalog,
   type TranslationHit,
-  type PluginDescriptor,
   type PluginFiles,
   type PluginFileSaved,
   type PluginFileView,
@@ -180,15 +179,6 @@ export function useSavePluginFile(service: string, plugin: string, path: string)
         void client.invalidateQueries({ queryKey: keys.pluginFile(service, plugin, path) })
       }
     },
-  })
-}
-
-export function useDescriptors(enabled = true) {
-  return useQuery({
-    queryKey: keys.descriptors,
-    queryFn: () => api<PluginDescriptor[]>("/api/descriptors"),
-    staleTime: 5 * 60 * SECOND,
-    enabled,
   })
 }
 

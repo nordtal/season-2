@@ -225,6 +225,9 @@ public interface StewardTexts {
             @Name("Announcement already sent")
             MessageRef announcementSent();
 
+            @Name("Announcement already scheduled")
+            MessageRef announcementScheduled();
+
             @Name("Announcement without a channel")
             MessageRef noAnnouncementChannel();
 

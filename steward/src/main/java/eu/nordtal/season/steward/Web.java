@@ -270,11 +270,11 @@ public final class Web {
         this.commands = new CommandApi(data, ctx -> account(ctx).orElseThrow(), this::database);
         this.games = new GameActions(data.dataSource(), commands, trackNames(stack, clock));
         this.inventories = new Inventories(data, games, ctx -> account(ctx).orElseThrow(), Waiting.on(clock));
+        this.admins = AdminTree.using(data.dataSource());
         this.announcements = announcementsOf(
-                data, stack, ctx -> account(ctx).orElseThrow(), clock, () -> live.ring(Topic.ANNOUNCEMENTS));
+                data, stack, ctx -> account(ctx).orElseThrow(), admins, clock, () -> live.ring(Topic.ANNOUNCEMENTS));
         this.npcs = npcsOf(data, commands, ctx -> account(ctx).orElseThrow(), texts.messages());
         this.access = new AccessApi(data, ctx -> account(ctx).orElseThrow());
-        this.admins = AdminTree.using(data.dataSource());
         this.roster = new RosterRoutes(
                 data, admins, texts.messages(), ctx -> account(ctx).orElseThrow());
         this.gameData = new GameDataRoutes(GameDataStore.using(data.dataSource()));
@@ -394,11 +394,13 @@ public final class Web {
             final Data data,
             final StackApi stack,
             final Function<Context, DiscordAuth.Account> accounts,
+            final AdminTree admins,
             final Clock clock,
             final Runnable onChange) {
         return new Announcements(
                 AnnouncementBook.using(data.dataSource()),
                 accounts,
+                admins::isAdmin,
                 document -> stack.documents()
                         .check(Announcements.TEMPLATE_NAMESPACE, Announcements.TEMPLATE_NAME, document),
                 () -> stack.documents().findDocument(Announcements.TEMPLATE_NAMESPACE, Announcements.TEMPLATE_NAME),

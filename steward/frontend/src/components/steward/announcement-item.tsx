@@ -193,23 +193,37 @@ function DraftItem({
 }) {
   const [document, setDocument] = useState<Document>(announcement.document)
   const [channels, setChannels] = useState<Record<string, string>>(() => channelsOf(announcement))
+  const [prevScheduledAt, setPrevScheduledAt] = useState(announcement.scheduledAt)
   const [asking, setAsking] = useState(false)
   const [scheduling, setScheduling] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  if (announcement.scheduledAt !== prevScheduledAt) {
+    setPrevScheduledAt(announcement.scheduledAt)
+    if (announcement.scheduledAt) {
+      setDocument(announcement.document)
+      setChannels(channelsOf(announcement))
+    }
+  }
   const save = useSaveAnnouncement()
   const remove = useDeleteAnnouncement()
   const send = useSendAnnouncement()
   const schedule = useScheduleAnnouncement()
   const view = viewFor(template, announcement.document)
+  const scheduled = Boolean(announcement.scheduledAt)
   const changed = !same(document, announcement.document) || !same(channels, channelsOf(announcement))
   const shown = [...new Set([...languages, ...Object.keys(channels)])]
   const busy = save.isPending || send.isPending || remove.isPending || schedule.isPending || duplicating
+  const canSend = Object.keys(channels).length > 0
 
   const discard = () => {
     setDocument(announcement.document)
     setChannels(channelsOf(announcement))
   }
   const saved = () => save.mutateAsync({ id: announcement.id, draft: { document, channels } })
+  const openSchedule = () => {
+    schedule.reset()
+    setScheduling(true)
+  }
 
   return (
     <>
@@ -220,7 +234,7 @@ function DraftItem({
             key={tag}
             tag={tag}
             channel={channels[tag] ?? ""}
-            disabled={busy}
+            disabled={busy || scheduled}
             onChange={(channel) =>
               setChannels((current) => {
                 const next = { ...current }
@@ -232,151 +246,57 @@ function DraftItem({
           />
         ))}
       </div>
-      <DocumentEditor
-        view={view}
-        draft={document}
-        language={language}
-        languages={languages}
-        globals={globals}
-        onActiveLanguage={onLanguage}
-        onDraft={(next) => (next ? setDocument(next) : discard())}
-        foldPreviewOnPhone
-        renderActions={(refused, preview) => {
-          const overflow: RowAction[] = [
-            ...(preview
-              ? [
-                  {
-                    key: "preview",
-                    label: preview.label,
-                    icon: <PaperPlaneTiltIcon aria-hidden />,
-                    disabled: preview.disabled,
-                    onSelect: preview.onSend,
-                  },
-                ]
-              : []),
-            {
-              key: "save-template",
-              label: t("steward.announcements.save-template"),
-              icon: <LayoutIcon aria-hidden />,
-              disabled: busy || refused,
-              onSelect: () => onSaveTemplate(document),
-            },
-            {
-              key: "duplicate",
-              label: t("steward.announcements.duplicate"),
-              icon: <CopyIcon aria-hidden />,
-              disabled: busy,
-              onSelect: onDuplicate,
-            },
-            {
-              key: "delete",
-              label: t("steward.announcements.delete"),
-              icon: <TrashIcon aria-hidden />,
-              disabled: busy,
-              destructive: true,
-              onSelect: () => setDeleting(true),
-            },
-          ]
-          return (
-            <>
-              <div className="sm:hidden">
-                <RowActions
-                  label={t("steward.service-page.more-actions")}
-                  triggerVariant="ghost"
-                  size="sm"
-                  actions={overflow}
-                />
-              </div>
-              <div className="flex items-center gap-1 max-sm:hidden md:gap-2">
-                <Hint tip={t("steward.announcements.delete")}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={t("steward.announcements.delete")}
-                    disabled={busy}
-                    onClick={() => setDeleting(true)}
-                  >
-                    <TrashIcon aria-hidden />
-                  </Button>
-                </Hint>
-                <Hint tip={t("steward.announcements.save-template")}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={t("steward.announcements.save-template")}
-                    disabled={busy || refused}
-                    onClick={() => onSaveTemplate(document)}
-                  >
-                    <LayoutIcon aria-hidden />
-                  </Button>
-                </Hint>
-                <Hint tip={t("steward.announcements.duplicate")}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={t("steward.announcements.duplicate")}
-                    disabled={busy}
-                    onClick={onDuplicate}
-                  >
-                    <CopyIcon aria-hidden />
-                  </Button>
-                </Hint>
-              </div>
-              <span className="ml-auto flex items-center gap-1 max-sm:flex-nowrap sm:flex-wrap md:gap-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="max-sm:px-2"
-                  disabled={!changed || busy}
-                  onClick={discard}
-                >
-                  {t("steward.document-editor.discard")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  className="max-sm:px-2"
-                  disabled={!changed || refused || busy}
-                  onClick={() => void saved().then(() => toast.success(t("steward.announcements.saved")))}
-                >
-                  {t("steward.document-editor.save")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="max-sm:px-2"
-                  disabled={refused || busy || Object.keys(channels).length === 0}
-                  onClick={() => {
-                    schedule.reset()
-                    setScheduling(true)
-                  }}
-                >
-                  <TERM_ICON.schedule aria-hidden className="max-sm:hidden" />
-                  {t("steward.announcements.schedule")}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  className="max-sm:px-2"
-                  aria-invalid={send.isError || undefined}
-                  disabled={refused || busy || Object.keys(channels).length === 0}
-                  onClick={() => setAsking(true)}
-                >
-                  <RequestIcon request={send} icon={TERM_ICON.announcement} />
-                  <span className="max-sm:hidden">{t("steward.announcements.send")}</span>
-                  <span className="sm:hidden">{t("steward.service-page.send")}</span>
-                </Button>
-              </span>
-            </>
-          )
-        }}
-      />
+      {scheduled ? (
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <DraftActions
+              scheduled
+              refused={false}
+              busy={busy}
+              changed={false}
+              canSend={canSend}
+              send={send}
+              onDelete={() => setDeleting(true)}
+              onSaveTemplate={() => onSaveTemplate(document)}
+              onDuplicate={onDuplicate}
+              onDiscard={discard}
+              onSave={() => void saved().then(() => toast.success(t("steward.announcements.saved")))}
+              onSchedule={openSchedule}
+              onSend={() => setAsking(true)}
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">{t("steward.announcements.scheduled-locked")}</p>
+        </div>
+      ) : (
+        <DocumentEditor
+          view={view}
+          draft={document}
+          language={language}
+          languages={languages}
+          globals={globals}
+          onActiveLanguage={onLanguage}
+          onDraft={(next) => (next ? setDocument(next) : discard())}
+          foldPreviewOnPhone
+          renderActions={(refused, preview) => (
+            <DraftActions
+              scheduled={false}
+              refused={refused}
+              busy={busy}
+              changed={changed}
+              canSend={canSend}
+              send={send}
+              preview={preview}
+              onDelete={() => setDeleting(true)}
+              onSaveTemplate={() => onSaveTemplate(document)}
+              onDuplicate={onDuplicate}
+              onDiscard={discard}
+              onSave={() => void saved().then(() => toast.success(t("steward.announcements.saved")))}
+              onSchedule={openSchedule}
+              onSend={() => setAsking(true)}
+            />
+          )}
+        />
+      )}
       {save.error && !scheduling ? <Failure error={save.error} write /> : null}
       {remove.error ? <Failure error={remove.error} write /> : null}
       {schedule.error && !scheduling ? <Failure error={schedule.error} write /> : null}
@@ -390,7 +310,7 @@ function DraftItem({
         action={t("steward.announcements.send-short")}
         acting={t("steward.form.waiting")}
         act={async () => {
-          if (changed) await saved()
+          if (changed && !scheduled) await saved()
           await send.mutateAsync(announcement.id)
         }}
       />
@@ -408,7 +328,7 @@ function DraftItem({
           save.reset()
         }}
         onSchedule={async (scheduledAt) => {
-          if (changed) await saved()
+          if (changed && !scheduled) await saved()
           await schedule.mutateAsync({ id: announcement.id, schedule: { scheduledAt: scheduledAt ?? undefined } })
           toast.success(
             scheduledAt ? t("steward.announcements.schedule-set") : t("steward.announcements.schedule-cleared"),
@@ -431,6 +351,173 @@ function DraftItem({
           })
         }
       />
+    </>
+  )
+}
+
+function DraftActions({
+  scheduled,
+  refused,
+  busy,
+  changed,
+  canSend,
+  send,
+  preview,
+  onDelete,
+  onSaveTemplate,
+  onDuplicate,
+  onDiscard,
+  onSave,
+  onSchedule,
+  onSend,
+}: {
+  scheduled: boolean
+  refused: boolean
+  busy: boolean
+  changed: boolean
+  canSend: boolean
+  send: ReturnType<typeof useSendAnnouncement>
+  preview?: { label: string; disabled: boolean; onSend: () => void }
+  onDelete: () => void
+  onSaveTemplate: () => void
+  onDuplicate: () => void
+  onDiscard: () => void
+  onSave: () => void
+  onSchedule: () => void
+  onSend: () => void
+}) {
+  const overflow: RowAction[] = [
+    ...(preview
+      ? [
+          {
+            key: "preview",
+            label: preview.label,
+            icon: <PaperPlaneTiltIcon aria-hidden />,
+            disabled: preview.disabled,
+            onSelect: preview.onSend,
+          },
+        ]
+      : []),
+    {
+      key: "save-template",
+      label: t("steward.announcements.save-template"),
+      icon: <LayoutIcon aria-hidden />,
+      disabled: busy || refused,
+      onSelect: onSaveTemplate,
+    },
+    {
+      key: "duplicate",
+      label: t("steward.announcements.duplicate"),
+      icon: <CopyIcon aria-hidden />,
+      disabled: busy,
+      onSelect: onDuplicate,
+    },
+    {
+      key: "delete",
+      label: t("steward.announcements.delete"),
+      icon: <TrashIcon aria-hidden />,
+      disabled: busy,
+      destructive: true,
+      onSelect: onDelete,
+    },
+  ]
+  return (
+    <>
+      <div className="sm:hidden">
+        <RowActions
+          label={t("steward.service-page.more-actions")}
+          triggerVariant="ghost"
+          size="sm"
+          actions={overflow}
+        />
+      </div>
+      <div className="flex items-center gap-1 max-sm:hidden md:gap-2">
+        <Hint tip={t("steward.announcements.delete")}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t("steward.announcements.delete")}
+            disabled={busy}
+            onClick={onDelete}
+          >
+            <TrashIcon aria-hidden />
+          </Button>
+        </Hint>
+        <Hint tip={t("steward.announcements.save-template")}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t("steward.announcements.save-template")}
+            disabled={busy || refused}
+            onClick={onSaveTemplate}
+          >
+            <LayoutIcon aria-hidden />
+          </Button>
+        </Hint>
+        <Hint tip={t("steward.announcements.duplicate")}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t("steward.announcements.duplicate")}
+            disabled={busy}
+            onClick={onDuplicate}
+          >
+            <CopyIcon aria-hidden />
+          </Button>
+        </Hint>
+      </div>
+      <span className="ml-auto flex items-center gap-1 max-sm:flex-nowrap sm:flex-wrap md:gap-2">
+        {!scheduled ? (
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="max-sm:px-2"
+              disabled={!changed || busy}
+              onClick={onDiscard}
+            >
+              {t("steward.document-editor.discard")}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="max-sm:px-2"
+              disabled={!changed || refused || busy}
+              onClick={onSave}
+            >
+              {t("steward.document-editor.save")}
+            </Button>
+          </>
+        ) : null}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="max-sm:px-2"
+          disabled={refused || busy || !canSend}
+          onClick={onSchedule}
+        >
+          <TERM_ICON.schedule aria-hidden className="max-sm:hidden" />
+          {t("steward.announcements.schedule")}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          className="max-sm:px-2"
+          aria-invalid={send.isError || undefined}
+          disabled={refused || busy || !canSend}
+          onClick={onSend}
+        >
+          <RequestIcon request={send} icon={TERM_ICON.announcement} />
+          <span className="max-sm:hidden">{t("steward.announcements.send")}</span>
+          <span className="sm:hidden">{t("steward.service-page.send")}</span>
+        </Button>
+      </span>
     </>
   )
 }

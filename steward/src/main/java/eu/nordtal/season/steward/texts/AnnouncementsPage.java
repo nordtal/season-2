@@ -117,6 +117,9 @@ public interface AnnouncementsPage {
     @Name("Unschedule")
     MessageRef unschedule();
 
+    @Name("Scheduled draft edit note")
+    MessageRef scheduledLocked();
+
     @Name("Edit sent")
     MessageRef editSent();
 

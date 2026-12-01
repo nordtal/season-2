@@ -117,12 +117,10 @@ Admins can override it like any other text.
 
 - `GET /api/game-data` serves the union of the servers' catalogues for the newest version with the index
   of the icon sheet. Steward caches the sheet per version.
-- The settings form draws a picker for each field whose schema sets `refers`. If nothing can be listed,
-  the form shows the typed field.
+- Settings pages draw pickers for fields that reference game data or Discord channels. If nothing can be
+  listed, the field accepts typed input.
 - Channels come from the list discord-bot publishes into `guild_channels`. Steward holds no bot token and
   shows the last list while the bot is down.
-- A plugin's descriptor may name a custom editor per group. The registry draws it only when the editor
-  reads the document it received. An editor knows its structure, never a label or a reference.
 
 ### Plugin config files
 

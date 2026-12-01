@@ -45,6 +45,7 @@ export function SettingsWorkspace({
   const missing = failure instanceof ApiError && failure.status === 404
   const batch = useSaveConfigBatch()
   const draft = combined(groups)
+  const refused = groups.filter((group) => group.document?.problem)
   const restarting = [...new Set(groups.filter((group) => group.restartDue).map((group) => group.group.service))]
 
   const saveAll = () => {
@@ -133,6 +134,15 @@ export function SettingsWorkspace({
       <header className="flex min-h-control shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2">
         <h2 className="font-heading text-heading font-semibold tracking-tight">{title}</h2>
       </header>
+      {refused.map((group) => (
+        <div
+          key={`${group.id}-problem`}
+          role="alert"
+          className="flex shrink-0 items-center gap-2 border-b border-border bg-card px-4 py-2 text-label text-destructive"
+        >
+          {t("steward.settings.refused", { problem: group.document?.problem ?? "" })}
+        </div>
+      ))}
       {restarting.map((service) => (
         <div
           key={service}

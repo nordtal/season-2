@@ -1179,6 +1179,15 @@ export type TextArgs = {
     index: Arg["number"]
   }
   "steward.game.area-world": Record<string, never>
+  "steward.game.attribute": {
+    amount: Arg["text"]
+    attribute: Arg["text"]
+  }
+  "steward.game.attribute-worn": {
+    amount: Arg["text"]
+    attribute: Arg["text"]
+    slot: Arg["choice"]
+  }
   "steward.game.aura-awarded": {
     total: Arg["number"]
   }
@@ -1199,20 +1208,43 @@ export type TextArgs = {
     amount: Arg["number"]
     target: Arg["number"]
   }
+  "steward.game.component": {
+    name: Arg["text"]
+    value: Arg["text"]
+  }
   "steward.game.corner": {
     index: Arg["number"]
   }
   "steward.game.counting-down": Record<string, never>
+  "steward.game.custom-model-data": {
+    values: Arg["text"]
+  }
+  "steward.game.damaged": {
+    damage: Arg["number"]
+  }
   "steward.game.discard-areas": Record<string, never>
   "steward.game.done-at": {
     at: Arg["text"]
   }
+  "steward.game.dyed": {
+    colour: Arg["text"]
+  }
   "steward.game.edit-areas": Record<string, never>
   "steward.game.editing-areas": Record<string, never>
+  "steward.game.enchantment": {
+    name: Arg["text"]
+    level: Arg["text"]
+  }
   "steward.game.height": Record<string, never>
+  "steward.game.item-model": {
+    model: Arg["text"]
+  }
   "steward.game.keep": Record<string, never>
   "steward.game.locked": Record<string, never>
   "steward.game.milestones": Record<string, never>
+  "steward.game.more-enchantments": {
+    count: Arg["number"]
+  }
   "steward.game.move-down": {
     name: Arg["text"]
   }
@@ -1225,6 +1257,25 @@ export type TextArgs = {
   "steward.game.no-track": Record<string, never>
   "steward.game.no-way-back": Record<string, never>
   "steward.game.no-world": Record<string, never>
+  "steward.game.pack": Record<string, never>
+  "steward.game.pack-active": {
+    size: Arg["text"]
+    at: Arg["text"]
+  }
+  "steward.game.pack-again": Record<string, never>
+  "steward.game.pack-again-failed": Record<string, never>
+  "steward.game.pack-again-sent": Record<string, never>
+  "steward.game.pack-building": {
+    at: Arg["text"]
+  }
+  "steward.game.pack-failed": {
+    reason: Arg["text"]
+  }
+  "steward.game.pack-none": Record<string, never>
+  "steward.game.pack-swap": Record<string, never>
+  "steward.game.pack-swap-ask": Record<string, never>
+  "steward.game.pack-swap-note": Record<string, never>
+  "steward.game.pack-swap-wait": Record<string, never>
   "steward.game.polygon-name": Record<string, never>
   "steward.game.progress": {
     name: Arg["text"]
@@ -1245,6 +1296,7 @@ export type TextArgs = {
   "steward.game.round": Record<string, never>
   "steward.game.running": Record<string, never>
   "steward.game.save-areas": Record<string, never>
+  "steward.game.season-sum": Record<string, never>
   "steward.game.span": {
     from: Arg["text"]
     to: Arg["text"]
@@ -1275,6 +1327,7 @@ export type TextArgs = {
     total: Arg["number"]
   }
   "steward.game.track": Record<string, never>
+  "steward.game.unbreakable": Record<string, never>
   "steward.game.unlock": Record<string, never>
   "steward.game.unlock-ask": {
     name: Arg["text"]
@@ -2843,6 +2896,9 @@ export type TextArgs = {
   }
   "steward.settings.preview-on": Record<string, never>
   "steward.settings.read-only": Record<string, never>
+  "steward.settings.refused": {
+    problem: Arg["text"]
+  }
   "steward.settings.reset-to-packaged": Record<string, never>
   "steward.settings.search": Record<string, never>
   "steward.settings.search-in": {

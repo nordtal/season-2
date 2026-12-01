@@ -237,15 +237,17 @@ export function TextSetting<G extends GroupId>({
   path,
   width = "md",
   mono = false,
+  disabled = false,
   placeholder,
   className,
-}: Bound<G, string> & { mono?: boolean; placeholder?: string }) {
+}: Bound<G, string> & { mono?: boolean; disabled?: boolean; placeholder?: string }) {
   const field = useField(group, path)
+  const effectiveDisabled = field.disabled || disabled
   return (
     <Shell group={group} path={path} {...field} width={width} className={className}>
       <Input
         value={textOf(group.read(path))}
-        disabled={field.disabled}
+        disabled={effectiveDisabled}
         autoComplete="off"
         spellCheck={mono ? false : undefined}
         placeholder={placeholder}
@@ -270,14 +272,24 @@ export function SwitchSetting<G extends GroupId>({ group, path, className }: Bou
 }
 
 /** A closed choice field backed by the spec's `@AllowedValues` and optional bundle labels. */
-export function SelectSetting<G extends GroupId>({ group, path, width = "md", className }: Bound<G, string>) {
+export function SelectSetting<G extends GroupId>({
+  group,
+  path,
+  width = "md",
+  className,
+  onWrite,
+}: Bound<G, string> & { onWrite?: (value: string) => void }) {
   const field = useField(group, path)
   const values = field.node.choices?.values ?? []
   const labels = group.choiceLabels(path)?.names
   const current = textOf(group.read(path))
   return (
     <Shell group={group} path={path} {...field} width={width} className={className}>
-      <Select value={current} disabled={field.disabled} onValueChange={(next) => group.write(path, next)}>
+      <Select
+        value={current}
+        disabled={field.disabled}
+        onValueChange={(next) => (onWrite ? onWrite(next) : group.write(path, next))}
+      >
         <SelectTrigger id={field.id} aria-invalid={field.error !== undefined} className="w-full">
           <SelectValue />
         </SelectTrigger>
@@ -382,15 +394,33 @@ export function DaysSetting<G extends GroupId>({ group, path, className }: Bound
 export function ReferenceSetting<G extends GroupId>({
   group,
   path,
+  sibling,
+  action,
+  onWrite,
   width = "lg",
   className,
-}: Bound<G, string | string[]>) {
+}: Bound<G, string | string[]> & {
+  sibling?: string
+  action?: ReactNode
+  onWrite?: (value: string | string[]) => void
+}) {
   const field = useField(group, path)
   const held = group.read(path)
   const multi = Array.isArray(held)
   const values = multi ? held.filter((item) => typeof item === "string") : textOf(held) === "" ? [] : [textOf(held)]
   const reference = field.node.refers
   if (reference === undefined) throw new Error(`${group.id} ${path} refers to nothing`)
+  const resolvedSibling = (() => {
+    if (sibling !== undefined) return sibling
+    if (!reference.dependsOn) return undefined
+    const dot = path.lastIndexOf(".")
+    const siblingPath = dot >= 0 ? `${path.slice(0, dot)}.${reference.dependsOn}` : reference.dependsOn
+    return textOf(group.read(siblingPath))
+  })()
+  const commit = (next: string | string[]) => {
+    if (onWrite) onWrite(next)
+    else group.write(path, next)
+  }
   const typed = multi ? (
     <TypedReferenceList
       id={field.id}
@@ -398,7 +428,7 @@ export function ReferenceSetting<G extends GroupId>({
       values={values}
       disabled={field.disabled}
       invalid={field.error !== undefined}
-      onChange={(picked) => group.write(path, picked)}
+      onChange={(picked) => commit(picked)}
     />
   ) : (
     <Input
@@ -408,7 +438,7 @@ export function ReferenceSetting<G extends GroupId>({
       autoComplete="off"
       spellCheck={false}
       aria-invalid={field.error !== undefined}
-      onChange={(event) => group.write(path, event.target.value)}
+      onChange={(event) => commit(event.target.value)}
     />
   )
   return (
@@ -419,9 +449,11 @@ export function ReferenceSetting<G extends GroupId>({
         reference={reference}
         values={values}
         multi={multi}
+        sibling={resolvedSibling}
+        action={action}
         disabled={field.disabled}
         typed={typed}
-        onChange={(picked) => group.write(path, multi ? picked : (picked[0] ?? ""))}
+        onChange={(picked) => commit(multi ? picked : (picked[0] ?? ""))}
       />
     </Shell>
   )

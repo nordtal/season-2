@@ -3,13 +3,15 @@ import { TERM_ICON } from "@/components/steward/term-icons"
 import { useState } from "react"
 import { cn } from "@/lib/utils"
 
-import type { ConfigDocument, SmpMilestone, SmpObjective, SmpTrack } from "@/lib/api"
+import type { ConfigDocument, ConfigReference, SmpMilestone, SmpObjective, SmpTrack } from "@/lib/api"
 import { date } from "@/lib/format"
 import { useConfig, useResetTrack, useSmpTrack } from "@/lib/queries"
+import { settingGroup, type SettingNode } from "@/lib/setting-groups"
 import { QueryState, SkeletonText } from "@/components/steward/query-state"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { ActionDialog } from "@/components/steward/game-actions"
 import type { Ask } from "@/components/steward/game-actions"
+import { ReferenceMarks } from "@/components/steward/reference-picker"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -27,7 +29,13 @@ import { t } from "@/lib/texts"
 
 export const TRACK_FILE = "smp/milestones"
 
-export type TrackDetail = { label: string; value: string }
+export type TrackDetail = {
+  key: string
+  label: string
+  value?: string
+  items?: string[]
+  refers?: ConfigReference
+}
 
 export type TrackTask = SmpObjective & { details: TrackDetail[] }
 
@@ -43,18 +51,24 @@ function rawList(value: unknown): RawRecord[] {
   return Array.isArray(value) ? value.filter(isRawRecord) : []
 }
 
-function summarizeRecord(record: RawRecord, skip: ReadonlySet<string>): TrackDetail[] {
+function summarizeRecord(
+  record: RawRecord,
+  schemaChildren: Record<string, SettingNode> | undefined,
+  skip: ReadonlySet<string>,
+): TrackDetail[] {
   const out: TrackDetail[] = []
   for (const [key, value] of Object.entries(record)) {
     if (skip.has(key) || value === null || value === undefined || value === "") continue
+    const node = schemaChildren?.[key]
+    const label = node?.label || key
     if (Array.isArray(value)) {
       if (value.length === 0) continue
-      const primitives = value.filter((item) => typeof item !== "object")
-      if (primitives.length > 0) out.push({ label: key, value: primitives.map(String).join(", ") })
+      const primitives = value.filter((item) => typeof item !== "object").map(String)
+      if (primitives.length > 0) out.push({ key, label, items: primitives, refers: node?.refers })
       continue
     }
     if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
-      out.push({ label: key, value: String(value) })
+      out.push({ key, label, value: String(value), refers: node?.refers })
     }
   }
   return out
@@ -67,6 +81,9 @@ export function trackSteps(progress: SmpTrack, definition?: ConfigDocument): Tra
   const rows = new Map(progress.milestones.map((milestone) => [milestone.key, milestone]))
   const steps: TrackStep[] = []
   const declared = rawList(definition?.values?.milestones)
+  const milestoneSchema = settingGroup("smp/milestones").schema.children?.milestones
+  const milestoneFields = milestoneSchema?.children
+  const objectiveFields = milestoneFields?.objectives?.children
   for (const section of declared) {
     const key = typeof section.key === "string" ? section.key : ""
     const row = rows.get(key)
@@ -75,15 +92,20 @@ export function trackSteps(progress: SmpTrack, definition?: ConfigDocument): Tra
     const skip = new Set(["objectives", ...Object.keys(row)])
     steps.push({
       ...row,
-      details: summarizeRecord(section, skip),
-      objectives: tasks(row.objectives, rawList(section.objectives)),
+      details: summarizeRecord(section, milestoneFields, skip),
+      objectives: tasks(row.objectives, rawList(section.objectives), objectiveFields),
     })
   }
-  for (const row of rows.values()) steps.push({ ...row, details: [], objectives: tasks(row.objectives, []) })
+  for (const row of rows.values())
+    steps.push({ ...row, details: [], objectives: tasks(row.objectives, [], objectiveFields) })
   return steps
 }
 
-function tasks(progress: SmpObjective[], declared: RawRecord[]): TrackTask[] {
+function tasks(
+  progress: SmpObjective[],
+  declared: RawRecord[],
+  objectiveFields: Record<string, SettingNode> | undefined,
+): TrackTask[] {
   const byKey = new Map<string, RawRecord>()
   const ordered: string[] = []
   for (const item of declared) {
@@ -98,7 +120,7 @@ function tasks(progress: SmpObjective[], declared: RawRecord[]): TrackTask[] {
     .map((row) => {
       const section = byKey.get(row.key)
       const skip = new Set(["reward-item", ...Object.keys(row)])
-      return { ...row, details: section ? summarizeRecord(section, skip) : [] }
+      return { ...row, details: section ? summarizeRecord(section, objectiveFields, skip) : [] }
     })
 }
 
@@ -107,9 +129,27 @@ function DetailsList({ details }: { details: TrackDetail[] }) {
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
       {details.map((item) => (
-        <div key={item.label} className="contents">
+        <div key={item.key} className="contents">
           <dt className="text-muted-foreground">{item.label}</dt>
-          <dd className="truncate text-foreground">{item.value}</dd>
+          <dd className="min-w-0 text-foreground">
+            {item.items ? (
+              item.refers ? (
+                <ReferenceMarks reference={item.refers} values={item.items} named />
+              ) : (
+                <span className="flex flex-wrap gap-1">
+                  {item.items.map((entry, idx) => (
+                    <span key={`${entry}-${idx}`} className="rounded bg-secondary px-1.5 py-0.5 text-xs">
+                      {entry}
+                    </span>
+                  ))}
+                </span>
+              )
+            ) : item.refers && item.value ? (
+              <ReferenceMarks reference={item.refers} values={[item.value]} named />
+            ) : (
+              <span className="truncate">{item.value}</span>
+            )}
+          </dd>
         </div>
       ))}
     </dl>

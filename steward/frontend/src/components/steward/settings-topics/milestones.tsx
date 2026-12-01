@@ -1,6 +1,7 @@
-import { PlusIcon, TrashIcon, XIcon } from "@/components/ui/icons"
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TrashIcon, XIcon } from "@/components/ui/icons"
 import { useMemo, useState } from "react"
 
+import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Field } from "@/components/steward/field"
 import { FormSection } from "@/components/steward/form-section"
 import { SmpActions } from "@/components/steward/milestone-track"
@@ -15,11 +16,27 @@ import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { Hint, StatusBadge } from "@/components/steward/status"
+import { TERM_ICON } from "@/components/steward/term-icons"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { useGameData } from "@/lib/queries"
+import { namesNothing } from "@/lib/references"
 import { fieldId } from "@/lib/setting-groups"
 import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
+
+type MilestoneRow = SettingGroupState<"smp/milestones">["values"]["milestones"][number]
+type ObjectiveRow = MilestoneRow["objectives"][number]
+
+function budgetSums(objectives: ObjectiveRow[]) {
+  let aura = 0
+  let spins = 0
+  for (const objective of objectives) {
+    aura += Math.max(0, objective["aura-budget"] || 0)
+    spins += Math.max(0, objective["spin-budget"] || 0)
+  }
+  return { aura, spins }
+}
 
 /** Live milestone track progress and Reset track, plus the master-detail track editor linked to custom-border polygons. */
 export function MilestonesSettings({ title, focus }: TopicViewProps) {
@@ -36,10 +53,37 @@ export function MilestonesSettings({ title, focus }: TopicViewProps) {
     return [...names].toSorted((a, b) => a.localeCompare(b))
   }, [border.values.worlds])
 
+  const seasonBudgets = useMemo(() => {
+    let aura = 0
+    let spins = 0
+    for (const milestone of milestones.get("milestones")) {
+      const sums = budgetSums(milestone.objectives)
+      aura += sums.aura
+      spins += sums.spins
+    }
+    return { aura, spins }
+  }, [milestones])
+
   return (
     <SettingsWorkspace title={title} groups={[milestones]} focus={focus}>
       <SmpActions hasDefinition />
-      <FormSection title={milestones.node("milestones").label} columns={1}>
+      <FormSection
+        title={milestones.node("milestones").label}
+        columns={1}
+        actions={
+          <div className="flex flex-wrap items-center gap-3 text-caption text-muted-foreground tnum">
+            <span>{t("steward.game.season-sum")}</span>
+            <span className="inline-flex items-center gap-1">
+              <TERM_ICON.aura className="size-3.5" aria-hidden />
+              {t("steward.game.aura-awarded", { total: seasonBudgets.aura })}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <TERM_ICON.spins className="size-3.5" aria-hidden />
+              {t("steward.game.spins-awarded", { total: seasonBudgets.spins })}
+            </span>
+          </div>
+        }
+      >
         <MilestonesList milestones={milestones} polygonNames={polygonNames} />
       </FormSection>
     </SettingsWorkspace>
@@ -55,10 +99,34 @@ function MilestonesList({
 }) {
   const rows = milestones.get("milestones")
   const [chosen, choose] = useState<number | null>(null)
+  const [pendingRemoval, setPendingRemoval] = useState<number | null>(null)
   const selected = chosen !== null && chosen < rows.length ? chosen : rows.length > 0 ? 0 : null
   const disabled = !milestones.writable || milestones.environmentOverridden("milestones")
   const current = selected === null ? undefined : rows[selected]
   const at = (key: string): `${string}.${number}.${string}` => `milestones.${selected ?? 0}.${key}`
+
+  const { storedMilestoneKeys, storedObjectiveKeys } = useMemo(() => {
+    const mKeys = new Set<string>()
+    const oKeys = new Set<string>()
+    const raw = milestones.document?.values?.milestones
+    if (Array.isArray(raw)) {
+      for (const entry of raw) {
+        if (typeof entry === "object" && entry !== null && !Array.isArray(entry)) {
+          const m = entry as Record<string, unknown>
+          if (typeof m.key === "string" && m.key.trim() !== "") mKeys.add(m.key)
+          if (Array.isArray(m.objectives)) {
+            for (const obj of m.objectives) {
+              if (typeof obj === "object" && obj !== null && !Array.isArray(obj)) {
+                const o = obj as Record<string, unknown>
+                if (typeof o.key === "string" && o.key.trim() !== "") oKeys.add(o.key)
+              }
+            }
+          }
+        }
+      }
+    }
+    return { storedMilestoneKeys: mKeys, storedObjectiveKeys: oKeys }
+  }, [milestones.document])
 
   const addMilestone = () => {
     milestones.write("milestones", [
@@ -68,77 +136,182 @@ function MilestonesList({
     choose(rows.length)
   }
 
+  const moveMilestone = (index: number, delta: -1 | 1) => {
+    const target = index + delta
+    if (target < 0 || target >= rows.length) return
+    const next = [...rows]
+    const [moved] = next.splice(index, 1)
+    next.splice(target, 0, moved)
+    milestones.write("milestones", next)
+    choose(target)
+  }
+
+  const currentBudgets = current ? budgetSums(current.objectives) : null
+  const currentName = current?.key || (selected !== null ? String(selected + 1) : "")
+  const removeTarget = pendingRemoval !== null ? rows[pendingRemoval] : undefined
+  const removeTargetName = removeTarget?.key || (pendingRemoval !== null ? String(pendingRemoval + 1) : "")
+
   return (
-    <ListInspector
-      id={fieldId(milestones.id, "milestones")}
-      label={milestones.node("milestones").label}
-      rows={rows}
-      rowKey={(_, index) => String(index)}
-      rowLabel={(entry) => entry.key || `Milestone ${rows.indexOf(entry) + 1}`}
-      renderDetail={(entry) => {
-        const unlockLabel = milestones.choiceLabels("milestones.unlocks")?.names?.[entry.unlocks] ?? entry.unlocks
-        return (
-          <span className="flex items-center gap-2 tnum">
-            <span>{unlockLabel}</span>
-            <span>{entry.objectives.length}</span>
-          </span>
-        )
-      }}
-      selected={selected}
-      onSelect={choose}
-      empty="No milestones configured."
-      actions={
-        <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={addMilestone}>
-          <PlusIcon aria-hidden />
-          {t("steward.settings.add")}
-        </Button>
-      }
-      inspectorTitle={current?.key || "Milestone"}
-      inspectorActions={
-        selected === null ? null : (
-          <Hint tip={t("steward.form.remove-named", { name: current?.key || String(selected + 1) })}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              disabled={disabled}
-              aria-label={t("steward.form.remove-named", { name: current?.key || String(selected + 1) })}
-              onClick={() =>
-                milestones.write(
-                  "milestones",
-                  rows.filter((_, idx) => idx !== selected),
-                )
+    <>
+      <ListInspector
+        id={fieldId(milestones.id, "milestones")}
+        label={milestones.node("milestones").label}
+        rows={rows}
+        rowKey={(_, index) => String(index)}
+        rowLabel={(entry) => entry.key || `Milestone ${rows.indexOf(entry) + 1}`}
+        renderDetail={(entry) => {
+          const unlockLabel = milestones.choiceLabels("milestones.unlocks")?.names?.[entry.unlocks] ?? entry.unlocks
+          const sums = budgetSums(entry.objectives)
+          return (
+            <span className="flex items-center gap-2 tnum">
+              <span>{unlockLabel}</span>
+              <span>{entry.objectives.length}</span>
+              {sums.aura > 0 ? (
+                <span className="inline-flex items-center gap-0.5 text-muted-foreground">
+                  <TERM_ICON.aura className="size-3" aria-hidden />
+                  {sums.aura}
+                </span>
+              ) : null}
+              {sums.spins > 0 ? (
+                <span className="inline-flex items-center gap-0.5 text-muted-foreground">
+                  <TERM_ICON.spins className="size-3" aria-hidden />
+                  {sums.spins}
+                </span>
+              ) : null}
+            </span>
+          )
+        }}
+        selected={selected}
+        onSelect={choose}
+        empty="No milestones configured."
+        actions={
+          <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={addMilestone}>
+            <PlusIcon aria-hidden />
+            {t("steward.settings.add")}
+          </Button>
+        }
+        inspectorTitle={current?.key || "Milestone"}
+        inspectorActions={
+          selected === null ? null : (
+            <>
+              <Hint tip={t("steward.game.move-up", { name: currentName })}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={disabled || selected <= 0}
+                  aria-label={t("steward.game.move-up", { name: currentName })}
+                  onClick={() => moveMilestone(selected, -1)}
+                >
+                  <ArrowUpIcon aria-hidden />
+                </Button>
+              </Hint>
+              <Hint tip={t("steward.game.move-down", { name: currentName })}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={disabled || selected >= rows.length - 1}
+                  aria-label={t("steward.game.move-down", { name: currentName })}
+                  onClick={() => moveMilestone(selected, 1)}
+                >
+                  <ArrowDownIcon aria-hidden />
+                </Button>
+              </Hint>
+              <Hint tip={t("steward.form.remove-named", { name: currentName })}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={disabled}
+                  aria-label={t("steward.form.remove-named", { name: currentName })}
+                  onClick={() => setPendingRemoval(selected)}
+                >
+                  <TrashIcon aria-hidden />
+                </Button>
+              </Hint>
+            </>
+          )
+        }
+      >
+        {currentBudgets ? (
+          <div className="flex flex-wrap items-center gap-3 text-caption text-muted-foreground tnum">
+            <span className="inline-flex items-center gap-1">
+              <TERM_ICON.aura className="size-3.5" aria-hidden />
+              {t("steward.game.aura-awarded", { total: currentBudgets.aura })}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <TERM_ICON.spins className="size-3.5" aria-hidden />
+              {t("steward.game.spins-awarded", { total: currentBudgets.spins })}
+            </span>
+          </div>
+        ) : null}
+        <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+          <TextSetting
+            group={milestones}
+            path={at("key")}
+            mono
+            width="full"
+            disabled={current !== undefined && storedMilestoneKeys.has(current.key)}
+          />
+          <SelectSetting
+            group={milestones}
+            path={at("unlocks")}
+            width="full"
+            onWrite={(nextUnlocks) => {
+              if (selected === null || current === undefined) return
+              const updated: MilestoneRow = {
+                ...current,
+                unlocks: nextUnlocks,
+                "border-regions": nextUnlocks === "BORDER" ? current["border-regions"] : [],
               }
-            >
-              <TrashIcon aria-hidden />
-            </Button>
-          </Hint>
-        )
-      }
-    >
-      <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-        <TextSetting group={milestones} path={at("key")} mono width="full" />
-        <SelectSetting group={milestones} path={at("unlocks")} width="full" />
-        <SwitchSetting group={milestones} path={at("admin-unlocked")} className="col-span-2" />
-      </div>
-      {current && selected !== null && current.unlocks === "BORDER" ? (
-        <BorderRegionsPicker
-          milestones={milestones}
-          milestoneIndex={selected}
-          regions={current["border-regions"]}
-          polygonNames={polygonNames}
-          disabled={disabled}
-        />
-      ) : null}
-      {current && selected !== null ? (
-        <ObjectivesEditor
-          milestones={milestones}
-          milestoneIndex={selected}
-          objectives={current.objectives}
-          disabled={disabled}
-        />
-      ) : null}
-    </ListInspector>
+              milestones.write(
+                "milestones",
+                rows.map((row, idx) => (idx === selected ? updated : row)),
+              )
+            }}
+          />
+          <SwitchSetting group={milestones} path={at("admin-unlocked")} className="col-span-2" />
+        </div>
+        {current && selected !== null && current.unlocks === "BORDER" ? (
+          <BorderRegionsPicker
+            milestones={milestones}
+            milestoneIndex={selected}
+            regions={current["border-regions"]}
+            polygonNames={polygonNames}
+            disabled={disabled}
+          />
+        ) : null}
+        {current && selected !== null ? (
+          <ObjectivesEditor
+            milestones={milestones}
+            milestoneIndex={selected}
+            objectives={current.objectives}
+            storedObjectiveKeys={storedObjectiveKeys}
+            disabled={disabled}
+          />
+        ) : null}
+      </ListInspector>
+      <AskThenAct
+        open={pendingRemoval !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingRemoval(null)
+        }}
+        title={t("steward.game.remove-ask", { name: removeTargetName })}
+        action={t("steward.game.remove-it")}
+        destructive
+        act={() => {
+          if (pendingRemoval !== null) {
+            milestones.write(
+              "milestones",
+              rows.filter((_, idx) => idx !== pendingRemoval),
+            )
+          }
+          setPendingRemoval(null)
+          return Promise.resolve()
+        }}
+      />
+    </>
   )
 }
 
@@ -231,14 +404,27 @@ function ObjectivesEditor({
   milestones,
   milestoneIndex,
   objectives,
+  storedObjectiveKeys,
   disabled,
 }: {
   milestones: SettingGroupState<"smp/milestones">
   milestoneIndex: number
-  objectives: SettingGroupState<"smp/milestones">["values"]["milestones"][number]["objectives"]
+  objectives: ObjectiveRow[]
+  storedObjectiveKeys: ReadonlySet<string>
   disabled: boolean
 }) {
+  const game = useGameData()
+  const [pendingRemoval, setPendingRemoval] = useState<number | null>(null)
   const base = `milestones.${milestoneIndex}.objectives` as const
+  const subjectsRef = milestones.node("milestones.objectives.subjects").refers
+
+  const replaceObjective = (index: number, next: ObjectiveRow) => {
+    milestones.write(
+      base,
+      objectives.map((item, atIdx) => (atIdx === index ? next : item)),
+    )
+  }
+
   const addObjective = () => {
     milestones.write(base, [
       ...objectives,
@@ -256,6 +442,10 @@ function ObjectivesEditor({
       },
     ])
   }
+
+  const removeTarget = pendingRemoval !== null ? objectives[pendingRemoval] : undefined
+  const removeTargetName = removeTarget?.key || (pendingRemoval !== null ? String(pendingRemoval + 1) : "")
+
   return (
     <div className="flex flex-col gap-3 border-t border-border pt-3">
       <div className="flex items-center justify-between gap-2">
@@ -268,6 +458,7 @@ function ObjectivesEditor({
       {objectives.map((objective, idx) => {
         const prefix = `${base}.${idx}` as const
         const reward = objective["reward-item"][0]
+        const hideSubjects = subjectsRef !== undefined && namesNothing(subjectsRef, game.data, objective.statistic)
         return (
           <div key={idx} className="flex flex-col gap-3 rounded-md border border-border p-3">
             <div className="flex items-center justify-between gap-2">
@@ -281,20 +472,35 @@ function ObjectivesEditor({
                   size="icon-sm"
                   disabled={disabled}
                   aria-label={t("steward.form.remove-named", { name: objective.key || String(idx + 1) })}
-                  onClick={() =>
-                    milestones.write(
-                      base,
-                      objectives.filter((_, atIdx) => atIdx !== idx),
-                    )
-                  }
+                  onClick={() => setPendingRemoval(idx)}
                 >
                   <TrashIcon aria-hidden />
                 </Button>
               </Hint>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <TextSetting group={milestones} path={`${prefix}.key`} mono width="full" />
-              <SelectSetting group={milestones} path={`${prefix}.type`} width="full" />
+              <TextSetting
+                group={milestones}
+                path={`${prefix}.key`}
+                mono
+                width="full"
+                disabled={storedObjectiveKeys.has(objective.key)}
+              />
+              <SelectSetting
+                group={milestones}
+                path={`${prefix}.type`}
+                width="full"
+                onWrite={(nextType) => {
+                  replaceObjective(idx, {
+                    ...objective,
+                    type: nextType,
+                    items: nextType === "HAND_IN" ? objective.items : [],
+                    statistic: nextType === "STATISTIC" ? objective.statistic : "",
+                    subjects: nextType === "STATISTIC" ? objective.subjects : [],
+                    advancement: nextType === "ADVANCEMENT" ? objective.advancement : "",
+                  })
+                }}
+              />
               <NumberSetting group={milestones} path={`${prefix}.target`} width="full" />
               <NumberSetting
                 group={milestones}
@@ -313,8 +519,23 @@ function ObjectivesEditor({
                     path={`${prefix}.statistic`}
                     width="full"
                     className="col-span-2"
+                    onWrite={(nextStatistic) => {
+                      const stat = typeof nextStatistic === "string" ? nextStatistic : (nextStatistic[0] ?? "")
+                      replaceObjective(idx, {
+                        ...objective,
+                        statistic: stat,
+                        subjects: stat === objective.statistic ? objective.subjects : [],
+                      })
+                    }}
                   />
-                  <ReferenceSetting group={milestones} path={`${prefix}.subjects`} className="col-span-2" />
+                  {!hideSubjects ? (
+                    <ReferenceSetting
+                      group={milestones}
+                      path={`${prefix}.subjects`}
+                      sibling={objective.statistic}
+                      className="col-span-2"
+                    />
+                  ) : null}
                 </>
               ) : null}
               {objective.type === "ADVANCEMENT" ? (
@@ -369,6 +590,25 @@ function ObjectivesEditor({
           </div>
         )
       })}
+      <AskThenAct
+        open={pendingRemoval !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingRemoval(null)
+        }}
+        title={t("steward.game.remove-ask", { name: removeTargetName })}
+        action={t("steward.game.remove-it")}
+        destructive
+        act={() => {
+          if (pendingRemoval !== null) {
+            milestones.write(
+              base,
+              objectives.filter((_, atIdx) => atIdx !== pendingRemoval),
+            )
+          }
+          setPendingRemoval(null)
+          return Promise.resolve()
+        }}
+      />
     </div>
   )
 }

@@ -251,7 +251,7 @@ export function controlOf(schema: RuleNode, breach: Breach): string {
   for (const step of stepsOf(schema, breach)) {
     parts.push(step.key)
     if (step.node.kind !== "LIST") continue
-    if (step.index === undefined) return parts.join(".")
+    if (step.index === undefined || Object.keys(step.node.children ?? {}).length === 0) return parts.join(".")
     parts.push(String(step.index))
   }
   return parts.join(".")

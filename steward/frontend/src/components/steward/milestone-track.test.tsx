@@ -161,12 +161,12 @@ describe("trackSteps", () => {
     const steps = trackSteps(TRACK, FILE)
 
     expect(steps.map((step) => step.key)).toEqual(["waiting", "foothold", "nether"])
-    expect(steps[1].details.map((field) => field.label)).toEqual(["unlocks", "border-regions"])
+    expect(steps[1].details.map((field) => field.key)).toEqual(["unlocks", "border-regions"])
     expect(steps[1].objectives.map((task) => [task.key, task.amount])).toEqual([
       ["logs", 512],
       ["coal", 1500],
     ])
-    expect(steps[1].objectives[0].details.map((field) => field.label)).toContain("items")
+    expect(steps[1].objectives[0].details.map((field) => field.key)).toContain("items")
   })
 
   it("keeps the database's order without the file, and a row the file lacks at the end", () => {
@@ -207,7 +207,9 @@ describe("SmpActions", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Logs" }))
     const popover = await screen.findByRole("dialog")
     expect(within(popover).getByText("512 / 2,048")).toBeTruthy()
-    expect(await within(popover).findByText(/minecraft:oak_log/)).toBeTruthy()
+    expect(await within(popover).findByText("Oak Log")).toBeTruthy()
+    expect(within(popover).getByText("Spruce Log")).toBeTruthy()
+    expect(within(popover).getByText("minecraft:gone")).toBeTruthy()
     fireEvent.click(within(popover).getByRole("button", { name: "Complete objective" }))
 
     const dialog = await screen.findByRole("alertdialog")
@@ -217,14 +219,15 @@ describe("SmpActions", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
   })
 
-  it("shows a step's settings", async () => {
+  it("shows a step's settings under their schema labels", async () => {
     backend()
     draw(<SmpActions />)
 
     fireEvent.click(await screen.findByRole("button", { name: /^Foothold/ }))
     const popover = await screen.findByRole("dialog")
-    expect(within(popover).getByText("border-regions")).toBeTruthy()
-    expect(within(popover).getByText("foothold, harbour")).toBeTruthy()
+    expect(within(popover).getByText("Border regions")).toBeTruthy()
+    expect(within(popover).getByText("foothold")).toBeTruthy()
+    expect(within(popover).getByText("harbour")).toBeTruthy()
     expect(within(popover).getByText("BORDER")).toBeTruthy()
     expect(within(popover).getByText("1 of 2 objectives")).toBeTruthy()
   })

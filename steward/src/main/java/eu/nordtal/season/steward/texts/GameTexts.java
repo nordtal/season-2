@@ -204,6 +204,80 @@ public interface GameTexts {
     @Name("Waiting for game")
     MessageRef captureWaiting();
 
+    @Name("Season total")
+    MessageRef seasonSum();
+
+    @Name("Resource pack")
+    MessageRef pack();
+
+    @Name("Resource pack building")
+    MessageRef packBuilding(@Arg("at") @Example("14:30") String at);
+
+    @Name("Resource pack active")
+    MessageRef packActive(
+            @Arg("size") @Example("12.4 MB") String size, @Arg("at") @Example("23 Oct 2026 14:30") String at);
+
+    @Name("Resource pack build failed")
+    MessageRef packFailed(@Arg("reason") @Example("missing texture") String reason);
+
+    @Name("No resource pack build")
+    MessageRef packNone();
+
+    @Name("Try pack build again")
+    MessageRef packAgain();
+
+    @Name("Pack build requested")
+    MessageRef packAgainSent();
+
+    @Name("Pack build request failed")
+    MessageRef packAgainFailed();
+
+    @Name("Apply resource pack")
+    MessageRef packSwap();
+
+    @Name("Apply resource pack question")
+    MessageRef packSwapAsk();
+
+    @Name("Apply resource pack note")
+    MessageRef packSwapNote();
+
+    @Name("Wait for pack build")
+    MessageRef packSwapWait();
+
+    @Name("Enchantment")
+    MessageRef enchantment(@Arg("name") @Example("Sharpness") String name, @Arg("level") @Example("V") String level);
+
+    @Name("Attribute")
+    MessageRef attribute(
+            @Arg("amount") @Example("+3") String amount, @Arg("attribute") @Example("Attack damage") String attribute);
+
+    @Name("Attribute worn")
+    MessageRef attributeWorn(
+            @Arg("amount") @Example("+3") String amount,
+            @Arg("attribute") @Example("Armor") String attribute,
+            @Arg("slot") ItemSlot slot);
+
+    @Name("Unbreakable")
+    MessageRef unbreakable();
+
+    @Name("Damaged")
+    MessageRef damaged(@Arg("damage") @Example("42") int damage);
+
+    @Name("Dyed")
+    MessageRef dyed(@Arg("colour") @Example("#3c44aa") String colour);
+
+    @Name("Item model")
+    MessageRef itemModel(@Arg("model") @Example("nordtal:key") String model);
+
+    @Name("Custom model data")
+    MessageRef customModelData(@Arg("values") @Example("12") String values);
+
+    @Name("Component")
+    MessageRef component(@Arg("name") @Example("Rarity") String name, @Arg("value") @Example("epic") String value);
+
+    @Name("More enchantments")
+    MessageRef moreEnchantments(@Arg("count") @Example("2") int count);
+
     /** The slots an item's attribute applies in, as the game names them. */
     enum ItemSlot {
         MAINHAND,

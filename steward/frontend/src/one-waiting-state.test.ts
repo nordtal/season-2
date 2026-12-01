@@ -71,6 +71,15 @@ const NO_WAITING_SHAPE = new Map<string, string>([
     "components/steward/translations-view.tsx",
     "useTranslationSearch adds server hits to the local list already drawn from the start; the page waited for the texts.",
   ],
+  [
+    "components/steward/game-item.tsx",
+    "The catalogue only names an item's enchantments and translated text, which show by their id until it arrives;" +
+      " the tile or dialog that draws the item waited for its group.",
+  ],
+  [
+    "components/steward/settings-topics/milestones.tsx",
+    "useGameData only hides the subjects field when a statistic has no subject registry; SettingsWorkspace handles the loading state.",
+  ],
 ])
 
 /** The views that still draw flat grey bars, each with its reason. */

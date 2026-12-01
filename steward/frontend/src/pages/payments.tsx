@@ -151,7 +151,7 @@ export function PaymentsTable({
           {
             head: t("steward.payments.person"),
             grow: true,
-            phone: { line: 2, side: "start" },
+            phone: { line: 2, side: "wide" },
             waiting: (
               <div className="flex items-center gap-2">
                 <Skeleton className="size-6 shrink-0 rounded-full" />
@@ -165,7 +165,7 @@ export function PaymentsTable({
     {
       head: t("steward.payments.days"),
       end: true,
-      phone: { line: 2, side: "end", labelled: true },
+      phone: { line: person ? 3 : 2, side: "end", labelled: true },
       className: "tnum",
       render: (payment) => payment.days,
     },
@@ -187,7 +187,7 @@ export function PaymentsTable({
     },
     {
       head: t("steward.payments.status"),
-      phone: { line: 3, side: "start" },
+      phone: { line: person ? 3 : 2, side: "start" },
       waiting: <Skeleton className="h-5 w-20 rounded-full" />,
       render: (payment) => {
         if (isOverdue(payment, now)) {
@@ -202,19 +202,20 @@ export function PaymentsTable({
     },
     {
       head: t("steward.payments.deadline"),
-      phone: { line: 4, side: "start", labelled: true },
+      phone: { line: person ? 4 : 3, side: "start", labelled: true },
       className: "text-muted-foreground tnum",
       render: (payment) => <Moment at={payment.expires} />,
     },
     {
       head: t("steward.payments.paid"),
-      phone: { line: 4, side: "end", labelled: true },
+      phone: { line: person ? 4 : 3, side: "end", labelled: true },
       className: "text-muted-foreground tnum",
       render: (payment) => <Moment at={payment.settled} />,
     },
     {
       head: "",
-      phone: (payment) => (payment.shareUrl || payment.status === "OPEN" ? { line: 5, side: "wide" } : null),
+      phone: (payment) =>
+        payment.shareUrl || payment.status === "OPEN" ? { line: person ? 5 : 4, side: "wide" } : null,
       render: (payment) => (
         <div className="flex items-center justify-end gap-2">
           {payment.shareUrl ? (

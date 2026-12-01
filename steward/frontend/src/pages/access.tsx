@@ -103,11 +103,12 @@ function peopleColumns(
     },
     {
       head: t("steward.people.playtime"),
+      end: true,
       sortKey: "playtime",
       phone: { line: 3, side: "wide" },
       waiting: <SkeletonText width="medium" className="min-w-12" />,
       render: (person) => (
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 @rows:justify-end">
           <PlainFigure term="playtime">{span(person.playtimeSeconds, "minutes")}</PlainFigure>
           <span className="contents @rows:hidden">
             <PlainFigure term="aura">{count(person.aura)}</PlainFigure>
@@ -118,6 +119,7 @@ function peopleColumns(
     },
     {
       head: t("steward.people.aura"),
+      end: true,
       sortKey: "aura",
       phone: null,
       waiting: <SkeletonText width="short" className="min-w-8" />,
@@ -125,6 +127,7 @@ function peopleColumns(
     },
     {
       head: t("steward.people.spins"),
+      end: true,
       sortKey: "spins",
       phone: null,
       waiting: <SkeletonText width="short" className="min-w-8" />,

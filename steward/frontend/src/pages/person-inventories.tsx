@@ -281,18 +281,20 @@ function StackSlot({
           </button>
         </PopoverTrigger>
       </Hint>
-      <PopoverContent className="flex w-64 flex-col gap-3 p-3" align="start">
-        <div className="flex items-start gap-2.5">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-sm border border-border bg-control">
-            <GameIcon icons={icons} item={stack.item} size={24} />
+      <PopoverContent className="flex flex-col gap-3 p-3" align="start">
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-sm border border-border bg-control">
+              <GameIcon icons={icons} item={stack.item} size={24} />
+            </div>
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="truncate text-body font-medium text-foreground">{title}</span>
+              {stack.displayName && stack.displayName !== baseName && baseName !== stack.item ? (
+                <span className="truncate text-caption text-muted-foreground">{baseName}</span>
+              ) : null}
+            </div>
           </div>
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="truncate text-body font-medium text-foreground">{title}</span>
-            {stack.displayName && stack.displayName !== baseName && baseName !== stack.item ? (
-              <span className="truncate text-caption text-muted-foreground">{baseName}</span>
-            ) : null}
-            <span className="break-all font-mono text-caption text-muted-foreground">{stack.item}</span>
-          </div>
+          <span className="break-all font-mono text-caption text-muted-foreground">{stack.item}</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 text-caption text-muted-foreground tnum">

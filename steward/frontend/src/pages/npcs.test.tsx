@@ -143,4 +143,38 @@ describe("NpcsPage", () => {
     expect(document.activeElement).toBe(secondLink)
     expect(secondLink.closest("tr")?.hasAttribute("data-selected")).toBe(true)
   })
+
+  it("hides empty Position cells on phone cards and keeps Versions single-line on desktop", async () => {
+    const fetched = backend({})
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url === "/api/npcs") {
+        return new Response(
+          JSON.stringify([
+            ...NPCS,
+            {
+              version: 1,
+              npc: {
+                ...NPCS[0].npc,
+                id: "00000000-0000-0000-0000-000000000004",
+                name: { en: "Unplaced NPC", de: "Unplaced NPC" },
+                place: { world: "", x: 0, y: 0, z: 0, yaw: 0 },
+              },
+            },
+          ]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        )
+      }
+      return fetched(url, init)
+    })
+
+    draw(<NpcsPage />)
+
+    const unplacedLink = await screen.findByRole("link", { name: "Unplaced NPC" })
+    const row = unplacedLink.closest("tr")!
+    const placeCell = row.querySelector('td[data-label="Position"]')
+    expect(placeCell?.getAttribute("data-phone")).toBe("off")
+    const versionsCell = row.querySelector('td[data-label="Versions"]')
+    expect(versionsCell?.getAttribute("data-phone")).toBe("wide")
+    expect(versionsCell?.querySelector("span")?.className).toContain("@rows:flex-nowrap")
+  })
 })

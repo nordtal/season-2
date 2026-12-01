@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
@@ -61,5 +64,31 @@ describe("DataTable card-mode sorting", () => {
     )
 
     expect(document.querySelector('[data-slot="table-card-sort"]')).toBeNull()
+  })
+})
+
+describe("DataTable card-mode grid and row focus clearance", () => {
+  it("marks labelled end cells for right-packing and keeps shared CSS rules for card-mode grid and focus clearance", () => {
+    render(
+      <DataTable
+        columns={[
+          { head: "Name", phone: { line: 1, side: "wide" }, render: (item) => item.name },
+          { head: "Count", end: true, phone: { line: 2, side: "end", labelled: true }, render: (item) => item.count },
+        ]}
+        rows={ROWS}
+        rowKey={(item) => item.id}
+      />,
+    )
+
+    const countCell = document.querySelector('td[data-label="Count"]')
+    expect(countCell?.getAttribute("data-phone")).toBe("end")
+    expect(countCell?.hasAttribute("data-labelled")).toBe(true)
+
+    const indexCssPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../index.css")
+    const css = readFileSync(indexCssPath, "utf8")
+    expect(css).toMatch(/\.steward-table\s+tbody\s+td\s*\{[^}]*padding-block:\s*(?!0\b)[^;]+;/s)
+    expect(css).toMatch(
+      /\.steward-table\s+td\[data-phone="end"\]\[data-labelled\]\s*\{[^}]*grid-template-columns:\s*auto\s+auto;[^}]*justify-content:\s*end;/s,
+    )
   })
 })

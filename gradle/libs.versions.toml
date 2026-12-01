@@ -6,6 +6,14 @@ paper = "26.3.build.227-stable"
 velocity = "4.3.1"
 # :display-tags compiles against these; the servers install PacketEvents, the other two are optional.
 packetevents = "2.14.0"
+# Lifts Netty pulled by PacketEvents (4.1.x) and Minecraft client libraries (4.2.x) to a patched 4.2 release.
+netty = "4.2.21.Final"
+# Lifts vulnerable transitive dependencies pulled by Paper, Testcontainers, Checkstyle and Minecraft client libraries.
+lz4-java = "1.15.0"
+commons-compress = "1.28.0"
+commons-lang3 = "3.22.0"
+log4j-api = "2.26.1"
+plexus-utils = "3.6.4"
 tab-api = "6.1.2"
 jda = "6.7.0"
 bunq = "1.28.0.6"

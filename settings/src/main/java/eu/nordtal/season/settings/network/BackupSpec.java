@@ -73,7 +73,7 @@ public interface BackupSpec {
     @Name("Patience (minutes)")
     @Key("patience-minutes")
     @Positive
-    @Explain("After this wait, the backup aborts and restarts the servers.")
+    @Explain("Stops archiving a volume after this wait.")
     default int patienceMinutes() {
         return 30;
     }

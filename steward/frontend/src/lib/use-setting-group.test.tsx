@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
+import { toast } from "sonner"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { clearDraft } from "@/lib/drafts"
-import { configSaved } from "@/lib/query-fixtures"
+import { clearDraft, draftValue, setDraftValue } from "@/lib/drafts"
+import { keys } from "@/lib/query-keys"
+import { configSaved, words } from "@/lib/query-fixtures"
 import { documentOf } from "@/lib/setting-fixtures"
 import type { GroupId } from "@/lib/setting-groups"
 import type { JsonObject } from "@/lib/setting-rules"
@@ -13,6 +15,7 @@ import { combined, useSettingGroup } from "@/lib/use-setting-group"
 const ID = "smp/deaths-and-graves"
 const BOARDS = "smp/boards"
 const WALLS = "smp/custom-border"
+const STEWARD = "steward/steward"
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
@@ -51,6 +54,7 @@ afterEach(() => {
   clearDraft(ID)
   clearDraft(BOARDS)
   clearDraft(WALLS)
+  clearDraft(STEWARD)
   vi.unstubAllGlobals()
 })
 
@@ -238,5 +242,205 @@ describe("useSettingGroup", () => {
 
     expect(result.current.environmentOverridden("death-penalty")).toBe(true)
     expect(result.current.environmentOverridden("grave-max-age-hours")).toBe(false)
+  })
+
+  it("scopes changes, errors, save, and discard to visible paths without touching hidden draft keys", async () => {
+    const puts = backend(
+      () => json(configSaved(documentOf(STEWARD, { update: { at: "03:30", days: ["SUNDAY"] } }, "r2"))),
+      STEWARD,
+      { "http-timeout-seconds": 15, update: { at: "", days: ["SUNDAY"] } },
+    )
+    setDraftValue(STEWARD, "http-timeout-seconds", -5)
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(() => useSettingGroup(STEWARD, { paths: ["update.at", "update.days"] }), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    expect(result.current.changes).toBe(0)
+    expect(result.current.errors).toEqual([])
+    expect(result.current.batchPayload()).toBeNull()
+
+    act(() => result.current.set("update.at", "03:30"))
+    expect(result.current.changes).toBe(1)
+    expect(result.current.batchPayload()?.request.changes).toEqual({ "update.at": "03:30" })
+
+    act(() => result.current.discard())
+    expect(result.current.changes).toBe(0)
+    expect(draftValue(STEWARD, "update.at")).toBeUndefined()
+    expect(draftValue(STEWARD, "http-timeout-seconds")).toBe(-5)
+
+    act(() => result.current.set("update.at", "03:30"))
+    act(() => result.current.save())
+    await waitFor(() => expect(result.current.changes).toBe(0))
+    expect(puts).toEqual([{ revision: "r1", changes: { "update.at": "03:30" } }])
+    expect(draftValue(STEWARD, "http-timeout-seconds")).toBe(-5)
+  })
+
+  it("never prunes hidden draft entries when a scoped single or batch save fails", async () => {
+    let finish: ((response: Response) => void) | undefined
+    backend(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve
+        }),
+      STEWARD,
+      { "http-timeout-seconds": 15, update: { at: "", days: ["SUNDAY"] } },
+    )
+    setDraftValue(STEWARD, "http-timeout-seconds", 15)
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(() => useSettingGroup(STEWARD, { paths: ["update.at", "update.days"] }), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => result.current.set("update.at", "03:30"))
+    act(() => result.current.save())
+    await waitFor(() => expect(result.current.saving).toBe(true))
+
+    act(() => result.current.set("update.at", ""))
+    act(() => finish?.(json({ error: "Bad gateway." }, 502)))
+    await waitFor(() => expect(result.current.saving).toBe(false))
+
+    expect(draftValue(STEWARD, "update.at")).toBeUndefined()
+    expect(draftValue(STEWARD, "http-timeout-seconds")).toBe(15)
+
+    act(() => result.current.set("update.at", "03:30"))
+    const payload = result.current.batchPayload()
+    expect(payload).not.toBeNull()
+    act(() => result.current.onBatchStarted(payload!.snapshot))
+    act(() => result.current.set("update.at", ""))
+    act(() => result.current.onBatchError(new Error("Bad gateway.")))
+
+    expect(draftValue(STEWARD, "update.at")).toBeUndefined()
+    expect(draftValue(STEWARD, "http-timeout-seconds")).toBe(15)
+  })
+
+  it("surfaces a server refusal for an off-panel field in saveError instead of dropping it", async () => {
+    backend(
+      () =>
+        json(
+          {
+            error: "Not saved.",
+            code: "SETTINGS_REFUSED",
+            refusal: { setting: "http-timeout-seconds", entries: [], rule: "POSITIVE", value: null },
+          },
+          422,
+        ),
+      STEWARD,
+      { "http-timeout-seconds": 15, update: { at: "", days: ["SUNDAY"] } },
+    )
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(() => useSettingGroup(STEWARD, { paths: ["update.at", "update.days"] }), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => result.current.set("update.at", "03:30"))
+    act(() => result.current.save())
+
+    await waitFor(() => expect(result.current.saveError).toBeTruthy())
+    expect(result.current.errors).toEqual([])
+    expect(result.current.saveError).not.toBe("Not saved.")
+    const bar = combined([result.current])
+    expect(bar.saveError).toBe(result.current.saveError)
+
+    act(() => result.current.set("update.at", "04:00"))
+    expect(result.current.saveError).toBeNull()
+  })
+
+  it("still clears the draft and announces the save when unmounted mid-save", async () => {
+    const info = vi.spyOn(toast, "info")
+    let finish: ((response: Response) => void) | undefined
+    backend(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const { result, unmount } = mount()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => result.current.set("death-penalty", 8))
+    act(() => result.current.save())
+    await waitFor(() => expect(result.current.saving).toBe(true))
+
+    unmount()
+    finish?.(
+      json({
+        document: documentOf(ID, { "death-penalty": 8 }, "r2"),
+        reload: { status: "RESTART_REQUIRED", message: words("Restart smp.") },
+      }),
+    )
+
+    await waitFor(() => expect(draftValue(ID, "death-penalty")).toBeUndefined())
+    expect(info).toHaveBeenCalledWith("One setting saved.", { description: "Restart smp." })
+    info.mockRestore()
+  })
+
+  it("clears a stale single-save error when a batch save starts", async () => {
+    backend(() => json({ error: "Single save failed." }, 502))
+    const { result } = mount()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => result.current.set("death-penalty", 8))
+    act(() => result.current.save())
+    await waitFor(() => expect(result.current.saveError).toBe("Single save failed."))
+
+    const payload = result.current.batchPayload()
+    expect(payload).not.toBeNull()
+    act(() => result.current.onBatchStarted(payload!.snapshot))
+    expect(result.current.saveError).toBeNull()
+
+    act(() => result.current.onBatchError(new Error("Batch save failed.")))
+    expect(result.current.saveError).toBe("Batch save failed.")
+  })
+
+  it("prunes failed save drafts against the latest cached stored values instead of stale ones", async () => {
+    let finish: ((response: Response) => void) | undefined
+    backend(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(() => useSettingGroup(ID), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => result.current.set("death-penalty", 8))
+    act(() => result.current.save())
+    await waitFor(() => expect(result.current.saving).toBe(true))
+
+    // Cache moves to 9 before the slow 409 returns, while the user edits the draft to 5.
+    client.setQueryData(keys.config(ID), documentOf(ID, { "death-penalty": 9 }, "r2"))
+    act(() => result.current.set("death-penalty", 5))
+    act(() => finish?.(json({ error: "Conflict." }, 409)))
+    await waitFor(() => expect(result.current.saving).toBe(false))
+
+    expect(draftValue(ID, "death-penalty")).toBe(5)
+    expect(result.current.get("death-penalty")).toBe(5)
+    expect(result.current.changes).toBe(1)
+
+    // Same check for batch error pruning against updated cache.
+    const payload = result.current.batchPayload()
+    expect(payload).not.toBeNull()
+    act(() => result.current.onBatchStarted(payload!.snapshot))
+    const onBatchError = result.current.onBatchError
+    client.setQueryData(keys.config(ID), documentOf(ID, { "death-penalty": 10 }, "r3"))
+    act(() => result.current.set("death-penalty", 9))
+    act(() => onBatchError(new Error("Conflict.")))
+
+    expect(draftValue(ID, "death-penalty")).toBe(9)
+    expect(result.current.get("death-penalty")).toBe(9)
   })
 })

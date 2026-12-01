@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, useState } from "react"
 
 import {
@@ -10,6 +11,7 @@ import {
 import { announceSave } from "@/lib/announce-save"
 import { clearDraft, clearSavedDraft, pruneDraftMatches, setDraftValue, useDraft } from "@/lib/drafts"
 import { useConfig, useSaveConfig } from "@/lib/queries"
+import { keys } from "@/lib/query-keys"
 import {
   fieldId,
   holdsGroup,
@@ -29,7 +31,7 @@ import {
   type SettingValue,
 } from "@/lib/setting-groups"
 import type { SettingValues } from "@/lib/settings.gen"
-import { breaches, breachesById, refusalOf, type Json, type JsonObject } from "@/lib/setting-rules"
+import { breaches, breachesById, controlOf, refusalOf, worded, type Json, type JsonObject } from "@/lib/setting-rules"
 import { t } from "@/lib/texts"
 
 function isJsonRecord(value: unknown): value is Record<string, Json> {
@@ -99,12 +101,29 @@ export type SettingGroupState<G extends GroupId> = SavableGroup & {
   unread: (path: string, problem: string | null) => void
 }
 
-/** Reads and edits the group `service/name`. A value set back to the stored value leaves the draft. */
-export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> {
+/** Reads and edits the group `service/name`, optionally scoped to a subset of its setting paths. */
+export function useSettingGroup<G extends GroupId>(
+  id: G,
+  options?: { paths?: readonly SettingPath<G>[] },
+): SettingGroupState<G> {
   const group = settingGroup(id)
+  const queryClient = useQueryClient()
   const query = useConfig(id)
   const mutation = useSaveConfig(id)
-  const draft = useDraft<Json>(id, isJsonRecord)
+  const rawDraft = useDraft<Json>(id, isJsonRecord)
+  const scopeKey = options?.paths === undefined ? null : options.paths.join("\0")
+  const scope = useMemo(
+    () => (scopeKey === null ? null : new Set(scopeKey === "" ? [] : scopeKey.split("\0"))),
+    [scopeKey],
+  )
+  const draft = useMemo(() => {
+    if (scope === null) return rawDraft
+    const scoped: Record<string, Json> = {}
+    for (const [path, value] of Object.entries(rawDraft)) {
+      if (scope.has(path)) scoped[path] = value
+    }
+    return scoped
+  }, [rawDraft, scope])
   const [unreadTexts, setUnread] = useState<Unread>({})
   const [sent, setSent] = useState<string | null>(null)
   const [batchError, setBatchError] = useState<Error | null>(null)
@@ -125,13 +144,21 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
   const skipped = useMemo(() => new Set(document?.environment ?? []), [document])
   const savingNow = mutation.isPending || batchSaving
   const activeError = mutation.error ?? batchError
-  const refusal = sent === JSON.stringify(draft) ? refusalOf(activeError) : null
+  const currentDraft = JSON.stringify(draft)
+  const refusal = sent === currentDraft ? refusalOf(activeError) : null
+  const refusalVisible =
+    refusal !== null && (scope === null || scope.has(leafOf(group.schema, controlOf(group.schema, refusal))))
   const errorsById = useMemo(() => {
     const found = breaches(group.schema, values, skipped)
-    const byId = breachesById(group.schema, refusal === null ? found : [...found, refusal])
+    const byId = breachesById(group.schema, refusal !== null && refusalVisible ? [...found, refusal] : found)
     for (const [path, problem] of Object.entries(unreadTexts)) byId.set(path, problem)
+    if (scope !== null) {
+      for (const path of byId.keys()) {
+        if (!scope.has(leafOf(group.schema, path))) byId.delete(path)
+      }
+    }
     return byId
-  }, [group, values, skipped, refusal, unreadTexts])
+  }, [group, values, skipped, refusal, refusalVisible, unreadTexts, scope])
 
   const set = useCallback(
     (path: string, value: Json) => {
@@ -151,7 +178,13 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
 
   const changes = Object.keys(draft).length
   const saveError =
-    activeError === null || refusal !== null || sent !== JSON.stringify(draft) ? null : errorMessage(activeError)
+    activeError === null || sent !== currentDraft
+      ? null
+      : refusal === null
+        ? errorMessage(activeError)
+        : refusalVisible
+          ? null
+          : worded(group.schema, refusal)
 
   const write = (path: string, value: Json) => {
     const leaf = leafOf(group.schema, path)
@@ -159,6 +192,11 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
     const next = structuredClone(valueAt(values, leaf) ?? null)
     putAt(next, path.slice(leaf.length + 1).split("."), value)
     set(leaf, next)
+  }
+
+  const latestStored = () => {
+    const cached = queryClient.getQueryData<ConfigDocument>(keys.config(id))
+    return cached ? valuesOf(group, cached) : stored
   }
 
   return {
@@ -214,22 +252,20 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
       const saving = structuredClone(draft)
       setBatchError(null)
       setSent(JSON.stringify(saving))
-      mutation.mutate(
-        { revision: document.revision, changes: saving },
-        {
-          onSuccess: (saved) => {
-            clearSavedDraft(id, saving)
-            setRestartDue(saved.reload.status === "RESTART_REQUIRED")
-            announceSave(label, saved.reload)
-          },
-          onError: () => {
-            pruneDraftMatches(id, (path) => valueAt(stored, path))
-          },
+      void mutation.mutateAsync({ revision: document.revision, changes: saving }).then(
+        (saved) => {
+          clearSavedDraft(id, saving)
+          setRestartDue(saved.reload.status === "RESTART_REQUIRED")
+          announceSave(label, saved.reload)
+        },
+        () => {
+          const currentStored = latestStored()
+          pruneDraftMatches(id, (path) => valueAt(currentStored, path), scope ?? undefined)
         },
       )
     },
     discard: () => {
-      clearDraft(id)
+      clearDraft(id, scope ?? undefined)
       setUnread({})
       setSent(null)
       setBatchError(null)
@@ -248,6 +284,7 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
       }
     },
     onBatchStarted: (snapshot) => {
+      mutation.reset()
       setBatchError(null)
       setBatchSaving(true)
       setSent(JSON.stringify(snapshot))
@@ -260,7 +297,8 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
     onBatchError: (error) => {
       setBatchSaving(false)
       setBatchError(error)
-      pruneDraftMatches(id, (path) => valueAt(stored, path))
+      const currentStored = latestStored()
+      pruneDraftMatches(id, (path) => valueAt(currentStored, path), scope ?? undefined)
     },
   }
 }

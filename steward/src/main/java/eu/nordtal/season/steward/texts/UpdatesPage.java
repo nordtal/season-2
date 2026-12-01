@@ -85,12 +85,6 @@ public interface UpdatesPage {
     @Name("Initiated by")
     MessageRef initiatedBy();
 
-    @Name("No update section")
-    MessageRef noSection();
-
-    @Name("No day")
-    MessageRef noDay();
-
     @Name("More actions")
     MessageRef moreActions();
 

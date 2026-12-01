@@ -27,7 +27,7 @@ public interface BackupSpec {
     @Order(2)
     @Name("Days")
     @Key("days")
-    @Explain("An empty list means no nightly backup.")
+    @Explain("Empty means no nightly backup.")
     default List<String> days() {
         return List.of("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY");
     }
@@ -53,7 +53,7 @@ public interface BackupSpec {
     @Name("Disk budget (percent)")
     @Key("budget-percent")
     @Between(least = 1, most = 100)
-    @Explain("Past it the oldest archive of the largest series is deleted.")
+    @Explain("Above this limit, the oldest archive in the largest backup series is deleted.")
     default int budgetPercent() {
         return 30;
     }
@@ -73,7 +73,7 @@ public interface BackupSpec {
     @Name("Patience (minutes)")
     @Key("patience-minutes")
     @Positive
-    @Explain("Past it the snapshot gives up and restarts the servers.")
+    @Explain("Stops archiving a volume after this wait.")
     default int patienceMinutes() {
         return 30;
     }

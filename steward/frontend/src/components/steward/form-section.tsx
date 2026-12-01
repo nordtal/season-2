@@ -9,7 +9,7 @@ export function FormSection({
   children,
   className,
 }: {
-  title: ReactNode
+  title?: ReactNode
   actions?: ReactNode
   columns?: 1 | 2 | 3
   children: ReactNode
@@ -24,10 +24,14 @@ export function FormSection({
 
   return (
     <section data-slot="form-section" className={cn("flex flex-col gap-3", className)}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
-        <h2 className="font-heading text-heading font-semibold tracking-tight text-foreground">{title}</h2>
-        {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
-      </div>
+      {title || actions ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+          {title ? (
+            <h2 className="font-heading text-heading font-semibold tracking-tight text-foreground">{title}</h2>
+          ) : null}
+          {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+        </div>
+      ) : null}
       <div className={grid}>{children}</div>
     </section>
   )

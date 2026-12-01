@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { onSecondFactorRequired, type Person } from "@/lib/api"
+import { clearDraft } from "@/lib/drafts"
 import { BackupRunDetailPage, BackupsPage } from "@/pages/backups"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { asButton, asElement, asInput } from "@/lib/test-elements"
@@ -208,6 +209,7 @@ function drawDetail(id: string) {
 
 afterEach(() => {
   cleanup()
+  clearDraft(FILE)
   onSecondFactorRequired(null)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -250,6 +252,42 @@ describe("BackupsPage - the backup settings panel", () => {
     await waitFor(() => expect(sent).toBeTruthy())
     expect(changesOf(sent)).toEqual({ "retention.daily": 7 })
   })
+
+  it("warns when a backup time is set without any selected weekday", async () => {
+    vi.stubGlobal("fetch", backend({}))
+    draw()
+
+    const panel = within(await screen.findByRole("region", { name: "Backup settings" }))
+    fireEvent.click(await panel.findByRole("button", { name: "Mon" }))
+    expect(panel.queryByText("Nightly backups will not run until you select a day.")).toBeNull()
+
+    fireEvent.click(panel.getByRole("button", { name: "Thu" }))
+    expect(panel.getByText("Nightly backups will not run until you select a day.")).toBeTruthy()
+
+    fireEvent.click(panel.getByRole("button", { name: "Mon" }))
+    expect(panel.queryByText("Nightly backups will not run until you select a day.")).toBeNull()
+  })
+
+  it("warns when stored backup days contain only unrecognized weekday names", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        config: documentOf(
+          "network/backup",
+          {
+            at: "04:45",
+            days: ["FUNDAY"],
+            retention: { daily: 14, weekly: 8, monthly: 6, "collapse-after-days": 3 },
+          },
+          "rev-1",
+        ),
+      }),
+    )
+    draw()
+
+    const panel = within(await screen.findByRole("region", { name: "Backup settings" }))
+    expect(await panel.findByText("Nightly backups will not run until you select a day.")).toBeTruthy()
+  })
 })
 
 describe("BackupsPage - the numbers it opens with", () => {
@@ -286,7 +324,7 @@ describe("BackupsPage - the numbers it opens with", () => {
     draw()
 
     expect(await screen.findByRole("link", { name: "Run #41" })).toBeTruthy()
-    expect(screen.getByText("Stop not verified")).toBeTruthy()
+    expect(screen.getByText("Server stop unverified")).toBeTruthy()
     expect(screen.getByText("Offsite")).toBeTruthy()
     expect(
       screen.getByRole("button", { name: "Archive actions for nordtal-s2_mc-smp-20260917T044500Z.tar.zst" }),

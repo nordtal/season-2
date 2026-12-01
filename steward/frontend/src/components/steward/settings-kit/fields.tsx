@@ -14,6 +14,7 @@ import type { Json } from "@/lib/setting-rules"
 import type { SettingGroupState } from "@/lib/use-setting-group"
 import { choice, t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
+import { recognizedWeekdays } from "@/lib/weekdays"
 
 const WHOLE = /^[+-]?\d+$/
 const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)$/
@@ -363,8 +364,7 @@ export function DaysSetting<G extends GroupId>({ group, path, className }: Bound
   const field = useField(group, path)
   const held = group.read(path)
   const raw = Array.isArray(held) ? held.filter((item): item is string => typeof item === "string") : []
-  const stems = new Set(raw.map((item) => item.trim().slice(0, 3).toUpperCase()))
-  const chosen = WEEKDAYS.filter((day) => stems.has(day.value.slice(0, 3))).map((day) => day.value)
+  const chosen = recognizedWeekdays(raw)
   return (
     <Shell group={group} path={path} {...field} width="full" className={className}>
       <div

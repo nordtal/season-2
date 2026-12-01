@@ -1,6 +1,8 @@
 import type { ConfigLocation } from "@/lib/api"
 import type { Language } from "@/lib/message-text"
 import { isGroupId, leafPaths, nodeAt, settingGroup, valueAt, type SettingNode } from "@/lib/setting-groups"
+import { topicOfGroup } from "@/lib/settings-registry"
+import { t } from "@/lib/texts"
 
 /**
  * Settings search for the command palette over `settings.gen.json` and the changed values of the group list. Secrets
@@ -15,6 +17,8 @@ export type SearchableSetting = {
   environmentOverridden?: boolean
   /** The labels of the nested groups above the setting, outermost first. */
   trail: string[]
+  /** The localized title of the settings topic that edits this group, if any. */
+  topicTitle?: string
 }
 
 /** Count of admin-changed values in a group, excluding paths pinned by environment variables. */
@@ -34,6 +38,7 @@ function flattenValue(value: unknown): string {
 
 export function entryHaystack(entry: SearchableSetting): string {
   const parts = [entry.label, entry.path, ...entry.trail]
+  if (entry.topicTitle) parts.push(entry.topicTitle)
   if (entry.explanation) parts.push(entry.explanation)
   if (entry.valueText) parts.push(entry.valueText)
   return parts.join("\n").toLowerCase()
@@ -58,6 +63,8 @@ export function searchAcross(locations: readonly ConfigLocation[], query: string
   for (const location of locations) {
     if (!isGroupId(location.path)) continue
     const group = settingGroup(location.path)
+    const topic = topicOfGroup(location.path)
+    const topicTitle = topic ? t(topic.title) : undefined
     const pinned = new Set(location.environment)
     for (const path of leafPaths(group.schema)) {
       const node = nodeAt(group.schema, path)
@@ -74,6 +81,7 @@ export function searchAcross(locations: readonly ConfigLocation[], query: string
         valueText: environmentOverridden ? "" : flattenValue(held),
         environmentOverridden,
         trail: trailOf(group.schema, path),
+        topicTitle,
       }
       if (matchesQuery(entry, query)) hits.push({ kind: "config", location, entry })
     }

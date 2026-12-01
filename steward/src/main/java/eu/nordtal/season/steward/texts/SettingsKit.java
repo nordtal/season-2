@@ -18,6 +18,63 @@ public interface SettingsKit {
     @Name("Topic border")
     MessageRef topicBorder();
 
+    @Name("Topic spawn")
+    MessageRef topicSpawn();
+
+    @Name("Topic duels")
+    MessageRef topicDuels();
+
+    @Name("Topic milestones")
+    MessageRef topicMilestones();
+
+    @Name("Topic wheel")
+    MessageRef topicWheel();
+
+    @Name("Topic worlds")
+    MessageRef topicWorlds();
+
+    @Name("Topic nametags")
+    MessageRef topicNametags();
+
+    @Name("Topic limbo")
+    MessageRef topicLimbo();
+
+    @Name("Topic Hunger Games")
+    MessageRef topicHungerGames();
+
+    @Name("Topic season")
+    MessageRef topicSeason();
+
+    @Name("Topic languages")
+    MessageRef topicLanguages();
+
+    @Name("Topic prices")
+    MessageRef topicPrices();
+
+    @Name("Topic prestige")
+    MessageRef topicPrestige();
+
+    @Name("Topic appearance")
+    MessageRef topicAppearance();
+
+    @Name("Topic proxy gate")
+    MessageRef topicProxyGate();
+
+    @Name("Topic Discord access")
+    MessageRef topicDiscordAccess();
+
+    @Name("Topic Discord onboarding")
+    MessageRef topicDiscordOnboarding();
+
+    @Name("Topic alerts")
+    MessageRef topicAlerts();
+
+    @Name("Topic backup policy")
+    MessageRef topicBackupPolicy();
+
+    @Name("Topic Steward service")
+    MessageRef topicStewardService();
+
     @Name("Section world")
     MessageRef sectionWorld();
 
@@ -185,6 +242,9 @@ public interface SettingsKit {
     @Name("Backup schedule")
     MessageRef backupSchedule();
 
+    @Name("Backup schedule no day")
+    MessageRef backupScheduleNoDay();
+
     @Name("Backup retention")
     MessageRef backupRetention();
 
@@ -284,13 +344,13 @@ public interface SettingsKit {
     @Name("Milestones missing border")
     MessageRef milestonesMissingBorder();
 
-    @Name("Milestones add border region")
+    @Name("Milestones add border area")
     MessageRef milestonesAddBorderRegion();
 
-    @Name("Milestones no border polygons")
+    @Name("Milestones no border areas")
     MessageRef milestonesNoBorderPolygons();
 
-    @Name("Milestones all border polygons")
+    @Name("Milestones all border areas")
     MessageRef milestonesAllBorderPolygons();
 
     @Name("Milestones objective numbered")
@@ -346,6 +406,9 @@ public interface SettingsKit {
 
     @Name("Steward updates")
     MessageRef stewardUpdates();
+
+    @Name("Steward updates no day")
+    MessageRef stewardUpdatesNoDay();
 
     @Name("Steward web")
     MessageRef stewardWeb();

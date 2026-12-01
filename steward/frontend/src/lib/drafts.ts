@@ -32,8 +32,25 @@ export function setDraftValue(file: string, key: string, value: unknown) {
   changed()
 }
 
-export function clearDraft(file: string) {
-  if (!drafts.delete(file)) return
+export function clearDraft(file: string, keys?: ReadonlySet<string>) {
+  if (keys === undefined) {
+    if (!drafts.delete(file)) return
+    changed()
+    return
+  }
+  const current = drafts.get(file)
+  if (current === undefined) return
+  let removed = false
+  const next = { ...current }
+  for (const key of keys) {
+    if (Object.hasOwn(next, key)) {
+      delete next[key]
+      removed = true
+    }
+  }
+  if (!removed) return
+  if (Object.keys(next).length === 0) drafts.delete(file)
+  else drafts.set(file, next)
   changed()
 }
 
@@ -74,13 +91,14 @@ export function clearSavedDraft(file: string, saved: Record<string, unknown>) {
   changed()
 }
 
-/** Drops each entry of `file`'s draft whose current value matches `valueOf(key)`. */
-export function pruneDraftMatches(file: string, valueOf: (key: string) => unknown) {
+/** Drops each entry of `file`'s draft whose current value matches `valueOf(key)`, optionally limited to `keys`. */
+export function pruneDraftMatches(file: string, valueOf: (key: string) => unknown, keys?: ReadonlySet<string>) {
   const current = drafts.get(file)
   if (current === undefined) return
   let removed = false
   const next = { ...current }
   for (const [key, value] of Object.entries(current)) {
+    if (keys !== undefined && !keys.has(key)) continue
     if (sameDraftValue(value, valueOf(key))) {
       delete next[key]
       removed = true

@@ -51,7 +51,7 @@ services:
       - state:/state
       - ${STEWARD_UI_DUMPS:-./dumps}:/dumps:ro
     ports:
-      - "127.0.0.1:18180:18180"
+      - "127.0.0.1:${STEWARD_UI_PREVIEW_PORT:-18180}:18180"
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://localhost:18180/api/health >/dev/null && test -s /state/state.json"]
       interval: 5s

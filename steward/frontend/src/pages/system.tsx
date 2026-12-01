@@ -153,7 +153,7 @@ export function changedCount(location: ConfigLocation): number {
 /** The page and topic that open a group, as the index names them. */
 function homeTitle(location: ConfigLocation): string {
   const topic = location.path === DIALOGUE_FILE ? undefined : topicOfGroup(location.path)
-  return breadcrumb([settingHome(location).label, topic?.title()])
+  return breadcrumb([settingHome(location).label, topic ? t(topic.title) : undefined])
 }
 
 /**
@@ -263,16 +263,16 @@ export function SystemPage() {
         title={t("steward.shell.page", { page: "system" })}
         state={alertsUnavailable ? <AlertsUnavailableBadge cause={alertsUnavailable} /> : undefined}
         tabs={
-          <TabsList variant="line">
-            <TabsTrigger value="services" className="px-3">
+          <TabsList variant="line" className="max-sm:flex-wrap max-sm:justify-start max-sm:data-[variant=line]:h-auto">
+            <TabsTrigger value="services" className="px-2 max-sm:h-8 max-sm:flex-none sm:px-3 [&_svg]:max-sm:hidden">
               <TERM_ICON.service aria-hidden />
               {t("steward.system.services")}
             </TabsTrigger>
-            <TabsTrigger value="settings" className="px-3">
+            <TabsTrigger value="settings" className="px-2 max-sm:h-8 max-sm:flex-none sm:px-3 [&_svg]:max-sm:hidden">
               <TERM_ICON.settings aria-hidden />
               {t("steward.system.settings")}
             </TabsTrigger>
-            <TabsTrigger value="index" className="px-3">
+            <TabsTrigger value="index" className="px-2 max-sm:h-8 max-sm:flex-none sm:px-3 [&_svg]:max-sm:hidden">
               <TERM_ICON.journal aria-hidden />
               {t("steward.system.settings-index")}
             </TabsTrigger>

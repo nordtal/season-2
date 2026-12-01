@@ -66,7 +66,7 @@ public interface BackupsPage {
     @Name("Offsite copy state")
     MessageRef offsiteState(@Arg("offsite") OffsiteState offsite);
 
-    @Name("Stop not verified")
+    @Name("Server stop unverified")
     MessageRef stopUnverified();
 
     @Name("Archive group for a run")

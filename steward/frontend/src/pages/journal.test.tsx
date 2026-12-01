@@ -397,7 +397,7 @@ describe("JournalPage - one search field", () => {
     fireEvent.click(await screen.findByRole("radio", { name: "Alerts" }))
     await waitFor(() => expect(asked.some((url) => url.includes("/api/journal?limit=50&kind=ALERTS"))).toBe(true))
 
-    fireEvent.click(screen.getByRole("radio", { name: "7d" }))
+    fireEvent.click(screen.getByRole("radio", { name: "7 d" }))
     await waitFor(() => expect(asked.some((url) => url.includes("kind=ALERTS") && url.includes("since="))).toBe(true))
   })
 
@@ -430,5 +430,12 @@ describe("JournalPage - one search field", () => {
     expect(document.querySelectorAll("[data-key='e1']")).toHaveLength(0)
     expect(screen.getByText("No earlier entries")).toBeTruthy()
     expect(screen.queryByText("No entries")).toBeNull()
+  })
+
+  it("renders a single Alert thresholds heading when alert settings are embedded on the journal", async () => {
+    vi.stubGlobal("fetch", backend({}))
+    draw(<JournalPage />)
+
+    expect(await screen.findAllByRole("heading", { name: "Alert thresholds" })).toHaveLength(1)
   })
 })

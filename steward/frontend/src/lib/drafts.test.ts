@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest"
 
-import { clearSavedDraft, draftValue, resetDrafts, setDraftValue } from "@/lib/drafts"
+import { clearDraft, clearSavedDraft, draftValue, pruneDraftMatches, resetDrafts, setDraftValue } from "@/lib/drafts"
 
 afterEach(() => {
   resetDrafts()
@@ -31,5 +31,38 @@ describe("clearSavedDraft", () => {
     setDraftValue("texts", "bundle/key", { en: ["Hello", "Edited"] })
     clearSavedDraft("texts", { "bundle/key": saved })
     expect(draftValue("texts", "bundle/key")).toEqual({ en: ["Hello", "Edited"] })
+  })
+})
+
+describe("clearDraft", () => {
+  it("drops only scoped keys when a key set is given and keeps unrelated draft entries", () => {
+    setDraftValue("steward/steward", "http-timeout-seconds", 25)
+    setDraftValue("steward/steward", "update.at", "03:30")
+    setDraftValue("steward/steward", "update.days", ["SUNDAY"])
+
+    clearDraft("steward/steward", new Set(["update.at", "update.days"]))
+
+    expect(draftValue("steward/steward", "update.at")).toBeUndefined()
+    expect(draftValue("steward/steward", "update.days")).toBeUndefined()
+    expect(draftValue("steward/steward", "http-timeout-seconds")).toBe(25)
+  })
+})
+
+describe("pruneDraftMatches", () => {
+  it("prunes only matching keys within the given key set and leaves hidden entries untouched", () => {
+    setDraftValue("steward/steward", "http-timeout-seconds", 15)
+    setDraftValue("steward/steward", "update.at", "")
+    setDraftValue("steward/steward", "update.days", ["MONDAY"])
+    const stored: Record<string, unknown> = {
+      "http-timeout-seconds": 15,
+      "update.at": "",
+      "update.days": ["SUNDAY"],
+    }
+
+    pruneDraftMatches("steward/steward", (key) => stored[key], new Set(["update.at", "update.days"]))
+
+    expect(draftValue("steward/steward", "update.at")).toBeUndefined()
+    expect(draftValue("steward/steward", "update.days")).toEqual(["MONDAY"])
+    expect(draftValue("steward/steward", "http-timeout-seconds")).toBe(15)
   })
 })

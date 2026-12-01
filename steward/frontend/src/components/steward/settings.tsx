@@ -139,7 +139,7 @@ export function ServiceSettings({
             {SETTINGS_SECTIONS.map(({ id: sectionId, title: sectionTitle }) => {
               const rows = sectionRows(sectionId, topics, dirtyIds, configs.data ?? [])
               if (rows.length === 0) return null
-              const heading = sectionTitle()
+              const heading = t(sectionTitle)
               return (
                 <section key={sectionId} className="flex flex-col gap-0.5 not-first:mt-3">
                   <h2 className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{heading}</h2>
@@ -200,8 +200,8 @@ export function ServiceSettings({
         <SettingsService value={service}>
           {topic && TopicView ? (
             <>
-              <BackRow label={topic.title()} onFile={onFile} />
-              <TopicView key={topic.id} title={topic.title()} focus={field ?? target?.id} />
+              <BackRow label={t(topic.title)} onFile={onFile} />
+              <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
             </>
           ) : selectedPlugin ? (
             <>
@@ -314,7 +314,7 @@ function sectionRows(
       const matched = locations.filter((location) => Object.hasOwn(entry.fields, location.path))
       return {
         id: topicFile(entry.id),
-        item: { label: entry.title(), readable: true, writable: true },
+        item: { label: t(entry.title), readable: true, writable: true },
         dirty: groupsOf(entry).some((group) => dirtyIds.has(group)),
         changed: matched.reduce((sum, location) => sum + effectiveChangedCount(location), 0),
         envPinned: matched.reduce((sum, location) => sum + location.environment.length, 0),

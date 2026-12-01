@@ -141,6 +141,11 @@ describe("searchAcross", () => {
     expect(hits[0].entry.environmentOverridden).toBe(true)
     expect(hits[0].entry.valueText).toBe("")
   })
+
+  it("finds settings by their localized topic title", () => {
+    const hits = searchAcross([locationOf("steward/alerts")], "alerts")
+    expect(hits.map((hit) => hit.entry.path)).toEqual(["disk-percent", "memory-percent", "backup-age-hours"])
+  })
 })
 
 describe("pending jump", () => {

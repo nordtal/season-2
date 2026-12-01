@@ -5,10 +5,12 @@ import { toast } from "sonner"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { UpdatesPage } from "@/pages/updates"
+import { clearDraft, draftValue, setDraftValue } from "@/lib/drafts"
 import { runPath } from "@/lib/run-path"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { changesOf, configSaved, words } from "@/lib/query-fixtures"
 import { documentOf } from "@/lib/setting-fixtures"
+import { asInput } from "@/lib/test-elements"
 
 /**
  * The Updates page saves `update.*`, lists only UPDATE, RESTART and INSTALL runs, and "Next" is the update clock's, off unless set.
@@ -46,7 +48,12 @@ function run(id: number, kind: string) {
 }
 
 function backend(
-  over: { schedule?: unknown; put?: (body: unknown) => Response; runs?: ReturnType<typeof run>[] } = {},
+  over: {
+    config?: unknown
+    schedule?: unknown
+    put?: (body: unknown) => Response
+    runs?: ReturnType<typeof run>[]
+  } = {},
 ) {
   return vi.fn<(url: string, init?: { method?: string; body?: string }) => Promise<Response>>(async (url, init) => {
     if (url === "/api/setting-groups") {
@@ -66,7 +73,7 @@ function backend(
     if (url === `/api/setting-groups/${FILE}`) {
       if (init?.method === "PUT")
         return (over.put ?? (() => json(200, configSaved(stewardConfig()))))(JSON.parse(init?.body ?? ""))
-      return json(200, stewardConfig())
+      return json(200, over.config ?? stewardConfig())
     }
     if (url.startsWith("/api/updates/available")) {
       return json(200, {
@@ -141,11 +148,12 @@ function draw() {
 
 afterEach(() => {
   cleanup()
+  clearDraft(FILE)
   vi.unstubAllGlobals()
 })
 
 describe("UpdatesPage - its own schedule", () => {
-  it("saves the picked days under update.days and leaves backup.days alone", async () => {
+  it("saves the picked time and days from the inline update schedule panel", async () => {
     let sent: unknown
     vi.stubGlobal(
       "fetch",
@@ -158,21 +166,23 @@ describe("UpdatesPage - its own schedule", () => {
     )
     draw()
 
-    fireEvent.click(await screen.findByRole("button", { name: "Schedule" }))
-    /**
-     * update.days is Sunday alone and backup.days is Monday, so an unpressed Monday proves that the update keys are read.
-     */
-    expect((await screen.findByRole("button", { name: "Sun" })).getAttribute("aria-pressed")).toBe("true")
-    expect(screen.getByRole("button", { name: "Mon" }).getAttribute("aria-pressed")).toBe("false")
+    const region = await screen.findByRole("region", { name: "Update schedule" })
+    expect(region.className).not.toContain("lg:h-settings-workspace")
+    expect(screen.queryByRole("button", { name: "Schedule" })).toBeNull()
 
-    fireEvent.click(screen.getByRole("button", { name: "Wed" }))
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    const panel = within(region)
+    expect((await panel.findByRole("button", { name: "Sun" })).getAttribute("aria-pressed")).toBe("true")
+    expect(panel.getByRole("button", { name: "Mon" }).getAttribute("aria-pressed")).toBe("false")
+
+    fireEvent.change(asInput(panel.getByPlaceholderText("03:30")), { target: { value: "03:30" } })
+    fireEvent.click(panel.getByRole("button", { name: "Wed" }))
+    fireEvent.click(panel.getByRole("button", { name: "Save" }))
 
     await waitFor(() => expect(sent).toBeTruthy())
-    expect(changesOf(sent)).toEqual({ "update.days": ["WEDNESDAY", "SUNDAY"] })
+    expect(changesOf(sent)).toEqual({ "update.at": "03:30", "update.days": ["WEDNESDAY", "SUNDAY"] })
   })
 
-  it("closes once the save is stored and says how the service applies it", async () => {
+  it("announces how the service applies a saved schedule and shows the restart band", async () => {
     const info = vi.spyOn(toast, "info")
     vi.stubGlobal(
       "fetch",
@@ -183,26 +193,85 @@ describe("UpdatesPage - its own schedule", () => {
     )
     draw()
 
-    fireEvent.click(await screen.findByRole("button", { name: "Schedule" }))
-    fireEvent.click(await screen.findByRole("button", { name: "Wed" }))
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    const panel = within(await screen.findByRole("region", { name: "Update schedule" }))
+    fireEvent.click(await panel.findByRole("button", { name: "Wed" }))
+    fireEvent.click(panel.getByRole("button", { name: "Save" }))
 
-    await waitFor(() => expect(info).toHaveBeenCalledWith("Schedule saved.", { description: "Restart steward." }))
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await waitFor(() => expect(info).toHaveBeenCalledWith("One setting saved.", { description: "Restart steward." }))
+    await waitFor(() => expect(panel.getByRole("status")).toBeTruthy())
     info.mockRestore()
   })
 
-  it("keeps the dialog open and shows a refused save in it", async () => {
+  it("shows a refused save error inline inside the update schedule panel", async () => {
     vi.stubGlobal("fetch", backend({ put: () => json(409, { error: "steward/steward changed since it was read." }) }))
     draw()
 
-    fireEvent.click(await screen.findByRole("button", { name: "Schedule" }))
-    fireEvent.click(await screen.findByRole("button", { name: "Wed" }))
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    const panel = within(await screen.findByRole("region", { name: "Update schedule" }))
+    fireEvent.click(await panel.findByRole("button", { name: "Wed" }))
+    fireEvent.click(panel.getByRole("button", { name: "Save" }))
 
-    const dialog = await screen.findByRole("dialog")
-    await waitFor(() => expect(dialog.textContent).toContain("steward/steward changed since it was read."))
-    expect(within(dialog).getByRole("alert").textContent).toContain("The action could not be completed.")
+    await waitFor(() =>
+      expect(panel.getByRole("alert").textContent).toContain("steward/steward changed since it was read."),
+    )
+  })
+
+  it("ignores unrelated steward/steward drafts on dirty state, save, and discard", async () => {
+    let sent: unknown
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        put: (body) => {
+          sent = body
+          return json(200, configSaved(stewardConfig()))
+        },
+      }),
+    )
+    setDraftValue(FILE, "http-timeout-seconds", 45)
+    draw()
+
+    const panel = within(await screen.findByRole("region", { name: "Update schedule" }))
+    await panel.findByRole("button", { name: "Sun" })
+    expect(panel.queryByRole("button", { name: "Save" })).toBeNull()
+
+    fireEvent.change(asInput(panel.getByPlaceholderText("03:30")), { target: { value: "04:00" } })
+    fireEvent.click(panel.getByRole("button", { name: "Discard" }))
+    expect(draftValue(FILE, "http-timeout-seconds")).toBe(45)
+    expect(draftValue(FILE, "update.at")).toBeUndefined()
+
+    fireEvent.change(asInput(panel.getByPlaceholderText("03:30")), { target: { value: "04:00" } })
+    fireEvent.click(panel.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(sent).toBeTruthy())
+    expect(changesOf(sent)).toEqual({ "update.at": "04:00" })
+    expect(draftValue(FILE, "http-timeout-seconds")).toBe(45)
+  })
+
+  it("warns when an update time is set without any selected weekday", async () => {
+    vi.stubGlobal("fetch", backend())
+    draw()
+
+    const panel = within(await screen.findByRole("region", { name: "Update schedule" }))
+    fireEvent.change(asInput(await panel.findByPlaceholderText("03:30")), { target: { value: "03:30" } })
+    expect(panel.queryByText("Automatic updates will not run until you select a day.")).toBeNull()
+
+    fireEvent.click(panel.getByRole("button", { name: "Sun" }))
+    expect(panel.getByText("Automatic updates will not run until you select a day.")).toBeTruthy()
+
+    fireEvent.click(panel.getByRole("button", { name: "Mon" }))
+    expect(panel.queryByText("Automatic updates will not run until you select a day.")).toBeNull()
+  })
+
+  it("warns when stored update days contain only unrecognized weekday names", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        config: documentOf("steward/steward", { update: { at: "03:30", days: ["FUNDAY"] } }, "rev-1"),
+      }),
+    )
+    draw()
+
+    const panel = within(await screen.findByRole("region", { name: "Update schedule" }))
+    expect(await panel.findByText("Automatic updates will not run until you select a day.")).toBeTruthy()
   })
 
   it("says there is no schedule when the update clock is off", async () => {

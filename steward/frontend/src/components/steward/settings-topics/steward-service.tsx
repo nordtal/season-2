@@ -4,6 +4,7 @@ import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
+import { hasRecognizedWeekday } from "@/lib/weekdays"
 
 /** Steward web interface, bank polling, update schedule, and steward-agent run settings. */
 export function StewardServiceSettings({ title, focus }: TopicViewProps) {
@@ -18,8 +19,7 @@ export function StewardServiceSettings({ title, focus }: TopicViewProps) {
         <BunqFields steward={steward} />
       </FormSection>
       <FormSection title={t("steward.settings-kit.steward-updates")} columns={2}>
-        <TextSetting group={steward} path="update.at" mono width="sm" placeholder="03:30" />
-        <DaysSetting group={steward} path="update.days" className="sm:col-span-2" />
+        <UpdateScheduleFields steward={steward} />
       </FormSection>
       <FormSection title={t("steward.settings-kit.steward-web")} columns={2}>
         <TextSetting group={web} path="public-url" mono width="full" className="sm:col-span-2" />
@@ -40,6 +40,39 @@ export function StewardServiceSettings({ title, focus }: TopicViewProps) {
         <SwitchSetting group={runs} path="mojang-assets" />
       </FormSection>
     </SettingsWorkspace>
+  )
+}
+
+const UPDATE_SCHEDULE_PATHS = ["update.at", "update.days"] as const
+
+/** Paths edited by `BunqFields`, used to scope partial `steward/steward` panels. */
+export const BUNQ_PATHS = ["bunq.poll-interval-seconds", "bunq.recent-payment-count"] as const
+
+/** Embedded update schedule panel for the scrolling Updates page. */
+export function UpdateSchedulePanel({ title = t("steward.settings-kit.steward-updates") }: { title?: string }) {
+  const steward = useSettingGroup("steward/steward", { paths: UPDATE_SCHEDULE_PATHS })
+  return (
+    <SettingsWorkspace title={title} groups={[steward]} embedded>
+      <div className="grid grid-cols-1 items-start gap-x-6 gap-y-4 sm:grid-cols-2">
+        <UpdateScheduleFields steward={steward} />
+      </div>
+    </SettingsWorkspace>
+  )
+}
+
+/** Reusable update schedule fields shared between System settings and the inline Updates panel. */
+export function UpdateScheduleFields({ steward }: { steward: SettingGroupState<"steward/steward"> }) {
+  const missingDay = steward.get("update.at").trim() !== "" && !hasRecognizedWeekday(steward.get("update.days"))
+  return (
+    <>
+      <TextSetting group={steward} path="update.at" mono width="sm" placeholder="03:30" />
+      <DaysSetting group={steward} path="update.days" className="sm:col-span-2" />
+      {missingDay ? (
+        <p role="status" className="text-caption text-warning sm:col-span-2">
+          {t("steward.settings-kit.steward-updates-no-day")}
+        </p>
+      ) : null}
+    </>
   )
 }
 

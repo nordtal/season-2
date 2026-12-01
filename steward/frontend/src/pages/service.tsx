@@ -305,6 +305,9 @@ function ServiceView({
           hasConsole={service.data?.hasConsole ?? false}
           capacity={service.data?.logCapacity}
           offline={offline(run, name, service.data?.state)}
+          active={
+            service.data?.state !== "exited" && service.data?.state !== "dead" && service.data?.state !== "created"
+          }
         />
         {/* Their own area under the console, because the header's actions are about the container. */}
         {name === "smp" ? <SmpActions hasDefinition={hasTrackFile} /> : null}

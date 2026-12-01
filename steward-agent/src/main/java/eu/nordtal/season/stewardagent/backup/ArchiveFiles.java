@@ -27,17 +27,26 @@ final class ArchiveFiles {
 
     private static final Logger log = LoggerFactory.getLogger(ArchiveFiles.class);
 
-    /** Maximum gap between archives that belong to the same backup run. */
-    private static final Duration RUN_WINDOW = Duration.ofHours(2);
+    /** Maximum gap between consecutive archives that belong to the same backup run. */
+    private static final Duration CONSECUTIVE_GAP = Duration.ofMinutes(20);
 
     private ArchiveFiles() {}
 
     /**
      * Summarizes the latest complete backup run and local backup filesystem space.
+     *
+     * Consecutive archives within {@link #CONSECUTIVE_GAP} with distinct series form one run. When a {@code .partial}
+     * file is actively being written within that gap of the newest finished archive, that in-progress run is skipped
+     * in favour of the previous complete run if one exists.
      */
     static AgentWire.BackupSummary summary(final Path backups, final Predicate<String> inBackup) {
+        final List<AgentWire.Archive> all = list(backups, inBackup);
         final List<AgentWire.Archive> complete =
-                list(backups, inBackup).stream().filter(a -> !a.partial()).toList();
+                all.stream().filter(a -> !a.partial()).toList();
+        final Optional<Instant> activePartial = all.stream()
+                .filter(AgentWire.Archive::partial)
+                .map(AgentWire.Archive::modified)
+                .findFirst();
         Long usableBytes = null;
         Long totalBytes = null;
         if (Files.isDirectory(backups)) {
@@ -52,30 +61,57 @@ final class ArchiveFiles {
         if (complete.isEmpty()) {
             return new AgentWire.BackupSummary(null, 0L, 0, AgentWire.OffsiteStatus.NONE, usableBytes, totalBytes);
         }
-        final Instant latestAt = complete.getFirst().modified();
-        final Instant cutoff = latestAt.minus(RUN_WINDOW);
+        final List<List<AgentWire.Archive>> runs = groupRuns(complete);
+        List<AgentWire.Archive> chosen = runs.getFirst();
+        if (runs.size() > 1 && activePartial.isPresent()) {
+            final Instant newestInRun = chosen.getFirst().modified();
+            final Duration gap =
+                    Duration.between(newestInRun, activePartial.get()).abs();
+            if (!gap.minus(CONSECUTIVE_GAP).isPositive()) {
+                chosen = runs.get(1);
+            }
+        }
+        final Instant latestAt = chosen.getFirst().modified();
         long runBytes = 0L;
-        int archiveCount = 0;
         int offsiteCount = 0;
-        final Set<String> seenSeries = new HashSet<>();
-        for (final AgentWire.Archive archive : complete) {
-            if (archive.modified().isBefore(cutoff)) {
-                break;
-            }
-            final String series = archive.restoresInto();
-            if (series != null && !seenSeries.add(series)) {
-                continue;
-            }
+        for (final AgentWire.Archive archive : chosen) {
             runBytes += archive.bytes();
-            archiveCount++;
             if (archive.offsite()) {
                 offsiteCount++;
             }
         }
         final AgentWire.OffsiteStatus offsite = offsiteCount == 0
                 ? AgentWire.OffsiteStatus.NONE
-                : offsiteCount == archiveCount ? AgentWire.OffsiteStatus.ALL : AgentWire.OffsiteStatus.PARTIAL;
-        return new AgentWire.BackupSummary(latestAt, runBytes, archiveCount, offsite, usableBytes, totalBytes);
+                : offsiteCount == chosen.size() ? AgentWire.OffsiteStatus.ALL : AgentWire.OffsiteStatus.PARTIAL;
+        return new AgentWire.BackupSummary(latestAt, runBytes, chosen.size(), offsite, usableBytes, totalBytes);
+    }
+
+    /** Splits newest-first finished archives into runs by consecutive gap and distinct series. */
+    private static List<List<AgentWire.Archive>> groupRuns(final List<AgentWire.Archive> complete) {
+        final List<List<AgentWire.Archive>> runs = new ArrayList<>();
+        List<AgentWire.Archive> current = new ArrayList<>();
+        Set<String> seenSeries = new HashSet<>();
+        Instant previous = null;
+        for (final AgentWire.Archive archive : complete) {
+            final String series = archive.restoresInto();
+            final boolean gapExceeded = previous != null
+                    && Duration.between(archive.modified(), previous).compareTo(CONSECUTIVE_GAP) > 0;
+            final boolean duplicateSeries = series != null && seenSeries.contains(series);
+            if (!current.isEmpty() && (gapExceeded || duplicateSeries)) {
+                runs.add(current);
+                current = new ArrayList<>();
+                seenSeries = new HashSet<>();
+            }
+            current.add(archive);
+            if (series != null) {
+                seenSeries.add(series);
+            }
+            previous = archive.modified();
+        }
+        if (!current.isEmpty()) {
+            runs.add(current);
+        }
+        return runs;
     }
 
     /**

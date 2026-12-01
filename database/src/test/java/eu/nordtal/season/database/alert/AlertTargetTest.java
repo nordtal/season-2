@@ -37,7 +37,7 @@ class AlertTargetTest {
                         Measure.state(Measure.Gauge.CONTAINER_STATE, "smp", "exited"),
                         Measure.state(Measure.Gauge.CONTAINER_STATE, "limbo", "exited")));
 
-        assertEquals("/overview", alert.path());
+        assertEquals("/", alert.path());
         assertEquals(new Alert.Target(Alert.Target.Kind.OVERVIEW, null), alert.target());
     }
 

@@ -182,7 +182,7 @@ public final class LogStreams implements AutoCloseable {
             final String line = dockerLines.get(i);
             if (line.startsWith(stamp)) {
                 seen.add(line);
-            } else if (seen.size() >= 1) {
+            } else if (!seen.isEmpty()) {
                 break;
             }
         }

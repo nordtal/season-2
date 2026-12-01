@@ -163,6 +163,7 @@ the build. _(checked in `shortcuts-are-listed.test.ts`)_
 | `Ctrl/Cmd + B`                          | Toggle sidebar and icon rail                                                                                 |
 | `G` then a letter                       | Go to a sidebar page                                                                                         |
 | `Ctrl/Cmd + S`                          | Save the active draft (`SaveBar`)                                                                            |
+| `Ctrl/Cmd + F`                          | Find in the service console                                                                                  |
 | `Ctrl/Cmd + Enter`                      | Save and open the next filtered item on Translations                                                         |
 | `/`                                     | Focus the Translations search field                                                                          |
 | `ArrowDown`, `ArrowUp`, `J`, `K`        | Move selection in the Translations list                                                                      |

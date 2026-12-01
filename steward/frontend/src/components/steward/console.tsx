@@ -7,6 +7,7 @@ import {
   XIcon,
 } from "@/components/ui/icons"
 import { Hint } from "@/components/steward/status"
+import { ShortcutKeys } from "@/components/steward/kbd"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { useLayoutEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
@@ -33,14 +34,17 @@ export function ServiceConsole({
   hasConsole,
   capacity,
   offline,
+  active = true,
 }: {
   name: string
   hasConsole: boolean
   offline?: "going" | "gone"
   capacity: number | undefined
+  /** Reconnects when a stopped container starts again. */
+  active?: boolean
 }) {
   const [limit, setLimit] = useState<number>(DEFAULT_LIMIT)
-  const stream = useLogStream(name, limit)
+  const stream = useLogStream(name, limit, active)
   const [finding, setFinding] = useState(false)
   const [query, setQuery] = useState("")
   const findInput = useRef<HTMLInputElement>(null)
@@ -107,7 +111,14 @@ export function ServiceConsole({
           </div>
         ) : (
           <>
-            <Hint tip={t("steward.service-page.find")}>
+            <Hint
+              tip={
+                <span className="inline-flex items-center gap-1.5">
+                  {t("steward.service-page.find")}
+                  <ShortcutKeys keys="Mod+F" />
+                </span>
+              }
+            >
               <Button
                 type="button"
                 variant="ghost"

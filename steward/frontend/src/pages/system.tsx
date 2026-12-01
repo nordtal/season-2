@@ -193,21 +193,11 @@ export function SystemPage() {
   const configs = useConfigs()
   const tab: SystemTab = search.tab ?? "services"
 
-  const infraRows = services.data
+  const allInfra = services.data
     ? services.data.services
         .filter((row) => isInfrastructureService(row))
         .toSorted((one, other) => servicePlace(one.service) - servicePlace(other.service))
     : undefined
-
-  const extraInfra = services.data
-    ? services.data.services
-        .filter(
-          (row) => !isInfrastructureService(row) && !["proxy", "smp", "limbo", "discord-bot"].includes(row.service),
-        )
-        .toSorted((one, other) => servicePlace(one.service) - servicePlace(other.service))
-    : []
-
-  const allInfra = infraRows ? [...infraRows, ...extraInfra] : undefined
 
   const openSetting = (row: ConfigLocation) => {
     const home = settingHome(row)

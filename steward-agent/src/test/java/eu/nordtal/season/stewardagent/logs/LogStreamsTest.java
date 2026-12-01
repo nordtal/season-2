@@ -107,6 +107,31 @@ class LogStreamsTest {
         }
     }
 
+    @Test
+    void logsConvertsRfc3339SinceToUnixSecondsForDockerApi() throws IOException {
+        assertEquals("1796107190.774638031", Docker.toUnixSeconds("2026-12-01T06:39:50.774638031Z"));
+        assertEquals("1796107190", Docker.toUnixSeconds("2026-12-01T06:39:50Z"));
+        assertEquals("1796107190", Docker.toUnixSeconds("1796107190"));
+        assertEquals(null, Docker.toUnixSeconds("  "));
+
+        final List<String> requests = new CopyOnWriteArrayList<>();
+        final Docker docker = new Docker(new DockerSocket(
+                listening(request -> {
+                    requests.add(request.lines().findFirst().orElse(""));
+                    return "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 0\r\n\r\n";
+                }),
+                Duration.ofSeconds(5),
+                TestScheduler.SHARED));
+
+        try (var stream = docker.logs("cid", false, "all", "2026-12-01T06:39:50.774638031Z")) {
+            stream.body().readAllBytes();
+        }
+        assertEquals(1, requests.size());
+        assertTrue(
+                requests.getFirst().contains("since=1796107190.774638031"),
+                "expected Unix seconds in since query: " + requests.getFirst());
+    }
+
     private static String container(final String id, final String service, final String state) {
         return "{\"Id\":\"" + id + "\",\"Names\":[\"/nordtal-s2-" + service + "-1\"],\"Image\":\"i\","
                 + "\"ImageID\":\"sha256:1\",\"State\":\"" + state + "\",\"Status\":\"" + state + "\",\"Labels\":"

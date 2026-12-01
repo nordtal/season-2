@@ -39,7 +39,7 @@ const STAMP_PREFIX = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\s/
  * Follows the live log of one service, which Steward reads over the Docker socket. Entries apply once per frame,
  * and a stopped container ends cleanly with `eof`.
  */
-export function useLogStream(service: string, limit: number = DEFAULT_LIMIT): LogStream {
+export function useLogStream(service: string, limit: number = DEFAULT_LIMIT, active = true): LogStream {
   const [entries, setEntries] = useState<LogEntry[]>([])
   const [failure, setFailure] = useState<string | null>(null)
   const [stopped, setStopped] = useState(false)
@@ -88,7 +88,7 @@ export function useLogStream(service: string, limit: number = DEFAULT_LIMIT): Lo
 
     const buildUrl = () => {
       const base = `/api/services/${encodeURIComponent(service)}/logs?tail=${limit}`
-      if (lastStamp) {
+      if (active && lastStamp) {
         askedSince = true
         return `${base}&since=${encodeURIComponent(lastStamp)}`
       }
@@ -120,7 +120,7 @@ export function useLogStream(service: string, limit: number = DEFAULT_LIMIT): Lo
       clearTimeout(grace)
       cancelFrame?.()
     }
-  }, [service, limit])
+  }, [service, limit, active])
 
   return { entries, failure, stopped }
 }

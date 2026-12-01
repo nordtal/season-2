@@ -110,23 +110,20 @@ class ArchiveRowTest {
     }
 
     @Test
-    void summarySumsLatestRunWithinWindowIgnoresPartialsAndReportsOffsiteAndDiskSpace() throws IOException {
+    void summarySumsLatestRunWithinWindowAndReportsOffsiteAndDiskSpace() throws IOException {
         final Instant latest = Instant.parse("2026-09-14T04:15:00Z");
-        final Instant earlierInSameRun = Instant.parse("2026-09-14T04:00:00Z");
-        final Instant yesterday = Instant.parse("2026-09-13T04:15:00Z");
+        final Instant earlierInSameRun = Instant.parse("2026-09-14T04:05:00Z");
+        final Instant previousRunSameDay = Instant.parse("2026-09-14T03:00:00Z");
 
         final Path smpToday =
                 Files.writeString(backups.resolve("nordtal-s2_mc-smp-20260914T041500Z.tar.zst"), "x".repeat(3000));
-        final Path dumpToday = Files.writeString(backups.resolve("nordtal-20260914T040000Z.dump"), "x".repeat(1000));
-        final Path partial = Files.writeString(
-                backups.resolve("nordtal-s2_mc-limbo-20260914T041600Z.tar.zst.partial"), "x".repeat(500));
-        final Path smpYesterday =
-                Files.writeString(backups.resolve("nordtal-s2_mc-smp-20260913T041500Z.tar.zst"), "x".repeat(9000));
+        final Path dumpToday = Files.writeString(backups.resolve("nordtal-20260914T040500Z.dump"), "x".repeat(1000));
+        final Path limboEarlierRun =
+                Files.writeString(backups.resolve("nordtal-s2_mc-limbo-20260914T030000Z.tar.zst"), "x".repeat(9000));
 
         Files.setLastModifiedTime(smpToday, FileTime.from(latest));
         Files.setLastModifiedTime(dumpToday, FileTime.from(earlierInSameRun));
-        Files.setLastModifiedTime(partial, FileTime.from(latest.plusSeconds(60)));
-        Files.setLastModifiedTime(smpYesterday, FileTime.from(yesterday));
+        Files.setLastModifiedTime(limboEarlierRun, FileTime.from(previousRunSameDay));
         final Path marks = Files.createDirectories(backups.resolve(OffsiteCopy.MARKS));
         Files.writeString(marks.resolve(smpToday.getFileName().toString()), "");
 
@@ -138,6 +135,32 @@ class ArchiveRowTest {
         assertEquals(AgentWire.OffsiteStatus.PARTIAL, summary.offsite());
         assertTrue(summary.diskTotalBytes() != null && summary.diskTotalBytes() > 0);
         assertTrue(summary.diskUsableBytes() != null && summary.diskUsableBytes() >= 0);
+    }
+
+    @Test
+    void summarySkipsInProgressPartialRunInFavourOfPreviousCompleteRun() throws IOException {
+        final Instant inProgress = Instant.parse("2026-09-14T04:15:00Z");
+        final Instant yesterday = Instant.parse("2026-09-13T04:15:00Z");
+
+        final Path smpToday =
+                Files.writeString(backups.resolve("nordtal-s2_mc-smp-20260914T041500Z.tar.zst"), "x".repeat(3000));
+        final Path partial = Files.writeString(
+                backups.resolve("nordtal-s2_mc-limbo-20260914T041600Z.tar.zst.partial"), "x".repeat(500));
+        final Path smpYesterday =
+                Files.writeString(backups.resolve("nordtal-s2_mc-smp-20260913T041500Z.tar.zst"), "x".repeat(9000));
+
+        Files.setLastModifiedTime(smpToday, FileTime.from(inProgress));
+        Files.setLastModifiedTime(partial, FileTime.from(inProgress.plusSeconds(60)));
+        Files.setLastModifiedTime(smpYesterday, FileTime.from(yesterday));
+        final Path marks = Files.createDirectories(backups.resolve(OffsiteCopy.MARKS));
+        Files.writeString(marks.resolve(smpYesterday.getFileName().toString()), "");
+
+        final AgentWire.BackupSummary summary = ArchiveFiles.summary(backups, volume -> true);
+
+        assertEquals(yesterday, summary.latestAt());
+        assertEquals(9000L, summary.totalBytes());
+        assertEquals(1, summary.archiveCount());
+        assertEquals(AgentWire.OffsiteStatus.ALL, summary.offsite());
     }
 
     @Test

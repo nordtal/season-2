@@ -60,7 +60,7 @@ final class JdbiAccessDirectory implements AccessDirectory {
     @Override
     public AccessState accessState(final UUID mcUuid) {
         Objects.requireNonNull(mcUuid, "mcUuid");
-        return dao.accessState(mcUuid).orElseGet(() -> AccessState.unlinked(mcUuid));
+        return accessStates(List.of(mcUuid)).getOrDefault(mcUuid, AccessState.unlinked(mcUuid));
     }
 
     @Override

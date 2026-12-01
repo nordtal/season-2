@@ -34,10 +34,7 @@ final class ArchiveFiles {
 
     /**
      * Summarizes the latest complete backup run and local backup filesystem space.
-     *
-     * Consecutive archives within {@link #CONSECUTIVE_GAP} with distinct series form one run. When a {@code .partial}
-     * file is actively being written within that gap of the newest finished archive, that in-progress run is skipped
-     * in favour of the previous complete run if one exists.
+     * Skips an in-progress run with an active {@code .partial} file when an earlier complete run exists.
      */
     static AgentWire.BackupSummary summary(final Path backups, final Predicate<String> inBackup) {
         final List<AgentWire.Archive> all = list(backups, inBackup);

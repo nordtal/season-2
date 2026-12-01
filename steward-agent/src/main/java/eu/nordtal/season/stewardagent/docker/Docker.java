@@ -237,8 +237,8 @@ public final class Docker {
     }
 
     /**
-     * Converts an RFC3339 instant or Unix seconds string to Docker's Unix seconds format ({@code seconds} or
-     * {@code seconds.nnnnnnnnn}). Returns {@code null} for null or blank input.
+     * Converts an RFC3339 instant or Unix seconds string to Docker's Unix seconds format.
+     * Returns {@code null} for null or blank input.
      */
     public static @Nullable String toUnixSeconds(final @Nullable String since) {
         if (since == null || since.isBlank()) {

@@ -73,6 +73,11 @@ public final class LogStreams implements AutoCloseable {
             return;
         }
         final int wanted = parseTail(tail);
+        if (running
+                && (wanted == 0 || archive.archives(service, clock.instant()).isEmpty())) {
+            followDirectly(client, service, containerId, multiplexed, wanted);
+            return;
+        }
         final List<String> dockerLines = wanted > 0 ? docker.recentLines(containerId, wanted, multiplexed) : List.of();
         if (!running) {
             follows.serve(client, service, () -> {}, Follows.Wanted.ALWAYS, sink -> {
@@ -100,6 +105,21 @@ public final class LogStreams implements AutoCloseable {
                 }
             });
         });
+    }
+
+    private void followDirectly(
+            final SseClient client,
+            final String service,
+            final String containerId,
+            final boolean multiplexed,
+            final int wanted) {
+        final DockerSocket.Stream stream = docker.logs(containerId, true, String.valueOf(wanted), null);
+        follows.serve(
+                client,
+                service,
+                stream,
+                Follows.Wanted.ALWAYS,
+                sink -> LogFrames.read(stream.body(), multiplexed, line -> sink.send("line", line)));
     }
 
     /** {@link AgentWire#LOG_CAPACITY}: lines the console can offer, Docker's and then the archive's. */

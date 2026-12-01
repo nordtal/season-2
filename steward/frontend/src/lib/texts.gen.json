@@ -2085,6 +2085,7 @@
     "steward.service-page.newest": [["Go to the latest line"]],
     "steward.service-page.no-build": [["no build"]],
     "steward.service-page.no-build-for": [["no ",{"v":"version"}," build"]],
+    "steward.service-page.no-readings": [["No readings in this window yet"]],
     "steward.service-page.no-volume": [["No volume"]],
     "steward.service-page.not-added": [["Plugin not added"]],
     "steward.service-page.not-installed": [["not installed"]],

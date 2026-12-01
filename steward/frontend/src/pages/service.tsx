@@ -33,7 +33,7 @@ import type { Alert, Run } from "@/lib/api"
 import { touches, useRunLock } from "@/lib/run-lock"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { RowActions, type RowAction } from "@/components/steward/row-actions"
-import { MetricChart, RangeSelect, type Range } from "@/components/steward/metric-chart"
+import { MetricChart, type MetricReading, RangeSelect, type Range } from "@/components/steward/metric-chart"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { choice, since, t } from "@/lib/texts"
@@ -494,10 +494,17 @@ export function ServiceHead({
 }) {
   const [chartsOpen, setChartsOpen] = useState(false)
   const [minutes, setMinutes] = useState<Range>(360)
+  const [cpuReading, setCpuReading] = useState<MetricReading | null>(null)
+  const [memoryReading, setMemoryReading] = useState<MetricReading | null>(null)
   const cpu = useMetrics(name, "cpu_percent", minutes, chartsOpen)
   const memory = useMetrics(name, "memory_bytes", minutes, chartsOpen)
   if (service && resting(service)) return <RestingHead service={service} showState={showState} />
   const measuredAge = diskAge(service?.diskMeasuredAt)
+  const bothEmpty =
+    cpu.data !== undefined &&
+    memory.data !== undefined &&
+    cpu.data.points.length === 0 &&
+    memory.data.points.length === 0
   return (
     <section data-service-metrics="" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
@@ -540,28 +547,56 @@ export function ServiceHead({
         </div>
       </div>
       {chartsOpen ? (
-        <div className="grid grid-cols-1 gap-4 rounded-lg border border-border bg-card p-3 sm:grid-cols-2">
-          <MetricChart
-            label={t("steward.service-page.cpu")}
-            value={service ? percent(service.cpuPercent) : undefined}
-            points={cpu.data?.points}
-            format={percent}
-            colour="var(--chart-1)"
-            className="flex min-w-0 flex-col"
-            statClassName={INLINE.className}
-            valueClassName={INLINE.valueClassName}
-          />
-          <MetricChart
-            label={t("steward.service-page.ram")}
-            value={service ? bytes(service.memoryBytes) : undefined}
-            points={memory.data?.points}
-            format={bytes}
-            colour="var(--chart-2)"
-            className="flex min-w-0 flex-col"
-            statClassName={INLINE.className}
-            valueClassName={INLINE.valueClassName}
-          />
-        </div>
+        bothEmpty ? (
+          <div className="rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
+            {t("steward.service-page.no-readings")}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 rounded-lg border border-border bg-card p-3 sm:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-1">
+              <div className="flex items-baseline justify-between gap-2 text-caption text-muted-foreground tnum">
+                <span>
+                  {cpuReading
+                    ? t("steward.service-page.reading", {
+                        metric: t("steward.service-page.cpu"),
+                        at: new Date(cpuReading.at),
+                      })
+                    : t("steward.service-page.cpu")}
+                </span>
+                {cpuReading ? <span className="font-medium text-foreground">{percent(cpuReading.value)}</span> : null}
+              </div>
+              <MetricChart
+                points={cpu.data?.points}
+                format={percent}
+                colour="var(--chart-1)"
+                empty={t("steward.service-page.no-readings")}
+                onReading={setCpuReading}
+              />
+            </div>
+            <div className="flex min-w-0 flex-col gap-1">
+              <div className="flex items-baseline justify-between gap-2 text-caption text-muted-foreground tnum">
+                <span>
+                  {memoryReading
+                    ? t("steward.service-page.reading", {
+                        metric: t("steward.service-page.ram"),
+                        at: new Date(memoryReading.at),
+                      })
+                    : t("steward.service-page.ram")}
+                </span>
+                {memoryReading ? (
+                  <span className="font-medium text-foreground">{bytes(memoryReading.value)}</span>
+                ) : null}
+              </div>
+              <MetricChart
+                points={memory.data?.points}
+                format={bytes}
+                colour="var(--chart-2)"
+                empty={t("steward.service-page.no-readings")}
+                onReading={setMemoryReading}
+              />
+            </div>
+          </div>
+        )
       ) : null}
     </section>
   )

@@ -2777,6 +2777,7 @@ export type TextArgs = {
   "steward.service-page.no-build-for": {
     version: Arg["text"]
   }
+  "steward.service-page.no-readings": Record<string, never>
   "steward.service-page.no-volume": Record<string, never>
   "steward.service-page.not-added": Record<string, never>
   "steward.service-page.not-installed": Record<string, never>

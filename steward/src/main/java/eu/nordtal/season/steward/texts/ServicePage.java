@@ -90,6 +90,9 @@ public interface ServicePage {
     @Name("Hide charts")
     MessageRef hideCharts();
 
+    @Name("No chart readings")
+    MessageRef noReadings();
+
     @Name("Send a line")
     MessageRef sendLine();
 

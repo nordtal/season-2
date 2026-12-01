@@ -132,6 +132,37 @@ class LogStreamsTest {
                 "expected Unix seconds in since query: " + requests.getFirst());
     }
 
+    @Test
+    void fakeDaemonHonorsSinceAndTailZeroOnResidentLogs() throws IOException {
+        try (eu.nordtal.season.stewardagent.docker.FakeDaemon daemon =
+                new eu.nordtal.season.stewardagent.docker.FakeDaemon(scratch)) {
+            daemon.chatty.set(false);
+            final var smp = new eu.nordtal.season.stewardagent.docker.Resident(
+                    "smp",
+                    "ghcr.io/nordtal/minecraft:latest",
+                    true,
+                    "healthy",
+                    Duration.ofHours(1),
+                    Duration.ZERO,
+                    0,
+                    1_000_000L,
+                    2.5,
+                    List.of("line one", "line two"));
+            daemon.residents.add(smp);
+            final Docker docker =
+                    new Docker(new DockerSocket(daemon.socket(), Duration.ofSeconds(5), TestScheduler.SHARED));
+            final List<String> all = docker.recentLines(smp.id(), 200, false);
+            assertEquals(2, all.size());
+            final String newestStamp = all.getLast().substring(0, all.getLast().indexOf(' '));
+            try (var afterNewest = docker.logs(smp.id(), false, "all", newestStamp)) {
+                assertEquals("", new String(afterNewest.body().readAllBytes(), StandardCharsets.UTF_8));
+            }
+            try (var tailZero = docker.logs(smp.id(), false, "0", null)) {
+                assertEquals("", new String(tailZero.body().readAllBytes(), StandardCharsets.UTF_8));
+            }
+        }
+    }
+
     private static String container(final String id, final String service, final String state) {
         return "{\"Id\":\"" + id + "\",\"Names\":[\"/nordtal-s2-" + service + "-1\"],\"Image\":\"i\","
                 + "\"ImageID\":\"sha256:1\",\"State\":\"" + state + "\",\"Status\":\"" + state + "\",\"Labels\":"

@@ -89,6 +89,19 @@ final class MessageCatalogMetadata {
                 }
             }
         }
+        collectAnnouncementUses(announcements, templates, drafts);
+        final Map<String, MessagesApi.BlockUses> uses = new TreeMap<>();
+        texts.forEach((key, users) -> uses.put(
+                key,
+                new MessagesApi.BlockUses(
+                        List.copyOf(users), List.copyOf(named.get(key)), List.copyOf(drafts.get(key)))));
+        return uses;
+    }
+
+    private static void collectAnnouncementUses(
+            final List<AnnouncementBook.Announcement> announcements,
+            final List<AnnouncementBook.Template> templates,
+            final Map<String, Set<Long>> drafts) {
         for (final AnnouncementBook.Announcement announcement : announcements) {
             if (announcement.sent() != null) {
                 continue;
@@ -108,11 +121,5 @@ final class MessageCatalogMetadata {
                 }
             }
         }
-        final Map<String, MessagesApi.BlockUses> uses = new TreeMap<>();
-        texts.forEach((key, users) -> uses.put(
-                key,
-                new MessagesApi.BlockUses(
-                        List.copyOf(users), List.copyOf(named.get(key)), List.copyOf(drafts.get(key)))));
-        return uses;
     }
 }

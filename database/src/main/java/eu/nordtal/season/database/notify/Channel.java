@@ -74,7 +74,7 @@ public enum Channel {
      */
     IDENTITY("nordtal_identity"),
 
-    /** An announcement draft, schedule, template or Discord delivery changed. Steward and the bot emit, Steward listens. */
+    /** An announcement draft, schedule, template or Discord delivery changed. Steward and the bot emit it. */
     ANNOUNCE("nordtal_announce");
 
     private final String sqlName;

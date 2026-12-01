@@ -185,7 +185,7 @@ public final class PluginFiles {
         return discover(service, volumesRoot.resolve(service).resolve(Installation.PLUGINS), List.of());
     }
 
-    /** Returns allowlisted config file relative paths grouped by plugin data folder without scanning JARs or Modrinth. */
+    /** Returns allowlisted config paths grouped by plugin folder without scanning JARs or Modrinth. */
     public static Map<String, List<String>> pathsByFolder(final Path directory) {
         final Map<String, List<String>> grouped = new HashMap<>();
         for (final Found one : discover("", directory, List.of())) {

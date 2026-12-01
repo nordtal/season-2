@@ -432,6 +432,24 @@ public final class TranslationBlocksApi {
                 }
             }
         }
+        collectAnnouncementUsers(announcementUsers);
+
+        final Set<String> allKeys = new TreeSet<>(Messages.blocks().keySet());
+        customBlocks.forEach(block -> allKeys.add(block.key()));
+        final Map<String, Usage> result = new TreeMap<>();
+        for (final String key : allKeys) {
+            result.put(
+                    key,
+                    new Usage(
+                            List.copyOf(textUsers.getOrDefault(key, Set.of())),
+                            List.copyOf(docUsers.getOrDefault(key, Set.of())),
+                            List.copyOf(blockUsers.getOrDefault(key, Set.of())),
+                            List.copyOf(announcementUsers.getOrDefault(key, Set.of()))));
+        }
+        return result;
+    }
+
+    private void collectAnnouncementUsers(final Map<String, Set<Long>> announcementUsers) {
         for (final AnnouncementBook.Announcement announcement : announcements.get()) {
             if (announcement.sent() != null) {
                 continue;
@@ -449,20 +467,6 @@ public final class TranslationBlocksApi {
                         .add(template.id());
             }
         }
-
-        final Set<String> allKeys = new TreeSet<>(Messages.blocks().keySet());
-        customBlocks.forEach(block -> allKeys.add(block.key()));
-        final Map<String, Usage> result = new TreeMap<>();
-        for (final String key : allKeys) {
-            result.put(
-                    key,
-                    new Usage(
-                            List.copyOf(textUsers.getOrDefault(key, Set.of())),
-                            List.copyOf(docUsers.getOrDefault(key, Set.of())),
-                            List.copyOf(blockUsers.getOrDefault(key, Set.of())),
-                            List.copyOf(announcementUsers.getOrDefault(key, Set.of()))));
-        }
-        return result;
     }
 
     private static Set<String> blocksIn(final String source, final boolean markup) {

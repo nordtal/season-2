@@ -93,10 +93,7 @@ public final class Announcements {
         this.onChange = onChange;
     }
 
-    /**
-     * The answer to {@code GET /api/announcements}: drafts, sent items, templates, default channels and the inline
-     * {@code discord/announcement} template so the tab never downloads {@code GET /api/documents}.
-     */
+    /** The answer to {@code GET /api/announcements}, with inline templates and default channels. */
     public record AnnouncementList(
             List<AnnouncementView> drafts,
             List<AnnouncementView> sent,

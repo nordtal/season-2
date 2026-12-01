@@ -320,8 +320,20 @@ function FileRow({
   icon?: ReactNode
   onSelect: () => void
 }) {
+  const ref = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!selected || !el) return
+    const nav = el.closest("nav")
+    if (!nav || nav.scrollHeight <= nav.clientHeight) return
+    const navRect = nav.getBoundingClientRect()
+    const elRect = el.getBoundingClientRect()
+    if (elRect.top < navRect.top) nav.scrollTop -= navRect.top - elRect.top
+    else if (elRect.bottom > navRect.bottom) nav.scrollTop += elRect.bottom - navRect.bottom
+  }, [selected])
   return (
     <button
+      ref={ref}
       type="button"
       onClick={onSelect}
       disabled={!item.readable}

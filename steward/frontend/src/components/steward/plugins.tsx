@@ -1,4 +1,4 @@
-import { ArrowSquareOutIcon, CodeIcon, PlusIcon, SpinnerIcon, TrashIcon } from "@/components/ui/icons"
+import { ArrowSquareOutIcon, CaretDownIcon, CodeIcon, PlusIcon, SpinnerIcon, TrashIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
@@ -266,7 +266,12 @@ function PluginRow({
         </span>
       ) : null}
       {plugin?.dataFolder && configFiles.length > 0 && onOpenFile ? (
-        <ConfigFilesButton folder={plugin.dataFolder} files={configFiles} onOpenFile={onOpenFile} />
+        <ConfigFilesButton
+          pluginName={plugin.name}
+          folder={plugin.dataFolder}
+          files={configFiles}
+          onOpenFile={onOpenFile}
+        />
       ) : null}
       {plugin?.projectId ? <ModrinthLink url={plugin.pageUrl} name={plugin.name} /> : null}
       {plugin?.group === "added" && plugin.removable && plugin.artifact ? (
@@ -277,22 +282,27 @@ function PluginRow({
 }
 
 function ConfigFilesButton({
+  pluginName,
   folder,
   files,
   onOpenFile,
 }: {
+  pluginName: string
   folder: string
   files: string[]
   onOpenFile: (fileId: string) => void
 }) {
+  const [open, setOpen] = useState(false)
+  const label = t("steward.service-page.config-files-for", { plugin: pluginName })
   if (files.length === 1) {
     const file = files[0]
     return (
-      <Hint tip={file}>
+      <Hint tip={t("steward.service-page.config-file-for", { plugin: pluginName, file })}>
         <Button
           type="button"
           variant="outline"
           size="sm"
+          aria-label={label}
           onClick={() => onOpenFile(pluginFileId({ plugin: folder, path: file }))}
         >
           <CodeIcon aria-hidden />
@@ -302,12 +312,16 @@ function ConfigFilesButton({
     )
   }
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="outline" size="sm">
-          <CodeIcon aria-hidden />
-          <span className="max-sm:hidden">{t("steward.service-page.config-files")}</span>
-        </Button>
+        <Hint tip={open ? undefined : label}>
+          <Button type="button" variant="outline" size="sm" aria-label={label}>
+            <CodeIcon aria-hidden />
+            <span className="max-sm:hidden">{t("steward.service-page.config-files")}</span>
+            <span className="text-xs text-muted-foreground tabular-nums">{files.length}</span>
+            <CaretDownIcon className="size-3.5 text-muted-foreground" aria-hidden />
+          </Button>
+        </Hint>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
         {files.map((file) => (

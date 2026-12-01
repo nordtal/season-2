@@ -42,6 +42,7 @@ describe("the run dialog", () => {
       const dialog = open(kind)
       const buttons = [...dialog.querySelectorAll("button")].map((button) => button.textContent?.trim())
       expect(buttons).toEqual(["Cancel", now[kind]])
+      expect(dialog.textContent).toContain("for SMP")
       expect(dialog.textContent).not.toMatch(/tonight/i)
       expect(dialog.querySelectorAll("p").length).toBeLessThanOrEqual(2)
     })
@@ -81,7 +82,7 @@ function askUpdate(services: string[]) {
 describe("an update over a build made on the host", () => {
   it("names the jar in the confirmation and says the build may go", async () => {
     const posted = askUpdate(["smp"])
-    expect(await screen.findByText(/smp \(smp-0\.17\.0\.jar\)/)).toBeTruthy()
+    expect(await screen.findByText(/SMP \(smp-0\.17\.0\.jar\)/)).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Update now" }))
     await vi.waitFor(() => expect(posted).toEqual([{ kind: "UPDATE", services: ["smp"], replaceLocal: true }]))
   })

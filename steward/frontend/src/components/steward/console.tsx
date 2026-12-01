@@ -197,7 +197,7 @@ export function ServiceConsole({
 
       {hasConsole ? (
         <div data-slot="console-input" className="shrink-0 border-t border-border">
-          <ConsoleLine name={name} />
+          <ConsoleLine name={name} offline={offline} />
         </div>
       ) : null}
     </section>
@@ -375,7 +375,7 @@ function LogLines({ entries }: { entries: LogEntry[] }) {
 /**
  * The up arrow walks a history that is not persisted, so the next person at this browser cannot read it.
  */
-function ConsoleLine({ name }: { name: string }) {
+function ConsoleLine({ name, offline }: { name: string; offline?: "going" | "gone" }) {
   const send = useConsole(name)
   const tree = useCommandTree(name)
   const field = useRef<HTMLInputElement>(null)
@@ -384,14 +384,21 @@ function ConsoleLine({ name }: { name: string }) {
   const [cursor, setCursor] = useState(-1)
   const [suggesting, setSuggesting] = useState(false)
   const [highlight, setHighlight] = useState(0)
+  const disabled = offline !== undefined
 
   const offered = useMemo(
-    () => (suggesting && command ? suggest(tree.data?.nodes ?? [], command) : null),
-    [suggesting, command, tree.data],
+    () => (!disabled && suggesting && command ? suggest(tree.data?.nodes ?? [], command) : null),
+    [disabled, suggesting, command, tree.data],
   )
   const words = offered?.words ?? []
-  const open = offered !== null && (words.length > 0 || offered.arguments.length > 0)
+  const open = !disabled && offered !== null && (words.length > 0 || offered.arguments.length > 0)
   const chosen = Math.min(highlight, words.length - 1)
+  const placeholder =
+    offline === "going"
+      ? t("steward.service-page.going-offline")
+      : offline === "gone"
+        ? t("steward.service-page.offline")
+        : "list"
 
   const take = (word: Word) => {
     if (!offered) return
@@ -406,6 +413,7 @@ function ConsoleLine({ name }: { name: string }) {
       className="relative flex min-w-0 shrink-0 items-center gap-2 py-1 pr-1 pl-3"
       onSubmit={(event) => {
         event.preventDefault()
+        if (disabled) return
         const line = command.trim()
         if (!line) return
         setSuggesting(false)
@@ -430,6 +438,7 @@ function ConsoleLine({ name }: { name: string }) {
         aria-controls="console-suggestions"
         aria-autocomplete="list"
         aria-activedescendant={open && chosen >= 0 ? `console-suggestion-${chosen}` : undefined}
+        disabled={disabled}
         value={command}
         onChange={(event) => {
           setCommand(event.target.value)
@@ -462,9 +471,9 @@ function ConsoleLine({ name }: { name: string }) {
             setSuggesting(false)
           }
         }}
-        placeholder="list"
+        placeholder={placeholder}
         aria-label={t("steward.service-page.send-line")}
-        className="min-w-0 flex-1 self-stretch bg-transparent text-body max-md:text-base text-foreground outline-none placeholder:text-muted-foreground/60"
+        className="min-w-0 flex-1 self-stretch bg-transparent text-body max-md:text-base text-foreground outline-none placeholder:text-muted-foreground/60 disabled:cursor-not-allowed disabled:opacity-50"
         autoComplete="off"
         autoCapitalize="off"
         autoCorrect="off"
@@ -475,7 +484,7 @@ function ConsoleLine({ name }: { name: string }) {
           type="submit"
           variant="ghost"
           size="icon"
-          disabled={!command.trim() || send.isPending}
+          disabled={disabled || !command.trim() || send.isPending}
           aria-label={t("steward.service-page.send")}
         >
           <PaperPlaneTiltIcon aria-hidden />

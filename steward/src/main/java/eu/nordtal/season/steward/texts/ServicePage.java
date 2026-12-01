@@ -90,6 +90,9 @@ public interface ServicePage {
     @Name("Hide charts")
     MessageRef hideCharts();
 
+    @Name("No chart readings")
+    MessageRef noReadings();
+
     @Name("Send a line")
     MessageRef sendLine();
 
@@ -125,6 +128,13 @@ public interface ServicePage {
 
     @Name("Config files")
     MessageRef configFiles();
+
+    @Name("Config files for a plugin")
+    MessageRef configFilesFor(@Arg("plugin") @Example("LuckPerms") String plugin);
+
+    @Name("Config file for a plugin")
+    MessageRef configFileFor(
+            @Arg("plugin") @Example("Chunky") String plugin, @Arg("file") @Example("config.yml") String file);
 
     @Name("Check for updates")
     MessageRef checkUpdates();

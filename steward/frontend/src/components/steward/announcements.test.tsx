@@ -220,6 +220,70 @@ describe("Announcements", () => {
 
     await waitFor(() => expect(calls).toEqual([{ method: "POST", url: "/api/announcements/2/send", body: undefined }]))
   })
+
+  it("demotes Write announcement to outline while a draft is open", async () => {
+    backend({ drafts: [draft(4, text("Tonight", "Tonight DE"), { de: "111", en: "222" })], sent: [] })
+    draw(<Announcements />)
+
+    const compose = await screen.findByRole("button", { name: "Write announcement" })
+    expect(compose.getAttribute("data-variant")).toBe("default")
+
+    fireEvent.click(screen.getByRole("button", { name: /Tonight/ }))
+    await screen.findByRole("article", { name: "Tonight" })
+    expect(compose.getAttribute("data-variant")).toBe("outline")
+  })
+
+  it("validates past timestamps, shows timezone and Cancel, and renders server errors inside ScheduleDialog", async () => {
+    const calls = backend({ drafts: [draft(4, text("Tonight", "Tonight DE"), { en: "222" })], sent: [] })
+    const baseFetch = globalThis.fetch
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = urlOf(input)
+        if (/^\/api\/announcements\/\d+\/schedule$/.test(url)) {
+          return json(400, { error: "The scheduled time must be in the future." })
+        }
+        return baseFetch(input, init)
+      }),
+    )
+    draw(<Announcements />)
+
+    fireEvent.click(await screen.findByRole("button", { name: /Tonight/ }))
+    const article = await screen.findByRole("article", { name: "Tonight" })
+    fireEvent.click(within(article).getByRole("button", { name: "Schedule" }))
+
+    const dialog = await screen.findByRole("dialog", { name: "Schedule announcement" })
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeTruthy()
+    expect(within(dialog).getByText(Intl.DateTimeFormat().resolvedOptions().timeZone)).toBeTruthy()
+
+    const input = within(dialog).getByLabelText("Schedule")
+    fireEvent.change(input, { target: { value: "2020-01-01T10:00" } })
+    expect(within(dialog).getByRole("alert").textContent).toContain("Choose a future date.")
+    expect(asButton(within(dialog).getByRole("button", { name: "Schedule" })).disabled).toBe(true)
+
+    fireEvent.change(input, { target: { value: "2030-01-01T10:00" } })
+    expect(asButton(within(dialog).getByRole("button", { name: "Schedule" })).disabled).toBe(false)
+    fireEvent.click(within(dialog).getByRole("button", { name: "Schedule" }))
+
+    expect(await within(dialog).findByText(/The scheduled time must be in the future\./)).toBeTruthy()
+    expect(calls).toEqual([])
+  })
+
+  it("lists each template once at the top level and folds deletion into a keyboard-accessible submenu", async () => {
+    backend({
+      drafts: [],
+      sent: [],
+      templates: [{ id: 1, name: "Weekly update", document: TEMPLATE_DOCUMENT, changed: "2026-10-01T10:00:00Z" }],
+    })
+    draw(<Announcements />)
+
+    const trigger = await screen.findByRole("button", { name: /Templates/ })
+    fireEvent.pointerDown(trigger)
+    fireEvent.click(trigger)
+
+    const items = await screen.findAllByRole("menuitem")
+    expect(items.map((el) => el.textContent)).toEqual(["Weekly update", "Delete template"])
+  })
 })
 
 describe("titleOf and matches", () => {

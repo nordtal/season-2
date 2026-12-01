@@ -114,7 +114,7 @@ describe("RecreateButton - before anything is pressed", () => {
     fireEvent.click(screen.getByRole("button", { name: /Recreate/ }))
 
     const dialog = await screen.findByRole("alertdialog")
-    expect(dialog.textContent).toContain("smp")
+    expect(dialog.textContent).toContain("Recreate SMP?")
     expect(fetched.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false)
   })
 })

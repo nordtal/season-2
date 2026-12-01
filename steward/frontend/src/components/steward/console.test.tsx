@@ -281,4 +281,23 @@ describe("ServiceConsole", () => {
     expect(offeredSteps(7000)).toEqual([1000, 5000])
     expect(offeredSteps(10000)).toEqual([1000, 5000, 10000])
   })
+
+  it("disables the command input and submit button when the service is offline", () => {
+    const fetched = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
+      async () => new Response(JSON.stringify({ nodes: [] }), { status: 200 }),
+    )
+    vi.stubGlobal("fetch", fetched)
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ServiceConsole name="hunger-games" hasConsole offline="gone" capacity={1000} />
+      </QueryClientProvider>,
+    )
+    const input = screen.getByRole<HTMLInputElement>("combobox", { name: "Send a command to the server console" })
+    const send = screen.getByRole<HTMLButtonElement>("button", { name: "Send" })
+    expect(input.disabled).toBe(true)
+    expect(input.placeholder).toBe("Offline")
+    expect(send.disabled).toBe(true)
+    fireEvent.submit(input.closest("form")!)
+    expect(fetched.mock.calls.filter(([, init]) => init?.method === "POST")).toEqual([])
+  })
 })

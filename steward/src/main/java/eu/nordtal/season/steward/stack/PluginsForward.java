@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.error.Mark;
@@ -159,10 +160,21 @@ public final class PluginsForward {
                 final var _ = JsonParser.parseString(text);
             } catch (final JsonSyntaxException invalid) {
                 final Throwable cause = invalid.getCause() != null ? invalid.getCause() : invalid;
-                final String message = cause.getMessage() != null ? cause.getMessage() : "malformed JSON";
-                throw new RequestRefused(400, ANSWER.invalidConfigFile("JSON", message));
+                throw new RequestRefused(400, ANSWER.invalidConfigFile("JSON", formatJsonError(cause.getMessage())));
             }
         }
+    }
+
+    /** Strips Gson's internal troubleshooting URL, lenient hint and JSON path so the alert reads cleanly. */
+    static String formatJsonError(final @Nullable String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "malformed JSON";
+        }
+        final String cleaned = raw.replaceAll("\\s*See https?://\\S+", "")
+                .replaceAll("\\s+path\\s+\\S+", "")
+                .replaceFirst("^Use JsonReader\\.setStrictness\\([^)]*\\) to accept\\s+", "")
+                .trim();
+        return cleaned.isEmpty() ? "malformed JSON" : cleaned;
     }
 
     private static RequestRefused changedOnDisk(final Context ctx) {

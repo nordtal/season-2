@@ -1,4 +1,11 @@
-import { ArrowLeftIcon, CopyIcon, LayoutIcon, PencilSimpleIcon, TrashIcon } from "@/components/ui/icons"
+import {
+  ArrowLeftIcon,
+  CopyIcon,
+  LayoutIcon,
+  PaperPlaneTiltIcon,
+  PencilSimpleIcon,
+  TrashIcon,
+} from "@/components/ui/icons"
 import { useState } from "react"
 import { toast } from "sonner"
 
@@ -8,7 +15,6 @@ import { dateTime } from "@/lib/format"
 import { languageName } from "@/lib/language-names"
 import type { Language } from "@/lib/message-text"
 import {
-  useCreateAnnouncementTemplate,
   useDeleteAnnouncement,
   useDuplicateAnnouncement,
   useEditSentAnnouncement,
@@ -18,6 +24,7 @@ import {
   useSendAnnouncement,
 } from "@/lib/queries"
 import { choice, t } from "@/lib/texts"
+import { SaveTemplateDialog, ScheduleDialog } from "@/components/steward/announcement-dialogs"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { DocumentEditor } from "@/components/steward/document-editor"
 import { LanguageToggle } from "@/components/steward/document-fields"
@@ -25,20 +32,12 @@ import { RequestIcon } from "@/components/steward/game-actions"
 import { DocumentPreview } from "@/components/steward/message-editor/document-preview"
 import { Failure } from "@/components/steward/query-state"
 import { ReferencePicker } from "@/components/steward/reference-picker"
+import { RowActions, type RowAction } from "@/components/steward/row-actions"
 import { Hint, StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  ResponsiveDialog,
-  ResponsiveDialogContent,
-  ResponsiveDialogDescription,
-  ResponsiveDialogFooter,
-  ResponsiveDialogHeader,
-  ResponsiveDialogTitle,
-} from "@/components/ui/responsive-dialog"
 
 const CHANNEL = { to: "DISCORD_CHANNEL", optional: true } as const
 
@@ -241,82 +240,146 @@ function DraftItem({
         globals={globals}
         onActiveLanguage={onLanguage}
         onDraft={(next) => (next ? setDocument(next) : discard())}
-        renderActions={(refused) => (
-          <>
-            <Hint tip={t("steward.announcements.delete")}>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label={t("steward.announcements.delete")}
-                disabled={busy}
-                onClick={() => setDeleting(true)}
-              >
-                <TrashIcon aria-hidden />
-              </Button>
-            </Hint>
-            <Hint tip={t("steward.announcements.save-template")}>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label={t("steward.announcements.save-template")}
-                disabled={busy || refused}
-                onClick={() => onSaveTemplate(document)}
-              >
-                <LayoutIcon aria-hidden />
-              </Button>
-            </Hint>
-            <Hint tip={t("steward.announcements.duplicate")}>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label={t("steward.announcements.duplicate")}
-                disabled={busy}
-                onClick={onDuplicate}
-              >
-                <CopyIcon aria-hidden />
-              </Button>
-            </Hint>
-            <span className="ml-auto flex flex-wrap items-center gap-1 md:gap-2">
-              <Button type="button" variant="ghost" disabled={!changed || busy} onClick={discard}>
-                {t("steward.document-editor.discard")}
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={!changed || refused || busy}
-                onClick={() => void saved().then(() => toast.success(t("steward.announcements.saved")))}
-              >
-                {t("steward.document-editor.save")}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={refused || busy || Object.keys(channels).length === 0}
-                onClick={() => setScheduling(true)}
-              >
-                <TERM_ICON.schedule aria-hidden />
-                {t("steward.announcements.schedule")}
-              </Button>
-              <Button
-                type="button"
-                aria-invalid={send.isError || undefined}
-                disabled={refused || busy || Object.keys(channels).length === 0}
-                onClick={() => setAsking(true)}
-              >
-                <RequestIcon request={send} icon={TERM_ICON.announcement} />
-                <span className="max-sm:hidden">{t("steward.announcements.send")}</span>
-                <span className="sm:hidden">{t("steward.announcements.send-short")}</span>
-              </Button>
-            </span>
-          </>
-        )}
+        foldPreviewOnPhone
+        renderActions={(refused, preview) => {
+          const overflow: RowAction[] = [
+            ...(preview
+              ? [
+                  {
+                    key: "preview",
+                    label: preview.label,
+                    icon: <PaperPlaneTiltIcon aria-hidden />,
+                    disabled: preview.disabled,
+                    onSelect: preview.onSend,
+                  },
+                ]
+              : []),
+            {
+              key: "save-template",
+              label: t("steward.announcements.save-template"),
+              icon: <LayoutIcon aria-hidden />,
+              disabled: busy || refused,
+              onSelect: () => onSaveTemplate(document),
+            },
+            {
+              key: "duplicate",
+              label: t("steward.announcements.duplicate"),
+              icon: <CopyIcon aria-hidden />,
+              disabled: busy,
+              onSelect: onDuplicate,
+            },
+            {
+              key: "delete",
+              label: t("steward.announcements.delete"),
+              icon: <TrashIcon aria-hidden />,
+              disabled: busy,
+              destructive: true,
+              onSelect: () => setDeleting(true),
+            },
+          ]
+          return (
+            <>
+              <div className="sm:hidden">
+                <RowActions
+                  label={t("steward.service-page.more-actions")}
+                  triggerVariant="ghost"
+                  size="sm"
+                  actions={overflow}
+                />
+              </div>
+              <div className="flex items-center gap-1 max-sm:hidden md:gap-2">
+                <Hint tip={t("steward.announcements.delete")}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t("steward.announcements.delete")}
+                    disabled={busy}
+                    onClick={() => setDeleting(true)}
+                  >
+                    <TrashIcon aria-hidden />
+                  </Button>
+                </Hint>
+                <Hint tip={t("steward.announcements.save-template")}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t("steward.announcements.save-template")}
+                    disabled={busy || refused}
+                    onClick={() => onSaveTemplate(document)}
+                  >
+                    <LayoutIcon aria-hidden />
+                  </Button>
+                </Hint>
+                <Hint tip={t("steward.announcements.duplicate")}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t("steward.announcements.duplicate")}
+                    disabled={busy}
+                    onClick={onDuplicate}
+                  >
+                    <CopyIcon aria-hidden />
+                  </Button>
+                </Hint>
+              </div>
+              <span className="ml-auto flex items-center gap-1 max-sm:flex-nowrap sm:flex-wrap md:gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="max-sm:px-2"
+                  disabled={!changed || busy}
+                  onClick={discard}
+                >
+                  {t("steward.document-editor.discard")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="max-sm:px-2"
+                  disabled={!changed || refused || busy}
+                  onClick={() => void saved().then(() => toast.success(t("steward.announcements.saved")))}
+                >
+                  {t("steward.document-editor.save")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="max-sm:px-2"
+                  disabled={refused || busy || Object.keys(channels).length === 0}
+                  onClick={() => {
+                    schedule.reset()
+                    setScheduling(true)
+                  }}
+                >
+                  <TERM_ICON.schedule aria-hidden className="max-sm:hidden" />
+                  {t("steward.announcements.schedule")}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="max-sm:px-2"
+                  aria-invalid={send.isError || undefined}
+                  disabled={refused || busy || Object.keys(channels).length === 0}
+                  onClick={() => setAsking(true)}
+                >
+                  <RequestIcon request={send} icon={TERM_ICON.announcement} />
+                  <span className="max-sm:hidden">{t("steward.announcements.send")}</span>
+                  <span className="sm:hidden">{t("steward.service-page.send")}</span>
+                </Button>
+              </span>
+            </>
+          )
+        }}
       />
-      {save.error ? <Failure error={save.error} write /> : null}
+      {save.error && !scheduling ? <Failure error={save.error} write /> : null}
       {remove.error ? <Failure error={remove.error} write /> : null}
-      {schedule.error ? <Failure error={schedule.error} write /> : null}
+      {schedule.error && !scheduling ? <Failure error={schedule.error} write /> : null}
       {send.error && !asking ? <Failure error={send.error} write /> : null}
 
       <AskThenAct
@@ -333,9 +396,17 @@ function DraftItem({
       />
       <ScheduleDialog
         open={scheduling}
-        onOpenChange={setScheduling}
+        onOpenChange={(next) => {
+          if (!next) schedule.reset()
+          setScheduling(next)
+        }}
         current={announcement.scheduledAt}
         pending={schedule.isPending || save.isPending}
+        error={schedule.error ?? save.error}
+        onResetError={() => {
+          schedule.reset()
+          save.reset()
+        }}
         onSchedule={async (scheduledAt) => {
           if (changed) await saved()
           await schedule.mutateAsync({ id: announcement.id, schedule: { scheduledAt: scheduledAt ?? undefined } })
@@ -499,125 +570,6 @@ function SentItem({
       )}
     </>
   )
-}
-
-function ScheduleDialog({
-  open,
-  onOpenChange,
-  current,
-  pending,
-  onSchedule,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  current?: string
-  pending: boolean
-  onSchedule: (scheduledAt: string | null) => Promise<void>
-}) {
-  const [value, setValue] = useState(() => toLocalInput(current))
-
-  return (
-    <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
-      <ResponsiveDialogContent className="sm:max-w-md">
-        <ResponsiveDialogHeader>
-          <ResponsiveDialogTitle>{t("steward.announcements.schedule-title")}</ResponsiveDialogTitle>
-          <ResponsiveDialogDescription className="sr-only">
-            {t("steward.announcements.schedule-title")}
-          </ResponsiveDialogDescription>
-        </ResponsiveDialogHeader>
-        <div className="flex flex-col gap-2 py-2">
-          <Label htmlFor="announcement-schedule-input">{t("steward.announcements.schedule")}</Label>
-          <Input
-            id="announcement-schedule-input"
-            type="datetime-local"
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-            disabled={pending}
-          />
-        </div>
-        <ResponsiveDialogFooter className="gap-2">
-          {current ? (
-            <Button type="button" variant="ghost" disabled={pending} onClick={() => void onSchedule(null)}>
-              {t("steward.announcements.unschedule")}
-            </Button>
-          ) : null}
-          <Button
-            type="button"
-            disabled={pending || value === ""}
-            onClick={() => {
-              const iso = new Date(value).toISOString()
-              void onSchedule(iso)
-            }}
-          >
-            {t("steward.announcements.schedule")}
-          </Button>
-        </ResponsiveDialogFooter>
-      </ResponsiveDialogContent>
-    </ResponsiveDialog>
-  )
-}
-
-function SaveTemplateDialog({
-  open,
-  onOpenChange,
-  defaultName,
-  document,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  defaultName: string
-  document: Document
-}) {
-  const [name, setName] = useState(defaultName)
-  const create = useCreateAnnouncementTemplate()
-
-  const handleSave = () => {
-    const trimmed = name.trim()
-    if (!trimmed) return
-    create.mutate(
-      { name: trimmed, document },
-      {
-        onSuccess: () => {
-          toast.success(t("steward.announcements.template-saved"))
-          onOpenChange(false)
-        },
-      },
-    )
-  }
-
-  return (
-    <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
-      <ResponsiveDialogContent className="sm:max-w-md">
-        <ResponsiveDialogHeader>
-          <ResponsiveDialogTitle>{t("steward.announcements.save-template")}</ResponsiveDialogTitle>
-          <ResponsiveDialogDescription className="sr-only">
-            {t("steward.announcements.save-template")}
-          </ResponsiveDialogDescription>
-        </ResponsiveDialogHeader>
-        <div className="flex flex-col gap-2 py-2">
-          <Label htmlFor="announcement-template-name">{t("steward.announcements.template-name")}</Label>
-          <Input
-            id="announcement-template-name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            disabled={create.isPending}
-          />
-          {create.error ? <Failure error={create.error} write /> : null}
-        </div>
-        <ResponsiveDialogFooter>
-          <Button type="button" disabled={create.isPending || name.trim() === ""} onClick={handleSave}>
-            {t("steward.document-editor.save")}
-          </Button>
-        </ResponsiveDialogFooter>
-      </ResponsiveDialogContent>
-    </ResponsiveDialog>
-  )
-}
-
-function toLocalInput(iso?: string): string {
-  const date = iso ? new Date(iso) : new Date(Date.now() + 3_600_000)
-  const offset = date.getTimezoneOffset() * 60_000
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16)
 }
 
 function ChannelField({

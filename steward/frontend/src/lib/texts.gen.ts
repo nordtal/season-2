@@ -2691,7 +2691,14 @@ export type TextArgs = {
   "steward.service-page.check-updates": Record<string, never>
   "steward.service-page.close-find": Record<string, never>
   "steward.service-page.commands": Record<string, never>
+  "steward.service-page.config-file-for": {
+    plugin: Arg["text"]
+    file: Arg["text"]
+  }
   "steward.service-page.config-files": Record<string, never>
+  "steward.service-page.config-files-for": {
+    plugin: Arg["text"]
+  }
   "steward.service-page.console": Record<string, never>
   "steward.service-page.cpu": Record<string, never>
   "steward.service-page.disk": Record<string, never>
@@ -2727,6 +2734,7 @@ export type TextArgs = {
   "steward.service-page.no-build-for": {
     version: Arg["text"]
   }
+  "steward.service-page.no-readings": Record<string, never>
   "steward.service-page.no-volume": Record<string, never>
   "steward.service-page.not-added": Record<string, never>
   "steward.service-page.not-installed": Record<string, never>

@@ -10,6 +10,7 @@ import { useAskForRun, useCancelRun, useRun, useServices } from "@/lib/queries"
 import { useRunLock } from "@/lib/run-lock"
 import { runPath } from "@/lib/run-path"
 import { choice, span, t } from "@/lib/texts"
+import { serviceTitle } from "@/lib/words"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
@@ -144,13 +145,16 @@ export function AskButton({
   const title = t("steward.operations.ask", { kind: choice(kind) })
   const warning = t("steward.operations.ask-warning", { kind: choice(kind) })
   const scoped = services !== undefined && services.length > 0
+  const serviceNames = services?.map(serviceTitle) ?? []
   const table = useServices(kind === "UPDATE")
   const localBuilds =
     kind === "UPDATE"
       ? (table.data?.services ?? [])
           .filter((row) => row.localBuild && (!scoped || services.includes(row.service)))
           .map((row) =>
-            row.localBuild?.jars.length ? `${row.service} (${row.localBuild.jars.join(", ")})` : row.service,
+            row.localBuild?.jars.length
+              ? `${serviceTitle(row.service)} (${row.localBuild.jars.join(", ")})`
+              : serviceTitle(row.service),
           )
       : []
 
@@ -180,7 +184,7 @@ export function AskButton({
           </Hint>
         ) : null
       }
-      title={scoped ? t("steward.operations.scoped", { ask: title, services }) : title}
+      title={scoped ? t("steward.operations.scoped", { ask: title, services: serviceNames }) : title}
       action={t("steward.operations.now", { kind: choice(kind) })}
       destructive={kind === "RESTART" || kind === "DOWN"}
       act={submit}

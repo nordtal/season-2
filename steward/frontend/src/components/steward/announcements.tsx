@@ -24,6 +24,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
@@ -67,7 +70,12 @@ function AnnouncementsView({ list }: { list: AnnouncementList }) {
     <div className="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
       <div className={cn("flex min-w-0 flex-col gap-4", item && "max-lg:hidden")}>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Button type="button" disabled={!template || create.isPending} onClick={() => startNew()}>
+          <Button
+            type="button"
+            variant={item ? "outline" : "default"}
+            disabled={!template || create.isPending}
+            onClick={() => startNew()}
+          >
             <PlusIcon aria-hidden />
             {t("steward.announcements.compose")}
           </Button>
@@ -238,13 +246,20 @@ function TemplatesMenu({
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />
-            <DropdownMenuLabel>{t("steward.announcements.delete-template")}</DropdownMenuLabel>
-            {templates.map((entry) => (
-              <DropdownMenuItem key={`delete-${entry.id}`} variant="destructive" onSelect={() => onDelete(entry)}>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger className="text-destructive">
                 <TrashIcon aria-hidden />
-                <span className="truncate">{entry.name}</span>
-              </DropdownMenuItem>
-            ))}
+                {t("steward.announcements.delete-template")}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="w-56">
+                {templates.map((entry) => (
+                  <DropdownMenuItem key={`delete-${entry.id}`} variant="destructive" onSelect={() => onDelete(entry)}>
+                    <TrashIcon aria-hidden />
+                    <span className="truncate">{entry.name}</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
           </>
         )}
       </DropdownMenuContent>

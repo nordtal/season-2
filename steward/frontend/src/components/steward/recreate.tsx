@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Hint, restingMode, runKind } from "@/components/steward/status"
 import { message, t } from "@/lib/texts"
+import { serviceTitle } from "@/lib/words"
 
 /** It is a run like any other, so players are warned and moved before the container goes. */
 export function RecreateButton({
@@ -48,6 +49,7 @@ export function RecreateButton({
   }
   const ask = useAskForRun()
   const { unavailable, title } = useRecreateGate(service)
+  const displayName = serviceTitle(service)
 
   if (service === "steward-agent") return null
 
@@ -60,7 +62,7 @@ export function RecreateButton({
               variant={variant}
               size="icon-xs"
               disabled={unavailable}
-              aria-label={t("steward.service-page.recreate-service", { service })}
+              aria-label={t("steward.service-page.recreate-service", { service: displayName })}
               onClick={() => setOpen(true)}
             >
               <TERM_ICON.recreate aria-hidden />
@@ -87,7 +89,7 @@ export function RecreateButton({
       <AskThenAct
         open={open}
         onOpenChange={setOpen}
-        title={t("steward.service-page.recreate-title", { service })}
+        title={t("steward.service-page.recreate-title", { service: displayName })}
         action={runKind("RECREATE")}
         act={() =>
           ask

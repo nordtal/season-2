@@ -182,6 +182,10 @@ class PluginFilesForwardTest {
                 "{\"text\":\"{\\\"enabled\\\": }\",\"revision\":\"" + Sha256.hex("{\"enabled\": true}\n") + "\"}");
         assertEquals(400, badJson.statusCode(), badJson.body());
         assertTrue(badJson.body().contains("Invalid JSON"), badJson.body());
+        assertTrue(badJson.body().contains("line"), badJson.body());
+        assertTrue(badJson.body().contains("column"), badJson.body());
+        assertFalse(badJson.body().contains("https://"), badJson.body());
+        assertFalse(badJson.body().contains("path $"), badJson.body());
 
         final String commented = "# keep this comment\nuse-mysql: true # inline comment\n";
         final HttpResponse<String> saved = send(

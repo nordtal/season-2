@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import {
   ArrowLeftIcon,
   BracketsCurlyIcon,
@@ -190,7 +190,11 @@ export function InsertMenu({
           <BracketsCurlyIcon aria-hidden />
         </MenuTrigger>
       </PopoverTrigger>
-      <PopoverContent align="start" className="flex max-h-96 w-96 max-w-full flex-col overflow-hidden p-0">
+      <PopoverContent
+        align="start"
+        collisionPadding={8}
+        className="flex max-h-[min(var(--spacing-insert-menu),var(--radix-popover-content-available-height))] w-96 max-w-[calc(100vw-(--spacing(4)))] flex-col overflow-hidden p-0"
+      >
         {configuring ? (
           <div className="flex flex-col gap-3 p-3">
             <div className="flex items-center gap-2">
@@ -541,12 +545,30 @@ export function InlineCompletion({
   onHover: (index: number) => void
   onSelect: (candidate: CompletionCandidate) => void
 }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [alignEnd, setAlignEnd] = useState(false)
+
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (!element || candidates.length === 0) return
+    const parentRect = element.parentElement?.getBoundingClientRect()
+    if (!parentRect) return
+    const popupWidth = element.offsetWidth || 320
+    const overflowsRight = parentRect.left + popupWidth > window.innerWidth - 16
+    const fitsFromRight = parentRect.right - popupWidth >= 16
+    setAlignEnd(overflowsRight && fitsFromRight)
+  }, [candidates.length])
+
   if (candidates.length === 0) return null
   return (
     <div
+      ref={ref}
       role="listbox"
       aria-label={t("steward.message-editor.insert")}
-      className="absolute top-full left-0 z-30 mt-1 max-h-64 w-80 max-w-full overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-md"
+      className={cn(
+        "absolute top-full z-30 mt-1 max-h-64 w-80 min-w-72 max-w-[calc(100vw-(--spacing(8)))] overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-md",
+        alignEnd ? "right-0" : "left-0",
+      )}
     >
       {candidates.map((candidate, index) => {
         const active = index === activeIndex

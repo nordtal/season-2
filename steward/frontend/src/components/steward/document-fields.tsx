@@ -6,7 +6,7 @@ import {
   TrashIcon,
   UploadSimpleIcon,
 } from "@/components/ui/icons"
-import { useId, useMemo, useRef, type ReactNode } from "react"
+import { useEffect, useId, useMemo, useRef, type ReactNode } from "react"
 
 import type { DocumentPart, DocumentProblem, DocumentValue, DocumentView, MessageArg } from "@/lib/api"
 import { readWhen, versionsOf, withVersions, writeWhen, type PartPath, type When } from "@/lib/document-edit"
@@ -96,11 +96,13 @@ export function ImageField({ address, onAddress }: { address: string; onAddress:
   )
 }
 
-/** Whether a non-English language is blank or absent while English has text. */
+const FORMAT_TOKENS = /<[^>]+>|\{[^{}]+\}/g
+
+/** Whether a non-English language is blank or absent while English has translatable prose. */
 export function isLanguageMissing(text: DocumentText | undefined, language: Language): boolean {
   if (language === ENGLISH) return false
   const english = versionsOf(text, ENGLISH)
-  if (!english.some((line) => line.trim() !== "")) return false
+  if (!english.some((line) => /\p{L}/u.test(line.replace(FORMAT_TOKENS, "")))) return false
   const own = versionsOf(text, language)
   return !own.some((line) => line.trim() !== "")
 }
@@ -212,9 +214,10 @@ export function TextField({
     )
   }
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-2">
+    <div className="grid min-w-0 grid-cols-1 gap-3 @2xl:grid-cols-2">
       {editLanguages.map((lang) => {
         const missing = isLanguageMissing(text, lang)
+        const langVersions = versionsOf(text, lang)
         return (
           <div
             key={lang}
@@ -222,22 +225,39 @@ export function TextField({
             onFocusCapture={() => onActiveLanguage?.(lang)}
             className="flex min-w-0 flex-col gap-1"
           >
-            <div className="flex min-w-0 items-center gap-1.5">
-              <span className="text-caption font-medium text-foreground">{languageName(lang)}</span>
-              <Badge variant="outline" className="h-4 px-1.5 text-badge text-muted-foreground">
-                {lang.toUpperCase()}
-              </Badge>
-              {missing ? (
-                <StatusBadge tone="warn">{t("steward.texts.status", { status: choice("MISSING") })}</StatusBadge>
+            <div className="flex min-w-0 items-center justify-between gap-1.5">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="text-caption font-medium text-foreground">{languageName(lang)}</span>
+                <Badge variant="outline" className="h-4 px-1.5 text-badge text-muted-foreground">
+                  {lang.toUpperCase()}
+                </Badge>
+                {missing ? (
+                  <StatusBadge tone="warn">{t("steward.texts.status", { status: choice("MISSING") })}</StatusBadge>
+                ) : null}
+              </div>
+              {langVersions.length === 1 ? (
+                <Hint tip={t("steward.message-editor.add-variant")}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={t("steward.message-editor.add-variant")}
+                    className="shrink-0 text-muted-foreground"
+                    onClick={() => onText(withVersions(text, lang, [...langVersions, ""]))}
+                  >
+                    <PlusIcon aria-hidden />
+                  </Button>
+                </Hint>
               ) : null}
             </div>
             <Versions
               language={lang}
               format={format}
-              versions={versionsOf(text, lang)}
+              versions={langVersions}
               values={local}
               slotLabels={context.view.slotLabels}
               globals={globals}
+              hideSingleAdd
               onVersions={(versions) => onText(withVersions(text, lang, versions))}
             />
           </div>
@@ -254,6 +274,7 @@ function Versions({
   values,
   slotLabels,
   globals,
+  hideSingleAdd = false,
   onVersions,
 }: {
   language: Language
@@ -262,6 +283,7 @@ function Versions({
   values: Record<string, DocumentValue>
   slotLabels: Record<string, DocumentValue>
   globals: Record<string, DocumentValue>
+  hideSingleAdd?: boolean
   onVersions: (versions: string[]) => void
 }) {
   return (
@@ -280,7 +302,9 @@ function Versions({
           onRemove={versions.length > 1 ? () => onVersions(versions.filter((_, at) => at !== index)) : undefined}
         />
       ))}
-      <AddButton label={t("steward.message-editor.add-variant")} onPress={() => onVersions([...versions, ""])} />
+      {!hideSingleAdd || versions.length > 1 ? (
+        <AddButton label={t("steward.message-editor.add-variant")} onPress={() => onVersions([...versions, ""])} />
+      ) : null}
     </div>
   )
 }
@@ -448,7 +472,16 @@ export function WhenField({
   when: string | undefined
   onWhen: (when: string | undefined) => void
 }) {
+  const modeTriggerRef = useRef<HTMLButtonElement>(null)
+  const focusModeRef = useRef(false)
   const read = readWhen(when)
+  useEffect(() => {
+    if (read.mode !== "ALWAYS" && focusModeRef.current) {
+      focusModeRef.current = false
+      modeTriggerRef.current?.focus()
+    }
+  }, [read.mode])
+
   const currentKey = read.mode === "ALWAYS" ? undefined : read.value
   const entries = conditionValuesOf(view, values, globals, currentKey)
   const first = entries[0]?.[0]
@@ -462,8 +495,27 @@ export function WhenField({
   const choose = (next: When) => onWhen(writeWhen(next))
   const label = t("steward.document-editor.when", { of: choice(of) })
 
+  if (read.mode === "ALWAYS") {
+    return (
+      <Hint tip={label}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="self-start text-muted-foreground"
+          onClick={() => {
+            focusModeRef.current = true
+            choose({ mode: "SET", value: first })
+          }}
+        >
+          <PlusIcon aria-hidden />
+          {t("steward.document-editor.add-condition")}
+        </Button>
+      </Hint>
+    )
+  }
+
   const handleKeyChange = (nextKey: string) => {
-    if (read.mode === "ALWAYS") return
     const nextMeta = entries.find(([name]) => name === nextKey)?.[1]
     if (read.mode === "EQUALS") {
       if (!supportsEquals(nextMeta)) {
@@ -498,7 +550,7 @@ export function WhenField({
           )
         }
       >
-        <SelectTrigger size="sm" aria-label={label}>
+        <SelectTrigger ref={modeTriggerRef} size="sm" aria-label={label}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -509,20 +561,18 @@ export function WhenField({
           ))}
         </SelectContent>
       </Select>
-      {read.mode === "ALWAYS" ? null : (
-        <Select value={read.value} onValueChange={handleKeyChange}>
-          <SelectTrigger size="sm" aria-label={label} className="w-36 font-mono text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {entries.map(([name]) => (
-              <SelectItem key={name} value={name} className="font-mono text-xs">
-                {name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      )}
+      <Select value={read.value} onValueChange={handleKeyChange}>
+        <SelectTrigger size="sm" aria-label={label} className="w-36 font-mono text-xs">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {entries.map(([name]) => (
+            <SelectItem key={name} value={name} className="font-mono text-xs">
+              {name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       {read.mode === "EQUALS" ? (
         choices.length > 0 ? (
           <Select value={read.constant} onValueChange={(constant) => choose({ ...read, constant })}>

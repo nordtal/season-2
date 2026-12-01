@@ -30,7 +30,7 @@ import {
   StyleButtons,
   ValueStyleMenu,
 } from "@/components/steward/message-editor/parts"
-import { BreakButton, NumberButton, Toolbar } from "@/components/steward/message-editor/tools"
+import { BreakButton, MenuTrigger, NumberButton, Toolbar } from "@/components/steward/message-editor/tools"
 import { BlockLink, Glyph, type Tones } from "@/components/steward/message-editor/preview"
 import { BlockChip } from "@/components/steward/message-editor/block-chip"
 import {
@@ -354,6 +354,7 @@ export function VisualEditor({
         }
         if (event.key === "Escape") {
           event.preventDefault()
+          event.stopPropagation()
           setDismissedAt(range.from)
           return
         }
@@ -704,20 +705,9 @@ function HoverMenu({
       }}
     >
       <PopoverTrigger asChild>
-        <Hint tip={label}>
-          <Button
-            type="button"
-            tabIndex={-1}
-            size="icon-sm"
-            variant={hover.length > 0 ? "secondary" : "ghost"}
-            aria-label={label}
-            disabled={disabled}
-            className="shrink-0"
-            onMouseDown={(event) => event.preventDefault()}
-          >
-            <ChatTextIcon aria-hidden />
-          </Button>
-        </Hint>
+        <MenuTrigger label={label} pressed={hover.length > 0} disabled={disabled}>
+          <ChatTextIcon aria-hidden />
+        </MenuTrigger>
       </PopoverTrigger>
       <PopoverContent align="start" className="flex w-88 flex-col gap-2">
         <VisualEditor

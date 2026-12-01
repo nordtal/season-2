@@ -57,6 +57,18 @@ public interface TranslationsPage {
     @Name("Clear filters")
     MessageRef clearFilters();
 
+    @Name("Filters")
+    MessageRef filters();
+
+    @Name("Scope all")
+    MessageRef scopeAll();
+
+    @Name("Scope texts")
+    MessageRef scopeTexts();
+
+    @Name("Scope blocks")
+    MessageRef scopeBlocks();
+
     @Name("Item count")
     MessageRef count(@Arg("count") @Example("298") int count);
 
@@ -149,6 +161,15 @@ public interface TranslationsPage {
 
     @Name("Building block in use")
     MessageRef blockInUse();
+
+    @Name("Building block key invalid")
+    MessageRef blockKeyInvalid();
+
+    @Name("Building block name required")
+    MessageRef blockNameRequired();
+
+    @Name("Building block English required")
+    MessageRef blockEnglishRequired();
 
     @Name("Announcement reference")
     MessageRef blockAnnouncement(@Arg("id") @Example("4") long id);

@@ -1,28 +1,27 @@
-import { CaretRightIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
-import { useCallback, useEffect, useMemo, useState, type ReactNode, type RefObject } from "react"
+import { PlusIcon, TrashIcon } from "@/components/ui/icons"
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react"
 import { toast } from "sonner"
 
-import type { AdminBlock, AdminBlockDraft, MessageChanges, Parameter, TranslationBlock, Usage } from "@/lib/api"
-import { dateTime } from "@/lib/format"
+import type { AdminBlock, AdminBlockDraft, MessageArg, Parameter, TranslationBlock } from "@/lib/api"
 import { languageName } from "@/lib/language-names"
 import { ENGLISH, type Language } from "@/lib/message-text"
 import {
   useDeleteTranslationBlock,
-  useMessageChanges,
-  useMessageVersions,
-  useRestoreTranslationBlockVersion,
-  useSaveMessageTexts,
+  useMessageExamples,
+  useMessageSyntax,
   useSaveTranslationBlock,
-  useTranslationBlockVersions,
+  useTranslationBlocks,
 } from "@/lib/queries"
-import { choice, message, t } from "@/lib/texts"
+import { choice, t } from "@/lib/texts"
 import type { Area, Section } from "@/lib/translation-items"
-import { cn } from "@/lib/utils"
 import type { WorkspaceItem } from "@/components/steward/translations-list"
 import { AskThenAct } from "@/components/steward/ask-then-act"
+import { AdminBlockVersions, BlockImpactDiff, BlockUsageInspector } from "@/components/steward/building-block-panels"
 import type { DocumentSaveHandle } from "@/components/steward/document-save-bar"
-import { Actor } from "@/components/steward/entity"
 import { ShortcutKeys } from "@/components/steward/kbd"
+import { parseBlockRef, resolveBlockPreview } from "@/components/steward/message-editor/block-utils"
+import { fillOf, useWords } from "@/components/steward/message-editor/examples"
+import { RichField } from "@/components/steward/message-editor/rich-field"
 import { Failure } from "@/components/steward/query-state"
 import { SaveBar } from "@/components/steward/save-bar"
 import { Hint, StatusBadge } from "@/components/steward/status"
@@ -30,7 +29,13 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Textarea } from "@/components/ui/textarea"
+
+export {
+  AdminBlockVersions,
+  BlockImpactDiff,
+  BlockUsageInspector,
+  PackagedBlockVersions,
+} from "@/components/steward/building-block-panels"
 
 const PARAMETER_KINDS = [
   "text",
@@ -79,314 +84,15 @@ function draftFromBlock(block: TranslationBlock, languages: readonly Language[])
   }
 }
 
-/** Live impact diff for a dirty packaged or admin building block via `POST /api/message-changes`. */
-export function BlockImpactDiff({ payload }: { payload: MessageChanges | { adminBlock: AdminBlock } | null }) {
-  const impact = useMessageChanges(payload)
-  if (!payload) return null
-  const data = impact.data
-  const texts = data?.texts ?? []
-  const documents = data?.documents ?? []
-  const empty = data !== undefined && texts.length === 0 && documents.length === 0
-
-  return (
-    <section aria-label={t("steward.texts.block-impact")} className="flex min-w-0 flex-col gap-2 rounded-md border p-3">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-label font-medium text-foreground">{t("steward.texts.block-impact")}</h3>
-        {data ? (
-          <Badge variant="outline" className="h-4 px-1.5 text-badge tabular-nums text-muted-foreground">
-            {texts.length + documents.length}
-          </Badge>
-        ) : null}
-      </div>
-      {impact.error ? <Failure error={impact.error} /> : null}
-      {empty ? <p className="text-caption text-muted-foreground">{t("steward.texts.block-impact-none")}</p> : null}
-      {texts.length > 0 ? (
-        <ul className="flex flex-col divide-y border-t">
-          {texts.map((item, index) => (
-            <li key={`${item.bundle}/${item.key}/${item.language}/${index}`} className="flex flex-col gap-1 py-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-mono text-caption text-foreground">
-                  {item.bundle}/{item.key}
-                </span>
-                <Badge variant="outline" className="h-4 px-1 text-badge text-muted-foreground">
-                  {item.language.toUpperCase()}
-                </Badge>
-              </div>
-              <div className="grid grid-cols-1 gap-1.5 text-caption sm:grid-cols-2">
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-badge text-muted-foreground">{t("steward.texts.block-impact-before")}</span>
-                  <span className="break-words text-muted-foreground">{item.before}</span>
-                </div>
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-badge text-muted-foreground">{t("steward.texts.block-impact-after")}</span>
-                  <span className="break-words text-foreground">{item.after}</span>
-                </div>
-              </div>
-              {item.breaks.length > 0 ? (
-                <ul className="flex flex-col gap-0.5 text-caption text-destructive">
-                  {item.breaks.map((problem, problemIndex) => (
-                    <li key={problemIndex}>{message(problem)}</li>
-                  ))}
-                </ul>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {documents.length > 0 ? (
-        <ul className="flex flex-col divide-y border-t">
-          {documents.map((item, index) => {
-            const beforeErrors = new Set(item.before.problems.filter((p) => p.error).map((p) => p.text))
-            const addedErrors = item.after.problems.filter((p) => p.error && !beforeErrors.has(p.text))
-            return (
-              <li
-                key={`${item.declaration.namespace}/${item.declaration.name}/${item.language}/${index}`}
-                className="flex flex-col gap-1 py-2"
-              >
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-caption font-medium text-foreground">{item.declaration.title}</span>
-                  <Badge variant="outline" className="h-4 px-1 text-badge text-muted-foreground">
-                    {item.language.toUpperCase()}
-                  </Badge>
-                </div>
-                {addedErrors.length > 0 ? (
-                  <ul className="flex flex-col gap-0.5 text-caption text-destructive">
-                    {addedErrors.map((problem, problemIndex) => (
-                      <li key={problemIndex}>{problem.text}</li>
-                    ))}
-                  </ul>
-                ) : null}
-              </li>
-            )
-          })}
-        </ul>
-      ) : null}
-    </section>
-  )
-}
-
-/** Usage inspector showing every text, document, building block, and announcement referencing a block. */
-export function BlockUsageInspector({
-  uses,
-  resolveLabel,
-  onOpenId,
-}: {
-  uses: Usage
-  resolveLabel: (id: string) => string
-  onOpenId: (id: string) => void
-}) {
-  const itemIds = [...uses.texts, ...uses.documents, ...uses.blocks]
-  if (itemIds.length === 0 && uses.announcements.length === 0) return null
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-      <span className="text-caption text-muted-foreground">{t("steward.texts.used-in")}</span>
-      <ul aria-label={t("steward.texts.used-in")} className="flex flex-wrap items-center gap-1">
-        {itemIds.map((id) => (
-          <li key={id}>
-            <button
-              type="button"
-              onClick={() => onOpenId(id)}
-              className="rounded-md border border-border bg-control px-1.5 py-0.5 text-caption text-foreground transition-colors hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              {resolveLabel(id)}
-            </button>
-          </li>
-        ))}
-        {uses.announcements.map((id) => (
-          <li key={`announcement-${id}`}>
-            <Badge variant="outline" className="h-5 px-1.5 text-caption tabular-nums text-muted-foreground">
-              {t("steward.texts.block-announcement", { id })}
-            </Badge>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
-function VersionRow({
-  live,
-  disabled,
-  onRestore,
-  children,
-}: {
-  live: boolean
-  disabled: boolean
-  onRestore: () => void
-  children: ReactNode
-}) {
-  return (
-    <li className="flex min-h-10 min-w-0 items-center gap-2 px-2 py-1">
-      {children}
-      <span className="flex-1" />
-      {live ? (
-        <Badge variant="secondary" className="shrink-0">
-          {t("steward.document-editor.live")}
-        </Badge>
-      ) : (
-        <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={disabled} onClick={onRestore}>
-          {t("steward.document-editor.restore")}
-        </Button>
-      )}
-    </li>
-  )
-}
-
-/** Version history and one-click restore for an admin building block (`snippets.*`). */
-export function AdminBlockVersions({ blockKey, onRestored }: { blockKey: string; onRestored?: () => void }) {
-  const [open, setOpen] = useState(false)
-  const versions = useTranslationBlockVersions(blockKey, open)
-  const restore = useRestoreTranslationBlockVersion()
-  const saves = versions.data ?? []
-
-  return (
-    <div className="min-w-0 rounded-md border">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="flex w-full min-w-0 items-center gap-1.5 rounded-sm p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <CaretRightIcon
-          aria-hidden
-          className={cn("size-3.5 shrink-0 transition-transform motion-reduce:transition-none", open && "rotate-90")}
-        />
-        <span className="text-caption font-medium">{t("steward.document-editor.versions")}</span>
-      </button>
-      {!open ? null : versions.error ? (
-        <div className="border-t p-2">
-          <Failure error={versions.error} />
-        </div>
-      ) : (
-        <ol className="flex flex-col divide-y border-t">
-          {saves.map((version, index) => (
-            <VersionRow
-              key={version.id}
-              live={index === 0}
-              disabled={restore.isPending}
-              onRestore={() =>
-                restore.mutate(
-                  { key: blockKey, id: version.id },
-                  {
-                    onSuccess: () => {
-                      toast.success(t("steward.texts.block-saved", { block: blockKey }))
-                      onRestored?.()
-                    },
-                  },
-                )
-              }
-            >
-              <span className="shrink-0 text-caption tabular-nums">{dateTime(version.saved)}</span>
-              <span className="min-w-0 truncate text-caption text-muted-foreground">
-                <Actor kind={version.actor.kind} id={version.actor.person ?? ""} />
-              </span>
-            </VersionRow>
-          ))}
-        </ol>
-      )}
-      {restore.error ? (
-        <div className="border-t p-2">
-          <Failure error={restore.error} write />
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
-/** Version history and one-click restore for a packaged building block (`terms.*`, `values.*`) in one language. */
-export function PackagedBlockVersions({
-  bundle,
-  blockKey,
-  language,
-  hasOverride,
-}: {
-  bundle: string
-  blockKey: string
-  language: Language
-  hasOverride: boolean
-}) {
-  const [open, setOpen] = useState(false)
-  const versions = useMessageVersions(bundle, blockKey, language, open)
-  const save = useSaveMessageTexts()
-  const saves = versions.data ?? []
-
-  return (
-    <div className="min-w-0 rounded-md border">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="flex w-full min-w-0 items-center gap-1.5 rounded-sm p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <CaretRightIcon
-          aria-hidden
-          className={cn("size-3.5 shrink-0 transition-transform motion-reduce:transition-none", open && "rotate-90")}
-        />
-        <span className="text-caption font-medium">{t("steward.document-editor.versions")}</span>
-        <Badge variant="outline" className="h-4 px-1 text-badge text-muted-foreground">
-          {language.toUpperCase()}
-        </Badge>
-      </button>
-      {!open ? null : versions.error ? (
-        <div className="border-t p-2">
-          <Failure error={versions.error} />
-        </div>
-      ) : (
-        <ol className="flex flex-col divide-y border-t">
-          {saves.map((version, index) => (
-            <VersionRow
-              key={version.id}
-              live={index === 0 && hasOverride && version.texts.length > 0}
-              disabled={save.isPending}
-              onRestore={() =>
-                save.mutate({
-                  changes: {
-                    [bundle]: { [blockKey]: { [language]: version.texts.length > 0 ? version.texts : null } },
-                  },
-                })
-              }
-            >
-              <span className="shrink-0 text-caption tabular-nums">{dateTime(version.saved)}</span>
-              <span className="min-w-0 truncate text-caption text-muted-foreground">
-                <Actor kind={version.actor.kind} id={version.actor.person ?? ""} />
-              </span>
-              {version.texts.length === 0 ? (
-                <Badge variant="outline" className="shrink-0">
-                  {t("steward.document-editor.version", { version: "packaged" })}
-                </Badge>
-              ) : null}
-            </VersionRow>
-          ))}
-          <VersionRow
-            live={saves.length === 0 && !hasOverride}
-            disabled={save.isPending || !hasOverride}
-            onRestore={() =>
-              save.mutate({
-                changes: { [bundle]: { [blockKey]: { [language]: null } } },
-              })
-            }
-          >
-            <span className="text-caption">{t("steward.document-editor.version", { version: "packaged" })}</span>
-          </VersionRow>
-        </ol>
-      )}
-      {save.error ? (
-        <div className="border-t p-2">
-          <Failure error={save.error} write />
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
 /**
- * Unified editor for creating or editing an admin-defined building block (`snippets.*`) with EN/DE text fields,
- * optional placeholders, live impact diff via `/api/message-changes`, usage inspector, version history, and delete.
+ * Unified editor for creating or editing an admin-defined building block (`snippets.*`) with EN/DE RichField inputs,
+ * inline validation, optional placeholders, live impact diff, usage inspector, version history, and delete.
  */
 export function AdminBlockEditor({
   block,
   languages,
   onActiveLanguage,
+  onDraftChange,
   onSaved,
   onDeleted,
   onCancelCreate,
@@ -399,6 +105,8 @@ export function AdminBlockEditor({
   block: TranslationBlock | undefined
   languages: readonly Language[]
   onActiveLanguage?: (language: Language) => void
+  /** Reports unsaved edits for the docked live preview, or null when clean. */
+  onDraftChange?: (draft: AdminBlockDraft | null) => void
   onSaved: (savedKey: string) => void
   onDeleted?: () => void
   onCancelCreate?: () => void
@@ -423,6 +131,14 @@ export function AdminBlockEditor({
   }
   const [confirmDelete, setConfirmDelete] = useState(false)
 
+  const onDraftChangeRef = useRef(onDraftChange)
+  useEffect(() => {
+    onDraftChangeRef.current = onDraftChange
+  })
+
+  const syntax = useMessageSyntax()
+  const examples = useMessageExamples()
+  const words = useWords()
   const save = useSaveTranslationBlock()
   const remove = useDeleteTranslationBlock()
 
@@ -432,12 +148,34 @@ export function AdminBlockEditor({
     [block, orderedLanguages],
   )
   const changed = isNew
-    ? slug.trim() !== "" || draft.name.trim() !== "" || (draft.texts[ENGLISH] ?? "").trim() !== ""
+    ? slug.trim() !== "" || draft.name.trim() !== "" || Object.values(draft.texts).some((value) => value.trim() !== "")
     : JSON.stringify(draft) !== JSON.stringify(baseline)
+
+  useEffect(() => {
+    onDraftChangeRef.current?.(changed ? draft : null)
+  }, [changed, draft])
   const validKey = fullKey.length <= ADMIN_BLOCK_MAX_KEY && ADMIN_BLOCK_KEY.test(fullKey)
   const hasEnglish = (draft.texts[ENGLISH] ?? "").trim() !== ""
   const hasName = draft.name.trim() !== ""
-  const canSave = validKey && hasEnglish && hasName && changed && !save.isPending
+  const keyError = isNew && !validKey ? t("steward.texts.block-key-invalid") : null
+  const nameError = !hasName ? t("steward.texts.block-name-required") : null
+  const englishError = !hasEnglish ? t("steward.texts.block-english-required") : null
+  const firstError = keyError ?? nameError ?? englishError
+  const canSave = firstError === null && changed && !save.isPending
+
+  const blockArgs = useMemo<MessageArg[]>(
+    () =>
+      paramRows
+        .filter((param) => param.name.trim() !== "")
+        .map((param) => ({
+          name: param.name.trim(),
+          kind: param.kind,
+          global: false,
+          action: false,
+          example: param.example || undefined,
+        })),
+    [paramRows],
+  )
 
   const impactPayload = useMemo<{ adminBlock: AdminBlock } | null>(() => {
     if (isNew || !changed || !validKey || !hasEnglish || !hasName) return null
@@ -509,7 +247,7 @@ export function AdminBlockEditor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div data-slot="translations-editor-scroll" className="min-h-0 flex-1 overflow-y-auto p-4">
+      <div data-slot="translations-editor-scroll" className="@container min-h-0 flex-1 overflow-y-auto p-4">
         <div className="flex min-w-0 flex-col gap-4">
           {block ? <BlockUsageInspector uses={block.uses} resolveLabel={resolveLabel} onOpenId={onOpenId} /> : null}
 
@@ -525,10 +263,16 @@ export function AdminBlockEditor({
                     <Input
                       id="admin-block-key"
                       value={slug}
+                      aria-invalid={changed && keyError !== null ? true : undefined}
                       className="font-mono text-caption"
                       onChange={(event) => setSlug(event.target.value)}
                     />
                   </div>
+                  {changed && keyError ? (
+                    <p role="alert" className="text-caption text-destructive">
+                      {keyError}
+                    </p>
+                  ) : null}
                 </>
               ) : (
                 <>
@@ -548,15 +292,23 @@ export function AdminBlockEditor({
               <Input
                 id="admin-block-name"
                 value={draft.name}
+                aria-invalid={changed && nameError !== null ? true : undefined}
                 onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
               />
+              {changed && nameError ? (
+                <p role="alert" className="text-caption text-destructive">
+                  {nameError}
+                </p>
+              ) : null}
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-2">
             {orderedLanguages.map((lang) => {
               const value = draft.texts[lang] ?? ""
+              const storedValue = baseline.texts[lang] ?? ""
               const missing = lang !== ENGLISH && (draft.texts[ENGLISH] ?? "").trim() !== "" && value.trim() === ""
+              const fill = fillOf(blockArgs, examples.data, words(lang))
               return (
                 <section
                   key={lang}
@@ -574,17 +326,30 @@ export function AdminBlockEditor({
                       <StatusBadge tone="warn">{t("steward.texts.status", { status: choice("MISSING") })}</StatusBadge>
                     ) : null}
                   </div>
-                  <Textarea
-                    aria-label={`${draft.name || fullKey} (${lang.toUpperCase()})`}
-                    value={value}
-                    rows={3}
-                    onChange={(event) =>
+                  <RichField
+                    text={value}
+                    stored={storedValue}
+                    onText={(next) =>
                       setDraft((current) => ({
                         ...current,
-                        texts: { ...current.texts, [lang]: event.target.value },
+                        texts: { ...current.texts, [lang]: next },
                       }))
                     }
+                    format="PLAIN"
+                    args={blockArgs}
+                    fill={fill}
+                    tones={syntax.data?.tones ?? {}}
+                    kinds={syntax.data?.kinds ?? {}}
+                    label={`${draft.name || fullKey} (${lang.toUpperCase()})`}
+                    language={lang}
+                    revision={`${block?.key ?? "new"}/${lang}`}
+                    invalid={lang === ENGLISH && changed && englishError !== null}
                   />
+                  {lang === ENGLISH && changed && englishError ? (
+                    <p role="alert" className="text-caption text-destructive">
+                      {englishError}
+                    </p>
+                  ) : null}
                 </section>
               )
             })}
@@ -687,6 +452,7 @@ export function AdminBlockEditor({
       <SaveBar
         changes={changed ? 1 : 0}
         saving={save.isPending}
+        error={changed ? firstError : null}
         onDiscard={() => {
           if (isNew) onCancelCreate?.()
           else {
@@ -780,15 +546,54 @@ export function customBlockItemsOf(
   })
 }
 
-/** Docked live preview for a custom admin building block (`snippets.*`). */
-export function AdminBlockPreview({ block, language }: { block: TranslationBlock; language: Language }) {
-  const rendered =
-    block.examples[language] ?? block.examples[ENGLISH] ?? block.texts[language] ?? block.texts[ENGLISH] ?? ""
+const LIVE_TOKEN = /\{(?:[^{}]|\{[^{}]*\})+\}/g
+
+function renderBlockDraft(
+  source: string,
+  parameters: readonly Parameter[],
+  blocks: readonly TranslationBlock[],
+  language: Language,
+): string {
+  const examples = new Map(parameters.filter((p) => p.name.trim() !== "").map((p) => [p.name.trim(), p.example]))
+  return source.replace(LIVE_TOKEN, (raw) => {
+    const ref = parseBlockRef(raw)
+    if (ref) {
+      const target = blocks.find((candidate) => candidate.key === ref.key)
+      if (target) return resolveBlockPreview(target, ref.bindings, language)
+      return raw
+    }
+    const inner = raw.slice(1, -1)
+    const name = inner.split(",")[0]?.trim() ?? ""
+    const example = examples.get(name)
+    return example && example.trim() !== "" ? example : raw
+  })
+}
+
+/** Docked live preview for a custom admin building block (`snippets.*`), updating live from unsaved drafts. */
+export function AdminBlockPreview({
+  block,
+  draft,
+  language,
+}: {
+  block: TranslationBlock
+  draft?: AdminBlockDraft
+  language: Language
+}) {
+  const catalog = useTranslationBlocks()
+  const rendered = useMemo(() => {
+    if (draft) {
+      const own = draft.texts[language]
+      const raw = (own && own.trim() !== "" ? own : draft.texts[ENGLISH]) ?? ""
+      return renderBlockDraft(raw, draft.parameters ?? [], catalog.data?.blocks ?? [], language)
+    }
+    return block.examples[language] ?? block.examples[ENGLISH] ?? block.texts[language] ?? block.texts[ENGLISH] ?? ""
+  }, [block, draft, catalog.data?.blocks, language])
+
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-col gap-1 rounded-md border border-border bg-card p-3">
         <span className="font-mono text-caption text-muted-foreground">{`{@${block.key}}`}</span>
-        <p className="text-body break-words text-foreground">{rendered}</p>
+        <p className="text-body break-words whitespace-pre-wrap text-foreground">{rendered}</p>
       </div>
     </div>
   )

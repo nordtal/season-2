@@ -252,7 +252,6 @@ function LanguageSection({
             <Hint tip={t("steward.settings.undo")}>
               <Button
                 type="button"
-                tabIndex={-1}
                 variant="ghost"
                 size="icon-xs"
                 aria-label={t("steward.settings.undo")}
@@ -266,7 +265,6 @@ function LanguageSection({
             <Hint tip={t("steward.settings.reset-to-packaged")}>
               <Button
                 type="button"
-                tabIndex={-1}
                 variant="ghost"
                 size="icon-xs"
                 aria-label={t("steward.settings.reset-to-packaged")}
@@ -309,7 +307,6 @@ function LanguageSection({
                   <Hint tip={t("steward.message-editor.remove-variant")}>
                     <Button
                       type="button"
-                      tabIndex={-1}
                       variant="ghost"
                       size="icon-xs"
                       aria-label={t("steward.message-editor.remove-variant")}
@@ -325,7 +322,6 @@ function LanguageSection({
         ))}
         <Button
           type="button"
-          tabIndex={-1}
           variant="ghost"
           size="xs"
           className="self-start text-muted-foreground"

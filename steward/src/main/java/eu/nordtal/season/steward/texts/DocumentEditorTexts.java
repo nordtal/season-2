@@ -49,6 +49,12 @@ public interface DocumentEditorTexts {
     @Name("Shown when")
     MessageRef when(@Arg("of") Of of);
 
+    @Name("Add condition")
+    MessageRef addCondition();
+
+    @Name("Preview paused")
+    MessageRef previewPaused();
+
     @Name("Condition")
     MessageRef condition(@Arg("condition") Condition condition);
 

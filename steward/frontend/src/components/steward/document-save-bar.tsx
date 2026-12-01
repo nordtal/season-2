@@ -41,7 +41,52 @@ function problemsFromError(error: unknown): DocumentProblem[] {
   return out
 }
 
-/** Docked footer bar for a document in the Translations workspace, outside the scroll container. */
+/** Header action that sends the open document draft to the admin in game or Discord. */
+export function DocumentSendButton({
+  view,
+  draft,
+  language,
+}: {
+  view: DocumentView
+  draft: Document
+  language: Language
+}) {
+  const drawing = useDocumentDrawing(view.declaration, useDebounced(draft, PAUSE_MS), language)
+  const refused = (drawing.data?.problems ?? []).some((problem) => problem.error)
+  const sendable = view.game || view.declaration.shape === "MESSAGE" || view.declaration.shape === "PLAIN"
+  const sendLabel = view.game ? t("steward.message-editor.show-in-game") : t("steward.message-editor.send-in-discord")
+  const send = useGameAction()
+  if (!sendable) return null
+  return (
+    <Hint tip={sendLabel}>
+      <Button
+        type="button"
+        variant="outline"
+        size="icon-xs"
+        aria-label={sendLabel}
+        aria-invalid={send.isError || undefined}
+        disabled={refused || send.isPending}
+        onClick={() =>
+          send.mutate(
+            {
+              path: "/api/document-preview",
+              body: { declaration: view.declaration, document: draft, language },
+            },
+            {
+              onError: (error) => {
+                toast.error(error instanceof Error ? error.message : String(error))
+              },
+            },
+          )
+        }
+      >
+        <RequestIcon request={send} icon={PaperPlaneTiltIcon} />
+      </Button>
+    </Hint>
+  )
+}
+
+/** Docked footer bar for a document in the Translations workspace, shown only when dirty or invalid. */
 export function DocumentSaveBar({
   view,
   draft,
@@ -81,9 +126,6 @@ export function DocumentSaveBar({
   const firstError = blocking?.text
   const refused = firstError !== undefined
   const name = view.declaration.title
-  const sendable = view.game || view.declaration.shape === "MESSAGE" || view.declaration.shape === "PLAIN"
-  const sendLabel = view.game ? t("steward.message-editor.show-in-game") : t("steward.message-editor.send-in-discord")
-  const send = useGameAction()
 
   const submit = useCallback(
     (onDone?: () => void) => {
@@ -139,32 +181,14 @@ export function DocumentSaveBar({
     changed,
   )
 
+  if (!changed && !refused && !save.error) return null
+
   return (
     <div
       data-slot="save-bar"
       className="flex min-h-savebar shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-card px-4 py-2"
     >
       <div className="flex min-w-0 items-center gap-2">
-        {sendable ? (
-          <Hint tip={sendLabel}>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              aria-label={sendLabel}
-              aria-invalid={send.isError || undefined}
-              disabled={refused || send.isPending}
-              onClick={() =>
-                send.mutate({
-                  path: "/api/document-preview",
-                  body: { declaration: view.declaration, document: draft, language },
-                })
-              }
-            >
-              <RequestIcon request={send} icon={PaperPlaneTiltIcon} />
-            </Button>
-          </Hint>
-        ) : null}
         {firstError ? (
           blocking && blocking.part.length > 0 && onJumpToPart ? (
             <button
@@ -182,7 +206,6 @@ export function DocumentSaveBar({
           )
         ) : null}
         {save.error && saveProblems.length === 0 ? <Failure error={save.error} write /> : null}
-        {send.error ? <Failure error={send.error} write /> : null}
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <Button

@@ -263,9 +263,9 @@ export function DocumentEditor({
 
 function Parts({ parts, path, context }: { parts: DocumentPart[]; path: PartPath; context: Context }) {
   return (
-    <ol className="flex flex-col gap-2">
+    <ol className={cn("flex flex-col divide-y divide-border", path.length > 0 && "border-l border-border pl-3")}>
       {parts.map((part, index) => (
-        <li key={index}>
+        <li key={index} className="py-2.5 first:pt-0 last:pb-0">
           <PartEditor part={part} path={[...path, index]} last={index === parts.length - 1} context={context} />
         </li>
       ))}
@@ -343,8 +343,8 @@ function PartEditor({
       first.language,
     )
   return (
-    <div ref={box} className={cn("min-w-0 rounded-md border", open && !empty && "bg-muted/40")}>
-      <div className="flex min-w-0 items-center gap-1 p-1 max-md:flex-wrap">
+    <div ref={box} className="min-w-0">
+      <div className="flex min-w-0 items-center gap-1 max-md:flex-wrap">
         <span className="flex shrink-0 items-center">
           <Move first={at === 0} last={last} onMove={(by) => context.onMove(path, by)} />
           {holdsRequired(view.declaration, slotsOf(part)) ? (
@@ -385,15 +385,15 @@ function PartEditor({
               count: partProblems.filter((problem) => problem.error).length,
             })}
           </StatusBadge>
-        ) : missingLangs.length > 0 ? (
+        ) : !open && missingLangs.length > 0 ? (
           <StatusBadge tone="warn" className="shrink-0">
             {t("steward.texts.status", { status: choice("MISSING") })}
           </StatusBadge>
         ) : null}
       </div>
-      <ProblemList problems={partProblems} className="px-2 pb-1" />
+      <ProblemList problems={partProblems} className="pt-1" />
       {open && (!empty || Object.keys(documentNamed(view, context.globals)).length > 0) ? (
-        <div className="flex min-w-0 flex-col gap-2 border-t p-2">
+        <div className="flex min-w-0 flex-col gap-2.5 pt-2">
           <WhenField
             view={view}
             of="PART"
@@ -747,6 +747,7 @@ function AddPart({ parts, path, context }: { parts: DocumentPart[]; path: PartPa
         : inside
           ? ADDED.filter((type) => type !== "CONTAINER")
           : ADDED
+  if (kinds.length === 0 && missing.length === 0) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

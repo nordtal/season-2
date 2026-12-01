@@ -186,7 +186,6 @@ const CALM_EXEMPT = new Set<string>([
   "components/ui/button.tsx: bg-destructive/15",
   "components/ui/button.tsx: bg-destructive/25",
   "components/ui/sonner.tsx: text-success",
-  "components/steward/message-editor/source-editor.tsx: bg-destructive/15",
 ])
 
 function findCalmOffenders(file: string): string[] {

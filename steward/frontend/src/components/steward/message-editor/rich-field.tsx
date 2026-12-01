@@ -85,7 +85,6 @@ export function RichField({
     <span role="group" className="flex rounded-md bg-muted p-0.5">
       <Hint tip={t("steward.message-editor.as-it-looks")}>
         <InputGroupButton
-          tabIndex={-1}
           size="icon-xs"
           variant={visual ? "secondary" : "ghost"}
           aria-pressed={visual}
@@ -98,7 +97,6 @@ export function RichField({
       </Hint>
       <Hint tip={t("steward.message-editor.source")}>
         <InputGroupButton
-          tabIndex={-1}
           size="icon-xs"
           variant={visual ? "ghost" : "secondary"}
           aria-pressed={!visual}

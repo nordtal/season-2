@@ -1069,6 +1069,7 @@ export type TextArgs = {
     change: Arg["choice"]
   }
   "steward.document-editor.add": Record<string, never>
+  "steward.document-editor.add-condition": Record<string, never>
   "steward.document-editor.add-image": Record<string, never>
   "steward.document-editor.add-line": Record<string, never>
   "steward.document-editor.add-link": Record<string, never>
@@ -1105,6 +1106,7 @@ export type TextArgs = {
     part: Arg["choice"]
   }
   "steward.document-editor.placeholder": Record<string, never>
+  "steward.document-editor.preview-paused": Record<string, never>
   "steward.document-editor.remove": Record<string, never>
   "steward.document-editor.required": Record<string, never>
   "steward.document-editor.restore": Record<string, never>
@@ -3133,13 +3135,16 @@ export type TextArgs = {
   "steward.texts.block-deleted": {
     block: Arg["text"]
   }
+  "steward.texts.block-english-required": Record<string, never>
   "steward.texts.block-impact": Record<string, never>
   "steward.texts.block-impact-after": Record<string, never>
   "steward.texts.block-impact-before": Record<string, never>
   "steward.texts.block-impact-none": Record<string, never>
   "steward.texts.block-in-use": Record<string, never>
   "steward.texts.block-key": Record<string, never>
+  "steward.texts.block-key-invalid": Record<string, never>
   "steward.texts.block-name": Record<string, never>
+  "steward.texts.block-name-required": Record<string, never>
   "steward.texts.block-parameters": Record<string, never>
   "steward.texts.block-saved": {
     block: Arg["text"]
@@ -3150,6 +3155,7 @@ export type TextArgs = {
   }
   "steward.texts.custom-block": Record<string, never>
   "steward.texts.editor": Record<string, never>
+  "steward.texts.filters": Record<string, never>
   "steward.texts.group": {
     group: Arg["choice"]
   }
@@ -3168,6 +3174,9 @@ export type TextArgs = {
   "steward.texts.parameter-name": Record<string, never>
   "steward.texts.preview": Record<string, never>
   "steward.texts.save-and-next": Record<string, never>
+  "steward.texts.scope-all": Record<string, never>
+  "steward.texts.scope-blocks": Record<string, never>
+  "steward.texts.scope-texts": Record<string, never>
   "steward.texts.search": Record<string, never>
   "steward.texts.service": Record<string, never>
   "steward.texts.shortcut-back": Record<string, never>

@@ -5,7 +5,6 @@ import eu.nordtal.season.database.access.AccessDirectory;
 import eu.nordtal.season.database.access.AdminTree;
 import eu.nordtal.season.database.access.MemberState;
 import eu.nordtal.season.discordbot.access.discord.ReconcileDao;
-import eu.nordtal.season.discordbot.config.AccessSpec;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -29,19 +28,19 @@ import org.jdbi.v3.core.Jdbi;
 public final class GuildState extends ListenerAdapter {
 
     private final JDA jda;
-    private final AccessSpec config;
+    private final String guildId;
     private final AccessDirectory access;
     private final AdminTree admins;
     private final ReconcileDao dao;
 
     public GuildState(
             final JDA jda,
-            final AccessSpec config,
+            final String guildId,
             final AccessDirectory access,
             final AdminTree admins,
             final Jdbi jdbi) {
         this.jda = jda;
-        this.config = config;
+        this.guildId = guildId;
         this.access = access;
         this.admins = admins;
         this.dao = jdbi.onDemand(ReconcileDao.class);
@@ -97,9 +96,9 @@ public final class GuildState extends ListenerAdapter {
      * Links and admins are dropped only when {@link #memberCacheLooksComplete(int, int)} is true.
      */
     public void reconcile() {
-        final Guild guild = jda.getGuildById(config.guildId());
+        final Guild guild = jda.getGuildById(guildId);
         if (guild == null) {
-            log.error("discord server unavailable, discord server state not reconciled: guild={}", config.guildId());
+            log.error("discord server unavailable, discord server state not reconciled: guild={}", guildId);
             return;
         }
 
@@ -194,7 +193,7 @@ public final class GuildState extends ListenerAdapter {
     }
 
     private boolean ours(final Guild guild) {
-        return config.guildId().equals(guild.getId());
+        return guildId.equals(guild.getId());
     }
 
     /** Drops an admin who left or was banned, and every admin that admin granted. */

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.messages.feedback.Feedback;
+import eu.nordtal.season.settings.network.SoundsSpec;
 import eu.nordtal.season.spec.Specs;
 import java.util.ArrayList;
 import java.util.List;

@@ -168,16 +168,21 @@ public final class StewardPreview {
             final Data data = new Data(database, Clock.systemUTC());
             final AgentClient client = new AgentClient(agent.client());
             final WebSpec config = config(options.port(), discord);
+            final eu.nordtal.season.steward.config.WebEnvironmentSpec webEnv =
+                    StewardPreviewEnv.web(options.port(), PREVIEW_TOTP_KEY);
             final String discordBase = discord.start(0);
             final Web web = new Web(
                     config,
+                    webEnv,
+                    eu.nordtal.season.steward.settings.Settings.SystemEnvironment.of(
+                            webEnv, StewardPreviewEnv.STEWARD, STAND_IN_ENDPOINTS),
                     () -> new Thresholds(85, 90, 36),
-                    new DiscordAuth(config.discord(), config.publicUrl(), discordBase),
+                    new DiscordAuth(config.discord(), webEnv.discord().clientSecret(), config.publicUrl(), discordBase),
                     stackOf(configs, client, database, data, scheduler),
                     client,
                     "preview-agent-token",
                     data,
-                    configs.languages(),
+                    configs.languages()::get,
                     Clock.systemUTC(),
                     scheduler);
             web.start(options.port());
@@ -549,7 +554,7 @@ public final class StewardPreview {
             final Database database,
             final Data data,
             final ProcessScheduler scheduler) {
-        return Steward.buildStack(configs.config(), client, database, data, configs.zone(), scheduler);
+        return Steward.buildStack(configs.handle(), client, database, data, configs.zone()::get, scheduler);
     }
 
     /** Makes the invented admin a member of the stand-in and an admin, the root of an empty tree or else below it. */
@@ -663,11 +668,6 @@ public final class StewardPreview {
     private static WebSpec config(final int port, final StandInDiscord discord) {
         return new WebSpec() {
             @Override
-            public int port() {
-                return port;
-            }
-
-            @Override
             public String publicUrl() {
                 return "http://localhost:" + port;
             }
@@ -692,21 +692,9 @@ public final class StewardPreview {
                 return new AvatarSpec() {};
             }
 
-            // A key that lives for this run only, so an authenticator app can be added and used here.
-            @Override
-            public String totpKey() {
-                return PREVIEW_TOTP_KEY;
-            }
-
             @Override
             public WebPushSpec webPush() {
                 return new WebPushSpec() {};
-            }
-
-            // A key and a client that live for this run only, so the backups page offers Google Drive.
-            @Override
-            public String backupKey() {
-                return PREVIEW_TOTP_KEY;
             }
 
             @Override
@@ -720,11 +708,6 @@ public final class StewardPreview {
         @Override
         public String clientId() {
             return "preview.apps.googleusercontent.com";
-        }
-
-        @Override
-        public String clientSecret() {
-            return "preview";
         }
     };
 

@@ -11,8 +11,6 @@ import eu.nordtal.season.common.http.HttpFailure;
 import eu.nordtal.season.database.update.RunStep;
 import eu.nordtal.season.internalapi.agent.Topology;
 import eu.nordtal.season.stewardagent.Told;
-import eu.nordtal.season.stewardagent.config.RunSpec;
-import eu.nordtal.season.stewardagent.config.RunSpec.BackupSpec;
 import eu.nordtal.season.stewardagent.run.PlanView;
 import eu.nordtal.season.stewardagent.source.Checksum;
 import eu.nordtal.season.stewardagent.source.FakeHttp;
@@ -629,24 +627,13 @@ class ResolverTest {
                 .resolve();
     }
 
-    /** A {@link RunSpec} that is a plain default except {@link RunSpec#volumesRoot}. */
-    private RunSpec testConfig() {
-        return new RunSpec() {
+    /** An {@link eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec} with a temporary volumes root. */
+    private eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec testConfig() {
+        return new eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec() {
 
             @Override
             public String volumesRoot() {
                 return volumes.toString();
-            }
-
-            @Override
-            public BackupSpec backup() {
-                // This test is not about a backup.
-                return new BackupSpec() {
-                    @Override
-                    public RetentionSpec retention() {
-                        return new RetentionSpec() {};
-                    }
-                };
             }
         };
     }

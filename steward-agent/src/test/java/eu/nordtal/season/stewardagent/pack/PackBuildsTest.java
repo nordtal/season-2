@@ -8,9 +8,10 @@ import eu.nordtal.season.common.time.ManualScheduler;
 import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.notify.Notifications;
 import eu.nordtal.season.database.notify.SignalHub;
+import eu.nordtal.season.database.pack.MemoryPublishedPackStore;
 import eu.nordtal.season.database.pack.PackBuildStore;
+import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.packbuilder.zip.ReproducibleZip;
-import eu.nordtal.season.settings.MemorySettingStore;
 import eu.nordtal.season.settings.PackState;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -42,7 +43,7 @@ class PackBuildsTest {
     @TempDir
     Path shelfDir;
 
-    private final MemorySettingStore settings = new MemorySettingStore();
+    private final MemoryPublishedPackStore settings = new MemoryPublishedPackStore();
     private final Recorded record = new Recorded();
     private final AtomicReference<PackInputs> inputs = new AtomicReference<>(
             new PackInputs("[{\"item\":\"diamond\",\"amount\":2}]", "{}", Map.of("de", "Drehen"), "{}", "{}"));
@@ -103,7 +104,7 @@ class PackBuildsTest {
 
     private String shelved(final String sha1) throws IOException {
         Files.writeString(shelfDir.resolve(sha1 + ".zip"), "pack");
-        settings.set("proxy", "pack", "sha1", sha1);
+        settings.publish(PublishedPackStore.Kind.MAIN, "https://pack.example/" + sha1 + ".zip", sha1);
         Files.writeString(
                 shelfDir.resolve(PackBuilds.IMAGE_MARK),
                 PackBuilds.fingerprint(shelfDir.resolve("facts.zip"), List.of()));
@@ -298,7 +299,8 @@ class PackBuildsTest {
 
     @Test
     void aStartWithoutAPackOnTheShelfBuildsOneNow() {
-        settings.set("proxy", "pack", "sha1", "a".repeat(40));
+        settings.publish(
+                PublishedPackStore.Kind.MAIN, "https://pack.example/" + "a".repeat(40) + ".zip", "a".repeat(40));
 
         builds().start();
 
@@ -311,7 +313,7 @@ class PackBuildsTest {
     void aStartWithItsPackOnTheShelfBuildsNothing() throws IOException {
         final String sha1 = "b".repeat(40);
         Files.writeString(shelfDir.resolve(sha1 + ".zip"), "pack");
-        settings.set("proxy", "pack", "sha1", sha1);
+        settings.publish(PublishedPackStore.Kind.MAIN, "https://pack.example/" + sha1 + ".zip", sha1);
 
         builds().start();
 

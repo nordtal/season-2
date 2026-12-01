@@ -34,9 +34,7 @@ public final class StewardSettings {
     private StewardSettings() {}
 
     public static Group<StewardSpec> stewardGroup() {
-        return Group.of("steward", StewardSpec.class)
-                .checkedBy(StewardSettings::checkSteward)
-                .whileRunning();
+        return Group.of("steward", StewardSpec.class).whileRunning();
     }
 
     public static Setting<StewardSpec> steward(final Settings settings) throws SettingsException {
@@ -52,8 +50,36 @@ public final class StewardSettings {
         return settings.load(alertsGroup());
     }
 
+    public static Group<WebSpec> webGroup() {
+        return Group.of("web", WebSpec.class).checkedBy(StewardSettings::checkWeb);
+    }
+
     public static Setting<WebSpec> web(final Settings settings) throws SettingsException {
-        return settings.load(Group.of("web", WebSpec.class).checkedBy(StewardSettings::checkWeb));
+        return settings.load(webGroup());
+    }
+
+    /** Loads the deploy-only web port and secrets from the environment alone. */
+    public static WebEnvironmentSpec webEnvironment() throws SettingsException {
+        return webEnvironment(ENVIRONMENT);
+    }
+
+    /** Loads the deploy-only web port and secrets from {@code environment}. */
+    public static WebEnvironmentSpec webEnvironment(final Environment environment) throws SettingsException {
+        return EnvironmentSettings.of(environment)
+                .load(Group.of("web", WebEnvironmentSpec.class))
+                .get();
+    }
+
+    /** Loads the deploy-only internal service tokens from the environment alone. */
+    public static StewardEnvironmentSpec stewardEnvironment() throws SettingsException {
+        return stewardEnvironment(ENVIRONMENT);
+    }
+
+    /** Loads the deploy-only internal service tokens from {@code environment}. */
+    public static StewardEnvironmentSpec stewardEnvironment(final Environment environment) throws SettingsException {
+        return EnvironmentSettings.of(environment)
+                .load(Group.of("steward", StewardEnvironmentSpec.class))
+                .get();
     }
 
     /** Reads both endpoints from the environment alone. A missing one stops the start. */
@@ -92,10 +118,6 @@ public final class StewardSettings {
         return DatabaseSettings.over(SettingStore.using(dataSource), SERVICE, ENVIRONMENT, logger);
     }
 
-    private static void checkSteward(final StewardSpec config) {
-        requireWatermark(config.bunq());
-    }
-
     private static void checkWeb(final WebSpec config) {
         requirePublicUrl(config.publicUrl());
         requireRelyingParty(config.webauthn() == null ? null : config.webauthn().relyingPartyId(), config.publicUrl());
@@ -113,20 +135,6 @@ public final class StewardSettings {
                     + " reach this container");
         }
         Checks.requirePositive("maximum-pool-size", config.maximumPoolSize());
-    }
-
-    /** Refuses a watermark that is no instant. steward-bunq checks the credentials. */
-    private static void requireWatermark(final StewardSpec.BunqSpec bunq) {
-        // An empty watermark is valid.
-        final String watermark = bunq.watermark();
-        if (watermark != null && !watermark.isBlank()) {
-            try {
-                java.time.Instant.parse(watermark.trim());
-            } catch (final java.time.format.DateTimeParseException e) {
-                throw new IllegalArgumentException("bunq.watermark must be empty or an ISO-8601"
-                        + " instant such as 2026-09-01T00:00:00Z, was: " + watermark);
-            }
-        }
     }
 
     static void requirePublicUrl(final @Nullable String url) {

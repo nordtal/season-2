@@ -473,6 +473,20 @@ export type PageSettings = {
   minecraftHeadBaseUrl: string
 }
 
+export type SystemEnvironment = {
+  port: number
+  agentUrl: string
+  bunqUrl: string
+  discordClientSecretConfigured: boolean
+  totpKeyConfigured: boolean
+  backupKeyConfigured: boolean
+  planeBackupTokenConfigured: boolean
+  googleDriveClientSecretConfigured: boolean
+  webPushPrivateKeyConfigured: boolean
+  agentTokenConfigured: boolean
+  bunqTokenConfigured: boolean
+}
+
 export type GameData = {
   version?: string
   datapacks: string[]

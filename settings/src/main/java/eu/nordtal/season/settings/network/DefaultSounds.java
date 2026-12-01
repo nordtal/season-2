@@ -1,13 +1,11 @@
-package eu.nordtal.season.papercommon.sound;
+package eu.nordtal.season.settings.network;
 
 import eu.nordtal.season.spec.Specs;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** The ten default sounds. Every {@code Feedback} key appears in the map. */
+/** The default sounds for every feedback category across the network. */
 final class DefaultSounds {
-
-    // One vanilla sound per Feedback category; SoundDefaultsTest resolves all ten.
 
     static final SoundsSpec.SoundSpec SMALL_SUCCESS = sound("minecraft:entity.experience_orb.pickup", 1.4f);
 

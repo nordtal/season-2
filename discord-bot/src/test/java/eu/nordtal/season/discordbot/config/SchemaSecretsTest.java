@@ -14,9 +14,13 @@ class SchemaSecretsTest {
 
     @Test
     void botYmlsTokenIsDeclaredSecretInItsSchema() {
-        final SchemaNode token = SchemaWriter.build(BotSpec.class).children().get("token");
-        assertNotNull(token, "BotSpec's schema has no 'token' entry at all");
-        assertTrue(token.secret(), "bot.yml's token is a Discord bot token and must be @Secret");
+        assertNull(
+                SchemaWriter.build(BotSpec.class).children().get("token"),
+                "BotSpec must not publish the bot token into setting_group");
+        final SchemaNode token =
+                SchemaWriter.build(BotEnvironmentSpec.class).children().get("token");
+        assertNotNull(token, "BotEnvironmentSpec's schema has no 'token' entry at all");
+        assertTrue(token.secret(), "BotEnvironmentSpec's token is a Discord bot token and must be @Secret");
     }
 
     @Test

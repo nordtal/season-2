@@ -1,0 +1,145 @@
+package eu.nordtal.season.steward.settings;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import eu.nordtal.season.common.language.Languages;
+import eu.nordtal.season.database.setting.SettingStore;
+import eu.nordtal.season.settings.DiscordSettingRules;
+import eu.nordtal.season.settings.Group;
+import eu.nordtal.season.settings.network.LanguageAndTimeSpec;
+import eu.nordtal.season.settings.network.NetworkSettings;
+import eu.nordtal.season.spec.Specs;
+import eu.nordtal.season.steward.config.StewardSettings;
+import eu.nordtal.season.steward.texts.RequestRefused;
+import eu.nordtal.season.steward.texts.StewardTexts;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Runs pure-data {@link Group#checkedBy} validators directly in Steward before a save writes to PostgreSQL.
+ * Live Paper server checks remain in {@link InboxTrial}.
+ */
+final class GroupChecks {
+
+    private static final StewardTexts.Steward.Answer ANSWER =
+            StewardTexts.TEXTS.steward().answer();
+
+    private static final Map<String, Group<?>> PURE_GROUPS = Map.of(
+            "network/players", NetworkSettings.PLAYERS,
+            "network/language-and-time", NetworkSettings.LANGUAGE_AND_TIME,
+            "network/prices", NetworkSettings.PRICES,
+            "network/npc-dialogue", NetworkSettings.NPC_DIALOGUE,
+            "steward/web", StewardSettings.webGroup(),
+            "steward/steward", StewardSettings.stewardGroup(),
+            "steward/alerts", StewardSettings.alertsGroup());
+
+    private GroupChecks() {}
+
+    /** Runs the custom validator for {@code group} on {@code merged}, throwing 422 on refusal. */
+    static void check(final SettingStore.Group group, final JsonObject merged, final SettingStore store) {
+        final String id = group.service() + "/" + group.name();
+        try {
+            final Group<?> pure = PURE_GROUPS.get(id);
+            if (pure != null) {
+                pure.checkValues(merged);
+                return;
+            }
+            if ("discord-bot/access".equals(id)) {
+                validateAccess(merged, currentLanguages(store));
+            } else if ("discord-bot/onboarding".equals(id)) {
+                validateOnboarding(merged, currentLanguages(store));
+            }
+        } catch (final IllegalArgumentException refused) {
+            final String detail = refused.getMessage() == null ? "invalid setting" : refused.getMessage();
+            throw new RequestRefused(422, ANSWER.settingsRefused(detail));
+        }
+    }
+
+    private static Languages currentLanguages(final SettingStore store) {
+        final JsonObject tree = store.group(SettingStore.NETWORK, NetworkSettings.LANGUAGE_AND_TIME.name())
+                .map(group -> {
+                    final JsonObject merged =
+                            JsonParser.parseString(group.defaults()).getAsJsonObject();
+                    for (final SettingStore.Value value : store.overrides(List.of(SettingStore.NETWORK))) {
+                        if (NetworkSettings.LANGUAGE_AND_TIME.name().equals(value.group())) {
+                            merged.add(value.path(), JsonParser.parseString(value.value()));
+                        }
+                    }
+                    return merged;
+                })
+                .orElse(null);
+        if (tree == null) {
+            return NetworkSettings.defaultLanguages();
+        }
+        final LanguageAndTimeSpec spec =
+                Specs.gsonBuilder().disableHtmlEscaping().create().fromJson(tree, LanguageAndTimeSpec.class);
+        return NetworkSettings.languages(spec);
+    }
+
+    private static void validateAccess(final JsonObject merged, final Languages network) {
+        final JsonObject roleNames = objectOf(merged, "role-names");
+        final JsonObject channels = objectOf(merged, "channels");
+        final JsonArray rawLanguages = arrayOf(merged, "languages");
+        final List<DiscordSettingRules.AccessLanguage> languages = new ArrayList<>(rawLanguages.size());
+        for (int index = 0; index < rawLanguages.size(); index++) {
+            final JsonObject language = rawLanguages.get(index).getAsJsonObject();
+            languages.add(new DiscordSettingRules.AccessLanguage(
+                    stringOf(language, "tag"),
+                    stringOf(language, "role-name"),
+                    stringOf(language, "category"),
+                    stringOf(language, "rules-channel"),
+                    stringOf(language, "link-channel"),
+                    stringOf(language, "hunger-games-channel"),
+                    stringOf(language, "status-channel"),
+                    stringOf(language, "announcement-channel"),
+                    stringOf(language, "emoji")));
+        }
+        DiscordSettingRules.validateAccess(
+                stringOf(roleNames, "access"),
+                stringOf(roleNames, "donor"),
+                stringOf(roleNames, "admin"),
+                stringOf(channels, "admin"),
+                languages,
+                network);
+    }
+
+    private static void validateOnboarding(final JsonObject merged, final Languages network) {
+        final JsonArray rawCountries = arrayOf(merged, "countries");
+        final List<DiscordSettingRules.OnboardingCountry> countries = new ArrayList<>(rawCountries.size());
+        for (int index = 0; index < rawCountries.size(); index++) {
+            final JsonObject country = rawCountries.get(index).getAsJsonObject();
+            countries.add(new DiscordSettingRules.OnboardingCountry(
+                    stringOf(country, "key"),
+                    stringOf(country, "name"),
+                    stringOf(country, "zone"),
+                    stringOf(country, "language"),
+                    stringOf(country, "emoji"),
+                    stringOf(country, "glyph")));
+        }
+        DiscordSettingRules.validateOnboarding(
+                stringOf(merged, "channel"),
+                stringOf(merged, "change-language-channel"),
+                stringOf(merged, "lock-role"),
+                countries,
+                network);
+    }
+
+    private static JsonObject objectOf(final JsonObject parent, final String key) {
+        final @Nullable JsonElement child = parent.get(key);
+        return child instanceof final JsonObject obj ? obj : new JsonObject();
+    }
+
+    private static JsonArray arrayOf(final JsonObject parent, final String key) {
+        final @Nullable JsonElement child = parent.get(key);
+        return child instanceof final JsonArray arr ? arr : new JsonArray();
+    }
+
+    private static String stringOf(final JsonObject parent, final String key) {
+        final @Nullable JsonElement child = parent.get(key);
+        return child != null && child.isJsonPrimitive() ? child.getAsString() : "";
+    }
+}

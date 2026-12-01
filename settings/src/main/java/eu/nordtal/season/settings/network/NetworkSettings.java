@@ -39,6 +39,7 @@ public final class NetworkSettings {
     public static final Group<LanguageAndTimeSpec> LANGUAGE_AND_TIME = Group.of(
                     "language-and-time", LanguageAndTimeSpec.class)
             .checkedBy(NetworkSettings::checkLanguageAndTime)
+            .whileRunning()
             .networkWide();
 
     /**
@@ -49,6 +50,7 @@ public final class NetworkSettings {
 
     public static final Group<PricesSpec> PRICES = Group.of("prices", PricesSpec.class)
             .checkedBy(NetworkSettings::checkPrices)
+            .whileRunning()
             .networkWide();
 
     /** How an NPC's dialogue types, zooms and ends. Every Paper server reads it. */
@@ -56,6 +58,10 @@ public final class NetworkSettings {
             .checkedBy(NetworkSettings::checkNpcDialogue)
             .whileRunning()
             .networkWide();
+
+    /** Feedback sounds shared across every Paper server. */
+    public static final Group<SoundsSpec> SOUNDS =
+            Group.of("sounds", SoundsSpec.class).whileRunning().networkWide();
 
     /** The widest zoom: above it the view would widen instead of narrow. */
     public static final double MOST_ZOOM = 1.0;

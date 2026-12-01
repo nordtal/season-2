@@ -44,7 +44,7 @@ describe("the file row", () => {
   })
 
   it("lists the groups of settings by name, and no translations", async () => {
-    const files = ["sounds", "config", "milestones"].map((name) => ({
+    const files = ["nametags", "config", "milestones"].map((name) => ({
       service: "smp",
       name,
       path: `smp/${name}`,
@@ -66,7 +66,7 @@ describe("the file row", () => {
     await screen.findByText("Milestones")
     const nav = screen.getByRole("navigation", { name: "Files" })
     const lines = Array.from(nav.querySelectorAll("h3, button")).map((node) => node.textContent?.trim())
-    expect(lines).toEqual(["Milestones", "Sounds", "Config"])
+    expect(lines).toEqual(["Milestones", "Nametags", "Config"])
   })
 
   it("draws no group headings", async () => {

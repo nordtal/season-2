@@ -79,7 +79,6 @@ export type SettingValues = {
       objectives: {
         key: string
         type: "HAND_IN" | "STATISTIC" | "ADVANCEMENT"
-        role: string
         target: number
         "aura-budget": number
         "spin-budget": number
@@ -206,94 +205,6 @@ export type SettingValues = {
       yaw: number
     }[]
   }
-  "smp/colours": {
-    good: string
-    bad: string
-    warn: string
-    neutral: string
-    muted: string
-    accent: string
-    brand: string
-    emphasis: string
-    faint: string
-  }
-  "smp/sounds": {
-    "small-success": {
-      key: string
-      volume: number
-      pitch: number
-    }
-    "big-success": {
-      key: string
-      volume: number
-      pitch: number
-    }
-    refused: {
-      key: string
-      volume: number
-      pitch: number
-    }
-    loss: {
-      key: string
-      volume: number
-      pitch: number
-    }
-    "surface-open": {
-      key: string
-      volume: number
-      pitch: number
-    }
-    "surface-close": {
-      key: string
-      volume: number
-      pitch: number
-    }
-    select: {
-      key: string
-      volume: number
-      pitch: number
-    }
-    travel: {
-      key: string
-      volume: number
-      pitch: number
-    }
-    "countdown-tick": {
-      key: string
-      volume: number
-      pitch: number
-    }
-    "network-event": {
-      key: string
-      volume: number
-      pitch: number
-    }
-    staging: {
-      key: string
-      volume: number
-      pitch: number
-    }
-    reclaimed: {
-      key: string
-      volume: number
-      pitch: number
-    }
-    switch: {
-      key: string
-      volume: number
-      pitch: number
-    }
-    pop: {
-      key: string
-      volume: number
-      pitch: number
-    }
-    departure: {
-      key: string
-      volume: number
-      pitch: number
-    }
-  }
   "smp/nametags": {
     "show-to-self": boolean
     "update-interval": number
@@ -353,7 +264,68 @@ export type SettingValues = {
     "view-distance": number
     "simulation-distance": number
   }
-  "hunger-games/colours": {
+  "limbo/config": {
+    "world-name": string
+    "spawn-y": number
+    "title-refresh-seconds": number
+    blindness: boolean
+  }
+  "limbo/distances": {
+    "view-distance": number
+    "simulation-distance": number
+  }
+  "proxy/queue": {
+    "smp-interval-seconds": number
+  }
+  "network/players": {
+    "max-players": number
+    "command-allowlist": string[]
+  }
+  "network/season": {
+    number: number
+    name: string
+    "server-address": string
+    "discord-invite": string
+  }
+  "network/language-and-time": {
+    "default-language": string
+    languages: string[]
+    "default-time-zone": string
+  }
+  "network/prestige": {
+    admin: string
+    hours: {
+      "tier-01": number
+      "tier-02": number
+      "tier-03": number
+      "tier-04": number
+      "tier-05": number
+      "tier-06": number
+      "tier-07": number
+      "tier-08": number
+      "tier-09": number
+      "tier-10": number
+      "tier-11": number
+      "tier-12": number
+      "tier-13": number
+    }
+    colours: {
+      "tier-01": string
+      "tier-02": string
+      "tier-03": string
+      "tier-04": string
+      "tier-05": string
+      "tier-06": string
+      "tier-07": string
+      "tier-08": string
+      "tier-09": string
+      "tier-10": string
+      "tier-11": string
+      "tier-12": string
+      "tier-13": string
+    }
+  }
+  "network/colours": {
     good: string
     bad: string
     warn: string
@@ -364,7 +336,7 @@ export type SettingValues = {
     emphasis: string
     faint: string
   }
-  "hunger-games/sounds": {
+  "network/sounds": {
     "small-success": {
       key: string
       volume: number
@@ -441,115 +413,18 @@ export type SettingValues = {
       pitch: number
     }
   }
-  "limbo/config": {
-    "world-name": string
-    "spawn-y": number
-    "title-refresh-seconds": number
-    blindness: boolean
-  }
-  "limbo/distances": {
-    "view-distance": number
-    "simulation-distance": number
-  }
-  "limbo/colours": {
-    good: string
-    bad: string
-    warn: string
-    neutral: string
-    muted: string
-    accent: string
-    brand: string
-    emphasis: string
-    faint: string
-  }
-  "proxy/queue": {
-    "smp-interval-seconds": number
-  }
-  "network/players": {
-    "max-players": number
-    "command-allowlist": string[]
-  }
-  "network/season": {
-    number: number
-    name: string
-    "server-address": string
-    "discord-invite": string
-  }
-  "network/language-and-time": {
-    "default-language": string
-    languages: string[]
-    "default-time-zone": string
-  }
-  "network/prestige": {
-    admin: string
-    hours: {
-      "tier-01": number
-      "tier-02": number
-      "tier-03": number
-      "tier-04": number
-      "tier-05": number
-      "tier-06": number
-      "tier-07": number
-      "tier-08": number
-      "tier-09": number
-      "tier-10": number
-      "tier-11": number
-      "tier-12": number
-      "tier-13": number
-    }
-    colours: {
-      "tier-01": string
-      "tier-02": string
-      "tier-03": string
-      "tier-04": string
-      "tier-05": string
-      "tier-06": string
-      "tier-07": string
-      "tier-08": string
-      "tier-09": string
-      "tier-10": string
-      "tier-11": string
-      "tier-12": string
-      "tier-13": string
-    }
-  }
   "proxy/gate": {
     "link-code-ttl-minutes": number
     "fallback-cache-window-minutes": number
     "expiry-warning-lead-minutes": number
     "playtime-flush-interval-seconds": number
-    "server-limbo": string
-    "server-hunger-games": string
-    "server-smp": string
-    "server-limbo-standby": string
     "limbo-sweep-interval-seconds": number
     "limbo-ready-grace-seconds": number
   }
-  "proxy/network": {
-    "public-address": string
-    "standby-port": number
-    standby: boolean
-    "live-address": string
-  }
   "proxy/pack": {
     enabled: boolean
-    url: string
-    sha1: string
     force: boolean
-    "map-url": string
-    "map-sha1": string
     "apply-timeout-seconds": number
-  }
-  "proxy/colours": {
-    good: string
-    bad: string
-    warn: string
-    neutral: string
-    muted: string
-    accent: string
-    brand: string
-    emphasis: string
-    faint: string
   }
   "network/npc-dialogue": {
     "typing-speed": number
@@ -566,7 +441,6 @@ export type SettingValues = {
     "donation-cents": number
   }
   "discord-bot/access": {
-    "guild-id": string
     "role-names": {
       access: string
       donor: string
@@ -614,14 +488,12 @@ export type SettingValues = {
     "http-timeout-seconds": number
     bunq: {
       "poll-interval-seconds": number
-      watermark: string
       "recent-payment-count": number
     }
     backup: {
       at: string
       days: string[]
     }
-    agent: {}
     update: {
       at: string
       days: string[]
@@ -633,7 +505,6 @@ export type SettingValues = {
     "backup-age-hours": number
   }
   "steward/web": {
-    port: number
     "public-url": string
     discord: {
       "client-id": string
@@ -656,11 +527,6 @@ export type SettingValues = {
     }
   }
   "steward-agent/runs": {
-    "packetevents-project": string
-    "voicechat-project": string
-    "prism-project": string
-    "nbtapi-project": string
-    "volumes-root": string
     "http-timeout-seconds": number
     "download-timeout-seconds": number
     bootstrap: boolean

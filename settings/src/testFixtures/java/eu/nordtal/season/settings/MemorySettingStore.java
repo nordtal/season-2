@@ -31,6 +31,8 @@ public final class MemorySettingStore implements SettingStore {
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
     private final Map<String, Group> groups = new TreeMap<>();
+    private final Map<String, Map<String, List<String>>> consumerEnv = new TreeMap<>();
+    private final Map<String, Map<String, String>> consumerProblems = new TreeMap<>();
     private final Map<String, Value> values = new TreeMap<>();
     private final Map<String, Actor> actors = new TreeMap<>();
 
@@ -65,8 +67,11 @@ public final class MemorySettingStore implements SettingStore {
         final String owner = group.network() ? NETWORK : service;
         values.forEach((path, value) -> set(owner, group.name(), path, value));
         final T taken = settings(service).load(group).get();
-        final @Nullable String problem =
-                group(owner, group.name()).map(Group::problem).orElse(null);
+        final @Nullable String problem = group.network()
+                ? consumerProblems
+                        .getOrDefault(owner + "/" + group.name(), Map.of())
+                        .get(service)
+                : group(owner, group.name()).map(Group::problem).orElse(null);
         if (problem != null) {
             throw new SettingsException(problem);
         }
@@ -110,6 +115,31 @@ public final class MemorySettingStore implements SettingStore {
     }
 
     @Override
+    public synchronized void reportConsumer(
+            final String service, final String name, final String consumer, final List<String> environment) {
+        final String key = service + "/" + name;
+        consumerEnv.computeIfAbsent(key, ignored -> new TreeMap<>()).put(consumer, List.copyOf(environment));
+        final Map<String, String> problems = consumerProblems.get(key);
+        if (problems != null) {
+            problems.remove(consumer);
+        }
+    }
+
+    @Override
+    public synchronized void consumerProblem(
+            final String service, final String name, final String consumer, final @Nullable String problem) {
+        final String key = service + "/" + name;
+        if (problem == null) {
+            final Map<String, String> problems = consumerProblems.get(key);
+            if (problems != null) {
+                problems.remove(consumer);
+            }
+        } else {
+            consumerProblems.computeIfAbsent(key, ignored -> new TreeMap<>()).put(consumer, problem);
+        }
+    }
+
+    @Override
     public synchronized List<Value> overrides(final Collection<String> services) {
         return values.values().stream()
                 .filter(value -> services.contains(value.service()))
@@ -118,12 +148,38 @@ public final class MemorySettingStore implements SettingStore {
 
     @Override
     public synchronized List<Group> groups() {
-        return List.copyOf(groups.values());
+        return groups.values().stream().map(this::withConsumers).toList();
     }
 
     @Override
     public synchronized Optional<Group> group(final String service, final String name) {
-        return Optional.ofNullable(groups.get(service + "/" + name));
+        return Optional.ofNullable(groups.get(service + "/" + name)).map(this::withConsumers);
+    }
+
+    private Group withConsumers(final Group group) {
+        final String key = group.service() + "/" + group.name();
+        final Map<String, List<String>> envMap = consumerEnv.getOrDefault(key, Map.of());
+        final Map<String, String> problemMap = consumerProblems.getOrDefault(key, Map.of());
+        if (envMap.isEmpty() && problemMap.isEmpty()) {
+            return group;
+        }
+        final java.util.Set<String> mergedEnv = new java.util.TreeSet<>(group.environment());
+        envMap.values().forEach(mergedEnv::addAll);
+        final java.util.List<String> allProblems = new java.util.ArrayList<>();
+        if (group.problem() != null && !group.problem().isBlank()) {
+            allProblems.add(group.problem());
+        }
+        problemMap.forEach((consumer, problem) -> allProblems.add(consumer + ": " + problem));
+        final @Nullable String mergedProblem = allProblems.isEmpty() ? null : String.join("; ", allProblems);
+        return new Group(
+                group.service(),
+                group.name(),
+                group.schema(),
+                group.defaults(),
+                List.copyOf(mergedEnv),
+                group.live(),
+                mergedProblem,
+                group.published());
     }
 
     @Override

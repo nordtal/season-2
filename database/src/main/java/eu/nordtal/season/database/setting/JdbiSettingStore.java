@@ -64,6 +64,56 @@ final class JdbiSettingStore implements SettingStore {
     }
 
     @Override
+    public void reportConsumer(
+            final String service, final String name, final String consumer, final List<String> environment) {
+        jdbi.useTransaction(handle -> {
+            handle.createUpdate("""
+                            INSERT INTO setting_group_consumer (service, name, consumer, problem, reported)
+                            VALUES (:service, :name, :consumer, NULL, now())
+                            ON CONFLICT (service, name, consumer) DO UPDATE
+                                SET problem = NULL, reported = excluded.reported""")
+                    .bind("service", service)
+                    .bind("name", name)
+                    .bind("consumer", consumer)
+                    .execute();
+            handle.createUpdate("""
+                            DELETE FROM setting_group_consumer_env
+                            WHERE service = :service AND name = :name AND consumer = :consumer""")
+                    .bind("service", service)
+                    .bind("name", name)
+                    .bind("consumer", consumer)
+                    .execute();
+            for (final String path : environment) {
+                handle.createUpdate("""
+                                INSERT INTO setting_group_consumer_env (service, name, consumer, path)
+                                VALUES (:service, :name, :consumer, :path)
+                                ON CONFLICT (service, name, consumer, path) DO NOTHING""")
+                        .bind("service", service)
+                        .bind("name", name)
+                        .bind("consumer", consumer)
+                        .bind("path", path)
+                        .execute();
+            }
+        });
+    }
+
+    @Override
+    public void consumerProblem(
+            final String service, final String name, final String consumer, final @Nullable String problem) {
+        jdbi.useHandle(handle -> handle.createUpdate("""
+                        INSERT INTO setting_group_consumer (service, name, consumer, problem, reported)
+                        VALUES (:service, :name, :consumer, :problem, now())
+                        ON CONFLICT (service, name, consumer) DO UPDATE
+                            SET problem = excluded.problem, reported = excluded.reported
+                            WHERE setting_group_consumer.problem IS DISTINCT FROM excluded.problem""")
+                .bind("service", service)
+                .bind("name", name)
+                .bind("consumer", consumer)
+                .bind("problem", problem)
+                .execute());
+    }
+
+    @Override
     public List<Value> overrides(final Collection<String> services) {
         if (services.isEmpty()) {
             return List.of();
@@ -78,10 +128,13 @@ final class JdbiSettingStore implements SettingStore {
 
     @Override
     public List<Group> groups() {
-        return jdbi.withHandle(
-                handle -> handle.createQuery("SELECT " + GROUP_COLUMNS + " FROM setting_group ORDER BY service, name")
-                        .map((rows, context) -> groupOf(rows))
-                        .list());
+        return jdbi.withHandle(handle -> {
+            final List<Group> raw = handle.createQuery(
+                            "SELECT " + GROUP_COLUMNS + " FROM setting_group ORDER BY service, name")
+                    .map((rows, context) -> groupOf(rows))
+                    .list();
+            return withConsumers(handle, raw);
+        });
     }
 
     @Override
@@ -91,7 +144,64 @@ final class JdbiSettingStore implements SettingStore {
                 .bind("service", service)
                 .bind("name", name)
                 .map((rows, context) -> groupOf(rows))
-                .findOne());
+                .findOne()
+                .map(group -> withConsumers(handle, List.of(group)).getFirst()));
+    }
+
+    private static List<Group> withConsumers(final Handle handle, final List<Group> groups) {
+        if (groups.isEmpty()) {
+            return groups;
+        }
+        final Map<String, List<String>> envByGroup = new java.util.HashMap<>();
+        handle.createQuery(
+                        "SELECT DISTINCT service, name, path FROM setting_group_consumer_env ORDER BY service, name, path")
+                .map((rows, ctx) ->
+                        new String[] {rows.getString("service") + "/" + rows.getString("name"), rows.getString("path")})
+                .forEach(pair -> envByGroup
+                        .computeIfAbsent(pair[0], ignored -> new java.util.ArrayList<>())
+                        .add(pair[1]));
+        final Map<String, List<String>> problemByGroup = new java.util.HashMap<>();
+        handle.createQuery("SELECT service, name, consumer, problem FROM setting_group_consumer"
+                        + " WHERE problem IS NOT NULL ORDER BY service, name, consumer")
+                .map((rows, ctx) -> new String[] {
+                    rows.getString("service") + "/" + rows.getString("name"),
+                    rows.getString("consumer") + ": " + rows.getString("problem")
+                })
+                .forEach(pair -> problemByGroup
+                        .computeIfAbsent(pair[0], ignored -> new java.util.ArrayList<>())
+                        .add(pair[1]));
+        return groups.stream()
+                .map(group -> mergeConsumerState(group, envByGroup, problemByGroup))
+                .toList();
+    }
+
+    private static Group mergeConsumerState(
+            final Group group,
+            final Map<String, List<String>> envByGroup,
+            final Map<String, List<String>> problemByGroup) {
+        final String key = group.service() + "/" + group.name();
+        final List<String> extraEnv = envByGroup.getOrDefault(key, List.of());
+        final List<String> consumerProblems = problemByGroup.getOrDefault(key, List.of());
+        if (extraEnv.isEmpty() && consumerProblems.isEmpty()) {
+            return group;
+        }
+        final java.util.Set<String> mergedEnv = new java.util.TreeSet<>(group.environment());
+        mergedEnv.addAll(extraEnv);
+        final List<String> allProblems = new java.util.ArrayList<>();
+        if (group.problem() != null && !group.problem().isBlank()) {
+            allProblems.add(group.problem());
+        }
+        allProblems.addAll(consumerProblems);
+        final @Nullable String mergedProblem = allProblems.isEmpty() ? null : String.join("; ", allProblems);
+        return new Group(
+                group.service(),
+                group.name(),
+                group.schema(),
+                group.defaults(),
+                List.copyOf(mergedEnv),
+                group.live(),
+                mergedProblem,
+                group.published());
     }
 
     @Override

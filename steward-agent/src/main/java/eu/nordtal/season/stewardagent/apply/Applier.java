@@ -5,7 +5,7 @@ import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.JarName;
 import eu.nordtal.season.internalapi.agent.Topology;
 import eu.nordtal.season.messages.MessageRef;
-import eu.nordtal.season.stewardagent.config.RunSpec;
+import eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec;
 import eu.nordtal.season.stewardagent.plan.Change;
 import eu.nordtal.season.stewardagent.plan.Installation;
 import eu.nordtal.season.stewardagent.plan.PluginsApi;
@@ -37,12 +37,12 @@ public final class Applier {
 
     public static final String STAGING = ".nordtal-staging";
 
-    private final RunSpec config;
+    private final AgentEnvironmentSpec config;
     private final Fetcher fetcher;
 
     private final AgentWire.Topology topology;
 
-    public Applier(final RunSpec config, final Fetcher fetcher, final AgentWire.Topology topology) {
+    public Applier(final AgentEnvironmentSpec config, final Fetcher fetcher, final AgentWire.Topology topology) {
         this.config = config;
         this.fetcher = fetcher;
         this.topology = topology;

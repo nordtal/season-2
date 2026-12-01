@@ -19,14 +19,6 @@ import java.util.List;
 public interface AccessSpec {
 
     @Order(1)
-    @Name("Guild ID")
-    @Key("guild-id")
-    @NoExplanationNeeded
-    default String guildId() {
-        return "";
-    }
-
-    @Order(2)
     @Name("Roles")
     @Key("role-names")
     @NoExplanationNeeded

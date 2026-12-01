@@ -40,14 +40,23 @@ public final class Announcements {
     }
 
     private final Channels channels;
-    private final GuildLanguages languages;
+    private final java.util.function.Supplier<GuildLanguages> languages;
     private final Logger log;
 
     public Announcements(final JDA jda, final GuildLanguages languages, final Logger log) {
+        this(Channels.of(jda), () -> languages, log);
+    }
+
+    public Announcements(final JDA jda, final java.util.function.Supplier<GuildLanguages> languages, final Logger log) {
         this(Channels.of(jda), languages, log);
     }
 
     Announcements(final Channels channels, final GuildLanguages languages, final Logger log) {
+        this(channels, () -> languages, log);
+    }
+
+    Announcements(
+            final Channels channels, final java.util.function.Supplier<GuildLanguages> languages, final Logger log) {
         this.channels = Objects.requireNonNull(channels, "channels");
         this.languages = Objects.requireNonNull(languages, "languages");
         this.log = Objects.requireNonNull(log, "log");
@@ -60,7 +69,7 @@ public final class Announcements {
      * @return whether it was posted, {@code false} when that language has no channel or Discord refused
      */
     public boolean post(final String languageTag, final Function<Locale, String> message) {
-        final Optional<GuildLanguages.Language> language = languages.byTag(languageTag);
+        final Optional<GuildLanguages.Language> language = languages.get().byTag(languageTag);
         if (language.isEmpty() || !language.get().hasAnnouncementChannel()) {
             return false;
         }
@@ -163,7 +172,7 @@ public final class Announcements {
     }
 
     public void postAll(final Function<Locale, String> message) {
-        for (final GuildLanguages.Language language : languages.all()) {
+        for (final GuildLanguages.Language language : languages.get().all()) {
             if (language.hasAnnouncementChannel()) {
                 post(language.tag(), message);
             }

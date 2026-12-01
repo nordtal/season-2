@@ -82,7 +82,6 @@ class BotSettingsTest {
         final AccessSpec config = taken(access());
 
         assertAll(
-                () -> assertEquals("1", config.guildId()),
                 () -> assertEquals("Access", config.roleNames().access()),
                 () -> assertEquals("Admin", config.roleNames().admin()),
                 () -> assertEquals("24", config.channels().admin()),
@@ -138,11 +137,10 @@ class BotSettingsTest {
 
     @Test
     void theGuildIdIsTheOneValueTheBotCannotStartWithout() {
-        final Map<String, Object> values = access();
-        values.put("guild-id", "");
-
-        final String message = refused(values);
-        assertTrue(message.contains("guild-id"), message);
+        final SettingsException error = assertThrows(
+                SettingsException.class,
+                () -> BotSettings.accessEnvironment(BotSettings.ENVIRONMENT.reading(key -> null)));
+        assertTrue(error.getMessage().contains("guild-id"), error.getMessage());
     }
 
     @Test
@@ -359,8 +357,9 @@ class BotSettingsTest {
 
     @Test
     void theBotRefusesToStartWhileTheCredentialsAreEmpty() {
-        final SettingsException error =
-                assertThrows(SettingsException.class, () -> BotSettings.bot(store.settings(BotSettings.SERVICE)));
+        final SettingsException error = assertThrows(
+                SettingsException.class,
+                () -> BotSettings.botEnvironment(BotSettings.ENVIRONMENT.reading(key -> null)));
 
         assertAll(
                 () -> assertTrue(error.getMessage().contains("token"), error.getMessage()),
@@ -404,14 +403,19 @@ class BotSettingsTest {
         final AccessSpec taken = BotSettings.access(
                         store.settings(
                                 BotSettings.SERVICE,
-                                BotSettings.ENVIRONMENT.reading(Map.of("NORDTAL_ACCESS_GUILD_ID", "2")::get)),
+                                BotSettings.ENVIRONMENT.reading(Map.of("NORDTAL_ACCESS_CHANNELS_ADMIN", "99")::get)),
                         NETWORK)
                 .get();
 
-        assertEquals("2", taken.guildId());
+        assertEquals("99", taken.channels().admin());
         assertEquals(
-                List.of("guild-id"),
+                List.of("channels.admin"),
                 store.group(BotSettings.SERVICE, "access").orElseThrow().environment());
+        assertEquals(
+                "2",
+                BotSettings.accessEnvironment(
+                                BotSettings.ENVIRONMENT.reading(Map.of("NORDTAL_ACCESS_GUILD_ID", "2")::get))
+                        .guildId());
     }
 
     private OnboardingSpec onboarding(final Map<String, Object> values) throws SettingsException {

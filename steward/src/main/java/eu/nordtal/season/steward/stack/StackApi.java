@@ -162,6 +162,42 @@ public final class StackApi implements AutoCloseable {
             final Supplier<Optional<SeasonMode>> mode,
             final Clock clock,
             final Scheduler scheduler) {
+        this(
+                agent,
+                updates,
+                nightly,
+                online,
+                resolve,
+                plugins,
+                messageOverrides,
+                adminBlocks,
+                documentStore,
+                announcements,
+                settings,
+                null,
+                trial,
+                mode,
+                clock,
+                scheduler);
+    }
+
+    public StackApi(
+            final AgentClient agent,
+            final UpdateDirectory updates,
+            final Supplier<Nightly> nightly,
+            final ServicesApi online,
+            final @Nullable Supplier<AgentWire.Resolve> resolve,
+            final PluginsForward plugins,
+            final MessageOverrideStore messageOverrides,
+            final AdminBlockStore adminBlocks,
+            final DocumentStore documentStore,
+            final Supplier<List<AnnouncementBook.Announcement>> announcements,
+            final SettingStore settings,
+            final eu.nordtal.season.database.pack.@Nullable PublishedPackStore publishedPacks,
+            final ServerTrial trial,
+            final Supplier<Optional<SeasonMode>> mode,
+            final Clock clock,
+            final Scheduler scheduler) {
         this.clock = java.util.Objects.requireNonNull(clock, "clock");
         this.scheduler = scheduler;
         this.driftRefresh = scheduler.serial();
@@ -185,7 +221,7 @@ public final class StackApi implements AutoCloseable {
         this.available =
                 resolve == null ? null : new Refreshed<>(resolve, AVAILABLE_TTL, availableRefresh, clock::instant);
         this.packProbe = PackProbe.web(Waiting.on(clock));
-        this.deadPack = new Refreshed<>(() -> deadPack(settings), PACK_TTL, driftRefresh, clock::instant);
+        this.deadPack = new Refreshed<>(() -> deadPack(publishedPacks), PACK_TTL, driftRefresh, clock::instant);
     }
 
     /** Marks the cached agent topology stale so the next read refreshes it in the background. */
@@ -491,8 +527,11 @@ public final class StackApi implements AutoCloseable {
     }
 
     /** Returns the pack URL when it has not answered 200 for a minute, else empty. */
-    private Optional<String> deadPack(final SettingStore settings) {
-        final String url = PackState.read(settings).url();
+    private Optional<String> deadPack(final eu.nordtal.season.database.pack.@Nullable PublishedPackStore packs) {
+        if (packs == null) {
+            return Optional.empty();
+        }
+        final String url = PackState.read(packs).url();
         return url == null ? Optional.empty() : packProbe.dead(url);
     }
 

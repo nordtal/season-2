@@ -5,6 +5,7 @@ import eu.nordtal.season.common.time.Waiting;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.stewardagent.apply.Applier;
 import eu.nordtal.season.stewardagent.apply.ApplyResult;
+import eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec;
 import eu.nordtal.season.stewardagent.config.AgentSettings;
 import eu.nordtal.season.stewardagent.config.RunSpec;
 import eu.nordtal.season.stewardagent.plan.Resolver;
@@ -33,14 +34,15 @@ public final class Runs {
      */
     public static UpdatePlan resolve(
             final RunSpec config,
+            final AgentEnvironmentSpec environment,
             final AgentWire.Topology topology,
             final eu.nordtal.season.stewardagent.plugin.PluginDirectory plugins) {
         final Http http = SourceHttp.over(SourceHttp.client(
                 Duration.ofSeconds(config.httpTimeoutSeconds()),
-                config.githubToken(),
+                environment.githubToken(),
                 Waiting.on(NetworkTime.clock())));
         return new Resolver(
-                        config,
+                        environment,
                         AgentSettings.seasonRepository(AgentSettings.ENVIRONMENT),
                         new GitHubReleases(http),
                         new Modrinth(http),
@@ -58,11 +60,12 @@ public final class Runs {
      */
     public static ApplyResult apply(
             final RunSpec config,
+            final AgentEnvironmentSpec environment,
             final AgentWire.Topology topology,
             final UpdatePlan plan,
             final eu.nordtal.season.stewardagent.plugin.PluginDirectory plugins) {
         final ApplyResult result = new Applier(
-                        config,
+                        environment,
                         new Downloads(SourceHttp.client(
                                 Duration.ofSeconds(config.downloadTimeoutSeconds()),
                                 "",

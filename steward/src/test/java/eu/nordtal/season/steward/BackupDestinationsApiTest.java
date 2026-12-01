@@ -28,7 +28,7 @@ class BackupDestinationsApiTest extends WebTestSupport {
     private static Destinations store() {
         return new Destinations(
                 WebFixture.postgres.dataSource(),
-                SecretBox.of(config.backupKey()).orElseThrow());
+                SecretBox.of(webEnvironment.backupKey()).orElseThrow());
     }
 
     private static UUID connected(final String subject) {

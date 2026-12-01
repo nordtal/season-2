@@ -186,18 +186,32 @@ class DatabaseSettingsTest {
     }
 
     @Test
-    void aNetworkWideGroupIsSharedAndTheEnvironmentLeavesItAlone() throws Exception {
+    void aNetworkWideGroupIsPublishedOnlyByStewardAndConsumersReportTheirOwnState() throws Exception {
         final Map<String, String> variables = Map.of("NORDTAL_TEST_EXAMPLE_NAME", "from-the-host");
         store.set(SettingStore.NETWORK, "example", "name", "everywhere");
 
-        final ExampleSpec values = store.settings(
+        final ExampleSpec smpValues = store.settings(
                         "smp", Environment.of("NORDTAL_TEST").reading(variables::get))
                 .load(EXAMPLE.networkWide())
                 .get();
 
-        assertEquals("everywhere", values.name());
-        assertTrue(store.group(SettingStore.NETWORK, "example").isPresent());
+        assertEquals("everywhere", smpValues.name());
+        assertTrue(store.group(SettingStore.NETWORK, "example").isEmpty(), "non-steward services do not publish");
         assertTrue(store.group("smp", "example").isEmpty());
+
+        store.settings(SettingStore.STEWARD).load(EXAMPLE.networkWide());
+        final SettingStore.Group published =
+                store.group(SettingStore.NETWORK, "example").orElseThrow();
+        assertEquals(List.of(), published.environment());
+        assertNull(published.problem());
+
+        store.set(SettingStore.NETWORK, "example", "view-distance", 99);
+        store.settings("smp").load(EXAMPLE.networkWide());
+        final SettingStore.Group afterRefusal =
+                store.group(SettingStore.NETWORK, "example").orElseThrow();
+        assertTrue(
+                afterRefusal.problem() != null && afterRefusal.problem().contains("smp:"),
+                String.valueOf(afterRefusal.problem()));
     }
 
     @Test

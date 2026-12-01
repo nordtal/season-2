@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -31,6 +32,11 @@ public final class ErrorHandlers {
      * @param database the database bundle with the admins' overrides, which words a {@link Refused}
      */
     public static void install(final JavalinConfig cfg, final Messages texts, final Messages database) {
+        install(cfg, texts, () -> Objects.requireNonNull(database, "database"));
+    }
+
+    /** Installs the handlers using a live supplier for the database bundle. */
+    public static void install(final JavalinConfig cfg, final Messages texts, final Supplier<Messages> database) {
         Objects.requireNonNull(texts, "texts");
         Objects.requireNonNull(database, "database");
         // The page recovers from SECOND_FACTOR_REQUIRED by running the ceremony and retrying the request.
@@ -52,7 +58,8 @@ public final class ErrorHandlers {
                                         StewardTexts.TEXTS
                                                 .steward()
                                                 .answer()
-                                                .settingsRefused(database.format(Locales.DEFAULT, refused.why()))),
+                                                .settingsRefused(
+                                                        database.get().format(Locales.DEFAULT, refused.why()))),
                                 "SETTINGS_REFUSED",
                                 refused.breach())));
 
@@ -61,8 +68,10 @@ public final class ErrorHandlers {
                 (refused, ctx) -> ctx.status(409)
                         .json(Map.of(
                                 "error",
-                                database.format(
-                                        Locales.DEFAULT, refused.refusal().message()),
+                                database.get()
+                                        .format(
+                                                Locales.DEFAULT,
+                                                refused.refusal().message()),
                                 "code",
                                 refused.reason().name())));
 

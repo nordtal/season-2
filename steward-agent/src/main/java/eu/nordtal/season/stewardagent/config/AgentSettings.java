@@ -42,13 +42,23 @@ public final class AgentSettings {
      * Returns the runs group. Every run reads it again, so a change in Steward counts from the next run.
      */
     public static Group<RunSpec> runsGroup() {
-        return Group.of("runs", RunSpec.class)
-                .checkedBy(AgentSettings::checkRuns)
-                .whileRunning();
+        return Group.of("runs", RunSpec.class).whileRunning();
     }
 
     public static Setting<RunSpec> runs(final Settings settings) throws SettingsException {
         return settings.load(runsGroup());
+    }
+
+    /** Loads the deploy-only project IDs, volumes root and GitHub token from the environment alone. */
+    public static AgentEnvironmentSpec environment() throws SettingsException {
+        return environment(ENVIRONMENT);
+    }
+
+    /** Loads the deploy-only project IDs, volumes root and GitHub token from {@code environment}. */
+    public static AgentEnvironmentSpec environment(final Environment environment) throws SettingsException {
+        return EnvironmentSettings.of(environment)
+                .load(Group.of("runs", AgentEnvironmentSpec.class).checkedBy(AgentSettings::checkEnvironment))
+                .get();
     }
 
     /** Loads the connection to the database from the environment, refusing an empty password. */
@@ -61,7 +71,7 @@ public final class AgentSettings {
         return DatabaseSettings.over(SettingStore.using(dataSource), SERVICE, ENVIRONMENT, logger);
     }
 
-    static void checkRuns(final RunSpec config) {
+    static void checkEnvironment(final AgentEnvironmentSpec config) {
         requireModrinthId("packetevents-project", config.packetEventsProject());
     }
 

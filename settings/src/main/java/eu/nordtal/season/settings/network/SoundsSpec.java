@@ -1,4 +1,4 @@
-package eu.nordtal.season.papercommon.sound;
+package eu.nordtal.season.settings.network;
 
 import eu.nordtal.season.settings.Refers;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
@@ -7,7 +7,7 @@ import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
 import eu.nordtal.season.spec.annotation.Order;
 
-/** The sound of each feedback category on one server. */
+/** The sound of each feedback category across the network. */
 @ConfigSpec
 public interface SoundsSpec {
 
@@ -150,7 +150,8 @@ public interface SoundsSpec {
     @ConfigSpec
     interface SoundSpec {
 
-        // No        @Name("Sound")
+        @Order(1)
+        @Name("Sound")
         @Key("key")
         @NoExplanationNeeded
         @Refers(Refers.To.SOUND_EVENT)

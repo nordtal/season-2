@@ -264,9 +264,10 @@ public final class SettingsDocument {
      * Refuses {@code rows} when the group they leave breaks a rule its spec declares, as the server would.
      * A path the environment holds is skipped, because Steward does not know its value.
      *
+     * @return the merged candidate tree with defaults filled in
      * @throws SettingsRefusal for the first breach
      */
-    void requireRules(final Map<String, @Nullable String> rows) {
+    JsonObject requireRules(final Map<String, @Nullable String> rows) {
         final JsonObject merged = values.deepCopy();
         rows.forEach((path, row) -> {
             final JsonElement fallback = at(defaults, path);
@@ -283,6 +284,7 @@ public final class SettingsDocument {
             final SettingRules.Breach first = breaches.getFirst();
             throw SettingsRefusal.declared(group.service(), SettingRules.shown(schema, first), first);
         }
+        return merged;
     }
 
     /** Gives each stored list entry the fields it lacks from its template, as the server reads it. */

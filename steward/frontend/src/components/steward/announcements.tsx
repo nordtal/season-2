@@ -14,7 +14,7 @@ import { AnnouncementItem, DeliveryPills } from "@/components/steward/announceme
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { SearchField } from "@/components/steward/filter-bar"
 import { Empty, Failure, QueryState } from "@/components/steward/query-state"
-import { StatusBadge } from "@/components/steward/status"
+import { Hint, StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -67,7 +67,12 @@ function AnnouncementsView({ list }: { list: AnnouncementList }) {
     <div className="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
       <div className={cn("flex min-w-0 flex-col gap-4", item && "max-lg:hidden")}>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Button type="button" disabled={!template || create.isPending} onClick={() => startNew()}>
+          <Button
+            type="button"
+            variant={item ? "outline" : "default"}
+            disabled={!template || create.isPending}
+            onClick={() => startNew()}
+          >
             <PlusIcon aria-hidden />
             {t("steward.announcements.compose")}
           </Button>
@@ -212,8 +217,9 @@ function TemplatesMenu({
   onUse: (entry: AnnouncementTemplateView) => void
   onDelete: (entry: AnnouncementTemplateView) => void
 }) {
+  const [open, setOpen] = useState(false)
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <Button type="button" variant="outline" disabled={disabled}>
           <LayoutIcon aria-hidden />
@@ -231,21 +237,28 @@ function TemplatesMenu({
         {templates.length === 0 ? (
           <div className="px-2 py-2 text-xs text-muted-foreground">{t("steward.announcements.no-templates")}</div>
         ) : (
-          <>
-            {templates.map((entry) => (
-              <DropdownMenuItem key={entry.id} onSelect={() => onUse(entry)}>
+          templates.map((entry) => (
+            <div key={entry.id} className="flex items-center gap-1 pr-1">
+              <DropdownMenuItem className="min-w-0 flex-1" onSelect={() => onUse(entry)}>
                 <span className="truncate">{entry.name}</span>
               </DropdownMenuItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>{t("steward.announcements.delete-template")}</DropdownMenuLabel>
-            {templates.map((entry) => (
-              <DropdownMenuItem key={`delete-${entry.id}`} variant="destructive" onSelect={() => onDelete(entry)}>
-                <TrashIcon aria-hidden />
-                <span className="truncate">{entry.name}</span>
-              </DropdownMenuItem>
-            ))}
-          </>
+              <Hint tip={t("steward.announcements.delete-template")}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`${t("steward.announcements.delete-template")}: ${entry.name}`}
+                  className="shrink-0 text-muted-foreground hover:text-destructive"
+                  onClick={() => {
+                    setOpen(false)
+                    onDelete(entry)
+                  }}
+                >
+                  <TrashIcon aria-hidden />
+                </Button>
+              </Hint>
+            </div>
+          ))
         )}
       </DropdownMenuContent>
     </DropdownMenu>

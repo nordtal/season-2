@@ -95,6 +95,7 @@ export function DocumentEditor({
   externalProblems,
   focusPart,
   renderActions,
+  foldPreviewOnPhone = false,
   hideActions = false,
   onSaved,
 }: {
@@ -117,7 +118,9 @@ export function DocumentEditor({
    * The pinned row's buttons beside the test send, in place of discard and save, for a page that keeps the document
    * itself. Its versions are left out with them. `refused` says whether the draft has a problem a save is refused for.
    */
-  renderActions?: (refused: boolean) => ReactNode
+  renderActions?: (refused: boolean, preview?: { label: string; disabled: boolean; onSend: () => void }) => ReactNode
+  /** Hides the standalone preview icon button below `sm` when `renderActions` folds it into an overflow menu. */
+  foldPreviewOnPhone?: boolean
   /** Omits the inline action bar and Mod+S shortcut when the workspace docks a `DocumentSaveBar` outside the scroll pane. */
   hideActions?: boolean
   /** Called after a save succeeds. */
@@ -193,8 +196,18 @@ export function DocumentEditor({
     !hideActions && !renderActions && changed,
   )
 
+  const sendPreview = () =>
+    send.mutate({
+      path: "/api/document-preview",
+      body: { declaration: view.declaration, document: draft, language },
+    })
+
+  const previewAction = sendable
+    ? { label: sendLabel, disabled: refused || send.isPending, onSend: sendPreview }
+    : undefined
+
   const actionBar = hideActions ? null : (
-    <div className="pointer-events-auto flex min-w-0 flex-1 flex-wrap items-center gap-1 rounded-md border bg-card/95 p-1 backdrop-blur md:gap-2 md:p-2">
+    <div className="pointer-events-auto flex min-w-0 flex-1 flex-wrap items-center gap-1 rounded-md border border-border bg-card p-1 shadow-sm md:gap-2 md:p-2">
       {sendable ? (
         <Hint tip={sendLabel}>
           <Button
@@ -204,19 +217,15 @@ export function DocumentEditor({
             aria-label={sendLabel}
             aria-invalid={send.isError || undefined}
             disabled={refused || send.isPending}
-            onClick={() =>
-              send.mutate({
-                path: "/api/document-preview",
-                body: { declaration: view.declaration, document: draft, language },
-              })
-            }
+            className={cn(foldPreviewOnPhone && "max-sm:hidden")}
+            onClick={sendPreview}
           >
             <RequestIcon request={send} icon={PaperPlaneTiltIcon} />
           </Button>
         </Hint>
       ) : null}
       {renderActions ? (
-        renderActions(refused)
+        renderActions(refused, previewAction)
       ) : (
         <span className="ml-auto flex items-center gap-1 md:gap-2">
           <Button

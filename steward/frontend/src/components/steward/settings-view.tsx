@@ -195,7 +195,7 @@ function scrollPageToTop(from: Element | null) {
 
 export function PinnedRow({ children }: { children: ReactNode }) {
   return (
-    <div className="pointer-events-none sticky bottom-(--content-bottom) mt-2 flex items-center justify-end gap-2">
+    <div className="pointer-events-none sticky bottom-(--content-bottom) z-20 mt-2 flex items-center justify-end gap-2 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-(--content-bottom) after:bg-background">
       {children}
     </div>
   )

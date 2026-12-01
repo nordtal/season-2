@@ -255,6 +255,24 @@ class SettingsApiTest {
                 "session-days", body.getAsJsonObject("refusal").get("setting").getAsString());
     }
 
+    @Test
+    void aBatchSaveRejectsDuplicateGroups() throws Exception {
+        store.settings("smp").load(EXAMPLE);
+        final String smpRev = SettingsDocument.revisionOf(store.overrides(List.of("smp")));
+
+        startServer();
+
+        final HttpResponse<String> answer = putBatch("{\"groups\":["
+                + "{\"service\":\"smp\",\"name\":\"example\",\"revision\":\"" + smpRev
+                + "\",\"changes\":{\"motd\":\"First\"}},"
+                + "{\"service\":\"smp\",\"name\":\"example\",\"revision\":\"" + smpRev
+                + "\",\"changes\":{\"motd\":\"Second\"}}"
+                + "]}");
+
+        assertEquals(400, answer.statusCode(), answer.body());
+        assertEquals(List.of(), store.overrides(List.of("smp")));
+    }
+
     private SettingsApi api() {
         return new SettingsApi(
                 store,

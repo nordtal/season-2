@@ -17,9 +17,11 @@ import io.javalin.http.BadRequestResponse;
 import io.javalin.http.Context;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -207,6 +209,7 @@ public final class SettingsApi {
             throw new BadRequestResponse("a batch save sends a non-empty groups array");
         }
         final List<GroupSaveRequest> items = new ArrayList<>();
+        final Set<String> seen = new HashSet<>();
         for (final JsonElement element : groupsEl.getAsJsonArray()) {
             if (!element.isJsonObject()) {
                 throw new BadRequestResponse("each entry of groups must be a JSON object");
@@ -226,8 +229,12 @@ public final class SettingsApi {
                     || !changes.isJsonObject()) {
                 throw new BadRequestResponse("each group save sends service, name, revision and changes");
             }
-            items.add(new GroupSaveRequest(
-                    service.getAsString(), name.getAsString(), revision.getAsString(), changes.getAsJsonObject()));
+            final String serviceName = service.getAsString();
+            final String groupName = name.getAsString();
+            if (!seen.add(serviceName + "/" + groupName)) {
+                throw new BadRequestResponse("duplicate group in batch save: " + serviceName + "/" + groupName);
+            }
+            items.add(new GroupSaveRequest(serviceName, groupName, revision.getAsString(), changes.getAsJsonObject()));
         }
         return items;
     }

@@ -51,13 +51,13 @@ export function shapeOf(position: ConfigEntry["position"], keys: readonly string
   return position ? SHAPES[position] : placeShape(keys)
 }
 
-export const BLOCK_KEYS = ["world", "x", "y", "z"] as const
+const BLOCK_KEYS = ["world", "x", "y", "z"] as const
 
 /** The field that names a place, such as a loot point's "north"; a place that has it is titled by it. */
 export const LABEL = "label"
 
 /** The shape of a setting whose fields are `keys`, or none when it is not a place in a world. */
-export function placeShape(keys: readonly string[]): PlaceShape | undefined {
+function placeShape(keys: readonly string[]): PlaceShape | undefined {
   const holdsAll = (wanted: readonly string[]) => wanted.every((key) => keys.includes(key))
   const holdsOnly = (allowed: readonly string[]) => keys.every((key) => allowed.includes(key))
   if (holdsAll(BOX_KEYS) && holdsOnly(BOX_KEYS)) return "area"

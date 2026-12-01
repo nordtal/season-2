@@ -150,7 +150,7 @@ public class AccessBot implements AutoCloseable {
             final Languages network = NetworkSettings.languages(languageAndTime);
             final AccessSpec accessConfig =
                     BotSettings.access(settings, network).get();
-            final SeasonSpec season = settings.load(NetworkSettings.SEASON).get();
+            final Setting<SeasonSpec> season = settings.load(NetworkSettings.SEASON);
             final Tiers tiers =
                     NetworkSettings.tiers(settings.load(NetworkSettings.PRICES).get());
             final Setting<OnboardingSpec> onboarding = BotSettings.onboarding(settings, network);
@@ -161,13 +161,21 @@ public class AccessBot implements AutoCloseable {
 
             final CoreServices core =
                     loadCoreServices(accessConfig, network, season, languageAndTime, tiers, onboarding);
-            this.jda = connectJda(botConfig);
+            this.jda = connectJda(botConfig, season.get());
 
             final DiscordWiring wiring = wireDiscord(jda, accessConfig, core, botConfig.stewardUrl());
             publishAndReconcile(jda, core.languages(), core.tiers(), core.messages(), core.documents(), wiring);
 
             this.signals = finishStartup(
-                    databaseConfig, settings, accessConfig, core, wiring, seasons, updates, botConfig.stewardUrl());
+                    databaseConfig,
+                    settings,
+                    accessConfig,
+                    season,
+                    core,
+                    wiring,
+                    seasons,
+                    updates,
+                    botConfig.stewardUrl());
 
             started = true;
             log.info("access-bot started");
@@ -182,6 +190,7 @@ public class AccessBot implements AutoCloseable {
             final DatabaseSpec databaseConfig,
             final DatabaseSettings settings,
             final AccessSpec accessConfig,
+            final Setting<SeasonSpec> season,
             final CoreServices core,
             final DiscordWiring wiring,
             final SeasonDirectory seasons,
@@ -207,6 +216,7 @@ public class AccessBot implements AutoCloseable {
         final SignalHub hub = listen(
                 databaseConfig,
                 settings,
+                season,
                 wiring.onboarding(),
                 updateFeed,
                 status,
@@ -281,14 +291,14 @@ public class AccessBot implements AutoCloseable {
     private CoreServices loadCoreServices(
             final AccessSpec accessConfig,
             final Languages network,
-            final SeasonSpec season,
+            final Setting<SeasonSpec> season,
             final LanguageAndTimeSpec languageAndTime,
             final Tiers tiers,
             final Setting<OnboardingSpec> onboarding) {
         final GuildLanguages languages = GuildLanguages.of(accessConfig, network);
-        final DiscordRenderer messages = DiscordRenderer.of(
-                Messages.load(AccessBot.class.getClassLoader(), DocumentRenderer.BUNDLES, languages.locales())
-                        .within(NetworkSettings.environment(SERVICE, season, languageAndTime, Palette.DEFAULTS)));
+        final DiscordRenderer messages = DiscordRenderer.of(Messages.load(
+                        AccessBot.class.getClassLoader(), DocumentRenderer.BUNDLES, languages.locales())
+                .within(() -> NetworkSettings.environment(SERVICE, season.get(), languageAndTime, Palette.DEFAULTS)));
         Configured.report(accessConfig, tiers, PaymentGateway.state(database.jdbi()));
         final PaymentRequests requests = new PaymentRequests(database.dataSource());
         final Purchases purchases =
@@ -304,17 +314,22 @@ public class AccessBot implements AutoCloseable {
                 onboarding);
     }
 
-    private JDA connectJda(final BotSpec botConfig) throws InterruptedException {
+    private JDA connectJda(final BotSpec botConfig, final SeasonSpec season) throws InterruptedException {
         final JDA connected = JDABuilder.createLight(botConfig.token())
                 .enableIntents(GatewayIntent.GUILD_MEMBERS, GatewayIntent.GUILD_MODERATION)
                 .setMemberCachePolicy(MemberCachePolicy.ALL)
                 .setChunkingFilter(ChunkingFilter.ALL)
                 .build()
                 .awaitReady();
-        connected
-                .getPresence()
-                .setPresence(Activity.of(Activity.ActivityType.CUSTOM_STATUS, "Join us on play.nordtal.eu"), false);
+        setPresence(connected, season);
         return connected;
+    }
+
+    private static void setPresence(final JDA client, final SeasonSpec season) {
+        client.getPresence()
+                .setPresence(
+                        Activity.of(Activity.ActivityType.CUSTOM_STATUS, "Join us on " + season.serverAddress()),
+                        false);
     }
 
     private DiscordWiring wireDiscord(
@@ -508,6 +523,7 @@ public class AccessBot implements AutoCloseable {
     private SignalHub listen(
             final DatabaseSpec databaseConfig,
             final DatabaseSettings settings,
+            final Setting<SeasonSpec> season,
             final Onboarding onboarding,
             final UpdateFeed updateFeed,
             final StatusChannels status,
@@ -535,7 +551,16 @@ public class AccessBot implements AutoCloseable {
         }
         MessageOverrideStore.using(database.dataSource()).follow(messages.raw(), hub);
         documents.follow(messages.raw(), hub, documentsChanged);
-        settings.listen(hub, onboarding::settingsChanged);
+        settings.listen(hub, () -> {
+            onboarding.settingsChanged();
+            try {
+                if (season.reload()) {
+                    setPresence(jda, season.get());
+                }
+            } catch (final SettingsException refused) {
+                log.warn("season setting refused, running value kept: cause={}", refused.getMessage());
+            }
+        });
         hub.start();
         return hub;
     }

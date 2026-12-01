@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /** The groups every process shares.
- * The players, prestige and NPC dialogue groups apply while a process runs, the others at the next start.
+ * The players, season, prestige and NPC dialogue groups apply while a process runs, the others at the next start.
  */
 public final class NetworkSettings {
 
@@ -34,7 +34,7 @@ public final class NetworkSettings {
             .networkWide();
 
     public static final Group<SeasonSpec> SEASON =
-            Group.of("season", SeasonSpec.class).networkWide();
+            Group.of("season", SeasonSpec.class).whileRunning().networkWide();
 
     public static final Group<LanguageAndTimeSpec> LANGUAGE_AND_TIME = Group.of(
                     "language-and-time", LanguageAndTimeSpec.class)

@@ -33,6 +33,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -64,7 +65,7 @@ public final class Messages {
     private final List<String> bundles;
 
     private final List<Locale> locales;
-    private final MessageEnvironment environment;
+    private final Supplier<MessageEnvironment> environment;
 
     private final Map<String, Map<String, Map<String, List<String>>>> packaged;
 
@@ -87,7 +88,7 @@ public final class Messages {
     private Messages(
             final List<String> bundles,
             final List<Locale> locales,
-            final MessageEnvironment environment,
+            final Supplier<MessageEnvironment> environment,
             final Map<String, Map<String, Map<String, List<String>>>> packaged,
             final Map<String, MessageSchema.Bundle> schemas,
             final List<MessageOverride> overrides,
@@ -173,7 +174,7 @@ public final class Messages {
         return new Messages(
                 List.copyOf(bundles),
                 loaded,
-                MessageEnvironment.NONE,
+                () -> MessageEnvironment.NONE,
                 Map.copyOf(packaged),
                 Map.copyOf(schemas),
                 List.of(),
@@ -269,6 +270,15 @@ public final class Messages {
      * A process calls it once at startup.
      */
     public Messages within(final MessageEnvironment environment) {
+        final MessageEnvironment fixed = Objects.requireNonNull(environment, "environment");
+        return within(() -> fixed);
+    }
+
+    /**
+     * Returns the same bundles reading a live environment supplier on every render.
+     * Processes with live-reloaded network settings use this so globals update without restart.
+     */
+    public Messages within(final Supplier<MessageEnvironment> environment) {
         return new Messages(
                 bundles,
                 locales,
@@ -280,7 +290,7 @@ public final class Messages {
     }
 
     public MessageEnvironment environment() {
-        return environment;
+        return Objects.requireNonNull(environment.get(), "environment");
     }
 
     /** Returns the loaded bundles and those that a key moved out of. */
@@ -543,10 +553,11 @@ public final class Messages {
             final Map<String, Kind> kinds,
             final TextFormat format,
             final String source) {
-        final ZoneId zone = viewer.zone() == null ? environment.zone() : viewer.zone();
+        final MessageEnvironment current = environment();
+        final ZoneId zone = viewer.zone() == null ? current.zone() : viewer.zone();
         final List<Piece> pieces = Filling.fill(
                 MessageText.parse(text, format == TextFormat.MINIMESSAGE),
-                Contexts.flatten(values, environment, viewer.player()),
+                Contexts.flatten(values, current, viewer.player()),
                 kinds,
                 name -> reportMissingValue(source, name),
                 blocks(viewer.language()));
@@ -555,9 +566,10 @@ public final class Messages {
     }
 
     private Prepared prepare(final Viewer viewer, final MessageRef message, final MessageText text) {
+        final MessageEnvironment current = environment();
         final Locale language = viewer.language();
-        final ZoneId zone = viewer.zone() == null ? environment.zone() : viewer.zone();
-        final Map<String, Object> values = Contexts.flatten(message.args(), environment, viewer.player());
+        final ZoneId zone = viewer.zone() == null ? current.zone() : viewer.zone();
+        final Map<String, Object> values = Contexts.flatten(message.args(), current, viewer.player());
         final Declaration declaration = declarations.get(message.key());
         final List<Piece> pieces = Filling.fill(
                 text,

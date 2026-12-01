@@ -18,8 +18,6 @@ import eu.nordtal.season.common.time.Waiting;
 import eu.nordtal.season.proxy.MutableClock;
 import eu.nordtal.season.proxy.NetworkServers;
 import eu.nordtal.season.proxy.ProxyRenderer;
-import eu.nordtal.season.proxy.config.GateSpec;
-import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.net.ConnectException;
 import java.net.InetSocketAddress;
@@ -59,11 +57,7 @@ class BackendKickArrivalTest {
             proxy(),
             SERVERS,
             new BackendHealth(new MutableClock(Instant.EPOCH)),
-            new GateMessages(ProxyRenderer.RENDERER, (GateSpec) Proxy.newProxyInstance(
-                    GateSpec.class.getClassLoader(), new Class<?>[] {GateSpec.class}, (InvocationHandler)
-                            (self, method, arguments) -> {
-                                throw new UnsupportedOperationException(method.getName());
-                            })),
+            new GateMessages(ProxyRenderer.RENDERER),
             new LoginRoster(),
             LoggerFactory.getLogger(BackendKickArrivalTest.class),
             clock,

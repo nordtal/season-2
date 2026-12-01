@@ -18,7 +18,12 @@ import eu.nordtal.season.messagerendering.MessageRenderer;
 import eu.nordtal.season.messages.AdminBlock;
 import eu.nordtal.season.messages.MessageOverride;
 import eu.nordtal.season.messages.Messages;
+import eu.nordtal.season.messages.Palette;
+import eu.nordtal.season.messages.Tone;
 import eu.nordtal.season.messages.Viewer;
+import eu.nordtal.season.messages.context.MessageEnvironment;
+import eu.nordtal.season.messages.context.NetworkContext;
+import eu.nordtal.season.messages.context.SeasonContext;
 import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.messages.document.DocumentCheck;
 import eu.nordtal.season.messages.document.DocumentDeclaration;
@@ -32,6 +37,13 @@ import eu.nordtal.season.messages.text.Filling;
 import eu.nordtal.season.messages.text.MessageCheck;
 import eu.nordtal.season.messages.text.MessageSyntaxException;
 import eu.nordtal.season.messages.text.MessageText;
+import eu.nordtal.season.settings.Colours;
+import eu.nordtal.season.settings.DatabaseSettings;
+import eu.nordtal.season.settings.SettingsException;
+import eu.nordtal.season.settings.network.LanguageAndTimeSpec;
+import eu.nordtal.season.settings.network.NetworkSettings;
+import eu.nordtal.season.settings.network.SeasonSpec;
+import eu.nordtal.season.spec.Specs;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.http.Context;
@@ -39,6 +51,7 @@ import io.javalin.http.HttpResponseException;
 import io.javalin.http.HttpStatus;
 import io.javalin.http.NotFoundResponse;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -544,22 +557,53 @@ public final class DocumentsApi {
     }
 
     /**
-     * Returns the renderers of drafts in {@code languages} with the stored building blocks.
-     * It returns the last ones again while the languages and the blocks stay.
+     * Returns the renderers of drafts in {@code languages} with the stored building blocks and live network globals.
+     * It returns the last ones again while languages, blocks and network environment settings stay unchanged.
      */
     Renderer renderer(final List<Locale> languages) {
         final List<MessageOverride> blocks = overrides.overrides(Messages.BLOCKS);
         final List<AdminBlock> custom = adminBlocks.blocks();
+        final EnvironmentKey env = environmentKey();
         final Renderer last = renderer;
         if (last != null
                 && last.languages().equals(languages)
                 && last.blocks().equals(blocks)
-                && last.adminBlocks().equals(custom)) {
+                && last.adminBlocks().equals(custom)
+                && last.environment().equals(env)) {
             return last;
         }
-        final Renderer made = renderer(languages, blocks, custom);
+        final Renderer made = renderer(languages, blocks, custom, env);
         renderer = made;
         return made;
+    }
+
+    private EnvironmentKey environmentKey() {
+        final SeasonSpec season = currentSeason();
+        final LanguageAndTimeSpec languageAndTime = currentLanguageAndTime();
+        final Map<Tone, String> palette = Map.copyOf(Colours.current(settings, SettingStore.NETWORK));
+        return new EnvironmentKey(
+                season.number(),
+                season.name(),
+                season.serverAddress(),
+                season.discordInvite(),
+                NetworkSettings.zone(languageAndTime),
+                palette);
+    }
+
+    private SeasonSpec currentSeason() {
+        try {
+            return DatabaseSettings.current(settings, SettingStore.NETWORK, NetworkSettings.SEASON);
+        } catch (final SettingsException unreadable) {
+            return Specs.createDefault(SeasonSpec.class);
+        }
+    }
+
+    private LanguageAndTimeSpec currentLanguageAndTime() {
+        try {
+            return DatabaseSettings.current(settings, SettingStore.NETWORK, NetworkSettings.LANGUAGE_AND_TIME);
+        } catch (final SettingsException unreadable) {
+            return Specs.createDefault(LanguageAndTimeSpec.class);
+        }
     }
 
     /** Returns renderers of drafts in {@code languages} with the admins' block texts and custom blocks. */
@@ -569,28 +613,68 @@ public final class DocumentsApi {
 
     static Renderer renderer(
             final List<Locale> languages, final List<MessageOverride> blocks, final List<AdminBlock> custom) {
+        return renderer(languages, blocks, custom, EnvironmentKey.DEFAULTS);
+    }
+
+    static Renderer renderer(
+            final List<Locale> languages,
+            final List<MessageOverride> blocks,
+            final List<AdminBlock> custom,
+            final EnvironmentKey env) {
         final Messages messages = Messages.load(
-                DocumentsApi.class.getClassLoader(), DocumentRenderer.BUNDLES, languages.toArray(Locale[]::new));
+                        DocumentsApi.class.getClassLoader(), DocumentRenderer.BUNDLES, languages.toArray(Locale[]::new))
+                .within(env.toMessageEnvironment());
         messages.override(blocks);
         messages.adminBlocks(custom);
         return new Renderer(
                 languages,
                 List.copyOf(blocks),
                 List.copyOf(custom),
+                env,
                 messages,
                 new DocumentRenderer(DiscordRenderer.of(messages)),
                 MessageRenderer.of(messages));
     }
 
+    /** Snapshot of the network environment settings that invalidate the cached renderer. */
+    record EnvironmentKey(
+            int seasonNumber,
+            String seasonName,
+            String serverAddress,
+            String discordInvite,
+            ZoneId zone,
+            Map<Tone, String> colours) {
+
+        static final EnvironmentKey DEFAULTS = new EnvironmentKey(
+                2,
+                "Season 2",
+                NetworkContext.NORDTAL.address(),
+                NetworkContext.NORDTAL.invite(),
+                ZoneId.of("Europe/Berlin"),
+                Map.of());
+
+        MessageEnvironment toMessageEnvironment() {
+            final Palette palette = tone -> colours.getOrDefault(tone, tone.hex());
+            return MessageEnvironment.of(
+                    "steward",
+                    new SeasonContext(seasonNumber, seasonName),
+                    new NetworkContext(NetworkContext.NORDTAL.name(), serverAddress, discordInvite),
+                    zone,
+                    palette);
+        }
+    }
+
     /**
      * @param blocks      the admins' texts of the block bundles that {@code messages} holds
      * @param adminBlocks the admin-defined building blocks loaded into {@code messages}
+     * @param environment the network globals, zone and palette snapshot held by {@code messages}
      * @param game        the game's renderer, which draws a menu
      */
     record Renderer(
             List<Locale> languages,
             List<MessageOverride> blocks,
             List<AdminBlock> adminBlocks,
+            EnvironmentKey environment,
             Messages messages,
             DocumentRenderer documents,
             MessageRenderer game) {

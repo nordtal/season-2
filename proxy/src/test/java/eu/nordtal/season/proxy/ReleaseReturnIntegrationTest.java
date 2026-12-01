@@ -21,7 +21,6 @@ import eu.nordtal.season.database.season.SeasonDirectory;
 import eu.nordtal.season.database.update.RunStep;
 import eu.nordtal.season.database.update.UpdateDirectory;
 import eu.nordtal.season.database.update.UpdateKind;
-import eu.nordtal.season.proxy.config.GateSpec;
 import eu.nordtal.season.proxy.config.PackSpec;
 import eu.nordtal.season.proxy.gate.BackendHealth;
 import eu.nordtal.season.proxy.gate.FallbackCache;
@@ -135,7 +134,7 @@ class ReleaseReturnIntegrationTest {
                 seasons,
                 roster,
                 new FallbackCache(Duration.ofMinutes(1), clock),
-                new GateMessages(ProxyRenderer.RENDERER, new GateSpec() {}),
+                new GateMessages(ProxyRenderer.RENDERER),
                 packs,
                 new RouteIntents(roster, servers, logger),
                 health,

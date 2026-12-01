@@ -138,7 +138,7 @@ public abstract class NordtalPlugin extends JavaPlugin {
     private Setting<PlayersSpec> players;
     private Setting<PrestigeSpec> prestigeSettings;
     private volatile Prestige prestige;
-    private SeasonSpec season;
+    private Setting<SeasonSpec> season;
     private LanguageAndTimeSpec languageAndTime;
     private WorldDistances worldDistances;
     private volatile ToneColours colours;
@@ -306,7 +306,7 @@ public abstract class NordtalPlugin extends JavaPlugin {
         players = setting(NetworkSettings.PLAYERS);
         prestigeSettings = setting(NetworkSettings.PRESTIGE);
         prestige = NetworkSettings.prestige(prestigeSettings.get());
-        season = setting(NetworkSettings.SEASON).get();
+        season = setting(NetworkSettings.SEASON);
         languageAndTime = setting(NetworkSettings.LANGUAGE_AND_TIME).get();
         clock = NetworkTime.clock(NetworkSettings.zone(languageAndTime));
         prepare();
@@ -363,8 +363,11 @@ public abstract class NordtalPlugin extends JavaPlugin {
                         getClass().getClassLoader(),
                         roots,
                         NetworkSettings.languages(languageAndTime).locales())
-                .within(NetworkSettings.environment(
-                        getName(), season, languageAndTime, tone -> colours().hex(tone)));
+                .within(() -> NetworkSettings.environment(
+                        getName(),
+                        season.get(),
+                        languageAndTime,
+                        tone -> colours().hex(tone)));
     }
 
     /** Hides the commands that a non-admin may not type. */
@@ -442,6 +445,11 @@ public abstract class NordtalPlugin extends JavaPlugin {
             prestige = NetworkSettings.prestige(prestigeSettings.get());
         } catch (final SettingsException failure) {
             problems.add("the prestige tiers: " + failure.getMessage());
+        }
+        try {
+            season.reload();
+        } catch (final SettingsException failure) {
+            problems.add("the season: " + failure.getMessage());
         }
         problems.addAll(reloadOwn());
         problems.forEach(

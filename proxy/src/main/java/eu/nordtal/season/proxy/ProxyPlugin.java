@@ -161,6 +161,7 @@ public final class ProxyPlugin {
             DatabaseSettings settings,
             Setting<PlayersSpec> players,
             Setting<PrestigeSpec> prestigeSetting,
+            Setting<SeasonSpec> season,
             Setting<QueueSpec> queue) {}
 
     /** The objects that several features use. */
@@ -233,16 +234,26 @@ public final class ProxyPlugin {
         final Setting<PlayersSpec> players = settings.load(NetworkSettings.PLAYERS);
         final Setting<PrestigeSpec> prestigeSetting = settings.load(NetworkSettings.PRESTIGE);
         prestige = NetworkSettings.prestige(prestigeSetting.get());
-        final SeasonSpec season = settings.load(NetworkSettings.SEASON).get();
+        final Setting<SeasonSpec> season = settings.load(NetworkSettings.SEASON);
         final LanguageAndTimeSpec languageAndTime =
                 settings.load(NetworkSettings.LANGUAGE_AND_TIME).get();
         languages = NetworkSettings.languages(languageAndTime);
         final Messages loadedMessages = Messages.load(
                         getClass().getClassLoader(), List.of("messages/database"), languages.locales())
-                .within(NetworkSettings.environment("proxy", season, languageAndTime, colours));
+                .within(() -> NetworkSettings.environment("proxy", season.get(), languageAndTime, colours));
         this.messages = loadedMessages;
         return new Loaded(
-                opened, database, gate, pack, network, loadedMessages, settings, players, prestigeSetting, queue);
+                opened,
+                database,
+                gate,
+                pack,
+                network,
+                loadedMessages,
+                settings,
+                players,
+                prestigeSetting,
+                season,
+                queue);
     }
 
     /** Creates every feature, registers the event handlers in order, then starts the signal hub and the heartbeat. */
@@ -312,7 +323,7 @@ public final class ProxyPlugin {
                 access,
                 roster,
                 renderer,
-                new GateMessages(renderer, loaded.gate()),
+                new GateMessages(renderer),
                 new FallbackCache(Duration.ofMinutes(loaded.gate().fallbackCacheWindowMinutes()), clock),
                 servers,
                 role,
@@ -593,8 +604,7 @@ public final class ProxyPlugin {
         logger.info("command allowlist loaded: commands=\"{}\"", players.commandAllowlist());
         final PrivateMessages privateMessages = new PrivateMessages(proxy, shared.roster(), shared.renderer(), logger);
         proxy.getEventManager().register(this, privateMessages);
-        final InfoTexts infoTexts =
-                new InfoTexts(shared.renderer(), shared.loaded().gate().discordInviteUrl(), shared.roster());
+        final InfoTexts infoTexts = new InfoTexts(shared.renderer(), shared.roster());
         final CommandManager commands = proxy.getCommandManager();
         final List<BrigadierCommand> registered = new ArrayList<>(privateMessages.commands());
         registered.addAll(infoTexts.commands());
@@ -717,6 +727,11 @@ public final class ProxyPlugin {
             prestige = NetworkSettings.prestige(prestigeSettings.get());
         } catch (final SettingsException refused) {
             logger.warn("prestige tiers refused, running tiers kept: cause={}", refused.getMessage());
+        }
+        try {
+            loaded.season().reload();
+        } catch (final SettingsException refused) {
+            logger.warn("season setting refused, running value kept: cause={}", refused.getMessage());
         }
         try {
             loaded.queue().reload();

@@ -514,7 +514,6 @@ export type SettingValues = {
     }
   }
   "proxy/gate": {
-    "discord-invite-url": string
     "link-code-ttl-minutes": number
     "fallback-cache-window-minutes": number
     "expiry-warning-lead-minutes": number

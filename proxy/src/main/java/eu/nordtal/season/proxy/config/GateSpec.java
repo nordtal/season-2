@@ -13,14 +13,6 @@ import eu.nordtal.season.spec.annotation.Order;
 @ConfigSpec
 public interface GateSpec {
 
-    @Order(1)
-    @Name("Discord invite URL")
-    @Key("discord-invite-url")
-    @Explain("The website's address: an invite link expires.")
-    default String discordInviteUrl() {
-        return "https://nordtal.eu";
-    }
-
     /** The minutes that a link code is valid. A player who joins again within that time gets the same code. */
     @Order(2)
     @Name("Link code lifetime (minutes)")

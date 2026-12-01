@@ -57,11 +57,6 @@ class ProxySettingsTest {
     void aFreshGateConfigGetsTheDocumentedDefaults() throws Exception {
         final GateSpec config = store.checked("proxy", Group.of("gate", GateSpec.class), values);
 
-        assertEquals(
-                "https://nordtal.eu",
-                config.discordInviteUrl(),
-                "the website, not an invite link: nordtal.eu forwards to the "
-                        + "Discord and an address that never changes beats one that can expire");
         assertEquals(10, config.linkCodeTtlMinutes());
         assertEquals(15, config.fallbackCacheWindowMinutes());
         assertEquals(5, config.expiryWarningLeadMinutes());

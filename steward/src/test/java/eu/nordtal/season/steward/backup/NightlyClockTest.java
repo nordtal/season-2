@@ -246,7 +246,7 @@ class NightlyClockTest {
         final NightlyClock clock = NightlyClock.from(recording(submitted), "04:45", Clock.system(BERLIN))
                 .orElseThrow();
 
-        clock.start(scheduler);
+        clock.start(scheduler, false);
         final Duration first = scheduler.pending().getFirst().delay();
         assertTrue(
                 first.isPositive() && first.compareTo(Duration.ofDays(1).plusSeconds(1)) <= 0,
@@ -276,7 +276,7 @@ class NightlyClockTest {
         final UpdateDirectory dir = directoryWithHistory(submitted, false);
         final NightlyClock clock = NightlyClock.from(dir, "04:45", fixed).orElseThrow();
 
-        clock.start(scheduler);
+        clock.start(scheduler, true);
         assertEquals(Duration.ofSeconds(1), scheduler.pending().getFirst().delay());
 
         scheduler.runPending();
@@ -295,7 +295,7 @@ class NightlyClockTest {
         final UpdateDirectory dir = directoryWithHistory(submitted, true);
         final NightlyClock clock = NightlyClock.from(dir, "04:45", fixed).orElseThrow();
 
-        clock.start(scheduler);
+        clock.start(scheduler, true);
         assertTrue(
                 scheduler.pending().getFirst().delay().compareTo(Duration.ofHours(23)) > 0,
                 "already ran today: wait for tomorrow");
@@ -311,7 +311,7 @@ class NightlyClockTest {
         final UpdateDirectory dir = directoryWithHistory(submitted, false);
         final NightlyClock clock = NightlyClock.from(dir, "04:45", fixed).orElseThrow();
 
-        clock.start(scheduler);
+        clock.start(scheduler, true);
         assertTrue(
                 scheduler.pending().getFirst().delay().compareTo(Duration.ofHours(21)) > 0,
                 "outside patience window: wait for tomorrow");

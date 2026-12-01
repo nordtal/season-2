@@ -55,23 +55,35 @@ public final class Schedules implements AutoCloseable {
         this.update = null;
     }
 
-    /** Closes both clocks and starts them from the current config and time zone. */
+    /** Starts both clocks when Steward starts, running a night that the restart left without its run. */
+    public synchronized void boot() {
+        arm(true);
+    }
+
+    /** Closes both clocks and starts them from the current config and time zone, as a changed setting asks. */
     public synchronized void arm() {
+        arm(false);
+    }
+
+    private void arm(final boolean recover) {
         close();
         final BackupSpec currentBackup = backupConfig.get();
         final StewardSpec current = config.get();
         final Clock wall = clock.withZone(zone.get());
         backup = start(
-                NightlyClock.from(directory, NightlyClock.Job.BACKUP, currentBackup.at(), currentBackup.days(), wall));
+                NightlyClock.from(directory, NightlyClock.Job.BACKUP, currentBackup.at(), currentBackup.days(), wall),
+                recover);
         if (backup == null) {
             log.info("backup schedule empty: key=at");
         }
-        update = start(NightlyClock.from(
-                directory,
-                NightlyClock.Job.UPDATE,
-                current.update().at(),
-                current.update().days(),
-                wall));
+        update = start(
+                NightlyClock.from(
+                        directory,
+                        NightlyClock.Job.UPDATE,
+                        current.update().at(),
+                        current.update().days(),
+                        wall),
+                recover);
         if (update == null) {
             log.info("update schedule empty: key=update.at");
         }
@@ -82,8 +94,8 @@ public final class Schedules implements AutoCloseable {
         return new boolean[] {backup != null, update != null};
     }
 
-    private @Nullable NightlyClock start(final Optional<NightlyClock> clock) {
-        clock.ifPresent(armed -> armed.start(scheduler));
+    private @Nullable NightlyClock start(final Optional<NightlyClock> clock, final boolean recover) {
+        clock.ifPresent(armed -> armed.start(scheduler, recover));
         return clock.orElse(null);
     }
 

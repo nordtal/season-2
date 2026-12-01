@@ -217,12 +217,15 @@ public final class NightlyClock implements AutoCloseable {
         return previous;
     }
 
-    /** Schedules the clock on {@code on}, recovering a deferred retry if Steward restarted within {@link #PATIENCE}. */
-    public synchronized void start(final Scheduler on) {
+    /**
+     * Schedules the clock on {@code on}.
+     * With {@code recover}, it first runs a night that a restart within {@link #PATIENCE} left without a run.
+     */
+    public synchronized void start(final Scheduler on, final boolean recover) {
         this.scheduler = on;
         final ZonedDateTime now = ZonedDateTime.now(wall);
         final ZonedDateTime recent = previousAt(at, days, now);
-        if (!recent.isAfter(now) && now.isBefore(recent.plus(PATIENCE)) && needsRecovery(recent)) {
+        if (recover && !recent.isAfter(now) && now.isBefore(recent.plus(PATIENCE)) && needsRecovery(recent)) {
             log.info("recovering deferred scheduled run after restart: job={} due={}", job.key, recent);
             arm(Duration.ofSeconds(1), recent);
             return;

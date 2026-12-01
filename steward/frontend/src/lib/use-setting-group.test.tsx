@@ -115,7 +115,7 @@ describe("useSettingGroup", () => {
     act(() => result.current.save())
 
     await waitFor(() => expect(result.current.errors).toHaveLength(1))
-    expect(result.current.errors[0]?.id).toBe(`${ID}:death-causes-listed.0`)
+    expect(result.current.errors[0]?.id).toBe(`${ID}:death-causes-listed`)
     expect(result.current.changes).toBe(1)
 
     act(() => result.current.set("death-causes-listed", ["minecraft:lava"]))

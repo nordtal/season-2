@@ -269,11 +269,12 @@ public final class Web {
                 announcementsOf(data, stack, ctx -> account(ctx).orElseThrow(), () -> live.ring(Topic.ANNOUNCEMENTS));
         this.npcs = npcsOf(data, commands, ctx -> account(ctx).orElseThrow(), texts.messages());
         this.access = new AccessApi(data, ctx -> account(ctx).orElseThrow());
-        this.roster = new RosterRoutes(data, texts.messages());
+        this.admins = AdminTree.using(data.dataSource());
+        this.roster = new RosterRoutes(
+                data, admins, texts.messages(), ctx -> account(ctx).orElseThrow());
         this.gameData = new GameDataRoutes(GameDataStore.using(data.dataSource()));
         this.consoleCommands = new ConsoleCommands(CommandTreeStore.using(data.dataSource()));
         this.settings = new Settings(config);
-        this.admins = AdminTree.using(data.dataSource());
         this.adminApi = new AdminApi(admins, this.sessions, ctx -> account(ctx).orElseThrow());
         this.packExemptionApi = new PackExemptionApi(
                 PackExemptions.using(data.dataSource()), ctx -> account(ctx).orElseThrow());

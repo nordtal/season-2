@@ -17,6 +17,7 @@ public final class AccessRoutes {
             final AccessApi access,
             final PackExemptionApi packExemptions) {
         cfg.routes.get("/api/people", roster::people, Gate.KEY_HELD);
+        cfg.routes.get("/api/people/{id}", roster::person, Gate.KEY_HELD);
         cfg.routes.get("/api/people/{id}/grants", roster::grants, Gate.KEY_HELD);
         cfg.routes.get("/api/people/{id}/payments", roster::paymentsOf, Gate.KEY_HELD);
         cfg.routes.get("/api/payments", roster::payments, Gate.KEY_HELD);

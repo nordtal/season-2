@@ -1,6 +1,7 @@
 package eu.nordtal.season.database.access;
 
 import eu.nordtal.season.common.id.DiscordId;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.jdbi.v3.sqlobject.config.RegisterRowMapper;
@@ -47,7 +48,8 @@ interface PersonDao {
                      LEFT JOIN player_playtime playtime ON playtime.discord_id = usr.discord_id
                      LEFT JOIN smp_player smp ON smp.discord_id = usr.discord_id
                      LEFT JOIN smp_spin spin ON spin.discord_id = usr.discord_id
-                     LEFT JOIN online_player online ON online.mc_uuid = link.mc_uuid
+                     LEFT JOIN online_player online
+                               ON online.mc_uuid = link.mc_uuid AND online.updated >= :onlineCutoff
                      LEFT JOIN player_last_seen seen ON seen.mc_uuid = link.mc_uuid
                      LEFT JOIN LATERAL (
                 SELECT max(grant_row.valid_until)                    AS access_until,
@@ -65,12 +67,13 @@ interface PersonDao {
             LIMIT :limit
             """)
     @RegisterRowMapper(PersonMapper.class)
-    List<Person> people(@Bind("limit") int limit);
+    List<Person> people(@Bind("limit") int limit, @Bind("onlineCutoff") OffsetDateTime onlineCutoff);
 
-    /** Returns the row of {@link #people(int)} for one account, for {@code /api/me}. */
+    /** Returns the row of {@link #people(int, OffsetDateTime)} for one account, for {@code /api/me}. */
     @SqlQuery(PERSON_SELECTION + """
             WHERE usr.discord_id = :discordId
             """)
     @RegisterRowMapper(PersonMapper.class)
-    Optional<Person> personOf(@Bind("discordId") DiscordId discordId);
+    Optional<Person> personOf(
+            @Bind("discordId") DiscordId discordId, @Bind("onlineCutoff") OffsetDateTime onlineCutoff);
 }

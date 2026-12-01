@@ -134,6 +134,10 @@ export function journalPage(entries: Record<string, unknown>[], items: Record<st
 /** Who is signed in, in every test here: the root of the admin tree below. */
 export const ME = "500000000000000000"
 
+function textOf(value: unknown): string {
+  return typeof value === "string" || typeof value === "number" ? String(value) : ""
+}
+
 export function backend(
   over: {
     people?: () => Record<string, unknown>[]
@@ -151,6 +155,8 @@ export function backend(
     smpRun?: () => Record<string, unknown>
     /** A person's inventories; none stored unless a test says otherwise. */
     inventories?: (discordId: string) => Record<string, unknown>
+    /** Called when POST /api/people/{id}/inventories/refresh runs. */
+    refreshInventories?: (discordId: string) => void
     /** A stack removal, which Steward answers itself. */
     removeStack?: (url: string, body: unknown) => void
     /** Called with the body of an opening in the game. */
@@ -160,57 +166,237 @@ export function backend(
   } = {},
 ) {
   return vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) => {
-    if (url.endsWith("/playtime") && init?.method === "POST") {
-      const answer = over.playtimePost?.(url, requestBody(init)) ?? {
+    const parsed = new URL(url, "http://localhost")
+    const path = parsed.pathname
+    if (path.endsWith("/playtime") && init?.method === "POST") {
+      const answer = over.playtimePost?.(path, requestBody(init)) ?? {
         status: 202,
         body: { id: "bot:set_playtime", status: "PENDING" },
       }
       return json(answer.status, answer.body)
     }
-    if (/^\/api\/people\/\d+\/(aura|spins)$/.test(url) && init?.method === "POST") {
-      over.smpPost?.(url, requestBody(init))
+    if (/^\/api\/people\/\d+\/(aura|spins)$/.test(path) && init?.method === "POST") {
+      over.smpPost?.(path, requestBody(init))
       return json(202, { id: "smp:1", status: "PENDING" })
     }
-    if (url === "/api/commands/smp:1") return json(200, over.smpRun?.() ?? { id: "smp:1", status: "DONE" })
-    if (url === "/api/access/settle") {
+    if (path === "/api/commands/smp:1") return json(200, over.smpRun?.() ?? { id: "smp:1", status: "DONE" })
+    if (path === "/api/access/settle") {
       // steward books it itself and answers at once; the bot only reacts.
       return json(200, { outcome: "BOOKED", days: 30, until: "2026-10-01T00:00:00Z" })
     }
-    if (url.startsWith("/api/access/")) {
+    if (path.startsWith("/api/access/")) {
       // Every other write is a request in the bot's inbox, which the bot carries out: 202 and an id to poll.
-      return json(202, { id: `bot:${url.split("/").pop()!}`, status: "PENDING" })
+      return json(202, { id: `bot:${path.split("/").pop()!}`, status: "PENDING" })
     }
-    if (url.startsWith("/api/commands/bot:")) {
-      const id = url.slice("/api/commands/".length)
+    if (path.startsWith("/api/commands/bot:")) {
+      const id = path.slice("/api/commands/".length)
       return json(200, over.answer?.(id.slice("bot:".length).toUpperCase()) ?? { id, status: "DONE", answer: {} })
     }
-    if (url.startsWith("/api/pack-exemptions/") && init?.method === "POST") {
+    if (path.startsWith("/api/pack-exemptions/") && init?.method === "POST") {
       return json(200, { outcome: "CHANGED" })
     }
-    if (url.startsWith("/api/admins/") && init?.method === "POST") {
-      return json(200, { outcome: url.endsWith("/grant") ? "GRANTED" : "REVOKED", removed: [] })
+    if (path.startsWith("/api/admins/") && init?.method === "POST") {
+      return json(200, { outcome: path.endsWith("/grant") ? "GRANTED" : "REVOKED", removed: [] })
     }
-    if (url === "/api/me") return json(200, { signedIn: true, id: ME })
-    if (url === "/api/people") return json(200, over.people ? over.people() : PEOPLE)
-    const own = /^\/api\/people\/(\d+)\/(payments|grants)$/.exec(url)
+    if (path === "/api/me") return json(200, { signedIn: true, id: ME })
+    if (path === "/api/people") {
+      const all = over.people ? over.people() : PEOPLE
+      const q = (parsed.searchParams.get("q") ?? "").trim().toLowerCase()
+      const filterTokens = new Set(
+        parsed.searchParams
+          .getAll("filter")
+          .flatMap((raw) => raw.split(","))
+          .map((token) => token.trim().toLowerCase())
+          .filter(Boolean),
+      )
+      const filtered = all.filter((entry) => {
+        if (filterTokens.has("access") && !entry.accessActive) return false
+        if (filterTokens.has("admin") && !entry.admin) return false
+        if (filterTokens.has("supporter") && !entry.donor) return false
+        if (filterTokens.has("linked") && !entry.minecraftUuid) return false
+        if (filterTokens.has("unlinked") && entry.minecraftUuid) return false
+        if (q !== "") {
+          const hay = [
+            entry.discordId,
+            entry.discordUsername,
+            entry.discordDisplayName,
+            entry.mcName,
+            entry.minecraftUuid,
+          ]
+            .map((value) => textOf(value).toLowerCase())
+            .join(" ")
+          if (!hay.includes(q)) return false
+        }
+        return true
+      })
+      const sortKey = parsed.searchParams.get("sort") ?? "seen"
+      const dir = parsed.searchParams.get("dir") === "asc" ? 1 : -1
+      const metric = (entry: Record<string, unknown>): number => {
+        if (sortKey === "access")
+          return typeof entry.accessUntil === "string" ? Date.parse(entry.accessUntil) : -Infinity
+        if (sortKey === "playtime") return typeof entry.playtimeSeconds === "number" ? entry.playtimeSeconds : -1
+        if (sortKey === "aura") return Number(entry.aura ?? 0)
+        if (sortKey === "spins") return Number(entry.spins ?? 0)
+        return entry.online ? Infinity : typeof entry.lastSeen === "string" ? Date.parse(entry.lastSeen) : -Infinity
+      }
+      const sorted = filtered.toSorted((a, b) => {
+        const diff = metric(a) - metric(b)
+        if (diff !== 0) return diff * dir
+        return textOf(a.discordId).localeCompare(textOf(b.discordId))
+      })
+      const limit = Number.parseInt(parsed.searchParams.get("limit") ?? "20", 10)
+      const offset = Number.parseInt(parsed.searchParams.get("after") ?? "0", 10) || 0
+      const items = sorted.slice(offset, offset + limit)
+      const next = offset + limit < sorted.length ? String(offset + limit) : undefined
+      const adminNames: Record<string, string> = {}
+      for (const entry of items) {
+        for (const ref of [entry.adminGrantedBy, entry.packExemptBy]) {
+          if (typeof ref === "string" && !adminNames[ref]) {
+            const found = all.find((candidate) => candidate.discordId === ref)
+            adminNames[ref] = textOf(found?.discordDisplayName ?? found?.discordUsername ?? found?.mcName ?? ref)
+          }
+        }
+      }
+      const belowOf = (rootId: string) => {
+        const below = new Set<string>()
+        const queue = all
+          .filter((candidate) => candidate.admin && candidate.adminGrantedBy === rootId)
+          .map((candidate) => textOf(candidate.discordId))
+        while (queue.length > 0) {
+          const id = queue.shift()!
+          if (below.has(id)) continue
+          below.add(id)
+          for (const child of all) {
+            if (child.admin && child.adminGrantedBy === id) queue.push(textOf(child.discordId))
+          }
+        }
+        return below
+      }
+      const callerBelow = belowOf(ME)
+      const revocableBranchSizes: Record<string, number> = {}
+      for (const entry of items) {
+        const id = textOf(entry.discordId)
+        if (entry.admin && callerBelow.has(id)) {
+          revocableBranchSizes[id] = belowOf(id).size
+        }
+      }
+      return json(200, { items, total: sorted.length, ...(next ? { next } : {}), adminNames, revocableBranchSizes })
+    }
+    const singlePerson = /^\/api\/people\/(\d+)$/.exec(path)
+    if (singlePerson) {
+      const [, discordId] = singlePerson
+      const all = over.people ? over.people() : PEOPLE
+      const found = all.find((candidate) => candidate.discordId === discordId)
+      if (!found) return json(404, { error: "no user with this id" })
+      const nameOf = (id: unknown) => {
+        if (typeof id !== "string") return undefined
+        const match = all.find((candidate) => candidate.discordId === id)
+        return textOf(match?.discordDisplayName ?? match?.discordUsername ?? match?.mcName ?? id)
+      }
+      const belowOf = (rootId: string) => {
+        const below = new Set<string>()
+        const queue = all
+          .filter((candidate) => candidate.admin && candidate.adminGrantedBy === rootId)
+          .map((candidate) => textOf(candidate.discordId))
+        while (queue.length > 0) {
+          const id = queue.shift()!
+          if (below.has(id)) continue
+          below.add(id)
+          for (const child of all) {
+            if (child.admin && child.adminGrantedBy === id) queue.push(textOf(child.discordId))
+          }
+        }
+        return below
+      }
+      const canRevokeAdmin = Boolean(found.admin) && belowOf(ME).has(discordId)
+      const adminBranchSize = found.admin ? belowOf(discordId).size : 0
+      return json(200, {
+        person: found,
+        adminGrantedByName: nameOf(found.adminGrantedBy),
+        packExemptByName: nameOf(found.packExemptBy),
+        canRevokeAdmin,
+        adminBranchSize,
+      })
+    }
+    const own = /^\/api\/people\/(\d+)\/(payments|grants)$/.exec(path)
     if (own) {
       const [, discordId, what] = own
       return json(200, (what === "payments" ? over.personPayments : over.grants)?.(discordId) ?? [])
     }
-    const inventories = /^\/api\/people\/(\d+)\/inventories(\/remove|\/open)?$/.exec(url)
+    const inventories = /^\/api\/people\/(\d+)\/inventories(\/remove|\/open|\/refresh)?$/.exec(path)
     if (inventories) {
       const [, discordId, action] = inventories
       if (!action) return json(200, over.inventories?.(discordId) ?? { linked: true, states: [] })
+      if (action === "/refresh") {
+        over.refreshInventories?.(discordId)
+        return json(200, over.inventories?.(discordId) ?? { linked: true, states: [] })
+      }
       if (action === "/open") over.openInventory?.(requestBody(init))
-      else over.removeStack?.(url, requestBody(init))
+      else over.removeStack?.(path, requestBody(init))
       return new Response(null, { status: 204 })
     }
-    if (url === "/api/game-data") return json(200, { datapacks: [], registries: {}, tags: {} })
-    if (url === "/api/topology") return json(200, NETWORK_MAP)
-    if (url === "/api/payments") return json(200, over.payments ? over.payments() : [])
-    if (url.startsWith("/api/journal")) return json(200, journalPage(over.journal?.() ?? [], over.stream?.() ?? []))
-    if (url === "/api/alerts") return json(200, { checkedAt: "2026-09-18T09:30:00Z", level: "ok", alerts: [] })
-    if (url === "/api/settings") {
+    if (path === "/api/game-data") return json(200, { datapacks: [], registries: {}, tags: {} })
+    if (path === "/api/topology") return json(200, NETWORK_MAP)
+    if (path === "/api/payments") {
+      const all = over.payments ? over.payments() : []
+      const roster = over.people ? over.people() : PEOPLE
+      const byId = new Map(roster.map((entry) => [textOf(entry.discordId), entry]))
+      const enriched: Record<string, unknown>[] = all.map((entry) => {
+        const owner = byId.get(textOf(entry.discordId))
+        return {
+          ...entry,
+          ...(owner
+            ? {
+                discordUsername: owner.discordUsername,
+                discordDisplayName: owner.discordDisplayName,
+                discordAvatarUrl: owner.discordAvatarUrl,
+                minecraftUuid: owner.minecraftUuid,
+                mcName: owner.mcName,
+              }
+            : {}),
+        }
+      })
+      const nowMs = Date.now()
+      const openRows = enriched.filter((entry) => entry.status === "OPEN")
+      const overdueRows = openRows.filter((entry) => Date.parse(textOf(entry.expires)) <= nowMs)
+      const paidRows = enriched.filter((entry) => entry.status === "PAID")
+      const totals = {
+        openCount: openRows.length,
+        overdueCount: overdueRows.length,
+        paidCount: paidRows.length,
+        paidCents: paidRows.reduce(
+          (sum, entry) => sum + Number(entry.matchedCents ?? Number(entry.amountCents) + Number(entry.donationCents)),
+          0,
+        ),
+        donationCents: paidRows.reduce((sum, entry) => sum + Number(entry.donationCents), 0),
+        requestedCents: paidRows.reduce(
+          (sum, entry) => sum + Number(entry.amountCents) + Number(entry.donationCents),
+          0,
+        ),
+      }
+      const q = (parsed.searchParams.get("q") ?? "").trim().toLowerCase()
+      const status = parsed.searchParams.get("status") ?? ""
+      const overdue = parsed.searchParams.get("overdue") === "true"
+      const filtered = enriched.filter((entry) => {
+        if (status && entry.status !== status) return false
+        if (overdue && !(entry.status === "OPEN" && Date.parse(textOf(entry.expires)) <= nowMs)) return false
+        if (q !== "") {
+          const hay = [entry.reference, entry.discordId, entry.discordUsername, entry.discordDisplayName, entry.mcName]
+            .map((value) => textOf(value).toLowerCase())
+            .join(" ")
+          if (!hay.includes(q)) return false
+        }
+        return true
+      })
+      const limit = Number.parseInt(parsed.searchParams.get("limit") ?? "50", 10)
+      const offset = Number.parseInt(parsed.searchParams.get("after") ?? "0", 10) || 0
+      const items = filtered.slice(offset, offset + limit)
+      const next = offset + limit < filtered.length ? String(offset + limit) : undefined
+      return json(200, { items, ...(next ? { next } : {}), totals })
+    }
+    if (path.startsWith("/api/journal")) return json(200, journalPage(over.journal?.() ?? [], over.stream?.() ?? []))
+    if (path === "/api/alerts") return json(200, { checkedAt: "2026-09-18T09:30:00Z", level: "ok", alerts: [] })
+    if (path === "/api/settings") {
       return json(200, { greenDays: 3, yellowDays: 7, minecraftHeadBaseUrl: "https://crafatar.com/avatars" })
     }
     throw new Error(`the page asked for ${url}, which this test did not expect`)

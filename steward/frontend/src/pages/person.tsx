@@ -1,36 +1,47 @@
+import { useState, type ReactNode } from "react"
 import { useParams } from "@tanstack/react-router"
-import { ArrowRightIcon } from "@/components/ui/icons"
+import { ArrowRightIcon, CopyIcon, PencilSimpleIcon } from "@/components/ui/icons"
+import { toast } from "sonner"
 
-import type { Grant, Person } from "@/lib/api"
+import type { Grant, Person, PersonDetail } from "@/lib/api"
 import { count, dateTime, NO_VALUE } from "@/lib/format"
 import { choice, span, t } from "@/lib/texts"
 import { useNow } from "@/lib/use-now"
-import { useGrants, usePeople, usePersonPayments } from "@/lib/queries"
+import { useGrants, usePerson, usePersonPayments } from "@/lib/queries"
 import { Entity } from "@/components/steward/entity"
 import { PageHead } from "@/components/steward/page-head"
-import { Panel } from "@/components/steward/panel"
 import { QueryState, Skeleton } from "@/components/steward/query-state"
 import { Stat } from "@/components/steward/stat"
-import { StatusBadge, Tip, type Tone } from "@/components/steward/status"
+import { Hint, StatusBadge, Tip, type Tone } from "@/components/steward/status"
 import { DataTable } from "@/components/steward/data-table"
-import { AccessBadge, LinkBadge, MemberBadge, PersonActions, RoleBadges, personName } from "@/pages/access-person"
+import { Button } from "@/components/ui/button"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  AccessBadge,
+  LinkBadge,
+  MemberBadge,
+  PersonActions,
+  PlaytimeDialog,
+  RoleBadges,
+  personName,
+} from "@/pages/access-person"
+import { AuraDialog, SpinsDialog } from "@/pages/person-smp"
 import { JournalStream } from "@/pages/journal"
 import { PersonInventories } from "@/pages/person-inventories"
 import { PaymentsTable } from "@/pages/payments"
 
 /**
- * One person: who they are, what they may do, and everything Steward knows them by. Sessions are left out, because nothing records a login per person yet.
+ * One person: who they are, what they may do, and everything Steward knows them by.
  */
 export function PersonPage() {
   const { id } = useParams({ from: "/users/$id" })
-  const people = usePeople()
-  const person = people.data?.find((candidate) => candidate.discordId === id)
+  const detail = usePerson(id)
 
   return (
-    <QueryState query={people} isEmpty={() => !person} empty={{ title: t("steward.people.unknown-person") }}>
-      {(list) =>
-        list && person ? (
-          <PersonView person={person} people={list} />
+    <QueryState query={detail} isEmpty={(data) => data === null} empty={{ title: t("steward.people.unknown-person") }}>
+      {(data) =>
+        data ? (
+          <PersonView detail={data} />
         ) : (
           <div className="flex flex-col gap-6">
             <PageHead title={id} />
@@ -42,105 +53,230 @@ export function PersonPage() {
   )
 }
 
-function PersonView({ person, people }: { person: Person; people: readonly Person[] }) {
-  // One clock for the page, so the badges and tables cannot disagree about "now".
+type PersonTab = "periods" | "inventories" | "payments" | "journal"
+
+function isPersonTab(value: string): value is PersonTab {
+  return value === "periods" || value === "inventories" || value === "payments" || value === "journal"
+}
+
+function PersonView({ detail }: { detail: PersonDetail }) {
+  const { person } = detail
   const now = useNow()
+  const [tab, setTab] = useState<PersonTab>("periods")
   const payments = usePersonPayments(person.discordId)
+
+  function copyDiscordId() {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      void navigator.clipboard.writeText(person.discordId).then(() => {
+        toast.success(t("steward.people.discord-id-copied"))
+      })
+    }
+  }
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHead
-        title={personName(person)}
-        state={<AccessBadge person={person} now={now} />}
-        actions={<PersonActions person={person} />}
-      />
-
-      <PersonStats person={person} people={people} now={now} />
-
-      <Panel title={t("steward.people.periods")}>
-        <PersonPeriods person={person} now={now} />
-      </Panel>
-
-      {person.minecraftUuid ? (
-        <Panel title={t("steward.people.inventories")}>
-          <PersonInventories person={person} />
-        </Panel>
-      ) : null}
-
-      <Panel title={t("steward.payments.title")}>
-        <QueryState
-          query={payments}
-          empty={{ title: t("steward.people.no-payment") }}
-          isEmpty={(list) => list.length === 0}
-        >
-          {(list) => <PaymentsTable payments={list} now={now} person={false} />}
-        </QueryState>
-      </Panel>
-
-      <Panel title={t("steward.journal.title")}>
-        <JournalStream
-          q={person.discordId}
-          days={false}
-          person={person.discordId}
-          empty={t("steward.people.no-entry")}
+      <div className="flex flex-col gap-1">
+        <PageHead
+          title={personName(person)}
+          state={<AccessBadge person={person} now={now} />}
+          actions={
+            <PersonActions
+              person={person}
+              detail={{ canRevokeAdmin: detail.canRevokeAdmin, adminBranchSize: detail.adminBranchSize }}
+            />
+          }
         />
-      </Panel>
+        <div className="flex items-center gap-1.5 pt-1">
+          <Hint tip={t("steward.people.copy-discord-id")}>
+            <button
+              type="button"
+              onClick={copyDiscordId}
+              aria-label={t("steward.people.copy-discord-id")}
+              className="inline-flex items-center gap-1.5 rounded-sm px-1 py-0.5 font-mono text-caption text-muted-foreground outline-none hover:bg-control hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span>{person.discordId}</span>
+              <CopyIcon aria-hidden className="size-3" />
+            </button>
+          </Hint>
+        </div>
+      </div>
+
+      <PersonStats detail={detail} now={now} />
+
+      <Tabs
+        value={tab}
+        onValueChange={(next) => {
+          if (isPersonTab(next)) setTab(next)
+        }}
+        className="flex flex-col gap-4"
+      >
+        <TabsList>
+          <TabsTrigger value="periods">{t("steward.people.periods")}</TabsTrigger>
+          {person.minecraftUuid ? (
+            <TabsTrigger value="inventories">{t("steward.people.inventories")}</TabsTrigger>
+          ) : null}
+          <TabsTrigger value="payments">{t("steward.payments.title")}</TabsTrigger>
+          <TabsTrigger value="journal">{t("steward.journal.title")}</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="periods">
+          <PersonPeriods person={person} now={now} />
+        </TabsContent>
+
+        {person.minecraftUuid ? (
+          <TabsContent value="inventories">
+            <PersonInventories person={person} />
+          </TabsContent>
+        ) : null}
+
+        <TabsContent value="payments">
+          <QueryState
+            query={payments}
+            empty={{ title: t("steward.people.no-payment") }}
+            isEmpty={(list) => list.length === 0}
+          >
+            {(list) => <PaymentsTable payments={list} now={now} person={false} />}
+          </QueryState>
+        </TabsContent>
+
+        <TabsContent value="journal">
+          <JournalStream
+            q={person.discordId}
+            days={false}
+            person={person.discordId}
+            empty={t("steward.people.no-entry")}
+          />
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }
 
+/** One stat figure paired with an inline pencil button to open its edit dialog. */
+function EditableFigure({ value, label, onEdit }: { value: ReactNode; label: string; onEdit: () => void }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span>{value}</span>
+      <Hint tip={label}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={label}
+          onClick={onEdit}
+          className="text-muted-foreground hover:text-foreground"
+        >
+          <PencilSimpleIcon aria-hidden className="size-3.5" />
+        </Button>
+      </Hint>
+    </span>
+  )
+}
+
 /** Without a person, each figure keeps its place with a bar. */
-function PersonStats({ person, people, now }: { person?: Person; people?: readonly Person[]; now?: number }) {
+function PersonStats({ detail, now }: { detail?: PersonDetail; now?: number }) {
+  const person = detail?.person
+  const [editing, setEditing] = useState<"playtime" | "aura" | "spins" | null>(null)
+  const close = (open: boolean) => (open ? null : setEditing(null))
   const badge = "text-body font-normal"
   return (
-    <div className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">
-      <Stat
-        label={t("steward.people.guild")}
-        value={person ? <Entity id={person.discordId} kind="discord" /> : undefined}
-        hint={person ? <MemberBadge state={person.memberState} /> : undefined}
-        valueClassName={badge}
-      />
-      <Stat
-        label={t("steward.people.access")}
-        value={person && now !== undefined ? <AccessBadge person={person} now={now} /> : undefined}
-        valueClassName={badge}
-      />
-      <Stat
-        label={t("steward.people.minecraft")}
-        value={
-          person ? (
-            person.minecraftUuid ? (
-              <Entity id={person.minecraftUuid} kind="minecraft" />
-            ) : (
-              <LinkBadge person={person} />
-            )
-          ) : undefined
-        }
-        hint={person?.linked ? t("steward.people.linked-at", { at: person.linked }) : undefined}
-        valueClassName={badge}
-      />
-      <Stat
-        label={t("steward.people.roles")}
-        value={person && people ? <RoleBadges person={person} people={people} /> : undefined}
-        valueClassName={badge}
-      />
-      <Stat label={t("steward.people.playtime")} value={person ? span(person.playtimeSeconds, "minutes") : undefined} />
-      <Stat label={t("steward.people.aura")} value={person ? count(person.aura) : undefined} />
-      <Stat label={t("steward.people.spins")} value={person ? count(person.spins) : undefined} />
-      <Stat
-        label={t("steward.people.language")}
-        value={person?.locale}
-        hint={person ? t("steward.people.last-changed", { at: person.updated }) : undefined}
-      />
-      <Stat
-        label={t("steward.people.country")}
-        value={person ? (person.country ?? t("steward.people.not-chosen")) : undefined}
-      />
-      <Stat
-        label={t("steward.people.time-zone")}
-        value={person ? (person.timeZone ?? t("steward.people.network-zone")) : undefined}
-      />
-    </div>
+    <>
+      <div className="grid grid-cols-2 gap-x-4 gap-y-5 rounded-md border border-border p-4 sm:grid-cols-4">
+        <Stat
+          label={t("steward.people.guild")}
+          value={person ? <Entity id={person.discordId} kind="discord" person={person} /> : undefined}
+          hint={person ? <MemberBadge state={person.memberState} /> : undefined}
+          valueClassName={badge}
+        />
+        <Stat
+          label={t("steward.people.access")}
+          value={person && now !== undefined ? <AccessBadge person={person} now={now} /> : undefined}
+          valueClassName={badge}
+        />
+        <Stat
+          label={t("steward.people.minecraft")}
+          value={
+            person ? (
+              person.minecraftUuid ? (
+                <Entity id={person.minecraftUuid} kind="minecraft" person={person} />
+              ) : (
+                <LinkBadge person={person} />
+              )
+            ) : undefined
+          }
+          hint={person?.linked ? t("steward.people.linked-at", { at: person.linked }) : undefined}
+          valueClassName={badge}
+        />
+        <Stat
+          label={t("steward.people.roles")}
+          value={
+            person ? (
+              <RoleBadges
+                person={person}
+                granterName={detail?.adminGrantedByName}
+                packExemptByName={detail?.packExemptByName}
+              />
+            ) : undefined
+          }
+          valueClassName={badge}
+        />
+        <Stat
+          label={t("steward.people.playtime")}
+          value={
+            person ? (
+              <EditableFigure
+                value={span(person.playtimeSeconds, "minutes")}
+                label={t("steward.people.edit-playtime")}
+                onEdit={() => setEditing("playtime")}
+              />
+            ) : undefined
+          }
+          valueClassName="text-heading font-semibold tnum"
+        />
+        <Stat
+          label={t("steward.people.aura")}
+          value={
+            person ? (
+              <EditableFigure
+                value={count(person.aura)}
+                label={t("steward.people.edit-aura")}
+                onEdit={() => setEditing("aura")}
+              />
+            ) : undefined
+          }
+          valueClassName="text-heading font-semibold tnum"
+        />
+        <Stat
+          label={t("steward.people.spins")}
+          value={
+            person ? (
+              <EditableFigure
+                value={count(person.spins)}
+                label={t("steward.people.edit-spins")}
+                onEdit={() => setEditing("spins")}
+              />
+            ) : undefined
+          }
+          valueClassName="text-heading font-semibold tnum"
+        />
+        <Stat
+          label={t("steward.people.language")}
+          value={person?.locale}
+          hint={person ? t("steward.people.last-changed", { at: person.updated }) : undefined}
+        />
+        <Stat
+          label={t("steward.people.country")}
+          value={person ? (person.country ?? t("steward.people.not-chosen")) : undefined}
+        />
+        <Stat
+          label={t("steward.people.time-zone")}
+          value={person ? (person.timeZone ?? t("steward.people.network-zone")) : undefined}
+        />
+      </div>
+      {person && editing === "playtime" ? <PlaytimeDialog person={person} open onOpenChange={close} /> : null}
+      {person && editing === "aura" ? <AuraDialog person={person} open onOpenChange={close} /> : null}
+      {person && editing === "spins" ? <SpinsDialog person={person} open onOpenChange={close} /> : null}
+    </>
   )
 }
 
@@ -163,70 +299,68 @@ function PersonPeriods({ person, now }: { person: Person; now: number }) {
   const grants = useGrants(person.discordId)
 
   return (
-    <>
-      <QueryState
-        query={grants}
-        empty={{ title: t("steward.people.no-period") }}
-        isEmpty={(list: Grant[]) => list.length === 0}
-      >
-        {(list) => (
-          <DataTable
-            rows={list}
-            waiting={3}
-            rowKey={(row) => row.id}
-            columns={[
-              {
-                head: t("steward.people.source-column"),
-                phone: { line: 1, side: "start" },
-                render: (row) => t("steward.people.source", { source: choice(row.source) }) || row.source,
+    <QueryState
+      query={grants}
+      empty={{ title: t("steward.people.no-period") }}
+      isEmpty={(list: Grant[]) => list.length === 0}
+    >
+      {(list) => (
+        <DataTable
+          rows={list}
+          waiting={3}
+          rowKey={(row) => row.id}
+          columns={[
+            {
+              head: t("steward.people.source-column"),
+              phone: { line: 1, side: "start" },
+              render: (row) => t("steward.people.source", { source: choice(row.source) }) || row.source,
+            },
+            {
+              head: t("steward.people.window"),
+              grow: true,
+              phone: { line: 2, side: "wide" },
+              className: "text-muted-foreground tnum",
+              render: (row) => (
+                <span className="inline-flex flex-wrap items-center gap-1">
+                  {dateTime(row.validFrom)}
+                  <ArrowRightIcon aria-hidden className="size-3 shrink-0" />
+                  {dateTime(row.validUntil)}
+                </span>
+              ),
+            },
+            {
+              head: t("steward.people.state"),
+              phone: { line: 1, side: "end" },
+              waiting: <Skeleton className="h-5 w-24 rounded-full" />,
+              render: (row) => {
+                const state = grantTone(row, now)
+                return (
+                  <StatusBadge tone={state.tone} tipContent={row.revoked ? state.label : undefined}>
+                    {state.label}
+                  </StatusBadge>
+                )
               },
-              {
-                head: t("steward.people.window"),
-                grow: true,
-                phone: { line: 2, side: "wide" },
-                className: "text-muted-foreground tnum",
-                render: (row) => (
-                  <span className="inline-flex flex-wrap items-center gap-1">
-                    {dateTime(row.validFrom)}
-                    <ArrowRightIcon aria-hidden className="size-3 shrink-0" />
-                    {dateTime(row.validUntil)}
-                  </span>
+            },
+            {
+              head: t("steward.people.request"),
+              phone: { line: 3, side: "start", labelled: true },
+              render: (row) =>
+                row.paymentRequestId ? (
+                  <Tip content={row.paymentRequestId} className="font-mono text-xs">
+                    {shortId(row.paymentRequestId)}
+                  </Tip>
+                ) : (
+                  <Tip
+                    content={t("steward.people.request-gone", { source: choice(row.source) })}
+                    className="text-xs text-muted-foreground"
+                  >
+                    {NO_VALUE}
+                  </Tip>
                 ),
-              },
-              {
-                head: t("steward.people.state"),
-                phone: { line: 1, side: "end" },
-                waiting: <Skeleton className="h-5 w-24 rounded-full" />,
-                render: (row) => {
-                  const state = grantTone(row, now)
-                  return (
-                    <StatusBadge tone={state.tone} tipContent={row.revoked ? state.label : undefined}>
-                      {state.label}
-                    </StatusBadge>
-                  )
-                },
-              },
-              {
-                head: t("steward.people.request"),
-                phone: { line: 3, side: "start", labelled: true },
-                render: (row) =>
-                  row.paymentRequestId ? (
-                    <Tip content={row.paymentRequestId} className="font-mono text-xs">
-                      {shortId(row.paymentRequestId)}
-                    </Tip>
-                  ) : (
-                    <Tip
-                      content={t("steward.people.request-gone", { source: choice(row.source) })}
-                      className="text-xs text-muted-foreground"
-                    >
-                      {NO_VALUE}
-                    </Tip>
-                  ),
-              },
-            ]}
-          />
-        )}
-      </QueryState>
-    </>
+            },
+          ]}
+        />
+      )}
+    </QueryState>
   )
 }

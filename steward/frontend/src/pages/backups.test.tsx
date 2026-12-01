@@ -231,7 +231,10 @@ function backend(
     if (url === "/api/schedule") {
       return json(200, { backupAt: "04:45", zone: "Europe/Berlin", nextBackupAt: null })
     }
-    if (url === "/api/people") return json(200, over.people ?? [])
+    if (url.startsWith("/api/people")) {
+      const items = over.people ?? []
+      return json(200, { items, total: items.length })
+    }
     if (url === "/api/settings") return json(200, {})
     throw new Error(`the page asked for ${url}, which this test did not expect`)
   })

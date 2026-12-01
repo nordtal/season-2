@@ -22,18 +22,14 @@ describe("AccessPage - the whole row opens the person's page", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/users/214906139328839681"))
   })
 
-  it("leaves a click on a value to its own dialog, and a click inside that dialog too", async () => {
+  it("leaves a click on the row actions trigger to its menu without navigating", async () => {
     vi.stubGlobal("fetch", backend({ people: () => [person({ discordUsername: "alice", aura: 10 })] }))
     const { router } = draw(<AccessPage />)
 
     const row = await rowFor("alice")
-    fireEvent.click(assertElement(within(row).getAllByRole("button", { name: /^aura/i })[0] ?? null, "the aura"))
-    const dialog = await screen.findByRole("alertdialog")
-    fireEvent.click(within(dialog).getByLabelText(/^aura$/i))
-    await new Promise((resolve) => setTimeout(resolve, 0))
-
+    fireEvent.click(within(row).getByRole("button", { name: "Actions for alice" }))
+    expect(await screen.findByRole("dialog")).toBeTruthy()
     expect(router.state.location.pathname).toBe("/")
-    expect(screen.getByRole("alertdialog")).toBeTruthy()
   })
 
   it("leaves a tap on a tooltip to the tooltip, while a mouse click there opens the page", async () => {

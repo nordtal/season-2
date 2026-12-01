@@ -1,15 +1,18 @@
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
+import { TrashIcon } from "@/components/ui/icons"
 
 import type { GameIcons, InventoryStack, InventoryState, Person, PlayerInventories, StateMode } from "@/lib/api"
-import { useGameData, useInventories, useOpenInventory, useRemoveStack } from "@/lib/queries"
+import { useGameData, useInventories, useOpenInventory, useRefreshInventories, useRemoveStack } from "@/lib/queries"
 import { choice, t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { GameIcon } from "@/components/steward/game-icon"
 import { QueryState } from "@/components/steward/query-state"
 import { Hint, StatusBadge, type Tone } from "@/components/steward/status"
 import { ServiceName } from "@/components/steward/service-name"
+import { TERM_ICON } from "@/components/steward/term-icons"
 import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
@@ -23,10 +26,15 @@ const MAIN = slots(9, 36)
 const HOTBAR = slots(0, 9)
 const ENDER_CHEST = slots(0, 27)
 
-/** The servers Steward can ask to open an editor; limbo keeps no state. */
-const EDITED = new Set(["smp", "hunger-games"])
-
 const TONE: Record<InventoryState["status"], Tone> = { HELD: "ok", AWAY: "idle", STORED: "idle" }
+
+const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
+
+function formatEnchantment(id: string, level: number, names: ReadonlyMap<string, string>): string {
+  const label = names.get(id) ?? id
+  const numeral = level >= 1 && level < ROMAN.length ? ROMAN[level] : String(level)
+  return `${label} ${numeral}`
+}
 
 /** The Survival and Creative states of a person's player on each server. */
 export function PersonInventories({ person }: { person: Person }) {
@@ -56,9 +64,14 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
     () => new Map((game.data?.registries.item ?? []).map((entry) => [entry.id, entry.text ?? entry.id])),
     [game.data],
   )
-  const [picked, setPicked] = useState<InventoryStack>()
+  const enchantmentNames = useMemo(
+    () => new Map((game.data?.registries.enchantment ?? []).map((entry) => [entry.id, entry.text ?? entry.id])),
+    [game.data],
+  )
+  const [removing, setRemoving] = useState<InventoryStack>()
   const remove = useRemoveStack(person.discordId)
   const opening = useOpenInventory(person.discordId)
+  const refresh = useRefreshInventories(person.discordId)
   const nameOf = (item: string) => names.get(item) ?? item
 
   const grid = (label: string, shown: number[], container: InventoryStack["container"]) => (
@@ -68,12 +81,13 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
       stacks={state.stacks.filter((stack) => stack.container === container)}
       icons={game.data?.icons}
       nameOf={nameOf}
-      pick={setPicked}
+      enchantmentNames={enchantmentNames}
+      onRemove={setRemoving}
     />
   )
 
   const edit = (container: InventoryStack["container"]) =>
-    state.mode === "SURVIVAL" && EDITED.has(state.server) ? (
+    state.editable ? (
       <Button
         variant="outline"
         size="sm"
@@ -135,6 +149,24 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
           {t("steward.people.inventory-status", { status: choice(state.status), server: state.server })}
         </StatusBadge>
         <span className="text-sm text-muted-foreground tnum">{t("steward.people.level", { level: state.level })}</span>
+        {answer.online && answer.online === state.server && state.editable ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={refresh.isPending}
+            onClick={() =>
+              refresh.mutate(undefined, {
+                onSuccess: () => toast.success(t("steward.people.inventory-refreshed", { server: answer.online! })),
+                onError: (failure) =>
+                  toast.error(t("steward.people.inventory-refresh-failed"), { description: failure.message }),
+              })
+            }
+          >
+            <TERM_ICON.checkForUpdates aria-hidden />
+            {t("steward.people.refresh-inventory")}
+          </Button>
+        ) : null}
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -151,31 +183,157 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
       </div>
 
       <AskThenAct
-        open={picked !== undefined}
+        open={removing !== undefined}
         onOpenChange={(open) => {
-          if (!open) setPicked(undefined)
+          if (!open) setRemoving(undefined)
         }}
-        title={picked ? t("steward.people.remove-stack", { item: nameOf(picked.item), amount: picked.amount }) : ""}
+        title={
+          removing ? t("steward.people.remove-stack", { item: nameOf(removing.item), amount: removing.amount }) : ""
+        }
         description={t("steward.people.remove-stack-loss", { server: state.server })}
         action={t("steward.form.remove")}
         destructive
         act={() =>
-          picked &&
+          removing &&
           remove
             .mutateAsync({
               server: state.server,
               mode: state.mode,
-              container: picked.container,
-              slot: picked.slot,
-              item: picked.item,
-              amount: picked.amount,
+              container: removing.container,
+              slot: removing.slot,
+              item: removing.item,
+              amount: removing.amount,
             })
             .then(() =>
-              toast.success(t("steward.people.stack-removed", { item: nameOf(picked.item), amount: picked.amount })),
+              toast.success(
+                t("steward.people.stack-removed", { item: nameOf(removing.item), amount: removing.amount }),
+              ),
             )
         }
       />
     </div>
+  )
+}
+
+/** One occupied slot with a detail popover showing item metadata before any removal. */
+function StackSlot({
+  stack,
+  icons,
+  nameOf,
+  enchantmentNames,
+  onRemove,
+}: {
+  stack: InventoryStack
+  icons: GameIcons | undefined
+  nameOf: (item: string) => string
+  enchantmentNames: ReadonlyMap<string, string>
+  onRemove: (stack: InventoryStack) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const baseName = nameOf(stack.item)
+  const title = stack.displayName ?? baseName
+  const label = t("steward.people.stack", { item: title, amount: stack.amount })
+  const hasEnchants = stack.enchantments.length > 0
+  const remaining =
+    stack.damage !== undefined && stack.maxDamage !== undefined
+      ? Math.max(0, stack.maxDamage - stack.damage)
+      : undefined
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Hint tip={open ? undefined : label}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            aria-label={label}
+            className="relative flex aspect-square items-center justify-center rounded-sm border border-border bg-secondary outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <GameIcon icons={icons} item={stack.item} size={24} />
+            {hasEnchants ? (
+              <span aria-hidden className="absolute top-0.5 left-0.5 size-1.5 rounded-full bg-enchantment" />
+            ) : null}
+            {stack.amount > 1 ? (
+              <span className="absolute right-0.5 bottom-0 text-badge leading-none font-semibold tnum">
+                {stack.amount}
+              </span>
+            ) : null}
+          </button>
+        </PopoverTrigger>
+      </Hint>
+      <PopoverContent className="flex w-64 flex-col gap-3 p-3" align="start">
+        <div className="flex items-start gap-2.5">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-sm border border-border bg-control">
+            <GameIcon icons={icons} item={stack.item} size={24} />
+          </div>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="truncate text-body font-medium text-foreground">{title}</span>
+            {stack.displayName && stack.displayName !== baseName && baseName !== stack.item ? (
+              <span className="truncate text-caption text-muted-foreground">{baseName}</span>
+            ) : null}
+            <span className="truncate font-mono text-caption text-muted-foreground">{stack.item}</span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 text-caption text-muted-foreground tnum">
+          <span>{t("steward.people.stack-slot", { slot: stack.slot })}</span>
+          <span>{t("steward.people.stack-amount", { amount: stack.amount })}</span>
+        </div>
+
+        {hasEnchants ? (
+          <ul className="flex flex-col gap-0.5">
+            {stack.enchantments.map((ench) => (
+              <li key={ench.id} className="text-caption text-enchantment">
+                {formatEnchantment(ench.id, ench.level, enchantmentNames)}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        {stack.lore.length > 0 ? (
+          <div className="flex flex-col gap-0.5 border-t border-border pt-2">
+            {stack.lore.map((line, index) => (
+              <p key={index} className="text-caption text-muted-foreground">
+                {line}
+              </p>
+            ))}
+          </div>
+        ) : null}
+
+        {remaining !== undefined && stack.maxDamage !== undefined ? (
+          <div className="flex flex-col gap-1 border-t border-border pt-2">
+            <span className="text-caption text-muted-foreground tnum">
+              {t("steward.people.stack-durability", { remaining, max: stack.maxDamage })}
+            </span>
+          </div>
+        ) : stack.damage !== undefined && stack.damage > 0 ? (
+          <span className="border-t border-border pt-2 text-caption text-muted-foreground tnum">
+            {t("steward.people.stack-damage", { damage: stack.damage })}
+          </span>
+        ) : null}
+
+        {stack.contentsCount !== undefined ? (
+          <span className="border-t border-border pt-2 text-caption text-muted-foreground tnum">
+            {t("steward.people.stack-contents", { count: stack.contentsCount })}
+          </span>
+        ) : null}
+
+        <div className="border-t border-border pt-2">
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            className="w-full"
+            onClick={() => {
+              setOpen(false)
+              onRemove(stack)
+            }}
+          >
+            <TrashIcon aria-hidden />
+            {t("steward.people.stack-remove")}
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -186,14 +344,16 @@ function SlotGrid({
   stacks,
   icons,
   nameOf,
-  pick,
+  enchantmentNames,
+  onRemove,
 }: {
   label: string
   shown: number[]
   stacks: InventoryStack[]
   icons: GameIcons | undefined
   nameOf: (item: string) => string
-  pick: (stack: InventoryStack) => void
+  enchantmentNames: ReadonlyMap<string, string>
+  onRemove: (stack: InventoryStack) => void
 }) {
   const bySlot = new Map(stacks.map((stack) => [stack.slot, stack]))
   return (
@@ -205,23 +365,15 @@ function SlotGrid({
           if (!stack) {
             return <div key={slot} aria-hidden className="aspect-square rounded-sm border border-border bg-card" />
           }
-          const name = t("steward.people.stack", { item: nameOf(stack.item), amount: stack.amount })
           return (
-            <Hint key={slot} tip={name}>
-              <button
-                type="button"
-                aria-label={name}
-                onClick={() => pick(stack)}
-                className="relative flex aspect-square items-center justify-center rounded-sm border border-border bg-secondary outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <GameIcon icons={icons} item={stack.item} size={24} />
-                {stack.amount > 1 ? (
-                  <span className="absolute right-0.5 bottom-0 text-badge leading-none font-semibold tnum">
-                    {stack.amount}
-                  </span>
-                ) : null}
-              </button>
-            </Hint>
+            <StackSlot
+              key={slot}
+              stack={stack}
+              icons={icons}
+              nameOf={nameOf}
+              enchantmentNames={enchantmentNames}
+              onRemove={onRemove}
+            />
           )
         })}
       </div>

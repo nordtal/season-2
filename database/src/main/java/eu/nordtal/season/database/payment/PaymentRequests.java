@@ -69,6 +69,11 @@ public final class PaymentRequests {
         return dao.recent(Math.max(1, limit));
     }
 
+    /** Returns one filtered and cursor-paginated slice of payment requests with full-table totals. */
+    public PaymentsSlice page(final PaymentsQuery query) {
+        return jdbi.withHandle(handle -> PaymentSearch.page(handle, query));
+    }
+
     public List<PaymentRequest> allOpen() {
         return dao.allOpen();
     }

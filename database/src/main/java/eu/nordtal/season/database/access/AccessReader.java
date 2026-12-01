@@ -89,5 +89,8 @@ public interface AccessReader {
      */
     List<Person> people(int limit);
 
+    /** Returns one filtered, sorted and cursor-paged slice of the roster with its total matching count. */
+    PeopleSlice peoplePage(PeopleQuery query);
+
     Optional<Person> personOf(DiscordId discordId);
 }

@@ -380,4 +380,46 @@ public interface PeoplePage {
 
     @Name("Editor not opened")
     MessageRef editorNotOpened();
+
+    @Name("Edit playtime")
+    MessageRef editPlaytime();
+
+    @Name("Edit aura")
+    MessageRef editAura();
+
+    @Name("Edit extra spins")
+    MessageRef editSpins();
+
+    @Name("Refresh inventory")
+    MessageRef refreshInventory();
+
+    @Name("Inventory refreshed")
+    MessageRef inventoryRefreshed(@Arg("server") @Example("smp") String server);
+
+    @Name("Inventory refresh failed")
+    MessageRef inventoryRefreshFailed();
+
+    @Name("Stack slot")
+    MessageRef stackSlot(@Arg("slot") @Example("0") int slot);
+
+    @Name("Stack amount")
+    MessageRef stackAmount(@Arg("amount") @Example("16") int amount);
+
+    @Name("Stack durability")
+    MessageRef stackDurability(@Arg("remaining") @Example("1611") int remaining, @Arg("max") @Example("2031") int max);
+
+    @Name("Stack damage")
+    MessageRef stackDamage(@Arg("damage") @Example("420") int damage);
+
+    @Name("Stack contents")
+    MessageRef stackContents(@Arg("count") @Example("3") int count);
+
+    @Name("Remove stack action")
+    MessageRef stackRemove();
+
+    @Name("Copy Discord ID")
+    MessageRef copyDiscordId();
+
+    @Name("Discord ID copied")
+    MessageRef discordIdCopied();
 }

@@ -58,8 +58,8 @@ interface OnlineRosterDao {
         prune(now);
     }
 
-    @SqlQuery("SELECT mc_uuid, mc_name, subject, updated FROM online_player")
-    List<OnlinePlayer> current();
+    @SqlQuery("SELECT mc_uuid, mc_name, subject, updated FROM online_player WHERE updated >= :cutoff")
+    List<OnlinePlayer> current(@Bind("cutoff") OffsetDateTime cutoff);
 
     /** A presence with an {@link OffsetDateTime}. */
     record BoundPresence(UUID uuid, String name, @Nullable String subject, OffsetDateTime updated) {}

@@ -19,7 +19,7 @@ import java.util.Objects;
 public final class ServicesApi {
 
     /** The age after which a row counts as absent. */
-    static final Duration STALE_AFTER = OnlineDirectory.WRITE_INTERVAL.multipliedBy(3);
+    static final Duration STALE_AFTER = OnlineRoster.STALE_AFTER;
 
     /** The subject of the network total and of the whole player list. */
     static final String PROXY = "proxy";

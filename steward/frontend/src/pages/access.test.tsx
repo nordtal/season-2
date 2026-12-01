@@ -86,8 +86,8 @@ describe("AccessPage - search over four things", () => {
 
     fireEvent.change(screen.getByLabelText(/filter/i), { target: { value: "AliceMC" } })
 
+    await waitFor(() => expect(screen.queryByText("bob")).toBeNull())
     expect(await screen.findAllByText("Ally")).toBeTruthy()
-    expect(screen.queryByText("bob")).toBeNull()
   })
 
   it("finds an account by its Minecraft uuid, although the uuid is never shown", async () => {
@@ -99,6 +99,7 @@ describe("AccessPage - search over four things", () => {
       target: { value: "11111111-2222-3333-4444-555555555555" },
     })
 
+    await waitFor(() => expect(screen.queryByText("bob")).toBeNull())
     expect(await screen.findAllByText("Ally")).toBeTruthy()
     expect(IDENTIFIER_PATTERN.test(document.body.textContent ?? "")).toBe(false)
   })
@@ -110,8 +111,8 @@ describe("AccessPage - search over four things", () => {
 
     fireEvent.change(screen.getByLabelText(/filter/i), { target: { value: "214906139328839681" } })
 
+    await waitFor(() => expect(screen.queryByText("bob")).toBeNull())
     expect(await screen.findAllByText("Ally")).toBeTruthy()
-    expect(screen.queryByText("bob")).toBeNull()
   })
 
   it("finds an account by its Discord username", async () => {
@@ -121,8 +122,8 @@ describe("AccessPage - search over four things", () => {
 
     fireEvent.change(screen.getByLabelText(/filter/i), { target: { value: "bob" } })
 
+    await waitFor(() => expect(screen.queryByText("Ally")).toBeNull())
     expect(await screen.findAllByText("bob")).toBeTruthy()
-    expect(screen.queryByText("Ally")).toBeNull()
   })
 })
 
@@ -450,11 +451,10 @@ describe("AccessPage - the actions of a row depend on that row", () => {
     expect(slots(await rowFor("quiet"))).toEqual(card)
     expect(slots(await rowFor("player"))).toEqual(card)
     const figures = assertElement((await rowFor("player")).querySelector(":scope > td:nth-child(3)"), "the figures")
-    expect(
-      within(figures)
-        .getAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual(["1h", "40", "2"])
+    expect(within(figures).queryAllByRole("button")).toEqual([])
+    expect(figures.textContent).toContain("1h")
+    expect(figures.textContent).toContain("40")
+    expect(figures.textContent).toContain("2")
   })
 
   it("names a paying person's missing Minecraft link and a left guild beside the name", async () => {

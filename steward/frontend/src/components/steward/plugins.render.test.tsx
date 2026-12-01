@@ -124,7 +124,9 @@ const AVAILABLE = {
 function backend(available: () => Response) {
   return vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url: string) => {
     if (url === "/api/services/smp/plugins") return json(200, PLUGINS)
-    if (url === "/api/people") return json(200, [{ discordId: "300000000000000077", discordDisplayName: "Alex" }])
+    if (url.startsWith("/api/people")) {
+      return json(200, { items: [{ discordId: "300000000000000077", discordDisplayName: "Alex" }], total: 1 })
+    }
     if (url === "/api/settings") return json(200, { minecraftHeadBaseUrl: "" })
     if (url.startsWith("/api/updates/available")) return available()
     return json(404, { error: `not stubbed: ${url}` })

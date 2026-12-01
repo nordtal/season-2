@@ -51,7 +51,8 @@ const ALLOWED = new Map<string, { count: number; reason: string }>([
   ["pages/backups.tsx", { count: 1, reason: "archive filename and command output" }],
   ["pages/npcs.tsx", { count: 1, reason: "NPC world coordinates" }],
   ["pages/payments.tsx", { count: 1, reason: "payment reference identifier" }],
-  ["pages/person.tsx", { count: 1, reason: "UUID and Discord snowflake" }],
+  ["pages/person-inventories.tsx", { count: 1, reason: "Minecraft item identifier" }],
+  ["pages/person.tsx", { count: 2, reason: "UUID and copyable Discord snowflake" }],
   ["pages/updates.tsx", { count: 1, reason: "image tag and version identifier" }],
 ])
 

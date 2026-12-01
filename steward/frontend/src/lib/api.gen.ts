@@ -352,6 +352,22 @@ export type Person = {
   lastSeen?: string
 }
 
+export type PeopleView = {
+  items: Person[]
+  total: number
+  next?: string
+  adminNames: Record<string, string>
+  revocableBranchSizes: Record<string, number>
+}
+
+export type PersonDetail = {
+  person: Person
+  adminGrantedByName?: string
+  packExemptByName?: string
+  canRevokeAdmin: boolean
+  adminBranchSize: number
+}
+
 export type Grant = {
   id: string
   discordId: string
@@ -382,6 +398,12 @@ export type Payment = {
   tabCancelled?: string
   matchedCents?: number
   matchedBy?: PaymentMatch
+}
+
+export type PaymentsSlice = {
+  items: PaymentSummary[]
+  next?: string
+  totals: PaymentTotals
 }
 
 export type JournalEntry = {
@@ -934,6 +956,7 @@ export type InventoryState = {
   level: number
   progress: number
   saved: string
+  editable: boolean
   stacks: InventoryStack[]
 }
 
@@ -1031,6 +1054,41 @@ export type TabRefusal =
   | "UNKNOWN"
 
 export type PaymentMatch = "TAB" | "REFERENCE" | "MANUAL"
+
+export type PaymentSummary = {
+  id: string
+  reference: string
+  discordId: string
+  days: number
+  amountCents: number
+  donationCents: number
+  status: PaymentRequestStatus
+  bunqTabId?: number
+  shareUrl?: string
+  bunqPaymentId?: number
+  created: string
+  expires: string
+  settled?: string
+  tabRefusal?: TabRefusal
+  tabFailed?: string
+  tabCancelled?: string
+  matchedCents?: number
+  matchedBy?: PaymentMatch
+  discordUsername?: string
+  discordDisplayName?: string
+  discordAvatarUrl?: string
+  minecraftUuid?: string
+  mcName?: string
+}
+
+export type PaymentTotals = {
+  openCount: number
+  overdueCount: number
+  paidCount: number
+  paidCents: number
+  donationCents: number
+  requestedCents: number
+}
 
 export type JournalAction =
   | "ADMIN_ROOT"
@@ -1587,6 +1645,12 @@ export type InventoryStack = {
   slot: number
   item: string
   amount: number
+  displayName?: string
+  enchantments: Enchantment[]
+  lore: string[]
+  damage?: number
+  maxDamage?: number
+  contentsCount?: number
 }
 
 export type Corner = {
@@ -1850,6 +1914,11 @@ export type AlertTargetKind =
 export type ChangeImage = "PULLED" | "KEPT"
 
 export type PruneRule = "RETENTION" | "OVER_BUDGET"
+
+export type Enchantment = {
+  id: string
+  level: number
+}
 
 export type PlateColour = "BLUE" | "RED" | "AMBER" | "GREEN" | "TEAL" | "VIOLET" | "ROSE" | "SLATE"
 

@@ -159,6 +159,21 @@ class OnlineRosterIntegrationTest {
         assertThrows(IllegalArgumentException.class, () -> new OnlineRoster.Presence(ADA, " ", "smp"));
     }
 
+    @Test
+    void rowsOlderThanStaleAfterDropOutOfCurrent() {
+        final Instant now = Instant.parse("2026-10-01T12:00:00Z");
+        final OnlineRoster writer = OnlineRoster.using(dataSource, () -> now);
+        writer.replace(List.of(new OnlineRoster.Presence(ADA, "Ada", "smp")));
+
+        final OnlineRoster atEdge = OnlineRoster.using(dataSource, () -> now.plus(OnlineRoster.STALE_AFTER));
+        assertEquals(
+                List.of(ADA), atEdge.current().stream().map(OnlinePlayer::uuid).toList());
+
+        final OnlineRoster pastEdge = OnlineRoster.using(
+                dataSource, () -> now.plus(OnlineRoster.STALE_AFTER).plusSeconds(1));
+        assertTrue(pastEdge.current().isEmpty(), "stale presence rows must not appear in current()");
+    }
+
     private long count(final String sql) {
         try (Connection connection = dataSource.getConnection();
                 Statement statement = connection.createStatement();

@@ -34,6 +34,99 @@ import org.junit.jupiter.api.Test;
 class RosterApiTest extends WebTestSupport {
 
     @Test
+    void aPersonsDetailAndServerPagedRosterWorkEndToEnd() throws Exception {
+        final String u1 = "700000000000000101";
+        final String u2 = "700000000000000102";
+        final String u3 = "700000000000000103";
+        sql("INSERT INTO discord_user (discord_id, discord_username, discord_display_name, admin, admin_granted_by,"
+                + " admin_granted_at, donor) VALUES"
+                + " ('" + u1 + "', 'alpha_u', 'Alpha', true, '1', now(), true),"
+                + " ('" + u2 + "', 'beta_u', 'Beta', false, NULL, NULL, false),"
+                + " ('" + u3 + "', 'gamma_u', 'Gamma', false, NULL, NULL, false)");
+        sql("INSERT INTO smp_player (discord_id, aura) VALUES ('" + u1 + "', 50), ('" + u2 + "', 10), ('" + u3
+                + "', 90)");
+        try {
+            final HttpResponse<String> detail = get("/api/people/" + u1);
+            assertEquals(200, detail.statusCode(), detail.body());
+            final JsonObject detailBody = GSON.fromJson(detail.body(), JsonObject.class);
+            assertEquals(
+                    u1, detailBody.getAsJsonObject("person").get("discordId").getAsString());
+            assertTrue(detailBody.get("canRevokeAdmin").getAsBoolean());
+            assertEquals(404, get("/api/people/700000000000000999").statusCode());
+
+            final JsonObject p1 = GSON.fromJson(
+                    get("/api/people?q=_u&sort=aura&dir=desc&limit=2").body(), JsonObject.class);
+            assertEquals(3, p1.get("total").getAsInt());
+            assertEquals(u3, firstId(p1));
+            final String next =
+                    java.net.URLEncoder.encode(p1.get("next").getAsString(), java.nio.charset.StandardCharsets.UTF_8);
+            final JsonObject p2 = GSON.fromJson(
+                    get("/api/people?q=_u&sort=aura&dir=desc&limit=2&after=" + next)
+                            .body(),
+                    JsonObject.class);
+            assertEquals(1, p2.getAsJsonArray("items").size());
+            assertEquals(u2, firstId(p2));
+            assertEquals(400, get("/api/people?after=not-a-cursor").statusCode());
+        } finally {
+            sql("DELETE FROM smp_player WHERE discord_id IN ('" + u1 + "', '" + u2 + "', '" + u3 + "')");
+            sql("DELETE FROM discord_user WHERE discord_id IN ('" + u1 + "', '" + u2 + "', '" + u3 + "')");
+        }
+    }
+
+    @Test
+    void paymentTotalsAndFiltersWorkEndToEnd() throws Exception {
+        final String u1 = "700000000000000111";
+        final String u2 = "700000000000000112";
+        sql("INSERT INTO discord_user (discord_id, discord_username, discord_display_name) VALUES" + " ('" + u1
+                + "', 'alpha_p', 'AlphaPay'), ('" + u2 + "', 'beta_p', 'BetaPay')");
+        final PaymentRequests payments = new PaymentRequests(WebFixture.postgres.dataSource());
+        final PaymentRequest paid = payments.open(DiscordId.of(u1), 30, 500, 200, 24);
+        sql("UPDATE payment_request SET status = 'PAID', settled = now(), matched_cents = 700,"
+                + " matched_by = 'MANUAL' WHERE id = '" + paid.id() + "'");
+        final PaymentRequest overdue = payments.open(DiscordId.of(u2), 30, 500, 0, 24);
+        sql("UPDATE payment_request SET expires = now() - interval '2 hours' WHERE id = '" + overdue.id() + "'");
+        try {
+            final HttpResponse<String> payRes = get("/api/payments?q=AlphaPay&limit=10");
+            assertEquals(200, payRes.statusCode(), payRes.body());
+            final JsonObject payBody = GSON.fromJson(payRes.body(), JsonObject.class);
+            assertEquals(1, payBody.getAsJsonArray("items").size());
+            assertEquals(
+                    "AlphaPay",
+                    payBody.getAsJsonArray("items")
+                            .get(0)
+                            .getAsJsonObject()
+                            .get("discordDisplayName")
+                            .getAsString());
+            final JsonObject totals = payBody.getAsJsonObject("totals");
+            assertTrue(totals.get("paidCount").getAsInt() >= 1
+                    && totals.get("openCount").getAsInt() >= 1);
+            assertTrue(totals.get("overdueCount").getAsInt() >= 1
+                    && totals.get("paidCents").getAsLong() >= 700);
+            assertTrue(totals.get("donationCents").getAsLong() >= 200);
+            assertEquals(400, get("/api/payments?after=not-a-cursor").statusCode());
+            assertEquals(400, get("/api/payments?status=BOGUS").statusCode());
+            final JsonObject overdueBody =
+                    GSON.fromJson(get("/api/payments?overdue=true").body(), JsonObject.class);
+            assertTrue(overdueBody.getAsJsonArray("items").asList().stream()
+                    .anyMatch(item -> item.getAsJsonObject()
+                            .get("reference")
+                            .getAsString()
+                            .equals(overdue.reference())));
+        } finally {
+            sql("DELETE FROM payment_request WHERE discord_id IN ('" + u1 + "', '" + u2 + "')");
+            sql("DELETE FROM discord_user WHERE discord_id IN ('" + u1 + "', '" + u2 + "')");
+        }
+    }
+
+    private static String firstId(final JsonObject page) {
+        return page.getAsJsonArray("items")
+                .get(0)
+                .getAsJsonObject()
+                .get("discordId")
+                .getAsString();
+    }
+
+    @Test
     void aPersonsPaymentsAreTheirsAloneNewestFirst() throws Exception {
         final PaymentRequests payments = new PaymentRequests(WebFixture.postgres.dataSource());
         final String ally = "700000000000000001";

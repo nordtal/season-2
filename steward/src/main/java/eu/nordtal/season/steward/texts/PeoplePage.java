@@ -2,6 +2,7 @@ package eu.nordtal.season.steward.texts;
 
 import eu.nordtal.season.database.access.AccessSource;
 import eu.nordtal.season.database.access.MemberState;
+import eu.nordtal.season.database.mode.ModeStateStore.Container;
 import eu.nordtal.season.database.mode.ModeStateStore.Mode;
 import eu.nordtal.season.database.mode.ModeStateStore.Status;
 import eu.nordtal.season.messages.MessageRef;
@@ -379,7 +380,7 @@ public interface PeoplePage {
     MessageRef stackRemoved(@Arg("item") @Example("Diamond") String item, @Arg("amount") @Example("16") int amount);
 
     @Name("Edit in the game")
-    MessageRef editInGame();
+    MessageRef editInGame(@Arg("container") Container container);
 
     @Name("Editor opened")
     MessageRef editorOpened(@Arg("server") @Example("smp") String server);

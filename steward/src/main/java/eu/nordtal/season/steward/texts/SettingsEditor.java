@@ -97,6 +97,12 @@ public interface SettingsEditor {
     @Name("Environment override tip")
     MessageRef envOverrideTip();
 
+    @Name("Environment override badge")
+    MessageRef envShort();
+
+    @Name("Environment overrides of a group")
+    MessageRef envPinnedCount(@Arg("count") @Example("2") int count);
+
     @Name("Pick a colour")
     MessageRef pickColour();
 

@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react"
+import { useEffect, useId, type ReactNode } from "react"
 
 import { EmptyState } from "@/components/steward/empty-state"
 import { Failure, SkeletonText } from "@/components/steward/query-state"
@@ -30,6 +30,7 @@ export function SettingsWorkspace({
   groups,
   focus,
   fill = false,
+  embedded = false,
   children,
 }: {
   title: string
@@ -38,8 +39,11 @@ export function SettingsWorkspace({
   focus?: string
   /** A workspace such as a plan fills the frame and scrolls its own panes. A form scrolls as one. */
   fill?: boolean
+  /** Renders in-flow without the fixed-height split-pane frame or inner scroll area, for scrolling pages. */
+  embedded?: boolean
   children: ReactNode
 }) {
+  const headingId = useId()
   const loading = groups.some((group) => group.loading)
   const failure = groups.find((group) => group.failure !== null)?.failure ?? null
   const missing = failure instanceof ApiError && failure.status === 404
@@ -108,6 +112,8 @@ export function SettingsWorkspace({
     </div>
   ) : fill ? (
     <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+  ) : embedded ? (
+    <div className="flex flex-col gap-6 p-4">{children}</div>
   ) : (
     <ScrollArea className="min-h-0 flex-1">
       <div className="flex flex-col gap-8 p-4">{children}</div>
@@ -117,14 +123,16 @@ export function SettingsWorkspace({
   return (
     <section
       data-slot="settings-workspace"
-      aria-label={title}
+      aria-labelledby={headingId}
       className={cn(
         "flex min-w-0 flex-col overflow-clip rounded-lg border border-border bg-background",
-        "lg:h-settings-workspace lg:min-h-96",
+        !embedded && "lg:h-settings-workspace lg:min-h-96",
       )}
     >
       <header className="flex min-h-control shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2">
-        <h2 className="font-heading text-heading font-semibold tracking-tight">{title}</h2>
+        <h2 id={headingId} className="font-heading text-heading font-semibold tracking-tight">
+          {title}
+        </h2>
       </header>
       {refused.map((group) => (
         <div
@@ -156,7 +164,7 @@ export function SettingsWorkspace({
         onJumpToError={draft.errorField === undefined ? undefined : () => focusField(draft.errorField)}
         onDiscard={draft.discard}
         onSave={saveAll}
-        className="max-lg:sticky max-lg:bottom-0 max-lg:z-20"
+        className={embedded ? undefined : "max-lg:sticky max-lg:bottom-0 max-lg:z-20"}
       />
     </section>
   )

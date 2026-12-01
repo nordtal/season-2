@@ -62,7 +62,7 @@ describe("PaymentsPage - settle as a row action", () => {
     )
     draw(<PaymentsPage />)
 
-    const tab = await screen.findByRole("link", { name: /tab/i })
+    const tab = await screen.findByRole("link", { name: /payment link/i })
     const actions = assertElement(tab.parentElement, "the actions container")
     expect(actions.className).not.toMatch(/flex-wrap/)
   })

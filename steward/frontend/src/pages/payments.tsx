@@ -281,7 +281,7 @@ export function PaymentsPage() {
   const hasFilters = needle.trim() !== "" || chip !== ""
 
   const statusOptions: SegmentedOption<StatusChip>[] = [
-    { value: "", label: t("steward.payments.all") },
+    { value: "", label: t("steward.payments.all"), compactLabel: t("steward.payments.all-statuses") },
     {
       value: "OVERDUE",
       label: (
@@ -333,8 +333,15 @@ export function PaymentsPage() {
                 <Stat
                   label={t("steward.payments.open")}
                   value={waiting ? undefined : count(totals!.openCount)}
-                  hint={waiting ? undefined : t("steward.payments.past-deadline", { count: totals!.overdueCount })}
-                  tone={totals && totals.overdueCount > 0 ? "warn" : undefined}
+                  hint={
+                    waiting ? undefined : totals!.overdueCount > 0 ? (
+                      <StatusBadge tone="warn">
+                        {t("steward.payments.past-deadline", { count: totals!.overdueCount })}
+                      </StatusBadge>
+                    ) : (
+                      t("steward.payments.past-deadline", { count: totals!.overdueCount })
+                    )
+                  }
                 />
                 <Stat label={t("steward.payments.paid")} value={waiting ? undefined : count(totals!.paidCount)} />
                 <Stat
@@ -351,7 +358,12 @@ export function PaymentsPage() {
               <Panel title={t("steward.payments.requests")}>
                 <div className="flex flex-col gap-3">
                   <FilterBar>
-                    <SearchField value={needle} onValueChange={changeNeedle} label={t("steward.payments.filter")} />
+                    <SearchField
+                      value={needle}
+                      onValueChange={changeNeedle}
+                      label={t("steward.payments.filter")}
+                      placeholder={t("steward.payments.search-hint")}
+                    />
                     <Segmented
                       value={chip}
                       options={statusOptions}
@@ -415,7 +427,7 @@ function PaymentSettingsPanels() {
   const prices = useSettingGroup("network/prices")
   const steward = useSettingGroup("steward/steward")
   return (
-    <SettingsWorkspace title={t("steward.settings-kit.payment-settings")} groups={[prices, steward]}>
+    <SettingsWorkspace title={t("steward.settings-kit.payment-settings")} groups={[prices, steward]} embedded>
       <PricesFields prices={prices} />
       <FormSection title={t("steward.settings-kit.bunq-polling")} columns={2}>
         <BunqFields steward={steward} />

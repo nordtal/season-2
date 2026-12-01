@@ -12,8 +12,15 @@ export type SearchableSetting = {
   label: string
   explanation: string
   valueText: string
+  environmentOverridden?: boolean
   /** The labels of the nested groups above the setting, outermost first. */
   trail: string[]
+}
+
+/** Count of admin-changed values in a group, excluding paths pinned by environment variables. */
+export function effectiveChangedCount(location: ConfigLocation): number {
+  const pinned = new Set(location.environment)
+  return Object.keys(location.overrides).filter((path) => !pinned.has(path)).length
 }
 
 function flattenValue(value: unknown): string {
@@ -51,15 +58,21 @@ export function searchAcross(locations: readonly ConfigLocation[], query: string
   for (const location of locations) {
     if (!isGroupId(location.path)) continue
     const group = settingGroup(location.path)
+    const pinned = new Set(location.environment)
     for (const path of leafPaths(group.schema)) {
       const node = nodeAt(group.schema, path)
       if (!node || node.secret) continue
-      const held = Object.hasOwn(location.overrides, path) ? location.overrides[path] : valueAt(group.defaults, path)
+      const environmentOverridden = pinned.has(path)
+      const held =
+        !environmentOverridden && Object.hasOwn(location.overrides, path)
+          ? location.overrides[path]
+          : valueAt(group.defaults, path)
       const entry: SearchableSetting = {
         path,
         label: node.label,
         explanation: node.explanation,
-        valueText: flattenValue(held),
+        valueText: environmentOverridden ? "" : flattenValue(held),
+        environmentOverridden,
         trail: trailOf(group.schema, path),
       }
       if (matchesQuery(entry, query)) hits.push({ kind: "config", location, entry })

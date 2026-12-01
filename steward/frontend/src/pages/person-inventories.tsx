@@ -126,7 +126,7 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
           )
         }
       >
-        {t("steward.people.edit-in-game")}
+        {t("steward.people.edit-in-game", { container: choice(container) })}
       </Button>
     ) : null
 
@@ -214,7 +214,7 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
           removing ? t("steward.people.remove-stack", { item: stackTitle(removing), amount: removing.amount }) : ""
         }
         description={t("steward.people.remove-stack-loss", { server: serverLabel })}
-        action={t("steward.form.remove")}
+        action={t("steward.people.stack-remove")}
         destructive
         act={() =>
           removing &&

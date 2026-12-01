@@ -6,6 +6,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 export type SegmentedOption<T extends string> = {
   value: T
   label: ReactNode
+  /** Specific label used when the control collapses into a phone select (e.g. "All statuses" instead of "All"). */
+  compactLabel?: ReactNode
   disabled?: boolean
 }
 
@@ -123,7 +125,7 @@ export function Segmented<T extends string>({
           <SelectContent>
             {options.map((option, index) => (
               <SelectItem key={option.value} value={String(index)} disabled={option.disabled}>
-                <span className="inline-flex items-center gap-1.5">{option.label}</span>
+                <span className="inline-flex items-center gap-1.5">{option.compactLabel ?? option.label}</span>
               </SelectItem>
             ))}
           </SelectContent>

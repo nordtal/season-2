@@ -77,8 +77,9 @@ route that owns the topic.
 
 - `LiveFeed` reads a topic with the reads those routes use and announces it when the hash changes. It
   reads only while a browser listens.
-- The hub triggers it on the channels in `Web.LIVE_CHANNELS` and every minute. `nordtal_smp` is not a
-  channel.
+- The hub triggers it on the channels in `Topic.byChannel()` and every minute. `Topic.SETTINGS` listens on
+  both `nordtal_settings` (stored setting overrides) and `nordtal_setting_meta` (published schemas, problems
+  and consumer environment locks), so services reload only on override changes.
 - Steward reads the topics only the agent knows (containers, host, topology) every ten seconds.
 - Logs have their own follow, which Steward relays from the agent.
 

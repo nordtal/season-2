@@ -1398,6 +1398,7 @@ export type TextArgs = {
   "steward.journal.after-minutes": {
     minutes: Arg["number"]
   }
+  "steward.journal.all-categories": Record<string, never>
   "steward.journal.all-clear": Record<string, never>
   "steward.journal.checked": {
     when: Arg["text"]
@@ -1633,23 +1634,17 @@ export type TextArgs = {
   }
   "steward.notifications.devices": Record<string, never>
   "steward.notifications.discord": Record<string, never>
-  "steward.notifications.disk-in-use": Record<string, never>
   "steward.notifications.last-notified": {
     at: Arg["instant"]
   }
-  "steward.notifications.memory-in-use": Record<string, never>
-  "steward.notifications.newest-backup": Record<string, never>
   "steward.notifications.no-device": Record<string, never>
   "steward.notifications.no-push": Record<string, never>
   "steward.notifications.not-configured": Record<string, never>
   "steward.notifications.notify-about": Record<string, never>
   "steward.notifications.off": Record<string, never>
   "steward.notifications.on": Record<string, never>
+  "steward.notifications.open-thresholds": Record<string, never>
   "steward.notifications.push": Record<string, never>
-  "steward.notifications.read-only": {
-    group: Arg["text"]
-    service: Arg["text"]
-  }
   "steward.notifications.remove-device": {
     name: Arg["text"]
   }
@@ -1659,7 +1654,6 @@ export type TextArgs = {
   "steward.notifications.send-test": {
     name: Arg["text"]
   }
-  "steward.notifications.tell-me-when": Record<string, never>
   "steward.notifications.test-notifications": Record<string, never>
   "steward.notifications.this-device": Record<string, never>
   "steward.notifications.this-one": Record<string, never>
@@ -2117,6 +2111,7 @@ export type TextArgs = {
     total: Arg["text"]
   }
   "steward.payments.all": Record<string, never>
+  "steward.payments.all-statuses": Record<string, never>
   "steward.payments.amount": Record<string, never>
   "steward.payments.count": {
     count: Arg["number"]
@@ -2160,6 +2155,7 @@ export type TextArgs = {
   "steward.payments.reference": Record<string, never>
   "steward.payments.requested": Record<string, never>
   "steward.payments.requests": Record<string, never>
+  "steward.payments.search-hint": Record<string, never>
   "steward.payments.settle": Record<string, never>
   "steward.payments.settle-ask": Record<string, never>
   "steward.payments.settle-note": {
@@ -2214,7 +2210,9 @@ export type TextArgs = {
   "steward.people.details": Record<string, never>
   "steward.people.discord-id-copied": Record<string, never>
   "steward.people.edit-aura": Record<string, never>
-  "steward.people.edit-in-game": Record<string, never>
+  "steward.people.edit-in-game": {
+    container: Arg["choice"]
+  }
   "steward.people.edit-playtime": Record<string, never>
   "steward.people.edit-spins": Record<string, never>
   "steward.people.editor-not-opened": Record<string, never>
@@ -3022,6 +3020,10 @@ export type TextArgs = {
   "steward.settings.clear-search": Record<string, never>
   "steward.settings.env-override": Record<string, never>
   "steward.settings.env-override-tip": Record<string, never>
+  "steward.settings.env-pinned-count": {
+    count: Arg["number"]
+  }
+  "steward.settings.env-short": Record<string, never>
   "steward.settings.every-tag": Record<string, never>
   "steward.settings.file-saved": {
     file: Arg["text"]

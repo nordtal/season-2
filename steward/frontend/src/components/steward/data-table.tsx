@@ -120,6 +120,7 @@ export function DataTable<T>({
                 {column.sortKey !== undefined && onSortChange ? (
                   <SortButton
                     head={column.head}
+                    end={column.end}
                     descending={sort?.key === column.sortKey ? sort.descending : undefined}
                     onClick={() =>
                       onSortChange({
@@ -273,28 +274,34 @@ function rowClicked(event: MouseEvent<HTMLTableRowElement>, touch: boolean): boo
 /** A heading that sorts. Its arrow shows while the order is its own, or on hover. The first press sorts from the top. */
 function SortButton({
   head,
+  end,
   descending,
   onClick,
 }: {
   head: string
+  end?: boolean
   descending: boolean | undefined
   onClick: () => void
 }) {
   const icons = { Arrow: descending === false ? ArrowUpIcon : ArrowDownIcon }
+  const arrow = (
+    <icons.Arrow
+      aria-hidden
+      className={cn(
+        "size-3.5 shrink-0",
+        descending === undefined && "opacity-0 group-hover/sort:opacity-60 group-focus-visible/sort:opacity-60",
+      )}
+    />
+  )
   return (
     <button
       type="button"
       onClick={onClick}
       className="group/sort -mx-1 inline-flex items-center gap-1 rounded-sm px-1 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
     >
+      {end ? arrow : null}
       {head}
-      <icons.Arrow
-        aria-hidden
-        className={cn(
-          "size-3.5 shrink-0",
-          descending === undefined && "opacity-0 group-hover/sort:opacity-60 group-focus-visible/sort:opacity-60",
-        )}
-      />
+      {end ? null : arrow}
     </button>
   )
 }

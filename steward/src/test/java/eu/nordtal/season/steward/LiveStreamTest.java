@@ -9,6 +9,7 @@ import eu.nordtal.season.database.DatabaseRole;
 import eu.nordtal.season.database.command.CommandTree;
 import eu.nordtal.season.database.command.CommandTreeStore;
 import eu.nordtal.season.database.notify.SignalHub;
+import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.steward.auth.Credentials;
 import eu.nordtal.season.steward.auth.Sessions;
 import java.io.BufferedReader;
@@ -158,6 +159,29 @@ class LiveStreamTest extends WebTestSupport {
             sql("DELETE FROM steward_credential WHERE discord_id = '" + junior + "'");
             sql("DELETE FROM steward_session WHERE discord_id = '" + junior + "'");
             sql("DELETE FROM discord_user WHERE discord_id = '" + junior + "'");
+        }
+    }
+
+    @Test
+    void aConsumerEnvironmentLockChangeIsAnnouncedAsAChangeOfSettings() throws Exception {
+        final SettingStore smp = SettingStore.using(postgres.dataSourceAs(DatabaseRole.SMP));
+        final SettingStore proxy = SettingStore.using(postgres.dataSourceAs(DatabaseRole.PROXY));
+        smp.publish("smp", "live-env-test", "{\"kind\":\"MAP\"}", "{\"max-players\":20}", List.of(), true);
+        try (Socket tab = openTheStream()) {
+            final BufferedReader lines =
+                    new BufferedReader(new InputStreamReader(tab.getInputStream(), StandardCharsets.UTF_8));
+            assertTrue(readUntil(lines, "text/event-stream"), "the stream did not open");
+            Thread.sleep(2_500);
+
+            proxy.reportConsumer("smp", "live-env-test", "proxy", List.of("max-players"));
+
+            assertTrue(
+                    readUntil(lines, "\"topic\":\"SETTINGS\""),
+                    "the consumer environment lock never reached the stream");
+        } finally {
+            sql("DELETE FROM setting_group_consumer_env WHERE service = 'smp' AND name = 'live-env-test'");
+            sql("DELETE FROM setting_group_consumer WHERE service = 'smp' AND name = 'live-env-test'");
+            sql("DELETE FROM setting_group WHERE service = 'smp' AND name = 'live-env-test'");
         }
     }
 

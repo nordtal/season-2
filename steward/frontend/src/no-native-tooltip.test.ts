@@ -11,6 +11,7 @@ const source = path.resolve(path.dirname(fileURLToPath(import.meta.url)))
  * takes `title`, an element or a component that hands it on to one, would show the browser's tooltip.
  */
 const OWN_TITLE = new Map<string, string>([
+  ["AlertsSettings", "the topic's heading"],
   ["AskThenAct", "the dialog's heading"],
   ["CommandDialog", "the dialog's hidden heading"],
   ["CountDialog", "the dialog's heading"],

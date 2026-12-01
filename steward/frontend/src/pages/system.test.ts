@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest"
 
 import type { ConfigLocation } from "@/lib/api"
-import { indexRows, settingHome } from "@/pages/system"
+import { changedCount, indexRows, settingHome } from "@/pages/system"
 
-function location(service: string, name: string, overrides: Record<string, unknown> = {}): ConfigLocation {
+function location(
+  service: string,
+  name: string,
+  overrides: Record<string, unknown> = {},
+  environment: string[] = [],
+): ConfigLocation {
   return {
     service,
     name,
@@ -13,6 +18,7 @@ function location(service: string, name: string, overrides: Record<string, unkno
     readable: true,
     writable: true,
     overrides,
+    environment,
   }
 }
 
@@ -86,5 +92,13 @@ describe("indexRows", () => {
 
   it("applies both at once", () => {
     expect(indexRows(groups, "border", true)).toEqual([])
+  })
+
+  it("excludes environment-pinned paths from the changed count and changed-only filter", () => {
+    const pinnedOnly = location("steward", "web", { "public-url": "https://old.example" }, ["public-url"])
+    const mixed = location("smp", "worlds", { "world-nether": "underworld", "world-end": "void" }, ["world-end"])
+    expect(changedCount(pinnedOnly)).toBe(0)
+    expect(changedCount(mixed)).toBe(1)
+    expect(indexRows([pinnedOnly, mixed], "", true).map((row) => row.path)).toEqual(["smp/worlds"])
   })
 })

@@ -223,6 +223,12 @@ describe("CommandPalette - finding a run", () => {
     expect(screen.queryByText("Backups")).not.toBeNull()
   })
 
+  it("finds and navigates to the Account page", async () => {
+    await search("account")
+    fireEvent.click(await screen.findByRole("option", { name: "Account" }))
+    expect(navigateSpy).toHaveBeenCalledWith({ to: "/account" })
+  })
+
   it("names a service once, not again as its route's parameter", async () => {
     await search("smp")
     expect(paletteItems()).toContain("SMP")
@@ -344,16 +350,44 @@ describe("CommandPalette - finding a setting", () => {
     })
   })
 
-  it("selecting a hit navigates to that service's page and focuses the field", async () => {
+  it("selecting a Steward setting hit navigates to /system instead of /services/steward", async () => {
     oneGroup(locationOf("steward/web"))
 
     await search("public url")
     fireEvent.click(await screen.findByText("Public URL"))
 
     expect(navigateSpy).toHaveBeenCalledWith({
-      to: "/services/$name",
-      params: { name: "steward" },
+      to: "/system",
       search: { tab: "settings", file: "topic:steward-service", field: "steward/web:public-url" },
+    })
+  })
+
+  it("routes alerts and backup-policy hits to /system and game-service hits to /services/$name", async () => {
+    oneGroup(locationOf("steward/alerts"))
+    await search("disk usage")
+    fireEvent.click(await screen.findByText("Disk usage (percent)"))
+    expect(navigateSpy).toHaveBeenLastCalledWith({
+      to: "/system",
+      search: { tab: "settings", file: "topic:alerts", field: "steward/alerts:disk-percent" },
+    })
+
+    cleanup()
+    oneGroup(locationOf("network/backup"))
+    await search("disk budget")
+    fireEvent.click(await screen.findByText("Disk budget (percent)"))
+    expect(navigateSpy).toHaveBeenLastCalledWith({
+      to: "/system",
+      search: { tab: "settings", file: "topic:backup-policy", field: "network/backup:budget-percent" },
+    })
+
+    cleanup()
+    oneGroup(locationOf("smp/distances"))
+    await search("view distance")
+    fireEvent.click(await screen.findByText("View distance"))
+    expect(navigateSpy).toHaveBeenLastCalledWith({
+      to: "/services/$name",
+      params: { name: "smp" },
+      search: { tab: "settings", file: "topic:worlds", field: "smp/distances:view-distance" },
     })
   })
 })

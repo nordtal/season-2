@@ -1,4 +1,4 @@
-import { ClockCounterClockwiseIcon, GearSixIcon } from "@/components/ui/icons"
+import { ClockCounterClockwiseIcon, GearIcon, GearSixIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import * as React from "react"
 import { useNavigate } from "@tanstack/react-router"
@@ -31,7 +31,8 @@ import {
   setPendingJump,
 } from "@/lib/settings-search"
 import { TranslationHits } from "@/app/translation-hits"
-import { DIALOGUE_FILE, NETWORK, NETWORK_PAGE } from "@/components/steward/settings"
+import { DIALOGUE_FILE, NETWORK_PAGE } from "@/components/steward/settings"
+import { settingHome } from "@/lib/setting-home"
 import { pluginFileId, pluginLabel } from "@/lib/settings-tree"
 import { runKind, runStatus } from "@/components/steward/status"
 import { hasOpenModal, useShortcut } from "@/lib/shortcuts"
@@ -217,6 +218,27 @@ export function CommandPalette() {
             </CommandGroup>
           </React.Fragment>
         ))}
+        <CommandSeparator />
+        <CommandGroup heading={t("steward.shell.account")}>
+          <CommandItem
+            value="page-account"
+            keywords={[
+              searchValue(
+                t("steward.shell.page", { page: "account" }),
+                t("steward.shell.note", { page: "account" }),
+                "security keys passkey authenticator notifications sign out",
+              ),
+            ]}
+            onSelect={() => {
+              setOpen(false)
+              void navigate({ to: "/account" })
+            }}
+            className="min-h-control gap-2.5"
+          >
+            <GearIcon aria-hidden className="size-4 text-muted-foreground" />
+            <span className="min-w-0 flex-1 truncate">{t("steward.shell.page", { page: "account" })}</span>
+          </CommandItem>
+        </CommandGroup>
         {runs.length > 0 ? (
           <>
             <CommandSeparator />
@@ -303,37 +325,28 @@ export function CommandPalette() {
                     onSelect={() => {
                       setOpen(false)
                       const jump = { file: hit.location.path, path: hit.entry.path }
-                      if (hit.location.path === DIALOGUE_FILE) {
+                      const home = settingHome(hit.location)
+                      if (home.to === "/npcs") {
                         setPendingJump(DIALOGUE_FILE, jump)
                         void navigate({ to: "/npcs" })
                         return
                       }
-                      if (topic) {
-                        const target = {
-                          tab: "settings" as const,
-                          ...topicLink(topic, hit.location.path, hit.entry.path),
-                        }
-                        if (topic.service === NETWORK || topic.service === NETWORK_PAGE) {
-                          void navigate({ to: "/network", search: target })
-                          return
-                        }
-                        void navigate({
-                          to: "/services/$name",
-                          params: { name: topic.service },
-                          search: target,
-                        })
+                      const target = topic
+                        ? { tab: "settings" as const, ...topicLink(topic, hit.location.path, hit.entry.path) }
+                        : home.search
+                      if (!topic) setPendingJump(service, jump)
+                      if (home.to === "/network") {
+                        void navigate({ to: "/network", search: target })
                         return
                       }
-                      if (service === NETWORK || service === NETWORK_PAGE) {
-                        setPendingJump(service, jump)
-                        void navigate({ to: "/network", search: { tab: "settings", file: hit.location.path } })
+                      if (home.to === "/system") {
+                        void navigate({ to: "/system", search: target })
                         return
                       }
-                      setPendingJump(service, jump)
                       void navigate({
                         to: "/services/$name",
-                        params: { name: service },
-                        search: { tab: "settings", file: hit.location.path },
+                        params: home.params,
+                        search: target,
                       })
                     }}
                     className="min-h-control items-start gap-2.5 py-1.5"
@@ -345,7 +358,9 @@ export function CommandPalette() {
                         {breadcrumb([serviceTitle(service), group, ...hit.entry.trail])}
                       </span>
                     </span>
-                    <HitDetail text={hit.entry.valueText} />
+                    <HitDetail
+                      text={hit.entry.environmentOverridden ? t("steward.settings.env-override") : hit.entry.valueText}
+                    />
                   </CommandItem>
                 )
               })}

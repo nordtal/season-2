@@ -89,7 +89,7 @@ function DrawerFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="drawer-footer"
       className={cn(
-        "-mx-(--sheet-gutter) -mb-4 mt-auto flex flex-col-reverse gap-2 border-t bg-muted/50 px-(--sheet-gutter) pt-4 pb-[max(--spacing(4),env(safe-area-inset-bottom))]",
+        "-mx-(--sheet-gutter) -mb-4 mt-auto flex flex-col-reverse gap-2 border-t bg-popover px-(--sheet-gutter) pt-4 pb-[max(--spacing(4),env(safe-area-inset-bottom))]",
         className,
       )}
       {...props}

@@ -2,6 +2,7 @@ package eu.nordtal.season.database.setting;
 
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.Jdbis;
+import eu.nordtal.season.database.notify.Channel;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -35,32 +36,40 @@ final class JdbiSettingStore implements SettingStore {
             final String defaults,
             final List<String> environment,
             final boolean live) {
-        jdbi.useHandle(handle -> handle.createUpdate("""
-                        INSERT INTO setting_group (service, name, schema, defaults, environment, live, problem, published)
-                        VALUES (:service, :name, CAST(:schema AS jsonb), CAST(:defaults AS jsonb), :environment, :live,
-                                NULL, now())
-                        ON CONFLICT (service, name) DO UPDATE
-                            SET schema = excluded.schema, defaults = excluded.defaults,
-                                environment = excluded.environment, live = excluded.live, problem = NULL,
-                                published = excluded.published""")
-                .bind("service", service)
-                .bind("name", name)
-                .bind("schema", schema)
-                .bind("defaults", defaults)
-                .bindArray("environment", String.class, environment)
-                .bind("live", live)
-                .execute());
+        jdbi.useTransaction(handle -> {
+            handle.createUpdate("""
+                            INSERT INTO setting_group (service, name, schema, defaults, environment, live, problem, published)
+                            VALUES (:service, :name, CAST(:schema AS jsonb), CAST(:defaults AS jsonb), :environment, :live,
+                                    NULL, now())
+                            ON CONFLICT (service, name) DO UPDATE
+                                SET schema = excluded.schema, defaults = excluded.defaults,
+                                    environment = excluded.environment, live = excluded.live, problem = NULL,
+                                    published = excluded.published""")
+                    .bind("service", service)
+                    .bind("name", name)
+                    .bind("schema", schema)
+                    .bind("defaults", defaults)
+                    .bindArray("environment", String.class, environment)
+                    .bind("live", live)
+                    .execute();
+            signal(handle, Channel.SETTING_META, service);
+        });
     }
 
     @Override
     public void problem(final String service, final String name, final @Nullable String problem) {
-        jdbi.useHandle(handle -> handle.createUpdate(
-                        "UPDATE setting_group SET problem = :problem WHERE service = :service AND name = :name"
-                                + " AND problem IS DISTINCT FROM :problem")
-                .bind("service", service)
-                .bind("name", name)
-                .bind("problem", problem)
-                .execute());
+        jdbi.useTransaction(handle -> {
+            final int updated = handle.createUpdate(
+                            "UPDATE setting_group SET problem = :problem WHERE service = :service AND name = :name"
+                                    + " AND problem IS DISTINCT FROM :problem")
+                    .bind("service", service)
+                    .bind("name", name)
+                    .bind("problem", problem)
+                    .execute();
+            if (updated > 0) {
+                signal(handle, Channel.SETTING_META, service);
+            }
+        });
     }
 
     @Override
@@ -94,23 +103,29 @@ final class JdbiSettingStore implements SettingStore {
                         .bind("path", path)
                         .execute();
             }
+            signal(handle, Channel.SETTING_META, service);
         });
     }
 
     @Override
     public void consumerProblem(
             final String service, final String name, final String consumer, final @Nullable String problem) {
-        jdbi.useHandle(handle -> handle.createUpdate("""
-                        INSERT INTO setting_group_consumer (service, name, consumer, problem, reported)
-                        VALUES (:service, :name, :consumer, :problem, now())
-                        ON CONFLICT (service, name, consumer) DO UPDATE
-                            SET problem = excluded.problem, reported = excluded.reported
-                            WHERE setting_group_consumer.problem IS DISTINCT FROM excluded.problem""")
-                .bind("service", service)
-                .bind("name", name)
-                .bind("consumer", consumer)
-                .bind("problem", problem)
-                .execute());
+        jdbi.useTransaction(handle -> {
+            final int updated = handle.createUpdate("""
+                            INSERT INTO setting_group_consumer (service, name, consumer, problem, reported)
+                            VALUES (:service, :name, :consumer, :problem, now())
+                            ON CONFLICT (service, name, consumer) DO UPDATE
+                                SET problem = excluded.problem, reported = excluded.reported
+                                WHERE setting_group_consumer.problem IS DISTINCT FROM excluded.problem""")
+                    .bind("service", service)
+                    .bind("name", name)
+                    .bind("consumer", consumer)
+                    .bind("problem", problem)
+                    .execute();
+            if (updated > 0) {
+                signal(handle, Channel.SETTING_META, service);
+            }
+        });
     }
 
     @Override
@@ -327,7 +342,13 @@ final class JdbiSettingStore implements SettingStore {
 
     /** Sends the signal in the transaction of the change. */
     private static void signal(final Handle handle, final String service) {
-        handle.createQuery("SELECT pg_notify('nordtal_settings', :service) IS NULL")
+        signal(handle, Channel.SETTINGS, service);
+    }
+
+    /** Sends the signal on {@code channel} in the transaction of the change. */
+    private static void signal(final Handle handle, final Channel channel, final String service) {
+        handle.createQuery("SELECT pg_notify(:channel, :service) IS NULL")
+                .bind("channel", channel.sqlName())
                 .bind("service", service)
                 .mapTo(Boolean.class)
                 .one();

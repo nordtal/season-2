@@ -2,6 +2,7 @@ package eu.nordtal.season.steward.settings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonElement;
@@ -162,6 +163,43 @@ class SettingsApiTest {
 
         assertEquals(Map.of("motd", JsonParser.parseString("\"Hi\"")), overrides.get("smp/example"));
         assertEquals(Map.of(), overrides.get("steward/web"));
+    }
+
+    @Test
+    void theGroupListCarriesEnvironmentPinnedPathsFromPublisherAndConsumers() throws Exception {
+        store.settings(
+                        "smp",
+                        Environment.of("NORDTAL").withMain("example").reading(Map.of("NORDTAL_MAX_PLAYERS", "5")::get))
+                .load(EXAMPLE);
+        store.reportConsumer("smp", "example", "proxy", List.of("motd"));
+
+        final Map<String, List<String>> env = api().summaries().stream()
+                .collect(Collectors.toMap(SettingsDocument.Location::path, SettingsDocument.Location::environment));
+
+        assertEquals(List.of("max-players", "motd"), env.get("smp/example"));
+    }
+
+    @Test
+    void liveVersionsChangeWhenSecretRowOrConsumerEnvironmentLockChanges() throws Exception {
+        store.settings("smp").load(EXAMPLE);
+        final SettingsApi api = api();
+
+        final List<SettingsApi.GroupVersion> baseline = api.liveVersions();
+        final List<SettingsDocument.Location> baselineSummaries = api.summaries();
+
+        store.set("smp", "example", "token", "secret-v1");
+        final List<SettingsApi.GroupVersion> afterSecret = api.liveVersions();
+        assertEquals(baselineSummaries, api.summaries(), "summaries omit secret rows");
+        assertNotEquals(baseline, afterSecret, "live version changes when a secret row changes");
+
+        store.set("smp", "example", "token", "secret-v2");
+        final List<SettingsApi.GroupVersion> afterSecretUpdate = api.liveVersions();
+        assertNotEquals(afterSecret, afterSecretUpdate, "live version changes when a secret row updates");
+
+        store.reportConsumer("smp", "example", "proxy", List.of("max-players"));
+        final List<SettingsApi.GroupVersion> afterConsumerEnv = api.liveVersions();
+        assertNotEquals(afterSecretUpdate, afterConsumerEnv, "live version changes when a consumer env lock changes");
+        assertEquals(List.of("max-players"), afterConsumerEnv.getFirst().environment());
     }
 
     @Test

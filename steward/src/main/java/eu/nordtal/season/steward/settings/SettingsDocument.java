@@ -85,7 +85,8 @@ public final class SettingsDocument {
                 group.problem(),
                 true,
                 true,
-                changed);
+                changed,
+                group.environment().stream().sorted().toList());
     }
 
     /** Returns a fingerprint of the stored rows. A save sends it back, and a change in between is a conflict. */
@@ -355,7 +356,12 @@ public final class SettingsDocument {
         SECTIONS
     }
 
-    /** @param overrides each value an admin changed by its dotted path, never a secret */
+    /**
+     * Summarizes one setting group for the group list, index and search.
+     *
+     * @param overrides each value an admin changed by its dotted path, never a secret
+     * @param environment dotted paths pinned by a service's environment variables
+     */
     public record Location(
             String service,
             String name,
@@ -365,7 +371,8 @@ public final class SettingsDocument {
             @Nullable String problem,
             boolean readable,
             boolean writable,
-            Map<String, JsonElement> overrides) {}
+            Map<String, JsonElement> overrides,
+            List<String> environment) {}
 
     /** @param revision the fingerprint of the stored rows */
     public record Document(

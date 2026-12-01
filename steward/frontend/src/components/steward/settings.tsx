@@ -14,7 +14,7 @@ import {
   type SettingsSection,
   type SettingsTopic,
 } from "@/lib/settings-registry"
-import { onPendingJump, takePendingJump } from "@/lib/settings-search"
+import { effectiveChangedCount, onPendingJump, takePendingJump } from "@/lib/settings-search"
 import {
   ancestorsOf,
   pluginFileId,
@@ -25,6 +25,8 @@ import {
   type TreeLeaf,
 } from "@/lib/settings-tree"
 import { Empty, Failure, SkeletonText } from "@/components/steward/query-state"
+import { Hint } from "@/components/steward/status"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DraftDot, NodeList, type Target, useWide } from "@/components/steward/settings-view"
 import { TOPIC_VIEWS } from "@/components/steward/settings-topics/topic-views"
@@ -148,6 +150,7 @@ export function ServiceSettings({
                       selected={row.id === (topic ? topicFile(topic.id) : shown)}
                       dirty={row.dirty}
                       changed={row.changed}
+                      envPinned={row.envPinned}
                       onSelect={() => onFile(row.id)}
                     />
                   ))}
@@ -298,17 +301,25 @@ function sectionRows(
   topics: SettingsTopic[],
   dirtyIds: ReadonlySet<string>,
   locations: readonly ConfigLocation[],
-): { id: string; item: { label: string; readable: boolean; writable: boolean }; dirty: boolean; changed: number }[] {
+): {
+  id: string
+  item: { label: string; readable: boolean; writable: boolean }
+  dirty: boolean
+  changed: number
+  envPinned: number
+}[] {
   return topics
     .filter((entry) => entry.section === section)
-    .map((entry) => ({
-      id: topicFile(entry.id),
-      item: { label: entry.title(), readable: true, writable: true },
-      dirty: groupsOf(entry).some((group) => dirtyIds.has(group)),
-      changed: locations
-        .filter((location) => Object.hasOwn(entry.fields, location.path))
-        .reduce((sum, location) => sum + Object.keys(location.overrides).length, 0),
-    }))
+    .map((entry) => {
+      const matched = locations.filter((location) => Object.hasOwn(entry.fields, location.path))
+      return {
+        id: topicFile(entry.id),
+        item: { label: entry.title(), readable: true, writable: true },
+        dirty: groupsOf(entry).some((group) => dirtyIds.has(group)),
+        changed: matched.reduce((sum, location) => sum + effectiveChangedCount(location), 0),
+        envPinned: matched.reduce((sum, location) => sum + location.environment.length, 0),
+      }
+    })
     .toSorted((a, b) => a.item.label.localeCompare(b.item.label))
 }
 
@@ -317,6 +328,7 @@ function FileRow({
   selected,
   dirty,
   changed = 0,
+  envPinned = 0,
   icon,
   onSelect,
 }: {
@@ -325,6 +337,8 @@ function FileRow({
   dirty: boolean
   /** How many values of the row's groups an admin changed. */
   changed?: number
+  /** How many values of the row's groups are pinned by environment variables. */
+  envPinned?: number
   icon?: ReactNode
   onSelect: () => void
 }) {
@@ -362,6 +376,13 @@ function FileRow({
           <span aria-hidden>{changed}</span>
           <span className="sr-only">{t("steward.settings.changed-count", { count: changed })}</span>
         </span>
+      ) : null}
+      {envPinned > 0 ? (
+        <Hint tip={t("steward.settings.env-pinned-count", { count: envPinned })}>
+          <Badge variant="outline" className="shrink-0 font-normal text-muted-foreground">
+            {t("steward.settings.env-short")}
+          </Badge>
+        </Hint>
       ) : null}
       {dirty ? <DraftDot /> : null}
       {!item.readable ? (

@@ -83,8 +83,9 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
   sets links and selected text while `primary` fills buttons.
 - **Calm status colour**: colour marks only states that need action (`destructive` red for broken,
   `warning` amber for look at it). Normal and idle states render in muted grey (`muted-foreground`).
-  Status elements use no translucent tinted fills and no coloured side borders. _(checked in
-  `design-tokens.test.ts`)_
+  Status elements use no translucent tinted fills and no coloured side borders. `destructive` and
+  `destructive-hover` fill destructive buttons with at least 4.5:1 contrast against `destructive-foreground`.
+  _(checked in `design-tokens.test.ts`)_
 - **Problem cues**: open alerts from `/api/alerts` mark their navigation entry with a red or amber dot whose
   tooltip and accessible name state the cause, and the affected row, card or page head on the target page
   shows the same dot and cause. Steward keeps no separate Needs attention list.

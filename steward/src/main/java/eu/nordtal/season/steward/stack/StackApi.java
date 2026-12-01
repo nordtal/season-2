@@ -270,7 +270,7 @@ public final class StackApi implements AutoCloseable {
         live.watch(Topic.SERVICES, this::serviceTable);
         live.watch(Topic.HOST, this::hostNumbers);
         live.watch(Topic.TOPOLOGY, this::network);
-        live.watch(Topic.SETTINGS, settings::summaries);
+        live.watch(Topic.SETTINGS, settings::liveVersions);
     }
 
     public boolean agentReachable() {

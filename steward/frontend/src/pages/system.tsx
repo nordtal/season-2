@@ -1,24 +1,25 @@
+import { useMemo } from "react"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 
 import { DataTable, type Column } from "@/components/steward/data-table"
-import { FilterBar, SearchField } from "@/components/steward/filter-bar"
+import { FilterBar, FilterOption, SearchField } from "@/components/steward/filter-bar"
 import { PageHead } from "@/components/steward/page-head"
 import { Empty, QueryState, SkeletonText } from "@/components/steward/query-state"
 import { serviceGlyph } from "@/components/steward/service-name"
-import { DIALOGUE_FILE, NETWORK, NETWORK_PAGE, ServiceSettings } from "@/components/steward/settings"
+import { DIALOGUE_FILE, ServiceSettings } from "@/components/steward/settings"
 import { SystemEnvironmentCard } from "@/components/steward/system-environment-card"
-import { AlertCue, AlertsUnavailableBadge, DriftBadge, ServiceState } from "@/components/steward/status"
+import { AlertCue, AlertsUnavailableBadge, DriftBadge, Hint, ServiceState } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { Button } from "@/components/ui/button"
-import { CheckIcon } from "@/components/ui/icons"
+import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { alertsForService, alertsUnavailableCause, currentAlerts, partitionServiceAlerts } from "@/lib/alerts"
 import type { Alert, ConfigLocation, Service } from "@/lib/api"
 import { bytes, percent, NO_VALUE } from "@/lib/format"
 import { useAlerts, useConfigs, useServices } from "@/lib/queries"
 import { isInfrastructureService, servicePlace } from "@/lib/services"
-import { topicFile, topicOfGroup } from "@/lib/settings-registry"
-import { breadcrumb, rankValue, searchAcross, searchValue } from "@/lib/settings-search"
+import { settingHome } from "@/lib/setting-home"
+import { topicOfGroup } from "@/lib/settings-registry"
+import { breadcrumb, effectiveChangedCount, rankValue, searchAcross, searchValue } from "@/lib/settings-search"
 import { since, t } from "@/lib/texts"
 import { fileTitle, serviceTitle } from "@/lib/words"
 
@@ -45,47 +46,7 @@ export function systemSearch(search: Record<string, unknown>): SystemSearch {
 
 type SystemTab = "services" | "settings" | "index"
 
-type SettingTarget =
-  | { label: string; to: "/npcs" }
-  | { label: string; to: "/network"; search: { tab: "settings"; file: string } }
-  | { label: string; to: "/system"; search: { tab: "settings"; file: string } }
-  | { label: string; to: "/services/$name"; params: { name: string }; search: { tab: "settings"; file: string } }
-
-export function settingHome(location: ConfigLocation): SettingTarget {
-  if (location.path === DIALOGUE_FILE) {
-    return { label: t("steward.shell.page", { page: "npcs" }), to: "/npcs" }
-  }
-  const service = location.service || "steward"
-  const topic = topicOfGroup(location.path)
-  const file = topic ? topicFile(topic.id) : location.path
-  if (location.path === "network/backup") {
-    return {
-      label: t("steward.shell.page", { page: "system" }),
-      to: "/system",
-      search: { tab: "settings", file },
-    }
-  }
-  if (service === NETWORK || service === NETWORK_PAGE) {
-    return {
-      label: t("steward.shell.page", { page: "network" }),
-      to: "/network",
-      search: { tab: "settings", file },
-    }
-  }
-  if (service === "steward" || service === "steward-agent") {
-    return {
-      label: t("steward.shell.page", { page: "system" }),
-      to: "/system",
-      search: { tab: "settings", file },
-    }
-  }
-  return {
-    label: serviceTitle(service),
-    to: "/services/$name",
-    params: { name: service },
-    search: { tab: "settings", file },
-  }
-}
+export { settingHome }
 
 function SettingHomeLink({ location }: { location: ConfigLocation }) {
   const home = settingHome(location)
@@ -184,9 +145,9 @@ function groupTitle(location: ConfigLocation): string {
   return fileTitle(location.name)
 }
 
-/** How many values an admin changed in a group. */
+/** How many values an admin changed in a group, excluding environment-pinned paths. */
 export function changedCount(location: ConfigLocation): number {
-  return Object.keys(location.overrides).length
+  return effectiveChangedCount(location)
 }
 
 /** The page and topic that open a group, as the index names them. */
@@ -219,7 +180,18 @@ const INDEX_COLUMNS: Column<ConfigLocation>[] = [
     grow: true,
     phone: { line: 1, side: "start" },
     waiting: <SkeletonText width="long" />,
-    render: (row) => <SettingHomeLink location={row} />,
+    render: (row) => (
+      <span className="inline-flex min-w-0 items-center gap-2">
+        <SettingHomeLink location={row} />
+        {row.environment.length > 0 ? (
+          <Hint tip={t("steward.settings.env-pinned-count", { count: row.environment.length })}>
+            <Badge variant="outline" className="shrink-0 font-normal text-muted-foreground">
+              {t("steward.settings.env-short")}
+            </Badge>
+          </Hint>
+        ) : null}
+      </span>
+    ),
   },
   {
     head: t("steward.system.service"),
@@ -251,6 +223,11 @@ export function SystemPage() {
   const alertsUnavailable = alertsUnavailableCause(alerts)
   const configs = useConfigs()
   const tab: SystemTab = search.tab ?? "services"
+  const filteredIndex = useMemo(
+    () => (configs.data ? indexRows(configs.data, search.q ?? "", search.changed === true) : undefined),
+    [configs.data, search.q, search.changed],
+  )
+  const changedGroups = useMemo(() => configs.data?.filter((row) => changedCount(row) > 0).length ?? 0, [configs.data])
 
   const allInfra = services.data
     ? services.data.services
@@ -332,48 +309,42 @@ export function SystemPage() {
 
       <TabsContent value="index" className="flex flex-col gap-3">
         <QueryState query={configs} isEmpty={(items) => items.length === 0} empty={{ title: t("steward.system.none") }}>
-          {(items) => {
-            const rows = items ? indexRows(items, search.q ?? "", search.changed === true) : undefined
-            const changed = items?.filter((row) => changedCount(row) > 0).length ?? 0
-            return (
-              <>
-                <FilterBar>
-                  <SearchField
-                    value={search.q ?? ""}
-                    onValueChange={(q) =>
-                      void navigate({ search: (previous) => ({ ...previous, q: q || undefined }), replace: true })
-                    }
-                    label={t("steward.system.search")}
-                  />
-                  <Button
-                    type="button"
-                    variant={search.changed ? "secondary" : "outline"}
-                    aria-pressed={search.changed === true}
-                    onClick={() =>
-                      void navigate({
-                        search: (previous) => ({ ...previous, changed: previous.changed ? undefined : true }),
-                        replace: true,
-                      })
-                    }
-                  >
-                    {search.changed ? <CheckIcon aria-hidden data-icon="inline-start" /> : null}
-                    {t("steward.system.changed-only")} <span className="text-muted-foreground tnum">{changed}</span>
-                  </Button>
-                </FilterBar>
-                {rows?.length === 0 ? (
-                  <Empty title={t("steward.settings.no-match")} />
-                ) : (
-                  <DataTable
-                    columns={INDEX_COLUMNS}
-                    rows={rows}
-                    rowKey={(row) => row.path}
-                    waiting={8}
-                    onRowClick={openSetting}
-                  />
-                )}
-              </>
-            )
-          }}
+          {() => (
+            <>
+              <FilterBar>
+                <SearchField
+                  value={search.q ?? ""}
+                  onValueChange={(q) =>
+                    void navigate({ search: (previous) => ({ ...previous, q: q || undefined }), replace: true })
+                  }
+                  label={t("steward.system.search")}
+                />
+                <FilterOption
+                  icon={TERM_ICON.settings}
+                  pressed={search.changed === true}
+                  onPressedChange={(pressed) =>
+                    void navigate({
+                      search: (previous) => ({ ...previous, changed: pressed ? true : undefined }),
+                      replace: true,
+                    })
+                  }
+                >
+                  {t("steward.system.changed-only")} <span className="text-muted-foreground tnum">{changedGroups}</span>
+                </FilterOption>
+              </FilterBar>
+              {filteredIndex?.length === 0 ? (
+                <Empty title={t("steward.settings.no-match")} />
+              ) : (
+                <DataTable
+                  columns={INDEX_COLUMNS}
+                  rows={filteredIndex}
+                  rowKey={(row) => row.path}
+                  waiting={8}
+                  onRowClick={openSetting}
+                />
+              )}
+            </>
+          )}
         </QueryState>
       </TabsContent>
     </Tabs>

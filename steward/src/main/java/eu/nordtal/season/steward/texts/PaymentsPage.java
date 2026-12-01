@@ -72,6 +72,9 @@ public interface PaymentsPage {
     @Name("Filter")
     MessageRef filter();
 
+    @Name("Search hint")
+    MessageRef searchHint();
+
     @Name("Reference")
     MessageRef reference();
 
@@ -107,6 +110,9 @@ public interface PaymentsPage {
 
     @Name("All statuses")
     MessageRef all();
+
+    @Name("All statuses (compact)")
+    MessageRef allStatuses();
 
     @Name("Donation total")
     MessageRef donationTotal(@Arg("amount") @Example("€2.00") String amount);

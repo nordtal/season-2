@@ -12,6 +12,7 @@ import java.sql.Statement;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -218,6 +219,23 @@ class RunStepsIntegrationTest {
                         .map(RunStep.Archive::file)
                         .toList());
         assertEquals(2, number("SELECT count(*) FROM backup_archive"));
+    }
+
+    @Test
+    void theCatalogueNamesTheRunVolumeAndDurationOfEachArchiveOnDisk() {
+        final long run =
+                updates.submit(UpdateKind.BACKUP, Actor.HOST, Duration.ZERO).id();
+        final long save = recorder.begin(run, RunStep.Kind.SAVE_VOLUME, "nordtal-s2_mc-smp");
+        recorder.archive(save, "nordtal-s2_mc-smp", "nordtal-s2_mc-smp-1.tar.zst", 900, Duration.ofSeconds(40), true);
+
+        assertEquals(
+                Map.of(
+                        "nordtal-s2_mc-smp-1.tar.zst",
+                        new UpdateDirectory.CataloguedArchive(
+                                run, "nordtal-s2_mc-smp", "nordtal-s2_mc-smp-1.tar.zst", 900, 40_000, true)),
+                updates.cataloguedArchives(
+                        List.of("nordtal-s2_mc-smp-1.tar.zst", "made-before-the-catalogue.tar.zst")));
+        assertEquals(Map.of(), updates.cataloguedArchives(List.of()));
     }
 
     @Test

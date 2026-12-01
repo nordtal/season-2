@@ -2,7 +2,7 @@ import { useState } from "react"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
-import { Hint } from "@/components/steward/status"
+import { Hint, Tip } from "@/components/steward/status"
 import { tipOf } from "@/lib/test-elements"
 
 afterEach(cleanup)
@@ -58,5 +58,15 @@ describe("Hint", () => {
       </Hint>,
     )
     expect(tipOf(screen.getByRole("button", { name: "Plain" }))).toBeNull()
+  })
+})
+
+describe("Tip", () => {
+  it("renders a keyboard-focusable trigger with a visible focus ring", () => {
+    render(<Tip content="Exact timestamp">3 hours ago</Tip>)
+    const trigger = screen.getByText("3 hours ago")
+    expect(trigger.getAttribute("tabindex")).toBe("0")
+    expect(trigger.className).toContain("focus-visible:ring-2")
+    expect(trigger.className).toContain("focus-visible:ring-ring")
   })
 })

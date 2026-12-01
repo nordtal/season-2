@@ -62,11 +62,12 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
   )
 }
 
-function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Content>) {
+function TabsContent({ className, tabIndex = -1, ...props }: React.ComponentProps<typeof TabsPrimitive.Content>) {
   return (
     <TabsPrimitive.Content
       data-slot="tabs-content"
-      className={cn("flex-1 text-sm outline-none", className)}
+      tabIndex={tabIndex}
+      className={cn("flex-1 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}
       {...props}
     />
   )

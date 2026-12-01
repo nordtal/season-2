@@ -358,7 +358,7 @@
 @layer components {
   .steward-table :where(th, td) {
     padding-inline: var(--cell-padding);
-    padding-block: 0;
+    padding-block: 0.25rem;
     height: var(--row-height);
   }
 

@@ -1,6 +1,7 @@
 package eu.nordtal.season.steward.stack;
 
-import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonSyntaxException;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.JournalDetail;
 import eu.nordtal.season.database.inbox.StewardRequest;
@@ -12,17 +13,22 @@ import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.steward.journal.Journaling;
 import eu.nordtal.season.steward.settings.Reloading;
-import eu.nordtal.season.steward.settings.SettingsDocument;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.http.BadRequestResponse;
 import io.javalin.http.Context;
+import java.io.StringReader;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
-import org.jspecify.annotations.Nullable;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.error.Mark;
+import org.yaml.snakeyaml.error.MarkedYAMLException;
+import org.yaml.snakeyaml.error.YAMLException;
 
-/** Forwards the plugins of one server, their search, install and config files to steward-agent with the asker. */
+/** Forwards the plugins of one server, their search, install and raw validated config files to steward-agent. */
 public final class PluginsForward {
 
     private static final StewardTexts.Steward.Answer ANSWER =
@@ -78,59 +84,39 @@ public final class PluginsForward {
         ctx.json(agent.pluginFiles(service(ctx)));
     }
 
-    /** A plugin file as the browser opens it: its text and, for a YAML or JSON file that has one, its form. */
-    public record PluginFileView(
-            AgentWire.PluginFile file,
-            String text,
-            String revision,
-            @Nullable List<SettingsDocument.Entry> entries) {}
+    /** A plugin file as the browser opens it: its raw text and revision for comment-preserving editing. */
+    public record PluginFileView(AgentWire.PluginFile file, String text, String revision) {}
 
     void file(final Context ctx) {
         final AgentWire.PluginFileDocument document = agent.pluginFile(service(ctx), plugin(ctx), path(ctx));
-        ctx.json(new PluginFileView(
-                document.file(),
-                document.text(),
-                document.revision(),
-                PluginYaml.entries(document.file().path(), document.text())));
+        ctx.json(new PluginFileView(document.file(), document.text(), document.revision()));
     }
 
-    /**
-     * The body of a plugin file's save and the revision it was edited from: the whole text, or the form's changes.
-     */
-    public record PluginFileEdit(
-            @Nullable String text,
-            String revision,
-            @Nullable JsonObject changes) {}
+    /** The body of a plugin file's save: the whole text and the revision it was edited from. */
+    public record PluginFileEdit(String text, String revision) {}
 
     /** A saved plugin file, which its server reads at its next start. */
     public record PluginFileSaved(AgentWire.PluginFile file, String revision, Reloading reload) {}
 
     /**
-     * {@code PUT /api/services/{name}/plugin-file} writes the file, which the server reads at its next start.
+     * {@code PUT /api/services/{name}/plugin-file} validates YAML/JSON syntax and writes the file.
      *
-     * A file changed on disk since {@code revision} is a 409. The form's changes go into the text as it is now.
+     * A file changed on disk since {@code revision} is a 409.
      */
     PluginFileSaved save(final Context ctx, final Actor by) {
         final PluginFileEdit edit = ctx.bodyAsClass(PluginFileEdit.class);
         // Gson leaves a missing field null whatever the record declares.
-        if (edit == null || edit.revision() == null || (edit.text() == null) == (edit.changes() == null)) {
-            throw new BadRequestResponse(
-                    "the body is the file's text or the form's changes, and the revision it was edited from");
+        if (edit == null || edit.revision() == null || edit.text() == null) {
+            throw new BadRequestResponse("the body is the file's text and the revision it was edited from");
         }
-        final String text;
-        if (edit.changes() == null) {
-            text = Objects.requireNonNull(edit.text());
-        } else {
-            final AgentWire.PluginFileDocument now = agent.pluginFile(service(ctx), plugin(ctx), path(ctx));
-            if (!now.revision().equals(edit.revision())) {
-                throw changedOnDisk(ctx);
-            }
-            text = PluginYaml.apply(now.file().path(), now.text(), edit.changes());
-        }
+        validateSyntax(path(ctx), edit.text());
         final AgentWire.PluginFileSaved written;
         try {
             written = agent.savePluginFile(
-                    service(ctx), plugin(ctx), path(ctx), new AgentWire.PluginFileSave(text, edit.revision(), by));
+                    service(ctx),
+                    plugin(ctx),
+                    path(ctx),
+                    new AgentWire.PluginFileSave(edit.text(), edit.revision(), by));
         } catch (final InternalClient.Failure refused) {
             // The agent's own 409 would read as the agent being down.
             if (refused.status() != 409) {
@@ -144,6 +130,35 @@ public final class PluginsForward {
                 Reloading.restartRequired(ANSWERED.setting(false, service(ctx), false)));
         ctx.json(saved);
         return saved;
+    }
+
+    /** Validates YAML and JSON syntax before writing, throwing a 400 naming the line and column on error. */
+    static void validateSyntax(final String path, final String text) {
+        final String lower = path.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".yml") || lower.endsWith(".yaml")) {
+            final LoaderOptions options = new LoaderOptions();
+            options.setAllowDuplicateKeys(false);
+            try {
+                new Yaml(options).compose(new StringReader(text));
+            } catch (final MarkedYAMLException invalid) {
+                final Mark mark =
+                        invalid.getProblemMark() != null ? invalid.getProblemMark() : invalid.getContextMark();
+                final String location =
+                        mark == null ? "" : " at line " + (mark.getLine() + 1) + ", column " + (mark.getColumn() + 1);
+                final String problem = invalid.getProblem() != null ? invalid.getProblem() : invalid.getMessage();
+                throw new BadRequestResponse("Invalid YAML" + location + ": " + problem);
+            } catch (final YAMLException invalid) {
+                throw new BadRequestResponse("Invalid YAML: " + invalid.getMessage());
+            }
+        } else if (lower.endsWith(".json")) {
+            try {
+                final var _ = JsonParser.parseString(text);
+            } catch (final JsonSyntaxException invalid) {
+                final Throwable cause = invalid.getCause() != null ? invalid.getCause() : invalid;
+                final String message = cause.getMessage() != null ? cause.getMessage() : "malformed JSON";
+                throw new BadRequestResponse("Invalid JSON: " + message);
+            }
+        }
     }
 
     private static RequestRefused changedOnDisk(final Context ctx) {

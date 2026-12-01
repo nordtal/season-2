@@ -412,7 +412,7 @@ public final class StewardPreview {
                 name,
                 name + "-" + version + ".jar",
                 version,
-                "v" + version,
+                version,
                 name,
                 name,
                 null,
@@ -476,8 +476,26 @@ public final class StewardPreview {
     /** Serves {@link #PLAN} and the plugin files of {@code volumes}, which {@link #furnish} fills. */
     private static void standInRoutes(final io.javalin.config.JavalinConfig cfg, final Path volumes) {
         cfg.routes.get(AgentWire.PLAN, ctx -> ctx.json(PlanView.of(PLAN)));
-        cfg.routes.get(AgentWire.PLUGINS, ctx -> ctx.json(pluginsOf(ctx.pathParam("name"))));
-        final PluginFiles files = new PluginFiles(StewardPreview::pluginsOf, volumes);
+        cfg.routes.get(AgentWire.PLUGINS, ctx -> {
+            final String service = ctx.pathParam("name");
+            final AgentWire.Plugins base = pluginsOf(service);
+            final java.util.Map<String, List<String>> byFolder =
+                    PluginFiles.pathsByFolder(volumes.resolve(service).resolve("plugins"));
+            final List<AgentWire.Plugin> enriched = base.plugins().stream()
+                    .map(p -> p.group() == AgentWire.PluginGroup.NORDTAL || p.dataFolder() == null
+                            ? p
+                            : p.withConfigFiles(byFolder.getOrDefault(p.dataFolder(), List.of())))
+                    .toList();
+            ctx.json(
+                    new AgentWire.Plugins(base.service(), base.loader(), base.gameVersion(), base.mounted(), enriched));
+        });
+        final PluginFiles files = new PluginFiles(
+                () -> List.of(
+                        new Topology.Service(Topology.SMP, Topology.Kind.PAPER, List.of()),
+                        new Topology.Service(Topology.LIMBO, Topology.Kind.PAPER, List.of()),
+                        new Topology.Service(Topology.HUNGER_GAMES, Topology.Kind.PAPER, List.of()),
+                        new Topology.Service(Topology.PROXY, Topology.Kind.VELOCITY, List.of())),
+                volumes);
         cfg.routes.get(AgentWire.PLUGIN_FILES, files::list);
         cfg.routes.get(AgentWire.PLUGIN_FILE, files::read);
         cfg.routes.post(AgentWire.PLUGIN_FILE, files::save);

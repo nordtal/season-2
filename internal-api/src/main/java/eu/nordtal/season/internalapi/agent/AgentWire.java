@@ -461,7 +461,49 @@ public final class AgentWire {
             @Nullable Instant added,
             @Nullable Actor addedBy,
             @Nullable String iconUrl,
-            @Nullable String pageUrl) {
+            @Nullable String pageUrl,
+            List<String> configFiles) {
+
+        public Plugin {
+            configFiles = configFiles == null ? List.of() : List.copyOf(configFiles);
+        }
+
+        public Plugin(
+                final String name,
+                final PluginGroup group,
+                final @Nullable Integer rank,
+                final boolean running,
+                final boolean removable,
+                final @Nullable String filePrefix,
+                final @Nullable String fileName,
+                final @Nullable String version,
+                final @Nullable String release,
+                final @Nullable String dataFolder,
+                final @Nullable String artifact,
+                final @Nullable String projectId,
+                final @Nullable Instant added,
+                final @Nullable Actor addedBy,
+                final @Nullable String iconUrl,
+                final @Nullable String pageUrl) {
+            this(
+                    name,
+                    group,
+                    rank,
+                    running,
+                    removable,
+                    filePrefix,
+                    fileName,
+                    version,
+                    release,
+                    dataFolder,
+                    artifact,
+                    projectId,
+                    added,
+                    addedBy,
+                    iconUrl,
+                    pageUrl,
+                    List.of());
+        }
 
         public Plugin released(final @Nullable String installedBy) {
             return new Plugin(
@@ -480,7 +522,29 @@ public final class AgentWire {
                     added,
                     addedBy,
                     iconUrl,
-                    pageUrl);
+                    pageUrl,
+                    configFiles);
+        }
+
+        public Plugin withConfigFiles(final List<String> files) {
+            return new Plugin(
+                    name,
+                    group,
+                    rank,
+                    running,
+                    removable,
+                    filePrefix,
+                    fileName,
+                    version,
+                    release,
+                    dataFolder,
+                    artifact,
+                    projectId,
+                    added,
+                    addedBy,
+                    iconUrl,
+                    pageUrl,
+                    files);
         }
     }
 

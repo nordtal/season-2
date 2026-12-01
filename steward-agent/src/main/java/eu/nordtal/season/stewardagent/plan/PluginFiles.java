@@ -32,7 +32,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -75,24 +75,24 @@ public final class PluginFiles {
     /** Files the entrypoint writes at every start, as folder/path: they hold a password and lose any edit. */
     private static final Set<String> WRITTEN_AT_START = Set.of("prism/storage.conf");
 
-    private final Function<String, AgentWire.Plugins> plugins;
+    private final Supplier<List<Topology.Service>> servers;
     private final @Nullable Path volumesRoot;
 
     /**
-     * @param plugins the plugin list of a server, which throws a 404 for a name that is not one
+     * @param servers the Minecraft servers from compose.yml labels; unknown names answer 404
      * @param volumesRoot the mounted volumes, {@code null} when none are
      */
-    public PluginFiles(final Function<String, AgentWire.Plugins> plugins, final @Nullable Path volumesRoot) {
-        this.plugins = plugins;
+    public PluginFiles(final Supplier<List<Topology.Service>> servers, final @Nullable Path volumesRoot) {
+        this.servers = servers;
         this.volumesRoot = volumesRoot;
     }
 
     public void list(final Context ctx) {
-        final String service = ctx.pathParam("name");
-        final AgentWire.Plugins listed = plugins.apply(service);
+        final String service = requireServer(ctx.pathParam("name"));
+        final boolean mounted = isMounted(service);
         final List<AgentWire.PluginFile> files =
-                found(service, listed).stream().map(Found::file).toList();
-        ctx.json(new AgentWire.PluginFiles(service, listed.mounted(), files));
+                mounted ? found(service).stream().map(Found::file).toList() : List.of();
+        ctx.json(new AgentWire.PluginFiles(service, mounted, files));
     }
 
     public void read(final Context ctx) {
@@ -156,21 +156,43 @@ public final class PluginFiles {
     }
 
     private Found find(final Context ctx) {
-        final String service = ctx.pathParam("name");
+        final String service = requireServer(ctx.pathParam("name"));
         final String plugin = ctx.queryParam("plugin");
         final String path = ctx.queryParam("path");
-        return found(service, plugins.apply(service)).stream()
+        return found(service).stream()
                 .filter(one ->
                         one.file().plugin().equals(plugin) && one.file().path().equals(path))
                 .findFirst()
                 .orElseThrow(() -> new NotFoundResponse(service + " has no plugin file " + plugin + "/" + path + "."));
     }
 
-    private List<Found> found(final String service, final AgentWire.Plugins listed) {
-        if (volumesRoot == null || !listed.mounted()) {
+    private String requireServer(final String name) {
+        return servers.get().stream()
+                .map(Topology.Service::name)
+                .filter(name::equals)
+                .findFirst()
+                .orElseThrow(() -> new NotFoundResponse(name + " is not a Minecraft service."));
+    }
+
+    private boolean isMounted(final String service) {
+        return volumesRoot != null && Files.isDirectory(volumesRoot.resolve(service));
+    }
+
+    private List<Found> found(final String service) {
+        if (!isMounted(service) || volumesRoot == null) {
             return List.of();
         }
-        return discover(service, volumesRoot.resolve(service).resolve(Installation.PLUGINS), listed.plugins());
+        return discover(service, volumesRoot.resolve(service).resolve(Installation.PLUGINS), List.of());
+    }
+
+    /** Returns allowlisted config file relative paths grouped by plugin data folder without scanning JARs or Modrinth. */
+    public static Map<String, List<String>> pathsByFolder(final Path directory) {
+        final Map<String, List<String>> grouped = new HashMap<>();
+        for (final Found one : discover("", directory, List.of())) {
+            grouped.computeIfAbsent(one.file().plugin(), _ -> new ArrayList<>())
+                    .add(one.file().path());
+        }
+        return grouped;
     }
 
     /** A listed file and where it is. */

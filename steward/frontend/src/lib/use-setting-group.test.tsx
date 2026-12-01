@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { clearDraft, draftValue, setDraftValue } from "@/lib/drafts"
+import { keys } from "@/lib/query-keys"
 import { configSaved, words } from "@/lib/query-fixtures"
 import { documentOf } from "@/lib/setting-fixtures"
 import type { GroupId } from "@/lib/setting-groups"
@@ -381,5 +382,66 @@ describe("useSettingGroup", () => {
     await waitFor(() => expect(draftValue(ID, "death-penalty")).toBeUndefined())
     expect(info).toHaveBeenCalledWith("One setting saved.", { description: "Restart smp." })
     info.mockRestore()
+  })
+
+  it("clears a stale single-save error when a batch save starts", async () => {
+    backend(() => json({ error: "Single save failed." }, 502))
+    const { result } = mount()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => result.current.set("death-penalty", 8))
+    act(() => result.current.save())
+    await waitFor(() => expect(result.current.saveError).toBe("Single save failed."))
+
+    const payload = result.current.batchPayload()
+    expect(payload).not.toBeNull()
+    act(() => result.current.onBatchStarted(payload!.snapshot))
+    expect(result.current.saveError).toBeNull()
+
+    act(() => result.current.onBatchError(new Error("Batch save failed.")))
+    expect(result.current.saveError).toBe("Batch save failed.")
+  })
+
+  it("prunes failed save drafts against the latest cached stored values instead of stale ones", async () => {
+    let finish: ((response: Response) => void) | undefined
+    backend(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(() => useSettingGroup(ID), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => result.current.set("death-penalty", 8))
+    act(() => result.current.save())
+    await waitFor(() => expect(result.current.saving).toBe(true))
+
+    // Another refresh updates the cached stored value to 9 before the slow 409 returns.
+    // The user edits the draft to 5 (matching the old stored value, not the new cached 9).
+    client.setQueryData(keys.config(ID), documentOf(ID, { "death-penalty": 9 }, "r2"))
+    act(() => result.current.set("death-penalty", 5))
+    act(() => finish?.(json({ error: "Conflict." }, 409)))
+    await waitFor(() => expect(result.current.saving).toBe(false))
+
+    expect(draftValue(ID, "death-penalty")).toBe(5)
+    expect(result.current.get("death-penalty")).toBe(5)
+    expect(result.current.changes).toBe(1)
+
+    // Same check for batch error pruning against updated cache.
+    const payload = result.current.batchPayload()
+    expect(payload).not.toBeNull()
+    act(() => result.current.onBatchStarted(payload!.snapshot))
+    const onBatchError = result.current.onBatchError
+    client.setQueryData(keys.config(ID), documentOf(ID, { "death-penalty": 10 }, "r3"))
+    act(() => result.current.set("death-penalty", 9))
+    act(() => onBatchError(new Error("Conflict.")))
+
+    expect(draftValue(ID, "death-penalty")).toBe(9)
+    expect(result.current.get("death-penalty")).toBe(9)
   })
 })

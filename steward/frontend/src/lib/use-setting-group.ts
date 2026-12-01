@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, useState } from "react"
 
 import {
@@ -10,6 +11,7 @@ import {
 import { announceSave } from "@/lib/announce-save"
 import { clearDraft, clearSavedDraft, pruneDraftMatches, setDraftValue, useDraft } from "@/lib/drafts"
 import { useConfig, useSaveConfig } from "@/lib/queries"
+import { keys } from "@/lib/query-keys"
 import {
   fieldId,
   holdsGroup,
@@ -105,6 +107,7 @@ export function useSettingGroup<G extends GroupId>(
   options?: { paths?: readonly SettingPath<G>[] },
 ): SettingGroupState<G> {
   const group = settingGroup(id)
+  const queryClient = useQueryClient()
   const query = useConfig(id)
   const mutation = useSaveConfig(id)
   const rawDraft = useDraft<Json>(id, isJsonRecord)
@@ -191,6 +194,11 @@ export function useSettingGroup<G extends GroupId>(
     set(leaf, next)
   }
 
+  const latestStored = () => {
+    const cached = queryClient.getQueryData<ConfigDocument>(keys.config(id))
+    return cached ? valuesOf(group, cached) : stored
+  }
+
   return {
     id,
     group,
@@ -251,7 +259,8 @@ export function useSettingGroup<G extends GroupId>(
           announceSave(label, saved.reload)
         },
         () => {
-          pruneDraftMatches(id, (path) => valueAt(stored, path), scope ?? undefined)
+          const currentStored = latestStored()
+          pruneDraftMatches(id, (path) => valueAt(currentStored, path), scope ?? undefined)
         },
       )
     },
@@ -275,6 +284,7 @@ export function useSettingGroup<G extends GroupId>(
       }
     },
     onBatchStarted: (snapshot) => {
+      mutation.reset()
       setBatchError(null)
       setBatchSaving(true)
       setSent(JSON.stringify(snapshot))
@@ -287,7 +297,8 @@ export function useSettingGroup<G extends GroupId>(
     onBatchError: (error) => {
       setBatchSaving(false)
       setBatchError(error)
-      pruneDraftMatches(id, (path) => valueAt(stored, path), scope ?? undefined)
+      const currentStored = latestStored()
+      pruneDraftMatches(id, (path) => valueAt(currentStored, path), scope ?? undefined)
     },
   }
 }

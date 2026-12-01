@@ -182,8 +182,8 @@ describe("the available card", () => {
     draw()
 
     await screen.findByText("chunky")
-    expect(screen.getByRole("heading", { name: "Version check" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Version check" }).getAttribute("aria-expanded")).toBe("true")
+    expect(screen.getByRole("heading", { name: "Last check" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Version lookup" }).getAttribute("aria-expanded")).toBe("true")
     // Once as the stage's pill, once as its step's line below the step and its service.
     expect(screen.getAllByText("No artefact claims this jar.")).toHaveLength(2)
     expect(screen.getByText("Look up versions on limbo")).toBeTruthy()

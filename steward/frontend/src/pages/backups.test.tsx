@@ -363,7 +363,7 @@ describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
 })
 
 describe("BackupsPage - the volumes panel is gone and archives read by volume", () => {
-  it("heads a group of files still being written as unfinished, not as an earlier backup", async () => {
+  it("heads a group of only partial files as incomplete, not as an earlier backup", async () => {
     vi.stubGlobal(
       "fetch",
       backend({ backups: [backup({ name: "nordtal-s2_mc-smp-20260917T044500Z.tar.zst.partial", partial: true })] }),

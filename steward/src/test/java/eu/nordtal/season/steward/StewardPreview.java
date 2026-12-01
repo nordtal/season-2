@@ -495,6 +495,7 @@ public final class StewardPreview {
                         new Topology.Service(Topology.LIMBO, Topology.Kind.PAPER, List.of()),
                         new Topology.Service(Topology.HUNGER_GAMES, Topology.Kind.PAPER, List.of()),
                         new Topology.Service(Topology.PROXY, Topology.Kind.VELOCITY, List.of())),
+                StewardPreview::pluginsOf,
                 volumes);
         cfg.routes.get(AgentWire.PLUGIN_FILES, files::list);
         cfg.routes.get(AgentWire.PLUGIN_FILE, files::read);

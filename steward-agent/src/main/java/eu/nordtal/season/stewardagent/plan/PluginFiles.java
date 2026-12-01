@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -76,6 +77,7 @@ public final class PluginFiles {
     private static final Set<String> WRITTEN_AT_START = Set.of("prism/storage.conf");
 
     private final Supplier<List<Topology.Service>> servers;
+    private final @Nullable Function<String, AgentWire.Plugins> plugins;
     private final @Nullable Path volumesRoot;
 
     /**
@@ -83,12 +85,35 @@ public final class PluginFiles {
      * @param volumesRoot the mounted volumes, {@code null} when none are
      */
     public PluginFiles(final Supplier<List<Topology.Service>> servers, final @Nullable Path volumesRoot) {
+        this(servers, null, volumesRoot);
+    }
+
+    /**
+     * Creates plugin file routes where {@code list} enriches folder titles/icons from {@code plugins} while
+     * {@code read} and {@code save} scan allowlisted directories directly without invoking {@code plugins} or Modrinth.
+     */
+    public PluginFiles(
+            final Supplier<List<Topology.Service>> servers,
+            final @Nullable Function<String, AgentWire.Plugins> plugins,
+            final @Nullable Path volumesRoot) {
         this.servers = servers;
+        this.plugins = plugins;
         this.volumesRoot = volumesRoot;
     }
 
     public void list(final Context ctx) {
         final String service = requireServer(ctx.pathParam("name"));
+        if (plugins != null) {
+            final AgentWire.Plugins listed = plugins.apply(service);
+            final List<AgentWire.PluginFile> files = listed.mounted() && volumesRoot != null
+                    ? discover(service, volumesRoot.resolve(service).resolve(Installation.PLUGINS), listed.plugins())
+                            .stream()
+                            .map(Found::file)
+                            .toList()
+                    : List.of();
+            ctx.json(new AgentWire.PluginFiles(service, listed.mounted(), files));
+            return;
+        }
         final boolean mounted = isMounted(service);
         final List<AgentWire.PluginFile> files =
                 mounted ? found(service).stream().map(Found::file).toList() : List.of();

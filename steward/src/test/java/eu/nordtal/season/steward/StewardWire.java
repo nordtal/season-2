@@ -4,6 +4,7 @@ import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.access.AccessGrant;
 import eu.nordtal.season.database.access.AdminTree;
 import eu.nordtal.season.database.access.PackExemptions;
+import eu.nordtal.season.database.access.PeoplePage;
 import eu.nordtal.season.database.access.Person;
 import eu.nordtal.season.database.audit.AuditEntry;
 import eu.nordtal.season.database.command.CommandTree;
@@ -12,6 +13,7 @@ import eu.nordtal.season.database.npc.Npc;
 import eu.nordtal.season.database.npc.NpcMenu;
 import eu.nordtal.season.database.npc.NpcSkin;
 import eu.nordtal.season.database.payment.PaymentRequest;
+import eu.nordtal.season.database.payment.PaymentsPage;
 import eu.nordtal.season.database.season.SeasonChange;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.ImageResult;
@@ -34,6 +36,7 @@ import eu.nordtal.season.spec.schema.SchemaNode;
 import eu.nordtal.season.steward.access.AccessApi;
 import eu.nordtal.season.steward.access.JournalPage;
 import eu.nordtal.season.steward.access.PackExemptionApi;
+import eu.nordtal.season.steward.access.RosterRoutes;
 import eu.nordtal.season.steward.alert.AlertRoutes;
 import eu.nordtal.season.steward.alert.PushEndpoints;
 import eu.nordtal.season.steward.auth.AdminApi;
@@ -123,8 +126,11 @@ public final class StewardWire {
             AccessApi.Body.class,
             AccessApi.Settled.class,
             Person.class,
+            PeoplePage.class,
+            RosterRoutes.PersonDetail.class,
             AccessGrant.class,
             PaymentRequest.class,
+            PaymentsPage.class,
             AuditEntry.class,
             JournalPage.class,
             eu.nordtal.season.database.journal.JournalKind.class,

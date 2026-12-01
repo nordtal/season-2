@@ -104,4 +104,7 @@ public interface PaymentsPage {
 
     @Name("No tab")
     MessageRef noTab();
+
+    @Name("All statuses")
+    MessageRef all();
 }

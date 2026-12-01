@@ -4,10 +4,13 @@ import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.common.id.PlayerId;
 import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.database.Jdbis;
+import eu.nordtal.season.database.online.OnlineRoster;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.InstantSource;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -119,12 +122,22 @@ final class JdbiAccessDirectory implements AccessDirectory {
     @Override
     public List<Person> people(final int limit) {
         // At least one row, as LIMIT 0 would look like an empty database.
-        return people.people(Math.max(1, limit));
+        return people.people(Math.max(1, limit), onlineCutoff());
+    }
+
+    @Override
+    public PeoplePage peoplePage(final PeopleQuery query) {
+        Objects.requireNonNull(query, "query");
+        return jdbi.withHandle(handle -> PeopleSearch.page(handle, query, onlineCutoff()));
     }
 
     @Override
     public java.util.Optional<Person> personOf(final DiscordId discordId) {
-        return people.personOf(Objects.requireNonNull(discordId, "discordId"));
+        return people.personOf(Objects.requireNonNull(discordId, "discordId"), onlineCutoff());
+    }
+
+    private OffsetDateTime onlineCutoff() {
+        return clock.instant().minus(OnlineRoster.STALE_AFTER).atOffset(ZoneOffset.UTC);
     }
 
     @Override

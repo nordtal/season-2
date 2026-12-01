@@ -45,6 +45,7 @@ final class JdbiRoster implements OnlineRoster {
 
     @Override
     public List<OnlinePlayer> current() {
-        return List.copyOf(dao.current());
+        final OffsetDateTime cutoff = clock.instant().minus(STALE_AFTER).atOffset(ZoneOffset.UTC);
+        return List.copyOf(dao.current(cutoff));
     }
 }

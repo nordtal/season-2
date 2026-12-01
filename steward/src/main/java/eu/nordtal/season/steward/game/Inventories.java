@@ -23,6 +23,7 @@ import eu.nordtal.season.steward.auth.Gate;
 import eu.nordtal.season.steward.data.Data;
 import eu.nordtal.season.steward.journal.Journaled;
 import eu.nordtal.season.steward.journal.Journaling;
+import eu.nordtal.season.steward.journal.Unjournaled;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.config.JavalinConfig;
@@ -69,6 +70,8 @@ public final class Inventories {
     public void register(final JavalinConfig cfg) {
         cfg.routes.get("/api/people/{id}/inventories", this::read, Gate.KEY_HELD);
         cfg.routes.post(
+                "/api/people/{id}/inventories/refresh", this::refresh, Gate.KEY_HELD, Unjournaled.SHOWN_TO_ONESELF);
+        cfg.routes.post(
                 "/api/people/{id}/inventories/remove",
                 this::remove,
                 Gate.KEY_FRESH,
@@ -84,14 +87,28 @@ public final class Inventories {
         return ModeStateStore.using(data.dataSource());
     }
 
+    /** One enchantment entry on an item stack. */
+    public record Enchantment(String id, int level) {}
+
     /** One stack. Slots 0 to 8 of the inventory are the hotbar, 9 to 35 the rest, 36 to 39 armour, 40 the offhand. */
-    public record InventoryStack(Container container, int slot, String item, int amount) {}
+    public record InventoryStack(
+            Container container,
+            int slot,
+            String item,
+            int amount,
+            @Nullable String displayName,
+            List<Enchantment> enchantments,
+            List<String> lore,
+            @Nullable Integer damage,
+            @Nullable Integer maxDamage,
+            @Nullable Integer contentsCount) {}
 
     /**
      * One state of a player on one server.
      *
      * @param progress the progress towards the next level, from 0 to 1
      * @param saved when the row was written; a held state may have changed since
+     * @param editable whether Steward can ask this server to open a live in-game editor for this state
      */
     public record InventoryState(
             String server,
@@ -100,6 +117,7 @@ public final class Inventories {
             int level,
             double progress,
             Instant saved,
+            boolean editable,
             List<InventoryStack> stacks) {}
 
     /** @param online the server the player is on, absent while they are on none */
@@ -112,21 +130,31 @@ public final class Inventories {
     /** The Survival container of the player on {@code server} that an admin opens in the game. */
     public record InventoryOpening(String server, Container container) {}
 
-    /** {@code GET /api/people/{id}/inventories} asks the player's server for its copy first, then reads every state. */
+    /** {@code GET /api/people/{id}/inventories} reads every stored state directly from PostgreSQL. */
     public void read(final Context ctx) {
+        ctx.json(readStored(ctx, false));
+    }
+
+    /** {@code POST /api/people/{id}/inventories/refresh} asks the player's server to flush its held state first. */
+    public void refresh(final Context ctx) {
+        ctx.json(readStored(ctx, true));
+    }
+
+    private PlayerInventories readStored(final Context ctx, final boolean flushOnline) {
         final Optional<UUID> linked = data.access().linkedMinecraftAccount(games.person(ctx));
         if (linked.isEmpty()) {
-            ctx.json(new PlayerInventories(false, null, List.of()));
-            return;
+            return new PlayerInventories(false, null, List.of());
         }
         final PlayerId player = PlayerId.of(linked.get());
         final @Nullable String online = server(linked.get());
-        // A server that does not answer leaves its copy as of saved, which the page shows.
-        ask(ctx, online, new SmpRequest.StoreModeState(player), new HungerGamesRequest.StoreModeState(player));
-        ctx.json(new PlayerInventories(
+        if (flushOnline) {
+            // A server that does not answer leaves its copy as of saved, which the page shows.
+            ask(ctx, online, new SmpRequest.StoreModeState(player), new HungerGamesRequest.StoreModeState(player));
+        }
+        return new PlayerInventories(
                 true,
                 online,
-                store().states(player).stream().map(Inventories::state).toList()));
+                store().states(player).stream().map(Inventories::state).toList());
     }
 
     /**
@@ -254,9 +282,23 @@ public final class Inventories {
                 stored.state().level(),
                 stored.state().experience(),
                 stored.saved(),
-                stored.state().stacks().stream()
-                        .map(stack -> new InventoryStack(stack.container(), stack.slot(), stack.item(), stack.amount()))
-                        .toList());
+                stored.mode() == Mode.SURVIVAL && isAsked(stored.server()),
+                stored.state().stacks().stream().map(Inventories::stack).toList());
+    }
+
+    private static InventoryStack stack(final ModeStateStore.Stack stack) {
+        final ItemNbt.Metadata meta = ItemNbt.decode(stack.data());
+        return new InventoryStack(
+                stack.container(),
+                stack.slot(),
+                stack.item(),
+                stack.amount(),
+                meta.displayName(),
+                meta.enchantments(),
+                meta.lore(),
+                meta.damage(),
+                meta.maxDamage(),
+                meta.contentsCount());
     }
 
     private static Refused refused(final Refusal refusal) {

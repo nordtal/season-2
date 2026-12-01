@@ -1,9 +1,10 @@
 package eu.nordtal.season.database.journal;
 
 import eu.nordtal.season.database.audit.JournalAction;
-import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /** Categories that {@link JournalStream} filters by alongside free-text search. */
 public enum JournalKind {
@@ -12,88 +13,113 @@ public enum JournalKind {
     ACCESS,
     SETTINGS;
 
+    private static final Map<JournalKind, Set<JournalAction>> ACTIONS = buildActions();
+
+    private static Map<JournalKind, Set<JournalAction>> buildActions() {
+        final Map<JournalKind, Set<JournalAction>> map = new EnumMap<>(JournalKind.class);
+        map.put(
+                ALERTS,
+                Set.copyOf(EnumSet.of(
+                        JournalAction.SERVICE_DOWN,
+                        JournalAction.BACKUP_STALE,
+                        JournalAction.DISK_FULL,
+                        JournalAction.MEMORY_FULL,
+                        JournalAction.IMAGE_DRIFT,
+                        JournalAction.PACK_DEAD,
+                        JournalAction.RUN_FAILED,
+                        JournalAction.PAYMENT_NEEDS_LOOK,
+                        JournalAction.LINK_REFUSED,
+                        JournalAction.LINK_FAILED,
+                        JournalAction.PURCHASE_FAILED,
+                        JournalAction.DM_NOT_DELIVERED,
+                        JournalAction.ROLE_NOT_CHANGED,
+                        JournalAction.ROLE_AMBIGUOUS,
+                        JournalAction.ROLE_NOT_CREATED,
+                        JournalAction.LOCK_NOT_KEPT,
+                        JournalAction.LOCK_WITHOUT_CHANNEL,
+                        JournalAction.START_CHANNEL_HIDDEN,
+                        JournalAction.LANGUAGE_NOT_KEPT,
+                        JournalAction.CHANNEL_SEEN)));
+        map.put(
+                RUNS,
+                Set.copyOf(EnumSet.of(
+                        JournalAction.REQUEST_RUN,
+                        JournalAction.CANCEL_RUN,
+                        JournalAction.DOWNLOAD_BACKUP,
+                        JournalAction.CONNECT_BACKUP_ACCOUNT,
+                        JournalAction.DISCONNECT_BACKUP_ACCOUNT,
+                        JournalAction.CHOOSE_BACKUP_ACCOUNT,
+                        JournalAction.DOWNLOAD_RECOVERY_FILE)));
+        map.put(ACCESS, accessActions());
+        map.put(SETTINGS, settingsActions());
+        return Map.copyOf(map);
+    }
+
+    private static Set<JournalAction> accessActions() {
+        return Set.copyOf(EnumSet.of(
+                JournalAction.ADMIN_ROOT,
+                JournalAction.GRANT_ADMIN,
+                JournalAction.REVOKE_ADMIN,
+                JournalAction.ENFORCE_PACK,
+                JournalAction.EXEMPT_PACK,
+                JournalAction.GRANT_ACCESS,
+                JournalAction.REVOKE_ACCESS,
+                JournalAction.SET_PLAYTIME,
+                JournalAction.LINK,
+                JournalAction.UNLINK,
+                JournalAction.SETTLE,
+                JournalAction.REGISTER_KEY,
+                JournalAction.HELD_KEY,
+                JournalAction.RENAME_KEY,
+                JournalAction.REMOVE_KEY,
+                JournalAction.ADD_AUTHENTICATOR,
+                JournalAction.USED_AUTHENTICATOR,
+                JournalAction.REMOVE_AUTHENTICATOR,
+                JournalAction.FORGET_FACTORS,
+                JournalAction.WEB_PUSH_SUBSCRIBE,
+                JournalAction.WEB_PUSH_UNSUBSCRIBE,
+                JournalAction.WEB_PUSH_TEST,
+                JournalAction.LINK_CODES_EXHAUSTED,
+                JournalAction.SET_AURA,
+                JournalAction.SET_SPINS,
+                JournalAction.REMOVE_STACK,
+                JournalAction.OPEN_INVENTORY));
+    }
+
+    private static Set<JournalAction> settingsActions() {
+        return Set.copyOf(EnumSet.of(
+                JournalAction.SET_ALERT_PREFERENCE,
+                JournalAction.CONSOLE,
+                JournalAction.SAVE_SETTINGS,
+                JournalAction.SAVE_MESSAGES,
+                JournalAction.SAVE_NPC,
+                JournalAction.REMOVE_NPC,
+                JournalAction.ADD_PLUGIN,
+                JournalAction.REMOVE_PLUGIN,
+                JournalAction.ANNOUNCE,
+                JournalAction.COMPLETE_OBJECTIVE,
+                JournalAction.UNLOCK_MILESTONE,
+                JournalAction.START_GAME,
+                JournalAction.RESET_TRACK,
+                JournalAction.SET_LAUNCH_DATE,
+                JournalAction.LAUNCH_NOW,
+                JournalAction.CLOSE_SEASON,
+                JournalAction.SET_MAINTENANCE,
+                JournalAction.SWITCH_MODE));
+    }
+
     /** Returns the category that {@code action} belongs to. */
     public static JournalKind of(final JournalAction action) {
-        return switch (action) {
-            case ADMIN_ROOT,
-                    GRANT_ADMIN,
-                    REVOKE_ADMIN,
-                    ENFORCE_PACK,
-                    EXEMPT_PACK,
-                    GRANT_ACCESS,
-                    REVOKE_ACCESS,
-                    SET_PLAYTIME,
-                    LINK,
-                    UNLINK,
-                    SETTLE,
-                    REGISTER_KEY,
-                    HELD_KEY,
-                    RENAME_KEY,
-                    REMOVE_KEY,
-                    ADD_AUTHENTICATOR,
-                    USED_AUTHENTICATOR,
-                    REMOVE_AUTHENTICATOR,
-                    FORGET_FACTORS,
-                    WEB_PUSH_SUBSCRIBE,
-                    WEB_PUSH_UNSUBSCRIBE,
-                    WEB_PUSH_TEST,
-                    LINK_CODES_EXHAUSTED,
-                    SET_AURA,
-                    SET_SPINS,
-                    REMOVE_STACK,
-                    OPEN_INVENTORY -> ACCESS;
-            case REQUEST_RUN,
-                    CANCEL_RUN,
-                    DOWNLOAD_BACKUP,
-                    CONNECT_BACKUP_ACCOUNT,
-                    DISCONNECT_BACKUP_ACCOUNT,
-                    CHOOSE_BACKUP_ACCOUNT,
-                    DOWNLOAD_RECOVERY_FILE -> RUNS;
-            case SET_ALERT_PREFERENCE,
-                    CONSOLE,
-                    SAVE_SETTINGS,
-                    SAVE_MESSAGES,
-                    SAVE_NPC,
-                    REMOVE_NPC,
-                    ADD_PLUGIN,
-                    REMOVE_PLUGIN,
-                    ANNOUNCE,
-                    COMPLETE_OBJECTIVE,
-                    UNLOCK_MILESTONE,
-                    START_GAME,
-                    RESET_TRACK,
-                    SET_LAUNCH_DATE,
-                    LAUNCH_NOW,
-                    CLOSE_SEASON,
-                    SET_MAINTENANCE,
-                    SWITCH_MODE -> SETTINGS;
-            case SERVICE_DOWN,
-                    BACKUP_STALE,
-                    DISK_FULL,
-                    MEMORY_FULL,
-                    IMAGE_DRIFT,
-                    PACK_DEAD,
-                    RUN_FAILED,
-                    PAYMENT_NEEDS_LOOK,
-                    LINK_REFUSED,
-                    LINK_FAILED,
-                    PURCHASE_FAILED,
-                    DM_NOT_DELIVERED,
-                    ROLE_NOT_CHANGED,
-                    ROLE_AMBIGUOUS,
-                    ROLE_NOT_CREATED,
-                    LOCK_NOT_KEPT,
-                    LOCK_WITHOUT_CHANNEL,
-                    START_CHANNEL_HIDDEN,
-                    LANGUAGE_NOT_KEPT,
-                    CHANNEL_SEEN -> ALERTS;
-        };
+        for (final JournalKind kind : values()) {
+            if (kind.actions().contains(action)) {
+                return kind;
+            }
+        }
+        throw new IllegalArgumentException("unclassified journal action: " + action);
     }
 
     /** Returns every {@link JournalAction} classified under this category. */
     public Set<JournalAction> actions() {
-        return Arrays.stream(JournalAction.values())
-                .filter(action -> of(action) == this)
-                .collect(Collectors.toUnmodifiableSet());
+        return ACTIONS.getOrDefault(this, Set.of());
     }
 }

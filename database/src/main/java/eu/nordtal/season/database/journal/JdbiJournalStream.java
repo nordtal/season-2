@@ -104,16 +104,7 @@ final class JdbiJournalStream implements JournalStream {
             runs.add("AND (" + runClause(terms.get(index).kind(), name) + ")");
         }
         if (!filter.kinds().isEmpty()) {
-            entries.add("AND ("
-                    + filter.kinds().stream()
-                            .map(JdbiJournalStream::entryKindClause)
-                            .collect(Collectors.joining(" OR "))
-                    + ")");
-            runs.add("AND ("
-                    + filter.kinds().stream()
-                            .map(JdbiJournalStream::runKindClause)
-                            .collect(Collectors.joining(" OR "))
-                    + ")");
+            appendKinds(entries, runs, filter.kinds());
         }
         final Query query = handle.createQuery("""
                 SELECT s.key, s.occurred, s.entry, s.alert, s.run FROM (
@@ -155,6 +146,15 @@ final class JdbiJournalStream implements JournalStream {
                         row.getBoolean("alert"),
                         row.getObject("run", Long.class)))
                 .list();
+    }
+
+    private static void appendKinds(final List<String> entries, final List<String> runs, final Set<JournalKind> kinds) {
+        entries.add("AND ("
+                + kinds.stream().map(JdbiJournalStream::entryKindClause).collect(Collectors.joining(" OR "))
+                + ")");
+        runs.add("AND ("
+                + kinds.stream().map(JdbiJournalStream::runKindClause).collect(Collectors.joining(" OR "))
+                + ")");
     }
 
     private static String entryKindClause(final JournalKind kind) {

@@ -61,6 +61,21 @@ describe("PaymentsPage - settle as a row action", () => {
     expect(fetched.mock.calls.some(([url]) => url.startsWith("/api/commands/"))).toBe(false)
   })
 
+  it("labels the donation as included in the total amount in the settle dialog", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        payments: () => [{ ...OPEN_PAYMENT, amountCents: 2000, donationCents: 500 }],
+      }),
+    )
+    draw(<PaymentsPage />)
+
+    const row = await rowFor("AB12CD")
+    fireEvent.click(within(row).getByRole("button", { name: /settle/i }))
+    const dialog = await screen.findByRole("alertdialog")
+    expect(within(dialog).getByText("€20.00 (incl. €5.00 donation)")).toBeTruthy()
+  })
+
   // jsdom has no layout, so this checks the class that would cause the wrap.
   it("keeps Tab and Settle on one line instead of letting them wrap", async () => {
     vi.stubGlobal(

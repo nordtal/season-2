@@ -921,6 +921,7 @@
     "steward.payments.requests": ["payments"],
     "steward.payments.search-hint": ["payments"],
     "steward.payments.settle": ["users","payments"],
+    "steward.payments.settle-amount-with-donation": ["users","payments"],
     "steward.payments.settle-ask": ["users","payments"],
     "steward.payments.settle-days": ["users","payments"],
     "steward.payments.settle-note": ["users","payments"],

@@ -82,7 +82,7 @@ interface RunStepDao {
     /** Keeps the answer or diagnostic output of a step that failed or was refused. */
     @SqlUpdate("""
             UPDATE run_step SET refusal = :answer
-            WHERE id = :step AND (reason IS NULL OR reason IN ('REFUSED', 'NOT_HEALTHY', 'TOOL_FAILED'))
+            WHERE id = :step AND (reason IS NULL OR reason IN ('REFUSED', 'NOT_HEALTHY', 'TOOL_FAILED', 'INTERRUPTED'))
             """)
     void refusal(@Bind("step") long step, @Bind("answer") String answer);
 

@@ -113,6 +113,18 @@ class StewardPreviewFixturesTest {
 
         final JsonArray updates = get(http, preview, "/api/updates?limit=20").getAsJsonArray();
         assertTrue(updates.size() >= 4, "expected completed and failed update and backup runs");
+        final int completedBackupSaved = updates.asList().stream()
+                .map(JsonElement::getAsJsonObject)
+                .filter(run -> "BACKUP".equals(run.get("kind").getAsString())
+                        && "DONE".equals(run.get("status").getAsString()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("expected completed backup run in /api/updates"))
+                .getAsJsonArray("steps")
+                .asList()
+                .stream()
+                .mapToInt(step -> step.getAsJsonObject().getAsJsonArray("saved").size())
+                .sum();
+        assertEquals(5, completedBackupSaved, "expected /api/updates list response to include saved archives");
         final JsonArray backups = get(http, preview, "/api/backups").getAsJsonArray();
         assertFalse(backups.isEmpty());
         final Set<String> cataloguedVolumes = new HashSet<>();

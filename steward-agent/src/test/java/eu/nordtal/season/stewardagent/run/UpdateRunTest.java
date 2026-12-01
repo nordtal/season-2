@@ -115,6 +115,8 @@ class UpdateRunTest {
 
         // A container whose plugin threw in onEnable is 'running' with an open port and no season on it.
         assertStep(RunStep.Kind.VERIFY, Topology.SMP, RunStep.Outcome.FAILED, RunStep.Reason.NOT_HEALTHY);
+        assertEquals(
+                "running, unhealthy", step(RunStep.Kind.VERIFY, Topology.SMP).refusal());
     }
 
     @Test
@@ -129,6 +131,9 @@ class UpdateRunTest {
         run.verify(stopped.services(), patient());
 
         assertStep(RunStep.Kind.VERIFY, Topology.SMP, RunStep.Outcome.FAILED, RunStep.Reason.REFUSED);
+        assertEquals(
+                "smp not starting, milestones refused: cause=the milestones name an unknown track",
+                step(RunStep.Kind.VERIFY, Topology.SMP).refusal());
     }
 
     @Test
@@ -156,6 +161,9 @@ class UpdateRunTest {
         run.verify(stopped.services(), clock);
 
         assertStep(RunStep.Kind.VERIFY, Topology.SMP, RunStep.Outcome.FAILED, RunStep.Reason.NOT_HEALTHY);
+        assertEquals(
+                "[nordtal] server exited with status 1",
+                step(RunStep.Kind.VERIFY, Topology.SMP).refusal());
     }
 
     @Test
@@ -292,6 +300,9 @@ class UpdateRunTest {
         run.save(List.of("mc-smp", "bot-config"));
 
         assertStep(RunStep.Kind.SAVE_VOLUME, "mc-smp", RunStep.Outcome.FAILED, RunStep.Reason.TOOL_FAILED);
+        assertEquals(
+                "tar exited 2: mc-smp is not a readable archive",
+                step(RunStep.Kind.SAVE_VOLUME, "mc-smp").refusal());
         assertStep(RunStep.Kind.SAVE_VOLUME, "bot-config", RunStep.Outcome.DONE, null);
     }
 

@@ -121,8 +121,12 @@ function SettleAction({ payment }: { payment: PaymentRow }) {
         <dd className="tnum">{t("steward.payments.settle-days", { days: payment.days })}</dd>
         <dt className="text-xs text-muted-foreground">{t("steward.payments.amount")}</dt>
         <dd className="tnum">
-          {euros(payment.amountCents)}
-          {payment.donationCents > 0 ? ` (+${euros(payment.donationCents)})` : ""}
+          {payment.donationCents > 0
+            ? t("steward.payments.settle-amount-with-donation", {
+                total: euros(payment.amountCents),
+                donation: euros(payment.donationCents),
+              })
+            : euros(payment.amountCents)}
         </dd>
       </dl>
     </AskThenAct>

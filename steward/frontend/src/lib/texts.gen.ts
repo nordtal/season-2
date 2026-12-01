@@ -2212,6 +2212,10 @@ export type TextArgs = {
   "steward.payments.requests": Record<string, never>
   "steward.payments.search-hint": Record<string, never>
   "steward.payments.settle": Record<string, never>
+  "steward.payments.settle-amount-with-donation": {
+    total: Arg["text"]
+    donation: Arg["text"]
+  }
   "steward.payments.settle-ask": Record<string, never>
   "steward.payments.settle-days": {
     days: Arg["number"]

@@ -67,8 +67,8 @@ final class RunRoutes {
         config.routes.get(AgentWire.PLUGINS, pluginsApi::list);
         config.routes.get(AgentWire.PLUGIN_SEARCH, pluginsApi::search);
         config.routes.post(AgentWire.PLUGINS, pluginsApi::add);
-        final PluginFiles files =
-                new PluginFiles(() -> topology.get().servers(), Path.of(environment.volumesRoot()));
+        final PluginFiles files = new PluginFiles(
+                () -> topology.get().servers(), pluginsApi::plugins, Path.of(environment.volumesRoot()));
         config.routes.get(AgentWire.PLUGIN_FILES, files::list);
         config.routes.get(AgentWire.PLUGIN_FILE, files::read);
         config.routes.post(AgentWire.PLUGIN_FILE, files::save);

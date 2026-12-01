@@ -88,10 +88,7 @@ public final class PluginFiles {
         this(servers, null, volumesRoot);
     }
 
-    /**
-     * Creates plugin file routes where {@code list} enriches folder titles/icons from {@code plugins} while
-     * {@code read} and {@code save} scan allowlisted directories directly without invoking {@code plugins} or Modrinth.
-     */
+    /** Creates plugin file routes whose reads and saves scan allowlisted directories directly without Modrinth. */
     public PluginFiles(
             final Supplier<List<Topology.Service>> servers,
             final @Nullable Function<String, AgentWire.Plugins> plugins,

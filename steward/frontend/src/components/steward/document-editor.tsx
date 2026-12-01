@@ -343,7 +343,7 @@ function PartEditor({
       first.language,
     )
   return (
-    <div ref={box} className={cn("min-w-0 rounded-md border", open && !empty && "bg-muted/40")}>
+    <div ref={box} className="min-w-0 rounded-md border">
       <div className="flex min-w-0 items-center gap-1 p-1 max-md:flex-wrap">
         <span className="flex shrink-0 items-center">
           <Move first={at === 0} last={last} onMove={(by) => context.onMove(path, by)} />

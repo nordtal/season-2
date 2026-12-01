@@ -463,4 +463,73 @@ describe("Round 5 closing review regressions", () => {
     expect(selectedEnter.defaultPrevented).toBe(true)
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Second (EN)" }))
   })
+
+  it("keeps toolbar buttons, Visual/Source switch, and short-text actions keyboard reachable with roving tabIndex", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend(
+        listing([
+          text({
+            key: "a",
+            name: "First",
+            texts: { en: ["One"], de: ["one-de"] },
+            overrides: { en: ["Custom"] },
+            args: [{ name: "player", kind: "name", global: false, action: false }],
+          }),
+        ]),
+      ),
+    )
+    draw(<Page />)
+    const article = await openItem("First")
+    const toolbar = within(article).getAllByRole("toolbar")[0]
+    const insertButton = within(toolbar).getByRole("button", { name: "Insert value or building block" })
+    const previewButton = within(toolbar).getByRole("button", { name: "Preview" })
+    const sourceButton = within(toolbar).getByRole("button", { name: "Source" })
+    expect(insertButton.tabIndex).toBe(0)
+    expect(previewButton.tabIndex).toBe(0)
+    expect(sourceButton.tabIndex).toBe(0)
+
+    insertButton.focus()
+    fireEvent.keyDown(insertButton, { key: "ArrowRight" })
+    expect(document.activeElement).not.toBe(insertButton)
+
+    const addVariant = within(article).getAllByRole("button", { name: "Add a variant" })[0]
+    expect(addVariant.tabIndex).toBe(0)
+    const resetButton = within(article).getByRole("button", { name: "Reset to the packaged text" })
+    expect(resetButton.tabIndex).toBe(0)
+  })
+
+  it("closes inline completion on Escape without stealing focus to the search field, and opens list drawer on Escape at 768 px", async () => {
+    stubViewportWidth(768)
+    vi.stubGlobal(
+      "fetch",
+      backend(
+        listing([
+          text({
+            key: "a",
+            name: "First",
+            texts: { en: ["Hello"], de: ["Hallo"] },
+            args: [{ name: "player", kind: "name", global: false, action: false }],
+          }),
+        ]),
+      ),
+    )
+    draw(<Page />)
+    await screen.findByRole("article", { name: "First" })
+
+    const field = await source("First (EN)")
+    field.focus()
+    fireEvent.change(field, { target: { value: "Hello {", selectionStart: 7, selectionEnd: 7 } })
+    fireEvent.select(field, { target: { selectionStart: 7, selectionEnd: 7 } })
+    await screen.findByRole("listbox", { name: "Insert value or building block" })
+
+    fireEvent.keyDown(field, { key: "Escape" })
+    await waitFor(() => expect(screen.queryByRole("listbox", { name: "Insert value or building block" })).toBeNull())
+    expect(document.activeElement).toBe(field)
+
+    // Second Escape (no completion open) opens the 768 px list drawer and focuses search.
+    fireEvent.keyDown(field, { key: "Escape" })
+    const searchInput = await screen.findByRole("searchbox", { name: "Search the texts" })
+    await waitFor(() => expect(document.activeElement).toBe(searchInput))
+  })
 })

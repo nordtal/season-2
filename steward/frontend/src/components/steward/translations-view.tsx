@@ -430,7 +430,10 @@ export function TranslationsView({
       if (isPhone) {
         setMobileScreen("LIST")
         focusSearch(false)
-      } else if (!isDrawerList && isTogglePreview && previewOpen) {
+      } else if (isDrawerList) {
+        setListDrawerOpen(true)
+        focusSearch(false)
+      } else if (isTogglePreview && previewOpen) {
         setPreviewOpen(false)
         focusSearch(false)
       } else {
@@ -508,13 +511,7 @@ export function TranslationsView({
     const catalogBlock = blocksCatalog.data?.blocks.find((b) => b.key === key)
     if (catalogBlock) return catalogBlock.uses
     const fallback = texts.uses[key] ?? NO_USES
-    return {
-      texts: fallback.texts,
-      documents: fallback.documents,
-      blocks: [],
-      announcements: fallback.announcements,
-      announcementTemplates: fallback.announcementTemplates,
-    }
+    return { ...fallback, blocks: [] }
   }
 
   const listNode = (

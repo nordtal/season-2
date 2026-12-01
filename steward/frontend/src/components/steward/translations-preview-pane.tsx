@@ -350,7 +350,8 @@ export function useTranslationsShortcuts({
     label: t("steward.texts.shortcut-back"),
     scope: "Editor",
     allowInInput: true,
-    when: () => {
+    when: (event) => {
+      if (event.defaultPrevented || hasOpenMenuOrListbox(event.target)) return false
       const active = document.activeElement
       return (
         active === searchInputRef.current ||

@@ -325,7 +325,11 @@ export function ReferencePicker({
     onChange(at >= 0 ? values.filter((_, index) => index !== at) : [...values, choice.id])
   }
 
-  const isSnowflakeRef = reference.to === "DISCORD_CHANNEL" || reference.to === "DISCORD_USER"
+  const isSnowflakeRef =
+    reference.to === "DISCORD_CHANNEL" ||
+    reference.to === "DISCORD_TEXT_CHANNEL" ||
+    reference.to === "DISCORD_CATEGORY" ||
+    reference.to === "DISCORD_USER"
   const sheet = (
     <ResponsiveDialog open={open} onOpenChange={setOpen}>
       <ResponsiveDialogContent className="sm:max-w-lg">
@@ -385,6 +389,28 @@ export function ReferencePicker({
 
   const value = values[0] ?? ""
   const choice = value === "" ? undefined : known(value)
+  // The people roster is capped at one page, so a Discord user setting keeps manual ID entry alongside the picker.
+  if (reference.to === "DISCORD_USER") {
+    return (
+      <div className="flex min-w-0 items-center gap-1.5">
+        <div className="min-w-0 flex-1">{typed}</div>
+        {choices.choices.length > 0 ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={disabled}
+            aria-label={t("steward.settings.search-in", { what: label })}
+            className="h-9 max-w-2/5 shrink-0 font-normal"
+            onClick={() => setOpen(true)}
+          >
+            <span className="truncate">{choice ? choice.name : t("steward.settings.choose-one")}</span>
+          </Button>
+        ) : null}
+        {sheet}
+      </div>
+    )
+  }
   const trigger = (
     <Button
       id={id}

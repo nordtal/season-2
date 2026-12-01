@@ -1449,7 +1449,7 @@
     "steward.settings.breach": ["journal","network","services","npcs","payments","updates","backups","system"],
     "steward.settings.changed": ["journal","network","services","npcs","translations","payments","updates","backups","system"],
     "steward.settings.changed-count": ["network","services","system"],
-    "steward.settings.choose-one": ["network","services","system"],
+    "steward.settings.choose-one": ["network","services","npcs","payments","updates","system"],
     "steward.settings.clear-search": ["journal","network","services","npcs","translations","users","payments","updates","system"],
     "steward.settings.env-override": ["every"],
     "steward.settings.env-override-tip": ["journal","network","services","npcs","payments","updates","backups","system"],

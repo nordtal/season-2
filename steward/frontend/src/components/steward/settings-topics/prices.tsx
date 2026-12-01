@@ -72,28 +72,21 @@ export function PricesFields({ prices }: { prices: SettingGroupState<"network/pr
               },
               {
                 key: "price-cents",
-                header: prices.node("tiers.price-cents").label,
+                header: `${prices.node("tiers.price-cents").label} (${euroUnit})`,
                 track: "minmax(7rem,1fr)",
                 render: (row, idx) => {
                   const path = `tiers.${idx}.price-cents`
                   return (
-                    <div className="relative">
-                      <CurrencyInput
-                        id={fieldId(prices.id, path)}
-                        value={row["price-cents"]}
-                        disabled={disabled}
-                        aria-invalid={prices.errorAt(path) !== undefined}
-                        className="pr-8"
-                        onChange={(cents) => prices.write(path, cents)}
-                        onProblem={(problem) => prices.unread(path, problem)}
-                      />
-                      <span
-                        aria-hidden
-                        className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-caption text-muted-foreground"
-                      >
-                        {euroUnit}
-                      </span>
-                    </div>
+                    <CurrencyInput
+                      id={fieldId(prices.id, path)}
+                      value={row["price-cents"]}
+                      unit={euroUnit}
+                      disabled={disabled}
+                      aria-label={`${prices.node("tiers.price-cents").label} (${euroUnit})`}
+                      aria-invalid={prices.errorAt(path) !== undefined}
+                      onChange={(cents) => prices.write(path, cents)}
+                      onProblem={(problem) => prices.unread(path, problem)}
+                    />
                   )
                 },
               },

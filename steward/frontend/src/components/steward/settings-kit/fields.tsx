@@ -154,6 +154,7 @@ export function NumberBox({
 export function CurrencyInput({
   id,
   value,
+  unit,
   disabled,
   className,
   onChange,
@@ -162,6 +163,7 @@ export function CurrencyInput({
 }: {
   id?: string
   value: number
+  unit?: string
   disabled?: boolean
   className?: string
   onChange: (cents: number) => void
@@ -211,7 +213,7 @@ export function CurrencyInput({
     }
   }, [text])
   const localInvalid = parseEurosToCents(text) === null
-  return (
+  const input = (
     <Input
       {...props}
       id={id}
@@ -220,7 +222,7 @@ export function CurrencyInput({
       value={text}
       disabled={disabled}
       aria-invalid={invalid || localInvalid || undefined}
-      className={cn("tnum", className)}
+      className={cn("tnum", unit !== undefined && "pr-8", className)}
       onChange={(event) => {
         const next = event.target.value
         setText(next)
@@ -234,6 +236,18 @@ export function CurrencyInput({
         }
       }}
     />
+  )
+  if (unit === undefined) return input
+  return (
+    <div className="relative">
+      {input}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-caption text-muted-foreground"
+      >
+        {unit}
+      </span>
+    </div>
   )
 }
 

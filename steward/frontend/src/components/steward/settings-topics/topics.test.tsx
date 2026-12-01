@@ -378,6 +378,11 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
     draw(<PricesSettings title="Prices" />)
 
     expect(await screen.findByText("Changing 'days' on an entry retires that tier.")).toBeTruthy()
+    const table = screen.getByRole("table", { name: "Tiers" })
+    const tierPrices = within(table).getAllByRole("textbox", { name: "Price (€)" })
+    expect(tierPrices).toHaveLength(3)
+    expect(tierPrices[0]).toHaveProperty("value", "3.00")
+
     const donation = screen.getByLabelText("Donation")
     expect(donation).toHaveProperty("value", "5.00")
     fireEvent.change(donation, { target: { value: "7.50" } })

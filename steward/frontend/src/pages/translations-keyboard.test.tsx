@@ -3,7 +3,18 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { resetDrafts } from "@/lib/drafts"
 import { asTextArea } from "@/lib/test-elements"
-import { backend, documents, draw, listing, openItem, Page, source, text, view } from "@/pages/translations.fixtures"
+import {
+  backend,
+  documents,
+  draw,
+  listing,
+  openFilters,
+  openItem,
+  Page,
+  source,
+  text,
+  view,
+} from "@/pages/translations.fixtures"
 
 vi.mock("sonner", () => ({
   toast: {
@@ -115,12 +126,12 @@ describe("Round 4 defect regressions", () => {
     expect(linkEvent.defaultPrevented).toBe(false)
     expect(document.activeElement).toBe(link)
 
-    const sw = screen.getByRole("switch", { name: "Steward texts" })
-    sw.focus()
-    const swEvent = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
-    sw.dispatchEvent(swEvent)
-    expect(swEvent.defaultPrevented).toBe(false)
-    expect(document.activeElement).toBe(sw)
+    const filtersBtn = screen.getByRole("button", { name: "Filters" })
+    filtersBtn.focus()
+    const filtersEvent = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+    filtersBtn.dispatchEvent(filtersEvent)
+    expect(filtersEvent.defaultPrevented).toBe(false)
+    expect(document.activeElement).toBe(filtersBtn)
 
     const addVariant = screen.getAllByRole("button", { name: "Add a variant" })[0]
     addVariant.focus()
@@ -182,6 +193,7 @@ describe("Round 4 defect regressions", () => {
     )
     draw(<Page />)
     await screen.findByRole("article", { name: "First" })
+    await openFilters()
     fireEvent.click(screen.getByRole("button", { name: /^Missing language/ }))
 
     const deSource = await source("First (DE)")
@@ -216,8 +228,10 @@ describe("Round 4 defect regressions", () => {
       ),
     )
     draw(<Page />)
+    await openFilters()
     await screen.findByRole("button", { name: /^Missing language/ })
     fireEvent.click(screen.getByRole("button", { name: /^Missing language/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }))
     await openItem("Second")
 
     const deSource = await source("Second (DE)")
@@ -343,6 +357,7 @@ describe("Round 4 defect regressions", () => {
     expect(within(article).queryByText("Not translated")).toBeNull()
     expect(within(article).getAllByText("Missing language").length).toBeGreaterThanOrEqual(2)
 
+    await openFilters()
     const serviceGroup = screen.getByRole("group", { name: "Service" })
     expect(within(serviceGroup).getByRole("button", { name: /SMP\s*2/ })).toBeTruthy()
     expect(within(serviceGroup).getByRole("button", { name: /Discord bot\s*1/ })).toBeTruthy()

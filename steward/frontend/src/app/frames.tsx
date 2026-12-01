@@ -37,7 +37,7 @@ export function AppFrame({ me }: { me: Me }) {
   useNavigationShortcuts()
 
   useEffect(() => {
-    setCompactBelow(pathname === "/translations" ? 1440 : 1024)
+    setCompactBelow(pathname === "/translations" ? 1600 : 1024)
     return () => setCompactBelow(1024)
   }, [pathname, setCompactBelow])
 

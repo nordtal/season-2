@@ -9,8 +9,10 @@ import {
   documents,
   draw,
   listing,
+  openFilters,
   openItem,
   Page,
+  source,
   text,
   view,
 } from "@/pages/translations.fixtures"
@@ -94,9 +96,10 @@ describe("a building block", () => {
     expect(await screen.findByRole("article", { name: "Notice" })).toBeDefined()
   })
 
-  it("filters the list to building blocks with the kind chip", async () => {
+  it("filters the list to building blocks with the scope switch or kind chip", async () => {
     drawPage()
     await openItem("Access", /^Building blocks/)
+    await openFilters()
     fireEvent.click(
       within(screen.getByRole("group", { name: "Kind" })).getByRole("button", { name: /^Building block/ }),
     )
@@ -255,23 +258,30 @@ describe("admin building blocks workspace", () => {
     expect(within(retry).getByText("Announcement #7")).toBeTruthy()
     expect(within(retry).getByRole<HTMLButtonElement>("button", { name: "Delete block" }).disabled).toBe(true)
 
-    // Edit EN text and observe live impact diff via /api/message-changes.
-    const enField = within(retry).getByRole("textbox", { name: "Retry line (EN)" })
+    // Edit EN text and observe live impact diff via /api/message-changes and live preview update.
+    const enField = await source("Retry line (EN)")
     fireEvent.change(enField, { target: { value: "Try again later." } })
-    expect(await within(retry).findByText("Try again later.")).toBeTruthy()
+    const impact = await within(retry).findByRole("region", { name: "Affected texts and documents" })
+    expect(await within(impact).findByText("Try again later.")).toBeTruthy()
+    const preview = document.querySelector<HTMLElement>("[data-slot=translations-preview-pane]")
+    expect(preview?.textContent).toContain("Try again later.")
 
     // Expand Versions history.
     fireEvent.click(within(retry).getByRole("button", { name: "Versions" }))
     expect(await within(retry).findByRole("button", { name: "Restore" })).toBeTruthy()
 
-    // Create a new standalone custom block.
+    // Create a new standalone custom block: Cancel is always available and invalid input shows validation errors.
     fireEvent.click(screen.getByRole("button", { name: "New block" }))
     const createPane = await screen.findByRole("article", { name: "New block" })
+    expect(within(createPane).getByRole("button", { name: "Cancel" })).toBeTruthy()
+    fireEvent.change(within(createPane).getByLabelText("Key"), { target: { value: "Bad Key!" } })
+    expect(await within(createPane).findByText("Enter a name.")).toBeTruthy()
+    expect(within(createPane).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true)
+
     fireEvent.change(within(createPane).getByLabelText("Key"), { target: { value: "support-line" } })
     fireEvent.change(within(createPane).getByLabelText("Name"), { target: { value: "Support line" } })
-    fireEvent.change(within(createPane).getByRole("textbox", { name: "Support line (EN)" }), {
-      target: { value: "Ask in Discord." },
-    })
+    const newEnField = await source("Support line (EN)")
+    fireEvent.change(newEnField, { target: { value: "Ask in Discord." } })
     fireEvent.click(within(createPane).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(saved).toHaveLength(1))
     expect(saved[0].key).toBe("snippets.support-line")

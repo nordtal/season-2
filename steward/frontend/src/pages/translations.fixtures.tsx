@@ -228,9 +228,17 @@ function shown(label: string | RegExp): HTMLElement | undefined {
   return screen.queryAllByRole("button", { name: label })[0]
 }
 
+/** Opens the Filters popover if it is not already open. */
+export async function openFilters(): Promise<void> {
+  if (screen.queryByRole("switch", { name: "Steward texts" })) return
+  const trigger = await screen.findByRole("button", { name: "Filters" })
+  if (trigger.getAttribute("aria-expanded") !== "true") fireEvent.click(trigger)
+}
+
 /** Opens the item `name` names from the flat list (enabling Steward scope when needed) and hands back the open item. */
 export async function openItem(name: string, area?: RegExp): Promise<HTMLElement> {
   if (area && /Steward/i.test(area.source)) {
+    await openFilters()
     const toggle = await screen.findByRole("switch", { name: "Steward texts" })
     if (toggle.getAttribute("aria-checked") !== "true") fireEvent.click(toggle)
   }

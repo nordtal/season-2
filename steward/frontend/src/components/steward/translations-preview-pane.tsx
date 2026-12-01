@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react"
 import { ListIcon } from "@/components/ui/icons"
-import type { DocumentProblem } from "@/lib/api"
+import type { AdminBlockDraft, DocumentProblem } from "@/lib/api"
 import type { PartPath } from "@/lib/document-edit"
 import { setDraftValue } from "@/lib/drafts"
 import { documentOf } from "@/lib/documents"
@@ -122,6 +122,7 @@ export function TranslationsPreviewPane({
   languages,
   openTextLanguages,
   previewLanguage,
+  adminBlockDraft,
   onLanguage,
   openBlock,
 }: {
@@ -131,6 +132,7 @@ export function TranslationsPreviewPane({
   languages: Language[]
   openTextLanguages: Language[]
   previewLanguage: Language
+  adminBlockDraft?: AdminBlockDraft
   onLanguage: (next: Language) => void
   openBlock: (key: string) => (() => void) | undefined
 }) {
@@ -153,7 +155,7 @@ export function TranslationsPreviewPane({
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         <OpenBlock value={openBlock}>
           {open.customBlock ? (
-            <AdminBlockPreview block={open.customBlock} language={previewLanguage} />
+            <AdminBlockPreview block={open.customBlock} draft={adminBlockDraft} language={previewLanguage} />
           ) : open.card?.kind === "text" ? (
             <ShortTextPreview
               entry={open.card.text.entry}
@@ -401,6 +403,9 @@ export function NewBlockPane({
           <h2 className="min-w-0 flex-1 truncate text-heading font-semibold text-foreground">
             {t("steward.texts.new-block")}
           </h2>
+          <Button type="button" variant="ghost" size="xs" onClick={onCancelCreate}>
+            {t("steward.form.cancel")}
+          </Button>
         </div>
       </div>
       <AdminBlockEditor

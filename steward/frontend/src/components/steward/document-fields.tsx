@@ -212,9 +212,10 @@ export function TextField({
     )
   }
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-2">
+    <div className="grid min-w-0 grid-cols-1 gap-3 @2xl:grid-cols-2">
       {editLanguages.map((lang) => {
         const missing = isLanguageMissing(text, lang)
+        const langVersions = versionsOf(text, lang)
         return (
           <div
             key={lang}
@@ -222,22 +223,39 @@ export function TextField({
             onFocusCapture={() => onActiveLanguage?.(lang)}
             className="flex min-w-0 flex-col gap-1"
           >
-            <div className="flex min-w-0 items-center gap-1.5">
-              <span className="text-caption font-medium text-foreground">{languageName(lang)}</span>
-              <Badge variant="outline" className="h-4 px-1.5 text-badge text-muted-foreground">
-                {lang.toUpperCase()}
-              </Badge>
-              {missing ? (
-                <StatusBadge tone="warn">{t("steward.texts.status", { status: choice("MISSING") })}</StatusBadge>
+            <div className="flex min-w-0 items-center justify-between gap-1.5">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="text-caption font-medium text-foreground">{languageName(lang)}</span>
+                <Badge variant="outline" className="h-4 px-1.5 text-badge text-muted-foreground">
+                  {lang.toUpperCase()}
+                </Badge>
+                {missing ? (
+                  <StatusBadge tone="warn">{t("steward.texts.status", { status: choice("MISSING") })}</StatusBadge>
+                ) : null}
+              </div>
+              {langVersions.length === 1 ? (
+                <Hint tip={t("steward.message-editor.add-variant")}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={t("steward.message-editor.add-variant")}
+                    className="shrink-0 text-muted-foreground"
+                    onClick={() => onText(withVersions(text, lang, [...langVersions, ""]))}
+                  >
+                    <PlusIcon aria-hidden />
+                  </Button>
+                </Hint>
               ) : null}
             </div>
             <Versions
               language={lang}
               format={format}
-              versions={versionsOf(text, lang)}
+              versions={langVersions}
               values={local}
               slotLabels={context.view.slotLabels}
               globals={globals}
+              hideSingleAdd
               onVersions={(versions) => onText(withVersions(text, lang, versions))}
             />
           </div>
@@ -254,6 +272,7 @@ function Versions({
   values,
   slotLabels,
   globals,
+  hideSingleAdd = false,
   onVersions,
 }: {
   language: Language
@@ -262,6 +281,7 @@ function Versions({
   values: Record<string, DocumentValue>
   slotLabels: Record<string, DocumentValue>
   globals: Record<string, DocumentValue>
+  hideSingleAdd?: boolean
   onVersions: (versions: string[]) => void
 }) {
   return (
@@ -280,7 +300,9 @@ function Versions({
           onRemove={versions.length > 1 ? () => onVersions(versions.filter((_, at) => at !== index)) : undefined}
         />
       ))}
-      <AddButton label={t("steward.message-editor.add-variant")} onPress={() => onVersions([...versions, ""])} />
+      {!hideSingleAdd || versions.length > 1 ? (
+        <AddButton label={t("steward.message-editor.add-variant")} onPress={() => onVersions([...versions, ""])} />
+      ) : null}
     </div>
   )
 }
@@ -477,6 +499,24 @@ export function WhenField({
       return
     }
     choose({ ...read, value: nextKey })
+  }
+
+  if (read.mode === "ALWAYS") {
+    return (
+      <Hint tip={label}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          aria-label={label}
+          className="self-start text-muted-foreground"
+          onClick={() => choose({ mode: "SET", value: first })}
+        >
+          <PlusIcon aria-hidden />
+          {t("steward.document-editor.add-condition")}
+        </Button>
+      </Hint>
+    )
   }
 
   return (

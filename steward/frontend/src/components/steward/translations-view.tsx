@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { EyeIcon, EyeSlashIcon, ListIcon } from "@/components/ui/icons"
 
-import type { BlockUses, DocumentList, DocumentProblem, MessageChanges, MessageTexts, Usage } from "@/lib/api"
+import type {
+  AdminBlockDraft,
+  BlockUses,
+  DocumentList,
+  DocumentProblem,
+  MessageChanges,
+  MessageTexts,
+  Usage,
+} from "@/lib/api"
 import type { PartPath } from "@/lib/document-edit"
 import { documentOf } from "@/lib/documents"
 import { ENGLISH, overrideOf, type Language } from "@/lib/message-text"
@@ -18,7 +26,7 @@ import {
   PackagedBlockVersions,
 } from "@/components/steward/building-blocks"
 import { DocumentEditor } from "@/components/steward/document-editor"
-import type { DocumentSaveHandle } from "@/components/steward/document-save-bar"
+import { DocumentSendButton, type DocumentSaveHandle } from "@/components/steward/document-save-bar"
 import { EmptyState } from "@/components/steward/empty-state"
 import { OpenBlock } from "@/components/steward/message-editor/preview"
 import { ShortTextEditor } from "@/components/steward/message-editor/short-text-editor"
@@ -31,6 +39,7 @@ import {
   haystackOf,
   ItemMarks,
   liveDraftStatus,
+  matchesKind,
   matchesStatus,
   statusFlagsOf,
   Trail,
@@ -112,10 +121,9 @@ export function TranslationsView({
   const [docSaveProblems, setDocSaveProblems] = useState<readonly DocumentProblem[]>([])
   const [docFocusPart, setDocFocusPart] = useState<{ path: PartPath; seq: number } | null>(null)
   const [creatingBlock, setCreatingBlock] = useState(false)
+  const [adminBlockDraft, setAdminBlockDraft] = useState<{ key: string; draft: AdminBlockDraft } | null>(null)
   const focusPartSeq = useRef(0)
-  const jumpToDocPart = useCallback((path: PartPath) => {
-    setDocFocusPart({ path, seq: ++focusPartSeq.current })
-  }, [])
+  const jumpToDocPart = useCallback((path: PartPath) => setDocFocusPart({ path, seq: ++focusPartSeq.current }), [])
   const blocksCatalog = useTranslationBlocks()
 
   const areas = useMemo(() => areasOf(model.nodes), [model.nodes])
@@ -176,33 +184,28 @@ export function TranslationsView({
   }, [areas, blocksCatalog.data?.blocks, draft, draftIds, drafts, languages, languagesOf, shared.fallenBack])
 
   const stewardCount = useMemo(() => allItems.filter((item) => item.surface === "STEWARD").length, [allItems])
-
   const scopedItems = useMemo(
     () => (filters.includeSteward ? allItems : allItems.filter((item) => item.surface !== "STEWARD")),
     [allItems, filters.includeSteward],
   )
-
   const searched = useTranslationSearch(query)
-
   const queryMatchedItems = useMemo(() => {
     const trimmed = query.trim().toLowerCase()
     if (!trimmed) return scopedItems
     const serverIds = searched.data ? new Set(searched.data.map(hitItemId)) : null
     return scopedItems.filter((item) => item.haystack.includes(trimmed) || Boolean(serverIds?.has(item.id)))
   }, [scopedItems, query, searched.data])
-
   const filterWith = useCallback(
     (items: WorkspaceItem[], nextFilters: ListFilters, nextService: string | undefined) =>
       items.filter((item) => {
         if (nextService !== undefined && !item.services.includes(nextService)) return false
         if (nextFilters.surface !== undefined && item.surface !== nextFilters.surface) return false
-        if (nextFilters.kind !== undefined && item.itemKind !== nextFilters.kind) return false
+        if (!matchesKind(item.itemKind, nextFilters.kind)) return false
         if (nextFilters.status !== undefined && !matchesStatus(item.status, nextFilters.status)) return false
         return true
       }),
     [],
   )
-
   const filteredItems = useMemo(
     () => filterWith(queryMatchedItems, filters, service),
     [filterWith, queryMatchedItems, filters, service],
@@ -485,17 +488,14 @@ export function TranslationsView({
     },
     [allItems, selectItem],
   )
-
   const usesOf = (item: WorkspaceItem): BlockUses | undefined => {
     const key = blockKey(item)
     return key === undefined ? undefined : (texts.uses[key] ?? NO_USES)
   }
-
   const resolveUsageLabel = useCallback(
     (id: string) => allItems.find((item) => item.id === id || blockKey(item) === id)?.name ?? id,
     [allItems],
   )
-
   const openById = useCallback(
     (id: string) => {
       const targetItem = allItems.find((item) => item.id === id || blockKey(item) === id)
@@ -503,15 +503,13 @@ export function TranslationsView({
     },
     [allItems, selectItem],
   )
-
   const fullUsageOf = (item: WorkspaceItem): Usage | undefined => {
     if (item.customBlock) return item.customBlock.uses
     const key = blockKey(item)
     if (key === undefined) return undefined
-    const catalogBlock = blocksCatalog.data?.blocks.find((b) => b.key === key)
-    if (catalogBlock) return catalogBlock.uses
-    const fallback = texts.uses[key] ?? NO_USES
-    return { ...fallback, blocks: [] }
+    return (
+      blocksCatalog.data?.blocks.find((b) => b.key === key)?.uses ?? { ...(texts.uses[key] ?? NO_USES), blocks: [] }
+    )
   }
 
   const listNode = (
@@ -535,24 +533,19 @@ export function TranslationsView({
     />
   )
 
-  const openTextLanguages = useMemo(() => {
-    if (!open || open.card?.kind !== "text") return languages
-    return model.languagesOf(open.card.text.entry.bundle)
-  }, [open, languages, model])
-
+  const openTextLanguages = useMemo(
+    () => (open?.card?.kind === "text" ? model.languagesOf(open.card.text.entry.bundle) : languages),
+    [open, languages, model],
+  )
   const previewLanguage = useMemo(() => {
     if (!open) return language
-    if (open.card?.kind === "text") {
-      return openTextLanguages.includes(language) ? language : ENGLISH
-    }
-    return editedIn(open, language)
+    return open.card?.kind === "text"
+      ? openTextLanguages.includes(language)
+        ? language
+        : ENGLISH
+      : editedIn(open, language)
   }, [open, openTextLanguages, language])
-
-  const openDraftCount = useMemo(() => {
-    if (!open || open.card?.kind !== "text") return 0
-    const entryDraft = model.draft[open.id]
-    return entryDraft ? Object.keys(entryDraft).length : 0
-  }, [open, model.draft])
+  const openDraftCount = open?.card?.kind === "text" ? Object.keys(model.draft[open.id] ?? {}).length : 0
 
   const packagedBlockImpact = useMemo<MessageChanges | null>(() => {
     if (!open || open.card?.kind !== "text" || !isBuildingBlock(open.card.text.entry)) return null
@@ -571,6 +564,7 @@ export function TranslationsView({
         languages={languages}
         openTextLanguages={openTextLanguages}
         previewLanguage={previewLanguage}
+        adminBlockDraft={adminBlockDraft?.key === open.id ? adminBlockDraft.draft : undefined}
         onLanguage={setLanguage}
         openBlock={openBlock}
       />
@@ -606,6 +600,13 @@ export function TranslationsView({
             </Button>
           ) : null}
           <h2 className="min-w-0 flex-1 truncate text-heading font-semibold text-foreground">{open.name}</h2>
+          {open.card?.kind === "document" ? (
+            <DocumentSendButton
+              view={open.card.view}
+              draft={documentFor(model, open.card)}
+              language={previewLanguage}
+            />
+          ) : null}
           {!isPhone && isTogglePreview ? (
             <Button type="button" variant="outline" size="xs" onClick={() => setPreviewOpen((shown) => !shown)}>
               {previewOpen ? <EyeSlashIcon aria-hidden /> : <EyeIcon aria-hidden />}
@@ -625,6 +626,7 @@ export function TranslationsView({
           block={open.customBlock}
           languages={languages}
           onActiveLanguage={setLanguage}
+          onDraftChange={(next) => setAdminBlockDraft({ key: open.id, draft: next })}
           onSaved={(savedKey) => onState({ area: "VALUES", document: undefined, text: savedKey })}
           onDeleted={() => onState({ area: undefined, document: undefined, text: undefined }, { replace: true })}
           onSaveAndNext={saveAndNext}
@@ -637,7 +639,7 @@ export function TranslationsView({
           const openUsage = fullUsageOf(open)
           const scrollAndBar = (
             <>
-              <div data-slot="translations-editor-scroll" className="min-h-0 flex-1 overflow-y-auto p-4">
+              <div data-slot="translations-editor-scroll" className="@container min-h-0 flex-1 overflow-y-auto p-4">
                 <div className="flex min-w-0 flex-col gap-4">
                   {model.notices}
                   {openUsage ? (
@@ -747,11 +749,11 @@ export function TranslationsView({
               value={mobileScreen}
               onChange={setMobileScreen}
               ariaLabel={t("steward.shell.page", { page: "translations" })}
-              className="w-full"
+              fullWidth
               options={[
                 { value: "LIST", label: t("steward.texts.open-list") },
-                { value: "EDITOR", label: t("steward.texts.editor"), disabled: !open },
-                { value: "PREVIEW", label: t("steward.texts.preview"), disabled: !open },
+                { value: "EDITOR", label: t("steward.texts.editor"), disabled: !open && !creatingBlock },
+                { value: "PREVIEW", label: t("steward.texts.preview"), disabled: !open || creatingBlock },
               ]}
             />
           </div>

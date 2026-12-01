@@ -237,7 +237,7 @@ describe("an open document", { timeout: 15_000 }, () => {
     ).toBe("false")
     expect(unfold(editor)).toBeTruthy()
     expect(within(editor).getAllByLabelText("Required by the code").length).toBeGreaterThan(0)
-    expect(within(editor).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true)
+    expect(within(editor).queryByRole("button", { name: "Save" })).toBeNull()
   })
 
   it("edits both languages side by side and switches the docked preview with the language toggle", async () => {
@@ -344,8 +344,9 @@ describe("an open document", { timeout: 15_000 }, () => {
     draw(<Page />)
 
     const editor = await openContribution()
+    const card = screen.getByRole("article", { name: "Contribution" })
     fireEvent.change(unfold(editor), { target: { value: "Support" } })
-    const send = within(editor).getByRole("button", { name: "Send to me in Discord" })
+    const send = within(card).getByRole("button", { name: "Send to me in Discord" })
     fireEvent.click(send)
 
     await waitFor(() => expect(within(send).getByRole("status").textContent).toBe("Done"))
@@ -493,8 +494,8 @@ describe("an open document", { timeout: 15_000 }, () => {
     draw(<Page />)
 
     const opened = await openItem("Duel result title")
-    const part = within(opened).getByRole("button", { expanded: true, name: /Text/ }).closest("div.rounded-md")
-    expect(part?.className).toMatch(/\bborder\b/)
+    const list = within(opened).getByRole("button", { expanded: true, name: /Text/ }).closest("ol")
+    expect(list?.className).toMatch(/\bdivide-y\b/)
   })
 
   it("names the part's and the line's condition apart and keeps the source switch in the field's toolbar", async () => {
@@ -515,8 +516,8 @@ describe("an open document", { timeout: 15_000 }, () => {
 
     await openItem("Duel result title")
     const editor = await screen.findByRole("region", { name: "Duel result title" })
-    expect(within(editor).getByText("Part shown when")).toBeTruthy()
-    expect(within(editor).getByText("Line shown when")).toBeTruthy()
+    expect(within(editor).getByRole("button", { name: "Part shown when" })).toBeTruthy()
+    expect(within(editor).getByRole("button", { name: "Line shown when" })).toBeTruthy()
     const toolbar = within(editor).getAllByRole("toolbar")[0]
     expect(within(toolbar).getByRole("button", { name: "Source" })).toBeTruthy()
     expect(within(toolbar).getByRole("button", { name: "Preview" })).toBeTruthy()
@@ -577,10 +578,9 @@ describe("an open document", { timeout: 15_000 }, () => {
     )
     draw(<Page />)
 
-    await openItem("Tab footer")
-    const editor = await screen.findByRole("region", { name: "Tab footer" })
-    expect(within(editor).queryByRole("button", { name: "Send to me in Discord" })).toBeNull()
-    const show = within(editor).getByRole("button", { name: "Show in game to my player" })
+    const card = await openItem("Tab footer")
+    expect(within(card).queryByRole("button", { name: "Send to me in Discord" })).toBeNull()
+    const show = within(card).getByRole("button", { name: "Show in game to my player" })
     fireEvent.click(show)
 
     await waitFor(() => expect(within(show).getByRole("status").textContent).toBe("Done"))
@@ -649,7 +649,7 @@ describe("a jump from the command palette", () => {
   it("opens the text in the language of the hit", async () => {
     serve()
     draw(<Page />)
-    await screen.findByRole("button", { name: /^Discord\s*\d/ })
+    await screen.findByRole("list", { name: "Translations" })
 
     setPendingTextJump({ id: "smp/welcome", language: "en" })
 
@@ -661,7 +661,7 @@ describe("a jump from the command palette", () => {
   it("opens a document in the language of the hit", async () => {
     serve()
     draw(<Page />)
-    await screen.findByRole("button", { name: /^Discord\s*\d/ })
+    await screen.findByRole("list", { name: "Translations" })
 
     setPendingTextJump({ id: "document:discord/contribution", language: "de" })
 

@@ -17,12 +17,15 @@ export function Segmented<T extends string>({
   options,
   onChange,
   ariaLabel,
+  fullWidth = false,
   className,
 }: {
   value: T
   options: readonly SegmentedOption<T>[]
   onChange: (next: T) => void
   ariaLabel: string
+  /** Stretches each option to an equal share of the track width. */
+  fullWidth?: boolean
   className?: string
 }) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
@@ -68,6 +71,7 @@ export function Segmented<T extends string>({
       data-slot="segmented"
       className={cn(
         "inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-border bg-card p-0.5",
+        fullWidth && "flex w-full flex-nowrap",
         collapseOnPhone && "hidden sm:inline-flex",
         className,
       )}
@@ -89,6 +93,7 @@ export function Segmented<T extends string>({
             onKeyDown={(event) => handleKeyDown(index, event)}
             className={cn(
               "inline-flex min-h-7 pointer-coarse:min-h-control items-center justify-center gap-1.5 rounded-md px-2.5 text-label font-medium whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
+              fullWidth && "min-w-0 flex-1",
               selected ? "bg-control text-foreground ring-1 ring-input" : "text-muted-foreground hover:text-foreground",
             )}
           >

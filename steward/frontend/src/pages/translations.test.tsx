@@ -13,6 +13,7 @@ import {
   documents,
   draw,
   listing,
+  openFilters,
   openItem,
   Page,
   source,
@@ -56,12 +57,14 @@ describe("the groups", () => {
     ).toEqual(["Granted", "Welcome", "Yes"])
     expect(screen.queryByRole("button", { name: "Page title" })).toBeNull()
 
+    await openFilters()
     fireEvent.click(screen.getByRole("button", { name: /^Discord/ }))
     expect(within(list).getByRole("button", { name: "Granted" })).toBeTruthy()
     expect(within(list).queryByRole("button", { name: "Welcome" })).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }))
+    fireEvent.click(screen.getAllByRole("button", { name: "Clear filters" })[0])
     expect(within(list).getByRole("button", { name: "Welcome" })).toBeTruthy()
 
+    await openFilters()
     fireEvent.click(screen.getByRole("switch", { name: "Steward texts" }))
     expect(await screen.findByRole("button", { name: "Page title" })).toBeTruthy()
   })
@@ -81,6 +84,7 @@ describe("the groups", () => {
       }),
     )
     draw(<Page />)
+    await openFilters()
     fireEvent.click(await screen.findByRole("switch", { name: "Steward texts" }))
 
     fireEvent.change(await screen.findByRole("searchbox", { name: "Search the texts" }), {
@@ -93,12 +97,12 @@ describe("the groups", () => {
     expect(asked).toContain("titel")
   })
 
-  it("puts the search over the list, above the service filter", async () => {
+  it("puts the search over the list, above the scope and filter controls", async () => {
     vi.stubGlobal("fetch", backend(listing(fixture.texts, { languages: ["en", "de"] })))
     draw(<Page />)
 
     const search = await screen.findByRole("searchbox", { name: "Search the texts" })
-    const filter = screen.getByRole("group", { name: "Service" })
+    const filter = screen.getByRole("button", { name: "Filters" })
     expect(screen.getByRole("heading", { level: 1 }).closest("header")!.contains(search)).toBe(false)
     expect(search.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
@@ -126,7 +130,7 @@ describe("the service filter", () => {
   it("lists only the texts the chosen service shows", async () => {
     vi.stubGlobal("fetch", backend(fixture))
     draw(<Page />)
-    await screen.findByRole("button", { name: /^In game/ })
+    await openFilters()
 
     const serviceGroup = screen.getByRole("group", { name: "Service" })
     fireEvent.click(within(serviceGroup).getByRole("button", { name: /^Discord bot\s*1/ }))
@@ -139,7 +143,7 @@ describe("the service filter", () => {
     const card = view({ name: "steward-card", title: "Steward card" }, { parts: [] }, { services: ["steward"] })
     vi.stubGlobal("fetch", backend(fixture, undefined, { documents: documents([card]) }))
     draw(<Page />)
-    await screen.findByRole("button", { name: /^In game/ })
+    await openFilters()
 
     const serviceGroup = screen.getByRole("group", { name: "Service" })
     const offered = within(serviceGroup)
@@ -574,7 +578,7 @@ describe("a jump from the command palette", () => {
       ),
     )
     draw(<Page />)
-    await screen.findByRole("button", { name: /^In game/ })
+    await screen.findByRole("list", { name: "Translations" })
 
     setPendingTextJump({ id: "smp/welcome", language: "de" })
 

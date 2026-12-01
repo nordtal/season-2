@@ -393,12 +393,14 @@ function PersonPeriods({ person, now }: { person: Person; now: number }) {
               head: t("steward.people.request"),
               phone: { line: 3, side: "start", labelled: true },
               render: (row) =>
-                row.paymentReference ? (
-                  <span className="font-mono text-xs">{row.paymentReference}</span>
-                ) : row.paymentRequestId ? (
-                  <Tip content={row.paymentRequestId} className="font-mono text-xs">
-                    {shortId(row.paymentRequestId)}
-                  </Tip>
+                row.paymentReference || row.paymentRequestId ? (
+                  <span className="font-mono text-xs">
+                    {row.paymentReference ? (
+                      row.paymentReference
+                    ) : (
+                      <Tip content={row.paymentRequestId}>{shortId(row.paymentRequestId!)}</Tip>
+                    )}
+                  </span>
                 ) : (
                   <Hint tip={t("steward.people.request-gone", { source: choice(row.source) })}>
                     <span className="text-xs text-muted-foreground">{NO_VALUE}</span>

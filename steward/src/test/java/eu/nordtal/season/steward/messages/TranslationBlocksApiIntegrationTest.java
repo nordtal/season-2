@@ -64,6 +64,40 @@ class TranslationBlocksApiIntegrationTest {
     void start() throws IOException {
         scratch = Files.createTempDirectory(Path.of("/tmp"), "blocks");
         agent = new AgentStandIn(scratch, 0, config -> {});
+        seedPluginJar();
+
+        final DataSource database = TestDatabase.fresh().dataSource();
+        final AgentClient client = new AgentClient(agent.client());
+        final SettingStore settings = SettingStore.using(database);
+        final MessageOverrideStore overrides = MessageOverrideStore.using(database);
+        final AdminBlockStore adminBlocks = AdminBlockStore.using(database);
+        final DocumentStore documentStore = DocumentStore.using(database);
+        announcements = AnnouncementBook.using(database);
+        final DocumentsApi documents = new DocumentsApi(client, documentStore, settings, overrides, adminBlocks);
+        final MessagesApi messages = new MessagesApi(client, overrides, settings, documents);
+        final TranslationBlocksApi blocks =
+                new TranslationBlocksApi(adminBlocks, messages, documents, announcements::all);
+
+        app = Javalin.create(config -> {
+                    config.jsonMapper(new JavalinGson(Json.gson(), true));
+                    ErrorHandlers.install(config, WebTexts.load().messages(), Messages.load("messages/database"));
+                    config.routes.get("/api/translation-blocks", blocks::list);
+                    config.routes.put("/api/translation-blocks/{key}", ctx -> blocks.save(ctx, Actor.STEWARD));
+                    config.routes.delete("/api/translation-blocks/{key}", ctx -> blocks.remove(ctx, Actor.STEWARD));
+                    config.routes.get("/api/translation-blocks/{key}/versions", blocks::versions);
+                    config.routes.post(
+                            "/api/translation-blocks/{key}/versions/{id}/restore",
+                            ctx -> blocks.restore(ctx, Actor.STEWARD));
+                    config.routes.get("/api/message-check", messages::check);
+                    config.routes.put("/api/messages", ctx -> messages.save(ctx, Actor.STEWARD));
+                    config.routes.put("/api/documents/{namespace}/{name}", ctx -> documents.save(ctx, Actor.STEWARD));
+                })
+                .start("127.0.0.1", 0);
+        port = app.port();
+        http = HttpClient.newHttpClient();
+    }
+
+    private void seedPluginJar() throws IOException {
         final DocumentDeclaration declaration = new DocumentDeclaration(
                 "discord",
                 "notice",
@@ -102,36 +136,6 @@ class TranslationBlocksApiIntegrationTest {
                         Json.encode(List.of(declaration)),
                         Documents.resource("discord", "notice"),
                         NOTICE_DOC));
-
-        final DataSource database = TestDatabase.fresh().dataSource();
-        final AgentClient client = new AgentClient(agent.client());
-        final SettingStore settings = SettingStore.using(database);
-        final MessageOverrideStore overrides = MessageOverrideStore.using(database);
-        final AdminBlockStore adminBlocks = AdminBlockStore.using(database);
-        final DocumentStore documentStore = DocumentStore.using(database);
-        announcements = AnnouncementBook.using(database);
-        final DocumentsApi documents = new DocumentsApi(client, documentStore, settings, overrides, adminBlocks);
-        final MessagesApi messages = new MessagesApi(client, overrides, settings, documents);
-        final TranslationBlocksApi blocks =
-                new TranslationBlocksApi(adminBlocks, messages, documents, announcements::all);
-
-        app = Javalin.create(config -> {
-                    config.jsonMapper(new JavalinGson(Json.gson(), true));
-                    ErrorHandlers.install(config, WebTexts.load().messages(), Messages.load("messages/database"));
-                    config.routes.get("/api/translation-blocks", blocks::list);
-                    config.routes.put("/api/translation-blocks/{key}", ctx -> blocks.save(ctx, Actor.STEWARD));
-                    config.routes.delete("/api/translation-blocks/{key}", ctx -> blocks.remove(ctx, Actor.STEWARD));
-                    config.routes.get("/api/translation-blocks/{key}/versions", blocks::versions);
-                    config.routes.post(
-                            "/api/translation-blocks/{key}/versions/{id}/restore",
-                            ctx -> blocks.restore(ctx, Actor.STEWARD));
-                    config.routes.get("/api/message-check", messages::check);
-                    config.routes.put("/api/messages", ctx -> messages.save(ctx, Actor.STEWARD));
-                    config.routes.put("/api/documents/{namespace}/{name}", ctx -> documents.save(ctx, Actor.STEWARD));
-                })
-                .start("127.0.0.1", 0);
-        port = app.port();
-        http = HttpClient.newHttpClient();
     }
 
     @AfterEach
@@ -148,17 +152,7 @@ class TranslationBlocksApiIntegrationTest {
 
     @Test
     void catalogListsPackagedAndAdminBlocksWithExamplesAndChecksResolveAdminBlocks() throws Exception {
-        final JsonObject created =
-                GSON.fromJson(send("PUT", "/api/translation-blocks/snippets.try-again", """
-                        {
-                          "name": "Try again",
-                          "parameters": [{"name": "minutes", "kind": "number", "example": "5"}],
-                          "texts": {
-                            "en": "Try again in {minutes} minutes.",
-                            "de": "Versuche es in {minutes} Minuten erneut."
-                          }
-                        }
-                        """, 200), JsonObject.class);
+        final JsonObject created = createTryAgainBlock();
 
         final JsonObject packaged = findBlock(created, "terms.access");
         assertFalse(packaged.get("custom").getAsBoolean());
@@ -174,7 +168,6 @@ class TranslationBlocksApiIntegrationTest {
                 "Versuche es in 5 Minuten erneut.",
                 custom.getAsJsonObject("examples").get("de").getAsString());
 
-        // MessageCheck resolves the admin block.
         final JsonArray checkProblems = GSON.fromJson(
                 send(
                         "GET",
@@ -184,7 +177,17 @@ class TranslationBlocksApiIntegrationTest {
                 JsonArray.class);
         assertEquals(0, checkProblems.size(), checkProblems.toString());
 
-        // DocumentCheck resolves the admin block.
+        send("PUT", "/api/documents/discord/notice", """
+                {"parts":[{"type":"TEXT","lines":[{"text":{
+                  "en":"{@snippets.try-again, minutes=wait}",
+                  "de":"{@snippets.try-again, minutes=wait}"
+                }}]}]}
+                """, 200);
+    }
+
+    @Test
+    void editRestoreAndDeleteRespectUsageGuards() throws Exception {
+        createTryAgainBlock();
         send("PUT", "/api/documents/discord/notice", """
                 {"parts":[{"type":"TEXT","lines":[{"text":{
                   "en":"{@snippets.try-again, minutes=wait}",
@@ -192,11 +195,9 @@ class TranslationBlocksApiIntegrationTest {
                 }}]}]}
                 """, 200);
 
-        // Usage guard refuses deleting a block still referenced by a document.
         final String refused = send("DELETE", "/api/translation-blocks/snippets.try-again", "", 400);
         assertTrue(refused.contains("discord/notice"), refused);
 
-        // Edit and undo via version restore.
         send("PUT", "/api/translation-blocks/snippets.try-again", """
                 {
                   "name": "Try again updated",
@@ -226,7 +227,6 @@ class TranslationBlocksApiIntegrationTest {
                         .get("en")
                         .getAsString());
 
-        // Remove document reference and verify announcement usage guard and delete.
         send("PUT", "/api/documents/discord/notice", NOTICE_DOC, 200);
         final long announcementId = announcements.create(Document.decode("""
                         {"parts":[{"type":"TEXT","lines":[{"text":{"en":"{@snippets.try-again, minutes=5}"}}]}]}"""), Map.of());
@@ -239,6 +239,19 @@ class TranslationBlocksApiIntegrationTest {
         assertTrue(afterDelete.getAsJsonArray("blocks").asList().stream()
                 .noneMatch(e -> "snippets.try-again"
                         .equals(e.getAsJsonObject().get("key").getAsString())));
+    }
+
+    private JsonObject createTryAgainBlock() throws Exception {
+        return GSON.fromJson(send("PUT", "/api/translation-blocks/snippets.try-again", """
+                {
+                  "name": "Try again",
+                  "parameters": [{"name": "minutes", "kind": "number", "example": "5"}],
+                  "texts": {
+                    "en": "Try again in {minutes} minutes.",
+                    "de": "Versuche es in {minutes} Minuten erneut."
+                  }
+                }
+                """, 200), JsonObject.class);
     }
 
     private static JsonObject findBlock(final JsonObject catalog, final String key) {

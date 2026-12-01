@@ -141,7 +141,8 @@ public final class DocumentsApi {
     public record DocumentList(List<DocumentView> documents, Map<String, Value> globals, List<String> languages) {}
 
     /**
-     * @param slotLabels each button slot's label placeholder ({@code <slot>.label}), apart from local values and globals
+     * @param slotLabels each button slot's label placeholder ({@code <slot>.label}), apart from local values and
+     *                   globals
      * @param services   the services whose jars ship it
      * @param game       whether the game draws it rather than Discord, as {@link DocumentSpec.Shape#game()} says
      * @param packaged   the document the jar ships

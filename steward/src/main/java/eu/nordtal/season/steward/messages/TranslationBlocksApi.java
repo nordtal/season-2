@@ -154,7 +154,9 @@ public final class TranslationBlocksApi {
                 .toList());
     }
 
-    /** {@code POST /api/translation-blocks/{key}/versions/{id}/restore} restores a previous version of an admin block. */
+    /**
+     * {@code POST /api/translation-blocks/{key}/versions/{id}/restore} restores a previous version of an admin block.
+     */
     public String restore(final Context ctx, final Actor actor) {
         final String key = validKey(ctx);
         final long id = ctx.pathParamAsClass("id", Long.class).get();
@@ -181,58 +183,67 @@ public final class TranslationBlocksApi {
 
         for (final MessagesApi.Text text : messages.current()) {
             final MessageEntry entry = text.entry();
-            if (!Messages.BLOCKS.contains(entry.bundle())) {
-                continue;
+            if (Messages.BLOCKS.contains(entry.bundle())) {
+                result.add(packagedBlock(entry, languageTags, locales, renderer.messages(), usage));
             }
-            final String key = entry.key();
-            final Declaration declaration = Messages.blocks().get(key);
-            final Map<String, String> rawTexts = new LinkedHashMap<>();
-            for (final String language : languageTags) {
-                final List<String> variants = entry.overrides().getOrDefault(language, entry.packaged(language));
-                if (!variants.isEmpty()) {
-                    rawTexts.put(language, variants.getFirst());
-                }
-            }
-            final List<BlockParameter> params = entry.args().stream()
-                    .filter(arg -> !arg.action() && !arg.global())
-                    .map(arg -> new BlockParameter(
-                            arg.name(),
-                            Objects.requireNonNullElse(arg.kind(), Kind.TEXT.token()),
-                            Objects.requireNonNullElse(arg.example(), ""),
-                            null))
-                    .toList();
-            final Map<String, String> examples =
-                    renderExamples(key, declaration, rawTexts, locales, renderer.messages());
-            result.add(new TranslationBlock(
-                    key,
-                    entry.bundle(),
-                    Objects.requireNonNullElse(entry.name(), key),
-                    false,
-                    params,
-                    rawTexts,
-                    examples,
-                    usage.getOrDefault(key, emptyUsage())));
         }
-
         for (final AdminBlock block : customBlocks) {
-            final Declaration declaration = block.declaration();
-            final List<BlockParameter> params = block.parameters().stream()
-                    .map(p -> new BlockParameter(p.name(), p.kind(), p.example(), null))
-                    .toList();
-            final Map<String, String> examples =
-                    renderExamples(block.key(), declaration, block.texts(), locales, renderer.messages());
-            result.add(new TranslationBlock(
-                    block.key(),
-                    AdminBlock.NAMESPACE,
-                    block.name(),
-                    true,
-                    params,
-                    block.texts(),
-                    examples,
-                    usage.getOrDefault(block.key(), emptyUsage())));
+            result.add(customBlock(block, locales, renderer.messages(), usage));
         }
-
         return new Catalog(List.copyOf(result), languageTags);
+    }
+
+    private static TranslationBlock packagedBlock(
+            final MessageEntry entry,
+            final List<String> languageTags,
+            final List<Locale> locales,
+            final Messages engine,
+            final Map<String, Usage> usage) {
+        final String key = entry.key();
+        final Map<String, String> rawTexts = new LinkedHashMap<>();
+        for (final String language : languageTags) {
+            final List<String> variants = entry.overrides().getOrDefault(language, entry.packaged(language));
+            if (!variants.isEmpty()) {
+                rawTexts.put(language, variants.getFirst());
+            }
+        }
+        final List<BlockParameter> params = entry.args().stream()
+                .filter(arg -> !arg.action() && !arg.global())
+                .map(arg -> new BlockParameter(
+                        arg.name(),
+                        Objects.requireNonNullElse(arg.kind(), Kind.TEXT.token()),
+                        Objects.requireNonNullElse(arg.example(), ""),
+                        null))
+                .toList();
+        final Map<String, String> examples =
+                renderExamples(key, Messages.blocks().get(key), rawTexts, locales, engine);
+        return new TranslationBlock(
+                key,
+                entry.bundle(),
+                Objects.requireNonNullElse(entry.name(), key),
+                false,
+                params,
+                rawTexts,
+                examples,
+                usage.getOrDefault(key, emptyUsage()));
+    }
+
+    private static TranslationBlock customBlock(
+            final AdminBlock block, final List<Locale> locales, final Messages engine, final Map<String, Usage> usage) {
+        final List<BlockParameter> params = block.parameters().stream()
+                .map(p -> new BlockParameter(p.name(), p.kind(), p.example(), null))
+                .toList();
+        final Map<String, String> examples =
+                renderExamples(block.key(), block.declaration(), block.texts(), locales, engine);
+        return new TranslationBlock(
+                block.key(),
+                AdminBlock.NAMESPACE,
+                block.name(),
+                true,
+                params,
+                block.texts(),
+                examples,
+                usage.getOrDefault(block.key(), emptyUsage()));
     }
 
     private static Map<String, String> renderExamples(
@@ -264,7 +275,24 @@ public final class TranslationBlocksApi {
 
     private void saveValidated(final AdminBlock block, final Actor actor) {
         final List<Locale> locales = documents.languages();
-        final List<AdminBlock> current = store.blocks();
+        final List<AdminBlock> next = withReplaced(store.blocks(), block);
+        checkCycles(block.key(), next);
+
+        final DocumentsApi.Renderer before = documents.renderer(locales);
+        final DocumentsApi.Renderer after = DocumentsApi.renderer(locales, before.blocks(), next);
+
+        checkOwnTexts(block, after);
+        checkReferencingMessages(block.key(), locales, before, after);
+        for (final DocumentsApi.BlockChange change : documents.blockChanges(Set.of(block.key()), after)) {
+            final List<String> breaks = change.breaks();
+            if (!breaks.isEmpty()) {
+                throw new BadRequestResponse(change.declaration().id() + ": " + breaks.getFirst());
+            }
+        }
+        store.save(block, actor);
+    }
+
+    private static List<AdminBlock> withReplaced(final List<AdminBlock> current, final AdminBlock block) {
         final List<AdminBlock> next = new ArrayList<>();
         boolean replaced = false;
         for (final AdminBlock existing : current) {
@@ -278,12 +306,10 @@ public final class TranslationBlocksApi {
         if (!replaced) {
             next.add(block);
         }
-        checkCycles(block.key(), next);
+        return next;
+    }
 
-        final DocumentsApi.Renderer before = documents.renderer(locales);
-        final DocumentsApi.Renderer after = DocumentsApi.renderer(locales, before.blocks(), next);
-
-        // Validate the block's own texts in every language against the candidate block set.
+    private static void checkOwnTexts(final AdminBlock block, final DocumentsApi.Renderer after) {
         final Declaration ownDeclaration = block.declaration();
         block.texts().forEach((language, text) -> {
             final List<MessageCheck.Problem> problems =
@@ -295,9 +321,13 @@ public final class TranslationBlocksApi {
                 }
             }
         });
+    }
 
-        // Validate every referencing message and document so an edit cannot break callers.
-        final Set<String> affectedKeys = Set.of(block.key());
+    private void checkReferencingMessages(
+            final String key,
+            final List<Locale> locales,
+            final DocumentsApi.Renderer before,
+            final DocumentsApi.Renderer after) {
         for (final MessagesApi.Text item : messages.current()) {
             final MessageEntry entry = item.entry();
             if (!entry.described()) {
@@ -313,7 +343,7 @@ public final class TranslationBlocksApi {
                     } catch (final MessageSyntaxException ignored) {
                         continue;
                     }
-                    if (!parsed.blocks().contains(block.key())) {
+                    if (!parsed.blocks().contains(key)) {
                         continue;
                     }
                     final Set<String> had = errorTexts(version, decl, before.blocks(language));
@@ -326,13 +356,6 @@ public final class TranslationBlocksApi {
                 }
             }
         }
-        for (final DocumentsApi.BlockChange change : documents.blockChanges(affectedKeys, after)) {
-            final List<String> breaks = change.breaks();
-            if (!breaks.isEmpty()) {
-                throw new BadRequestResponse(change.declaration().id() + ": " + breaks.getFirst());
-            }
-        }
-        store.save(block, actor);
     }
 
     private void removeChecked(final String key, final Actor actor) {

@@ -100,9 +100,14 @@ public record DocumentDeclaration(
     public Map<String, Value> named() {
         final Map<String, Value> named = new LinkedHashMap<>(values);
         named.putAll(slotLabels());
+        final Set<String> localRoles = new java.util.HashSet<>();
+        named.keySet().forEach(name -> {
+            final int dot = name.indexOf('.');
+            localRoles.add(dot < 0 ? name : name.substring(0, dot));
+        });
         globals().forEach((key, value) -> {
             final String role = key.substring(0, key.indexOf('.'));
-            if (named.keySet().stream().noneMatch(name -> name.startsWith(role + "."))) {
+            if (!localRoles.contains(role)) {
                 named.putIfAbsent(key, value);
             }
         });

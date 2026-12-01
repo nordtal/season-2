@@ -225,12 +225,8 @@ function GameVersion({
   )
 }
 
-/** A document's local values and top-level globals as the key editor's field names them. */
-export function argsOf(
-  values: Record<string, DocumentValue>,
-  globals: Record<string, DocumentValue> = {},
-): MessageArg[] {
-  const toArg = (name: string, value: DocumentValue, global: boolean): MessageArg => ({
+function toDocumentArg(name: string, value: DocumentValue, global: boolean): MessageArg {
+  return {
     name,
     kind: value.kind,
     type: value.type,
@@ -239,15 +235,22 @@ export function argsOf(
     action: false,
     takes: value.takes,
     exampleValue: value.exampleValue,
-  })
+  }
+}
+
+/** A document's local values and top-level globals as the key editor's field names them. */
+export function argsOf(
+  values: Record<string, DocumentValue>,
+  globals: Record<string, DocumentValue> = {},
+): MessageArg[] {
   const localRoles = new Set(
     Object.keys(values).map((name) => (name.includes(".") ? name.slice(0, name.indexOf(".")) : name)),
   )
-  const args = Object.entries(values).map(([name, value]) => toArg(name, value, false))
+  const args = Object.entries(values).map(([name, value]) => toDocumentArg(name, value, false))
   for (const [name, value] of Object.entries(globals)) {
     const role = name.includes(".") ? name.slice(0, name.indexOf(".")) : name
     if (!(name in values) && !localRoles.has(role)) {
-      args.push(toArg(name, value, true))
+      args.push(toDocumentArg(name, value, true))
     }
   }
   return args

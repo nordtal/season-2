@@ -2,7 +2,6 @@ package eu.nordtal.season.discordbot.announce;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -103,12 +102,12 @@ class AnnouncementsTest {
         final Announcements.Delivery failed =
                 subject.edit("444", "555001", "en", MessageCreateData.fromContent("Season updated."));
         assertFalse(failed.ok());
-        assertEquals("Unknown Message", failed.error());
+        assertEquals(eu.nordtal.season.database.inbox.BotRequest.DeliveryError.DELIVERY_FAILED, failed.error());
 
         final Announcements.Delivery missing =
                 subject.edit("999", "555001", "en", MessageCreateData.fromContent("Season updated."));
         assertFalse(missing.ok());
-        assertNotNull(missing.error());
+        assertEquals(eu.nordtal.season.database.inbox.BotRequest.DeliveryError.CHANNEL_NOT_FOUND, missing.error());
     }
 
     @Test

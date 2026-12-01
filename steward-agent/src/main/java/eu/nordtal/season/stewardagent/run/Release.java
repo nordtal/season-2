@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
  *
  * A newer release goes to a one-shot steward-agent at that release, which also renews this agent last.
  */
-public final class Release {
+final class Release {
 
     private Release() {}
 
@@ -53,8 +53,8 @@ public final class Release {
         return Optional.ofNullable(tag).map(Release::version).filter(version -> !version.equals(own));
     }
 
-    public static String version(final String tag) {
-        return tag.replaceFirst("^v+", "");
+    static String version(final String tag) {
+        return Versions.stripTagPrefix(tag);
     }
 
     /**

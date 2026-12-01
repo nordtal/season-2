@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** Serves live admin, building-block and custom snippet trees over {@code /api/texts}; static UI chrome stays in code. */
+/** Serves live admin, building-block and snippet trees over {@code /api/texts}; static UI chrome stays in code. */
 public final class WebTexts {
 
     /** The bundles of the page: the Steward texts, the admin texts and the validator messages. */
@@ -52,7 +52,7 @@ public final class WebTexts {
         ctx.json(liveTexts(messages));
     }
 
-    /** Returns only live admin, terms, values and admin building-block trees, excluding static steward and check keys. */
+    /** Returns only live admin, terms, values and snippet trees, excluding static steward and check keys. */
     static Map<String, List<List<Object>>> liveTexts(final Messages messages) {
         final Map<String, List<List<Object>>> live = new TreeMap<>();
         MessageJson.texts(messages, Locales.DEFAULT).forEach((key, variants) -> {

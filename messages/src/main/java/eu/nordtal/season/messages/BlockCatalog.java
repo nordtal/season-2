@@ -116,7 +116,7 @@ public final class BlockCatalog {
         };
     }
 
-    /** Returns a {@link Filling.Blocks} view for checking texts in {@code language} against packaged and admin blocks. */
+    /** Returns a {@link Filling.Blocks} view for checking texts in {@code language} with live admin blocks. */
     public Filling.Blocks forCheck(final String language) {
         return blocks(Locales.parse(language), MessageCheck.PACKAGED_BLOCKS);
     }

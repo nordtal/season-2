@@ -421,40 +421,33 @@ public abstract class NordtalPlugin extends JavaPlugin {
      */
     public final List<String> reload() {
         final List<String> problems = new ArrayList<>();
-        try {
-            colourSettings.reload();
+        if (reloadSetting(problems, "the colours", colourSettings)) {
             colours = ToneColours.parse(Colours.declared(colourSettings.get()), getLogger()::warning);
-        } catch (final SettingsException failure) {
-            problems.add("the colours: " + failure.getMessage());
         }
-        try {
-            distanceSettings.reload();
+        if (reloadSetting(problems, "the distances", distanceSettings)) {
             worldDistances.want(wantedDistances());
             PaperScheduler.of(this)
                     .onMain(() -> worldDistances.apply(getServer().getWorlds()));
-        } catch (final SettingsException failure) {
-            problems.add("the distances: " + failure.getMessage());
         }
-        try {
-            players.reload();
-        } catch (final SettingsException failure) {
-            problems.add("the network's players: " + failure.getMessage());
-        }
-        try {
-            prestigeSettings.reload();
+        reloadSetting(problems, "the network's players", players);
+        if (reloadSetting(problems, "the prestige tiers", prestigeSettings)) {
             prestige = NetworkSettings.prestige(prestigeSettings.get());
-        } catch (final SettingsException failure) {
-            problems.add("the prestige tiers: " + failure.getMessage());
         }
-        try {
-            season.reload();
-        } catch (final SettingsException failure) {
-            problems.add("the season: " + failure.getMessage());
-        }
+        reloadSetting(problems, "the season", season);
         problems.addAll(reloadOwn());
         problems.forEach(
                 problem -> getLogger().severe("settings reload failed, current values kept: cause=" + problem));
         return List.copyOf(problems);
+    }
+
+    private static boolean reloadSetting(final List<String> problems, final String name, final Setting<?> setting) {
+        try {
+            setting.reload();
+            return true;
+        } catch (final SettingsException failure) {
+            problems.add(name + ": " + failure.getMessage());
+            return false;
+        }
     }
 
     /**

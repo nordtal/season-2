@@ -541,7 +541,10 @@ public final class ProxyPlugin {
                 clock,
                 updates.evacuation()::settled,
                 scheduler);
-        updates.restartWatch().whenZeroReached(() -> atZero(updates.evacuation(), swap));
+        updates.restartWatch().whenZeroReached(() -> {
+            updates.evacuation().check();
+            swap.check();
+        });
         updates.restartWatch().standbyProxyAnswers(swap::canPark);
         proxy.getEventManager()
                 .register(
@@ -706,37 +709,26 @@ public final class ProxyPlugin {
         }
     }
 
-    /** Reads the live groups again: players, crests and the queue. An invalid change keeps the old values. */
+    /** Reads the live groups again: pack, players, crests, season and queue. An invalid change keeps the old values. */
     private void reloadNetwork(final Loaded loaded, final PackStation packs) {
-        final Setting<PrestigeSpec> prestigeSettings = loaded.prestigeSetting();
-        try {
-            if (loaded.pack().reload()) {
-                logPack(loaded.pack().get(), "resource pack changed");
-                final var _ = packs.packChanged();
-            }
-        } catch (final SettingsException refused) {
-            logger.warn("resource pack setting refused, running pack kept: cause={}", refused.getMessage());
+        if (reloadSetting("resource pack setting", loaded.pack())) {
+            logPack(loaded.pack().get(), "resource pack changed");
+            final var _ = packs.packChanged();
         }
-        try {
-            loaded.players().reload();
-        } catch (final SettingsException refused) {
-            logger.warn("network setting refused, running value kept: cause={}", refused.getMessage());
+        reloadSetting("network setting", loaded.players());
+        if (reloadSetting("prestige tiers", loaded.prestigeSetting())) {
+            prestige = NetworkSettings.prestige(loaded.prestigeSetting().get());
         }
+        reloadSetting("season setting", loaded.season());
+        reloadSetting("queue interval", loaded.queue());
+    }
+
+    private boolean reloadSetting(final String label, final Setting<?> setting) {
         try {
-            prestigeSettings.reload();
-            prestige = NetworkSettings.prestige(prestigeSettings.get());
+            return setting.reload();
         } catch (final SettingsException refused) {
-            logger.warn("prestige tiers refused, running tiers kept: cause={}", refused.getMessage());
-        }
-        try {
-            loaded.season().reload();
-        } catch (final SettingsException refused) {
-            logger.warn("season setting refused, running value kept: cause={}", refused.getMessage());
-        }
-        try {
-            loaded.queue().reload();
-        } catch (final SettingsException refused) {
-            logger.warn("queue interval refused, running value kept: cause={}", refused.getMessage());
+            logger.warn("{} refused, running value kept: cause={}", label, refused.getMessage());
+            return false;
         }
     }
 
@@ -748,13 +740,6 @@ public final class ProxyPlugin {
         }
     }
 
-    /** Runs the evacuation first and the proxy swap second. */
-    private void atZero(final Evacuation evacuation, final ProxySwap swap) {
-        evacuation.check();
-        swap.check();
-    }
-
-    /** Starts the {@link Readiness} heartbeat. {@link #failClosed} does not call it. */
     private void startHeartbeat() {
         final Readiness readiness = Readiness.onDefaultPath(clock, logger::warn);
         heartbeat = scheduler.every(Duration.ZERO, Readiness.BEAT, readiness::refresh);
@@ -763,26 +748,23 @@ public final class ProxyPlugin {
     /** Registers a login handler that refuses every login. */
     private void failClosed(final Exception failure) {
         logger.error("proxy not started, every login refused", failure);
-
         try {
             final Messages shown = messages != null
                     ? messages
                     : Messages.load(getClass().getClassLoader(), "messages/database", languages.locales());
+            final AppliedDocuments fallbackDocs =
+                    new AppliedDocuments(getClass().getClassLoader(), Set.of("proxy"));
             proxy.getEventManager()
                     .register(
                             this,
                             new MisconfiguredGate(
-                                    logger,
-                                    MessageRenderer.of(shown)
-                                            .reading(new AppliedDocuments(
-                                                    getClass().getClassLoader(), Set.of("proxy")))));
+                                    logger, MessageRenderer.of(shown).reading(fallbackDocs)));
         } catch (final RuntimeException broken) {
             logger.error("packaged messages unreadable, proxy stopped", broken);
             closeResources();
             proxy.shutdown();
             return;
         }
-
         closeResources();
     }
 

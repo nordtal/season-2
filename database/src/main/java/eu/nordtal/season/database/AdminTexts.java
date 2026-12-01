@@ -240,6 +240,27 @@ public interface AdminTexts {
         @Name("Backup downloaded, size unknown")
         MessageRef downloadBackupUnsized(@Arg("archive") @Example("nordtal-20261020-0400.dump") String archive);
 
+        @Name("Backup account connected")
+        MessageRef connectBackupAccount(
+                @Arg("email") @Example("backups@example.com") String email,
+                @Arg("folder") @Example("Nordtal backups") String folder);
+
+        @Name("Backup account disconnected")
+        MessageRef disconnectBackupAccount(@Arg("email") @Example("backups@example.com") String email);
+
+        @Name("Backup account chosen")
+        MessageRef chooseBackupAccount(
+                @Arg("series") @Example("stack") String series,
+                @Arg("email") @Example("backups@example.com") String email);
+
+        @Name("Backup account cleared")
+        MessageRef clearBackupAccount(@Arg("series") @Example("stack") String series);
+
+        @Name("Recovery file downloaded")
+        MessageRef downloadRecoveryFile(
+                @Arg("series") @Example("stack") String series,
+                @Arg("email") @Example("backups@example.com") String email);
+
         @Name("Announcement")
         MessageRef announce(@Arg("languages") @Example("English,Deutsch") List<String> languages);
 

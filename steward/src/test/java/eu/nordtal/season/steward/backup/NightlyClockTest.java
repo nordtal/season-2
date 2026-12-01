@@ -197,6 +197,9 @@ class NightlyClockTest {
                                         .update()
                                         .runOpen(open.id(), open.kind(), open.status()));
                     }
+                    if (method.getName().equals("hasRunSince")) {
+                        return false;
+                    }
                     throw new AssertionError("the clock asked the database: " + method.getName());
                 });
     }
@@ -265,6 +268,87 @@ class NightlyClockTest {
                 UpdateDirectory.class.getClassLoader(),
                 new Class<?>[] {UpdateDirectory.class},
                 (proxy, method, args) -> {
+                    if (method.getName().equals("submit")) {
+                        submitted.add(args);
+                        return new eu.nordtal.season.database.update.UpdateRequest(
+                                12L,
+                                (eu.nordtal.season.database.update.UpdateKind) args[0],
+                                eu.nordtal.season.database.update.UpdateStatus.PENDING,
+                                (eu.nordtal.season.common.id.Actor) args[1],
+                                java.time.Instant.now(),
+                                java.time.Instant.now(),
+                                null,
+                                List.of(),
+                                null,
+                                null,
+                                null);
+                    }
+                    if (method.getName().equals("hasRunSince")) {
+                        return true;
+                    }
+                    throw new AssertionError("the clock asked the database: " + method.getName());
+                });
+    }
+
+    @Test
+    void restartingWithinPatienceWithoutARunRecoversTheDeferredJob() {
+        final List<Object[]> submitted = new java.util.ArrayList<>();
+        final ManualScheduler scheduler = new ManualScheduler();
+        final ZonedDateTime now = ZonedDateTime.of(2026, 9, 13, 5, 15, 0, 0, BERLIN);
+        final Clock fixed = Clock.fixed(now.toInstant(), BERLIN);
+        final UpdateDirectory dir = directoryWithHistory(submitted, false);
+        final NightlyClock clock = NightlyClock.from(dir, "04:45", fixed).orElseThrow();
+
+        clock.start(scheduler);
+        assertEquals(Duration.ofSeconds(1), scheduler.pending().getFirst().delay());
+
+        scheduler.runPending();
+        assertEquals(1, submitted.size(), "missed backup within patience is recovered immediately");
+        assertEquals(
+                eu.nordtal.season.database.update.UpdateKind.BACKUP, submitted.get(0)[0]);
+        clock.close();
+    }
+
+    @Test
+    void restartingWithinPatienceAfterARunAlreadyStartedDoesNotDuplicateIt() {
+        final List<Object[]> submitted = new java.util.ArrayList<>();
+        final ManualScheduler scheduler = new ManualScheduler();
+        final ZonedDateTime now = ZonedDateTime.of(2026, 9, 13, 5, 15, 0, 0, BERLIN);
+        final Clock fixed = Clock.fixed(now.toInstant(), BERLIN);
+        final UpdateDirectory dir = directoryWithHistory(submitted, true);
+        final NightlyClock clock = NightlyClock.from(dir, "04:45", fixed).orElseThrow();
+
+        clock.start(scheduler);
+        assertTrue(
+                scheduler.pending().getFirst().delay().compareTo(Duration.ofHours(23)) > 0,
+                "already ran today: wait for tomorrow");
+        clock.close();
+    }
+
+    @Test
+    void restartingAfterPatienceExpiredWaitsForTheNextScheduledDay() {
+        final List<Object[]> submitted = new java.util.ArrayList<>();
+        final ManualScheduler scheduler = new ManualScheduler();
+        final ZonedDateTime now = ZonedDateTime.of(2026, 9, 13, 7, 0, 0, 0, BERLIN);
+        final Clock fixed = Clock.fixed(now.toInstant(), BERLIN);
+        final UpdateDirectory dir = directoryWithHistory(submitted, false);
+        final NightlyClock clock = NightlyClock.from(dir, "04:45", fixed).orElseThrow();
+
+        clock.start(scheduler);
+        assertTrue(
+                scheduler.pending().getFirst().delay().compareTo(Duration.ofHours(21)) > 0,
+                "outside patience window: wait for tomorrow");
+        clock.close();
+    }
+
+    private static UpdateDirectory directoryWithHistory(final List<Object[]> submitted, final boolean alreadyRan) {
+        return (UpdateDirectory) java.lang.reflect.Proxy.newProxyInstance(
+                UpdateDirectory.class.getClassLoader(),
+                new Class<?>[] {UpdateDirectory.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("hasRunSince")) {
+                        return alreadyRan;
+                    }
                     if (method.getName().equals("submit")) {
                         submitted.add(args);
                         return new eu.nordtal.season.database.update.UpdateRequest(

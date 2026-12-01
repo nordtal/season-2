@@ -434,6 +434,56 @@ public sealed interface JournalDetail {
         }
     }
 
+    record BackupAccountConnected(String email, String folderName) implements JournalDetail {
+        @Override
+        public MessageRef line() {
+            return TEXTS.journal().connectBackupAccount(email, folderName);
+        }
+
+        @Override
+        public void insert(final Handle handle, final UUID entry) {
+            row(handle, "journal_backup_destination", entry, "email", email, "folder_name", folderName);
+        }
+    }
+
+    record BackupAccountDisconnected(String email) implements JournalDetail {
+        @Override
+        public MessageRef line() {
+            return TEXTS.journal().disconnectBackupAccount(email);
+        }
+
+        @Override
+        public void insert(final Handle handle, final UUID entry) {
+            row(handle, "journal_backup_destination", entry, "email", email);
+        }
+    }
+
+    record BackupAccountChosen(String series, @Nullable String email) implements JournalDetail {
+        @Override
+        public MessageRef line() {
+            return email == null
+                    ? TEXTS.journal().clearBackupAccount(series)
+                    : TEXTS.journal().chooseBackupAccount(series, email);
+        }
+
+        @Override
+        public void insert(final Handle handle, final UUID entry) {
+            row(handle, "journal_backup_destination", entry, "series", series, "email", email);
+        }
+    }
+
+    record RecoveryFileDownloaded(String series, String email) implements JournalDetail {
+        @Override
+        public MessageRef line() {
+            return TEXTS.journal().downloadRecoveryFile(series, email);
+        }
+
+        @Override
+        public void insert(final Handle handle, final UUID entry) {
+            row(handle, "journal_backup_destination", entry, "series", series, "email", email);
+        }
+    }
+
     record Announced(List<String> languages) implements JournalDetail {
         public Announced {
             languages = List.copyOf(languages);

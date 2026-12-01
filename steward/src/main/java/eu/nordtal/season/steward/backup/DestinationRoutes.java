@@ -1,5 +1,6 @@
 package eu.nordtal.season.steward.backup;
 
+import eu.nordtal.season.database.JournalDetail;
 import eu.nordtal.season.database.audit.AuditDirectory;
 import eu.nordtal.season.database.audit.AuditLine;
 import eu.nordtal.season.database.audit.JournalAction;
@@ -192,10 +193,12 @@ public final class DestinationRoutes {
             ctx.redirect(PAGE + "?google=unconfigured");
             return;
         }
+        final GoogleDrive.Identity identity;
+        final GoogleDrive.Folder folder;
         try {
             final GoogleDrive.Tokens tokens = drive.exchange(code, consent.verifier(), redirectUri);
-            final GoogleDrive.Identity identity = drive.identity(tokens.accessToken());
-            final GoogleDrive.Folder folder = drive.folder(tokens.accessToken());
+            identity = drive.identity(tokens.accessToken());
+            folder = drive.folder(tokens.accessToken());
             store().connect(identity, folder, tokens.refreshToken());
             log.info("backup account connected: actor={} email=\"{}\"", admin.id(), identity.email());
         } catch (final IOException failed) {
@@ -203,15 +206,19 @@ public final class DestinationRoutes {
             ctx.redirect(PAGE + "?google=failed");
             return;
         }
-        journal(JournalAction.CONNECT_BACKUP_ACCOUNT, admin);
+        journal(
+                JournalAction.CONNECT_BACKUP_ACCOUNT,
+                admin,
+                new JournalDetail.BackupAccountConnected(identity.email(), folder.name()));
         changed();
         ctx.redirect(PAGE + "?google=connected");
     }
 
     /** A GET answers 302 on success and failure alike, so the callback writes its line itself. */
-    private void journal(final JournalAction action, final DiscordAuth.Account admin) {
+    private void journal(
+            final JournalAction action, final DiscordAuth.Account admin, final @Nullable JournalDetail detail) {
         try {
-            audit.record(new AuditLine(action, admin.actor(), null, null, null));
+            audit.record(new AuditLine(action, admin.actor(), null, null, detail));
         } catch (final RuntimeException failed) {
             log.error("journal entry not written: action={}", action, failed);
         }
@@ -224,6 +231,11 @@ public final class DestinationRoutes {
         if (token.isEmpty()) {
             throw new RequestRefused(404, ANSWER.noBackupAccount());
         }
+        final String email = store.accounts().stream()
+                .filter(account -> account.id().equals(id))
+                .map(Destinations.BackupAccount::email)
+                .findFirst()
+                .orElse(id.toString());
         try {
             drive.revoke(token.get());
         } catch (final IOException failed) {
@@ -231,7 +243,7 @@ public final class DestinationRoutes {
             log.warn("backup account token not revoked: account={} reason=\"{}\"", id, failed.getMessage());
         }
         store.disconnect(id);
-        Journaling.line(ctx, null, null);
+        Journaling.line(ctx, new JournalDetail.BackupAccountDisconnected(email));
         changed();
         ctx.status(204);
     }
@@ -243,7 +255,14 @@ public final class DestinationRoutes {
         if (!store.choose(series, choice.accountId())) {
             throw new RequestRefused(404, ANSWER.noBackupAccount());
         }
-        Journaling.line(ctx, null, null);
+        final @Nullable String email = choice.accountId() == null
+                ? null
+                : store.accounts().stream()
+                        .filter(account -> account.id().equals(choice.accountId()))
+                        .map(Destinations.BackupAccount::email)
+                        .findFirst()
+                        .orElse(null);
+        Journaling.line(ctx, new JournalDetail.BackupAccountChosen(series, email));
         changed();
         ctx.status(204);
     }
@@ -254,7 +273,7 @@ public final class DestinationRoutes {
         final String series = series(ctx.pathParam("series"));
         final Destinations.Recovery recovery =
                 store.takeRecovery(id, series).orElseThrow(() -> new RequestRefused(410, ANSWER.recoveryTaken()));
-        Journaling.line(ctx, null, null);
+        Journaling.line(ctx, new JournalDetail.RecoveryFileDownloaded(series, recovery.email()));
         changed();
         ctx.header("Cache-Control", "no-store");
         ctx.json(new RecoveryDownload(RecoveryFile.name(series), RecoveryFile.text(recovery)));

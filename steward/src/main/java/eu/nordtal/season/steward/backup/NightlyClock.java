@@ -205,10 +205,29 @@ public final class NightlyClock implements AutoCloseable {
         return next;
     }
 
-    /** Schedules the clock on {@code on} and again after every firing until it is closed. */
+    /** Returns the most recent scheduled moment on one of {@code days}, at or before {@code now}. */
+    private static ZonedDateTime previousAt(final LocalTime at, final Set<DayOfWeek> days, final ZonedDateTime now) {
+        ZonedDateTime previous = now.with(at);
+        if (previous.isAfter(now)) {
+            previous = previous.minusDays(1).with(at);
+        }
+        for (int back = 0; back < 7 && !days.contains(previous.getDayOfWeek()); back++) {
+            previous = previous.minusDays(1).with(at);
+        }
+        return previous;
+    }
+
+    /** Schedules the clock on {@code on}, recovering a deferred retry if Steward restarted within {@link #PATIENCE}. */
     public synchronized void start(final Scheduler on) {
         this.scheduler = on;
-        final Duration until = untilNext(ZonedDateTime.now(wall));
+        final ZonedDateTime now = ZonedDateTime.now(wall);
+        final ZonedDateTime recent = previousAt(at, days, now);
+        if (!recent.isAfter(now) && now.isBefore(recent.plus(PATIENCE)) && needsRecovery(recent)) {
+            log.info("recovering deferred scheduled run after restart: job={} due={}", job.key, recent);
+            arm(Duration.ofSeconds(1), recent);
+            return;
+        }
+        final Duration until = untilNext(now);
         log.info(
                 "schedule enabled: job={} at={} zone={} days=\"{}\" next={}h{}m",
                 job.key,
@@ -218,6 +237,16 @@ public final class NightlyClock implements AutoCloseable {
                 until.toHours(),
                 until.toMinutesPart());
         arm(until);
+    }
+
+    /** Returns true when no run of this job was requested since {@code due}. */
+    private boolean needsRecovery(final ZonedDateTime due) {
+        try {
+            return !directory.hasRunSince(job.kind, due.toInstant());
+        } catch (final RuntimeException unreadable) {
+            log.warn("could not check recent runs for retry recovery: job={}", job.key, unreadable);
+            return false;
+        }
     }
 
     private void arm(final Duration until) {

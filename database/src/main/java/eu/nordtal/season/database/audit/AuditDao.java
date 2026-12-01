@@ -23,7 +23,8 @@ interface AuditDao {
                    ul.self_service, b.days AS booked_days, b.donation_cents, k.label, k.unlocked, k.hold_seconds AS key_hold_seconds,
                    k.keys_left, f.hold_seconds AS factor_hold_seconds, f.keys, f.authenticator, f.sessions,
                    pu.alert, pu.channel, pu.enabled, co.command, st.setting_group, bu.bundle, pl.artifact,
-                   bk.archive, bk.size_bytes, ob.objective, mi.milestone, au.aura, sp.spins,
+                   bk.archive, bk.size_bytes, bd.email AS backup_email, bd.folder_name AS backup_folder,
+                   bd.series AS backup_series, ob.objective, mi.milestone, au.aura, sp.spins,
                    rs.item AS removed_item, rs.amount AS removed_amount, tr.reason AS reset_reason,
                    sl.from_launch, sl.to_launch, sl.moved_grants AS launch_moved_grants, sl.reason AS launch_reason,
                    mn.maintenance, mn.reason AS maintenance_reason, sm.from_mode, sm.to_mode,
@@ -50,6 +51,7 @@ interface AuditDao {
                      LEFT JOIN journal_bundle bu ON bu.entry = e.id
                      LEFT JOIN journal_plugin pl ON pl.entry = e.id
                      LEFT JOIN journal_backup bk ON bk.entry = e.id
+                     LEFT JOIN journal_backup_destination bd ON bd.entry = e.id
                      LEFT JOIN journal_objective ob ON ob.entry = e.id
                      LEFT JOIN journal_milestone mi ON mi.entry = e.id
                      LEFT JOIN journal_aura au ON au.entry = e.id

@@ -458,8 +458,58 @@ public final class StackApi implements AutoCloseable {
                 host.dockerDiskUnreadable());
     }
 
+    /**
+     * One backup archive on disk enriched with its {@code backup_archive} catalogue row when present.
+     *
+     * @param runId the run that saved this archive, or {@code null} if uncatalogued
+     * @param volume the logical volume name or {@code database}, or {@code null} if uncatalogued
+     * @param stopVerified whether the service stop before saving was verified, or {@code null} if uncatalogued
+     * @param tookMillis how long saving the archive took in milliseconds, or {@code null} if uncatalogued
+     */
+    public record BackupArchive(
+            String name,
+            long bytes,
+            String human,
+            Instant modified,
+            boolean partial,
+            @Nullable String restoresInto,
+            boolean offsite,
+            boolean inBackup,
+            @Nullable Long runId,
+            @Nullable String volume,
+            @Nullable Boolean stopVerified,
+            @Nullable Long tookMillis) {}
+
     List<AgentWire.Archive> archives() {
         return agent.archives();
+    }
+
+    /** Returns every archive on disk joined with its database catalogue metadata in one batch query. */
+    List<BackupArchive> backupCatalogue() {
+        final List<AgentWire.Archive> disk = agent.archives();
+        if (disk.isEmpty()) {
+            return List.of();
+        }
+        final Map<String, UpdateDirectory.CataloguedArchive> catalogue = updates.cataloguedArchives(
+                disk.stream().map(AgentWire.Archive::name).toList());
+        return disk.stream()
+                .map(archive -> {
+                    final UpdateDirectory.CataloguedArchive row = catalogue.get(archive.name());
+                    return new BackupArchive(
+                            archive.name(),
+                            archive.bytes(),
+                            archive.human(),
+                            archive.modified(),
+                            archive.partial(),
+                            archive.restoresInto(),
+                            archive.offsite(),
+                            archive.inBackup(),
+                            row == null ? null : row.runId(),
+                            row == null ? null : row.volume(),
+                            row == null ? null : row.stopVerified(),
+                            row == null ? null : row.tookMillis());
+                })
+                .toList();
     }
 
     AgentWire.BackupSummary backupSummary() {

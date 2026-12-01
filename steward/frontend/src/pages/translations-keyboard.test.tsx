@@ -315,3 +315,119 @@ describe("Round 4 defect regressions", () => {
     expect(within(serviceGroup).getByRole("button", { name: /Discord bot\s*1/ })).toBeTruthy()
   })
 })
+
+const noop = () => undefined
+
+function stubViewportWidth(width: number) {
+  vi.stubGlobal("matchMedia", (query: string) => {
+    const max = /^\(max-width:\s*(\d+)px\)$/.exec(query)
+    const matches = max ? width <= Number(max[1]) : false
+    return {
+      matches,
+      media: query,
+      onchange: null,
+      addEventListener: noop,
+      removeEventListener: noop,
+      addListener: noop,
+      removeListener: noop,
+      dispatchEvent: () => false,
+    }
+  })
+}
+
+describe("Round 5 closing review regressions", () => {
+  it("focuses the search field after / from phone Editor and Preview and after Escape from phone Editor", async () => {
+    stubViewportWidth(390)
+    vi.stubGlobal(
+      "fetch",
+      backend(
+        listing([
+          text({ key: "a", name: "First", texts: { en: ["One"], de: ["one-de"] } }),
+          text({ key: "b", name: "Second", texts: { en: ["Two"], de: ["two-de"] } }),
+        ]),
+      ),
+    )
+    draw(<Page />)
+
+    // Open an item from the phone list to enter the Editor screen (list unmounts).
+    fireEvent.click(await screen.findByRole("button", { name: "First" }))
+    await screen.findByRole("article", { name: "First" })
+    expect(screen.queryByRole("searchbox", { name: "Search the texts" })).toBeNull()
+
+    // Pressing / on the phone Editor screen mounts the list and focuses search.
+    fireEvent.keyDown(document.body, { key: "/" })
+    const searchAfterEditorSlash = await screen.findByRole("searchbox", { name: "Search the texts" })
+    await waitFor(() => expect(document.activeElement).toBe(searchAfterEditorSlash))
+
+    // Switch to Preview screen (list unmounts), then press /.
+    fireEvent.click(screen.getByRole("radio", { name: "Preview" }))
+    expect(screen.queryByRole("searchbox", { name: "Search the texts" })).toBeNull()
+    fireEvent.keyDown(document.body, { key: "/" })
+    const searchAfterPreviewSlash = await screen.findByRole("searchbox", { name: "Search the texts" })
+    await waitFor(() => expect(document.activeElement).toBe(searchAfterPreviewSlash))
+
+    // Switch to Editor screen, focus a field, then press Escape.
+    fireEvent.click(screen.getByRole("radio", { name: "Editor" }))
+    const firstField = await source("First (EN)")
+    firstField.focus()
+    fireEvent.keyDown(firstField, { key: "Escape" })
+    const searchAfterEscape = await screen.findByRole("searchbox", { name: "Search the texts" })
+    await waitFor(() => expect(document.activeElement).toBe(searchAfterEscape))
+  })
+
+  it("focuses the search field after / at 1100 px when the preview pane has replaced the list", async () => {
+    stubViewportWidth(1100)
+    vi.stubGlobal(
+      "fetch",
+      backend(
+        listing([
+          text({ key: "a", name: "First", texts: { en: ["One"], de: ["one-de"] } }),
+          text({ key: "b", name: "Second", texts: { en: ["Two"], de: ["two-de"] } }),
+        ]),
+      ),
+    )
+    draw(<Page />)
+    const article = await openItem("First")
+
+    const previewToggle = within(article)
+      .getAllByRole("button", { name: "Preview" })
+      .find((button) => button.getAttribute("aria-pressed") === null)
+    expect(previewToggle).toBeTruthy()
+    fireEvent.click(previewToggle!)
+    expect(screen.queryByRole("searchbox", { name: "Search the texts" })).toBeNull()
+
+    fireEvent.keyDown(document.body, { key: "/" })
+    const searchInput = await screen.findByRole("searchbox", { name: "Search the texts" })
+    await waitFor(() => expect(document.activeElement).toBe(searchInput))
+  })
+
+  it("lets Enter on a non-selected list row activate that row instead of focusing the open item's editor", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend(
+        listing([
+          text({ key: "a", name: "First", texts: { en: ["One"], de: ["one-de"] } }),
+          text({ key: "b", name: "Second", texts: { en: ["Two"], de: ["two-de"] } }),
+        ]),
+      ),
+    )
+    draw(<Page />)
+    await openItem("First")
+
+    const secondRow = screen.getByRole("button", { name: "Second" })
+    secondRow.focus()
+    const unselectedEnter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+    secondRow.dispatchEvent(unselectedEnter)
+    expect(unselectedEnter.defaultPrevented).toBe(false)
+    expect(document.activeElement).toBe(secondRow)
+
+    // Once native button activation opens Second, Enter on the selected row enters its editor.
+    fireEvent.click(secondRow)
+    await screen.findByRole("article", { name: "Second" })
+    secondRow.focus()
+    const selectedEnter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+    secondRow.dispatchEvent(selectedEnter)
+    expect(selectedEnter.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Second (EN)" }))
+  })
+})

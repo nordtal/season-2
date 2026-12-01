@@ -1,4 +1,4 @@
-import type { RefObject } from "react"
+import { useCallback, useEffect, useRef, type RefObject } from "react"
 import type { DocumentView } from "@/lib/api"
 import { setDraftValue } from "@/lib/drafts"
 import { documentOf } from "@/lib/documents"
@@ -59,6 +59,51 @@ export function hasOpenMenuOrListbox(eventTarget: EventTarget | null): boolean {
         '[role="listbox"], [role="menu"], [role="combobox"][aria-expanded="true"], [aria-haspopup][aria-expanded="true"]',
       ),
     )
+  )
+}
+
+/** Whether Enter on `eventTarget` should move focus into the open item's editor instead of activating a control. */
+export function isListEnterTarget(
+  eventTarget: EventTarget | null,
+  listContainer: HTMLElement | null,
+  openId: string | undefined,
+): boolean {
+  if (hasOpenMenuOrListbox(eventTarget)) return false
+  if (eventTarget === document.body || eventTarget === document.documentElement) return true
+  if (!(eventTarget instanceof HTMLElement)) return false
+  const list = listContainer?.querySelector('[data-slot="translations-virtual-list"]')
+  if (!list?.contains(eventTarget)) return false
+  const row = eventTarget.closest<HTMLElement>("[data-row-id]")
+  if (row) return row.dataset.rowId === openId
+  return eventTarget === list
+}
+
+/** Focuses the list search input immediately when mounted, or as soon as `listVisible` mounts it. */
+export function useSearchFocus(listVisible: boolean, inputRef: RefObject<HTMLInputElement | null>) {
+  const pendingRef = useRef<{ select: boolean } | null>(null)
+
+  useEffect(() => {
+    const pending = pendingRef.current
+    if (!listVisible || !pending) return
+    const input = inputRef.current
+    if (!input) return
+    pendingRef.current = null
+    input.focus()
+    if (pending.select) input.select()
+  }, [listVisible, inputRef])
+
+  return useCallback(
+    (select: boolean) => {
+      const input = inputRef.current
+      if (input) {
+        pendingRef.current = null
+        input.focus()
+        if (select) input.select()
+      } else {
+        pendingRef.current = { select }
+      }
+    },
+    [inputRef],
   )
 }
 

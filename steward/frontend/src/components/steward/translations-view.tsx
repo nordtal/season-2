@@ -41,9 +41,11 @@ import {
   editedIn,
   hasOpenMenuOrListbox,
   inEnglishOnly,
+  isListEnterTarget,
   openState,
   TranslationsPreviewPane,
   TranslationsSaveBar,
+  useSearchFocus,
 } from "@/components/steward/translations-preview-pane"
 import { Button } from "@/components/ui/button"
 import {
@@ -409,30 +411,33 @@ export function TranslationsView({
     openNextFiltered()
   }, [model, open, openNextFiltered, shortTextError, jumpToShortTextError])
 
+  const listVisible = isPhone
+    ? mobileScreen === "LIST"
+    : isDrawerList
+      ? listDrawerOpen
+      : !(isTogglePreview && previewOpen)
+  const focusSearch = useSearchFocus(listVisible, searchInputRef)
+
   const returnToList = useCallback(() => {
     const active = document.activeElement
     if (active instanceof HTMLElement && editorPaneRef.current?.contains(active)) {
       active.blur()
-      searchInputRef.current?.focus()
-      setMobileScreen("LIST")
+      if (isPhone) {
+        setMobileScreen("LIST")
+        focusSearch(false)
+      } else if (!isDrawerList && isTogglePreview && previewOpen) {
+        setPreviewOpen(false)
+        focusSearch(false)
+      } else {
+        searchInputRef.current?.focus()
+      }
       return
     }
     if (active === searchInputRef.current) {
-      if (query !== "") {
-        setQuery("")
-      } else {
-        searchInputRef.current?.blur()
-      }
+      if (query !== "") setQuery("")
+      else searchInputRef.current?.blur()
     }
-  }, [query])
-
-  const isListEnterTarget = (eventTarget: EventTarget | null): boolean => {
-    if (hasOpenMenuOrListbox(eventTarget)) return false
-    if (eventTarget === document.body || eventTarget === document.documentElement) return true
-    if (!(eventTarget instanceof HTMLElement)) return false
-    const list = listContainerRef.current?.querySelector('[data-slot="translations-virtual-list"]')
-    return Boolean(list?.contains(eventTarget))
-  }
+  }, [focusSearch, isDrawerList, isPhone, isTogglePreview, previewOpen, query])
 
   useShortcut({
     id: "translations.search",
@@ -441,11 +446,10 @@ export function TranslationsView({
     scope: "List",
     when: (event) => !hasOpenMenuOrListbox(event.target),
     run: () => {
-      if (isDrawerList) setListDrawerOpen(true)
+      if (isPhone) setMobileScreen("LIST")
+      else if (isDrawerList) setListDrawerOpen(true)
       else if (isTogglePreview) setPreviewOpen(false)
-      setMobileScreen("LIST")
-      searchInputRef.current?.focus()
-      searchInputRef.current?.select()
+      focusSearch(true)
     },
   })
 
@@ -486,7 +490,7 @@ export function TranslationsView({
     keys: "Enter",
     label: t("steward.texts.shortcut-edit"),
     scope: "List",
-    when: (event) => Boolean(open) && isListEnterTarget(event.target),
+    when: (event) => Boolean(open) && isListEnterTarget(event.target, listContainerRef.current, open?.id),
     run: () => focusEditor(),
   })
   useShortcut({

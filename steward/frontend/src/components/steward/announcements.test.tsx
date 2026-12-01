@@ -269,7 +269,7 @@ describe("Announcements", () => {
     expect(calls).toEqual([])
   })
 
-  it("lists each template once with a trailing delete button", async () => {
+  it("lists each template once at the top level and folds deletion into a keyboard-accessible submenu", async () => {
     backend({
       drafts: [],
       sent: [],
@@ -282,8 +282,7 @@ describe("Announcements", () => {
     fireEvent.click(trigger)
 
     const items = await screen.findAllByRole("menuitem")
-    expect(items.map((el) => el.textContent)).toEqual(["Weekly update"])
-    expect(screen.getByRole("button", { name: "Delete template: Weekly update" })).toBeTruthy()
+    expect(items.map((el) => el.textContent)).toEqual(["Weekly update", "Delete template"])
   })
 })
 

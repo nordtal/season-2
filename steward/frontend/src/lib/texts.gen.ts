@@ -2741,6 +2741,10 @@ export type TextArgs = {
   "steward.service-page.check-updates": Record<string, never>
   "steward.service-page.close-find": Record<string, never>
   "steward.service-page.commands": Record<string, never>
+  "steward.service-page.config-file-for": {
+    plugin: Arg["text"]
+    file: Arg["text"]
+  }
   "steward.service-page.config-files": Record<string, never>
   "steward.service-page.config-files-for": {
     plugin: Arg["text"]

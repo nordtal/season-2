@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.error.Mark;
@@ -165,7 +166,7 @@ public final class PluginsForward {
     }
 
     /** Strips Gson's internal troubleshooting URL, lenient hint and JSON path so the alert reads cleanly. */
-    static String formatJsonError(final @org.jspecify.annotations.Nullable String raw) {
+    static String formatJsonError(final @Nullable String raw) {
         if (raw == null || raw.isBlank()) {
             return "malformed JSON";
         }

@@ -332,7 +332,7 @@ describe("ServicePlugins", () => {
     )
 
     const chunkyBtn = await screen.findByRole("button", { name: "Config files for Chunky" })
-    expect(tipOf(chunkyBtn)).toBe("Config files for Chunky: config.yml")
+    expect(tipOf(chunkyBtn)).toBe("Config file for Chunky: config.yml")
     fireEvent.click(chunkyBtn)
     expect(opened).toEqual(["plugin:Chunky/config.yml"])
 

@@ -14,7 +14,7 @@ import { AnnouncementItem, DeliveryPills } from "@/components/steward/announceme
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { SearchField } from "@/components/steward/filter-bar"
 import { Empty, Failure, QueryState } from "@/components/steward/query-state"
-import { Hint, StatusBadge } from "@/components/steward/status"
+import { StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -24,6 +24,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
@@ -217,9 +220,8 @@ function TemplatesMenu({
   onUse: (entry: AnnouncementTemplateView) => void
   onDelete: (entry: AnnouncementTemplateView) => void
 }) {
-  const [open, setOpen] = useState(false)
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button type="button" variant="outline" disabled={disabled}>
           <LayoutIcon aria-hidden />
@@ -237,28 +239,28 @@ function TemplatesMenu({
         {templates.length === 0 ? (
           <div className="px-2 py-2 text-xs text-muted-foreground">{t("steward.announcements.no-templates")}</div>
         ) : (
-          templates.map((entry) => (
-            <div key={entry.id} className="flex items-center gap-1 pr-1">
-              <DropdownMenuItem className="min-w-0 flex-1" onSelect={() => onUse(entry)}>
+          <>
+            {templates.map((entry) => (
+              <DropdownMenuItem key={entry.id} onSelect={() => onUse(entry)}>
                 <span className="truncate">{entry.name}</span>
               </DropdownMenuItem>
-              <Hint tip={t("steward.announcements.delete-template")}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`${t("steward.announcements.delete-template")}: ${entry.name}`}
-                  className="shrink-0 text-muted-foreground hover:text-destructive"
-                  onClick={() => {
-                    setOpen(false)
-                    onDelete(entry)
-                  }}
-                >
-                  <TrashIcon aria-hidden />
-                </Button>
-              </Hint>
-            </div>
-          ))
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger className="text-destructive">
+                <TrashIcon aria-hidden />
+                {t("steward.announcements.delete-template")}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="w-56">
+                {templates.map((entry) => (
+                  <DropdownMenuItem key={`delete-${entry.id}`} variant="destructive" onSelect={() => onDelete(entry)}>
+                    <TrashIcon aria-hidden />
+                    <span className="truncate">{entry.name}</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          </>
         )}
       </DropdownMenuContent>
     </DropdownMenu>

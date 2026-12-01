@@ -3,6 +3,7 @@ package eu.nordtal.season.stewardagent.docker;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.StandardProtocolFamily;
+import java.net.URLDecoder;
 import java.net.UnixDomainSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.channels.ServerSocketChannel;
@@ -11,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
@@ -371,7 +373,7 @@ public final class FakeDaemon implements AutoCloseable {
                     if (!Instant.parse(line.substring(0, space)).isAfter(cutoff)) {
                         continue;
                     }
-                } catch (final java.time.format.DateTimeParseException ignored) {
+                } catch (final DateTimeParseException ignored) {
                     // Unstamped line stays.
                 }
             }
@@ -388,7 +390,7 @@ public final class FakeDaemon implements AutoCloseable {
         final String prefix = key + "=";
         for (final String pair : path.substring(query + 1).split("&", -1)) {
             if (pair.startsWith(prefix)) {
-                return Optional.of(java.net.URLDecoder.decode(pair.substring(prefix.length()), StandardCharsets.UTF_8));
+                return Optional.of(URLDecoder.decode(pair.substring(prefix.length()), StandardCharsets.UTF_8));
             }
         }
         return Optional.empty();

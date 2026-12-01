@@ -297,7 +297,7 @@ function ConfigFilesButton({
   if (files.length === 1) {
     const file = files[0]
     return (
-      <Hint tip={`${label}: ${file}`}>
+      <Hint tip={t("steward.service-page.config-file-for", { plugin: pluginName, file })}>
         <Button
           type="button"
           variant="outline"

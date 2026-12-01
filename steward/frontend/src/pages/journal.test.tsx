@@ -281,7 +281,8 @@ describe("JournalPage - open now", () => {
     )
     draw(<JournalPage />)
 
-    expect(await screen.findByRole("link", { name: "SMP is not running" })).toBeTruthy()
+    expect(await screen.findByText("SMP is not running")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Open SMP" }).getAttribute("href")).toBe("/services/smp")
     expect(document.querySelector("[data-alert='down']")).toBeTruthy()
   })
 
@@ -322,7 +323,8 @@ describe("JournalPage - open now", () => {
     )
     draw(<JournalPage />)
 
-    expect(await screen.findByRole("link", { name: "Hunger Games is not running" })).toBeTruthy()
+    expect(await screen.findByText("Hunger Games is not running")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Open Hunger Games" }).getAttribute("href")).toBe("/services/hunger-games")
     expect(screen.getByText("Hunger Games: Docker reports the state exited.")).toBeTruthy()
   })
 
@@ -334,7 +336,7 @@ describe("JournalPage - open now", () => {
 })
 
 describe("JournalPage - one search field", () => {
-  it("asks for the typed words once Enter is pressed and shows how the server read them", async () => {
+  it("filters as the admin types after a short debounce and shows how the server read the words", async () => {
     const fetched = backend({ journal: JOURNAL_ENTRIES })
     const asked: string[] = []
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
@@ -356,13 +358,12 @@ describe("JournalPage - one search field", () => {
 
     const field = await screen.findByRole<HTMLInputElement>("searchbox", { name: "Search the journal" })
     fireEvent.change(field, { target: { value: " nt-abcdef 30d grant " } })
-    expect(asked.some((url) => url.includes("q="))).toBe(false)
-    fireEvent.submit(field)
     await waitFor(() => expect(asked).toContain("/api/journal?limit=50&q=nt-abcdef+30d+grant"))
     expect(await screen.findByText("NT-ABCDEF")).toBeTruthy()
     expect(screen.getByText("30 days or more")).toBeTruthy()
     // A word that names one action also matches names, so the badge says the word, not the action.
     expect(screen.getByText("“grant”")).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Open now" })).toBeNull()
   })
 
   it("asks for the next page after the last one's cursor", async () => {

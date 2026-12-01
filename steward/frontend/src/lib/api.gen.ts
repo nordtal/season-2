@@ -403,6 +403,7 @@ export type Payment = {
 export type PaymentsSlice = {
   items: PaymentSummary[]
   next?: string
+  total: number
   totals: PaymentTotals
 }
 

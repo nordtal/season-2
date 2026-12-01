@@ -81,6 +81,9 @@ public interface JournalPage {
     @Name("Open for hours")
     MessageRef afterHours(@Arg("hours") @Example("2") long hours, @Arg("minutes") @Example("15") long minutes);
 
+    @Name("Actor prefix")
+    MessageRef actorBy();
+
     /** A category chip on the journal page. */
     enum KindFilter {
         ALL,

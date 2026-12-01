@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react"
-import { useParams } from "@tanstack/react-router"
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { ArrowRightIcon, CopyIcon, PencilSimpleIcon } from "@/components/ui/icons"
 import { toast } from "sonner"
 
@@ -55,14 +55,23 @@ export function PersonPage() {
 
 type PersonTab = "periods" | "inventories" | "payments" | "journal"
 
-function isPersonTab(value: string): value is PersonTab {
+function isPersonTab(value: unknown): value is PersonTab {
   return value === "periods" || value === "inventories" || value === "payments" || value === "journal"
+}
+
+/** What `/users/$id` keeps in its URL. Periods is the default and is never written. */
+export function personSearch(raw: Record<string, unknown>): { tab?: PersonTab } {
+  const tab = isPersonTab(raw.tab) && raw.tab !== "periods" ? raw.tab : undefined
+  return tab ? { tab } : {}
 }
 
 function PersonView({ detail }: { detail: PersonDetail }) {
   const { person } = detail
   const now = useNow()
-  const [tab, setTab] = useState<PersonTab>("periods")
+  const navigate = useNavigate()
+  const search = useSearch({ from: "/users/$id" })
+  const rawTab = search.tab ?? "periods"
+  const tab: PersonTab = rawTab === "inventories" && !person.minecraftUuid ? "periods" : rawTab
   const payments = usePersonPayments(person.discordId)
 
   function copyDiscordId() {
@@ -74,81 +83,94 @@ function PersonView({ detail }: { detail: PersonDetail }) {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <PageHead
-          title={personName(person)}
-          state={<AccessBadge person={person} now={now} />}
-          actions={
-            <PersonActions
-              person={person}
-              detail={{ canRevokeAdmin: detail.canRevokeAdmin, adminBranchSize: detail.adminBranchSize }}
-            />
-          }
-        />
-        <div className="flex items-center gap-1.5 pt-1">
-          <Hint tip={t("steward.people.copy-discord-id")}>
-            <button
-              type="button"
-              onClick={copyDiscordId}
-              aria-label={t("steward.people.copy-discord-id")}
-              className="inline-flex items-center gap-1.5 rounded-sm px-1 py-0.5 font-mono text-caption text-muted-foreground outline-none hover:bg-control hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <span>{person.discordId}</span>
-              <CopyIcon aria-hidden className="size-3" />
-            </button>
-          </Hint>
-        </div>
-      </div>
-
-      <PersonStats detail={detail} now={now} />
-
-      <Tabs
-        value={tab}
-        onValueChange={(next) => {
-          if (isPersonTab(next)) setTab(next)
-        }}
-        className="flex flex-col gap-4"
-      >
-        <TabsList>
-          <TabsTrigger value="periods">{t("steward.people.periods")}</TabsTrigger>
-          {person.minecraftUuid ? (
-            <TabsTrigger value="inventories">{t("steward.people.inventories")}</TabsTrigger>
-          ) : null}
-          <TabsTrigger value="payments">{t("steward.payments.title")}</TabsTrigger>
-          <TabsTrigger value="journal">{t("steward.journal.title")}</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="periods">
-          <PersonPeriods person={person} now={now} />
-        </TabsContent>
-
-        {person.minecraftUuid ? (
-          <TabsContent value="inventories">
-            <PersonInventories person={person} />
-          </TabsContent>
-        ) : null}
-
-        <TabsContent value="payments">
-          <QueryState
-            query={payments}
-            empty={{ title: t("steward.people.no-payment") }}
-            isEmpty={(list) => list.length === 0}
-          >
-            {(list) => <PaymentsTable payments={list} now={now} person={false} />}
-          </QueryState>
-        </TabsContent>
-
-        <TabsContent value="journal">
-          <JournalStream
-            q={person.discordId}
-            days={false}
-            person={person.discordId}
-            empty={t("steward.people.no-entry")}
+    <Tabs
+      value={tab}
+      onValueChange={(next) => {
+        if (!isPersonTab(next)) return
+        void navigate({
+          to: "/users/$id",
+          params: { id: person.discordId },
+          search: next === "periods" ? {} : { tab: next },
+          replace: true,
+        })
+      }}
+      className="flex flex-col gap-6"
+    >
+      <PageHead
+        title={personName(person)}
+        state={
+          <>
+            <AccessBadge person={person} now={now} />
+            <Hint tip={t("steward.people.copy-discord-id")}>
+              <button
+                type="button"
+                onClick={copyDiscordId}
+                aria-label={t("steward.people.copy-discord-id")}
+                className="inline-flex items-center gap-1.5 rounded-sm px-1 py-0.5 font-mono text-caption text-muted-foreground outline-none hover:bg-control hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span>{person.discordId}</span>
+                <CopyIcon aria-hidden className="size-3" />
+              </button>
+            </Hint>
+          </>
+        }
+        actions={
+          <PersonActions
+            person={person}
+            detail={{ canRevokeAdmin: detail.canRevokeAdmin, adminBranchSize: detail.adminBranchSize }}
           />
+        }
+        tabs={
+          <TabsList variant="line">
+            <TabsTrigger value="periods" className="px-3">
+              {t("steward.people.periods")}
+            </TabsTrigger>
+            {person.minecraftUuid ? (
+              <TabsTrigger value="inventories" className="px-3">
+                {t("steward.people.inventories")}
+              </TabsTrigger>
+            ) : null}
+            <TabsTrigger value="payments" className="px-3">
+              {t("steward.payments.title")}
+            </TabsTrigger>
+            <TabsTrigger value="journal" className="px-3">
+              {t("steward.journal.title")}
+            </TabsTrigger>
+          </TabsList>
+        }
+      />
+
+      <PersonStats detail={detail} />
+
+      <TabsContent value="periods" className="mt-0">
+        <PersonPeriods person={person} now={now} />
+      </TabsContent>
+
+      {person.minecraftUuid ? (
+        <TabsContent value="inventories" className="mt-0">
+          <PersonInventories person={person} />
         </TabsContent>
-      </Tabs>
-    </div>
+      ) : null}
+
+      <TabsContent value="payments" className="mt-0">
+        <QueryState
+          query={payments}
+          empty={{ title: t("steward.people.no-payment") }}
+          isEmpty={(list) => list.length === 0}
+        >
+          {(list) => <PaymentsTable payments={list} now={now} person={false} />}
+        </QueryState>
+      </TabsContent>
+
+      <TabsContent value="journal" className="mt-0">
+        <JournalStream
+          q={person.discordId}
+          days={false}
+          person={person.discordId}
+          empty={t("steward.people.no-entry")}
+        />
+      </TabsContent>
+    </Tabs>
   )
 }
 
@@ -174,23 +196,17 @@ function EditableFigure({ value, label, onEdit }: { value: ReactNode; label: str
 }
 
 /** Without a person, each figure keeps its place with a bar. */
-function PersonStats({ detail, now }: { detail?: PersonDetail; now?: number }) {
+function PersonStats({ detail }: { detail?: PersonDetail }) {
   const person = detail?.person
   const [editing, setEditing] = useState<"playtime" | "aura" | "spins" | null>(null)
   const close = (open: boolean) => (open ? null : setEditing(null))
   const badge = "text-body font-normal"
   return (
     <>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-5 rounded-md border border-border p-4 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-5 rounded-md border border-border p-4 sm:grid-cols-3">
         <Stat
           label={t("steward.people.guild")}
-          value={person ? <Entity id={person.discordId} kind="discord" person={person} /> : undefined}
-          hint={person ? <MemberBadge state={person.memberState} /> : undefined}
-          valueClassName={badge}
-        />
-        <Stat
-          label={t("steward.people.access")}
-          value={person && now !== undefined ? <AccessBadge person={person} now={now} /> : undefined}
+          value={person ? <MemberBadge state={person.memberState} /> : undefined}
           valueClassName={badge}
         />
         <Stat

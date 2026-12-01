@@ -37,30 +37,36 @@ export function badges(row: HTMLElement): HTMLElement {
   return assertElement(row.querySelector(":scope > td:first-child"), "the person and their badges")
 }
 
-/** Opens a row's actions popover when it has one, behind a button named "Actions for …". */
+/** Opens a row's actions menu when it has one, behind a button named "Actions for …". */
 export async function openActions(name: string): Promise<HTMLElement> {
   const row = await rowFor(name)
   const trigger = within(row).queryByRole("button", { name: /^Actions for/ })
   if (!trigger) return row
+  fireEvent.pointerDown(trigger)
   fireEvent.click(trigger)
-  return await screen.findByRole("dialog")
+  return await screen.findByRole("menu")
 }
 
-/** Every control offered against one person, whether it is inline or inside the popover. */
+/** Every control offered against one person inside the row's actions menu. */
 export async function actionsOf(name: string): Promise<string[]> {
   const row = await rowFor(name)
   const trigger = within(row).queryByRole("button", { name: /^Actions for/ })
-  const scope = trigger ? (fireEvent.click(trigger), await screen.findByRole("dialog")) : row
-  return within(scope)
-    .queryAllByRole("button")
-    .map((button) => (button.textContent ?? "").trim())
+  if (!trigger) return []
+  fireEvent.pointerDown(trigger)
+  fireEvent.click(trigger)
+  const menu = await screen.findByRole("menu")
+  const labels = within(menu)
+    .queryAllByRole("menuitem")
+    .map((item) => (item.textContent ?? "").trim())
     .filter((label) => label !== "")
+  fireEvent.keyDown(menu, { key: "Escape" })
+  return labels
 }
 
 /** Opens the grant for one person from their row's actions. */
 export async function openGrant(name = "Ally") {
   const actions = await openActions(name)
-  fireEvent.click(within(actions).getByRole("button", { name: "Grant access" }))
+  fireEvent.click(within(actions).getByRole("menuitem", { name: "Grant access" }))
   return await screen.findByRole("alertdialog")
 }
 
@@ -392,8 +398,9 @@ export function backend(
       const offset = Number.parseInt(parsed.searchParams.get("after") ?? "0", 10) || 0
       const items = filtered.slice(offset, offset + limit)
       const next = offset + limit < filtered.length ? String(offset + limit) : undefined
-      return json(200, { items, ...(next ? { next } : {}), totals })
+      return json(200, { items, ...(next ? { next } : {}), total: filtered.length, totals })
     }
+    if (path === "/api/web-push/devices") return json(200, [])
     if (path.startsWith("/api/journal")) return json(200, journalPage(over.journal?.() ?? [], over.stream?.() ?? []))
     if (path === "/api/alerts") return json(200, { checkedAt: "2026-09-18T09:30:00Z", level: "ok", alerts: [] })
     if (path === "/api/settings") {
@@ -410,7 +417,12 @@ export function draw(node: ReactNode, at = "/") {
   // A router, because Entity draws a service as a link to its page and the roster a person as one to theirs.
   const root = createRootRoute({ component: () => <>{node}</> })
   const service = createRoute({ getParentRoute: () => root, path: "/services/$name" })
-  const personPage = createRoute({ getParentRoute: () => root, path: "/users/$id" })
+  const personPage = createRoute({
+    getParentRoute: () => root,
+    path: "/users/$id",
+    validateSearch: (raw: Record<string, unknown>) =>
+      typeof raw.tab === "string" && raw.tab !== "periods" ? { tab: raw.tab } : {},
+  })
   const router = createRouter({
     routeTree: root.addChildren([service, personPage]),
     history: createMemoryHistory({ initialEntries: [at] }),
@@ -425,10 +437,11 @@ export function draw(node: ReactNode, at = "/") {
   return { ...drawn, router }
 }
 
-/** Clicks one of a row's actions, opening its popover first when it has one. */
+/** Clicks one of a row's actions, opening its menu first when it has one. */
 export async function clickRowAction(name: RegExp) {
   const trigger = await screen.findByRole("button", { name: /^Actions for/ })
+  fireEvent.pointerDown(trigger)
   fireEvent.click(trigger)
-  const popover = await screen.findByRole("dialog")
-  fireEvent.click(within(popover).getByRole("button", { name }))
+  const menu = await screen.findByRole("menu")
+  fireEvent.click(within(menu).getByRole("menuitem", { name }))
 }

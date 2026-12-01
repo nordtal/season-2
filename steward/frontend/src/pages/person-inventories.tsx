@@ -5,6 +5,7 @@ import { TrashIcon } from "@/components/ui/icons"
 import type { GameIcons, InventoryStack, InventoryState, Person, PlayerInventories, StateMode } from "@/lib/api"
 import { useGameData, useInventories, useOpenInventory, useRefreshInventories, useRemoveStack } from "@/lib/queries"
 import { choice, t } from "@/lib/texts"
+import { serviceTitle } from "@/lib/words"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { GameIcon } from "@/components/steward/game-icon"
 import { QueryState } from "@/components/steward/query-state"
@@ -51,11 +52,30 @@ export function PersonInventories({ person }: { person: Person }) {
   )
 }
 
+/** Picks the online server, or the most recently saved server when offline (preferring `smp` over `limbo` on tie). */
+function defaultServer(answer: PlayerInventories, servers: readonly string[]): string {
+  if (answer.online !== undefined && servers.includes(answer.online)) return answer.online
+  const latestByServer = new Map<string, number>()
+  for (const candidate of answer.states) {
+    const saved = Date.parse(candidate.saved)
+    const prev = latestByServer.get(candidate.server) ?? Number.NEGATIVE_INFINITY
+    if (Number.isFinite(saved) && saved > prev) latestByServer.set(candidate.server, saved)
+  }
+  return [...servers].toSorted((a, b) => {
+    const diff =
+      (latestByServer.get(b) ?? Number.NEGATIVE_INFINITY) - (latestByServer.get(a) ?? Number.NEGATIVE_INFINITY)
+    if (diff !== 0) return diff
+    if (a === "smp") return -1
+    if (b === "smp") return 1
+    if (a === "limbo") return 1
+    if (b === "limbo") return -1
+    return a.localeCompare(b)
+  })[0]
+}
+
 function Inventories({ person, answer }: { person: Person; answer: PlayerInventories }) {
   const servers = [...new Set(answer.states.map((state) => state.server))]
-  const [server, setServer] = useState(
-    answer.online !== undefined && servers.includes(answer.online) ? answer.online : servers[0],
-  )
+  const [server, setServer] = useState(() => defaultServer(answer, servers))
   const here = answer.states.filter((state) => state.server === server)
   const [mode, setMode] = useState<StateMode>((here.find((state) => state.status !== "STORED") ?? here[0]).mode)
   const state = here.find((candidate) => candidate.mode === mode) ?? here[0]
@@ -73,6 +93,8 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
   const opening = useOpenInventory(person.discordId)
   const refresh = useRefreshInventories(person.discordId)
   const nameOf = (item: string) => names.get(item) ?? item
+  const stackTitle = (stack: InventoryStack) => stack.displayName ?? nameOf(stack.item)
+  const serverLabel = serviceTitle(state.server)
 
   const grid = (label: string, shown: number[], container: InventoryStack["container"]) => (
     <SlotGrid
@@ -97,7 +119,7 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
           opening.mutate(
             { server: state.server, container },
             {
-              onSuccess: () => toast.success(t("steward.people.editor-opened", { server: state.server })),
+              onSuccess: () => toast.success(t("steward.people.editor-opened", { server: serverLabel })),
               onError: (failure) =>
                 toast.error(t("steward.people.editor-not-opened"), { description: failure.message }),
             },
@@ -146,7 +168,7 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
           </TabsList>
         </Tabs>
         <StatusBadge tone={TONE[state.status]} tipContent={t("steward.people.exact-tip", { at: state.saved })}>
-          {t("steward.people.inventory-status", { status: choice(state.status), server: state.server })}
+          {t("steward.people.inventory-status", { status: choice(state.status), server: serverLabel })}
         </StatusBadge>
         <span className="text-sm text-muted-foreground tnum">{t("steward.people.level", { level: state.level })}</span>
         {answer.online && answer.online === state.server && state.editable ? (
@@ -157,7 +179,8 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
             disabled={refresh.isPending}
             onClick={() =>
               refresh.mutate(undefined, {
-                onSuccess: () => toast.success(t("steward.people.inventory-refreshed", { server: answer.online! })),
+                onSuccess: () =>
+                  toast.success(t("steward.people.inventory-refreshed", { server: serviceTitle(answer.online!) })),
                 onError: (failure) =>
                   toast.error(t("steward.people.inventory-refresh-failed"), { description: failure.message }),
               })
@@ -188,9 +211,9 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
           if (!open) setRemoving(undefined)
         }}
         title={
-          removing ? t("steward.people.remove-stack", { item: nameOf(removing.item), amount: removing.amount }) : ""
+          removing ? t("steward.people.remove-stack", { item: stackTitle(removing), amount: removing.amount }) : ""
         }
-        description={t("steward.people.remove-stack-loss", { server: state.server })}
+        description={t("steward.people.remove-stack-loss", { server: serverLabel })}
         action={t("steward.form.remove")}
         destructive
         act={() =>
@@ -205,9 +228,7 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
               amount: removing.amount,
             })
             .then(() =>
-              toast.success(
-                t("steward.people.stack-removed", { item: nameOf(removing.item), amount: removing.amount }),
-              ),
+              toast.success(t("steward.people.stack-removed", { item: stackTitle(removing), amount: removing.amount })),
             )
         }
       />
@@ -320,9 +341,9 @@ function StackSlot({
         <div className="border-t border-border pt-2">
           <Button
             type="button"
-            variant="destructive"
+            variant="outline"
             size="sm"
-            className="w-full"
+            className="w-full text-destructive hover:text-destructive"
             onClick={() => {
               setOpen(false)
               onRemove(stack)

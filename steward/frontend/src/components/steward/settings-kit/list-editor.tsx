@@ -1,10 +1,10 @@
-import { ArrowDownIcon, ArrowUpIcon, CopyIcon, DotsThreeIcon, TrashIcon } from "@/components/ui/icons"
+import { ArrowDownIcon, ArrowUpIcon, CopyIcon, TrashIcon } from "@/components/ui/icons"
 import { useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { EmptyState } from "@/components/steward/empty-state"
+import { RowActions, type RowAction as RowMenuAction } from "@/components/steward/row-actions"
 import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 
@@ -158,51 +158,56 @@ export function ListEditor<R>({
             {actions > 0 ? (
               <div role="cell" className="flex items-center justify-end gap-0.5">
                 {compactActions ? (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("steward.settings-kit.row-actions")}
-                        disabled={disabled}
-                      >
-                        <DotsThreeIcon aria-hidden />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {onMove ? (
-                        <>
-                          <DropdownMenuItem
-                            disabled={disabled || index === 0}
-                            onSelect={() => onMove(index, index - 1)}
-                          >
-                            <ArrowUpIcon aria-hidden />
-                            {t("steward.game.move-up", { name })}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            disabled={disabled || index === rows.length - 1}
-                            onSelect={() => onMove(index, index + 1)}
-                          >
-                            <ArrowDownIcon aria-hidden />
-                            {t("steward.game.move-down", { name })}
-                          </DropdownMenuItem>
-                        </>
-                      ) : null}
-                      {onDuplicate ? (
-                        <DropdownMenuItem disabled={disabled} onSelect={() => onDuplicate(index)}>
-                          <CopyIcon aria-hidden />
-                          {t("steward.settings-kit.duplicate", { name })}
-                        </DropdownMenuItem>
-                      ) : null}
-                      {onRemove ? (
-                        <DropdownMenuItem variant="destructive" disabled={disabled} onSelect={() => onRemove(index)}>
-                          <TrashIcon aria-hidden />
-                          {t("steward.form.remove-named", { name })}
-                        </DropdownMenuItem>
-                      ) : null}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <RowActions
+                    label={t("steward.settings-kit.row-actions")}
+                    disabled={disabled}
+                    size="sm"
+                    actions={
+                      [
+                        ...(onMove
+                          ? [
+                              {
+                                key: "move-up",
+                                label: t("steward.game.move-up", { name }),
+                                icon: <ArrowUpIcon aria-hidden />,
+                                disabled: disabled || index === 0,
+                                onSelect: () => onMove(index, index - 1),
+                              },
+                              {
+                                key: "move-down",
+                                label: t("steward.game.move-down", { name }),
+                                icon: <ArrowDownIcon aria-hidden />,
+                                disabled: disabled || index === rows.length - 1,
+                                onSelect: () => onMove(index, index + 1),
+                              },
+                            ]
+                          : []),
+                        ...(onDuplicate
+                          ? [
+                              {
+                                key: "duplicate",
+                                label: t("steward.settings-kit.duplicate", { name }),
+                                icon: <CopyIcon aria-hidden />,
+                                disabled,
+                                onSelect: () => onDuplicate(index),
+                              },
+                            ]
+                          : []),
+                        ...(onRemove
+                          ? [
+                              {
+                                key: "remove",
+                                label: t("steward.form.remove-named", { name }),
+                                icon: <TrashIcon aria-hidden />,
+                                disabled,
+                                destructive: true,
+                                onSelect: () => onRemove(index),
+                              },
+                            ]
+                          : []),
+                      ] satisfies RowMenuAction[]
+                    }
+                  />
                 ) : (
                   <>
                     {onMove ? (

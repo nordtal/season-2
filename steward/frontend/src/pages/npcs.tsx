@@ -1,6 +1,6 @@
-import { CopyIcon, DotsThreeIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
+import { CopyIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { useQueryClient } from "@tanstack/react-query"
-import { Link, useNavigate, useParams } from "@tanstack/react-router"
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
@@ -22,6 +22,7 @@ import { NpcHead } from "@/components/steward/npc/preview"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { QueryState, SkeletonText } from "@/components/steward/query-state"
+import { RowActions as SharedRowActions, type RowAction } from "@/components/steward/row-actions"
 import { SettingsService } from "@/components/steward/reference-picker"
 import { DIALOGUE_FILE, NETWORK, fileItemOf } from "@/components/steward/settings"
 import { ConfigFile } from "@/components/steward/settings-config"
@@ -31,13 +32,6 @@ import { TERM_ICON } from "@/components/steward/term-icons"
 import { hasOpenMenuOrListbox } from "@/components/steward/translations-preview-pane"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
@@ -45,6 +39,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 type Row = { id: string; npc: Npc; view?: NpcView; changed: boolean }
 
 type PageTab = "list" | "defaults"
+
+/** What `/npcs` keeps in its URL. The list is the default and is never written. */
+export function npcsSearch(raw: Record<string, unknown>): { tab?: PageTab } {
+  return raw.tab === "defaults" ? { tab: "defaults" } : {}
+}
 
 const ALL_WORLDS = "__all__"
 
@@ -103,7 +102,7 @@ function NpcNameCell({ row }: { row: Row }) {
   )
 }
 
-function RowActions({
+function NpcRowActions({
   row,
   onEdit,
   onPlay,
@@ -119,38 +118,39 @@ function RowActions({
   duplicating: boolean
 }) {
   const title = npcTitle(row.npc)
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("steward.npcs.actions-of", { name: title })}>
-          <DotsThreeIcon aria-hidden />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={() => onEdit(row.id)}>
-          <PencilSimpleIcon aria-hidden />
-          {t("steward.npcs.edit")}
-        </DropdownMenuItem>
-        {row.view ? (
-          <>
-            <DropdownMenuItem onSelect={() => onPlay(row.npc)}>
-              <TERM_ICON.start aria-hidden />
-              {t("steward.npcs.play")}
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={duplicating} onSelect={() => onDuplicate(row.id)}>
-              <CopyIcon aria-hidden />
-              {t("steward.npcs.duplicate")}
-            </DropdownMenuItem>
-          </>
-        ) : null}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={() => onDelete(row)}>
-          <TrashIcon aria-hidden />
-          {t("steward.npcs.delete")}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
+  const actions: RowAction[] = [
+    {
+      key: "edit",
+      label: t("steward.npcs.edit"),
+      icon: <PencilSimpleIcon aria-hidden />,
+      onSelect: () => onEdit(row.id),
+    },
+    ...(row.view
+      ? [
+          {
+            key: "play",
+            label: t("steward.npcs.play"),
+            icon: <TERM_ICON.start aria-hidden />,
+            onSelect: () => onPlay(row.npc),
+          },
+          {
+            key: "duplicate",
+            label: t("steward.npcs.duplicate"),
+            icon: <CopyIcon aria-hidden />,
+            disabled: duplicating,
+            onSelect: () => onDuplicate(row.id),
+          },
+        ]
+      : []),
+    {
+      key: "delete",
+      label: t("steward.npcs.delete"),
+      icon: <TrashIcon aria-hidden />,
+      onSelect: () => onDelete(row),
+      destructive: true,
+    },
+  ]
+  return <SharedRowActions label={t("steward.npcs.actions-of", { name: title })} actions={actions} size="sm" />
 }
 
 /** Counts the palette's jumps, so the same hit twice lands twice. */
@@ -159,20 +159,29 @@ let jumps = 0
 /** The NPCs route (`/npcs`): PageHead with Create NPC, tabbed NPC list and shared dialogue defaults. */
 export function NpcsPage() {
   const navigate = useNavigate()
-  const [tab, setTab] = useState<PageTab>("list")
+  const search = useSearch({ strict: false })
+  const tab: PageTab = "tab" in search && search.tab === "defaults" ? "defaults" : "list"
   const [jumpTarget, setJumpTarget] = useState<Target | null>(null)
+
+  const selectTab = (next: PageTab) => {
+    void navigate({
+      to: "/npcs",
+      search: next === "list" ? {} : { tab: next },
+      replace: true,
+    })
+  }
 
   useEffect(() => {
     const land = () => {
       const jump = takePendingJump(DIALOGUE_FILE)
       if (jump) {
-        setTab("defaults")
+        void navigate({ to: "/npcs", search: { tab: "defaults" }, replace: true })
         setJumpTarget({ file: jump.file, id: jump.path, seq: ++jumps })
       }
     }
     land()
     return onPendingJump(land)
-  }, [])
+  }, [navigate])
 
   const create = () => {
     const id = crypto.randomUUID()
@@ -184,7 +193,7 @@ export function NpcsPage() {
     <Tabs
       value={tab}
       onValueChange={(next) => {
-        if (next === "list" || next === "defaults") setTab(next)
+        if (next === "list" || next === "defaults") selectTab(next)
       }}
       className="flex flex-col gap-6"
     >
@@ -435,7 +444,7 @@ function NpcList() {
       end: true,
       phone: "action",
       render: (row) => (
-        <RowActions
+        <NpcRowActions
           row={row}
           onEdit={open}
           onPlay={(npc) => void playNpc(npc)}

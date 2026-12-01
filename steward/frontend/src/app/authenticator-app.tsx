@@ -169,7 +169,7 @@ export function AuthenticatorAppRow({ state }: { state: AuthenticatorActions }) 
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-muted-foreground">{t("steward.keys.app-heading")}</span>
+        <h3 className="text-label font-medium text-foreground">{t("steward.keys.app-heading")}</h3>
         {state.app ? null : (
           <Button type="button" variant="ghost" size="sm" onClick={state.startEnrolling}>
             <PlusIcon aria-hidden />
@@ -185,7 +185,7 @@ export function AuthenticatorAppRow({ state }: { state: AuthenticatorActions }) 
               ? t("steward.keys.last-used", { at: state.app.lastUsedAt })
               : t("steward.keys.registered", { at: state.app.addedAt })}
           </span>
-          <Hint tip={state.onlyFactor ? t("steward.keys.only-factor") : undefined}>
+          <Hint tip={state.onlyFactor ? t("steward.keys.only-factor") : t("steward.keys.remove-app")}>
             <Button
               type="button"
               variant="ghost"
@@ -263,7 +263,7 @@ export function EnrolDialog({ state }: { state: AuthenticatorActions }) {
               </div>
               <a
                 href={enrolment.uri}
-                className="inline-flex items-center gap-1 self-start text-sm text-primary underline-offset-4 hover:underline"
+                className="inline-flex items-center gap-1 self-start text-sm text-primary-text underline-offset-4 hover:underline"
               >
                 <ArrowSquareOutIcon aria-hidden className="size-4" />
                 {t("steward.keys.open-in-app")}

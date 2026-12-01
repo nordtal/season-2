@@ -17,7 +17,7 @@ import org.jdbi.v3.sqlobject.statement.UseRowMapper;
 import org.jspecify.annotations.Nullable;
 
 /** The SQL of the steps and facts of a run. {@link UpdateDirectory} is its API. */
-@Notifies(Channel.UPDATE)
+@Notifies(Channel.RUN_STEP)
 interface RunStepDao {
 
     /** Returns the steps of the run in the order they began. */

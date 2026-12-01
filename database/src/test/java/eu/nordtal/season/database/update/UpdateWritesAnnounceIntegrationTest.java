@@ -71,26 +71,32 @@ class UpdateWritesAnnounceIntegrationTest {
                 updates.submit(UpdateKind.RESTART, Actor.HOST, Duration.ZERO).id();
         final RunRecorder recorder = updates.recorder();
 
-        try (Connection listener = dataSource.getConnection()) {
-            try (Statement statement = listener.createStatement()) {
+        try (Connection stepListener = dataSource.getConnection();
+                Connection updateListener = dataSource.getConnection()) {
+            try (Statement statement = stepListener.createStatement()) {
+                statement.execute("LISTEN " + Channel.RUN_STEP.sqlName());
+            }
+            try (Statement statement = updateListener.createStatement()) {
                 statement.execute("LISTEN " + Channel.UPDATE.sqlName());
             }
-            final PGConnection pg = listener.unwrap(PGConnection.class);
+            final PGConnection stepPg = stepListener.unwrap(PGConnection.class);
+            final PGConnection updatePg = updateListener.unwrap(PGConnection.class);
 
             final long stop = recorder.begin(run, RunStep.Kind.STOP, "limbo");
-            assertTrue(heard(pg, 5000), "starting a step was written without a word");
+            assertTrue(heard(stepPg, 5000), "starting a step was written without a word");
 
             final long verify = recorder.begin(run, RunStep.Kind.VERIFY, "limbo");
-            assertTrue(heard(pg, 5000), "starting verify was written without a word");
+            assertTrue(heard(stepPg, 5000), "starting verify was written without a word");
 
             recorder.end(run, stop, RunStep.Outcome.DONE, null, null);
-            assertTrue(heard(pg, 5000), "ending stop was written without a word");
+            assertTrue(heard(stepPg, 5000), "ending stop was written without a word");
 
             recorder.end(run, verify, RunStep.Outcome.DONE, null, null);
-            assertTrue(heard(pg, 5000), "ending verify was written without a word");
+            assertTrue(heard(stepPg, 5000), "ending verify was written without a word");
 
             recorder.end(run, verify, RunStep.Outcome.DONE, null, null);
-            assertFalse(heard(pg, 500), "a step that had ended announced again");
+            assertFalse(heard(stepPg, 500), "a step that had ended announced again");
+            assertFalse(heard(updatePg, 500), "step transitions must not wake listeners on nordtal_update");
         }
     }
 

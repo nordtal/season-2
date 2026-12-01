@@ -26,6 +26,9 @@ public enum Channel {
     /** A run was requested, changed or finished. steward, the proxy and the bot's update feed listen. */
     UPDATE("nordtal_update"),
 
+    /** A step of a run began or ended. Steward's live run view listens. */
+    RUN_STEP("nordtal_run_step"),
+
     /** A {@code payment_request} row was written. steward and discord-bot listen. */
     PAYMENT("nordtal_payment"),
 

@@ -67,16 +67,24 @@ export function worstAlertLevel(alerts: readonly Alert[]): OpenAlertLevel | unde
 
 const REDUNDANT_MISSING_TITLES = new Set(["alert.no-offsite", "alert.no-backup", "alert.no-dump"])
 
+/** Returns the non-redundant formatted detail lines of an alert, sentence-cased when a line starts lowercase. */
+export function alertDetailLines(alert: Alert): string[] {
+  const title = formatAlertMessage(alert.title)
+  const lines: string[] = []
+  for (const line of alert.detail) {
+    if (line.key === "alert.missing" && REDUNDANT_MISSING_TITLES.has(alert.title.key)) continue
+    const formatted = formatAlertMessage(line)
+    if (!formatted || formatted === title) continue
+    lines.push(line.key === "alert.missing" ? formatted[0].toUpperCase() + formatted.slice(1) : formatted)
+  }
+  return lines
+}
+
 /** Returns the headline and detail lines of one alert in plain readable text. */
 export function alertParts(alert: Alert): { title: string; detail?: string } {
   const title = formatAlertMessage(alert.title)
-  const firstDetail = alert.detail[0]
-  if (!firstDetail) return { title }
-  if (firstDetail.key === "alert.missing" && REDUNDANT_MISSING_TITLES.has(alert.title.key)) {
-    return { title }
-  }
-  const detail = formatAlertMessage(firstDetail)
-  return { title, detail: detail && detail !== title ? detail : undefined }
+  const [detail] = alertDetailLines(alert)
+  return { title, detail }
 }
 
 function ensurePeriod(text: string): string {

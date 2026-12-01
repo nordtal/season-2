@@ -143,6 +143,8 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
 - **ListRow** (`components/steward/list-row.tsx`): 32 px selectable row for lists.
 - **Toolbar** (`components/steward/toolbar.tsx`): compact control strip. Icon-only buttons live in toolbars
   or row action slots and always carry a `Hint` naming the action and shortcut.
+- **RowActions** (`components/steward/row-actions.tsx`): shared overflow menu on `DropdownMenu` with a `Hint`
+  tooltip on its trigger, regular actions above a separator and destructive actions below in plain red text.
 - **Kbd** (`components/steward/kbd.tsx`): keycap mark for shortcuts.
 - **Button** (`components/ui/button.tsx`): `default` for the one primary action, `secondary` and `outline`
   beside it, `ghost` for quiet actions, `destructive` for data loss, `link` in prose.

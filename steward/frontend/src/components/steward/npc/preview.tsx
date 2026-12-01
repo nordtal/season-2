@@ -248,7 +248,7 @@ export function FigureCard({ npc, className }: { npc: Npc; className?: string })
   )
 }
 
-/** The NPC's face and hat layer from its skin, or a neutral placeholder when using the default skin. */
+/** The NPC's face and hat layer from its skin, or a neutral silhouette when using the default skin. */
 export function NpcHead({ npc, className }: { npc: Npc; className?: string }) {
   const skin = skinAddress(npc)
   return (
@@ -256,7 +256,10 @@ export function NpcHead({ npc, className }: { npc: Npc; className?: string }) {
       {skin ? (
         <Limb skin={skin} base={[8, 8, 8, 8]} over={[40, 8, 8, 8]} x={0} y={0} scale={3} />
       ) : (
-        <rect x={4} y={4} width={16} height={16} rx={2} className="fill-muted-foreground/40" />
+        <g className="fill-muted-foreground/55">
+          <rect x={8} y={4} width={8} height={8} rx={1.5} />
+          <path d="M5 20v-2.5a3.5 3.5 0 0 1 3.5-3.5h7a3.5 3.5 0 0 1 3.5 3.5V20Z" />
+        </g>
       )}
     </svg>
   )

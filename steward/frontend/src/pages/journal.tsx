@@ -6,17 +6,18 @@ import { cn } from "@/lib/utils"
 
 import type { Icon } from "@/components/ui/icons"
 
-import { deduplicateAlerts, formatAlertMessage } from "@/lib/alerts"
+import { alertDetailLines, deduplicateAlerts, formatAlertMessage } from "@/lib/alerts"
 import type { Alert, AlertLevel, AlertType, JournalItem, JournalTerm, Measure } from "@/lib/api"
 import { LOCALE, relative, time } from "@/lib/format"
 import { useAlerts, useJournal, type JournalFilter } from "@/lib/queries"
 import { runPath } from "@/lib/run-path"
 import { choice, message, t } from "@/lib/texts"
+import { useDebounced } from "@/lib/use-debounced"
 import { useNow } from "@/lib/use-now"
 import { actionIcon } from "@/components/steward/actions"
 import { MessageText } from "@/components/steward/message-text"
 import { Actor, Entity } from "@/components/steward/entity"
-import { FilterBar, SearchField } from "@/components/steward/filter-bar"
+import { FilterBar, SEARCH_DELAY_MS, SearchField } from "@/components/steward/filter-bar"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
@@ -130,11 +131,12 @@ function Meter({ measure, level }: { measure: Measure; level: AlertLevel }) {
 
 /** An alert's lines say what it measured; a measure with a limit also draws its meter. */
 function AlertLines({ alert, meters }: { alert: Alert; meters: boolean }) {
+  const lines = alertDetailLines(alert)
   return (
     <>
-      {alert.detail.map((line, index) => (
+      {lines.map((line, index) => (
         <p key={index} className="text-sm break-words whitespace-pre-line text-muted-foreground">
-          <MessageText text={formatAlertMessage(line)} />
+          <MessageText text={line} />
         </p>
       ))}
       {meters
@@ -230,17 +232,14 @@ function OpenNow() {
                 const action = alertTargetLink(alert)
                 return (
                   <li key={alertKey(alert)} data-alert={alert.level} className="flex flex-col gap-2 py-3">
-                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                         <StatusBadge tone={alert.level}>{t("alert.level", { level: alert.level })}</StatusBadge>
-                        <Link
-                          to={action.to}
-                          className="min-w-0 text-sm font-medium break-words underline-offset-4 tap-target hover:underline"
-                        >
+                        <span className="min-w-0 text-sm font-medium break-words">
                           {formatAlertMessage(alert.title)}
-                        </Link>
+                        </span>
                       </div>
-                      <Button asChild variant="outline" size="sm" className="shrink-0">
+                      <Button asChild variant="outline" size="sm" className="shrink-0 self-start sm:self-auto">
                         <Link to={action.to}>{action.label}</Link>
                       </Button>
                     </div>
@@ -386,7 +385,8 @@ function JournalRow({
           ) : null}
         </div>
       ) : null}
-      <div className="min-w-0">
+      <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        {concerns ? <span>{t("steward.journal.actor-by")}</span> : null}
         <Actor kind={item.actor.kind} id={item.actor.person ?? ""} className="text-muted-foreground" />
       </div>
     </li>
@@ -545,11 +545,12 @@ const WINDOW_OPTIONS: readonly { value: WindowChoice; label: string }[] = [
 /** The journal: what is open now, structured filters and search, and the stream of entries, alerts and runs by day. */
 export function JournalPage() {
   const [typed, setTyped] = useState("")
-  const [q, setQ] = useState("")
   const [kind, setKind] = useState<KindChoice>("all")
   const [windowChoice, setWindowChoice] = useState<WindowChoice>("all")
   const [since, setSince] = useState("")
   const alerts = useAlerts()
+
+  const q = useDebounced(typed, SEARCH_DELAY_MS).trim()
 
   const handleWindowChange = (next: WindowChoice) => {
     setWindowChoice(next)
@@ -561,12 +562,12 @@ export function JournalPage() {
     return { kinds, since }
   }, [kind, since])
 
-  const filtered = q.trim() !== "" || kind !== "all" || windowChoice !== "all"
+  const showOpenNow = q === "" && (kind === "all" || kind === "ALERTS") && windowChoice === "all"
   const openAlerts = alerts.data?.alerts
   const openKeys = useMemo(() => {
-    if (filtered || !openAlerts) return undefined
+    if (!showOpenNow || !openAlerts) return undefined
     return new Set(deduplicateAlerts(openAlerts).map(alertKey))
-  }, [openAlerts, filtered])
+  }, [openAlerts, showOpenNow])
 
   return (
     <div className="flex max-w-page flex-col gap-6">
@@ -576,7 +577,6 @@ export function JournalPage() {
           <SearchField
             value={typed}
             onValueChange={setTyped}
-            onSubmit={setQ}
             label={t("steward.journal.search")}
             placeholder={t("steward.journal.search-hint")}
           />
@@ -596,7 +596,7 @@ export function JournalPage() {
         </FilterBar>
         <Terms q={q} filter={filter} />
       </div>
-      <OpenNow />
+      {showOpenNow ? <OpenNow /> : null}
       <JournalStream q={q} days filter={filter} suppressOpen={openKeys} empty={t("steward.journal.no-entry")} />
     </div>
   )

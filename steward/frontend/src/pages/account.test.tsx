@@ -28,4 +28,19 @@ describe("AccountPage", () => {
 
     await waitFor(() => expect(calls).toContainEqual({ url: "/auth/logout", method: "POST" }))
   })
+
+  it("does not show No subscribed devices when the device list fails to load", async () => {
+    const fetched = backend({})
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url === "/api/web-push/devices") {
+        return new Response("boom", { status: 500 })
+      }
+      return fetched(url, init)
+    })
+
+    draw(<AccountPage />)
+
+    await screen.findByRole("button", { name: "Manage devices" })
+    expect(screen.queryByText("No subscribed devices")).toBeNull()
+  })
 })

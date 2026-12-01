@@ -6,11 +6,11 @@ import { AccessPage } from "@/pages/access"
 import { AccountPage } from "@/pages/account"
 import { BackupRunDetailPage, BackupsPage } from "@/pages/backups"
 import { JournalPage } from "@/pages/journal"
-import { NpcDetailPage, NpcsPage } from "@/pages/npcs"
+import { NpcDetailPage, NpcsPage, npcsSearch } from "@/pages/npcs"
 import { UpdateRunPage } from "@/pages/operations"
 import { OverviewPage } from "@/pages/overview"
 import { PaymentsPage } from "@/pages/payments"
-import { PersonPage } from "@/pages/person"
+import { PersonPage, personSearch } from "@/pages/person"
 import { NetworkPage, ServicePage, networkSearch, serviceSearch } from "@/pages/service"
 import { SystemPage, systemSearch } from "@/pages/system"
 import { TranslationsPage, translationsSearch } from "@/pages/translations"
@@ -41,7 +41,12 @@ const routes = [
     component: ServicePage,
     validateSearch: serviceSearch,
   }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/npcs", component: NpcsPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/npcs",
+    component: NpcsPage,
+    validateSearch: npcsSearch,
+  }),
   createRoute({ getParentRoute: () => rootRoute, path: "/npcs/$id", component: NpcDetailPage }),
   createRoute({
     getParentRoute: () => rootRoute,
@@ -50,7 +55,12 @@ const routes = [
     validateSearch: translationsSearch,
   }),
   createRoute({ getParentRoute: () => rootRoute, path: "/users", component: AccessPage }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/users/$id", component: PersonPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/users/$id",
+    component: PersonPage,
+    validateSearch: personSearch,
+  }),
   createRoute({ getParentRoute: () => rootRoute, path: "/payments", component: PaymentsPage }),
   createRoute({ getParentRoute: () => rootRoute, path: "/updates", component: UpdatesPage }),
   createRoute({ getParentRoute: () => rootRoute, path: "/updates/$id", component: UpdateRunPage }),

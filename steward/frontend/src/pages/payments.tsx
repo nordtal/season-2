@@ -20,16 +20,16 @@ import { usePaymentsPage, useSettle } from "@/lib/queries"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Entity, type EntityPerson } from "@/components/steward/entity"
 import { DataTable, type Column } from "@/components/steward/data-table"
-import { FilterBar, SearchField } from "@/components/steward/filter-bar"
+import { FilterBar, SEARCH_DELAY_MS, SearchField } from "@/components/steward/filter-bar"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
+import { Segmented, type SegmentedOption } from "@/components/steward/segmented"
 import { Stat } from "@/components/steward/stat"
 import { StatusBadge, Tip, type Tone } from "@/components/steward/status"
 import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
 
 const PAYMENTS_PAGE_SIZE = 50
-const SEARCH_DELAY_MS = 150
 
 const STATUS_CHIPS: readonly Payment["status"][] = ["OPEN", "PAID", "EXPIRED", "CANCELLED", "SUPERSEDED"]
 
@@ -189,14 +189,13 @@ export function PaymentsTable({
       phone: { line: 3, side: "start" },
       waiting: <Skeleton className="h-5 w-20 rounded-full" />,
       render: (payment) => {
-        const late = isOverdue(payment, now)
+        if (isOverdue(payment, now)) {
+          return <StatusBadge tone="warn">{t("steward.payments.overdue")}</StatusBadge>
+        }
         return (
-          <div className="flex flex-wrap items-center gap-1">
-            <StatusBadge tone={late ? "warn" : (PAYMENT_TONES[payment.status] ?? "idle")}>
-              {t("steward.payments.state", { status: choice(payment.status) })}
-            </StatusBadge>
-            {late ? <StatusBadge tone="warn">{t("steward.payments.overdue")}</StatusBadge> : null}
-          </div>
+          <StatusBadge tone={PAYMENT_TONES[payment.status] ?? "idle"}>
+            {t("steward.payments.state", { status: choice(payment.status) })}
+          </StatusBadge>
         )
       },
     },
@@ -216,7 +215,7 @@ export function PaymentsTable({
       head: "",
       phone: { line: 3, side: "end" },
       render: (payment) => (
-        <div className="flex items-center justify-end gap-1">
+        <div className="flex items-center justify-end gap-2">
           {payment.shareUrl ? (
             <Button asChild variant="ghost" size="sm">
               <a href={payment.shareUrl} target="_blank" rel="noreferrer">
@@ -224,11 +223,11 @@ export function PaymentsTable({
                 {t("steward.payments.tab")}
               </a>
             </Button>
-          ) : (
+          ) : payment.status !== "OPEN" ? (
             <Tip content={t("steward.payments.no-tab")} className="text-xs text-muted-foreground">
               {NO_VALUE}
             </Tip>
-          )}
+          ) : null}
           {payment.status === "OPEN" ? <SettleAction reference={payment.reference} /> : null}
         </div>
       ),
@@ -274,6 +273,31 @@ export function PaymentsPage() {
 
   const hasFilters = needle.trim() !== "" || chip !== ""
 
+  const statusOptions: SegmentedOption<StatusChip>[] = [
+    { value: "", label: t("steward.payments.all") },
+    {
+      value: "OVERDUE",
+      label: (
+        <>
+          <TERM_ICON.warning aria-hidden className="size-3.5" />
+          {t("steward.payments.only-overdue")}
+        </>
+      ),
+    },
+    ...STATUS_CHIPS.map((value) => {
+      const StatusIcon = STATUS_ICON[value]
+      return {
+        value,
+        label: (
+          <>
+            <StatusIcon aria-hidden className="size-3.5" />
+            {capitalize(t("steward.payments.state", { status: choice(value) }))}
+          </>
+        ),
+      }
+    }),
+  ]
+
   return (
     <div className="flex flex-col gap-6">
       <PageHead title={t("steward.payments.title")} />
@@ -293,6 +317,8 @@ export function PaymentsPage() {
           const waiting = page === undefined
           const totals = page?.totals
           const paged = pageIndex > 0 || page?.next !== undefined
+          const from = pageIndex * PAYMENTS_PAGE_SIZE + 1
+          const to = pageIndex * PAYMENTS_PAGE_SIZE + (page?.items.length ?? 0)
 
           return (
             <>
@@ -319,43 +345,13 @@ export function PaymentsPage() {
                 <div className="flex flex-col gap-3">
                   <FilterBar>
                     <SearchField value={needle} onValueChange={changeNeedle} label={t("steward.payments.filter")} />
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={chip === "" ? "secondary" : "ghost"}
-                        aria-pressed={chip === ""}
-                        onClick={() => selectChip("")}
-                      >
-                        {t("steward.payments.all")}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={chip === "OVERDUE" ? "secondary" : "ghost"}
-                        aria-pressed={chip === "OVERDUE"}
-                        onClick={() => selectChip(chip === "OVERDUE" ? "" : "OVERDUE")}
-                      >
-                        <TERM_ICON.warning aria-hidden />
-                        {t("steward.payments.only-overdue")}
-                      </Button>
-                      {STATUS_CHIPS.map((value) => {
-                        const StatusIcon = STATUS_ICON[value]
-                        return (
-                          <Button
-                            key={value}
-                            type="button"
-                            size="sm"
-                            variant={chip === value ? "secondary" : "ghost"}
-                            aria-pressed={chip === value}
-                            onClick={() => selectChip(chip === value ? "" : value)}
-                          >
-                            <StatusIcon aria-hidden />
-                            {capitalize(t("steward.payments.state", { status: choice(value) }))}
-                          </Button>
-                        )
-                      })}
-                    </div>
+                    <Segmented
+                      value={chip}
+                      options={statusOptions}
+                      onChange={selectChip}
+                      ariaLabel={t("steward.payments.status")}
+                      className="max-w-full overflow-x-auto"
+                    />
                   </FilterBar>
 
                   {!waiting && page.items.length === 0 ? (
@@ -364,28 +360,37 @@ export function PaymentsPage() {
                     <PaymentsTable payments={waiting ? undefined : page.items} now={now} />
                   )}
 
-                  {!waiting && paged ? (
-                    <div className="flex items-center justify-end gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={pageIndex === 0}
-                        onClick={() => setCursors((stack) => (stack.length > 1 ? stack.slice(0, -1) : stack))}
-                      >
-                        {t("steward.people.previous")}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={page.next === undefined}
-                        onClick={() => {
-                          if (page.next) setCursors((stack) => [...stack, page.next!])
-                        }}
-                      >
-                        {t("steward.people.next")}
-                      </Button>
+                  {!waiting && page.items.length > 0 ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs text-muted-foreground tnum">
+                        {paged
+                          ? t("steward.payments.range", { from, to, total: page.total })
+                          : t("steward.payments.count", { count: page.total })}
+                      </p>
+                      {paged ? (
+                        <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={pageIndex === 0}
+                            onClick={() => setCursors((stack) => (stack.length > 1 ? stack.slice(0, -1) : stack))}
+                          >
+                            {t("steward.people.previous")}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={page.next === undefined}
+                            onClick={() => {
+                              if (page.next) setCursors((stack) => [...stack, page.next!])
+                            }}
+                          >
+                            {t("steward.people.next")}
+                          </Button>
+                        </div>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>

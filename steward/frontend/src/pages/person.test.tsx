@@ -111,9 +111,11 @@ describe("PersonPage - one person on an address of their own", () => {
     expect(await screen.findByText("Set aura")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
 
-    fireEvent.click(screen.getByRole("button", { name: "Actions for Ally" }))
-    const menu = await screen.findByRole("dialog")
-    fireEvent.click(within(menu).getByRole("button", { name: "Revoke access" }))
+    const trigger = screen.getByRole("button", { name: "Actions for Ally" })
+    fireEvent.pointerDown(trigger)
+    fireEvent.click(trigger)
+    const menu = await screen.findByRole("menu")
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Revoke access" }))
     expect(await screen.findByText("Revoke access?")).toBeTruthy()
   })
 
@@ -122,7 +124,7 @@ describe("PersonPage - one person on an address of their own", () => {
     vi.stubGlobal("fetch", fetch)
     draw(<PersonPage />, `/users/${ALLY}`)
 
-    expect(await screen.findByText("by hand")).toBeTruthy()
+    expect(await screen.findByText("By hand")).toBeTruthy()
     expect(screen.getByText("running")).toBeTruthy()
 
     openTab(/^payments$/i)
@@ -204,6 +206,8 @@ describe("PersonPage - one person on an address of their own", () => {
 
     fireEvent.click(within(popover).getByRole("button", { name: "Remove stack" }))
     const confirm = await screen.findByRole("alertdialog")
+    expect(within(confirm).getByText("Remove 1 × Frostbite")).toBeTruthy()
+    expect(within(confirm).getByText("This permanently deletes the stack from the SMP inventory.")).toBeTruthy()
     fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }))
 
     await vi.waitFor(() =>
@@ -241,5 +245,52 @@ describe("PersonPage - one person on an address of their own", () => {
     await vi.waitFor(() => expect(opened).toEqual([{ server: "smp", container: "ENDER_CHEST" }]))
     fireEvent.mouseDown(screen.getByRole("tab", { name: /Creative/ }))
     await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Edit in game" })).toBeNull())
+  })
+
+  it("defaults offline inventories to the most recently saved server and renders fallback glyphs when sprites are missing", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        inventories: () => ({
+          linked: true,
+          states: [
+            {
+              server: "limbo",
+              mode: "SURVIVAL",
+              status: "STORED",
+              level: 1,
+              progress: 0,
+              saved: "2026-10-10T09:00:00Z",
+              editable: false,
+              stacks: [],
+            },
+            {
+              server: "smp",
+              mode: "SURVIVAL",
+              status: "HELD",
+              level: 12,
+              progress: 0.4,
+              saved: "2026-10-20T09:00:00Z",
+              editable: true,
+              stacks: [
+                {
+                  container: "INVENTORY",
+                  slot: 0,
+                  item: "minecraft:netherite_sword",
+                  amount: 1,
+                  enchantments: [],
+                  lore: [],
+                },
+              ],
+            },
+          ],
+        }),
+      }),
+    )
+    draw(<PersonPage />, `/users/${ALLY}?tab=inventories`)
+
+    expect(await screen.findByText("Level 12")).toBeTruthy()
+    expect(screen.getByText("held by SMP")).toBeTruthy()
+    expect(screen.getByText("NS")).toBeTruthy()
   })
 })

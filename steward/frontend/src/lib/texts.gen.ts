@@ -637,6 +637,9 @@ export type TextArgs = {
     artefact: Arg["text"]
     version: Arg["text"]
   }
+  "steward.account.devices-summary": {
+    count: Arg["number"]
+  }
   "steward.account.identity": Record<string, never>
   "steward.account.manage-notifications": Record<string, never>
   "steward.account.notifications": Record<string, never>
@@ -1399,6 +1402,7 @@ export type TextArgs = {
   "steward.image.label": Record<string, never>
   "steward.image.local-jars": Record<string, never>
   "steward.image.unchecked-tip": Record<string, never>
+  "steward.journal.actor-by": Record<string, never>
   "steward.journal.after-hours": {
     hours: Arg["number"]
     minutes: Arg["number"]
@@ -2124,6 +2128,9 @@ export type TextArgs = {
   }
   "steward.payments.all": Record<string, never>
   "steward.payments.amount": Record<string, never>
+  "steward.payments.count": {
+    count: Arg["number"]
+  }
   "steward.payments.created": {
     at: Arg["instant"]
   }
@@ -2155,6 +2162,11 @@ export type TextArgs = {
     count: Arg["number"]
   }
   "steward.payments.person": Record<string, never>
+  "steward.payments.range": {
+    from: Arg["number"]
+    to: Arg["number"]
+    total: Arg["number"]
+  }
   "steward.payments.reference": Record<string, never>
   "steward.payments.requested": Record<string, never>
   "steward.payments.requests": Record<string, never>

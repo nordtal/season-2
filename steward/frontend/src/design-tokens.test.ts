@@ -185,8 +185,6 @@ const SUCCESS_STATUS_CLASS = /(?<![\w-])(?:bg|text|border|ring|fill|stroke)-succ
 const CALM_EXEMPT = new Set<string>([
   "components/ui/button.tsx: bg-destructive/15",
   "components/ui/button.tsx: bg-destructive/25",
-  "components/ui/dropdown-menu.tsx: bg-destructive/10",
-  "components/ui/dropdown-menu.tsx: bg-destructive/20",
   "components/ui/sonner.tsx: text-success",
   "components/steward/message-editor/source-editor.tsx: bg-destructive/15",
 ])

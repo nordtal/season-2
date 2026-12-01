@@ -12,14 +12,20 @@ import { cutOff } from "@/lib/utils"
 import { usePeoplePage } from "@/lib/queries"
 import { Entity } from "@/components/steward/entity"
 import { DataTable, type Column, type Sort } from "@/components/steward/data-table"
-import { FilterBar, FilterChoice, FilterMenu, FilterOption, SearchField } from "@/components/steward/filter-bar"
+import {
+  FilterBar,
+  FilterChoice,
+  FilterMenu,
+  FilterOption,
+  SEARCH_DELAY_MS,
+  SearchField,
+} from "@/components/steward/filter-bar"
 import { PageHead } from "@/components/steward/page-head"
 import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
 import { AccessBadge, LinkBadge, MemberBadge, PersonActions, RoleBadges, hasRole } from "@/pages/access-person"
 
 const PEOPLE_PAGE_SIZE = 20
-const SEARCH_DELAY_MS = 150
 
 type LinkFilter = "" | "linked" | "unlinked"
 
@@ -68,9 +74,9 @@ function peopleColumns(
         </div>
       ),
       render: (person) => (
-        <div className="flex min-w-0 max-w-person flex-wrap items-center gap-x-2 gap-y-1 py-1">
+        <div className="flex min-w-0 max-w-person flex-col gap-1 py-1">
           <PersonLink person={person} />
-          <span className="flex shrink-0 items-center gap-2 empty:hidden">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 empty:hidden">
             {person.memberState !== "MEMBER" ? <MemberBadge state={person.memberState} /> : null}
             {!person.minecraftUuid && person.accessActive ? <LinkBadge person={person} /> : null}
             {hasRole(person) ? (
@@ -80,8 +86,11 @@ function peopleColumns(
                 packExemptByName={person.packExemptBy ? adminNames[person.packExemptBy] : undefined}
               />
             ) : null}
+          </div>
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground @rows:hidden">
+            <span>{t("steward.people.last-seen")}</span>
+            <span className={person.online ? "font-medium text-foreground" : undefined}>{lastSeen(person)}</span>
           </span>
-          <span className="shrink-0 text-xs text-muted-foreground @rows:hidden">{lastSeen(person)}</span>
         </div>
       ),
     },
@@ -167,7 +176,7 @@ function PersonLink({ person }: { person: Person }) {
         params={{ id: person.discordId }}
         onPointerEnter={(event) => setCut(cutOff(event.currentTarget))}
         onFocus={(event) => setCut(cutOff(event.currentTarget))}
-        className="flex min-w-0 max-w-max grow basis-16 rounded-sm underline-offset-4 tap-target hover:underline"
+        className="flex min-w-0 max-w-full rounded-sm underline-offset-4 tap-target hover:underline"
       >
         <Entity id={person.discordId} kind="discord" face="both" interactive={false} person={person} />
       </Link>

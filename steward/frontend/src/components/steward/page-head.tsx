@@ -50,10 +50,10 @@ export function PageHead({
   return (
     <header ref={ref} data-slot="page-head" className={cn("flex flex-col border-b border-border", className)}>
       <div className="flex min-h-page-head flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-1.5">
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
           {back ? <div className="-ml-1.5 shrink-0">{back}</div> : null}
           <h1 className="truncate font-heading text-title font-semibold tracking-tight text-foreground">{title}</h1>
-          {state ? <div className="flex shrink-0 items-center gap-1.5">{state}</div> : null}
+          {state ? <div className="flex shrink-0 flex-wrap items-center gap-2">{state}</div> : null}
         </div>
         {actions ? <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
       </div>

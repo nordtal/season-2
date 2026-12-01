@@ -1,4 +1,3 @@
-import { DotsThreeIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
@@ -33,9 +32,9 @@ import {
 import type { Alert, Run } from "@/lib/api"
 import { touches, useRunLock } from "@/lib/run-lock"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
+import { RowActions, type RowAction } from "@/components/steward/row-actions"
 import { MetricChart, RangeSelect, type Range } from "@/components/steward/metric-chart"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { choice, since, t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
@@ -414,27 +413,38 @@ function ServiceActions({
         />
       ) : null}
       {hold === "DOWN" || recreatable ? (
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="outline" size="icon-sm" aria-label={t("steward.service-page.more-actions")}>
-              <DotsThreeIcon aria-hidden />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {hold === "DOWN" ? (
-              <DropdownMenuItem disabled={lock.locked} onSelect={() => setDialog("hold")}>
-                <HoldIcon aria-hidden />
-                {holdLabel}
-              </DropdownMenuItem>
-            ) : null}
-            {recreatable ? (
-              <DropdownMenuItem disabled={gate.unavailable} onSelect={() => setDialog("recreate")}>
-                <TERM_ICON.recreate aria-hidden />
-                {runKind("RECREATE")}
-              </DropdownMenuItem>
-            ) : null}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <RowActions
+          label={t("steward.service-page.more-actions")}
+          triggerVariant="outline"
+          size="sm"
+          modal={false}
+          actions={
+            [
+              ...(hold === "DOWN"
+                ? [
+                    {
+                      key: "hold",
+                      label: holdLabel,
+                      icon: <HoldIcon aria-hidden />,
+                      disabled: lock.locked,
+                      onSelect: () => setDialog("hold"),
+                    },
+                  ]
+                : []),
+              ...(recreatable
+                ? [
+                    {
+                      key: "recreate",
+                      label: runKind("RECREATE"),
+                      icon: <TERM_ICON.recreate aria-hidden />,
+                      disabled: gate.unavailable,
+                      onSelect: () => setDialog("recreate"),
+                    },
+                  ]
+                : []),
+            ] satisfies RowAction[]
+          }
+        />
       ) : null}
     </div>
   )

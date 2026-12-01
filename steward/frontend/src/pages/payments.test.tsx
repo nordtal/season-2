@@ -163,12 +163,42 @@ describe("PaymentsPage - the figures wrap cleanly and skip /api/people", () => {
     draw(<PaymentsPage />)
 
     const figures = assertElement(
-      (await screen.findByText("Requested amount (paid requests)")).closest("div")?.parentElement ?? null,
+      (await screen.findByText("Paid amount")).closest("div")?.parentElement ?? null,
       "the figures row",
     )
     expect(figures.querySelector("[data-slot='separator']")).toBeNull()
     expect(figures.querySelector("p")).toBeNull()
     const asked = fetch.mock.calls.map(([url]) => url)
     expect(asked.some((url) => url.startsWith("/api/people"))).toBe(false)
+  })
+
+  it("renders one overdue badge for overdue open requests, omits the empty-tab dash beside Settle, and shows counts", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        payments: () => [
+          {
+            id: "p-late",
+            reference: "NT-LATE01",
+            discordId: "214906139328839681",
+            days: 30,
+            amountCents: 500,
+            donationCents: 0,
+            status: "OPEN",
+            created: "2026-08-01T00:00:00Z",
+            expires: "2026-08-15T00:00:00Z",
+          },
+        ],
+      }),
+    )
+    draw(<PaymentsPage />)
+
+    const row = await rowFor("NT-LATE01")
+    const statusCell = assertElement(row.querySelector('td[data-label="Status"]'), "the Status cell")
+    expect(statusCell.querySelectorAll('[data-slot="status-badge"]')).toHaveLength(1)
+    expect(statusCell.textContent).toBe("overdue")
+    const actionsCell = assertElement(row.querySelector("td:last-child"), "the actions cell")
+    expect(actionsCell.textContent).toBe("Settle payment")
+    expect(screen.getByText("1 payment request")).toBeTruthy()
   })
 })

@@ -85,7 +85,7 @@ export function SecurityKeyList({ state }: { state: SecurityKeyActions }) {
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-muted-foreground">{t("steward.keys.heading")}</span>
+        <h3 className="text-label font-medium text-foreground">{t("steward.keys.heading")}</h3>
         <Button type="button" variant="ghost" size="sm" onClick={() => state.startAdding()}>
           <PlusIcon aria-hidden />
           {t("steward.keys.add")}
@@ -119,16 +119,20 @@ export function SecurityKeyList({ state }: { state: SecurityKeyActions }) {
                     : t("steward.keys.registered", { at: key.registeredAt })}
                 </span>
               </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("steward.keys.rename", { key: key.label })}
-                onClick={() => state.startRenaming(key)}
+              <Hint tip={t("steward.keys.rename", { key: key.label })}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("steward.keys.rename", { key: key.label })}
+                  onClick={() => state.startRenaming(key)}
+                >
+                  <PencilIcon aria-hidden />
+                </Button>
+              </Hint>
+              <Hint
+                tip={state.onlyFactor ? t("steward.keys.only-factor") : t("steward.keys.remove", { key: key.label })}
               >
-                <PencilIcon aria-hidden />
-              </Button>
-              <Hint tip={state.onlyFactor ? t("steward.keys.only-factor") : undefined}>
                 <Button
                   type="button"
                   variant="ghost"

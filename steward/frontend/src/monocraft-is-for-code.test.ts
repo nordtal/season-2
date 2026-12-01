@@ -26,6 +26,7 @@ const ALLOWED = new Map<string, { count: number; reason: string }>([
   ["components/steward/game-groups/parts.tsx", { count: 2, reason: "coordinate and identifier inputs" }],
   ["components/steward/game-groups/places.tsx", { count: 1, reason: "world coordinates" }],
   ["components/steward/game-groups/spawn-exceptions-editor.tsx", { count: 1, reason: "world coordinates" }],
+  ["components/steward/game-icon.tsx", { count: 1, reason: "fallback item identifier monogram" }],
   ["components/steward/identity.tsx", { count: 1, reason: "UUID and Discord snowflake copy field" }],
   ["components/steward/kbd.tsx", { count: 1, reason: "keyboard shortcut keycap" }],
   [
@@ -50,6 +51,7 @@ const ALLOWED = new Map<string, { count: number; reason: string }>([
   ["components/steward/repeatable-cards.tsx", { count: 1, reason: "config identifier input" }],
   ["components/steward/section-summary.tsx", { count: 1, reason: "world coordinates summary" }],
   ["components/steward/texts.tsx", { count: 1, reason: "message key in warning" }],
+  ["pages/account.tsx", { count: 1, reason: "Discord snowflake identifier" }],
   ["pages/backups.tsx", { count: 1, reason: "archive filename and command output" }],
   ["pages/npcs.tsx", { count: 1, reason: "NPC world coordinates" }],
   ["pages/payments.tsx", { count: 1, reason: "payment reference identifier" }],

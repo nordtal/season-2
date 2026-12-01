@@ -110,4 +110,13 @@ public interface PaymentsPage {
 
     @Name("Donation total")
     MessageRef donationTotal(@Arg("amount") @Example("€2.00") String amount);
+
+    @Name("Request count")
+    MessageRef count(@Arg("count") @Example("12") int count);
+
+    @Name("Request range")
+    MessageRef range(
+            @Arg("from") @Example("1") int from,
+            @Arg("to") @Example("50") int to,
+            @Arg("total") @Example("72") int total);
 }

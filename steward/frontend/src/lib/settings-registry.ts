@@ -4,7 +4,7 @@
  * the build.
  */
 import { fieldId, type GroupId } from "@/lib/setting-groups"
-import { t } from "@/lib/texts"
+import type { PlainTextKey } from "@/lib/texts"
 
 export type TopicId =
   | "gameplay"
@@ -34,13 +34,13 @@ export type TopicId =
 export type SettingsSection = "world" | "play" | "rewards" | "appearance" | "season" | "service"
 
 /** Purpose groups for the Settings sidebar, ordered by what an admin looks for. */
-export const SETTINGS_SECTIONS: readonly { id: SettingsSection; title: () => string }[] = [
-  { id: "world", title: () => t("steward.settings-kit.section-world") },
-  { id: "play", title: () => t("steward.settings-kit.section-play") },
-  { id: "rewards", title: () => t("steward.settings-kit.section-rewards") },
-  { id: "appearance", title: () => t("steward.settings-kit.section-appearance") },
-  { id: "season", title: () => t("steward.settings-kit.section-season") },
-  { id: "service", title: () => t("steward.settings-kit.section-service") },
+export const SETTINGS_SECTIONS: readonly { id: SettingsSection; title: PlainTextKey }[] = [
+  { id: "world", title: "steward.settings-kit.section-world" },
+  { id: "play", title: "steward.settings-kit.section-play" },
+  { id: "rewards", title: "steward.settings-kit.section-rewards" },
+  { id: "appearance", title: "steward.settings-kit.section-appearance" },
+  { id: "season", title: "steward.settings-kit.section-season" },
+  { id: "service", title: "steward.settings-kit.section-service" },
 ]
 
 export type SettingsTopic = {
@@ -49,7 +49,7 @@ export type SettingsTopic = {
   service: string
   /** The purpose group in the Settings sidebar that holds the topic. */
   section: SettingsSection
-  title: () => string
+  title: PlainTextKey
   /** The file under `src/` that draws the topic, in which the guard looks for each field's control. */
   source: string
   /** Each group the topic edits with the fields it has a control for, a list's record fields under `list.*`. */
@@ -61,7 +61,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "gameplay",
     service: "smp",
     section: "play",
-    title: () => t("steward.settings-kit.topic-gameplay"),
+    title: "steward.settings-kit.topic-gameplay",
     source: "components/steward/settings-topics/gameplay.tsx",
     fields: {
       "smp/deaths-and-graves": ["death-penalty", "death-penalty-listed", "death-causes-listed", "grave-max-age-hours"],
@@ -84,7 +84,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "awards",
     service: "smp",
     section: "rewards",
-    title: () => t("steward.settings-kit.topic-awards"),
+    title: "steward.settings-kit.topic-awards",
     source: "components/steward/settings-topics/awards.tsx",
     fields: {
       "smp/advancement-awards": [
@@ -98,7 +98,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "border",
     service: "smp",
     section: "world",
-    title: () => t("steward.settings-kit.topic-border"),
+    title: "steward.settings-kit.topic-border",
     source: "components/steward/settings-topics/border.tsx",
     fields: {
       "smp/border": [
@@ -122,7 +122,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "spawn",
     service: "smp",
     section: "world",
-    title: () => "Spawn",
+    title: "steward.settings-kit.topic-spawn",
     source: "components/steward/settings-topics/spawn.tsx",
     fields: {
       "smp/spawn": [
@@ -159,7 +159,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "duels",
     service: "smp",
     section: "play",
-    title: () => "Duels",
+    title: "steward.settings-kit.topic-duels",
     source: "components/steward/settings-topics/duels.tsx",
     fields: {
       "smp/duels": [
@@ -206,7 +206,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "milestones",
     service: "smp",
     section: "rewards",
-    title: () => "Milestones",
+    title: "steward.settings-kit.topic-milestones",
     source: "components/steward/settings-topics/milestones.tsx",
     fields: {
       "smp/milestones": [
@@ -234,7 +234,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "wheel",
     service: "smp",
     section: "rewards",
-    title: () => "Wheel",
+    title: "steward.settings-kit.topic-wheel",
     source: "components/steward/settings-topics/wheel.tsx",
     fields: {
       "smp/wheel": [
@@ -254,7 +254,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "worlds",
     service: "smp",
     section: "world",
-    title: () => "Worlds and distances",
+    title: "steward.settings-kit.topic-worlds",
     source: "components/steward/settings-topics/worlds.tsx",
     fields: {
       "smp/worlds": ["world-nordtal", "world-nether", "world-end", "extra-worlds", "required-datapacks"],
@@ -265,7 +265,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "nametags",
     service: "smp",
     section: "appearance",
-    title: () => "Nametags",
+    title: "steward.settings-kit.topic-nametags",
     source: "components/steward/settings-topics/nametags.tsx",
     fields: {
       "smp/nametags": [
@@ -291,7 +291,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "limbo",
     service: "limbo",
     section: "world",
-    title: () => "Limbo",
+    title: "steward.settings-kit.topic-limbo",
     source: "components/steward/settings-topics/limbo.tsx",
     fields: {
       "limbo/config": ["world-name", "spawn-y", "title-refresh-seconds", "blindness"],
@@ -302,7 +302,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "hunger-games",
     service: "hunger-games",
     section: "world",
-    title: () => "Hunger Games",
+    title: "steward.settings-kit.topic-hunger-games",
     source: "components/steward/settings-topics/hunger-games.tsx",
     fields: {
       "hunger-games/config": [
@@ -340,7 +340,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "season",
     service: "network",
     section: "season",
-    title: () => "Season and players",
+    title: "steward.settings-kit.topic-season",
     source: "components/steward/settings-topics/season.tsx",
     fields: {
       "network/season": ["number", "name", "server-address", "discord-invite"],
@@ -351,7 +351,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "languages",
     service: "network",
     section: "season",
-    title: () => "Languages and time",
+    title: "steward.settings-kit.topic-languages",
     source: "components/steward/settings-topics/languages.tsx",
     fields: {
       "network/language-and-time": ["default-language", "languages", "default-time-zone"],
@@ -361,7 +361,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "prices",
     service: "network",
     section: "season",
-    title: () => "Prices",
+    title: "steward.settings-kit.topic-prices",
     source: "components/steward/settings-topics/prices.tsx",
     fields: {
       "network/prices": ["tiers.*.days", "tiers.*.price-cents", "donation-cents"],
@@ -371,7 +371,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "prestige",
     service: "network",
     section: "rewards",
-    title: () => "Prestige",
+    title: "steward.settings-kit.topic-prestige",
     source: "components/steward/settings-topics/prestige.tsx",
     fields: {
       "network/prestige": [
@@ -409,7 +409,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "appearance",
     service: "network",
     section: "appearance",
-    title: () => "Colours and sounds",
+    title: "steward.settings-kit.topic-appearance",
     source: "components/steward/settings-topics/appearance.tsx",
     fields: {
       "network/colours": ["good", "bad", "warn", "neutral", "muted", "accent", "brand", "emphasis", "faint"],
@@ -466,7 +466,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "proxy-gate",
     service: "proxy",
     section: "service",
-    title: () => "Gate, queue and pack",
+    title: "steward.settings-kit.topic-proxy-gate",
     source: "components/steward/settings-topics/proxy-gate.tsx",
     fields: {
       "proxy/gate": [
@@ -485,7 +485,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "npc-dialogue",
     service: "npcs",
     section: "play",
-    title: () => t("steward.npcs.dialogue-settings"),
+    title: "steward.npcs.dialogue-settings",
     source: "components/steward/settings-topics/npc-dialogue.tsx",
     fields: {
       "network/npc-dialogue": ["typing-speed", "zoom", "end-distance", "end-angle", "tick-pitch"],
@@ -495,7 +495,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "discord-access",
     service: "discord-bot",
     section: "service",
-    title: () => "Access and bot",
+    title: "steward.settings-kit.topic-discord-access",
     source: "components/steward/settings-topics/discord-access.tsx",
     fields: {
       "discord-bot/access": [
@@ -524,7 +524,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "discord-onboarding",
     service: "discord-bot",
     section: "service",
-    title: () => "Onboarding",
+    title: "steward.settings-kit.topic-discord-onboarding",
     source: "components/steward/settings-topics/discord-onboarding.tsx",
     fields: {
       "discord-bot/onboarding": [
@@ -545,7 +545,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "alerts",
     service: "steward",
     section: "service",
-    title: () => "Alerts",
+    title: "steward.settings-kit.topic-alerts",
     source: "components/steward/settings-topics/alerts.tsx",
     fields: {
       "steward/alerts": ["disk-percent", "memory-percent", "backup-age-hours"],
@@ -555,7 +555,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "backup-policy",
     service: "steward",
     section: "service",
-    title: () => "Backups",
+    title: "steward.settings-kit.topic-backup-policy",
     source: "components/steward/settings-topics/backup-policy.tsx",
     fields: {
       "network/backup": [
@@ -576,7 +576,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "steward-service",
     service: "steward",
     section: "service",
-    title: () => "Steward and agent",
+    title: "steward.settings-kit.topic-steward-service",
     source: "components/steward/settings-topics/steward-service.tsx",
     fields: {
       "steward/steward": [

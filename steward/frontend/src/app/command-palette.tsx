@@ -316,7 +316,7 @@ export function CommandPalette() {
               {settingsHits.slice(0, MAX_SETTINGS_HITS).map((hit) => {
                 const service = hit.location.service || "steward"
                 const topic = topicOfGroup(hit.location.path)
-                const group = topic ? topic.title() : fileTitle(hit.location.name)
+                const group = topic ? t(topic.title) : fileTitle(hit.location.name)
                 return (
                   <CommandItem
                     key={`setting-${hit.location.path}-${hit.entry.path}`}

@@ -131,6 +131,11 @@ export function replaceTexts(texts: Texts): void {
 
 type ArgsOf<K extends keyof TextArgs> = TextArgs[K] extends Record<string, never> ? [] : [TextArgs[K]]
 
+/** Keys of `TextArgs` that take no arguments. */
+export type PlainTextKey = {
+  [K in keyof TextArgs]: TextArgs[K] extends Record<string, never> ? K : never
+}[keyof TextArgs]
+
 export function t<K extends keyof TextArgs>(key: K, ...args: ArgsOf<K>): string {
   return plain(runs(key, args[0] ?? {}))
 }

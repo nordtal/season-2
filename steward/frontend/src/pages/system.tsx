@@ -153,7 +153,7 @@ export function changedCount(location: ConfigLocation): number {
 /** The page and topic that open a group, as the index names them. */
 function homeTitle(location: ConfigLocation): string {
   const topic = location.path === DIALOGUE_FILE ? undefined : topicOfGroup(location.path)
-  return breadcrumb([settingHome(location).label, topic?.title()])
+  return breadcrumb([settingHome(location).label, topic ? t(topic.title) : undefined])
 }
 
 /**

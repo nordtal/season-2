@@ -3025,9 +3025,28 @@ export type TextArgs = {
   "steward.settings-kit.steward-updates": Record<string, never>
   "steward.settings-kit.steward-updates-no-day": Record<string, never>
   "steward.settings-kit.steward-web": Record<string, never>
+  "steward.settings-kit.topic-alerts": Record<string, never>
+  "steward.settings-kit.topic-appearance": Record<string, never>
   "steward.settings-kit.topic-awards": Record<string, never>
+  "steward.settings-kit.topic-backup-policy": Record<string, never>
   "steward.settings-kit.topic-border": Record<string, never>
+  "steward.settings-kit.topic-discord-access": Record<string, never>
+  "steward.settings-kit.topic-discord-onboarding": Record<string, never>
+  "steward.settings-kit.topic-duels": Record<string, never>
   "steward.settings-kit.topic-gameplay": Record<string, never>
+  "steward.settings-kit.topic-hunger-games": Record<string, never>
+  "steward.settings-kit.topic-languages": Record<string, never>
+  "steward.settings-kit.topic-limbo": Record<string, never>
+  "steward.settings-kit.topic-milestones": Record<string, never>
+  "steward.settings-kit.topic-nametags": Record<string, never>
+  "steward.settings-kit.topic-prestige": Record<string, never>
+  "steward.settings-kit.topic-prices": Record<string, never>
+  "steward.settings-kit.topic-proxy-gate": Record<string, never>
+  "steward.settings-kit.topic-season": Record<string, never>
+  "steward.settings-kit.topic-spawn": Record<string, never>
+  "steward.settings-kit.topic-steward-service": Record<string, never>
+  "steward.settings-kit.topic-wheel": Record<string, never>
+  "steward.settings-kit.topic-worlds": Record<string, never>
   "steward.settings-kit.unit-aura": Record<string, never>
   "steward.settings-kit.unit-blocks": Record<string, never>
   "steward.settings-kit.unit-blocks-per-second": Record<string, never>

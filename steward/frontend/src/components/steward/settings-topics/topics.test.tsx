@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { AwardsSettings } from "@/components/steward/settings-topics/awards"
 import { BorderSettings } from "@/components/steward/settings-topics/border"
 import { GameplaySettings } from "@/components/steward/settings-topics/gameplay"
+import { DuelsSettings } from "@/components/steward/settings-topics/duels"
 import { MilestonesSettings } from "@/components/steward/settings-topics/milestones"
 import { iconSideLabels, mergeCapturedExceptions, SpawnSettings } from "@/components/steward/settings-topics/spawn"
 import { TextSetting } from "@/components/steward/settings-kit/fields"
@@ -17,6 +18,7 @@ import { documentOf } from "@/lib/setting-fixtures"
 import { GROUP_IDS, isGroupId, isJsonObject, type GroupId } from "@/lib/setting-groups"
 import type { JsonObject } from "@/lib/setting-rules"
 import { useSettingGroup } from "@/lib/use-setting-group"
+import { compound, itemData, stack, text } from "@/lib/item-data-fixtures"
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
@@ -32,6 +34,7 @@ function backend({
   putResponse,
   game,
   exceptionDraft,
+  takeIn,
 }: {
   held?: Partial<Record<GroupId, JsonObject>>
   /** The draft the admin's player has open in the game. */
@@ -42,6 +45,8 @@ function backend({
   game?: GameData
   /** The doors and trapdoors of a spawn exception capture the admin's player has open in the game. */
   exceptionDraft?: unknown[]
+  /** The item the admin's player holds when an import from the game is asked for. */
+  takeIn?: { item: string; data: string }
 } = {}) {
   const puts: { group: string; body: unknown }[] = []
   const runs = new Map<string, Record<string, unknown>>()
@@ -90,6 +95,7 @@ function backend({
         if (!reads) return run({ status: "DONE" })
         return run(draft ? { status: "DONE", answer: draft } : { status: "REFUSED", reason: "NO_AREA_DRAFT" })
       }
+      if (url === "/api/smp/take-in" && takeIn) return run({ status: "DONE", answer: takeIn })
       if (url === "/api/smp/spawn-exceptions-editor") return run({ status: "DONE" })
       if (url === "/api/smp/spawn-exceptions-draft") {
         const step: unknown = JSON.parse(init?.body ?? "null")
@@ -128,12 +134,10 @@ function changesOf(puts: { group: string; body: unknown }[], group: string): unk
   for (const put of puts) {
     const sent: { id: string; body: unknown }[] =
       put.group === "batch" && isJsonObject(put.body) && Array.isArray(put.body.groups)
-        ? put.body.groups
-            .filter(isJsonObject)
-            .map((item) => ({
-              id: `${typeof item.service === "string" ? item.service : ""}/${typeof item.name === "string" ? item.name : ""}`,
-              body: item,
-            }))
+        ? put.body.groups.filter(isJsonObject).map((item) => ({
+            id: `${typeof item.service === "string" ? item.service : ""}/${typeof item.name === "string" ? item.name : ""}`,
+            body: item,
+          }))
         : [{ id: put.group, body: put.body }]
     const found = sent.find((one) => one.id === group)
     if (found && isJsonObject(found.body)) return found.body.changes
@@ -773,5 +777,99 @@ describe("the Spawn topic", { timeout: 15_000 }, () => {
     expect(iconSideLabels("TRAPDOOR", "EAST", "OPEN")).toEqual({ front: "East", back: "West" })
     expect(iconSideLabels("DOOR", "NORTH", "CLOSED")).toEqual({ front: "North", back: "South" })
     expect(iconSideLabels("DOOR", "NORTH", "OPEN")).toEqual({ front: "East", back: "West" })
+  })
+})
+
+describe("the Duels topic", { timeout: 15_000 }, () => {
+  const corners = [
+    { x: 0, z: 0 },
+    { x: 40, z: 0 },
+    { x: 20, z: 40 },
+  ]
+  const lobby = { name: "Lobby", world: "nordtal", "min-y": 60, "max-y": 80, corners }
+  const pit = { name: "Pit", world: "nordtal", "min-y": 50, "max-y": 70, corners }
+  const deep = { name: "Deep", world: "nether", "min-y": 30, "max-y": 50, corners }
+  const kit = (name: string) => ({
+    name,
+    "name-de": name,
+    icon: "minecraft:iron_sword",
+    loadout: [{ item: "minecraft:bread", amount: 4, data: "" }],
+  })
+
+  it("shows one world's areas and takes the game's draft into the chosen kind of area only", async () => {
+    const hall = { name: "Hall", corners, bottom: 62, top: 75 }
+    const puts = backend({
+      held: { "smp/duels": { "negotiation-area": [lobby], arena: [pit, deep], "duel-kits": [kit("Knight")] } },
+      draft: { world: "nordtal", shapes: [hall] },
+    })
+    draw(<DuelsSettings title="Duels" />)
+
+    expect(await screen.findByRole("button", { name: /^Pit/ })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /^Deep/ })).toBeNull()
+
+    await screen.findByText(OPEN)
+    fireEvent.click(
+      within(screen.getByText(OPEN).closest("section") ?? document.body).getByRole("button", { name: "Save" }),
+    )
+    await waitFor(() => expect(screen.queryByText(OPEN)).toBeNull())
+    fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(changesOf(puts, "smp/duels")).toEqual({
+      "negotiation-area": [{ name: "Hall", world: "nordtal", "min-y": 62, "max-y": 75, corners }],
+    })
+  })
+
+  it("keeps the last kit", async () => {
+    backend({ held: { "smp/duels": { "duel-kits": [kit("Knight")] } } })
+    draw(<DuelsSettings title="Duels" />)
+
+    await screen.findByRole("option", { name: /Knight/ })
+    expect(screen.queryByRole("button", { name: "Remove Knight" })).toBeNull()
+  })
+
+  it("stops adding kits at four", async () => {
+    backend({ held: { "smp/duels": { "duel-kits": ["A", "B", "C", "D"].map(kit) } } })
+    draw(<DuelsSettings title="Duels" />)
+
+    await screen.findByRole("option", { name: /^D/ })
+    expect(screen.getByRole("button", { name: "Kit" })).toHaveProperty("disabled", true)
+  })
+
+  it("drops a new kit nobody touched when another kit is picked", async () => {
+    backend({ held: { "smp/duels": { "duel-kits": [kit("Knight"), kit("Archer")] } } })
+    draw(<DuelsSettings title="Duels" />)
+
+    fireEvent.click(await screen.findByRole("button", { name: "Kit" }))
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(3))
+    fireEvent.click(screen.getByRole("option", { name: /Archer/ }))
+
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(2))
+    expect(screen.queryByText("1 changed")).toBeNull()
+  })
+
+  it("imports a loadout item from the game with its name and saves its data", async () => {
+    const data = await itemData(
+      stack("minecraft:diamond_sword", { "minecraft:custom_name": compound({ text: text("Frostbite") }) }),
+    )
+    const puts = backend({
+      held: { "smp/duels": { "duel-kits": [kit("Knight")] } },
+      takeIn: { item: "minecraft:diamond_sword", data },
+    })
+    draw(<DuelsSettings title="Duels" />)
+
+    const tile = await waitFor(() => {
+      const found = document.getElementById("smp/duels:duel-kits.0.loadout.0.data")
+      if (found === null) throw new Error("no loadout tile")
+      return found
+    })
+    fireEvent.click(within(tile).getByRole("button", { name: "Import from game" }))
+    expect(await within(tile).findByText("Frostbite")).toBeTruthy()
+
+    fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(changesOf(puts, "smp/duels")).toEqual({
+      "duel-kits": [{ ...kit("Knight"), loadout: [{ item: "minecraft:diamond_sword", amount: 4, data }] }],
+    })
   })
 })

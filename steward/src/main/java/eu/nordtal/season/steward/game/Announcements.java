@@ -181,6 +181,11 @@ public final class Announcements {
     /** {@code PUT /api/announcements/{id}} updates a draft. A sent announcement is a 409. */
     public void change(final Context ctx) {
         final long id = idOf(ctx);
+        final AnnouncementBook.Announcement found =
+                book.find(id).orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
+        if (found.sent() != null) {
+            throw new RequestRefused(409, ANSWER.announcementSent());
+        }
         final AnnouncementDraft draft = draftOf(ctx);
         final boolean changed;
         try {

@@ -113,19 +113,18 @@ class AnnouncementsApiTest extends WebTestSupport {
                 german.getAsJsonObject("result").get("key").getAsString());
         assertEquals(List.of("de NOT_POSTED", "en POSTED"), deliveries(find("sent", id)));
 
-        // PUT /api/announcements/{id} refuses sent announcements; POST /api/announcements/{id}/edit updates Discord.
+        // PUT /api/announcements/{id} refuses sent announcements; editSent dispatches EditAnnouncement.
         assertEquals(
                 409,
                 put("/api/announcements/" + id, draftJson(UPDATED, bothChannels()))
                         .statusCode());
-        final HttpResponse<String> edited =
-                post("/api/announcements/" + id + "/edit", draftJson(UPDATED, bothChannels()));
-        assertEquals(202, edited.statusCode(), edited.body());
-        assertEquals(
-                List.of("en"),
-                List.copyOf(GSON.fromJson(edited.body(), JsonObject.class)
-                        .getAsJsonObject("ids")
-                        .keySet()));
+        final AnnouncementBook.Sent edited = book().editSent(
+                        id,
+                        UPDATED,
+                        eu.nordtal.season.common.id.Actor.STEWARD,
+                        eu.nordtal.season.database.inbox.Schedule.within(java.time.Duration.ofMinutes(1)))
+                .orElseThrow();
+        assertEquals(List.of("en"), edited.languages());
 
         final HttpResponse<String> retried = post("/api/announcements/" + id + "/send", "");
         assertEquals(202, retried.statusCode(), retried.body());

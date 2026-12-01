@@ -62,8 +62,8 @@ final class StewardPreviewJars {
                         """
                         {"parts":[
                           {"type":"CONTAINER","accent":"#5865f2","parts":[
-                            {"type":"TEXT","lines":[{"text":{"en":"New announcement","de":"Neue Ankündigung"},"style":"TITLE"}]},
-                            {"type":"TEXT","lines":[{"text":{"en":"Write the details here.","de":"Hier die Details schreiben."}}]}]}]}
+                            {"type":"TEXT","lines":[{"text":{"en":"New announcement","de":"announcement-de"},"style":"TITLE"}]},
+                            {"type":"TEXT","lines":[{"text":{"en":"Write the details here.","de":"details-de"}}]}]}]}
                         """));
     }
 
@@ -74,16 +74,16 @@ final class StewardPreviewJars {
         final Actor admin = Actor.person(DiscordId.of(adminId));
         final Document maintenance = Document.decode("""
                 {"parts":[{"type":"CONTAINER","accent":"#5865f2","parts":[
-                  {"type":"TEXT","lines":[{"text":{"en":"Scheduled maintenance","de":"Geplante Wartung"},"style":"TITLE"}]},
-                  {"type":"TEXT","lines":[{"text":{"en":"SMP restarts tonight at 22:00 CET for a short update.","de":"SMP startet heute um 22:00 Uhr MEZ für ein kurzes Update neu."}}]}]}]}""");
+                  {"type":"TEXT","lines":[{"text":{"en":"Scheduled maintenance","de":"maintenance-de"},"style":"TITLE"}]},
+                  {"type":"TEXT","lines":[{"text":{"en":"SMP restarts tonight at 22:00 CET for a short update.","de":"maintenance-body-de"}}]}]}]}""");
         final Document weekend = Document.decode("""
                 {"parts":[{"type":"CONTAINER","accent":"#5865f2","parts":[
-                  {"type":"TEXT","lines":[{"text":{"en":"Weekend build event","de":"Wochenend-Bauevent"},"style":"TITLE"}]},
-                  {"type":"TEXT","lines":[{"text":{"en":"Join us on Saturday at 18:00 CET at spawn.","de":"Komm am Samstag um 18:00 Uhr MEZ zum Spawn."}}]}]}]}""");
+                  {"type":"TEXT","lines":[{"text":{"en":"Weekend build event","de":"weekend-de"},"style":"TITLE"}]},
+                  {"type":"TEXT","lines":[{"text":{"en":"Join us on Saturday at 18:00 CET at spawn.","de":"weekend-body-de"}}]}]}]}""");
         final Document seasonOpen = Document.decode("""
                 {"parts":[{"type":"CONTAINER","accent":"#5865f2","parts":[
-                  {"type":"TEXT","lines":[{"text":{"en":"Season 2 is live","de":"Season 2 ist gestartet"},"style":"TITLE"}]},
-                  {"type":"TEXT","lines":[{"text":{"en":"Connect at play.nordtal.eu to start exploring.","de":"Verbinde dich unter play.nordtal.eu und leg los."}}]}]}]}""");
+                  {"type":"TEXT","lines":[{"text":{"en":"Season 2 is live","de":"season-live-de"},"style":"TITLE"}]},
+                  {"type":"TEXT","lines":[{"text":{"en":"Connect at play.nordtal.eu to start exploring.","de":"season-live-body-de"}}]}]}]}""");
         final Map<String, String> channels = Map.of("en", "100000000000000010", "de", "100000000000000011");
         steward.createTemplate("Maintenance notice", maintenance);
         final long scheduledId = steward.create(maintenance, channels);

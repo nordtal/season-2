@@ -161,7 +161,7 @@ describe("Announcements", () => {
 
     expect(
       await screen.findByText(
-        "Compose is unavailable because the Discord bot’s announcement template could not be loaded.",
+        "Write announcement is unavailable because the Discord bot’s announcement document could not be loaded.",
       ),
     ).toBeTruthy()
     expect(asButton(screen.getByRole("button", { name: "Write announcement" })).disabled).toBe(true)

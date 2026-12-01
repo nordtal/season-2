@@ -166,7 +166,8 @@ run `git config core.hooksPath .githooks` once per clone.
 - **Commands use Brigadier directly**, through each platform's own API. No command framework.
 - **Signals**: no process keeps a poll of its own on database state; the hub's reconciliation is the
   guarantee and a notification only makes a change feel instant. A notification is never the state, so
-  every wake-up and every reconnect re-reads in full. Every channel is a constant of `Channel`.
+  every reconnect and every reconciliation re-reads in full, while a notification wakes only its channel's
+  handlers. Every channel is a constant of `Channel`.
 - **Names are runtime identity.** A Paper plugin's `name:` matches its module directory and is its
   `plugins/<name>/` data folder and permission prefix, so renaming one moves data folders on the host.
   `proxy`'s `@Plugin` reads its version from a generated class, a template in `src/main/templates/`

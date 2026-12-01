@@ -21,12 +21,18 @@ public final class LiveVersions {
                 """);
     }
 
-    /** Returns a version token that changes when any member, access grant or payment request changes. */
+    /** Returns a version token that changes when any member, link, playtime, SMP, access or payment row changes. */
     public String people() {
         return query("""
                 SELECT (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM discord_user)
                     || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM access_grant)
                     || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM payment_request)
+                    || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM account_link)
+                    || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM player_playtime)
+                    || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM smp_player)
+                    || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM smp_spin)
+                    || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM online_player)
+                    || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM player_last_seen)
                 """);
     }
 

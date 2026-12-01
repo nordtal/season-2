@@ -86,19 +86,8 @@ public final class DestinationRoutes {
     /**
      * @param destinations the store, or {@code null} without a backup key
      * @param tokens the Bearer token of each series, a blank one refusing every call of that series
+     * @param onChange runs after any destination mutation or copy report
      */
-    public DestinationRoutes(
-            final @Nullable Destinations destinations,
-            final GoogleDrive drive,
-            final String publicUrl,
-            final Map<String, String> tokens,
-            final AuditDirectory audit,
-            final Function<Context, DiscordAuth.Account> accounts,
-            final Clock clock) {
-        this(destinations, drive, publicUrl, tokens, audit, accounts, clock, () -> {});
-    }
-
-    /** @param onChange runs after any destination mutation or copy report */
     public DestinationRoutes(
             final @Nullable Destinations destinations,
             final GoogleDrive drive,

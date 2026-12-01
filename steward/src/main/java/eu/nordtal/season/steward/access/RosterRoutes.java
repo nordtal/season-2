@@ -2,7 +2,6 @@ package eu.nordtal.season.steward.access;
 
 import static eu.nordtal.season.database.AdminTexts.TEXTS;
 
-import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.database.journal.JournalSearch;
@@ -34,21 +33,12 @@ public final class RosterRoutes {
     }
 
     public void grants(final Context ctx) {
-        ctx.json(data.access().grantsOf(discordId(ctx)));
+        ctx.json(data.access().grantsOf(AccessApi.discordId(ctx.pathParam("id"))));
     }
 
     /** Answers the payment requests of one person, newest first, up to a limit. */
     public void paymentsOf(final Context ctx) {
-        ctx.json(data.payments().recentOf(discordId(ctx), QueryLimit.of(ctx, 200, 1000)));
-    }
-
-    private static DiscordId discordId(final Context ctx) {
-        final String raw = ctx.pathParam("id");
-        final String trimmed = raw.trim();
-        if (!trimmed.matches("\\d{1,32}")) {
-            throw new BadRequestResponse(raw + " is not a Discord id");
-        }
-        return DiscordId.of(trimmed);
+        ctx.json(data.payments().recentOf(AccessApi.discordId(ctx.pathParam("id")), QueryLimit.of(ctx, 200, 1000)));
     }
 
     public void payments(final Context ctx) {

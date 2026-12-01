@@ -162,12 +162,12 @@ public final class AccessApi {
         return discordId(ask.discordId());
     }
 
-    private static DiscordId discordId(final String id) {
-        try {
-            return DiscordId.of(id.trim());
-        } catch (final IllegalArgumentException notAnId) {
-            throw new BadRequestResponse(id + " is not a Discord id.");
+    static DiscordId discordId(final String id) {
+        final String trimmed = id.trim();
+        if (!trimmed.matches("\\d{1,32}")) {
+            throw new BadRequestResponse(id + " is not a Discord id");
         }
+        return DiscordId.of(trimmed);
     }
 
     /** The body of an access, payment settlement or playtime request. */

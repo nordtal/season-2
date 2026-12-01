@@ -3,7 +3,9 @@ package eu.nordtal.season.database.notify;
 import eu.nordtal.season.common.time.NetworkTime;
 import eu.nordtal.season.common.time.Waiting;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -33,6 +35,7 @@ public final class SignalHub implements AutoCloseable {
     private final Logger logger;
     private final Duration reconciliation;
     private final Duration reconnectBackoff;
+    private final Clock clock;
     private final Waiting waiting;
 
     private final List<Refresh> refreshes = new ArrayList<>();
@@ -77,7 +80,8 @@ public final class SignalHub implements AutoCloseable {
         this.logger = Objects.requireNonNull(logger, "logger");
         this.reconciliation = Objects.requireNonNull(reconciliation, "reconciliation");
         this.reconnectBackoff = Objects.requireNonNull(reconnectBackoff, "reconnectBackoff");
-        this.waiting = Waiting.on(NetworkTime.clock());
+        this.clock = NetworkTime.clock();
+        this.waiting = Waiting.on(this.clock);
     }
 
     /**
@@ -151,10 +155,17 @@ public final class SignalHub implements AutoCloseable {
                 logger.info("signal hub listening: hub={} listen_channels=\"{}\"", name, channels);
                 // A change made while disconnected is never announced again.
                 Set<Channel> due = channels;
+                Instant lastFull = clock.instant();
                 while (running) {
                     refresh(registered, due);
                     final Set<Channel> arrived = notifications.awaitNotification(reconciliation);
-                    due = arrived.isEmpty() ? channels : arrived;
+                    final Instant now = clock.instant();
+                    if (arrived.isEmpty() || !now.isBefore(lastFull.plus(reconciliation))) {
+                        due = channels;
+                        lastFull = now;
+                    } else {
+                        due = arrived;
+                    }
                 }
             } catch (final SQLException exception) {
                 if (!running) {

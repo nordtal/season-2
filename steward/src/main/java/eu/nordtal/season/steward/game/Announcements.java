@@ -12,6 +12,7 @@ import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.steward.auth.DiscordAuth;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
+import io.javalin.http.BadRequestResponse;
 import io.javalin.http.Context;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -49,15 +50,10 @@ public final class Announcements {
     private final Consumer<Document> check;
     private final Runnable onChange;
 
-    /** @param check refuses a document that the bot's announcement document could not be saved as */
-    public Announcements(
-            final AnnouncementBook book,
-            final Function<Context, DiscordAuth.Account> accounts,
-            final Consumer<Document> check) {
-        this(book, accounts, check, () -> {});
-    }
-
-    /** @param onChange runs after any announcement draft or send mutation */
+    /**
+     * @param check refuses a document that the bot's announcement document could not be saved as
+     * @param onChange runs after any announcement draft or send mutation
+     */
     public Announcements(
             final AnnouncementBook book,
             final Function<Context, DiscordAuth.Account> accounts,
@@ -177,7 +173,7 @@ public final class Announcements {
         try {
             return Long.parseLong(ctx.pathParam("id"));
         } catch (final NumberFormatException malformed) {
-            throw new RequestRefused(404, ANSWER.noRequest(ctx.pathParam("id")));
+            throw new BadRequestResponse(ctx.pathParam("id") + " is not an announcement id");
         }
     }
 

@@ -74,6 +74,21 @@ class SignalHubTest {
     }
 
     @Test
+    void continuousSignalsOnOneChannelStillRunReconciliationForOtherChannels() throws Exception {
+        final SignalHub hub = hub(
+                channels -> FakeChannel.publishing(
+                        Set.of(Channel.SEASON), Set.of(Channel.SEASON), Set.of(Channel.SEASON), Set.of(Channel.SEASON)),
+                Duration.ofMillis(20),
+                BACKOFF);
+
+        runBriefly(hub);
+
+        assertTrue(
+                second.get() >= 2,
+                "ADMIN must still refresh on reconciliation even while SEASON keeps firing; saw " + second.get());
+    }
+
+    @Test
     void aWatchHandsOnOnlyRowsThatDifferFromTheLastOnes() throws Exception {
         final SignalHub hub = new SignalHub(
                 channels -> FakeChannel.publishing(

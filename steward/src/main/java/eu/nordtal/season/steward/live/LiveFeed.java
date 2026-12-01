@@ -131,8 +131,6 @@ public final class LiveFeed implements AutoCloseable {
         subscribers.add(subscription);
         if (versions.isEmpty()) {
             ring();
-        } else {
-            bell.ring();
         }
         return subscription;
     }

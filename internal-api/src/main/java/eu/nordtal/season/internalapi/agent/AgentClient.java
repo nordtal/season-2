@@ -11,7 +11,6 @@ import eu.nordtal.season.internalapi.agent.AgentWire.Container;
 import eu.nordtal.season.internalapi.agent.AgentWire.Containers;
 import eu.nordtal.season.internalapi.agent.AgentWire.Host;
 import eu.nordtal.season.internalapi.agent.AgentWire.Round;
-import java.io.InputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -101,11 +100,6 @@ public final class AgentClient {
 
     public List<Archive> archives() {
         return Json.decode(http.get(AgentWire.BACKUPS), new TypeToken<List<Archive>>() {});
-    }
-
-    /** Returns the bytes of one finished archive as they arrive. The caller closes the stream. */
-    public InputStream archive(final String name) {
-        return openArchive(name).body();
     }
 
     /** Opens one finished archive stream together with its upstream {@code Content-Length} if present. */

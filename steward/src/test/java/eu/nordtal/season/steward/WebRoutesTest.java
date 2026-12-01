@@ -342,6 +342,11 @@ class WebRoutesTest extends WebTestSupport {
         assertEquals(400, get("/api/people/not-a-discord-id/payments").statusCode());
         assertEquals(
                 400,
+                post("/api/people/not-a-discord-id/playtime", "{\"seconds\":60}")
+                        .statusCode());
+        assertEquals(400, delete(http, "/api/announcements/not-a-number").statusCode());
+        assertEquals(
+                400,
                 get("/api/metrics?subject=host&metric=load1&minutes=999999").statusCode());
     }
 

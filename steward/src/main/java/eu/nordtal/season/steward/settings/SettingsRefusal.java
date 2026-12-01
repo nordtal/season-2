@@ -14,8 +14,8 @@ public final class SettingsRefusal extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     /**
-     * The answer to a refused save: the reason in words, the broken rule where one is named, and the group a batch
-     * save refused it in.
+     * The answer to a refused save.
+     * It holds the reason in words, the broken rule where one is named, and the group a batch save refused it in.
      */
     public record Answer(
             String error,

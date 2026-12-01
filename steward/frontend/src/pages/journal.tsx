@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import type { ReactNode } from "react"
-import { Link } from "@tanstack/react-router"
+import { Link, useLocation } from "@tanstack/react-router"
 import { CheckIcon } from "@/components/ui/icons"
 import { cn } from "@/lib/utils"
 
@@ -21,7 +21,8 @@ import { FilterBar, SEARCH_DELAY_MS, SearchField } from "@/components/steward/fi
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
-import { Segmented } from "@/components/steward/segmented"
+import { Segmented, type SegmentedOption } from "@/components/steward/segmented"
+import { AlertsSettings } from "@/components/steward/settings-topics/alerts"
 import { RunStatus, StatusBadge, runKind, runStatus } from "@/components/steward/status"
 import { TERM_ICON, type Glyph } from "@/components/steward/term-icons"
 import { serviceGlyph } from "@/components/steward/service-name"
@@ -531,15 +532,19 @@ function Terms({ q, filter }: { q: string; filter?: JournalFilter }) {
   )
 }
 
-const KIND_OPTIONS: readonly { value: KindChoice; label: string }[] = [
-  { value: "all", label: t("steward.journal.kind", { kind: "all" }) },
+const KIND_OPTIONS: readonly SegmentedOption<KindChoice>[] = [
+  {
+    value: "all",
+    label: t("steward.journal.kind", { kind: "all" }),
+    compactLabel: t("steward.journal.all-categories"),
+  },
   { value: "ALERTS", label: t("steward.journal.kind", { kind: "alerts" }) },
   { value: "RUNS", label: t("steward.journal.kind", { kind: "runs" }) },
   { value: "ACCESS", label: t("steward.journal.kind", { kind: "access" }) },
   { value: "SETTINGS", label: t("steward.journal.kind", { kind: "settings" }) },
 ]
 
-const WINDOW_OPTIONS: readonly { value: WindowChoice; label: string }[] = [
+const WINDOW_OPTIONS: readonly SegmentedOption<WindowChoice>[] = [
   { value: "all", label: t("steward.journal.window", { window: "all" }) },
   { value: "24h", label: t("steward.journal.window", { window: "day" }) },
   { value: "7d", label: t("steward.journal.window", { window: "week" }) },
@@ -553,6 +558,13 @@ export function JournalPage() {
   const [windowChoice, setWindowChoice] = useState<WindowChoice>("all")
   const [since, setSince] = useState("")
   const alerts = useAlerts()
+  const hash = useLocation({ select: (location) => location.hash })
+
+  useEffect(() => {
+    if (hash === "alert-thresholds") {
+      document.getElementById("alert-thresholds")?.scrollIntoView({ block: "start" })
+    }
+  }, [hash])
 
   const q = useDebounced(typed, SEARCH_DELAY_MS).trim()
 
@@ -607,6 +619,9 @@ export function JournalPage() {
         suppressOpen={openKeys}
         empty={openKeys && openKeys.size > 0 ? t("steward.journal.no-earlier-entry") : t("steward.journal.no-entry")}
       />
+      <div id="alert-thresholds" className="scroll-mt-4">
+        <AlertsSettings title={t("steward.settings-kit.alerts-thresholds")} embedded />
+      </div>
     </div>
   )
 }

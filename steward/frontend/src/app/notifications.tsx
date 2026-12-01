@@ -1,17 +1,13 @@
-import { BellSlashIcon, PaperPlaneTiltIcon, TrashIcon } from "@/components/ui/icons"
+import { ArrowRightIcon, BellSlashIcon, PaperPlaneTiltIcon, TrashIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Link } from "@tanstack/react-router"
-import { useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 
 import type { AlertChannel, AlertType, PushDevice } from "@/lib/api"
 import { pushSupported } from "@/lib/push"
 import {
-  useConfig,
-  useConfigs,
   useAlertPreferences,
   useForgetWebPushDevice,
-  useSaveConfig,
   useSetAlertPreference,
   useSubscribeWebPush,
   useTestWebPush,
@@ -20,25 +16,18 @@ import {
   useWebPushPublicKey,
   useWebPushSubscription,
 } from "@/lib/queries"
-import { keys } from "@/lib/query-keys"
-import { Empty, Failure, Skeleton, SkeletonText } from "@/components/steward/query-state"
+import { Empty, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Hint } from "@/components/steward/status"
-import { ChangedCount } from "@/components/steward/group-form"
-import { announceSave } from "@/lib/announce-save"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
   ResponsiveDialog,
-  ResponsiveDialogClose,
   ResponsiveDialogContent,
-  ResponsiveDialogFooter,
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
 import { Switch } from "@/components/ui/switch"
-import { runs, t } from "@/lib/texts"
-import { NO_VALUE } from "@/lib/format"
+import { t } from "@/lib/texts"
 
 /**
  * The dialog is mounted outside the popover, like `SecurityKeyDialogs`, because a popover unmounts its dialog on the first outside click.
@@ -102,24 +91,23 @@ export function useNotificationActions() {
 }
 
 export function NotificationsDialog({ state }: { state: NotificationActions }) {
-  const thresholds = useThresholds(state)
-
   return (
-    <ResponsiveDialog
-      open={state.open}
-      onOpenChange={(open) => {
-        if (thresholds.save.isPending) return
-        if (!open) thresholds.reset()
-        state.setOpen(open)
-      }}
-    >
+    <ResponsiveDialog open={state.open} onOpenChange={state.setOpen}>
       {/* Only `sm:max-w-md`: below it a sheet is as wide as the phone, and no row may widen it. */}
-      <ResponsiveDialogContent className="sm:max-w-md">
+      <ResponsiveDialogContent
+        className="flex max-h-[calc(var(--app-height)-(--spacing(8)))] flex-col sm:max-w-md"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          if (event.currentTarget instanceof HTMLElement) {
+            event.currentTarget.focus({ preventScroll: true })
+          }
+        }}
+      >
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>{t("steward.notifications.title")}</ResponsiveDialogTitle>
         </ResponsiveDialogHeader>
 
-        <div className="flex min-h-0 flex-col gap-4 overflow-x-hidden overflow-y-auto">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto pb-1">
           {state.supported ? (
             <ThisDevice state={state} />
           ) : (
@@ -129,27 +117,19 @@ export function NotificationsDialog({ state }: { state: NotificationActions }) {
             </div>
           )}
           <Types state={state} />
-          <Thresholds state={state} thresholds={thresholds} />
           {state.supported ? <Devices state={state} /> : null}
-        </div>
-
-        {thresholds.writable ? (
-          <ResponsiveDialogFooter>
-            <ChangedCount count={thresholds.count} />
-            <ResponsiveDialogClose asChild>
-              <Button type="button" variant="outline" disabled={thresholds.save.isPending}>
-                {t("steward.form.cancel")}
-              </Button>
-            </ResponsiveDialogClose>
-            <Button
-              type="button"
-              disabled={thresholds.count === 0 || thresholds.save.isPending}
-              onClick={() => void thresholds.submit()}
+          <div className="border-t border-border pt-3">
+            <Link
+              to="/journal"
+              hash="alert-thresholds"
+              onClick={() => state.setOpen(false)}
+              className="inline-flex items-center gap-1.5 rounded-sm text-sm text-primary-text outline-none tap-target hover:underline focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {thresholds.save.isPending ? t("steward.form.saving") : t("steward.form.save")}
-            </Button>
-          </ResponsiveDialogFooter>
-        ) : null}
+              <span>{t("steward.notifications.open-thresholds")}</span>
+              <ArrowRightIcon aria-hidden className="size-3.5 shrink-0" />
+            </Link>
+          </div>
+        </div>
       </ResponsiveDialogContent>
     </ResponsiveDialog>
   )
@@ -242,175 +222,6 @@ function Types({ state }: { state: NotificationActions }) {
           {state.choose.error.message}
         </p>
       ) : null}
-    </div>
-  )
-}
-
-const ALERTS_SERVICE = "steward"
-const ALERTS_FILE = "alerts"
-
-/** Steward applies the numbers at its next reading. A stale revision is refused with a 409. */
-function useThresholds(state: NotificationActions) {
-  const client = useQueryClient()
-  const configs = useConfigs(state.open)
-  const file = configs.data?.find((location) => location.service === ALERTS_SERVICE && location.name === ALERTS_FILE)
-  const document = useConfig(file?.path ?? "", Boolean(file))
-  const save = useSaveConfig(file?.path ?? "")
-  const [edited, setEdited] = useState<Record<string, string>>({})
-
-  const parsed = document.data ?? null
-  const rows = THRESHOLDS.map((threshold) => {
-    const raw = parsed?.values?.[threshold.path]
-    const value = typeof raw === "number" || typeof raw === "string" ? String(raw) : undefined
-    return {
-      ...threshold,
-      value,
-      entry: value !== undefined ? { value } : undefined,
-    }
-  }).filter((row) => row.entry)
-
-  const writable = Boolean(file?.writable) && rows.length === THRESHOLDS.length
-  const changes: Record<string, string | number> = {}
-  for (const row of rows) {
-    const typed = edited[row.path]
-    if (typed !== undefined && typed.trim() !== "" && typed !== row.entry?.value) {
-      changes[row.path] = Number(typed.trim())
-    }
-  }
-  const count = Object.keys(changes).length
-
-  return {
-    rows,
-    writable,
-    waiting: configs.isPending || document.isPending,
-    edited,
-    setEdited,
-    count,
-    save,
-    reset: () => {
-      setEdited({})
-      save.reset()
-    },
-    submit: async () => {
-      if (!parsed) return
-      try {
-        const saved = await save.mutateAsync({ revision: parsed.revision, changes })
-        setEdited({})
-        /** The alerts query is a different cache entry from the group that was just saved. */
-        void client.invalidateQueries({ queryKey: keys.alerts })
-        announceSave(t("steward.settings.settings-saved", { count }), saved.reload)
-        state.setOpen(false)
-      } catch {
-        /** The failed mutation's error is drawn in the dialog. */
-      }
-    },
-  }
-}
-
-function Thresholds({
-  state,
-  thresholds,
-}: {
-  state: NotificationActions
-  thresholds: ReturnType<typeof useThresholds>
-}) {
-  const { rows, edited, setEdited, save } = thresholds
-
-  if (!thresholds.writable) {
-    return <ReadOnlyThresholds rows={rows} waiting={thresholds.waiting} onLeave={() => state.setOpen(false)} />
-  }
-
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground">{t("steward.notifications.tell-me-when")}</span>
-      <ul className="flex flex-col">
-        {rows.map((row) => (
-          <li key={row.path} className="flex items-center justify-between gap-2 py-1">
-            <label htmlFor={`threshold-${row.key}`} className="min-w-0 truncate text-sm">
-              {row.label()}
-            </label>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <Input
-                id={`threshold-${row.key}`}
-                type="number"
-                min={1}
-                inputMode="numeric"
-                /** Three digits wide, so the row fits a 390px sheet. */
-                className="h-8 w-16 text-right"
-                value={edited[row.path] ?? row.entry?.value ?? ""}
-                disabled={save.isPending}
-                onChange={(event) => setEdited((before) => ({ ...before, [row.path]: event.target.value }))}
-              />
-              <span className="w-6 text-xs text-muted-foreground">{row.unit}</span>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {save.error ? <Failure error={save.error} write /> : null}
-    </div>
-  )
-}
-
-const THRESHOLDS: ReadonlyArray<{ key: string; path: string; label: () => string; unit: string }> = [
-  { key: "disk", path: "disk-percent", label: () => t("steward.notifications.disk-in-use"), unit: "%" },
-  { key: "memory", path: "memory-percent", label: () => t("steward.notifications.memory-in-use"), unit: "%" },
-  { key: "backup", path: "backup-age-hours", label: () => t("steward.notifications.newest-backup"), unit: "h" },
-]
-
-function ReadOnlyThresholds({
-  rows,
-  waiting,
-  onLeave,
-}: {
-  rows: Array<{ key: string; label: () => string; unit: string; value?: string }>
-  waiting: boolean
-  onLeave: () => void
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground">{t("steward.notifications.tell-me-when")}</span>
-      {waiting ? (
-        <ul className="flex flex-col">
-          {THRESHOLDS.map((threshold) => (
-            <li key={threshold.key} className="flex items-center justify-between gap-2 py-1">
-              <SkeletonText width="medium" className="text-sm" />
-              <Skeleton className="h-5 w-12 shrink-0 rounded-md" />
-            </li>
-          ))}
-        </ul>
-      ) : rows.length > 0 ? (
-        <ul className="flex flex-col">
-          {rows.map((row) => (
-            <li key={row.key} className="flex items-center justify-between gap-2 py-1">
-              <span className="min-w-0 truncate text-sm">{row.label()}</span>
-              <span className="shrink-0 text-sm text-muted-foreground">
-                {row.value ?? NO_VALUE} {row.unit}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <p className="text-xs break-words text-muted-foreground">
-        {runs("steward.notifications.read-only", { group: ALERTS_FILE, service: ALERTS_SERVICE }).map((run, index) =>
-          run.name === "service" ? (
-            <Link
-              key={index}
-              to="/services/$name"
-              params={{ name: ALERTS_SERVICE }}
-              onClick={onLeave}
-              className="underline underline-offset-2 tap-target"
-            >
-              {run.text}
-            </Link>
-          ) : run.name === "group" ? (
-            <span key={index} className="font-mono">
-              {run.text}
-            </span>
-          ) : (
-            run.text
-          ),
-        )}
-      </p>
     </div>
   )
 }

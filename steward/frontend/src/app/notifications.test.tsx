@@ -4,9 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, assert, beforeAll, describe, expect, it, vi } from "vitest"
 
 import { NotificationsDialog, useNotificationActions } from "@/app/notifications"
-import { asButton, asElement, asInput, tipOf } from "@/lib/test-elements"
-import { documentOf } from "@/lib/setting-fixtures"
-import { stringChangesOf, configSaved } from "@/lib/query-fixtures"
+import { asButton, asElement, tipOf } from "@/lib/test-elements"
 
 /** `@/lib/push` is mocked, because `push.test.ts` tests it against a fake service worker. */
 vi.mock("@/lib/push", () => ({
@@ -45,26 +43,10 @@ function json(status: number, body: unknown): Response {
 
 type Call = { url: string; method: string; body: unknown }
 
-const ALERTS = "steward/alerts"
-
-function alertsFile(values: Record<string, string> = {}) {
-  return documentOf(
-    "steward/alerts",
-    {
-      "disk-percent": Number(values["disk-percent"] ?? "85"),
-      "memory-percent": Number(values["memory-percent"] ?? "90"),
-      "backup-age-hours": Number(values["backup-age-hours"] ?? "30"),
-    },
-    "rev-1",
-  )
-}
-
 function backend(
   over: {
     devices?: unknown[]
     preferences?: Record<string, Record<string, boolean>>
-    noAlertsFile?: boolean
-    writable?: boolean
     noPublicKey?: boolean
   } = {},
 ) {
@@ -109,16 +91,6 @@ function backend(
         )
       }
       if (url === "/api/web-push/test") return new Response(null, { status: 204 })
-      if (url === "/api/setting-groups") {
-        return json(200, over.noAlertsFile ? [] : [{ ...alertsFile(), writable: over.writable ?? true, overrides: {} }])
-      }
-      if (url === `/api/setting-groups/${ALERTS}`) {
-        if (method === "PUT") {
-          const changes = stringChangesOf(body)
-          return json(200, configSaved({ ...alertsFile(changes), revision: "rev-2" }))
-        }
-        return json(200, { ...alertsFile(), writable: over.writable ?? true })
-      }
       if (url === "/api/web-push/subscribe") return new Response(null, { status: 204 })
       throw new Error(`the dialog asked for ${url}, which this test did not expect`)
     },
@@ -240,9 +212,9 @@ describe("the devices of this account", () => {
     await open()
 
     const row = asElement((await screen.findByText("Linux, Chrome")).closest("li"))
-    expect(row.textContent).toContain("this device")
+    expect(row.textContent).toContain("This device")
     const other = asElement(screen.getByText("iPhone, Safari").closest("li")).textContent
-    expect(other).not.toContain("this device")
+    expect(other).not.toContain("This device")
   })
 
   it("sends the test to the device that was tapped, with the type that was chosen", async () => {
@@ -345,51 +317,32 @@ describe("the test send hangs off the paper plane", () => {
   })
 })
 
-describe("the thresholds the notifications fire on", () => {
-  it("draws the numbers the file says, not the ones the light happens to hold", async () => {
+describe("alert thresholds link and focus handling", () => {
+  it("links to Alert thresholds on the Journal page without a mixed draft Save footer", async () => {
     vi.stubGlobal("fetch", backend().fetcher)
-    await open()
-
-    expect(asInput(await screen.findByLabelText("Disk in use")).value).toBe("85")
-    expect(asInput(screen.getByLabelText("Memory in use")).value).toBe("90")
-    expect(asInput(screen.getByLabelText("Newest backup")).value).toBe("30")
-  })
-
-  it("writes only the number that was typed in, with the revision it was drawn from", async () => {
-    const { calls, fetcher } = backend()
-    vi.stubGlobal("fetch", fetcher)
-    await open()
-
-    fireEvent.change(await screen.findByLabelText("Disk in use"), { target: { value: "70" } })
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
-
-    await waitFor(() =>
-      expect(calls.some((call) => call.method === "PUT" && call.url.startsWith("/api/setting-groups/"))).toBe(true),
-    )
-    expect(calls.filter((call) => call.method === "PUT" && call.url.startsWith("/api/setting-groups/"))).toEqual([
-      {
-        url: `/api/setting-groups/${ALERTS}`,
-        method: "PUT",
-        body: { revision: "rev-1", changes: { "disk-percent": 70 } },
-      },
-    ])
-  })
-
-  it("has nothing to save until something was changed", async () => {
-    vi.stubGlobal("fetch", backend().fetcher)
-    await open()
-    await screen.findByLabelText("Disk in use")
-
-    expect(asButton(screen.getByRole("button", { name: "Save" })).disabled).toBe(true)
-  })
-
-  it("shows the numbers and points at the page when the file cannot be written here", async () => {
-    vi.stubGlobal("fetch", backend({ noAlertsFile: true }).fetcher)
     await open()
     await screen.findByText("iPhone, Safari")
 
-    expect(screen.queryByLabelText("Disk in use")).toBeNull()
-    expect(screen.getByRole("link", { name: "steward" }).getAttribute("href")).toBe("/services/steward")
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull()
+    expect(screen.getByRole("link", { name: "Alert thresholds" }).getAttribute("href")).toBe(
+      "/journal#alert-thresholds",
+    )
+  })
+
+  it("does not auto-focus the bottom device test button on open", async () => {
+    vi.stubGlobal("fetch", backend({ noPublicKey: true }).fetcher)
+    await open()
+    const sendTest = await screen.findByRole("button", { name: "Send test notification to iPhone, Safari" })
+
+    expect(document.activeElement).not.toBe(sendTest)
+  })
+
+  it("closes on a single Escape press", async () => {
+    vi.stubGlobal("fetch", backend().fetcher)
+    await open()
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
+    await waitFor(() => expect(screen.queryByText("Notifications")).toBeNull())
   })
 })
 

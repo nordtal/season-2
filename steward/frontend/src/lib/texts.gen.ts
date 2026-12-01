@@ -1398,6 +1398,7 @@ export type TextArgs = {
   "steward.journal.after-minutes": {
     minutes: Arg["number"]
   }
+  "steward.journal.all-categories": Record<string, never>
   "steward.journal.all-clear": Record<string, never>
   "steward.journal.checked": {
     when: Arg["text"]
@@ -1633,23 +1634,17 @@ export type TextArgs = {
   }
   "steward.notifications.devices": Record<string, never>
   "steward.notifications.discord": Record<string, never>
-  "steward.notifications.disk-in-use": Record<string, never>
   "steward.notifications.last-notified": {
     at: Arg["instant"]
   }
-  "steward.notifications.memory-in-use": Record<string, never>
-  "steward.notifications.newest-backup": Record<string, never>
   "steward.notifications.no-device": Record<string, never>
   "steward.notifications.no-push": Record<string, never>
   "steward.notifications.not-configured": Record<string, never>
   "steward.notifications.notify-about": Record<string, never>
   "steward.notifications.off": Record<string, never>
   "steward.notifications.on": Record<string, never>
+  "steward.notifications.open-thresholds": Record<string, never>
   "steward.notifications.push": Record<string, never>
-  "steward.notifications.read-only": {
-    group: Arg["text"]
-    service: Arg["text"]
-  }
   "steward.notifications.remove-device": {
     name: Arg["text"]
   }
@@ -1659,7 +1654,6 @@ export type TextArgs = {
   "steward.notifications.send-test": {
     name: Arg["text"]
   }
-  "steward.notifications.tell-me-when": Record<string, never>
   "steward.notifications.test-notifications": Record<string, never>
   "steward.notifications.this-device": Record<string, never>
   "steward.notifications.this-one": Record<string, never>

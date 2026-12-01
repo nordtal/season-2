@@ -39,7 +39,8 @@ export function AlertAnnouncer() {
       return
     }
     if (previousKeyRef.current !== stateKey) {
-      const recovered = previousKindRef.current === "open" && stateKind === "clear"
+      const recovered =
+        (previousKindRef.current === "open" || previousKindRef.current === "unavailable") && stateKind === "clear"
       previousKeyRef.current = stateKey
       previousKindRef.current = stateKind
       setAnnouncement(recovered ? t("steward.journal.all-clear") : nextText)

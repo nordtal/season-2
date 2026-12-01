@@ -191,7 +191,7 @@ public final class StackApi implements AutoCloseable {
             final MessageOverrideStore messageOverrides,
             final AdminBlockStore adminBlocks,
             final DocumentStore documentStore,
-            final Supplier<List<AnnouncementBook.Announcement>> announcements,
+            final AnnouncementBook announcements,
             final SettingStore settings,
             final eu.nordtal.season.database.pack.@Nullable PublishedPackStore publishedPacks,
             final ServerTrial trial,

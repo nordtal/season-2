@@ -161,10 +161,7 @@ export function NotificationsDialog({ state }: { state: NotificationActions }) {
 function ThisDevice({ state }: { state: NotificationActions }) {
   const subscribed = Boolean(state.subscription.data)
   const busy = state.subscribe.isPending || state.unsubscribe.isPending
-  const unavailable =
-    !subscribed &&
-    !state.publicKey.isPending &&
-    (state.publicKey.data?.configured === false || !state.publicKey.data?.publicKey)
+  const unavailable = !subscribed && !state.publicKey.isPending && state.publicKey.data?.configured === false
   const failure = state.subscribe.error ?? state.unsubscribe.error
 
   return (

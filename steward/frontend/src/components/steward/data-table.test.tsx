@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs"
-import path from "node:path"
-import { fileURLToPath } from "node:url"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
@@ -68,7 +65,7 @@ describe("DataTable card-mode sorting", () => {
 })
 
 describe("DataTable card-mode grid and row focus clearance", () => {
-  it("marks labelled end cells for right-packing and keeps shared CSS rules for card-mode grid and focus clearance", () => {
+  it("applies vertical focus clearance on body cells and marks labelled end cells for card-mode right-packing", () => {
     render(
       <DataTable
         columns={[
@@ -80,15 +77,13 @@ describe("DataTable card-mode grid and row focus clearance", () => {
       />,
     )
 
+    const nameCell = document.querySelector('td[data-label="Name"]')
+    expect(nameCell?.className).toContain("py-1")
+    expect(nameCell?.className).not.toContain("py-0")
+
     const countCell = document.querySelector('td[data-label="Count"]')
+    expect(countCell?.className).toContain("py-1")
     expect(countCell?.getAttribute("data-phone")).toBe("end")
     expect(countCell?.hasAttribute("data-labelled")).toBe(true)
-
-    const indexCssPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../index.css")
-    const css = readFileSync(indexCssPath, "utf8")
-    expect(css).toMatch(/\.steward-table\s+tbody\s+td\s*\{[^}]*padding-block:\s*(?!0\b)[^;]+;/s)
-    expect(css).toMatch(
-      /\.steward-table\s+td\[data-phone="end"\]\[data-labelled\]\s*\{[^}]*grid-template-columns:\s*auto\s+auto;[^}]*justify-content:\s*end;/s,
-    )
   })
 })

@@ -100,13 +100,11 @@ function PersonView({ detail }: { detail: PersonDetail }) {
       <PageHead
         title={personName(person)}
         back={
-          <Hint tip={t("steward.people.back")}>
-            <Button asChild variant="ghost" size="icon-sm">
-              <Link to="/users" aria-label={t("steward.people.back")}>
-                <ArrowLeftIcon aria-hidden />
-              </Link>
-            </Button>
-          </Hint>
+          <Button asChild variant="ghost" size="icon-sm">
+            <Link to="/users" aria-label={t("steward.people.back")}>
+              <ArrowLeftIcon aria-hidden />
+            </Link>
+          </Button>
         }
         state={
           <>

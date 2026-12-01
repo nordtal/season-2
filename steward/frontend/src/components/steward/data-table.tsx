@@ -143,7 +143,7 @@ export function DataTable<T>({
                     <TableCell
                       key={columnIndex}
                       data-label={column.head || undefined}
-                      className={cn(column.end && "text-right")}
+                      className={cn("py-1", column.end && "text-right")}
                       {...placement(typeof column.phone === "function" ? null : column.phone)}
                     >
                       {column.waiting ?? (column.head ? <SkeletonText width="medium" /> : null)}
@@ -176,7 +176,12 @@ export function DataTable<T>({
                       <TableCell
                         key={columnIndex}
                         data-label={column.head || undefined}
-                        className={cn(column.grow && "whitespace-normal", column.end && "text-right", column.className)}
+                        className={cn(
+                          "py-1",
+                          column.grow && "whitespace-normal",
+                          column.end && "text-right",
+                          column.className,
+                        )}
                         {...placement(typeof column.phone === "function" ? column.phone(row) : column.phone)}
                       >
                         {column.render(row)}

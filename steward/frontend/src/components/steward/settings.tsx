@@ -3,15 +3,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
-import { ApiError, type ConfigLocation, type PluginDescriptor, type PluginFile } from "@/lib/api"
+import { ApiError, type PluginFile } from "@/lib/api"
 import { setOpened, useDirtyFiles, useOpened } from "@/lib/drafts"
-import { useConfigs, useDescriptors, usePluginFiles, useService } from "@/lib/queries"
+import { useConfigs, usePluginFiles, useService } from "@/lib/queries"
 import {
   SETTINGS_SECTIONS,
-  sectionOfGroup,
   topicFile,
   topicOfFile,
-  topicOfGroup,
   topicsOf,
   type SettingsSection,
   type SettingsTopic,
@@ -26,11 +24,9 @@ import {
   type TreeBranch,
   type TreeLeaf,
 } from "@/lib/settings-tree"
-import { fileTitle } from "@/lib/words"
 import { Empty, Failure, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
-import { DraftDot, type FileItem, NodeList, type Target, useWide } from "@/components/steward/settings-view"
-import { ConfigFile } from "@/components/steward/settings-config"
+import { DraftDot, NodeList, type Target, useWide } from "@/components/steward/settings-view"
 import { TOPIC_VIEWS } from "@/components/steward/settings-topics/topic-views"
 import { PluginFileEditor } from "@/components/steward/settings-plugin-file"
 import { SettingsService } from "@/components/steward/reference-picker"
@@ -44,13 +40,11 @@ export const NETWORK = "network"
 /** The service whose Settings tab lists the network's settings too. */
 export const NETWORK_PAGE = "proxy"
 
-/** The network's NPC dialogue settings. They live in the NPCs tab of the SMP page, so no Settings tab lists them. */
+/** The network's NPC dialogue settings. They live in the NPCs tab, so no Settings tab lists them. */
 export const DIALOGUE_FILE = `${NETWORK}/npc-dialogue`
 
 /**
- * The open topic or file is the page's `?file=`. The page passes it in and receives changes through a callback.
- * The files of `also` share the list, as the network's do on the proxy's page. A topic is a dedicated UI of the
- * registry. A group no topic edits yet is still drawn as the form its schema gives.
+ * The open topic or plugin file is the page's `?file=`. Every Nordtal setting group opens its hand-crafted topic UI.
  */
 export function ServiceSettings({
   service,
@@ -64,16 +58,9 @@ export function ServiceSettings({
   file: string | undefined
   /** The control of an open topic that a link leads to. */
   field?: string
-  /**
-   * `replace` is set for a choice that nobody made, so Back does not return to a list that chose itself.
-   */
   onFile: (file: string | undefined, replace?: boolean) => void
 }) {
   const configs = useConfigs()
-  /**
-   * Without the descriptors a group falls back to the form that its schema draws. That is all a failed read costs.
-   */
-  const descriptors = useDescriptors()
   const dirty = useDirtyFiles()
   const wide = useWide()
   const [target, setTarget] = useState<Target | null>(null)
@@ -82,10 +69,6 @@ export function ServiceSettings({
     report.current = onFile
   })
 
-  const files = useMemo(
-    () => filesOf([service, ...(also ? [also] : [])], configs.data ?? [], descriptors.data ?? []),
-    [service, also, configs.data, descriptors.data],
-  )
   /** A topic is listed once the service has published one of its groups. */
   const topics = useMemo(
     () =>
@@ -99,32 +82,23 @@ export function ServiceSettings({
   const plugins = useMemo(() => pluginFileTree(pluginFiles.data?.files ?? []), [pluginFiles.data])
   const pluginLeaves = useMemo(() => (pluginFiles.data?.files ?? []).map(pluginLeaf), [pluginFiles.data])
   const loading = configs.isPending
-  /**
-   * On a wide screen the first readable file shows when none is chosen. The component derives it and does not write it to the URL.
-   * It waits for Nordtal's groups, so a plugin file that arrives first never opens its rows.
-   */
+
   const shown =
     file ??
     (wide && !loading
-      ? (topics.map((topic) => topicFile(topic.id))[0] ??
-        files.find((item) => item.readable)?.id ??
-        pluginLeaves.find((leaf) => leaf.file.readable)?.id)
+      ? (topics.map((topic) => topicFile(topic.id))[0] ?? pluginLeaves.find((leaf) => leaf.file.readable)?.id)
       : undefined)
   const topic = topicOfFile(shown) ?? (shown ? topics.find((entry) => Object.hasOwn(entry.fields, shown)) : undefined)
   const TopicView = topic ? TOPIC_VIEWS[topic.id] : undefined
-  const selected = files.find((item) => item.id === shown)
   const selectedPlugin = pluginLeaves.find((leaf) => leaf.id === shown)
   const openedPlugins = useOpened(pluginsKey(service))
   const chain = useMemo(() => (shown ? (ancestorsOf(plugins, shown) ?? []) : []), [plugins, shown])
-  /** A jump to a plugin file opens the rows above it, even ones closed by hand. */
+
   useEffect(() => {
     for (const branch of chain) setOpened(pluginsKey(service), branch, true)
   }, [chain, service])
   const dirtyIds = useMemo(() => new Set(dirty), [dirty])
 
-  /**
-   * A jump from the command palette. Each jump gets a new number, so the same hit twice lands twice.
-   */
   useEffect(() => {
     const land = () => {
       const config = takePendingJump(service) ?? (also ? takePendingJump(also) : undefined)
@@ -145,7 +119,6 @@ export function ServiceSettings({
       <nav
         aria-label={t("steward.settings.files")}
         className={cn(
-          // As tall as a topic's frame, so a list taller than the window scrolls on its own and the page stays still.
           "flex flex-col gap-0.5 lg:sticky lg:top-[calc(var(--content-top,0px)+(--spacing(4)))] lg:-mx-0.5 lg:max-h-settings-workspace lg:overflow-y-auto lg:p-0.5",
           file !== undefined && "max-lg:hidden",
         )}
@@ -157,12 +130,12 @@ export function ServiceSettings({
               <SkeletonText className="text-sm" width="medium" />
             </div>
           ))
-        ) : files.length === 0 && plugins.length === 0 && topics.length === 0 && !failure ? (
+        ) : topics.length === 0 && plugins.length === 0 && !failure ? (
           <Empty title={t("steward.settings.no-files")} />
         ) : (
           <>
             {SETTINGS_SECTIONS.map(({ id: sectionId, title: sectionTitle }) => {
-              const rows = sectionRows(sectionId, topics, files, dirtyIds)
+              const rows = sectionRows(sectionId, topics, dirtyIds)
               if (rows.length === 0) return null
               const heading = sectionTitle()
               return (
@@ -197,7 +170,11 @@ export function ServiceSettings({
               branchIcon={branchIcon}
               renderLeaf={(leaf) => (
                 <FileRow
-                  item={{ label: leaf.value.label, ...leaf.value.file }}
+                  item={{
+                    label: leaf.value.label,
+                    readable: leaf.value.file.readable,
+                    writable: leaf.value.file.writable,
+                  }}
                   selected={leaf.id === shown}
                   dirty={dirtyIds.has(leaf.id)}
                   icon={
@@ -216,16 +193,11 @@ export function ServiceSettings({
       </nav>
 
       <div className={cn("min-w-0", file === undefined && "max-lg:hidden")}>
-        <SettingsService value={selected?.location.service ?? service}>
+        <SettingsService value={service}>
           {topic && TopicView ? (
             <>
               <BackRow label={topic.title()} onFile={onFile} />
-              <TopicView key={topic.id} title={topic.title()} focus={field} />
-            </>
-          ) : selected ? (
-            <>
-              <BackRow label={selected.label} onFile={onFile} />
-              <ConfigFile key={selected.id} item={selected} target={target} />
+              <TopicView key={topic.id} title={topic.title()} focus={field ?? target?.id} />
             </>
           ) : selectedPlugin ? (
             <>
@@ -254,7 +226,6 @@ export function ServiceSettings({
   )
 }
 
-/** On a phone the list and the open file are separate screens; this leads back to the list. */
 function BackRow({ label, onFile }: { label: ReactNode; onFile: (file: string | undefined) => void }) {
   return (
     <div className="-ml-2 mb-2 flex h-9 items-center gap-1 lg:hidden">
@@ -275,17 +246,14 @@ function BackRow({ label, onFile }: { label: ReactNode; onFile: (file: string | 
   )
 }
 
-/** Where the plugin rows' open state is kept, apart from any file's own branches. */
 function pluginsKey(service: string): string {
   return `plugins:${service}`
 }
 
-/** A 404 means the service has no plugins folder, which is no failure. */
 function isMissing(error: Error | null): boolean {
   return error instanceof ApiError && error.status === 404
 }
 
-/** A plugin file by its id, named by its plugin and its path for the editor and its save's toast. */
 function pluginLeaf(file: PluginFile): { id: string; label: string; file: PluginFile } {
   return { id: pluginFileId(file), label: `${pluginLabel(file)} ${file.path}`, file }
 }
@@ -296,7 +264,6 @@ function PluginIcon({ file }: { file: PluginFile }) {
   return <TERM_ICON.plugins className="size-4 shrink-0 text-muted-foreground" aria-hidden />
 }
 
-/** A plugin's row shows the plugin, a folder's row a folder. */
 function branchIcon(branch: TreeBranch<PluginFileLeaf>): ReactNode {
   const first = firstLeaf(branch)
   if (first && branch.id === `plugin:${first.value.file.plugin}`) return <PluginIcon file={first.value.file} />
@@ -315,7 +282,6 @@ function groupsOf(topic: SettingsTopic): string[] {
   return Object.keys(topic.fields)
 }
 
-/** A counter and not state, because the number only has to differ from the last one. */
 let jumps = 0
 
 function historyEntryIndex(): number {
@@ -326,50 +292,19 @@ function historyEntryIndex(): number {
   return typeof index === "number" ? index : 0
 }
 
-function byLabel(a: FileItem, b: FileItem): number {
-  return a.label.localeCompare(b.label)
-}
-
-export function fileItemOf(location: ConfigLocation, descriptors: PluginDescriptor[]): FileItem {
-  return {
-    id: location.path,
-    label: fileTitle(location.name),
-    readable: location.readable,
-    writable: location.writable,
-    location,
-    editor: descriptorOf(descriptors, location.service)?.editors[location.name],
-  }
-}
-
-function filesOf(services: string[], configs: ConfigLocation[], descriptors: PluginDescriptor[]): FileItem[] {
-  const settings: FileItem[] = configs
-    .filter((file) => services.includes(file.service) && file.path !== DIALOGUE_FILE && !topicOfGroup(file.path))
-    .map((location) => fileItemOf(location, descriptors))
-  return settings.toSorted(byLabel)
-}
-
-function descriptorOf(descriptors: PluginDescriptor[], id: string): PluginDescriptor | undefined {
-  return descriptors.find((descriptor) => descriptor.id === id)
-}
-
 function sectionRows(
   section: SettingsSection,
   topics: SettingsTopic[],
-  files: FileItem[],
   dirtyIds: ReadonlySet<string>,
-): { id: string; item: Pick<FileItem, "label" | "readable" | "writable">; dirty: boolean }[] {
-  return [
-    ...topics
-      .filter((entry) => entry.section === section)
-      .map((entry) => ({
-        id: topicFile(entry.id),
-        item: { label: entry.title(), readable: true, writable: true },
-        dirty: groupsOf(entry).some((group) => dirtyIds.has(group)),
-      })),
-    ...files
-      .filter((item) => sectionOfGroup(item.id) === section)
-      .map((item) => ({ id: item.id, item, dirty: dirtyIds.has(item.id) })),
-  ].toSorted((a, b) => a.item.label.localeCompare(b.item.label))
+): { id: string; item: { label: string; readable: boolean; writable: boolean }; dirty: boolean }[] {
+  return topics
+    .filter((entry) => entry.section === section)
+    .map((entry) => ({
+      id: topicFile(entry.id),
+      item: { label: entry.title(), readable: true, writable: true },
+      dirty: groupsOf(entry).some((group) => dirtyIds.has(group)),
+    }))
+    .toSorted((a, b) => a.item.label.localeCompare(b.item.label))
 }
 
 function FileRow({
@@ -379,7 +314,7 @@ function FileRow({
   icon,
   onSelect,
 }: {
-  item: Pick<FileItem, "label" | "readable" | "writable">
+  item: { label: string; readable: boolean; writable: boolean }
   selected: boolean
   dirty: boolean
   icon?: ReactNode

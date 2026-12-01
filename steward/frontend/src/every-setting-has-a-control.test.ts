@@ -4,26 +4,23 @@ import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 
 import { fieldPaths, GROUP_IDS, settingGroup } from "@/lib/setting-groups"
-import { GENERATED_FORM_GROUPS, TOPICS } from "@/lib/settings-registry"
+import { TOPICS } from "@/lib/settings-registry"
 
 const SRC = dirname(fileURLToPath(import.meta.url))
-
-/** The most groups the generated form may still draw. Lower it with every group a topic takes, never raise it. */
-const GENERATED_FORM_LIMIT = 31
-
-// shortcut: hunger-games pending removal, delete exemption when hunger-games is removed
-const EXEMPT = (group: string) => group.startsWith("hunger-games/")
 
 function escaped(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
 /**
- * Whether a topic's source names a field: a non-list path must appear verbatim, and a list-record path must name every
- * enclosing list segment as well as its leaf key.
+ * Whether a topic's source names a control for `field`:
+ * - a non-list path must appear verbatim in quotes (or split by a loop prefix like `path` + `.axis` / `tier` + `hours.${tier}`),
+ * - a list-record path must name every enclosing list segment and its leaf key in a control or path reference.
  */
 function names(source: string, field: string): boolean {
-  if (!field.includes("*")) return new RegExp(`["']${escaped(field)}["']`).test(source)
+  if (!field.includes("*")) {
+    return new RegExp(`["']${escaped(field)}["']`).test(source)
+  }
   const segments = field.split(".*.")
   const leaf = segments.at(-1) ?? field
   const parents = segments.slice(0, -1)
@@ -32,28 +29,19 @@ function names(source: string, field: string): boolean {
     return new RegExp(`["'\`.]${quoted}["'\`.]|\\.${quoted}\\b`).test(source)
   }
   const key = escaped(leaf)
-  const hasLeaf = new RegExp(`["'\`.]${key}["'\`]|\\.${key}\\b|\\b${key}:`).test(source)
+  // Require the leaf to appear in a path string or control binding (e.g. `at("key")`, `.key`, `"key"`), not just a type/comment.
+  const hasLeaf = new RegExp(`["'\`.]${key}["'\`]|\\$\\{[^}]+\\}\\.${key}\\b|["']${key}["']`).test(source)
   return parents.every(hasParent) && hasLeaf
 }
 
 describe("every setting has a control", () => {
   const registered = new Map(TOPICS.flatMap((topic) => Object.keys(topic.fields).map((group) => [group, topic])))
 
-  it("puts every group in one topic, on the shrinking generated-form list or under the Hunger Games exemption", () => {
-    const homeless = GROUP_IDS.filter(
-      (group) => !registered.has(group) && !GENERATED_FORM_GROUPS.includes(group) && !EXEMPT(group),
-    )
+  it("puts every setting group in exactly one hand-crafted topic with no generated-form fallback", () => {
+    const homeless = GROUP_IDS.filter((group) => !registered.has(group))
     expect(homeless).toEqual([])
-    const twice = GENERATED_FORM_GROUPS.filter((group) => registered.has(group) || EXEMPT(group))
-    expect(twice).toEqual([])
     const claimed = TOPICS.flatMap((topic) => Object.keys(topic.fields))
     expect(claimed).toEqual([...new Set(claimed)])
-  })
-
-  it("lets the generated-form list only shrink", () => {
-    expect(new Set(GENERATED_FORM_GROUPS).size).toBe(GENERATED_FORM_GROUPS.length)
-    expect(GENERATED_FORM_GROUPS.length).toBeLessThanOrEqual(GENERATED_FORM_LIMIT)
-    expect(GENERATED_FORM_GROUPS.filter((group) => !GROUP_IDS.includes(group))).toEqual([])
   })
 
   it("registers every field of a topic's groups, and no field the spec lacks", () => {

@@ -1,12 +1,8 @@
-import type { ConfigEntry, DocumentView, MessageEntry, MessageText, PluginFile } from "@/lib/api"
+import type { DocumentView, MessageEntry, MessageText, PluginFile } from "@/lib/api"
 import { documentId, pageCards, type PageCard } from "@/lib/documents"
-import { entryHaystack } from "@/lib/settings-search"
 import { groupOf, PAGE_GROUPS, pageGroupOf, TEXT_GROUPS, type Places } from "@/lib/text-places"
 import { choice, t } from "@/lib/texts"
 import { sentenceOf } from "@/lib/words"
-import { colourRuns } from "@/components/steward/colour-control"
-import { pairedBlocks, pairedPaths, type PairedBlocks } from "@/components/steward/paired-blocks"
-import { shapeOf } from "@/components/steward/game-groups/model"
 
 /**
  * One leaf of a file's settings tree, built as data so a test can check its shape. Keys stay the identity: a leaf's `ids` are what a draft, a search hit and a jump name.
@@ -90,132 +86,6 @@ function fold<L>(node: TreeNode<L>): TreeNode<L> {
     branch = { kind: "branch", id: only.id, labels: [...branch.labels, ...only.labels], children: only.children }
   }
   return { ...branch, children: branch.children.map(fold) }
-}
-
-function parentPath(path: string): string | null {
-  const at = path.lastIndexOf(".")
-  return at < 0 ? null : path.slice(0, at)
-}
-
-export type ConfigLeafValue =
-  | { kind: "entry"; entry: ConfigEntry }
-  | { kind: "run"; entries: ConfigEntry[] }
-  | { kind: "pair"; pair: PairedBlocks }
-  | { kind: "place"; map: ConfigEntry; fields: ConfigEntry[] }
-
-function wideEntry(entry: ConfigEntry): boolean {
-  return entry.kind === "LIST" || entry.kind === "SECTIONS" || !entry.editable || (entry.value ?? "").includes("\n")
-}
-
-/**
- * The blocks that name a place in a world, as the schema's Position marks them or as their fields read, each with its
- * fields. A block holding anything but plain values is not one.
- */
-function placesOf(entries: ConfigEntry[]): Map<string, ConfigEntry[]> {
-  const places = new Map<string, ConfigEntry[]>()
-  for (const map of entries.filter((entry) => entry.kind === "MAP")) {
-    const below = entries.filter((entry) => entry.path.startsWith(`${map.path}.`))
-    if (below.some((entry) => entry.kind !== "SCALAR" || entry.path.slice(map.path.length + 1).includes("."))) continue
-    if (
-      shapeOf(
-        map.position,
-        below.map((entry) => entry.key),
-      ) !== undefined
-    )
-      places.set(map.path, below)
-  }
-  return places
-}
-
-export function configTree(entries: ConfigEntry[]): TreeNode<ConfigLeafValue>[] {
-  const builder = new Builder<ConfigLeafValue>()
-  const places = placesOf(entries)
-  const inPlace = new Set([...places.values()].flatMap((fields) => fields.map((field) => field.path)))
-  const loose = entries.filter((entry) => !places.has(entry.path) && !inPlace.has(entry.path))
-  const pairs = pairedBlocks(loose)
-  const paired = pairedPaths(pairs)
-  const runs = colourRuns(loose.filter((entry) => entry.kind !== "MAP" && !paired.has(entry.path)))
-  const runOf = new Map<string, ConfigEntry[]>()
-  for (const run of runs) for (const member of run) runOf.set(member.path, run)
-  const labelOf = new Map(entries.filter((entry) => entry.kind === "MAP").map((entry) => [entry.path, entry.label]))
-
-  /**
-   * Gives a section that no MAP lists a branch of its own, so every leaf has somewhere to hang.
-   */
-  const ensure = (path: string | null): string | null => {
-    if (path === null) return null
-    if (!builder.has(path)) {
-      const parent = ensure(parentPath(path))
-      builder.branch(path, labelOf.get(path) ?? humanise(path.slice(path.lastIndexOf(".") + 1)), parent)
-    }
-    return path
-  }
-
-  for (const entry of entries) {
-    const fields = places.get(entry.path)
-    if (fields) {
-      builder.add(ensure(parentPath(entry.path)), {
-        kind: "leaf",
-        id: entry.path,
-        ids: fields.map((field) => field.path),
-        value: { kind: "place", map: entry, fields },
-        wide: false,
-      })
-      continue
-    }
-    if (inPlace.has(entry.path)) continue
-    const pair = pairs.find((candidate) => candidate.left.path === entry.path)
-    if (pair) {
-      const ids = pair.rows.flatMap((row) => [row.left.path, row.right.path])
-      builder.add(ensure(parentPath(entry.path)), {
-        kind: "leaf",
-        id: `${pair.left.path}+${pair.right.path}`,
-        ids,
-        value: { kind: "pair", pair },
-        wide: true,
-      })
-      continue
-    }
-    if (paired.has(entry.path)) continue
-    if (entry.kind === "MAP") {
-      ensure(entry.path)
-      continue
-    }
-    const run = runOf.get(entry.path)
-    if (run) {
-      if (run[0] !== entry) continue
-      builder.add(ensure(parentPath(entry.path)), {
-        kind: "leaf",
-        id: run.map((member) => member.path).join("+"),
-        ids: run.map((member) => member.path),
-        value: { kind: "run", entries: run },
-        wide: true,
-      })
-      continue
-    }
-    builder.add(ensure(parentPath(entry.path)), {
-      kind: "leaf",
-      id: entry.path,
-      ids: [entry.path],
-      value: { kind: "entry", entry },
-      wide: wideEntry(entry),
-    })
-  }
-  return builder.build()
-}
-
-export function configLeafMatches(value: ConfigLeafValue, query: string): boolean {
-  const needle = query.trim().toLowerCase()
-  if (!needle) return true
-  const entries =
-    value.kind === "entry"
-      ? [value.entry]
-      : value.kind === "run"
-        ? value.entries
-        : value.kind === "place"
-          ? [value.map, ...value.fields]
-          : [value.pair.left, value.pair.right, ...value.pair.rows.flatMap((row) => [row.left, row.right])]
-  return entries.some((entry) => entryHaystack(entry).includes(needle))
 }
 
 /** A plugin file in the settings list: `alone` when it is the plugin's only file, which the row names by the plugin. */

@@ -3,21 +3,14 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { PluginDescriptor } from "@/lib/api"
 import { resetDrafts } from "@/lib/drafts"
-import { Settings, backend, draw, entry, location } from "@/components/steward/configuration.fixtures"
+import { documentOf } from "@/lib/setting-fixtures"
+import { Settings, backend, draw } from "@/components/steward/configuration.fixtures"
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   resetDrafts()
 })
-
-function group(name: string, service = "smp", live = true) {
-  return {
-    ...location({ service, path: `${service}/${name}`, name, live }),
-    revision: "r1",
-    entries: [entry({ path: "enabled", key: "enabled", value: "true", type: "BOOLEAN" })],
-  }
-}
 
 function smp(editors: Record<string, string> = {}): PluginDescriptor {
   return { service: "smp", id: "smp", editors }
@@ -30,7 +23,10 @@ function navLines(): string[] {
 
 describe("the settings sidebar", () => {
   it("lists every group directly by name without repeating Nordtal's mark", async () => {
-    vi.stubGlobal("fetch", backend({ "smp/wheel": group("wheel"), "smp/milestones": group("milestones") }, [smp()]))
+    vi.stubGlobal(
+      "fetch",
+      backend({ "smp/wheel": documentOf("smp/wheel"), "smp/milestones": documentOf("smp/milestones") }, [smp()]),
+    )
 
     draw(<Settings service="smp" />)
 
@@ -43,14 +39,14 @@ describe("the settings sidebar", () => {
     }
   })
 
-  it("groups topics and remaining groups by purpose instead of save or restart", async () => {
+  it("groups topics by purpose instead of save or restart", async () => {
     vi.stubGlobal(
       "fetch",
       backend({
-        "smp/wheel": group("wheel"),
-        "smp/worlds": group("worlds", "smp", false),
-        "smp/border": group("border"),
-        "smp/rails": group("rails"),
+        "smp/wheel": documentOf("smp/wheel"),
+        "smp/worlds": { ...documentOf("smp/worlds"), live: false },
+        "smp/border": documentOf("smp/border"),
+        "smp/rails": documentOf("smp/rails"),
       }),
     )
 
@@ -63,7 +59,7 @@ describe("the settings sidebar", () => {
     ).toEqual([
       "H2 World",
       "BUTTON Border",
-      "BUTTON Worlds",
+      "BUTTON Worlds and distances",
       "H2 Play",
       "BUTTON Gameplay",
       "H2 Rewards",
@@ -71,37 +67,25 @@ describe("the settings sidebar", () => {
     ])
   })
 
-  it("notes on each field when a group applies after a restart", async () => {
-    vi.stubGlobal("fetch", backend({ "smp/worlds": group("worlds", "smp", false) }))
+  it("opens a hand-crafted topic workspace when a topic is clicked", async () => {
+    vi.stubGlobal("fetch", backend({ "smp/worlds": { ...documentOf("smp/worlds"), live: false } }))
 
     draw(<Settings service="smp" />)
-    fireEvent.click(await screen.findByRole("button", { name: "Worlds" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Worlds and distances" }))
 
-    await screen.findByLabelText("Search this file")
-    expect(screen.getByText("Applies after a restart")).toBeTruthy()
+    expect(await screen.findByRole("heading", { name: "Worlds and distances" })).toBeTruthy()
   })
 
   it("lists the groups the same way when no descriptor answers", async () => {
-    vi.stubGlobal("fetch", backend({ "smp/wheel": group("wheel"), "smp/milestones": group("milestones") }))
+    vi.stubGlobal(
+      "fetch",
+      backend({ "smp/wheel": documentOf("smp/wheel"), "smp/milestones": documentOf("smp/milestones") }),
+    )
 
     draw(<Settings service="smp" />)
 
     await screen.findByRole("button", { name: "Wheel" })
     expect(navLines()).toEqual(["Milestones", "Wheel"])
     expect(screen.getByRole("button", { name: "Wheel" }).querySelector("img")).toBeNull()
-  })
-
-  it("draws a group whose editor this page does not know with the form from its schema", async () => {
-    vi.stubGlobal(
-      "fetch",
-      backend({ "smp/wheel": group("wheel"), "smp/milestones": group("milestones") }, [
-        smp({ wheel: "an-editor-from-a-newer-jar" }),
-      ]),
-    )
-
-    draw(<Settings service="smp" />)
-    fireEvent.click(await screen.findByRole("button", { name: "Wheel" }))
-
-    expect(await screen.findByLabelText("Search this file")).toBeTruthy()
   })
 })

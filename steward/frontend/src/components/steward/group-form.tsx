@@ -3,9 +3,19 @@ import { useState } from "react"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { announceSave } from "@/lib/announce-save"
 import { useConfig, useConfigs, useSaveConfig } from "@/lib/queries"
-import { settingGroup, valueAt, type GroupId } from "@/lib/setting-groups"
+import { settingGroup, type GroupId } from "@/lib/setting-groups"
 import type { Json } from "@/lib/setting-rules"
 import { t } from "@/lib/texts"
+
+function readPath(root: Record<string, unknown>, path: string): unknown {
+  let current: unknown = root
+  for (const part of path.split(".")) {
+    if (current === null || current === undefined || typeof current !== "object" || Array.isArray(current))
+      return undefined
+    current = Reflect.get(current, part)
+  }
+  return current
+}
 import { Empty, Failure, Loading } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -54,7 +64,9 @@ const WEEKDAYS = [
 function chosenDays(items: unknown): string[] {
   if (!Array.isArray(items)) return []
   const stems = new Set(
-    items.filter((item): item is string => typeof item === "string").map((item) => item.trim().slice(0, 3).toUpperCase()),
+    items
+      .filter((item): item is string => typeof item === "string")
+      .map((item) => item.trim().slice(0, 3).toUpperCase()),
   )
   return WEEKDAYS.filter((day) => stems.has(day.value.slice(0, 3))).map((day) => day.value)
 }
@@ -121,15 +133,7 @@ const BACKUP_EXTRA_KEYS = [
 /**
  * Edits either the backup schedule and retention (`network/backup`) or the update schedule (`steward/steward`).
  */
-export function ScheduleDialog({
-  job,
-  empty,
-  noDay,
-}: {
-  job: "backup" | "update"
-  empty: string
-  noDay: string
-}) {
+export function ScheduleDialog({ job, empty, noDay }: { job: "backup" | "update"; empty: string; noDay: string }) {
   const groupId: GroupId = job === "backup" ? "network/backup" : "steward/steward"
   const atKey = job === "backup" ? "at" : "update.at"
   const daysKey = job === "backup" ? "days" : "update.days"
@@ -148,9 +152,10 @@ export function ScheduleDialog({
     setPickedDays(undefined)
   }
 
-  const values = (document?.values ?? {}) as Json
-  const storedAt = typeof valueAt(values, atKey) === "string" ? (valueAt(values, atKey) as string) : ""
-  const fileDays = chosenDays(valueAt(values, daysKey))
+  const values = document?.values ?? {}
+  const rawAt = readPath(values, atKey)
+  const storedAt = typeof rawAt === "string" ? rawAt : ""
+  const fileDays = chosenDays(readPath(values, daysKey))
   const days = pickedDays ?? fileDays
   const daysChanged = pickedDays !== undefined && pickedDays.join() !== fileDays.join()
   const at = draft[atKey] ?? storedAt
@@ -159,7 +164,7 @@ export function ScheduleDialog({
   if (draft[atKey] !== undefined && draft[atKey] !== storedAt) changes[atKey] = draft[atKey]
   if (daysChanged) changes[daysKey] = days
   for (const key of extraKeys) {
-    const raw = valueAt(values, key)
+    const raw = readPath(values, key)
     const stored = typeof raw === "number" ? String(raw) : ""
     const typed = draft[key]
     if (typed !== undefined && typed.trim() !== "" && typed !== stored) {
@@ -228,7 +233,7 @@ export function ScheduleDialog({
               />
             </div>
             {extraKeys.map((key) => {
-              const raw = valueAt(values, key)
+              const raw = readPath(values, key)
               const stored = typeof raw === "number" ? String(raw) : ""
               const leaf = key.split(".").at(-1) ?? key
               const label = schema.children?.retention?.children?.[leaf]?.label ?? leaf

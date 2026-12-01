@@ -53,8 +53,9 @@ function summarizeRecord(record: RawRecord, skip: ReadonlySet<string>): TrackDet
       if (primitives.length > 0) out.push({ label: key, value: primitives.map(String).join(", ") })
       continue
     }
-    if (typeof value === "object") continue
-    out.push({ label: key, value: String(value) })
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      out.push({ label: key, value: String(value) })
+    }
   }
   return out
 }

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, render } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -21,15 +22,22 @@ function dirtyGroup(): SavableGroup {
     restartDue: false,
     save: vi.fn<() => void>(),
     discard: vi.fn<() => void>(),
+    batchPayload: vi.fn<SavableGroup["batchPayload"]>(() => null),
+    onBatchStarted: vi.fn<SavableGroup["onBatchStarted"]>(),
+    onBatchSuccess: vi.fn<SavableGroup["onBatchSuccess"]>(),
+    onBatchError: vi.fn<SavableGroup["onBatchError"]>(),
   }
 }
 
 describe("SettingsWorkspace", () => {
   it("clips its frame without creating a scroll container that traps the sticky SaveBar below 1024 px", () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { container } = render(
-      <SettingsWorkspace title="Gameplay" groups={[dirtyGroup()]}>
-        <div>Controls</div>
-      </SettingsWorkspace>,
+      <QueryClientProvider client={queryClient}>
+        <SettingsWorkspace title="Gameplay" groups={[dirtyGroup()]}>
+          <div>Controls</div>
+        </SettingsWorkspace>
+      </QueryClientProvider>,
     )
 
     const workspace = container.querySelector('[data-slot="settings-workspace"]')

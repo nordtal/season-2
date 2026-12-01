@@ -5,6 +5,7 @@ import { afterEach, assert, beforeAll, describe, expect, it, vi } from "vitest"
 
 import { NotificationsDialog, useNotificationActions } from "@/app/notifications"
 import { asButton, asElement, asInput, tipOf } from "@/lib/test-elements"
+import { documentOf } from "@/lib/setting-fixtures"
 import { stringChangesOf, configSaved } from "@/lib/query-fixtures"
 
 /** `@/lib/push` is mocked, because `push.test.ts` tests it against a fake service worker. */
@@ -47,39 +48,15 @@ type Call = { url: string; method: string; body: unknown }
 const ALERTS = "steward/alerts"
 
 function alertsFile(values: Record<string, string> = {}) {
-  const value = (path: string, fallback: string) => values[path] ?? fallback
-  return {
-    service: "steward",
-    name: "alerts",
-    path: ALERTS,
-    label: "",
-    live: true,
-    readable: true,
-    writable: true,
-    revision: "rev-1",
-    entries: [
-      entry("disk-percent", "disk-percent", value("disk-percent", "85")),
-      entry("memory-percent", "memory-percent", value("memory-percent", "90")),
-      entry("backup-age-hours", "backup-age-hours", value("backup-age-hours", "30")),
-    ],
-  }
-}
-
-function entry(path: string, key: string, value: string) {
-  return {
-    path,
-    key,
-    label: key,
-    explanation: "",
-    noExplanationNeeded: true,
-    filled: true,
-    value,
-    kind: "SCALAR",
-    type: "INTEGER",
-    editable: true,
-    secret: false,
-    environmentOverridden: false,
-  }
+  return documentOf(
+    "steward/alerts",
+    {
+      "disk-percent": Number(values["disk-percent"] ?? "85"),
+      "memory-percent": Number(values["memory-percent"] ?? "90"),
+      "backup-age-hours": Number(values["backup-age-hours"] ?? "30"),
+    },
+    "rev-1",
+  )
 }
 
 function backend(
@@ -392,7 +369,7 @@ describe("the thresholds the notifications fire on", () => {
       {
         url: `/api/setting-groups/${ALERTS}`,
         method: "PUT",
-        body: { revision: "rev-1", changes: { "disk-percent": "70" } },
+        body: { revision: "rev-1", changes: { "disk-percent": 70 } },
       },
     ])
   })

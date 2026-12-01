@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 
-import type { AlertChannel, AlertType, ConfigEntry, PushDevice } from "@/lib/api"
+import type { AlertChannel, AlertType, PushDevice } from "@/lib/api"
 import { pushSupported } from "@/lib/push"
 import {
   useConfig,
@@ -359,7 +359,7 @@ function ReadOnlyThresholds({
   waiting,
   onLeave,
 }: {
-  rows: Array<{ key: string; label: () => string; unit: string; entry?: ConfigEntry }>
+  rows: Array<{ key: string; label: () => string; unit: string; value?: string }>
   waiting: boolean
   onLeave: () => void
 }) {
@@ -381,7 +381,7 @@ function ReadOnlyThresholds({
             <li key={row.key} className="flex items-center justify-between gap-2 py-1">
               <span className="min-w-0 truncate text-sm">{row.label()}</span>
               <span className="shrink-0 text-sm text-muted-foreground">
-                {row.entry?.value ?? NO_VALUE} {row.unit}
+                {row.value ?? NO_VALUE} {row.unit}
               </span>
             </li>
           ))}

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react"
 
 import { FilterBar, SearchField } from "@/components/steward/filter-bar"
 import { AddPicker } from "@/components/steward/game-groups/parts"
-import { Pill } from "@/components/steward/milestones/parts"
+import { Pill } from "@/components/steward/game-groups/parts"
 import { Mark, useChoices } from "@/components/steward/reference-picker"
 import { NumberBox } from "@/components/steward/settings-kit/fields"
 import { ListEditor } from "@/components/steward/settings-kit/list-editor"

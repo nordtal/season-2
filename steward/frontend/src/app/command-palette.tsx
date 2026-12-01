@@ -312,10 +312,18 @@ export function CommandPalette() {
                         return
                       }
                       if (topic) {
+                        const target = {
+                          tab: "settings" as const,
+                          ...topicLink(topic, hit.location.path, hit.entry.path),
+                        }
+                        if (topic.service === NETWORK || topic.service === NETWORK_PAGE) {
+                          void navigate({ to: "/network", search: target })
+                          return
+                        }
                         void navigate({
                           to: "/services/$name",
                           params: { name: topic.service },
-                          search: { tab: "settings", ...topicLink(topic, hit.location.path, hit.entry.path) },
+                          search: target,
                         })
                         return
                       }
@@ -335,7 +343,7 @@ export function CommandPalette() {
                   >
                     <TERM_ICON.settings aria-hidden className="text-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate">{hit.entry.label}</span>
-                    <HitDetail where={`${serviceTitle(service)}, ${group}`} text={hit.entry.value} />
+                    <HitDetail where={`${serviceTitle(service)}, ${group}`} text={hit.entry.valueText} />
                   </CommandItem>
                 )
               })}

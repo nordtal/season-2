@@ -8,6 +8,7 @@ import { UpdatesPage } from "@/pages/updates"
 import { runPath } from "@/lib/run-path"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { changesOf, configSaved, words } from "@/lib/query-fixtures"
+import { documentOf } from "@/lib/setting-fixtures"
 
 /**
  * The Updates page saves `update.*`, lists only UPDATE, RESTART and INSTALL runs, and "Next" is the update clock's, off unless set.
@@ -22,46 +23,8 @@ function json(status: number, body: unknown): Response {
 
 const FILE = "steward/steward"
 
-function entry(over: Record<string, unknown>) {
-  return {
-    explanation: "",
-    noExplanationNeeded: true,
-    filled: false,
-    value: "",
-    items: [],
-    kind: "SCALAR",
-    type: "STRING",
-    editable: true,
-    secret: false,
-    environmentOverridden: false,
-    ...over,
-  }
-}
-
 function stewardConfig() {
-  return {
-    service: "steward",
-    name: "steward",
-    path: FILE,
-    label: "",
-    live: true,
-    readable: true,
-    writable: true,
-    revision: "rev-1",
-    entries: [
-      entry({ path: "backup.at", key: "at", label: "At", value: "04:45" }),
-      entry({ path: "backup.days", key: "days", label: "Days", kind: "LIST", value: undefined, items: ["MONDAY"] }),
-      entry({ path: "update.at", key: "at", label: "At", value: "" }),
-      entry({
-        path: "update.days",
-        key: "days",
-        label: "Days",
-        kind: "LIST",
-        value: undefined,
-        items: ["SUNDAY"],
-      }),
-    ],
-  }
+  return documentOf("steward/steward", { update: { at: "", days: ["SUNDAY"] } }, "rev-1")
 }
 
 function run(id: number, kind: string) {

@@ -270,12 +270,7 @@ export function SwitchSetting<G extends GroupId>({ group, path, className }: Bou
 }
 
 /** A closed choice field backed by the spec's `@AllowedValues` and optional bundle labels. */
-export function SelectSetting<G extends GroupId>({
-  group,
-  path,
-  width = "md",
-  className,
-}: Bound<G, string>) {
+export function SelectSetting<G extends GroupId>({ group, path, width = "md", className }: Bound<G, string>) {
   const field = useField(group, path)
   const values = field.node.choices?.values ?? []
   const labels = group.choiceLabels(path)?.names
@@ -314,12 +309,7 @@ export function ColourSetting<G extends GroupId>({ group, path, width = "md", cl
 }
 
 /** A list of plain strings edited as chips with an inline add input. */
-export function StringListSetting<G extends GroupId>({
-  group,
-  path,
-  width = "full",
-  className,
-}: Bound<G, string[]>) {
+export function StringListSetting<G extends GroupId>({ group, path, width = "full", className }: Bound<G, string[]>) {
   const field = useField(group, path)
   const held = group.read(path)
   const values = Array.isArray(held) ? held.filter((item): item is string => typeof item === "string") : []
@@ -373,9 +363,9 @@ export function DaysSetting<G extends GroupId>({ group, path, className }: Bound
                   path,
                   on
                     ? chosen.filter((item) => item !== day.value)
-                    : WEEKDAYS.filter((candidate) => candidate.value === day.value || chosen.includes(candidate.value)).map(
-                        (candidate) => candidate.value,
-                      ),
+                    : WEEKDAYS.filter(
+                        (candidate) => candidate.value === day.value || chosen.includes(candidate.value),
+                      ).map((candidate) => candidate.value),
                 )
               }
             >

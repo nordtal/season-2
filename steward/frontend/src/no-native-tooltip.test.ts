@@ -18,6 +18,7 @@ const OWN_TITLE = new Map<string, string>([
   ["EmptyState", "the empty state's line"],
   ["FormSection", "the section's heading"],
   ["Inspector", "the inspector's heading"],
+  ["NpcDialogueSettings", "the topic's heading"],
   ["PageHead", "the page's heading"],
   ["Panel", "the panel's heading"],
   ["RouterCard", "the card's heading"],

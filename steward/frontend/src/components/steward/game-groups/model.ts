@@ -1,5 +1,5 @@
 import type { ConfigEntry } from "@/lib/api"
-import type { SectionValues } from "@/components/steward/repeatable-cards"
+export type SectionValues = Record<string, string>
 
 /** The list whose entries hold every one of `keys`, or none when the jar sends another shape. */
 export function listEntry(entries: ConfigEntry[], keys: readonly string[]): ConfigEntry | undefined {

@@ -46,6 +46,22 @@ function backend({
     "fetch",
     vi.fn<(url: string, init?: { method?: string; body?: string }) => Promise<Response>>(async (url, init) => {
       const method = init?.method ?? "GET"
+      if (url === "/api/setting-groups" && method === "PUT") {
+        const body: unknown = JSON.parse(init?.body ?? "null")
+        puts.push({ group: "batch", body })
+        const items =
+          typeof body === "object" && body !== null && "groups" in body && Array.isArray(body.groups) ? body.groups : []
+        const documents = items
+          .map((item: unknown) => {
+            if (typeof item !== "object" || item === null || !("service" in item) || !("name" in item)) return null
+            const id = `${String(item.service)}/${String(item.name)}`
+            return isGroupId(id) ? documentOf(id, held[id], "r2") : null
+          })
+          .filter((doc): doc is NonNullable<typeof doc> => doc !== null)
+        return refuse
+          ? json(refuse, 422)
+          : json({ documents, reload: { status: "APPLIED", message: { key: "steward.said.message" } } })
+      }
       if (url.startsWith(GROUPS)) {
         const id = url.slice(GROUPS.length)
         if (!isGroupId(id)) throw new Error(`no group ${id}`)
@@ -108,12 +124,16 @@ describe("the Gameplay topic", { timeout: 15_000 }, () => {
 
     fireEvent.keyDown(window, { key: "s", ctrlKey: true })
 
-    await waitFor(() => expect(puts).toHaveLength(2))
-    expect(puts).toContainEqual({
-      group: "smp/deaths-and-graves",
-      body: { revision: "r1", changes: { "death-penalty": 8 } },
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(puts[0]).toEqual({
+      group: "batch",
+      body: {
+        groups: [
+          { service: "smp", name: "deaths-and-graves", revision: "r1", changes: { "death-penalty": 8 } },
+          { service: "smp", name: "rails", revision: "r1", changes: { "top-speed": 40 } },
+        ],
+      },
     })
-    expect(puts).toContainEqual({ group: "smp/rails", body: { revision: "r1", changes: { "top-speed": 40 } } })
   })
 
   it("keeps a half-typed number out of the draft and names the field in the SaveBar", async () => {

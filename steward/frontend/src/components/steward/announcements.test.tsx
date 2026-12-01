@@ -46,6 +46,7 @@ const TEMPLATE: DocumentView = {
   revision: "",
 }
 
+
 function draft(id: number, document: Document, channels: Record<string, string>): AnnouncementView {
   return {
     id,

@@ -1,7 +1,6 @@
 import type { ConfigDocument, ConfigLocation } from "@/lib/api"
 import type { Language } from "@/lib/message-text"
-import { isGroupId, leafPaths, nodeAt, settingGroup, valueAt } from "@/lib/setting-groups"
-import type { Json } from "@/lib/setting-rules"
+import { isGroupId, leafPaths, nodeAt, settingGroup } from "@/lib/setting-groups"
 
 /**
  * Settings search for the command palette. Secrets are excluded by `leafPaths` and by `document.values`.
@@ -14,12 +13,23 @@ export type SearchableSetting = {
   valueText: string
 }
 
-function flattenValue(value: Json | undefined): string {
+function flattenValue(value: unknown): string {
   if (value === undefined || value === null) return ""
   if (typeof value === "string") return value
   if (typeof value === "number" || typeof value === "boolean") return String(value)
   if (Array.isArray(value)) return value.map(flattenValue).filter(Boolean).join(" ")
-  return Object.values(value).map(flattenValue).filter(Boolean).join(" ")
+  if (typeof value === "object") return Object.values(value).map(flattenValue).filter(Boolean).join(" ")
+  return ""
+}
+
+function readPath(root: Record<string, unknown>, path: string): unknown {
+  let current: unknown = root
+  for (const part of path.split(".")) {
+    if (current === null || current === undefined || typeof current !== "object" || Array.isArray(current))
+      return undefined
+    current = Reflect.get(current, part)
+  }
+  return current
 }
 
 export function entryHaystack(entry: SearchableSetting): string {
@@ -54,7 +64,8 @@ export function searchAcross(
     for (const path of leafPaths(group.schema)) {
       const node = nodeAt(group.schema, path)
       if (!node || node.secret) continue
-      const held = values !== undefined && typeof values === "object" && values !== null ? valueAt(values as Json, path) : undefined
+      const held =
+        values !== undefined && typeof values === "object" && values !== null ? readPath(values, path) : undefined
       const entry: SearchableSetting = {
         path,
         label: node.label,

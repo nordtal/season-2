@@ -202,4 +202,41 @@ describe("useSettingGroup", () => {
     await waitFor(() => expect(result.current.changes).toBe(0))
     expect(puts).toHaveLength(2)
   })
+
+  it("drops a draft value reverted back to the stored value during a failed save", async () => {
+    let finish: ((response: Response) => void) | undefined
+    backend(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const { result } = mount()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => result.current.set("death-penalty", 8))
+    act(() => result.current.save())
+    await waitFor(() => expect(result.current.saving).toBe(true))
+
+    // Revert back to the stored value (5) while the save is in flight.
+    act(() => result.current.set("death-penalty", 5))
+    act(() => finish?.(json({ error: "Bad gateway." }, 502)))
+    await waitFor(() => expect(result.current.saving).toBe(false))
+
+    expect(result.current.get("death-penalty")).toBe(5)
+    expect(result.current.changes).toBe(0)
+  })
+
+  it("reports environment-overridden paths from the loaded document", async () => {
+    const doc = { ...documentOf(ID), environment: ["death-penalty"] }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json(doc)),
+    )
+    const { result } = mount()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    expect(result.current.environmentOverridden("death-penalty")).toBe(true)
+    expect(result.current.environmentOverridden("grave-max-age-hours")).toBe(false)
+  })
 })

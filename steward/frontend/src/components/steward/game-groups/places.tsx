@@ -1,30 +1,15 @@
-import { PlusIcon } from "@/components/ui/icons"
 import { type ReactNode, useId, useState } from "react"
 
 import type { ConfigEntry } from "@/lib/api"
 import { type Choice, choiceFor, worldIcon } from "@/lib/references"
-import { FieldProblem, ScalarControl } from "@/components/steward/config-controls"
-import { useBreach, useBreaches } from "@/components/steward/breach-context"
-import { Empty } from "@/components/steward/query-state"
-import { Hint } from "@/components/steward/status"
-import { Mark, useChoices } from "@/components/steward/reference-picker"
-import { type SectionValues, blankSection, notSaved } from "@/components/steward/repeatable-cards"
-import { AREA, LABEL, type PlaceShape, shapeOf, text } from "@/components/steward/game-groups/model"
+import { Mark, ReferencePicker, useChoices } from "@/components/steward/reference-picker"
+import { AREA, LABEL, type PlaceShape, type SectionValues, shapeOf, text } from "@/components/steward/game-groups/model"
 import { NumberInput } from "@/components/steward/game-groups/parts"
 import { TakePosition, takenValues } from "@/components/steward/game-groups/take-position"
 import { EntryDialog, Labelled } from "@/components/steward/game-groups/tiles"
-import { Button } from "@/components/ui/button"
-import { mostEntries } from "@/lib/setting-rules"
+import { Input } from "@/components/ui/input"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
-
-/** The words of a list of places: its Add button, a place without a label, and the empty list. */
-const WORDS = {
-  area: { add: "steward.game.area", numbered: "steward.game.area-numbered", none: "steward.game.no-areas" },
-  block: { add: "steward.game.block", numbered: "steward.game.block-numbered", none: "steward.game.no-blocks" },
-  point: { add: "steward.game.point", numbered: "steward.game.point-numbered", none: "steward.game.no-points" },
-  spot: { add: "steward.game.spot", numbered: "steward.game.spot-numbered", none: "steward.game.no-spots" },
-} as const
 
 /** The fields of one place by key, its values by key, and how its values change, several at once for a take. */
 type Place = {
@@ -208,12 +193,11 @@ function Other({ id, place, field, disabled }: { id: string; place: Place; field
   }
   return (
     <Labelled id={`${id}-${field.key}`} label={field.label}>
-      <ScalarControl
+      <Input
         id={`${id}-${field.key}`}
-        entry={field}
         value={text(place.values, field.key)}
         disabled={disabled}
-        onChange={(value) => place.onChange({ [field.key]: value })}
+        onChange={(event) => place.onChange({ [field.key]: event.target.value })}
       />
     </Labelled>
   )
@@ -233,24 +217,42 @@ function PlaceFields({ id, place, disabled }: { id: string; place: Place; disabl
     <div className="flex flex-col gap-4">
       {label ? (
         <Labelled id={`${id}.${LABEL}`} label={label.label}>
-          <ScalarControl
+          <Input
             id={`${id}.${LABEL}`}
-            entry={label}
             value={text(place.values, LABEL)}
             disabled={disabled}
-            onChange={(value) => place.onChange({ [LABEL]: value })}
+            onChange={(event) => place.onChange({ [LABEL]: event.target.value })}
           />
         </Labelled>
       ) : null}
       {world ? (
         <Labelled id={`${id}-world`} label={world.label}>
-          <ScalarControl
-            id={`${id}-world`}
-            entry={world}
-            value={text(place.values, "world")}
-            disabled={disabled}
-            onChange={(value) => place.onChange({ world: value })}
-          />
+          {world.refers ? (
+            <ReferencePicker
+              id={`${id}-world`}
+              label={world.label}
+              reference={world.refers}
+              values={text(place.values, "world") ? [text(place.values, "world")] : []}
+              multi={false}
+              disabled={disabled}
+              typed={
+                <Input
+                  id={`${id}-world`}
+                  value={text(place.values, "world")}
+                  disabled={disabled}
+                  onChange={(event) => place.onChange({ world: event.target.value })}
+                />
+              }
+              onChange={(values) => place.onChange({ world: values[0] ?? "" })}
+            />
+          ) : (
+            <Input
+              id={`${id}-world`}
+              value={text(place.values, "world")}
+              disabled={disabled}
+              onChange={(event) => place.onChange({ world: event.target.value })}
+            />
+          )}
         </Labelled>
       ) : null}
       {place.takes ? (
@@ -386,109 +388,5 @@ export function FixedPlace({
         />
       ) : null}
     </>
-  )
-}
-
-/** A list of places, such as the protected areas: a tile for each, and Add, which opens the new one's dialog. */
-export function PlaceList({
-  entry,
-  value,
-  disabled,
-  onChange,
-}: {
-  entry: ConfigEntry
-  value: SectionValues[]
-  disabled: boolean
-  onChange: (value: SectionValues[]) => void
-}) {
-  const [chosen, choose] = useState<number | null>(null)
-  /** The area Add just made, as it was made: closed untouched, it goes again, so a stray click saves nothing. */
-  const [added, setAdded] = useState<{ index: number; values: SectionValues } | null>(null)
-  const breach = useBreach(entry.path)
-  const breachAt = useBreaches()
-  const fields = entry.template ?? []
-  const shape = shapeOf(
-    entry.position,
-    fields.map((field) => field.key),
-  )
-  if (shape === undefined) return null
-  /** A labelled place is named by its label, as a card is by its name; without one, by its place in the list. */
-  /** A labelled point in its game's one world is a point, not a block. */
-  const point = fields.some((field) => field.key === LABEL) && !fields.some((field) => field.key === "world")
-  const words = WORDS[shape === "area" ? "area" : shape === "spot" ? "spot" : point ? "point" : "block"]
-  const name = (index: number) => labelOf({ fields, values: value[index] }) || t(words.numbered, { index: index + 1 })
-  const invalid = (index: number) => fields.some((field) => breachAt(`${entry.path}.${index}.${field.key}`) !== null)
-  const placeAt = (index: number): Place => ({
-    shape,
-    fields,
-    values: value[index],
-    takes: entry.position !== undefined,
-    unsaved: (key) => notSaved(entry, index, key, text(value[index], key)),
-    onChange: (changes) => onChange(value.map((section, at) => (at === index ? { ...section, ...changes } : section))),
-  })
-  const open = chosen !== null && chosen < value.length ? chosen : null
-  const most = mostEntries(entry.rules)
-  const full = most !== undefined && value.length >= most
-
-  return (
-    <div className="flex flex-col gap-2">
-      {value.length === 0 ? (
-        <Empty title={t(words.none)} />
-      ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-2">
-          {value.map((section, index) => (
-            <li key={index}>
-              <PlaceTile
-                place={{ shape, fields, values: section }}
-                label={name(index)}
-                invalid={invalid(index)}
-                onOpen={() => choose(index)}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-      <FieldProblem id={`${entry.path}-breach`} problem={breach} />
-      <div>
-        <Hint tip={full ? t("steward.settings.list-full", { most }) : undefined}>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={disabled || full}
-            onClick={() => {
-              // A new area starts in the world of the one before it, which is where the next one usually is.
-              const before = value.at(-1)
-              const blank = blankSection(fields)
-              const made = before === undefined ? blank : { ...blank, world: text(before, "world") }
-              onChange([...value, made])
-              setAdded({ index: value.length, values: made })
-              choose(value.length)
-            }}
-          >
-            <PlusIcon aria-hidden />
-            {t(words.add)}
-          </Button>
-        </Hint>
-      </div>
-      {open !== null ? (
-        <PlaceDialog
-          id={`${entry.path}.${open}`}
-          name={name(open)}
-          place={placeAt(open)}
-          disabled={disabled}
-          onRemove={() => onChange(value.filter((_, at) => at !== open))}
-          onClose={() => {
-            const section = added !== null && added.index === open ? value[open] : undefined
-            const untouched =
-              section !== undefined &&
-              Object.keys({ ...section, ...added?.values }).every((key) => section[key] === added?.values[key])
-            if (untouched) onChange(value.filter((_, at) => at !== open))
-            setAdded(null)
-            choose(null)
-          }}
-        />
-      ) : null}
-    </div>
   )
 }

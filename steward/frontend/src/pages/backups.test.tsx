@@ -8,6 +8,7 @@ import { BackupRunDetailPage, BackupsPage } from "@/pages/backups"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { asButton, asElement, asInput } from "@/lib/test-elements"
 import { changesOf, configSaved } from "@/lib/query-fixtures"
+import { documentOf } from "@/lib/setting-fixtures"
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -16,96 +17,19 @@ function json(status: number, body: unknown): Response {
   })
 }
 
-const FILE = "steward/steward"
+const FILE = "network/backup"
 const IDENTIFIER_PATTERN = /\b\d{17,20}\b/
 
-function entry(over: Record<string, unknown>) {
-  return {
-    path: "backup.at",
-    key: "at",
-    label: "At",
-    explanation: "",
-    noExplanationNeeded: true,
-    filled: false,
-    value: "",
-    items: [],
-    kind: "SCALAR",
-    type: "STRING",
-    editable: true,
-    secret: false,
-    environmentOverridden: false,
-    ...over,
-  }
-}
-
-function stewardConfig() {
-  return {
-    service: "steward",
-    name: "steward",
-    path: FILE,
-    label: "",
-    live: true,
-    readable: true,
-    writable: true,
-    revision: "rev-1",
-    entries: [
-      entry({ path: "backup.at", key: "at", label: "At", value: "04:45" }),
-      /** A LIST key with two days, so the file's value differs from the default of all seven. */
-      entry({
-        path: "backup.days",
-        key: "days",
-        label: "Days",
-        kind: "LIST",
-        value: undefined,
-        items: ["MONDAY", "THURSDAY"],
-      }),
-    ],
-  }
-}
-
-const RUNS_FILE = "steward-agent/runs"
-
-function runsConfig() {
-  return {
-    service: "steward-agent",
-    name: "runs",
-    path: RUNS_FILE,
-    label: "",
-    live: true,
-    readable: true,
-    writable: true,
-    revision: "rev-9",
-    entries: [
-      entry({
-        path: "backup.retention.daily",
-        key: "daily",
-        label: "Daily",
-        value: "14",
-        type: "INTEGER",
-      }),
-      entry({
-        path: "backup.retention.weekly",
-        key: "weekly",
-        label: "Weekly",
-        value: "8",
-        type: "INTEGER",
-      }),
-      entry({
-        path: "backup.retention.monthly",
-        key: "monthly",
-        label: "Monthly",
-        value: "6",
-        type: "INTEGER",
-      }),
-      entry({
-        path: "backup.retention.collapse-after-days",
-        key: "collapse-after-days",
-        label: "Collapse after",
-        value: "3",
-        type: "INTEGER",
-      }),
-    ],
-  }
+function backupConfig() {
+  return documentOf(
+    "network/backup",
+    {
+      at: "04:45",
+      days: ["MONDAY", "THURSDAY"],
+      retention: { daily: 14, weekly: 8, monthly: 6, "collapse-after-days": 3 },
+    },
+    "rev-1",
+  )
 }
 
 function run(over: Record<string, unknown> = {}) {
@@ -170,47 +94,25 @@ function backend(
   over: {
     config?: unknown
     put?: (body: unknown) => Response
-    putRuns?: (body: unknown) => Response
     runs?: { id: number }[]
     /** The runs only `/api/updates/{id}` answers, as an old one beyond the list's limit. */
     one?: { id: number }[]
     backups?: unknown[]
     backupsDown?: boolean
     people?: Person[]
-    /** steward-agent has not published its runs group yet. */
-    noRuns?: boolean
   } = {},
 ) {
   return vi.fn<(url: string, init?: { method?: string; body?: string }) => Promise<Response>>(async (url, init) => {
     if (url === "/api/setting-groups") {
       return json(200, [
-        { service: "steward", name: "steward", path: FILE, label: "", live: true, readable: true, writable: true },
-        ...(over.noRuns
-          ? []
-          : [
-              {
-                service: "steward-agent",
-                name: "runs",
-                path: RUNS_FILE,
-                label: "",
-                live: true,
-                readable: true,
-                writable: true,
-              },
-            ]),
+        { service: "network", name: "backup", path: FILE, label: "", live: true, readable: true, writable: true },
       ])
-    }
-    if (url === `/api/setting-groups/${RUNS_FILE}`) {
-      if (init?.method === "PUT") {
-        return (over.putRuns ?? (() => json(200, configSaved(runsConfig()))))(JSON.parse(init?.body ?? ""))
-      }
-      return json(200, runsConfig())
     }
     if (url === `/api/setting-groups/${FILE}`) {
       if (init?.method === "PUT") {
-        return (over.put ?? (() => json(200, configSaved(stewardConfig()))))(JSON.parse(init?.body ?? ""))
+        return (over.put ?? (() => json(200, configSaved(backupConfig()))))(JSON.parse(init?.body ?? ""))
       }
-      return json(200, over.config ?? stewardConfig())
+      return json(200, over.config ?? backupConfig())
     }
     if (url === "/api/backups") {
       if (over.backupsDown) return json(500, { error: "The catalogue is not readable." })
@@ -295,7 +197,7 @@ afterEach(() => {
 const rowOf = async (file: string) => asElement((await screen.findByText(file)).closest("tr"))
 
 describe("BackupsPage - the schedule dialog carries the retention numbers now (item 9)", () => {
-  it("reads retention out of steward-agent's runs group, since the run applies it", async () => {
+  it("reads schedule and retention out of network/backup", async () => {
     vi.stubGlobal("fetch", backend({}))
     draw()
 
@@ -303,31 +205,17 @@ describe("BackupsPage - the schedule dialog carries the retention numbers now (i
 
     const daily = asInput(await screen.findByLabelText("Daily"))
     expect(daily.value).toBe("14")
+    expect(screen.getByDisplayValue("04:45")).toBeTruthy()
   })
 
-  it("draws steward's own fields while steward-agent has not published its runs group", async () => {
-    vi.stubGlobal("fetch", backend({ noRuns: true }))
-    draw()
-
-    fireEvent.click(await screen.findByRole("button", { name: "Schedule" }))
-
-    expect(asInput(await screen.findByLabelText("At")).value).toBe("04:45")
-    expect(screen.queryByLabelText("Daily")).toBeNull()
-  })
-
-  it("saves a retention change into the runs group and leaves steward's own group alone", async () => {
-    let toRuns: unknown
-    let toSteward: unknown
+  it("saves a retention change into network/backup", async () => {
+    let sent: unknown
     vi.stubGlobal(
       "fetch",
       backend({
         put: (body) => {
-          toSteward = body
-          return json(200, configSaved(stewardConfig()))
-        },
-        putRuns: (body) => {
-          toRuns = body
-          return json(200, configSaved(runsConfig()))
+          sent = body
+          return json(200, configSaved(backupConfig()))
         },
       }),
     )
@@ -337,9 +225,8 @@ describe("BackupsPage - the schedule dialog carries the retention numbers now (i
     fireEvent.change(asInput(await screen.findByLabelText("Daily")), { target: { value: "7" } })
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
-    await waitFor(() => expect(toRuns).toBeTruthy())
-    expect(toRuns).toEqual({ revision: "rev-9", changes: { "backup.retention.daily": "7" } })
-    expect(toSteward).toBeUndefined()
+    await waitFor(() => expect(sent).toBeTruthy())
+    expect(sent).toEqual({ revision: "rev-1", changes: { "retention.daily": 7 } })
   })
 
   it("draws the weekdays the file actually chose, not seven decorative ones", async () => {
@@ -360,7 +247,7 @@ describe("BackupsPage - the schedule dialog carries the retention numbers now (i
       backend({
         put: (body) => {
           sent = body
-          return json(200, configSaved(stewardConfig()))
+          return json(200, configSaved(backupConfig()))
         },
       }),
     )
@@ -372,7 +259,7 @@ describe("BackupsPage - the schedule dialog carries the retention numbers now (i
 
     await waitFor(() => expect(sent).toBeTruthy())
     /** In week order and as a list, because a list of one flattens to a scalar. */
-    expect(changesOf(sent)["backup.days"]).toEqual(["MONDAY", "TUESDAY", "THURSDAY"])
+    expect(changesOf(sent).days).toEqual(["MONDAY", "TUESDAY", "THURSDAY"])
   })
 
   it("says so when every day has been turned off, because that is no backup at all", async () => {

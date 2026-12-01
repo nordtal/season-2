@@ -109,7 +109,7 @@ export function RemoveButton({ name, disabled, onRemove }: { name: string; disab
           type="button"
           variant="ghost"
           size="icon-sm"
-          aria-label={t("steward.settings.remove", { what: name })}
+          aria-label={t("steward.form.remove-named", { name })}
           disabled={disabled}
         >
           <TrashIcon aria-hidden />

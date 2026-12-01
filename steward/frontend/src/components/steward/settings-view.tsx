@@ -62,7 +62,7 @@ export function TreeView<L>({
   renderLeaf,
   save,
   above,
-  searchLabel = t("steward.settings.search-file"),
+  searchLabel,
 }: {
   file: string
   nodes: TreeNode<L>[]
@@ -73,7 +73,7 @@ export function TreeView<L>({
   renderLeaf: (leaf: TreeLeaf<L>, highlight: Highlight | null) => ReactNode
   save: ReactNode
   above?: ReactNode
-  searchLabel?: string
+  searchLabel: string
 }) {
   const [query, setQuery] = useState("")
   const [highlight, setHighlight] = useState<Highlight | null>(null)
@@ -128,9 +128,7 @@ export function TreeView<L>({
       {notice ? <p className="text-sm text-muted-foreground">{notice}</p> : null}
       {above}
       {shown.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {query.trim() ? t("steward.settings.no-match") : t("steward.settings.empty-file")}
-        </p>
+        <p className="text-sm text-muted-foreground">{t("steward.settings.no-match")}</p>
       ) : (
         <NodeList
           nodes={shown}

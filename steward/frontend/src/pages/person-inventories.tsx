@@ -291,7 +291,7 @@ function StackSlot({
             {stack.displayName && stack.displayName !== baseName && baseName !== stack.item ? (
               <span className="truncate text-caption text-muted-foreground">{baseName}</span>
             ) : null}
-            <span className="truncate font-mono text-caption text-muted-foreground">{stack.item}</span>
+            <span className="break-all font-mono text-caption text-muted-foreground">{stack.item}</span>
           </div>
         </div>
 

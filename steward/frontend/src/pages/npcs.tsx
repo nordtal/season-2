@@ -76,7 +76,15 @@ function compareRows(a: Row, b: Row, sort: Sort): number {
 }
 
 /** Keeps one row live with any browser draft edited in another tab. */
-function NpcNameCell({ row }: { row: Row }) {
+function NpcNameCell({
+  row,
+  linkRef,
+  onFocus,
+}: {
+  row: Row
+  linkRef?: (element: HTMLAnchorElement | null) => void
+  onFocus?: () => void
+}) {
   const draft = useNpcDraft(row.id)
   const npc = draft?.npc ?? row.npc
   const en = npc.name.en.trim()
@@ -87,7 +95,9 @@ function NpcNameCell({ row }: { row: Row }) {
       <NpcHead npc={npc} />
       <span className="flex min-w-0 flex-col">
         <Link
+          ref={linkRef}
           {...npcPath(npc.id)}
+          onFocus={onFocus}
           className="truncate rounded-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {npcTitle(npc)}
@@ -253,6 +263,7 @@ function NpcList() {
   const duplicate = useDuplicateNpc()
   const remove = useRemoveNpc()
   const searchRef = useRef<HTMLInputElement>(null)
+  const rowLinks = useRef(new Map<string, HTMLAnchorElement>())
   const [query, setQuery] = useState("")
   const [world, setWorld] = useState(ALL_WORLDS)
   const [sort, setSort] = useState<Sort>({ key: "name", descending: false })
@@ -302,6 +313,11 @@ function NpcList() {
     return null
   }, [selectedId, visibleRows])
 
+  const selectRow = (id: string) => {
+    setSelectedId(id)
+    rowLinks.current.get(id)?.focus()
+  }
+
   const moveSelection = (delta: number) => {
     if (visibleRows.length === 0) return
     const current = activeId ? visibleRows.findIndex((row) => row.id === activeId) : -1
@@ -311,7 +327,7 @@ function NpcList() {
           ? 0
           : visibleRows.length - 1
         : Math.max(0, Math.min(visibleRows.length - 1, current + delta))
-    setSelectedId(visibleRows[next].id)
+    selectRow(visibleRows[next].id)
   }
 
   useShortcut({
@@ -402,7 +418,16 @@ function NpcList() {
       sortKey: "name",
       phone: { line: 1, side: "start" },
       waiting: <SkeletonText width="long" className="max-w-40" />,
-      render: (row) => <NpcNameCell row={row} />,
+      render: (row) => (
+        <NpcNameCell
+          row={row}
+          linkRef={(element) => {
+            if (element) rowLinks.current.set(row.id, element)
+            else rowLinks.current.delete(row.id)
+          }}
+          onFocus={() => setSelectedId(row.id)}
+        />
+      ),
     },
     {
       head: t("steward.npcs.place"),
@@ -472,8 +497,7 @@ function NpcList() {
               else searchRef.current?.blur()
             } else if (event.key === "ArrowDown" && visibleRows.length > 0) {
               event.preventDefault()
-              setSelectedId(visibleRows[0].id)
-              searchRef.current?.blur()
+              selectRow(visibleRows[0].id)
             } else if (event.key === "Enter" && visibleRows.length > 0) {
               event.preventDefault()
               open(visibleRows[0].id)

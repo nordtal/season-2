@@ -25,7 +25,7 @@ import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { Segmented, type SegmentedOption } from "@/components/steward/segmented"
 import { Stat } from "@/components/steward/stat"
-import { StatusBadge, Tip, type Tone } from "@/components/steward/status"
+import { Hint, StatusBadge, Tip, type Tone } from "@/components/steward/status"
 import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
 
@@ -213,7 +213,7 @@ export function PaymentsTable({
     },
     {
       head: "",
-      phone: { line: 3, side: "end" },
+      phone: (payment) => (payment.shareUrl || payment.status === "OPEN" ? { line: 5, side: "wide" } : null),
       render: (payment) => (
         <div className="flex items-center justify-end gap-2">
           {payment.shareUrl ? (
@@ -224,9 +224,9 @@ export function PaymentsTable({
               </a>
             </Button>
           ) : payment.status !== "OPEN" ? (
-            <Tip content={t("steward.payments.no-tab")} className="text-xs text-muted-foreground">
-              {NO_VALUE}
-            </Tip>
+            <Hint tip={t("steward.payments.no-tab")}>
+              <span className="text-xs text-muted-foreground">{NO_VALUE}</span>
+            </Hint>
           ) : null}
           {payment.status === "OPEN" ? <SettleAction reference={payment.reference} /> : null}
         </div>
@@ -350,7 +350,6 @@ export function PaymentsPage() {
                       options={statusOptions}
                       onChange={selectChip}
                       ariaLabel={t("steward.payments.status")}
-                      className="max-w-full overflow-x-auto"
                     />
                   </FilterBar>
 

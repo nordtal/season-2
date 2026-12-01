@@ -292,5 +292,14 @@ describe("PersonPage - one person on an address of their own", () => {
     expect(await screen.findByText("Level 12")).toBeTruthy()
     expect(screen.getByText("held by SMP")).toBeTruthy()
     expect(screen.getByText("NS")).toBeTruthy()
+
+    const detailsToggle = screen.getByRole("button", { name: "Details" })
+    expect(detailsToggle.getAttribute("aria-expanded")).toBe("false")
+
+    fireEvent.click(screen.getByRole("button", { name: /minecraft:netherite_sword/i }))
+    const matches = await screen.findAllByText("minecraft:netherite_sword")
+    const itemId = matches.find((element) => element.className.includes("font-mono"))
+    expect(itemId?.className).toContain("break-all")
+    expect(itemId?.className).not.toContain("truncate")
   })
 })

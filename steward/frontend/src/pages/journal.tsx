@@ -231,19 +231,23 @@ function OpenNow() {
               {open.map((alert) => {
                 const action = alertTargetLink(alert)
                 return (
-                  <li key={alertKey(alert)} data-alert={alert.level} className="flex flex-col gap-2 py-3">
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <li
+                    key={alertKey(alert)}
+                    data-alert={alert.level}
+                    className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
+                  >
+                    <div className="flex min-w-0 flex-1 flex-col gap-2">
                       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                         <StatusBadge tone={alert.level}>{t("alert.level", { level: alert.level })}</StatusBadge>
                         <span className="min-w-0 text-sm font-medium break-words">
                           {formatAlertMessage(alert.title)}
                         </span>
                       </div>
-                      <Button asChild variant="outline" size="sm" className="shrink-0 self-start sm:self-auto">
-                        <Link to={action.to}>{action.label}</Link>
-                      </Button>
+                      <AlertLines alert={alert} meters />
                     </div>
-                    <AlertLines alert={alert} meters />
+                    <Button asChild variant="outline" size="sm" className="shrink-0 self-start">
+                      <Link to={action.to}>{action.label}</Link>
+                    </Button>
                   </li>
                 )
               })}
@@ -585,7 +589,6 @@ export function JournalPage() {
             options={KIND_OPTIONS}
             onChange={setKind}
             ariaLabel={t("steward.journal.kind-filter")}
-            className="max-w-full overflow-x-auto"
           />
           <Segmented
             value={windowChoice}

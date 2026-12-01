@@ -22,6 +22,7 @@ import {
 } from "@/lib/queries"
 import { keys } from "@/lib/query-keys"
 import { Empty, Failure, Skeleton, SkeletonText } from "@/components/steward/query-state"
+import { Hint } from "@/components/steward/status"
 import { ChangedCount } from "@/components/steward/group-form"
 import { announceSave } from "@/lib/announce-save"
 import { Button } from "@/components/ui/button"
@@ -160,6 +161,7 @@ export function NotificationsDialog({ state }: { state: NotificationActions }) {
 function ThisDevice({ state }: { state: NotificationActions }) {
   const subscribed = Boolean(state.subscription.data)
   const busy = state.subscribe.isPending || state.unsubscribe.isPending
+  const unavailable = !subscribed && !state.publicKey.isPending && !state.publicKey.data?.publicKey
   const failure = state.subscribe.error ?? state.unsubscribe.error
 
   return (
@@ -171,23 +173,25 @@ function ThisDevice({ state }: { state: NotificationActions }) {
             {subscribed ? t("steward.notifications.on") : t("steward.notifications.off")}
           </span>
         </div>
-        <Button
-          type="button"
-          variant={subscribed ? "outline" : "default"}
-          size="sm"
-          className="shrink-0"
-          disabled={busy || (!subscribed && !state.publicKey.data?.publicKey)}
-          onClick={() => {
-            if (subscribed) {
-              state.unsubscribe.mutate()
-            } else if (state.publicKey.data?.publicKey) {
-              state.subscribe.mutate(state.publicKey.data.publicKey)
-            }
-          }}
-        >
-          {subscribed ? <BellSlashIcon aria-hidden /> : <TERM_ICON.alert aria-hidden />}
-          {subscribed ? t("steward.notifications.turn-off") : t("steward.notifications.turn-on")}
-        </Button>
+        <Hint tip={unavailable ? t("steward.notifications.not-configured") : undefined}>
+          <Button
+            type="button"
+            variant={subscribed ? "outline" : "secondary"}
+            size="sm"
+            className="shrink-0"
+            disabled={busy || (!subscribed && !state.publicKey.data?.publicKey)}
+            onClick={() => {
+              if (subscribed) {
+                state.unsubscribe.mutate()
+              } else if (state.publicKey.data?.publicKey) {
+                state.subscribe.mutate(state.publicKey.data.publicKey)
+              }
+            }}
+          >
+            {subscribed ? <BellSlashIcon aria-hidden /> : <TERM_ICON.alert aria-hidden />}
+            {subscribed ? t("steward.notifications.turn-off") : t("steward.notifications.turn-on")}
+          </Button>
+        </Hint>
       </div>
       {failure ? (
         <p role="alert" className="text-xs break-words text-destructive">
@@ -474,18 +478,20 @@ function DeviceRow({
         </span>
       </div>
       <Popover open={testing} onOpenChange={setTesting}>
-        <PopoverTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="shrink-0"
-            disabled={busy}
-            aria-label={t("steward.notifications.send-test", { name })}
-          >
-            <PaperPlaneTiltIcon aria-hidden />
-          </Button>
-        </PopoverTrigger>
+        <Hint tip={testing ? undefined : t("steward.notifications.send-test", { name })}>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="shrink-0"
+              disabled={busy}
+              aria-label={t("steward.notifications.send-test", { name })}
+            >
+              <PaperPlaneTiltIcon aria-hidden />
+            </Button>
+          </PopoverTrigger>
+        </Hint>
         <PopoverContent align="end" className="w-60 p-1">
           <p className="px-2 py-1.5 text-xs text-muted-foreground">{t("steward.notifications.test-notifications")}</p>
           <ul className="flex flex-col">
@@ -513,17 +519,19 @@ function DeviceRow({
           </ul>
         </PopoverContent>
       </Popover>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        className="shrink-0"
-        disabled={busy}
-        aria-label={t("steward.notifications.remove-device", { name })}
-        onClick={() => state.forget.mutate(device.endpoint)}
-      >
-        <TrashIcon aria-hidden />
-      </Button>
+      <Hint tip={t("steward.notifications.remove-device", { name })}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="shrink-0"
+          disabled={busy}
+          aria-label={t("steward.notifications.remove-device", { name })}
+          onClick={() => state.forget.mutate(device.endpoint)}
+        >
+          <TrashIcon aria-hidden />
+        </Button>
+      </Hint>
     </li>
   )
 }

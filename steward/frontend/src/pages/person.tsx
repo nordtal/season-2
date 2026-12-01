@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router"
-import { ArrowRightIcon, CopyIcon, PencilSimpleIcon } from "@/components/ui/icons"
+import { ArrowRightIcon, CaretDownIcon, CopyIcon, PencilSimpleIcon } from "@/components/ui/icons"
+import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 
 import type { Grant, Person, PersonDetail } from "@/lib/api"
@@ -140,7 +141,7 @@ function PersonView({ detail }: { detail: PersonDetail }) {
         }
       />
 
-      <PersonStats detail={detail} />
+      <PersonStats detail={detail} tab={tab} />
 
       <TabsContent value="periods" className="mt-0">
         <PersonPeriods person={person} now={now} />
@@ -196,14 +197,35 @@ function EditableFigure({ value, label, onEdit }: { value: ReactNode; label: str
 }
 
 /** Without a person, each figure keeps its place with a bar. */
-function PersonStats({ detail }: { detail?: PersonDetail }) {
+function PersonStats({ detail, tab = "periods" }: { detail?: PersonDetail; tab?: PersonTab }) {
   const person = detail?.person
   const [editing, setEditing] = useState<"playtime" | "aura" | "spins" | null>(null)
+  const [phoneOverride, setPhoneOverride] = useState<{ tab: PersonTab; open: boolean } | null>(null)
+  const phoneExpanded = phoneOverride?.tab === tab ? phoneOverride.open : tab === "periods"
   const close = (open: boolean) => (open ? null : setEditing(null))
   const badge = "text-body font-normal"
   return (
-    <>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-5 rounded-md border border-border p-4 sm:grid-cols-3">
+    <div className="flex flex-col gap-2">
+      {detail ? (
+        <button
+          type="button"
+          aria-expanded={phoneExpanded}
+          onClick={() => setPhoneOverride({ tab, open: !phoneExpanded })}
+          className="flex min-h-control w-full items-center justify-between rounded-md border border-border px-3 py-2 text-label font-medium text-foreground outline-none hover:bg-control focus-visible:ring-2 focus-visible:ring-ring sm:hidden"
+        >
+          <span>{t("steward.people.details")}</span>
+          <CaretDownIcon
+            aria-hidden
+            className={cn("size-4 text-muted-foreground transition-transform", phoneExpanded && "rotate-180")}
+          />
+        </button>
+      ) : null}
+      <div
+        className={cn(
+          "grid grid-cols-2 gap-x-4 gap-y-5 rounded-md border border-border p-4 sm:grid sm:grid-cols-3",
+          detail && !phoneExpanded && "hidden",
+        )}
+      >
         <Stat
           label={t("steward.people.guild")}
           value={person ? <MemberBadge state={person.memberState} /> : undefined}
@@ -292,7 +314,7 @@ function PersonStats({ detail }: { detail?: PersonDetail }) {
       {person && editing === "playtime" ? <PlaytimeDialog person={person} open onOpenChange={close} /> : null}
       {person && editing === "aura" ? <AuraDialog person={person} open onOpenChange={close} /> : null}
       {person && editing === "spins" ? <SpinsDialog person={person} open onOpenChange={close} /> : null}
-    </>
+    </div>
   )
 }
 
@@ -366,12 +388,9 @@ function PersonPeriods({ person, now }: { person: Person; now: number }) {
                     {shortId(row.paymentRequestId)}
                   </Tip>
                 ) : (
-                  <Tip
-                    content={t("steward.people.request-gone", { source: choice(row.source) })}
-                    className="text-xs text-muted-foreground"
-                  >
-                    {NO_VALUE}
-                  </Tip>
+                  <Hint tip={t("steward.people.request-gone", { source: choice(row.source) })}>
+                    <span className="text-xs text-muted-foreground">{NO_VALUE}</span>
+                  </Hint>
                 ),
             },
           ]}

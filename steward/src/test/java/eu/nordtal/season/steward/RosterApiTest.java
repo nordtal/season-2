@@ -67,6 +67,11 @@ class RosterApiTest extends WebTestSupport {
             assertEquals(1, p2.getAsJsonArray("items").size());
             assertEquals(u2, firstId(p2));
             assertEquals(400, get("/api/people?after=not-a-cursor").statusCode());
+            assertEquals(
+                    400, get("/api/people?sort=seen&after=1%7Cnot-a-time%7C123").statusCode());
+            assertEquals(
+                    400,
+                    get("/api/people?sort=access&after=1%7Cnot-a-time%7C123").statusCode());
         } finally {
             sql("DELETE FROM smp_player WHERE discord_id IN ('" + u1 + "', '" + u2 + "', '" + u3 + "')");
             sql("DELETE FROM discord_user WHERE discord_id IN ('" + u1 + "', '" + u2 + "', '" + u3 + "')");
@@ -104,6 +109,13 @@ class RosterApiTest extends WebTestSupport {
                     && totals.get("paidCents").getAsLong() >= 700);
             assertTrue(totals.get("donationCents").getAsLong() >= 200);
             assertEquals(400, get("/api/payments?after=not-a-cursor").statusCode());
+            assertEquals(
+                    400,
+                    get("/api/payments?after=not-a-time_00000000-0000-0000-0000-000000000001")
+                            .statusCode());
+            assertEquals(
+                    400,
+                    get("/api/payments?after=2026-01-01T00:00:00Z_not-a-uuid").statusCode());
             assertEquals(400, get("/api/payments?status=BOGUS").statusCode());
             final JsonObject overdueBody =
                     GSON.fromJson(get("/api/payments?overdue=true").body(), JsonObject.class);

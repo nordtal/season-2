@@ -1428,7 +1428,6 @@ export type ConfigEntry = {
   template?: ConfigEntry[]
   sections?: ConfigEntry[][]
   choices?: ConfigChoices
-  protectedEntry?: ConfigProtectedEntry
   refers?: ConfigReference
   appliesWhen?: ConfigCondition
   rules?: ConfigRule[]
@@ -1878,11 +1877,6 @@ export type ConfigChoices = {
   strict: boolean
   names?: Record<string, string>
   icons?: Record<string, string>
-}
-
-export type ConfigProtectedEntry = {
-  field: string
-  value: string
 }
 
 export type ConfigReference = {

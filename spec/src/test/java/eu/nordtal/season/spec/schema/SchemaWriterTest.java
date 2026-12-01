@@ -10,11 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import eu.nordtal.season.spec.TestSpecs;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
 import eu.nordtal.season.spec.annotation.Explain;
-import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
-import eu.nordtal.season.spec.annotation.Order;
-import eu.nordtal.season.spec.annotation.Protected;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -298,88 +295,5 @@ class SchemaWriterTest {
         final SchemaNode payments = SchemaWriter.build(TestSpecs.Payments.class);
         assertFalse(payments.children().containsKey("reload"));
         assertFalse(payments.children().containsKey("save"));
-    }
-
-    // @Protected
-
-    @Test
-    void protectedIsRecordedOnAListOfNestedSettings() {
-        final SchemaNode schema = SchemaWriter.build(ProtectedListHolder.class);
-        assertEquals(
-                new SchemaNode.ProtectedEntry("tag", "en"),
-                schema.children().get("languages").protectedEntry());
-    }
-
-    @Test
-    void protectedIsNullWithoutTheAnnotation() {
-        final SchemaNode worldsList =
-                SchemaWriter.build(TestSpecs.Worlds.class).children().get("worlds");
-        assertNull(worldsList.protectedEntry());
-    }
-
-    @Test
-    void protectedNamingAMissingFieldIsRejected() {
-        final IllegalArgumentException error =
-                assertThrows(IllegalArgumentException.class, () -> SchemaWriter.build(ProtectedWithMissingField.class));
-        assertTrue(error.getMessage().contains("nope"), error.getMessage());
-    }
-
-    @Test
-    void protectedOnAScalarListIsRejected() {
-        assertThrows(IllegalArgumentException.class, () -> SchemaWriter.build(ProtectedOnScalarList.class));
-    }
-
-    @Test
-    void protectedOnAScalarIsRejected() {
-        assertThrows(IllegalArgumentException.class, () -> SchemaWriter.build(ProtectedOnScalar.class));
-    }
-
-    @ConfigSpec
-    public interface ProtectedListHolder {
-        @Order(1)
-        @Key("languages")
-        @Protected(field = "tag", value = "en")
-        default List<ProtectedElement> languages() {
-            return List.of();
-        }
-    }
-
-    @ConfigSpec
-    public interface ProtectedElement {
-        @Order(1)
-        @Key("tag")
-        default String tag() {
-            return "";
-        }
-    }
-
-    @ConfigSpec
-    public interface ProtectedWithMissingField {
-        @Order(1)
-        @Key("languages")
-        @Protected(field = "nope", value = "en")
-        default List<ProtectedElement> languages() {
-            return List.of();
-        }
-    }
-
-    @ConfigSpec
-    public interface ProtectedOnScalarList {
-        @Order(1)
-        @Key("tags")
-        @Protected(field = "tag", value = "en")
-        default List<String> tags() {
-            return List.of();
-        }
-    }
-
-    @ConfigSpec
-    public interface ProtectedOnScalar {
-        @Order(1)
-        @Key("tag")
-        @Protected(field = "tag", value = "en")
-        default String tag() {
-            return "en";
-        }
     }
 }

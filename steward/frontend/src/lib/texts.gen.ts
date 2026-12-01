@@ -812,11 +812,6 @@ export type TextArgs = {
     server: Arg["text"]
   }
   "steward.answer.inventory-unlinked": Record<string, never>
-  "steward.answer.keep-section": {
-    path: Arg["text"]
-    field: Arg["text"]
-    value: Arg["text"]
-  }
   "steward.answer.key-name": {
     most: Arg["number"]
   }

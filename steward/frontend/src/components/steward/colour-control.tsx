@@ -1,7 +1,5 @@
 import { useState } from "react"
 import { EyeIcon, EyeSlashIcon } from "@/components/ui/icons"
-import type { ConfigEntry } from "@/lib/api"
-import { isColour } from "@/lib/references"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { t } from "@/lib/texts"
 
@@ -86,29 +84,4 @@ export function ColourControl({
       ) : null}
     </div>
   )
-}
-
-function parentOf(entry: ConfigEntry): string {
-  return entry.path.includes(".") ? entry.path.slice(0, entry.path.lastIndexOf(".")) : ""
-}
-
-/**
- * An entry is a colour when its spec declares one, so an entry with a blank value stays in its group.
- */
-export function colourRuns(entries: ConfigEntry[]): ConfigEntry[][] {
-  const runs: ConfigEntry[][] = []
-  let current: ConfigEntry[] = []
-
-  for (const entry of entries) {
-    const colour = entry.kind === "SCALAR" && entry.editable && !entry.secret && isColour(entry.refers)
-    const continuesRun = current.length > 0 && parentOf(entry) === parentOf(current[0])
-    if (colour && (current.length === 0 || continuesRun)) {
-      current.push(entry)
-      continue
-    }
-    if (current.length > 1) runs.push(current)
-    current = colour ? [entry] : []
-  }
-  if (current.length > 1) runs.push(current)
-  return runs
 }

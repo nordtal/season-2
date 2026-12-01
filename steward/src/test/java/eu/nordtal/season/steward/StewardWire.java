@@ -31,7 +31,6 @@ import eu.nordtal.season.messages.value.Kind;
 import eu.nordtal.season.settings.Refers;
 import eu.nordtal.season.settings.rule.DeclaredRule;
 import eu.nordtal.season.settings.rule.SettingRules;
-import eu.nordtal.season.spec.schema.SchemaNode;
 import eu.nordtal.season.steward.access.AccessApi;
 import eu.nordtal.season.steward.access.JournalPage;
 import eu.nordtal.season.steward.access.PackExemptionApi;
@@ -263,7 +262,6 @@ public final class StewardWire {
             Map.entry(SettingsDocument.Shape.class, "ConfigShape"),
             Map.entry(SettingsDocument.Choices.class, "ConfigChoices"),
             Map.entry(SettingsDocument.Condition.class, "ConfigCondition"),
-            Map.entry(SchemaNode.ProtectedEntry.class, "ConfigProtectedEntry"),
             Map.entry(SettingsDocument.Reference.class, "ConfigReference"),
             Map.entry(Refers.To.class, "ReferenceKind"),
             Map.entry(Reloading.class, "ReloadOutcome"),

@@ -195,7 +195,6 @@ public final class SettingsDocument {
                 throw new RequestRefused(400, ANSWER.secretSetting(path));
             }
             final JsonElement value = SettingValues.convert(path, node, change.getValue());
-            SettingValues.refuseRemovingTheProtected(path, node, value);
             final JsonElement fallback = at(defaults, path);
             rows.put(path, value.equals(fallback) ? null : value.toString());
         }
@@ -394,7 +393,6 @@ public final class SettingsDocument {
             @Nullable List<Entry> template,
             @Nullable List<List<Entry>> sections,
             @Nullable Choices choices,
-            SchemaNode.@Nullable ProtectedEntry protectedEntry,
             @Nullable Reference refers,
             @Nullable Condition appliesWhen,
             @Nullable List<DeclaredRule> rules,

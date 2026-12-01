@@ -6,7 +6,6 @@ import eu.nordtal.season.spec.annotation.AllowedValues;
 import eu.nordtal.season.spec.annotation.Explain;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
-import eu.nordtal.season.spec.annotation.Protected;
 import eu.nordtal.season.spec.annotation.Secret;
 import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
@@ -34,8 +33,7 @@ public final class SchemaWriter {
      * @return the root node, always of kind {@link SettingKind#MAP}
      */
     public static SchemaNode build(final Class<?> specType) {
-        return new SchemaNode(
-                SettingKind.MAP, "", headerOf(specType), false, false, null, null, childrenOf(specType), null);
+        return new SchemaNode(SettingKind.MAP, "", headerOf(specType), false, false, null, null, childrenOf(specType));
     }
 
     /**
@@ -89,12 +87,10 @@ public final class SchemaWriter {
         final boolean secret = getter.isAnnotationPresent(Secret.class);
         final String label = labelOf(property);
         final Class<?> type = property.type();
-        final @Nullable Protected protectedAnnotation = getter.getAnnotation(Protected.class);
 
         if (Specs.isConfigSpec(type)) {
-            refuseProtectedOutsideAListOfSettings(protectedAnnotation, property.key());
             return new SchemaNode(
-                    SettingKind.MAP, label, explanation, skipExplanation, secret, null, null, childrenOf(type), null);
+                    SettingKind.MAP, label, explanation, skipExplanation, secret, null, null, childrenOf(type));
         }
         if (isCollection(type)) {
             final Class<?> elementType = collectionElementType(getter);
@@ -107,10 +103,8 @@ public final class SchemaWriter {
                         secret,
                         null,
                         null,
-                        childrenOf(elementType),
-                        protectedEntryOf(protectedAnnotation, elementType, property.key()));
+                        childrenOf(elementType));
             }
-            refuseProtectedOutsideAListOfSettings(protectedAnnotation, property.key());
             return new SchemaNode(
                     SettingKind.LIST,
                     label,
@@ -119,10 +113,8 @@ public final class SchemaWriter {
                     secret,
                     scalarTypeOf(elementType),
                     choicesOf(getter, elementType),
-                    Map.of(),
-                    null);
+                    Map.of());
         }
-        refuseProtectedOutsideAListOfSettings(protectedAnnotation, property.key());
         return new SchemaNode(
                 SettingKind.SCALAR,
                 label,
@@ -131,8 +123,7 @@ public final class SchemaWriter {
                 secret,
                 scalarTypeOf(type),
                 choicesOf(getter, type),
-                Map.of(),
-                null);
+                Map.of());
     }
 
     /**
@@ -152,34 +143,6 @@ public final class SchemaWriter {
             }
         }
         return SettingLabels.of(property.key());
-    }
-
-    /** Refuses {@code @Protected} on a property whose element type is no {@code @ConfigSpec}. */
-    private static void refuseProtectedOutsideAListOfSettings(
-            final @Nullable Protected annotation, final String propertyKey) {
-        if (annotation != null) {
-            throw new IllegalArgumentException("Property '" + propertyKey + "' carries @Protected, but"
-                    + " it is not a list of nested settings - @Protected only makes sense there, since"
-                    + " it names one of the element's own fields.");
-        }
-    }
-
-    /**
-     * Builds the {@link SchemaNode.ProtectedEntry} that {@code @Protected} describes, else {@code null}.
-     *
-     * @throws IllegalArgumentException if {@link Protected#field()} names a field that the element type lacks
-     */
-    private static SchemaNode.@Nullable ProtectedEntry protectedEntryOf(
-            final @Nullable Protected annotation, final Class<?> elementType, final String propertyKey) {
-        if (annotation == null) {
-            return null;
-        }
-        if (!Specs.from(elementType).properties().containsKey(annotation.field())) {
-            throw new IllegalArgumentException("Property '" + propertyKey + "' has @Protected(field = \""
-                    + annotation.field() + "\"), but " + elementType.getSimpleName() + " has no such"
-                    + " field - @Protected must name one of its real properties.");
-        }
-        return new SchemaNode.ProtectedEntry(annotation.field(), annotation.value());
     }
 
     private static boolean isCollection(final Class<?> type) {

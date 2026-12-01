@@ -2119,6 +2119,7 @@ export type TextArgs = {
     used: Arg["text"]
     total: Arg["text"]
   }
+  "steward.payments.all": Record<string, never>
   "steward.payments.amount": Record<string, never>
   "steward.payments.created": {
     at: Arg["instant"]
@@ -2191,6 +2192,7 @@ export type TextArgs = {
   "steward.people.below-too": {
     count: Arg["number"]
   }
+  "steward.people.copy-discord-id": Record<string, never>
   "steward.people.count": {
     count: Arg["number"]
   }
@@ -2200,7 +2202,11 @@ export type TextArgs = {
     usable: Arg["choice"]
   }
   "steward.people.country": Record<string, never>
+  "steward.people.discord-id-copied": Record<string, never>
+  "steward.people.edit-aura": Record<string, never>
   "steward.people.edit-in-game": Record<string, never>
+  "steward.people.edit-playtime": Record<string, never>
+  "steward.people.edit-spins": Record<string, never>
   "steward.people.editor-not-opened": Record<string, never>
   "steward.people.editor-opened": {
     server: Arg["text"]
@@ -2227,6 +2233,10 @@ export type TextArgs = {
   "steward.people.hotbar": Record<string, never>
   "steward.people.hours": Record<string, never>
   "steward.people.inventories": Record<string, never>
+  "steward.people.inventory-refresh-failed": Record<string, never>
+  "steward.people.inventory-refreshed": {
+    server: Arg["text"]
+  }
   "steward.people.inventory-server": Record<string, never>
   "steward.people.inventory-status": {
     status: Arg["choice"]
@@ -2318,6 +2328,7 @@ export type TextArgs = {
     to: Arg["number"]
     total: Arg["number"]
   }
+  "steward.people.refresh-inventory": Record<string, never>
   "steward.people.remove-stack": {
     item: Arg["text"]
     amount: Arg["number"]
@@ -2366,9 +2377,26 @@ export type TextArgs = {
     item: Arg["text"]
     amount: Arg["number"]
   }
+  "steward.people.stack-amount": {
+    amount: Arg["number"]
+  }
+  "steward.people.stack-contents": {
+    count: Arg["number"]
+  }
+  "steward.people.stack-damage": {
+    damage: Arg["number"]
+  }
+  "steward.people.stack-durability": {
+    remaining: Arg["number"]
+    max: Arg["number"]
+  }
+  "steward.people.stack-remove": Record<string, never>
   "steward.people.stack-removed": {
     item: Arg["text"]
     amount: Arg["number"]
+  }
+  "steward.people.stack-slot": {
+    slot: Arg["number"]
   }
   "steward.people.state": Record<string, never>
   "steward.people.supporter": Record<string, never>

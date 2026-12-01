@@ -3,7 +3,7 @@ import { useEffect } from "react"
 
 import type { Person } from "@/lib/api"
 import { useNpcDraft } from "@/lib/npc-drafts"
-import { usePeople } from "@/lib/queries"
+import { usePerson } from "@/lib/queries"
 import { useNpcs } from "@/lib/queries-npcs"
 import { t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
@@ -95,9 +95,11 @@ function useNpcName(id: string | undefined): string | undefined {
 
 export function useCrumbs(): Crumb[] {
   const pathname = useRouterState({ select: (state) => state.location.pathname })
-  const people = usePeople(personId(pathname) !== undefined)
+  const openPerson = personId(pathname)
+  const person = usePerson(openPerson ?? "", openPerson !== undefined)
   const npc = useNpcName(npcId(pathname))
-  return breadcrumbsFor(pathname, people.data, npc)
+  const resolved = person.data === undefined ? undefined : person.data === null ? [] : [person.data.person]
+  return breadcrumbsFor(pathname, resolved, npc)
 }
 
 /** The brand `index.html` names the tab with, which the overview keeps. */

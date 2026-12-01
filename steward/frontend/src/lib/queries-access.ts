@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClie
 
 import {
   api,
+  ApiError,
   type AdminGranted,
   type AdminRevoked,
   type Exempted,
@@ -10,7 +11,9 @@ import {
   type InventoryOpening,
   type JournalPage,
   type Payment,
-  type Person,
+  type PaymentsPage,
+  type PeoplePage,
+  type PersonDetail,
   type PlayerInventories,
   type StackRemoval,
 } from "@/lib/api"
@@ -32,19 +35,85 @@ async function askTheSmp(client: QueryClient, path: string, body: unknown): Prom
   await askUntilDone(client, path, body)
 }
 
+export type PeoplePageParams = {
+  q?: string
+  filters?: string[]
+  sort?: string
+  dir?: "asc" | "desc"
+  after?: string
+  limit?: number
+}
+
+export type PaymentsPageParams = {
+  q?: string
+  status?: string
+  overdue?: boolean
+  after?: string
+  limit?: number
+}
+
+/** Reads a roster slice for lookup pickers and components that resolve an id without a person summary. */
 export function usePeople(enabled = true) {
   return useQuery({
     queryKey: keys.people,
-    queryFn: () => api<Person[]>("/api/people"),
+    queryFn: () => api<PeoplePage>("/api/people?limit=500"),
+    select: (page) => page.items,
     ...live("PEOPLE"),
     enabled,
   })
 }
 
-export function usePayments(enabled = true) {
+/** Reads one server-filtered, sorted and cursor-paginated page of people. */
+export function usePeoplePage(params: PeoplePageParams, enabled = true) {
   return useQuery({
-    queryKey: keys.payments,
-    queryFn: () => api<Payment[]>("/api/payments"),
+    queryKey: keys.peoplePage(params),
+    queryFn: () => {
+      const query = new URLSearchParams()
+      if (params.q && params.q.trim() !== "") query.set("q", params.q.trim())
+      if (params.filters && params.filters.length > 0) query.set("filter", params.filters.join(","))
+      if (params.sort) query.set("sort", params.sort)
+      if (params.dir) query.set("dir", params.dir)
+      if (params.after) query.set("after", params.after)
+      if (params.limit !== undefined) query.set("limit", String(params.limit))
+      const qs = query.toString()
+      return api<PeoplePage>(qs ? `/api/people?${qs}` : "/api/people")
+    },
+    ...live("PEOPLE"),
+    enabled,
+  })
+}
+
+/** Reads one person by Discord id, returning null on 404 so the page renders its unknown-user state. */
+export function usePerson(discordId: string, enabled = true) {
+  return useQuery({
+    queryKey: keys.person(discordId),
+    queryFn: async () => {
+      try {
+        return await api<PersonDetail>(`/api/people/${encodeURIComponent(discordId)}`)
+      } catch (failure) {
+        if (failure instanceof ApiError && failure.status === 404) return null
+        throw failure
+      }
+    },
+    ...live("PEOPLE"),
+    enabled: enabled && discordId !== "",
+  })
+}
+
+/** Reads one server-filtered, cursor-paginated page of payment requests with full-table totals. */
+export function usePaymentsPage(params: PaymentsPageParams, enabled = true) {
+  return useQuery({
+    queryKey: keys.paymentsPage(params),
+    queryFn: () => {
+      const query = new URLSearchParams()
+      if (params.q && params.q.trim() !== "") query.set("q", params.q.trim())
+      if (params.status) query.set("status", params.status)
+      if (params.overdue) query.set("overdue", "true")
+      if (params.after) query.set("after", params.after)
+      if (params.limit !== undefined) query.set("limit", String(params.limit))
+      const qs = query.toString()
+      return api<PaymentsPage>(qs ? `/api/payments?${qs}` : "/api/payments")
+    },
     ...live("PEOPLE"),
     enabled,
   })
@@ -73,12 +142,24 @@ export function usePersonPayments(discordId: string) {
   })
 }
 
-/** Each read asks the server that holds the player for a fresh copy, so it does not follow window focus. */
+/** Reads stored inventories directly from PostgreSQL without blocking on a game server. */
 export function useInventories(discordId: string) {
   return useQuery({
     queryKey: keys.inventories(discordId),
     queryFn: () => api<PlayerInventories>(`/api/people/${encodeURIComponent(discordId)}/inventories`),
     refetchOnWindowFocus: false,
+  })
+}
+
+/** Asks the player's online server to flush its held inventory state to PostgreSQL and updates the cache. */
+export function useRefreshInventories(discordId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api<PlayerInventories>(`/api/people/${encodeURIComponent(discordId)}/inventories/refresh`, { method: "POST" }),
+    onSuccess: (updated) => {
+      client.setQueryData(keys.inventories(discordId), updated)
+    },
   })
 }
 
@@ -146,6 +227,7 @@ export function useJournal(q: string, limit = 50, enabled = true, filter?: Journ
 
 function afterAccessChange(client: ReturnType<typeof useQueryClient>) {
   void client.invalidateQueries({ queryKey: keys.people })
+  void client.invalidateQueries({ queryKey: ["person"] })
   void client.invalidateQueries({ queryKey: ["grants"] })
   void client.invalidateQueries({ queryKey: keys.payments })
   void client.invalidateQueries({ queryKey: ["journal"] })
@@ -191,7 +273,10 @@ export function useGrantAdmin() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (discordId: string) => api<AdminGranted>("/api/admins/grant", { method: "POST", body: { discordId } }),
-    onSettled: () => client.invalidateQueries({ queryKey: keys.people }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: keys.people })
+      void client.invalidateQueries({ queryKey: ["person"] })
+    },
   })
 }
 
@@ -203,7 +288,10 @@ export function useRevokeAdmin() {
         method: "POST",
         body: { discordId },
       }),
-    onSettled: () => client.invalidateQueries({ queryKey: keys.people }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: keys.people })
+      void client.invalidateQueries({ queryKey: ["person"] })
+    },
   })
 }
 
@@ -212,7 +300,10 @@ export function useExemptFromPack() {
   return useMutation({
     mutationFn: (discordId: string) =>
       api<Exempted>("/api/pack-exemptions/exempt", { method: "POST", body: { discordId } }),
-    onSettled: () => client.invalidateQueries({ queryKey: keys.people }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: keys.people })
+      void client.invalidateQueries({ queryKey: ["person"] })
+    },
   })
 }
 
@@ -221,7 +312,10 @@ export function useEnforcePack() {
   return useMutation({
     mutationFn: (discordId: string) =>
       api<Exempted>("/api/pack-exemptions/enforce", { method: "POST", body: { discordId } }),
-    onSettled: () => client.invalidateQueries({ queryKey: keys.people }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: keys.people })
+      void client.invalidateQueries({ queryKey: ["person"] })
+    },
   })
 }
 

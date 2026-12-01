@@ -1,25 +1,17 @@
-import {
-  ArrowSquareOutIcon,
-  CalendarXIcon,
-  CheckCircleIcon,
-  ClockCountdownIcon,
-  ProhibitIcon,
-  SwapIcon,
-} from "@/components/ui/icons"
-import type { Icon } from "@/components/ui/icons"
+import { ArrowSquareOutIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { useState } from "react"
 import { toast } from "sonner"
 
-import type { Payment } from "@/lib/api"
+import type { Payment, PaymentSummary } from "@/lib/api"
 import { count, date, euros, time, NO_VALUE } from "@/lib/format"
 import { choice, t } from "@/lib/texts"
 import { useNow } from "@/lib/use-now"
-import { usePayments, usePeople, useSettle } from "@/lib/queries"
+import { usePaymentsPage, useSettle } from "@/lib/queries"
 import { AskThenAct } from "@/components/steward/ask-then-act"
-import { Entity } from "@/components/steward/entity"
+import { Entity, type EntityPerson } from "@/components/steward/entity"
 import { DataTable, type Column } from "@/components/steward/data-table"
-import { FilterBar, FilterChoice, FilterMenu, FilterOption, SearchField } from "@/components/steward/filter-bar"
+import { FilterBar, SearchField } from "@/components/steward/filter-bar"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { Stat } from "@/components/steward/stat"
@@ -27,12 +19,30 @@ import { StatusBadge, Tip, type Tone } from "@/components/steward/status"
 import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
 
-const STATUS_ICON: Record<Payment["status"], Icon> = {
-  OPEN: ClockCountdownIcon,
-  PAID: CheckCircleIcon,
-  EXPIRED: CalendarXIcon,
-  CANCELLED: ProhibitIcon,
-  SUPERSEDED: SwapIcon,
+const PAYMENTS_PAGE_SIZE = 50
+
+const STATUS_CHIPS: readonly Payment["status"][] = ["OPEN", "PAID", "EXPIRED", "CANCELLED", "SUPERSEDED"]
+
+type PaymentRow = Payment & Partial<Omit<PaymentSummary, keyof Payment>>
+
+function personOf(payment: PaymentRow): EntityPerson | undefined {
+  if (
+    payment.discordUsername === undefined &&
+    payment.discordDisplayName === undefined &&
+    payment.discordAvatarUrl === undefined &&
+    payment.minecraftUuid === undefined &&
+    payment.mcName === undefined
+  ) {
+    return undefined
+  }
+  return {
+    discordId: payment.discordId,
+    discordUsername: payment.discordUsername,
+    discordDisplayName: payment.discordDisplayName,
+    discordAvatarUrl: payment.discordAvatarUrl,
+    minecraftUuid: payment.minecraftUuid,
+    mcName: payment.mcName,
+  }
 }
 
 /**
@@ -100,16 +110,15 @@ export function PaymentsTable({
   now,
   person = true,
 }: {
-  payments: Payment[] | undefined
+  payments: PaymentRow[] | undefined
   now: number
   person?: boolean
 }) {
-  const columns: Column<Payment>[] = [
+  const columns: Column<PaymentRow>[] = [
     {
-      // `Created` sits in the `Reference` hint and `Donation` under `Amount`.
       head: t("steward.payments.reference"),
       phone: { line: 1, side: "start" },
-      className: "font-mono font-medium",
+      className: "font-mono",
       render: (payment) => (
         <Tip content={t("steward.payments.created", { at: payment.created })}>{payment.reference}</Tip>
       ),
@@ -126,8 +135,8 @@ export function PaymentsTable({
                 <SkeletonText width="long" className="max-w-24" />
               </div>
             ),
-            render: (payment) => <Entity id={payment.discordId} kind="discord" />,
-          } satisfies Column<Payment>,
+            render: (payment) => <Entity id={payment.discordId} kind="discord" person={personOf(payment)} />,
+          } satisfies Column<PaymentRow>,
         ]
       : []),
     {
@@ -206,16 +215,41 @@ export function PaymentsTable({
   return <DataTable columns={columns} rows={payments} rowKey={(payment) => payment.id} />
 }
 
+type StatusChip = "" | "OVERDUE" | Payment["status"]
+
 /**
- * The first three links of the chain. The sum is what the tabs asked for, because the payer can edit the amount on bunq.me.
+ * Payment requests with full-table SQL totals, server-side status and search filters, and cursor pagination.
  */
 export function PaymentsPage() {
-  const payments = usePayments()
-  const people = usePeople()
   const [needle, setNeedle] = useState("")
-  const [status, setStatus] = useState("")
-  const [onlyOverdue, setOnlyOverdue] = useState(false)
+  const [chip, setChip] = useState<StatusChip>("")
+  const [cursors, setCursors] = useState<string[]>([""])
   const now = useNow()
+
+  const pageIndex = cursors.length - 1
+  const after = cursors[pageIndex] || undefined
+  const status = chip !== "" && chip !== "OVERDUE" ? chip : undefined
+  const overdue = chip === "OVERDUE"
+
+  const payments = usePaymentsPage({
+    q: needle,
+    status,
+    overdue,
+    after,
+    limit: PAYMENTS_PAGE_SIZE,
+  })
+
+  function changeNeedle(value: string) {
+    setNeedle(value)
+    setCursors([""])
+  }
+
+  function selectChip(next: StatusChip) {
+    setChip(next)
+    setCursors([""])
+  }
+
+  const hasFilters = needle.trim() !== "" || chip !== ""
 
   return (
     <div className="flex flex-col gap-6">
@@ -224,71 +258,109 @@ export function PaymentsPage() {
       <QueryState
         query={payments}
         empty={{ title: t("steward.payments.no-request") }}
-        isEmpty={(list: Payment[]) => list.length === 0}
+        isEmpty={(page) =>
+          !hasFilters &&
+          page.items.length === 0 &&
+          page.totals.openCount === 0 &&
+          page.totals.paidCount === 0 &&
+          page.totals.requestedCents === 0
+        }
       >
-        {(list) => {
-          /** A sum over nothing is 0, so every figure waits on `waiting`. */
-          const waiting = list === undefined
-          const rows = list ?? []
-          const open = rows.filter((payment) => payment.status === "OPEN")
-          const overdue = open.filter((payment) => isOverdue(payment, now))
-          const paid = rows.filter((payment) => payment.status === "PAID")
-          const requested = paid.reduce((sum, payment) => sum + payment.amountCents + payment.donationCents, 0)
-          /** Built from the rows present, so a status added later still appears. */
-          const present = [...new Set(rows.map((payment) => payment.status))].toSorted()
-          const trimmed = needle.trim().toLowerCase()
-          /** Names come from the roster, so a person is found as on the Users page. */
-          const names = new Map(
-            (people.data ?? []).map((one) => [one.discordId, [one.discordUsername, one.discordDisplayName]]),
-          )
-          const shown = rows.filter(
-            (payment) =>
-              (status === "" || payment.status === status) &&
-              (!onlyOverdue || isOverdue(payment, now)) &&
-              (trimmed === "" ||
-                [payment.reference, payment.discordId, ...(names.get(payment.discordId) ?? [])].some((text) =>
-                  (text ?? "").toLowerCase().includes(trimmed),
-                )),
-          )
+        {(page) => {
+          const waiting = page === undefined
+          const totals = page?.totals
+          const paged = pageIndex > 0 || page?.next !== undefined
 
           return (
             <>
               <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
                 <Stat
                   label={t("steward.payments.open")}
-                  value={waiting ? undefined : count(open.length)}
-                  hint={waiting ? undefined : t("steward.payments.past-deadline", { count: overdue.length })}
-                  tone={overdue.length > 0 ? "warn" : undefined}
+                  value={waiting ? undefined : count(totals!.openCount)}
+                  hint={waiting ? undefined : t("steward.payments.past-deadline", { count: totals!.overdueCount })}
+                  tone={totals && totals.overdueCount > 0 ? "warn" : undefined}
                 />
-                <Stat label={t("steward.payments.paid")} value={waiting ? undefined : count(paid.length)} />
-                <Stat label={t("steward.payments.requested")} value={waiting ? undefined : euros(requested)} />
+                <Stat label={t("steward.payments.paid")} value={waiting ? undefined : count(totals!.paidCount)} />
+                <Stat
+                  label={t("steward.payments.requested")}
+                  value={waiting ? undefined : euros(totals!.requestedCents)}
+                  hint={
+                    !waiting && totals!.donationCents > 0
+                      ? `${t("steward.payments.donation")} ${euros(totals!.donationCents)}`
+                      : undefined
+                  }
+                />
               </div>
 
               <Panel title={t("steward.payments.requests")}>
-                <FilterBar>
-                  <SearchField value={needle} onValueChange={setNeedle} label={t("steward.payments.filter")} />
-                  <FilterMenu active={(status === "" ? 0 : 1) + (onlyOverdue ? 1 : 0)}>
-                    <FilterOption icon={TERM_ICON.warning} pressed={onlyOverdue} onPressedChange={setOnlyOverdue}>
-                      {t("steward.payments.only-overdue")}
-                    </FilterOption>
-                    <FilterChoice
-                      label={t("steward.payments.status")}
-                      value={status}
-                      onValueChange={setStatus}
-                      options={present.map((value) => ({
-                        value,
-                        label: t("steward.payments.state", { status: choice(value) }),
-                        icon: STATUS_ICON[value],
-                      }))}
-                    />
-                  </FilterMenu>
-                </FilterBar>
+                <div className="flex flex-col gap-3">
+                  <FilterBar>
+                    <SearchField value={needle} onValueChange={changeNeedle} label={t("steward.payments.filter")} />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={chip === "" ? "secondary" : "ghost"}
+                        aria-pressed={chip === ""}
+                        onClick={() => selectChip("")}
+                      >
+                        {t("steward.payments.all")}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={chip === "OVERDUE" ? "secondary" : "ghost"}
+                        aria-pressed={chip === "OVERDUE"}
+                        onClick={() => selectChip(chip === "OVERDUE" ? "" : "OVERDUE")}
+                      >
+                        {t("steward.payments.only-overdue")}
+                      </Button>
+                      {STATUS_CHIPS.map((value) => (
+                        <Button
+                          key={value}
+                          type="button"
+                          size="sm"
+                          variant={chip === value ? "secondary" : "ghost"}
+                          aria-pressed={chip === value}
+                          onClick={() => selectChip(chip === value ? "" : value)}
+                        >
+                          {t("steward.payments.state", { status: choice(value) })}
+                        </Button>
+                      ))}
+                    </div>
+                  </FilterBar>
 
-                {!waiting && shown.length === 0 ? (
-                  <Empty title={t("steward.payments.no-match")} />
-                ) : (
-                  <PaymentsTable payments={waiting ? undefined : shown} now={now} />
-                )}
+                  {!waiting && page.items.length === 0 ? (
+                    <Empty title={t("steward.payments.no-match")} />
+                  ) : (
+                    <PaymentsTable payments={waiting ? undefined : page.items} now={now} />
+                  )}
+
+                  {!waiting && paged ? (
+                    <div className="flex items-center justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={pageIndex === 0}
+                        onClick={() => setCursors((stack) => (stack.length > 1 ? stack.slice(0, -1) : stack))}
+                      >
+                        {t("steward.people.previous")}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={page.next === undefined}
+                        onClick={() => {
+                          if (page.next) setCursors((stack) => [...stack, page.next!])
+                        }}
+                      >
+                        {t("steward.people.next")}
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
               </Panel>
             </>
           )

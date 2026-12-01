@@ -10,7 +10,7 @@ const source = path.resolve(path.dirname(fileURLToPath(import.meta.url)))
  */
 const IDENTIFIER_FIELDS = ["discordId", "minecraftUuid", "mcUuid", "actorId", "requestedBy"]
 
-const ALLOWED = ["components/steward/identity.tsx"]
+const ALLOWED = ["components/steward/identity.tsx", "pages/person.tsx"]
 
 /**
  * Only `Entity` decides whether an identifier is a person, so only it may import `PersonIdentity`.

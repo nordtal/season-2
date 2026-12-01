@@ -450,11 +450,10 @@ describe("AccessPage - the actions of a row depend on that row", () => {
     expect(slots(await rowFor("quiet"))).toEqual(card)
     expect(slots(await rowFor("player"))).toEqual(card)
     const figures = assertElement((await rowFor("player")).querySelector(":scope > td:nth-child(3)"), "the figures")
-    expect(
-      within(figures)
-        .getAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual(["1h", "40", "2"])
+    expect(within(figures).queryAllByRole("button")).toEqual([])
+    expect(figures.textContent).toContain("1h")
+    expect(figures.textContent).toContain("40")
+    expect(figures.textContent).toContain("2")
   })
 
   it("names a paying person's missing Minecraft link and a left guild beside the name", async () => {

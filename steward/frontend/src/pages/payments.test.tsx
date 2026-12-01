@@ -141,9 +141,25 @@ describe("PaymentsPage - the column budget fits the card at 1440px", () => {
   })
 })
 
-describe("PaymentsPage - the figures wrap cleanly", () => {
+describe("PaymentsPage - the figures wrap cleanly and skip /api/people", () => {
   it("draws Open, Paid and Requested with no separator to hang at a line's end and no sentence under them", async () => {
-    vi.stubGlobal("fetch", backend({ payments: () => [] }))
+    const fetch = backend({
+      payments: () => [
+        {
+          id: "p2",
+          reference: "QX7Z2M",
+          discordId: "214906139328839681",
+          days: 90,
+          amountCents: 1300,
+          donationCents: 200,
+          status: "PAID",
+          created: "2026-09-20T17:45:00Z",
+          expires: "2026-10-04T17:45:00Z",
+          settled: "2026-09-21T09:03:00Z",
+        },
+      ],
+    })
+    vi.stubGlobal("fetch", fetch)
     draw(<PaymentsPage />)
 
     const figures = assertElement(
@@ -152,5 +168,7 @@ describe("PaymentsPage - the figures wrap cleanly", () => {
     )
     expect(figures.querySelector("[data-slot='separator']")).toBeNull()
     expect(figures.querySelector("p")).toBeNull()
+    const asked = fetch.mock.calls.map(([url]) => url)
+    expect(asked.some((url) => url.startsWith("/api/people"))).toBe(false)
   })
 })

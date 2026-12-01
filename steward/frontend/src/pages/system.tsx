@@ -12,7 +12,7 @@ import { alertsForService, alertsUnavailableCause, currentAlerts, partitionServi
 import type { Alert, ConfigLocation, Service } from "@/lib/api"
 import { bytes, percent, NO_VALUE } from "@/lib/format"
 import { useAlerts, useConfigs, useServices } from "@/lib/queries"
-import { INFRA_SERVICES, isInfraService } from "@/lib/services"
+import { isInfrastructureService, servicePlace } from "@/lib/services"
 import { topicFile, topicOfGroup } from "@/lib/settings-registry"
 import { since, t } from "@/lib/texts"
 import { fileTitle, serviceTitle } from "@/lib/words"
@@ -194,15 +194,17 @@ export function SystemPage() {
   const tab: SystemTab = search.tab ?? "services"
 
   const infraRows = services.data
-    ? INFRA_SERVICES.map((name) => services.data.services.find((row) => row.service === name)).filter(
-        (row): row is Service => row !== undefined,
-      )
+    ? services.data.services
+        .filter((row) => isInfrastructureService(row))
+        .toSorted((one, other) => servicePlace(one.service) - servicePlace(other.service))
     : undefined
 
   const extraInfra = services.data
-    ? services.data.services.filter(
-        (row) => !isInfraService(row.service) && !["proxy", "smp", "limbo", "discord-bot"].includes(row.service),
-      )
+    ? services.data.services
+        .filter(
+          (row) => !isInfrastructureService(row) && !["proxy", "smp", "limbo", "discord-bot"].includes(row.service),
+        )
+        .toSorted((one, other) => servicePlace(one.service) - servicePlace(other.service))
     : []
 
   const allInfra = infraRows ? [...infraRows, ...extraInfra] : undefined

@@ -63,4 +63,16 @@ public interface OverviewPage {
 
     @Name("Players unreported")
     MessageRef playersUnreported();
+
+    @Name("Game and community services")
+    MessageRef gameAndCommunity();
+
+    @Name("Infrastructure services")
+    MessageRef infrastructure();
+
+    @Name("Backup run size and archive count")
+    MessageRef backupRun(@Arg("size") @Example("4.7 GiB") String size, @Arg("count") @Example("5") int count);
+
+    @Name("Season live")
+    MessageRef seasonLive();
 }

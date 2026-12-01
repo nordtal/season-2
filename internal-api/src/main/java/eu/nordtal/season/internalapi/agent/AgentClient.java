@@ -102,6 +102,10 @@ public final class AgentClient {
         return Json.decode(http.get(AgentWire.BACKUPS), new TypeToken<List<Archive>>() {});
     }
 
+    public AgentWire.BackupSummary backupSummary() {
+        return Json.decode(http.get(AgentWire.BACKUP_SUMMARY), AgentWire.BackupSummary.class);
+    }
+
     /** Opens one finished archive stream together with its upstream {@code Content-Length} if present. */
     public WebClient.Stream openArchive(final String name) {
         return http.openStream(AgentWire.of(AgentWire.BACKUP, encode(name)), "application/octet-stream");

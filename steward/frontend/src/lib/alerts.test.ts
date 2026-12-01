@@ -35,6 +35,7 @@ function makeAlert(over: Partial<Alert> = {}): Alert {
     ],
     measured: [],
     path: "/services/hunger-games",
+    target: { kind: "service", id: "hunger-games" },
     ...over,
   }
 }
@@ -152,13 +153,36 @@ describe("alertAccessibleSummary", () => {
 describe("navigation and entity filters", () => {
   const groups = navigation()
 
-  it("routes alerts to direct sidebar entries, infra services to system, game services to network and root to overview", () => {
-    expect(navEntryIdForAlert(makeAlert({ path: "/backups" }), groups)).toBe("backups")
-    expect(navEntryIdForAlert(makeAlert({ path: "/" }), groups)).toBe("overview")
-    expect(navEntryIdForAlert(makeAlert({ path: "/services/postgres" }), groups)).toBe("system")
-    expect(navEntryIdForAlert(makeAlert({ path: "/services/hunger-games" }), groups)).toBe("network")
-    expect(navEntryIdForAlert(makeAlert({ path: "/unknown" }), groups)).toBe("journal")
-    expect(alertsForNavEntry("network", [makeAlert()], groups)).toHaveLength(1)
+  it("routes alerts to direct sidebar entries, infra services to system, non-sidebar game services to overview without flagging network", () => {
+    const services = [
+      { service: "postgres", group: "infrastructure" as const },
+      { service: "hunger-games", group: "game" as const },
+    ]
+    expect(navEntryIdForAlert(makeAlert({ path: "/backups", target: { kind: "backups" } }), groups, services)).toBe(
+      "backups",
+    )
+    expect(navEntryIdForAlert(makeAlert({ path: "/", target: { kind: "overview" } }), groups, services)).toBe(
+      "overview",
+    )
+    expect(
+      navEntryIdForAlert(
+        makeAlert({ path: "/services/postgres", target: { kind: "service", id: "postgres" } }),
+        groups,
+        services,
+      ),
+    ).toBe("system")
+    expect(
+      navEntryIdForAlert(
+        makeAlert({ path: "/services/hunger-games", target: { kind: "service", id: "hunger-games" } }),
+        groups,
+        services,
+      ),
+    ).toBe("overview")
+    expect(
+      navEntryIdForAlert(makeAlert({ path: "/system", target: { kind: "system", id: "disk" } }), groups, services),
+    ).toBe("system")
+    expect(alertsForNavEntry("overview", [makeAlert()], groups, services)).toHaveLength(1)
+    expect(alertsForNavEntry("network", [makeAlert()], groups, services)).toHaveLength(0)
   })
 
   it("matches service and pack alerts without a dead bot branch", () => {

@@ -53,7 +53,8 @@ public final class AlertRoutes {
             MessageRef title,
             List<MessageRef> detail,
             List<Measure> measured,
-            String path) {
+            String path,
+            Alert.Target target) {
 
         public static CurrentAlert of(final Alert alert) {
             return new CurrentAlert(
@@ -63,7 +64,8 @@ public final class AlertRoutes {
                     alert.title(),
                     alert.lines(),
                     alert.measured(),
-                    alert.path());
+                    alert.path(),
+                    alert.target());
         }
     }
 

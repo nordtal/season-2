@@ -7,13 +7,18 @@ import io.javalin.http.Context;
 import io.javalin.http.NotFoundResponse;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
+import java.nio.file.FileStore;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,7 +27,56 @@ final class ArchiveFiles {
 
     private static final Logger log = LoggerFactory.getLogger(ArchiveFiles.class);
 
+    /** Maximum gap between archives that belong to the same backup run. */
+    private static final Duration RUN_WINDOW = Duration.ofHours(2);
+
     private ArchiveFiles() {}
+
+    /**
+     * Summarizes the latest complete backup run and local backup filesystem space.
+     */
+    static AgentWire.BackupSummary summary(final Path backups, final Predicate<String> inBackup) {
+        final List<AgentWire.Archive> complete =
+                list(backups, inBackup).stream().filter(a -> !a.partial()).toList();
+        Long usableBytes = null;
+        Long totalBytes = null;
+        if (Files.isDirectory(backups)) {
+            try {
+                final FileStore store = Files.getFileStore(backups);
+                usableBytes = store.getUsableSpace();
+                totalBytes = store.getTotalSpace();
+            } catch (final IOException unreadable) {
+                log.warn("backup disk space unreadable: dir={}", backups, unreadable);
+            }
+        }
+        if (complete.isEmpty()) {
+            return new AgentWire.BackupSummary(null, 0L, 0, AgentWire.OffsiteStatus.NONE, usableBytes, totalBytes);
+        }
+        final Instant latestAt = complete.getFirst().modified();
+        final Instant cutoff = latestAt.minus(RUN_WINDOW);
+        long runBytes = 0L;
+        int archiveCount = 0;
+        int offsiteCount = 0;
+        final Set<String> seenSeries = new HashSet<>();
+        for (final AgentWire.Archive archive : complete) {
+            if (archive.modified().isBefore(cutoff)) {
+                break;
+            }
+            final String series = archive.restoresInto();
+            if (series != null && !seenSeries.add(series)) {
+                continue;
+            }
+            runBytes += archive.bytes();
+            archiveCount++;
+            if (archive.offsite()) {
+                offsiteCount++;
+            }
+        }
+        final AgentWire.OffsiteStatus offsite = offsiteCount == 0
+                ? AgentWire.OffsiteStatus.NONE
+                : offsiteCount == archiveCount ? AgentWire.OffsiteStatus.ALL : AgentWire.OffsiteStatus.PARTIAL;
+        return new AgentWire.BackupSummary(latestAt, runBytes, archiveCount, offsite, usableBytes, totalBytes);
+    }
 
     /**
      * Every file in {@code backups}, newest first.

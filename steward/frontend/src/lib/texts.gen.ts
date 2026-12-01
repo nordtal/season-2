@@ -2073,11 +2073,17 @@ export type TextArgs = {
   "steward.overview.alerts-unavailable-cause": {
     cause: Arg["text"]
   }
+  "steward.overview.backup-run": {
+    size: Arg["text"]
+    count: Arg["number"]
+  }
   "steward.overview.backups-unavailable": Record<string, never>
   "steward.overview.cores": {
     count: Arg["number"]
   }
+  "steward.overview.game-and-community": Record<string, never>
   "steward.overview.host-unavailable": Record<string, never>
+  "steward.overview.infrastructure": Record<string, never>
   "steward.overview.latest-backup": Record<string, never>
   "steward.overview.memory": Record<string, never>
   "steward.overview.network-state": {
@@ -2093,6 +2099,7 @@ export type TextArgs = {
     count: Arg["number"]
   }
   "steward.overview.players-unreported": Record<string, never>
+  "steward.overview.season-live": Record<string, never>
   "steward.overview.services": Record<string, never>
   "steward.overview.services-down": {
     count: Arg["number"]
@@ -2632,6 +2639,7 @@ export type TextArgs = {
   "steward.service-page.arrives": {
     file: Arg["text"]
   }
+  "steward.service-page.charts": Record<string, never>
   "steward.service-page.check-updates": Record<string, never>
   "steward.service-page.close-find": Record<string, never>
   "steward.service-page.commands": Record<string, never>
@@ -2648,6 +2656,7 @@ export type TextArgs = {
     group: Arg["choice"]
   }
   "steward.service-page.held-back": Record<string, never>
+  "steward.service-page.hide-charts": Record<string, never>
   "steward.service-page.install": {
     title: Arg["text"]
   }
@@ -2676,6 +2685,7 @@ export type TextArgs = {
   "steward.service-page.not-yet-installed": Record<string, never>
   "steward.service-page.nothing-found": Record<string, never>
   "steward.service-page.nothing-installed": Record<string, never>
+  "steward.service-page.nothing-older": Record<string, never>
   "steward.service-page.nothing-on": {
     loader: Arg["text"]
     version: Arg["text"]
@@ -2723,6 +2733,7 @@ export type TextArgs = {
   "steward.service-page.send-line": Record<string, never>
   "steward.service-page.settings": Record<string, never>
   "steward.service-page.stats": Record<string, never>
+  "steward.service-page.stopped-log": Record<string, never>
   "steward.service-page.the-jar": Record<string, never>
   "steward.service-page.uncheckable": {
     error: Arg["text"]

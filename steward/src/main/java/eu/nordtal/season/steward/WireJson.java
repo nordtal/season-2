@@ -20,7 +20,7 @@ public final class WireJson {
 
     /** The enums that the codec writes and reads in lowercase. */
     public static final List<Class<? extends Enum<?>>> LOWERCASE =
-            List.of(AlertType.class, AlertChannel.class, Alert.Level.class);
+            List.of(AlertType.class, AlertChannel.class, Alert.Level.class, Alert.Target.Kind.class);
 
     private static final Gson GSON = build();
 

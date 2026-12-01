@@ -103,6 +103,23 @@ public final class Docker {
                 .findFirst();
     }
 
+    /** Returns the latest container for {@code service} regardless of running state, preferring a running one. */
+    public Optional<Container> latest(final String project, final String service) {
+        Container fallback = null;
+        for (final Container container : containers(project)) {
+            if (!service.equals(container.service())) {
+                continue;
+            }
+            if (container.isRunning()) {
+                return Optional.of(container);
+            }
+            if (fallback == null) {
+                fallback = container;
+            }
+        }
+        return Optional.ofNullable(fallback);
+    }
+
     /** Returns whether a container of this name runs. Unknown to the daemon gives {@code false}. */
     public boolean isRunning(final String name) {
         try {

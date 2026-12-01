@@ -408,6 +408,10 @@ public final class StackApi implements AutoCloseable {
         return agent.archives();
     }
 
+    AgentWire.BackupSummary backupSummary() {
+        return agent.backupSummary();
+    }
+
     /**
      * Streams one finished archive from the agent to the browser as a download.
      *

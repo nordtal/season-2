@@ -12,7 +12,9 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -44,22 +46,57 @@ public final class LogStreams implements AutoCloseable {
         this.follows = new Follows(AgentWire.SERVICE, scheduler);
     }
 
-    /** {@link AgentWire#LOGS}: the backlog first, then the live log, until steward hangs up. */
+    /** {@link AgentWire#LOGS}: the backlog first, then the live log, until steward hangs up or an exited container ends. */
     public void follow(final SseClient client) {
         final String service = client.ctx().pathParam("service");
-        final String containerId = docker.running(project, service).orElse(null);
-        if (containerId == null) {
-            client.sendEvent("gone", "no running container for " + service);
+        final Docker.Container container = docker.latest(project, service).orElse(null);
+        if (container == null) {
+            client.sendEvent("gone", "no container for " + service);
             client.close();
             return;
         }
+        final String containerId = container.id();
+        final boolean running = container.isRunning();
         final boolean multiplexed = !docker.inspect(containerId).tty();
         final String tail = client.ctx().queryParamAsClass("tail", String.class).getOrDefault("200");
         final String since = client.ctx().queryParam("since");
-        final DockerSocket.Stream stream = docker.logs(containerId, true, tail, since);
+        if (since != null && !since.isBlank()) {
+            final DockerSocket.Stream stream = docker.logs(containerId, running, "all", since);
+            follows.serve(client, service, stream, Follows.Wanted.ALWAYS, sink -> {
+                LogFrames.read(stream.body(), multiplexed, line -> sink.send("line", line));
+                if (!running) {
+                    sink.send("eof", "stopped");
+                }
+            });
+            return;
+        }
+        final int wanted = parseTail(tail);
+        final List<String> dockerLines = wanted > 0 ? docker.recentLines(containerId, wanted, multiplexed) : List.of();
+        if (!running) {
+            follows.serve(client, service, () -> {}, Follows.Wanted.ALWAYS, sink -> {
+                emitBacklog(sink, service, wanted, dockerLines);
+                for (final String line : dockerLines) {
+                    sink.send("line", line);
+                }
+                sink.send("eof", "stopped");
+            });
+            return;
+        }
+        final @Nullable String followSince = newestTimestamp(dockerLines);
+        final Set<String> overlap = overlapAtTimestamp(dockerLines, followSince);
+        final DockerSocket.Stream stream = followSince != null
+                ? docker.logs(containerId, true, "all", followSince)
+                : docker.logs(containerId, true, "0", null);
         follows.serve(client, service, stream, Follows.Wanted.ALWAYS, sink -> {
-            backlog(sink, containerId, service, tail, multiplexed);
-            LogFrames.read(stream.body(), multiplexed, line -> sink.send("line", line));
+            emitBacklog(sink, service, wanted, dockerLines);
+            for (final String line : dockerLines) {
+                sink.send("line", line);
+            }
+            LogFrames.read(stream.body(), multiplexed, line -> {
+                if (!overlap.remove(line)) {
+                    sink.send("line", line);
+                }
+            });
         });
     }
 
@@ -71,10 +108,11 @@ public final class LogStreams implements AutoCloseable {
     }
 
     int capacity(final String service, final int max) {
-        final String containerId = docker.running(project, service).orElse(null);
-        if (containerId == null) {
+        final Docker.Container container = docker.latest(project, service).orElse(null);
+        if (container == null) {
             return 0;
         }
+        final String containerId = container.id();
         final boolean multiplexed = !docker.inspect(containerId).tty();
         final List<String> lines = docker.recentLines(containerId, max, multiplexed);
         if (lines.size() >= max) {
@@ -86,30 +124,19 @@ public final class LogStreams implements AutoCloseable {
     }
 
     /**
-     * What the console shows below the live lines when Docker alone cannot fill the window.
+     * What the console shows above the live lines when Docker alone cannot fill the window.
      *
-     * Earlier runs from the volume, oldest first, and an {@code end} event first when nothing older is left.
+     * Earlier runs from the volume, oldest first, and an empty {@code end} event first when nothing older is left.
      */
-    private void backlog(
-            final Follows.Sink sink,
-            final String containerId,
-            final String service,
-            final String tail,
-            final boolean multiplexed) {
-        final int wanted;
-        try {
-            wanted = Integer.parseInt(tail);
-        } catch (final NumberFormatException all) {
-            return;
-        }
-        final List<String> dockerLines = docker.recentLines(containerId, wanted, multiplexed);
-        if (dockerLines.size() >= wanted) {
+    private void emitBacklog(
+            final Follows.Sink sink, final String service, final int wanted, final List<String> dockerLines) {
+        if (wanted <= 0 || dockerLines.size() >= wanted) {
             return;
         }
         final LogArchive.Backlog earlier =
                 archive.before(service, oldest(dockerLines, clock.instant()), wanted - dockerLines.size());
         if (earlier.exhausted()) {
-            sink.send("end", "Nothing older.");
+            sink.send("end", "");
         }
         for (final LogArchive.Run run : earlier.runs()) {
             sink.send("run", run.label());
@@ -117,6 +144,47 @@ public final class LogStreams implements AutoCloseable {
                 sink.send("line", line);
             }
         }
+    }
+
+    private static int parseTail(final String tail) {
+        try {
+            return Math.max(0, Integer.parseInt(tail));
+        } catch (final NumberFormatException notNumber) {
+            return 0;
+        }
+    }
+
+    private static @Nullable String newestTimestamp(final List<String> dockerLines) {
+        for (int i = dockerLines.size() - 1; i >= 0; i--) {
+            final String line = dockerLines.get(i);
+            final int space = line.indexOf(' ');
+            if (space > 0) {
+                final String stamp = line.substring(0, space);
+                try {
+                    Instant.parse(stamp);
+                    return stamp;
+                } catch (final DateTimeParseException notStamped) {
+                    // keep walking backward
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Set<String> overlapAtTimestamp(final List<String> dockerLines, final @Nullable String stamp) {
+        final Set<String> seen = new HashSet<>();
+        if (stamp == null) {
+            return seen;
+        }
+        for (int i = dockerLines.size() - 1; i >= 0; i--) {
+            final String line = dockerLines.get(i);
+            if (line.startsWith(stamp)) {
+                seen.add(line);
+            } else if (seen.size() >= 1) {
+                break;
+            }
+        }
+        return seen;
     }
 
     /** The timestamp Docker put in front of the first line, or now when there is none. */

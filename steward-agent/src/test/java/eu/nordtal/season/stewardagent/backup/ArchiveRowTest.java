@@ -108,4 +108,45 @@ class ArchiveRowTest {
                         "nordtal-s2_mc-plugins-20260913T041500Z.tar.zst"),
                 listed.stream().map(AgentWire.Archive::name).toList());
     }
+
+    @Test
+    void summarySumsLatestRunWithinWindowIgnoresPartialsAndReportsOffsiteAndDiskSpace() throws IOException {
+        final Instant latest = Instant.parse("2026-09-14T04:15:00Z");
+        final Instant earlierInSameRun = Instant.parse("2026-09-14T04:00:00Z");
+        final Instant yesterday = Instant.parse("2026-09-13T04:15:00Z");
+
+        final Path smpToday =
+                Files.writeString(backups.resolve("nordtal-s2_mc-smp-20260914T041500Z.tar.zst"), "x".repeat(3000));
+        final Path dumpToday = Files.writeString(backups.resolve("nordtal-20260914T040000Z.dump"), "x".repeat(1000));
+        final Path partial = Files.writeString(
+                backups.resolve("nordtal-s2_mc-limbo-20260914T041600Z.tar.zst.partial"), "x".repeat(500));
+        final Path smpYesterday =
+                Files.writeString(backups.resolve("nordtal-s2_mc-smp-20260913T041500Z.tar.zst"), "x".repeat(9000));
+
+        Files.setLastModifiedTime(smpToday, FileTime.from(latest));
+        Files.setLastModifiedTime(dumpToday, FileTime.from(earlierInSameRun));
+        Files.setLastModifiedTime(partial, FileTime.from(latest.plusSeconds(60)));
+        Files.setLastModifiedTime(smpYesterday, FileTime.from(yesterday));
+        final Path marks = Files.createDirectories(backups.resolve(OffsiteCopy.MARKS));
+        Files.writeString(marks.resolve(smpToday.getFileName().toString()), "");
+
+        final AgentWire.BackupSummary summary = ArchiveFiles.summary(backups, volume -> true);
+
+        assertEquals(latest, summary.latestAt());
+        assertEquals(4000L, summary.totalBytes());
+        assertEquals(2, summary.archiveCount());
+        assertEquals(AgentWire.OffsiteStatus.PARTIAL, summary.offsite());
+        assertTrue(summary.diskTotalBytes() != null && summary.diskTotalBytes() > 0);
+        assertTrue(summary.diskUsableBytes() != null && summary.diskUsableBytes() >= 0);
+    }
+
+    @Test
+    void summaryOfEmptyDirectoryReportsZeroArchivesAndNoneOffsite() {
+        final AgentWire.BackupSummary summary = ArchiveFiles.summary(backups, volume -> true);
+
+        assertEquals(null, summary.latestAt());
+        assertEquals(0L, summary.totalBytes());
+        assertEquals(0, summary.archiveCount());
+        assertEquals(AgentWire.OffsiteStatus.NONE, summary.offsite());
+    }
 }

@@ -13,6 +13,8 @@ export type StreamHandlers = {
   events: Record<string, (data: string) => void>
   opened?: () => void
   broke?: () => void
+  /** Called when the server signals a clean end of stream (such as a stopped container), stopping reconnects. */
+  eof?: (data: string) => void
   /**
    * Called with the server's last message, or null, once {@link QUIET_FAILURES} attempts in a row failed.
    */
@@ -27,7 +29,7 @@ function isMessageEvent(event: Event): event is MessageEvent<string> {
 /**
  * Follows one SSE route until the returned function is called, and reconnects with a backoff. It closes the source on `gone` or `error`, because the browser's own retry would neither back off nor count.
  */
-export function followStream(url: string, handlers: StreamHandlers): () => void {
+export function followStream(url: string | (() => string), handlers: StreamHandlers): () => void {
   let stopped = false
   let source: EventSource | null = null
   let retry: ReturnType<typeof setTimeout> | undefined
@@ -58,7 +60,8 @@ export function followStream(url: string, handlers: StreamHandlers): () => void 
 
   const connect = () => {
     if (stopped) return
-    const opened = new EventSource(url, { withCredentials: true })
+    const target = typeof url === "function" ? url() : url
+    const opened = new EventSource(target, { withCredentials: true })
     source = opened
     opened.addEventListener("open", () => {
       since = Date.now()
@@ -71,6 +74,14 @@ export function followStream(url: string, handlers: StreamHandlers): () => void 
         handle(event.data)
       })
     }
+    opened.addEventListener("eof", (event) => {
+      stopped = true
+      clearTimeout(retry)
+      source?.close()
+      source = null
+      delivered()
+      handlers.eof?.(isMessageEvent(event) ? event.data : "")
+    })
     opened.addEventListener("gone", (event) => fail(isMessageEvent(event) ? event.data : null))
     opened.addEventListener("error", () => fail(null))
   }

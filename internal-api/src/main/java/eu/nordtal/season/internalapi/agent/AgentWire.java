@@ -62,6 +62,8 @@ public final class AgentWire {
 
     public static final String BACKUPS = "/api/backups";
 
+    public static final String BACKUP_SUMMARY = BACKUPS + "/summary";
+
     public static final String BACKUP = BACKUPS + "/{name}";
 
     /**
@@ -187,6 +189,16 @@ public final class AgentWire {
         LAST
     }
 
+    /** Which role a service plays in Steward's navigation and overview grouping ({@code eu.nordtal.group}). */
+    public enum ServiceGroup {
+        @SerializedName("game")
+        GAME,
+        @SerializedName("network")
+        NETWORK,
+        @SerializedName("infrastructure")
+        INFRASTRUCTURE
+    }
+
     /**
      * One service of compose.yml, as its labels describe it.
      *
@@ -199,6 +211,7 @@ public final class AgentWire {
      * @param wiring where the network page draws it, or none if the page leaves it out
      * @param oneShot whether it runs once and exits (compose's {@code restart} is {@code no})
      * @param secrets the names its own secrets file must hold ({@code eu.nordtal.secrets})
+     * @param group the service's group ({@code eu.nordtal.group}), or {@code null} when unset
      */
     public record Service(
             String name,
@@ -210,7 +223,23 @@ public final class AgentWire {
             @Nullable Renewal renewal,
             @Nullable Wiring wiring,
             boolean oneShot,
-            List<String> secrets) {
+            List<String> secrets,
+            @Nullable ServiceGroup group) {
+
+        /** A service without an explicit group label. */
+        public Service(
+                final String name,
+                final @Nullable String image,
+                final boolean console,
+                final boolean stoppedForBackup,
+                final eu.nordtal.season.internalapi.agent.Topology.@Nullable Service server,
+                final @Nullable String standbyOf,
+                final @Nullable Renewal renewal,
+                final @Nullable Wiring wiring,
+                final boolean oneShot,
+                final List<String> secrets) {
+            this(name, image, console, stoppedForBackup, server, standbyOf, renewal, wiring, oneShot, secrets, null);
+        }
 
         /** A service whose own secrets file must hold nothing. */
         public Service(
@@ -223,7 +252,7 @@ public final class AgentWire {
                 final @Nullable Renewal renewal,
                 final @Nullable Wiring wiring,
                 final boolean oneShot) {
-            this(name, image, console, stoppedForBackup, server, standbyOf, renewal, wiring, oneShot, List.of());
+            this(name, image, console, stoppedForBackup, server, standbyOf, renewal, wiring, oneShot, List.of(), null);
         }
 
         /** A long-running service that the network page does not draw. */
@@ -360,6 +389,34 @@ public final class AgentWire {
             @Nullable String restoresInto,
             boolean offsite,
             boolean inBackup) {}
+
+    /** Whether the archives of the latest complete backup run have been copied offsite. */
+    public enum OffsiteStatus {
+        @SerializedName("all")
+        ALL,
+        @SerializedName("partial")
+        PARTIAL,
+        @SerializedName("none")
+        NONE
+    }
+
+    /**
+     * Summary of the latest complete backup run and the backup volume's local filesystem space.
+     *
+     * @param latestAt when the newest archive in the latest complete run finished, or {@code null} when none exists
+     * @param totalBytes sum of bytes across all archives in that run
+     * @param archiveCount number of archives in that run
+     * @param offsite whether all, some or none of that run's archives have an offsite copy
+     * @param diskUsableBytes usable bytes on the backup filesystem, or {@code null} when unreadable
+     * @param diskTotalBytes total bytes on the backup filesystem, or {@code null} when unreadable
+     */
+    public record BackupSummary(
+            @Nullable Instant latestAt,
+            long totalBytes,
+            int archiveCount,
+            OffsiteStatus offsite,
+            @Nullable Long diskUsableBytes,
+            @Nullable Long diskTotalBytes) {}
 
     /**
      * The plugins of one server, sorted by name. {@code mounted} is false if the agent cannot see the volume.

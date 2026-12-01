@@ -19,6 +19,7 @@ export type LogEntry = {
 export type LogStream = {
   entries: LogEntry[]
   failure: string | null
+  stopped: boolean
 }
 
 const nextFrame: (callback: () => void) => () => void =
@@ -32,12 +33,16 @@ const nextFrame: (callback: () => void) => () => void =
         return () => clearTimeout(id)
       }
 
+const STAMP_PREFIX = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\s/
+
 /**
- * Follows the live log of one service, which Steward reads over the Docker socket. Entries apply once per frame, and a broken connection refills the window and does not stitch it.
+ * Follows the live log of one service, which Steward reads over the Docker socket. Entries apply once per frame,
+ * and a stopped container ends cleanly with `eof`.
  */
 export function useLogStream(service: string, limit: number = DEFAULT_LIMIT): LogStream {
   const [entries, setEntries] = useState<LogEntry[]>([])
   const [failure, setFailure] = useState<string | null>(null)
+  const [stopped, setStopped] = useState(false)
 
   /** Cleared during render, so the old lines never show under a new name. */
   const [lastService, setLastService] = useState(service)
@@ -45,6 +50,7 @@ export function useLogStream(service: string, limit: number = DEFAULT_LIMIT): Lo
     setLastService(service)
     setEntries([])
     setFailure(null)
+    setStopped(false)
   }
 
   useEffect(() => {
@@ -53,8 +59,10 @@ export function useLogStream(service: string, limit: number = DEFAULT_LIMIT): Lo
     let cancelFrame: (() => void) | null = null
     let sequence = 0
     let pending: LogEntry[] = []
-    /** Set for a new connection's first flush, which replaces the window. */
+    let lastStamp: string | null = null
+    /** Set for a new connection's first flush when it did not ask with `since`, replacing the window. */
     let refill = false
+    let askedSince = false
 
     const flush = () => {
       cancelFrame = null
@@ -70,16 +78,38 @@ export function useLogStream(service: string, limit: number = DEFAULT_LIMIT): Lo
     }
 
     const queue = (kind: LogEntry["kind"]) => (text: string) => {
+      if (kind === "line") {
+        const match = STAMP_PREFIX.exec(text)
+        if (match) lastStamp = match[1]
+      }
       pending.push({ seq: sequence++, kind, text })
       cancelFrame ??= nextFrame(flush)
     }
 
-    const stop = followStream(`/api/services/${encodeURIComponent(service)}/logs?tail=${limit}`, {
+    const buildUrl = () => {
+      const base = `/api/services/${encodeURIComponent(service)}/logs?tail=${limit}`
+      if (lastStamp) {
+        askedSince = true
+        return `${base}&since=${encodeURIComponent(lastStamp)}`
+      }
+      askedSince = false
+      return base
+    }
+
+    const stop = followStream(buildUrl, {
       events: { line: queue("line"), run: queue("run"), end: queue("end") },
       opened: () => {
         pending = []
-        refill = true
-        grace = setTimeout(flush, REFILL_GRACE)
+        setStopped(false)
+        refill = !askedSince
+        if (refill) {
+          grace = setTimeout(flush, REFILL_GRACE)
+        }
+      },
+      eof: () => {
+        clearTimeout(grace)
+        if (pending.length > 0) flush()
+        setStopped(true)
       },
       broke: () => clearTimeout(grace),
       failing: (said) => setFailure(said ?? t("steward.failure.log-lost")),
@@ -92,5 +122,5 @@ export function useLogStream(service: string, limit: number = DEFAULT_LIMIT): Lo
     }
   }, [service, limit])
 
-  return { entries, failure }
+  return { entries, failure, stopped }
 }

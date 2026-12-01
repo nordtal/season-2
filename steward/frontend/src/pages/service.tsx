@@ -28,6 +28,7 @@ import {
   ServiceState,
   restingMode,
   runKind,
+  shownDrift,
 } from "@/components/steward/status"
 import type { Alert, Run } from "@/lib/api"
 import { touches, useRunLock } from "@/lib/run-lock"
@@ -265,7 +266,11 @@ function ServiceView({
   )
 
   return (
-    <Tabs value={tab} onValueChange={(next) => isTab(next) && onTab(next, file)} className="gap-2">
+    <Tabs
+      value={tab}
+      onValueChange={(next) => isTab(next) && onTab(next, file)}
+      className={cn("gap-2", tab === "console" && "flex min-h-settings-workspace flex-col")}
+    >
       <PageHead
         title={heading}
         state={
@@ -288,7 +293,7 @@ function ServiceView({
         {tabs?.includes("router") ? <RouterTab /> : null}
       </TabsContent>
 
-      <TabsContent value="console" className="flex flex-col gap-4">
+      <TabsContent value="console" className="flex min-h-0 flex-1 flex-col gap-3">
         <ActiveRunLine run={run} name={name} />
         <ServiceOnlineLine name={name} />
         {/* An unknown service is a 404 from Steward. */}
@@ -328,7 +333,8 @@ function ServiceView({
 }
 
 /**
- * Shows Update, Take down or Start, and Recreate. Below `sm` the last two move into a menu that opens the buttons' own dialogs.
+ * Shows Update as the single visible header button (primary only when outdated), and folds Take down and Recreate into
+ * the overflow menu on both desktop and phone. When held down, Start is shown in the header.
  */
 function ServiceActions({
   name,
@@ -345,6 +351,7 @@ function ServiceActions({
   const recreatable = name !== "steward-agent"
   const HoldIcon = hold === "START" ? TERM_ICON.start : TERM_ICON.down
   const holdLabel = hold ? t("steward.operations.ask", { kind: choice(hold) }) : ""
+  const hasUpdate = service !== undefined && shownDrift(service.drift, service.localBuild) === "OUTDATED"
 
   /** The inactive mode's server only starts while it rests, for admins. */
   if (service && restingMode(service)) {
@@ -353,65 +360,65 @@ function ServiceActions({
   /** A one-shot and a standby are started by runs alone. */
   if (service && resting(service)) return null
 
-  /**
-   * Until the row arrives, each button is a shape, hidden below `sm` like the button it stands for.
-   */
   if (service === undefined) {
     return (
       <div className="flex items-center gap-2" aria-hidden>
         <Skeleton data-testid="action-skeleton" className="h-7 w-7 sm:w-18" />
-        <Skeleton data-testid="action-skeleton" className="h-7 w-25 max-sm:hidden" />
-        {recreatable ? <Skeleton data-testid="action-skeleton" className="h-7 w-22 max-sm:hidden" /> : null}
-        <Skeleton data-testid="action-skeleton" className="size-7 sm:hidden" />
+        <Skeleton data-testid="action-skeleton" className="size-7" />
       </div>
     )
   }
 
   return (
     <div className="flex items-center gap-2">
+      {hold === "START" ? (
+        <AskButton
+          kind="START"
+          services={[name]}
+          label={holdLabel}
+          variant="default"
+          size="sm"
+          open={dialog === "hold"}
+          onOpenChange={(open) => setDialog(open ? "hold" : null)}
+        />
+      ) : null}
       {/* A run for this service alone. With nothing to install it ends at "nothing to do". */}
       <AskButton
         kind="UPDATE"
         services={[name]}
         label={t("steward.operations.ask", { kind: "update" })}
+        variant={hasUpdate && hold !== "START" ? "default" : "outline"}
         size="sm"
         labelClassName="max-sm:hidden"
         className="max-sm:size-7 max-sm:px-0"
       />
-      {hold ? (
+      {hold === "DOWN" ? (
         <AskButton
-          kind={hold}
+          kind="DOWN"
           services={[name]}
           label={holdLabel}
-          variant={hold === "START" ? "default" : "outline"}
-          size="sm"
-          className="max-sm:hidden"
+          trigger={false}
           open={dialog === "hold"}
           onOpenChange={(open) => setDialog(open ? "hold" : null)}
         />
       ) : null}
-      <RecreateButton
-        service={name}
-        size="sm"
-        className="max-sm:hidden"
-        open={dialog === "recreate"}
-        onOpenChange={(open) => setDialog(open ? "recreate" : null)}
-      />
-      {hold || recreatable ? (
+      {recreatable ? (
+        <RecreateButton
+          service={name}
+          trigger={false}
+          open={dialog === "recreate"}
+          onOpenChange={(open) => setDialog(open ? "recreate" : null)}
+        />
+      ) : null}
+      {hold === "DOWN" || recreatable ? (
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              className="sm:hidden"
-              aria-label={t("steward.service-page.more-actions")}
-            >
+            <Button type="button" variant="outline" size="icon-sm" aria-label={t("steward.service-page.more-actions")}>
               <DotsThreeIcon aria-hidden />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {hold ? (
+            {hold === "DOWN" ? (
               <DropdownMenuItem disabled={lock.locked} onSelect={() => setDialog("hold")}>
                 <HoldIcon aria-hidden />
                 {holdLabel}
@@ -462,7 +469,7 @@ export function resting(service: NonNullable<ReturnType<typeof useService>["data
   return ((service.oneShot === true || service.standby === true) && service.state !== "running") || restingMode(service)
 }
 
-/** The head of a service page, exported because some fields must be absent and not zero. */
+/** Compact one-line inline metric strip above the console, with expandable charts on demand. */
 export function ServiceHead({
   service,
   name,
@@ -472,37 +479,55 @@ export function ServiceHead({
   name: string
   showState?: boolean
 }) {
+  const [chartsOpen, setChartsOpen] = useState(false)
   const [minutes, setMinutes] = useState<Range>(360)
-  const cpu = useMetrics(name, "cpu_percent", minutes)
-  const memory = useMetrics(name, "memory_bytes", minutes)
+  const cpu = useMetrics(name, "cpu_percent", minutes, chartsOpen)
+  const memory = useMetrics(name, "memory_bytes", minutes, chartsOpen)
   if (service && resting(service)) return <RestingHead service={service} showState={showState} />
+  const measuredAge = diskAge(service?.diskMeasuredAt)
   return (
-    /*
-     * One band of three fixed lines: names, values, then what draws them. On a phone the state is one compact row above it.
-     */
-    <section className="flex flex-col gap-y-3 sm:gap-y-4 lg:flex-row lg:gap-x-10">
-      <div className="flex shrink-0 flex-col max-sm:flex-row max-sm:flex-wrap max-sm:items-center max-sm:gap-2">
-        <span className={cn(NAME_LINE, "max-sm:sr-only")}>{t("steward.operations.state")}</span>
-        <span className={cn(VALUE_LINE, "font-semibold max-sm:order-last max-sm:h-auto")}>
-          {service ? (
-            service.startedAt ? (
-              since(service.startedAt)
-            ) : (
-              NO_VALUE
-            )
-          ) : (
-            <SkeletonText width="short" className="h-lh" />
+    <section data-service-metrics="" className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-label tnum">
+          {showState ? <StateBadges service={service} className="items-center" /> : null}
+          <span className="font-medium text-foreground">
+            {service ? service.startedAt ? since(service.startedAt) : NO_VALUE : <SkeletonText width="short" />}
+          </span>
+          <span className="inline-flex items-baseline gap-1.5">
+            <span className="text-caption text-muted-foreground">{t("steward.service-page.cpu")}</span>
+            <span className="font-medium text-foreground">
+              {service ? percent(service.cpuPercent) : <SkeletonText width="short" />}
+            </span>
+          </span>
+          <span className="inline-flex items-baseline gap-1.5">
+            <span className="text-caption text-muted-foreground">{t("steward.service-page.ram")}</span>
+            <span className="font-medium text-foreground">
+              {service ? bytes(service.memoryBytes) : <SkeletonText width="short" />}
+            </span>
+          </span>
+          {service?.diskBytes === undefined ? null : (
+            <span className="inline-flex items-baseline gap-1.5">
+              <span className="text-caption text-muted-foreground">{t("steward.service-page.disk")}</span>
+              <span className="font-medium text-foreground">{bytes(service.diskBytes)}</span>
+              {measuredAge ? <span className="text-caption text-muted-foreground">{measuredAge}</span> : null}
+            </span>
           )}
-        </span>
-        {showState ? <StateBadges service={service} /> : null}
-      </div>
-      <div className="flex min-w-0 flex-col">
-        {/* The range belongs to the stats, so it sits on their name line. */}
-        <div className={cn(NAME_LINE, "gap-3")}>
-          {t("steward.service-page.stats")}
-          <RangeSelect minutes={minutes} onChange={setMinutes} />
         </div>
-        <div className="grid grid-cols-3 gap-x-4 lg:grid-cols-[repeat(3,11rem)] lg:gap-x-10">
+        <div className="flex items-center gap-2">
+          {chartsOpen ? <RangeSelect minutes={minutes} onChange={setMinutes} /> : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            aria-expanded={chartsOpen}
+            onClick={() => setChartsOpen((open) => !open)}
+          >
+            {chartsOpen ? t("steward.service-page.hide-charts") : t("steward.service-page.charts")}
+          </Button>
+        </div>
+      </div>
+      {chartsOpen ? (
+        <div className="grid grid-cols-1 gap-4 rounded-lg border border-border bg-card p-3 sm:grid-cols-2">
           <MetricChart
             label={t("steward.service-page.cpu")}
             value={service ? percent(service.cpuPercent) : undefined}
@@ -523,15 +548,8 @@ export function ServiceHead({
             statClassName={INLINE.className}
             valueClassName={INLINE.valueClassName}
           />
-          {/* Only services with a volume have a number, because 0 bytes would be a claim. */}
-          {service?.diskBytes === undefined ? null : (
-            <div className="flex min-w-0 flex-col">
-              <Stat label={t("steward.service-page.disk")} value={bytes(service.diskBytes)} {...INLINE} />
-              <span className="h-10 text-xs text-muted-foreground">{diskAge(service.diskMeasuredAt)}</span>
-            </div>
-          )}
         </div>
-      </div>
+      ) : null}
     </section>
   )
 }

@@ -549,20 +549,18 @@ export function WhenField({
           ))}
         </SelectContent>
       </Select>
-      {read.mode === "ALWAYS" ? null : (
-        <Select value={read.value} onValueChange={handleKeyChange}>
-          <SelectTrigger size="sm" aria-label={label} className="w-36 font-mono text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {entries.map(([name]) => (
-              <SelectItem key={name} value={name} className="font-mono text-xs">
-                {name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      )}
+      <Select value={read.value} onValueChange={handleKeyChange}>
+        <SelectTrigger size="sm" aria-label={label} className="w-36 font-mono text-xs">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {entries.map(([name]) => (
+            <SelectItem key={name} value={name} className="font-mono text-xs">
+              {name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       {read.mode === "EQUALS" ? (
         choices.length > 0 ? (
           <Select value={read.constant} onValueChange={(constant) => choose({ ...read, constant })}>

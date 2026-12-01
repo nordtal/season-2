@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import type { Document, DocumentDraft, DocumentPart, DocumentView } from "@/lib/api"
+import type { Document, DocumentDraft, DocumentView } from "@/lib/api"
 import { resetDrafts } from "@/lib/drafts"
 import { setPendingTextJump } from "@/lib/settings-search"
 import { backend, documents, draw, listing, openItem, Page, text, view } from "@/pages/translations.fixtures"
@@ -583,101 +583,6 @@ describe("an open document", { timeout: 15_000 }, () => {
 
     await waitFor(() => expect(within(show).getByRole("status").textContent).toBe("Done"))
     expect(asked[0]).toMatchObject({ declaration: { name: "tab-footer", shape: "TAB_LIST" }, language: "en" })
-  })
-
-  it("saves a part as a shared part after showing each document it changes before and after", async () => {
-    const saved: [string, DocumentPart | null][] = []
-    vi.stubGlobal(
-      "fetch",
-      backend(texts, undefined, {
-        documents: documents([contribution, modal]),
-        render: rendered,
-        sharedPartChanges: () => [
-          {
-            declaration: modal.declaration,
-            game: false,
-            before: modal.packaged,
-            after: modal.packaged,
-            problems: ["it does not place the input code"],
-          },
-        ],
-        saveSharedPart: (name, part) => {
-          saved.push([name, part])
-          return documents([contribution, modal], { sharedParts: part ? [{ name, part, documents: [] }] : [] })
-        },
-      }),
-    )
-    draw(<Page />)
-
-    const editor = await openContribution()
-    // The last part is the row of buttons.
-    fireEvent.pointerDown(within(editor).getAllByRole("button", { name: "Shared part" }).at(-1)!, { button: 0 })
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Save as shared part" }))
-    const dialog = await screen.findByRole("dialog", { name: "Save as shared part" })
-    fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), { target: { value: "buttons" } })
-
-    expect(await within(dialog).findByText("it does not place the input code")).toBeTruthy()
-    expect(within(dialog).getByText("Before")).toBeTruthy()
-    expect(within(dialog).getByText("After")).toBeTruthy()
-    // A change the check refuses in any document saves nothing.
-    expect(within(dialog).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true)
-    expect(saved).toEqual([])
-  })
-
-  it("saves a shared part that no document refuses and makes the part name it", async () => {
-    const saved: [string, DocumentPart | null][] = []
-    vi.stubGlobal(
-      "fetch",
-      backend(texts, undefined, {
-        documents: documents([contribution, modal]),
-        render: rendered,
-        sharedPartChanges: () => [],
-        saveSharedPart: (name, part) => {
-          saved.push([name, part])
-          return documents([contribution, modal], { sharedParts: part ? [{ name, part, documents: [] }] : [] })
-        },
-      }),
-    )
-    draw(<Page />)
-
-    const editor = await openContribution()
-    fireEvent.pointerDown(within(editor).getAllByRole("button", { name: "Shared part" }).at(-1)!, { button: 0 })
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Save as shared part" }))
-    const dialog = await screen.findByRole("dialog", { name: "Save as shared part" })
-    fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), { target: { value: "buttons" } })
-    expect(await within(dialog).findByText("No saved documents use this shared part.")).toBeTruthy()
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }))
-
-    await waitFor(() => expect(saved).toEqual([["buttons", contribution.packaged.parts[1]]]))
-    expect(await within(editor).findByText("Shared part buttons")).toBeTruthy()
-  })
-
-  it("inserts a part that names a shared part from the menu that adds a part, and detaches it as a copy", async () => {
-    const links: DocumentPart = { type: "ROW", items: [{ link: "https://nordtal.eu/rules", label: { en: "Rules" } }] }
-    vi.stubGlobal(
-      "fetch",
-      backend(texts, undefined, {
-        documents: documents([contribution, modal], {
-          sharedParts: [{ name: "rule-links", part: links, documents: [] }],
-        }),
-        render: rendered,
-      }),
-    )
-    draw(<Page />)
-
-    const editor = await openContribution()
-    const adds = within(editor).getAllByRole("button", { name: "Add part" })
-    fireEvent.pointerDown(adds.at(-1)!, { button: 0 })
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Shared part rule-links" }))
-
-    expect(await within(editor).findByText("Shared part rule-links")).toBeTruthy()
-    // An added part starts open.
-    expect(within(editor).getByText(/Uses shared part rule-links\./)).toBeTruthy()
-
-    fireEvent.pointerDown(within(editor).getAllByRole("button", { name: "Shared part" }).at(-1)!, { button: 0 })
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Detach shared part" }))
-    await waitFor(() => expect(within(editor).queryByText("Shared part rule-links")).toBeNull())
-    expect(within(editor).queryByText(/Drawn from the shared part rule-links/)).toBeNull()
   })
 
   it("shows the packaged and the saved version side by side when a release changed the packaged one", async () => {

@@ -10,7 +10,6 @@ import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.database.DatabaseRole;
 import eu.nordtal.season.database.TestDatabase;
 import eu.nordtal.season.messages.document.Document;
-import eu.nordtal.season.messages.document.Part;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -68,35 +67,6 @@ class DocumentStoreIntegrationTest {
                 List.of(ADMIN, Actor.STEWARD, ADMIN),
                 versions.stream().map(DocumentStore.Version::actor).toList());
         assertEquals(List.of(), store.versions("discord", "other"));
-    }
-
-    @Test
-    void aServiceReadsEachDocumentWithTheSharedPartItNamesDrawnInPlaceAndASharedPartShowsOnlyStoredImages() {
-        final TestDatabase database = TestDatabase.fresh();
-        final DocumentStore store = DocumentStore.using(database.dataSourceAs(DatabaseRole.STEWARD));
-        final DocumentStore bot = DocumentStore.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
-        final long image = store.upload("image/png", new byte[] {1}, ADMIN);
-        final Part part = written(image, "Hi").document().parts().getFirst();
-        store.changeSharedPart("header", part, ADMIN);
-        store.change(
-                new DocumentStore.StoredDocument(
-                        "discord",
-                        "contribution",
-                        Document.decode("{\"parts\": [{\"type\": \"CONTAINER\", \"shared\": \"header\"}]}"),
-                        HASH),
-                ADMIN);
-
-        assertEquals(
-                List.of(new DocumentStore.StoredDocument("discord", "contribution", new Document(List.of(part)), HASH)),
-                bot.applied(Set.of("discord")));
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> store.changeSharedPart(
-                        "header", written(image + 1, "Other").document().parts().getFirst(), ADMIN));
-        assertEquals(List.of(new DocumentStore.SharedPart("header", part)), bot.sharedParts());
-
-        store.changeSharedPart("header", null, ADMIN);
-        assertEquals(List.of(), store.sharedParts());
     }
 
     @Test

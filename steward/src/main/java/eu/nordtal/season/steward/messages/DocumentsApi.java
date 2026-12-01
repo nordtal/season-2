@@ -38,7 +38,6 @@ import io.javalin.http.HttpStatus;
 import io.javalin.http.NotFoundResponse;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -47,7 +46,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
@@ -65,14 +63,6 @@ public final class DocumentsApi {
 
     private static final StewardTexts.Steward.Answer ANSWER =
             StewardTexts.TEXTS.steward().answer();
-
-    /** A shared part's name, as a document's name is written. */
-    private static final Pattern SHARED_PART_NAME = Pattern.compile("^[a-z][a-z0-9]*(-[a-z0-9]+)*$");
-
-    private static final Document NONE = new Document(List.of());
-
-    /** The prefix of a shared part's name in the journal. */
-    private static final String SHARED_PARTS = "shared-parts/";
 
     private final AgentClient agent;
     private final DocumentStore store;
@@ -100,25 +90,8 @@ public final class DocumentsApi {
      * Every document once, with the one an admin wrote over it.
      *
      * @param languages the network's languages, the default first
-     * @param sharedParts every shared part, by name
      */
-    public record DocumentList(
-            List<DocumentView> documents, List<String> languages, List<SharedPartView> sharedParts) {}
-
-    /**
-     * A part an admin saved for reuse.
-     *
-     * @param documents every admin's document that names it, directly or through another, as {@code namespace/name}
-     */
-    public record SharedPartView(String name, Part part, List<String> documents) {}
-
-    /**
-     * An admin's document that names a shared part, as it draws before and after a change of the part.
-     *
-     * @param problems the check's errors of {@code after} that {@code before} lacks, which refuse the change
-     */
-    public record SharedPartChange(
-            DocumentDeclaration declaration, boolean game, Document before, Document after, List<String> problems) {}
+    public record DocumentList(List<DocumentView> documents, List<String> languages) {}
 
     /**
      * @param services the services whose jars ship it
@@ -225,10 +198,9 @@ public final class DocumentsApi {
     /** Draws a document in {@code language} with {@code renderer}, and refuses one the renderer cannot draw. */
     private static DocumentDrawing draw(
             final DocumentDeclaration declaration,
-            final Document written,
+            final Document document,
             final String language,
             final Renderer renderer) {
-        final Document document = written.resolved(renderer.shared());
         final @Nullable String drawn;
         final @Nullable MenuDrawing menu;
         final @Nullable List<String> game;
@@ -267,7 +239,7 @@ public final class DocumentsApi {
         final List<BlockChange> changes = new ArrayList<>();
         for (final DocumentView view : documents().documents()) {
             final Document document = Objects.requireNonNullElse(view.written(), view.packaged());
-            if (!names(document.resolved(before.shared()), keys) && !names(document.resolved(after.shared()), keys)) {
+            if (!names(document, keys)) {
                 continue;
             }
             for (final String language : document.languages()) {
@@ -310,10 +282,8 @@ public final class DocumentsApi {
      * draft that no message holds, one a save would refuse and one the renderer cannot draw.
      */
     public DocumentPreview preview(final Context ctx) {
-        final DocumentDraft drafted = draftOf(ctx);
-        final DocumentDeclaration declaration = drafted.declaration();
-        final DocumentDraft draft =
-                new DocumentDraft(declaration, resolved(drafted.document(), renderer(languages())), drafted.language());
+        final DocumentDraft draft = draftOf(ctx);
+        final DocumentDeclaration declaration = draft.declaration();
         final DocumentSpec.Shape shape = declaration.shape();
         if (!shape.game() && shape != DocumentSpec.Shape.MESSAGE && shape != DocumentSpec.Shape.PLAIN) {
             throw new RequestRefused(400, ANSWER.draftNotMessage(declaration.id()));
@@ -411,10 +381,9 @@ public final class DocumentsApi {
 
     private void check(final DocumentDeclaration declaration, final Document document) {
         final Renderer renderer = renderer(languages());
-        final Document drawn = resolved(document, renderer);
         final List<String> problems;
         try {
-            problems = DocumentCheck.errors(declaration, drawn, MessageCheck.Mode.OVERRIDE, renderer::blocks);
+            problems = DocumentCheck.errors(declaration, document, MessageCheck.Mode.OVERRIDE, renderer::blocks);
         } catch (final RuntimeException unreadable) {
             throw new RequestRefused(
                     400, ANSWER.documentRefused(declaration.id(), String.valueOf(unreadable.getMessage())));
@@ -456,142 +425,6 @@ public final class DocumentsApi {
                             version.saved());
                 })
                 .toList());
-    }
-
-    /**
-     * {@code POST /api/shared-parts/{name}/changes} answers each admin's document that names the shared part.
-     * It draws each before and after the part in the body is saved, and changes nothing.
-     */
-    public void sharedPartChanges(final Context ctx) {
-        ctx.json(changes(sharedPartName(ctx), partOf(ctx)));
-    }
-
-    /**
-     * {@code PUT /api/shared-parts/{name}} stores the part in the body as the shared part.
-     * It writes nothing where the check refuses one document that names it.
-     *
-     * @return the shared part's {@code shared-parts/name}
-     */
-    public String saveSharedPart(final Context ctx, final Actor actor) {
-        final String name = sharedPartName(ctx);
-        final Part part = partOf(ctx);
-        for (final SharedPartChange each : changes(name, part)) {
-            if (!each.problems().isEmpty()) {
-                throw new RequestRefused(
-                        400,
-                        ANSWER.documentRefused(
-                                each.declaration().id(), each.problems().getFirst()));
-            }
-        }
-        return writeSharedPart(ctx, name, part, actor);
-    }
-
-    /**
-     * {@code DELETE /api/shared-parts/{name}} removes the shared part, and refuses while a document names it.
-     *
-     * @return the shared part's {@code shared-parts/name}
-     */
-    public String removeSharedPart(final Context ctx, final Actor actor) {
-        final String name = sharedPartName(ctx);
-        final List<SharedPartChange> naming = changes(name, null);
-        if (!naming.isEmpty()) {
-            throw new RequestRefused(
-                    400,
-                    ANSWER.sharedPartNamed(name, naming.getFirst().declaration().id()));
-        }
-        return writeSharedPart(ctx, name, null, actor);
-    }
-
-    private String writeSharedPart(final Context ctx, final String name, final @Nullable Part part, final Actor actor) {
-        try {
-            store.changeSharedPart(name, part, actor);
-        } catch (final IllegalArgumentException missing) {
-            throw new RequestRefused(
-                    400, ANSWER.documentRefused(SHARED_PARTS + name, String.valueOf(missing.getMessage())));
-        }
-        ctx.json(documents());
-        return SHARED_PARTS + name;
-    }
-
-    /** Returns each admin's document that names {@code name} before and after it becomes {@code part}, or a loop. */
-    private List<SharedPartChange> changes(final String name, final @Nullable Part part) {
-        final Renderer drawing = renderer(languages());
-        final Map<String, Part> changed = new HashMap<>(drawing.shared());
-        if (part == null) {
-            changed.remove(name);
-        } else {
-            changed.put(name, part);
-            if (new Document(List.of(part)).sharedParts(changed).contains(name)) {
-                throw new RequestRefused(400, ANSWER.sharedPartLoop(name));
-            }
-        }
-        final List<SharedPartChange> changes = new ArrayList<>();
-        for (final DocumentView view : documents().documents()) {
-            final Document written = view.written();
-            if (written == null
-                    || !(written.sharedParts(drawing.shared()).contains(name)
-                            || written.sharedParts(changed).contains(name))) {
-                continue;
-            }
-            final Document before = written.resolved(drawing.shared());
-            final Document after = written.resolved(changed);
-            final List<String> had = errors(view.declaration(), before, drawing);
-            changes.add(new SharedPartChange(
-                    view.declaration(),
-                    view.game(),
-                    before,
-                    after,
-                    errors(view.declaration(), after, drawing).stream()
-                            .filter(error -> !had.contains(error))
-                            .toList()));
-        }
-        return changes;
-    }
-
-    private static List<String> errors(
-            final DocumentDeclaration declaration, final Document document, final Renderer renderer) {
-        try {
-            return DocumentCheck.errors(declaration, document, MessageCheck.Mode.OVERRIDE, renderer::blocks);
-        } catch (final RuntimeException unreadable) {
-            return List.of(String.valueOf(unreadable.getMessage()));
-        }
-    }
-
-    /** Returns {@code document} with each shared part it names in its place, and refuses a name no part is saved as. */
-    private static Document resolved(final Document document, final Renderer renderer) {
-        for (final String name : document.sharedParts(renderer.shared())) {
-            if (!renderer.shared().containsKey(name)) {
-                throw new RequestRefused(400, ANSWER.sharedPartUnknown(name));
-            }
-        }
-        return document.resolved(renderer.shared());
-    }
-
-    private static String sharedPartName(final Context ctx) {
-        final String name = ctx.pathParam("name");
-        if (name.length() > 64 || !SHARED_PART_NAME.matcher(name).matches()) {
-            throw new RequestRefused(400, ANSWER.sharedPartName(name));
-        }
-        return name;
-    }
-
-    /** Returns every saved shared part by name. */
-    private Map<String, Part> sharedParts() {
-        return store.sharedParts().stream()
-                .collect(Collectors.toMap(DocumentStore.SharedPart::name, DocumentStore.SharedPart::part));
-    }
-
-    private static Part partOf(final Context ctx) {
-        final @Nullable Part part;
-        try {
-            part = Json.decode(ctx.body(), Part.class);
-        } catch (final RuntimeException malformed) {
-            throw new RequestRefused(400, ANSWER.notJson());
-        }
-        if (part == null) {
-            throw new RequestRefused(400, ANSWER.empty());
-        }
-        return part;
     }
 
     /**
@@ -648,8 +481,7 @@ public final class DocumentsApi {
                 .map(stored -> DocumentMerge.merge(own, stored.document(), stored.replaced())
                         .document())
                 .orElse(own.document());
-        final Documents.Packaged applied =
-                new Documents.Packaged(own.declaration(), document.resolved(drawing.shared()));
+        final Documents.Packaged applied = new Documents.Packaged(own.declaration(), document);
         return values -> new GameDocument(drawing.game(), applied, Viewer.of(Locales.DEFAULT), values).plainLine();
     }
 
@@ -664,29 +496,23 @@ public final class DocumentsApi {
      */
     Renderer renderer(final List<Locale> languages) {
         final List<MessageOverride> blocks = overrides.overrides(Messages.BLOCKS);
-        final Map<String, Part> shared = sharedParts();
         final Renderer last = renderer;
-        if (last != null
-                && last.languages().equals(languages)
-                && last.blocks().equals(blocks)
-                && last.shared().equals(shared)) {
+        if (last != null && last.languages().equals(languages) && last.blocks().equals(blocks)) {
             return last;
         }
-        final Renderer made = renderer(languages, blocks, shared);
+        final Renderer made = renderer(languages, blocks);
         renderer = made;
         return made;
     }
 
-    /** Returns renderers of drafts in {@code languages} with the admins' block texts and the shared parts by name. */
-    static Renderer renderer(
-            final List<Locale> languages, final List<MessageOverride> blocks, final Map<String, Part> shared) {
+    /** Returns renderers of drafts in {@code languages} with the admins' block texts. */
+    static Renderer renderer(final List<Locale> languages, final List<MessageOverride> blocks) {
         final Messages messages = Messages.load(
                 DocumentsApi.class.getClassLoader(), DocumentRenderer.BUNDLES, languages.toArray(Locale[]::new));
         messages.override(blocks);
         return new Renderer(
                 languages,
                 List.copyOf(blocks),
-                Map.copyOf(shared),
                 messages,
                 new DocumentRenderer(DiscordRenderer.of(messages)),
                 MessageRenderer.of(messages));
@@ -694,13 +520,11 @@ public final class DocumentsApi {
 
     /**
      * @param blocks the admins' texts of the block bundles that {@code messages} holds
-     * @param shared the shared parts by name, which a document draws where it names them
      * @param game   the game's renderer, which draws a menu
      */
     record Renderer(
             List<Locale> languages,
             List<MessageOverride> blocks,
-            Map<String, Part> shared,
             Messages messages,
             DocumentRenderer documents,
             MessageRenderer game) {
@@ -772,18 +596,6 @@ public final class DocumentsApi {
                     merged.adaptations(),
                     status));
         });
-        final Map<String, Part> byName = sharedParts();
-        final List<SharedPartView> sharedParts = store.sharedParts().stream()
-                .map(shared -> new SharedPartView(
-                        shared.name(),
-                        shared.part(),
-                        views.stream()
-                                .filter(view -> Objects.requireNonNullElse(view.written(), NONE)
-                                        .sharedParts(byName)
-                                        .contains(shared.name()))
-                                .map(view -> view.declaration().id())
-                                .toList()))
-                .toList();
-        return new DocumentList(views, networkLanguages, sharedParts);
+        return new DocumentList(views, networkLanguages);
     }
 }

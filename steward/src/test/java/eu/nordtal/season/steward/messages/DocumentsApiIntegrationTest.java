@@ -21,7 +21,6 @@ import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.messages.document.DocumentMerge;
 import eu.nordtal.season.messages.document.Documents;
-import eu.nordtal.season.messages.document.Part;
 import eu.nordtal.season.messages.spec.Display;
 import eu.nordtal.season.steward.ErrorHandlers;
 import eu.nordtal.season.steward.texts.WebTexts;
@@ -103,10 +102,6 @@ class DocumentsApiIntegrationTest {
                     config.routes.get("/api/document-images/{id}", documents::image);
                     config.routes.post("/api/documents/render", documents::render);
                     config.routes.post("/api/document-preview", ctx -> previewed = documents.preview(ctx));
-                    config.routes.put("/api/shared-parts/{name}", ctx -> documents.saveSharedPart(ctx, Actor.STEWARD));
-                    config.routes.delete(
-                            "/api/shared-parts/{name}", ctx -> documents.removeSharedPart(ctx, Actor.STEWARD));
-                    config.routes.post("/api/shared-parts/{name}/changes", documents::sharedPartChanges);
                 })
                 .start("127.0.0.1", 0);
         port = app.port();
@@ -259,72 +254,6 @@ class DocumentsApiIntegrationTest {
                 {"parts":[{"type":"GALLERY","media":["upload://99"]},
                   {"type":"ROW","items":[{"slot":"join","label":{"en":"Join"}}]}]}""".getBytes(UTF_8), 400);
         assertEquals(List.of(), store.documents(List.of("smp")));
-    }
-
-    @Test
-    void aDocumentNamesASharedPartAndAChangeOfThePartReachesItWithoutRewritingIt() throws Exception {
-        send("PUT", "/api/shared-parts/greeting", """
-                {"type":"TEXT","lines":[{"text":{"en":"Hi {player}","de":"hi-de {player}"}}]}""".getBytes(UTF_8), 200);
-        final String naming = WELCOME.replace(
-                "{\"type\":\"TEXT\",\"lines\":[{\"text\":{\"en\":\"Welcome {player}\",\"de\":\"welcome-de {player}\"},\"style\":\"TITLE\"}]}",
-                "{\"type\":\"TEXT\",\"shared\":\"greeting\"}");
-        send("PUT", "/api/documents/smp/welcome", naming.getBytes(UTF_8), 200);
-        final byte[] hello = """
-                {"type":"TEXT","lines":[{"text":{"en":"Hello {player}","de":"hello-de {player}"}}]}""".getBytes(UTF_8);
-
-        final JsonObject change = GSON.fromJson(
-                        send("POST", "/api/shared-parts/greeting/changes", hello, 200), com.google.gson.JsonArray.class)
-                .get(0)
-                .getAsJsonObject();
-        assertEquals(
-                Document.decode(WELCOME.replace(
-                        "Welcome {player}\",\"de\":\"welcome-de {player}\"},\"style\":\"TITLE\"",
-                        "Hi {player}\",\"de\":\"hi-de {player}\"}")),
-                Document.decode(change.get("before").toString()));
-        assertEquals(
-                Document.decode(WELCOME.replace(
-                        "Welcome {player}\",\"de\":\"welcome-de {player}\"},\"style\":\"TITLE\"",
-                        "Hello {player}\",\"de\":\"hello-de {player}\"}")),
-                Document.decode(change.get("after").toString()));
-        assertEquals(List.of(), List.of(GSON.fromJson(change.get("problems"), String[].class)));
-
-        final JsonObject list = GSON.fromJson(send("PUT", "/api/shared-parts/greeting", hello, 200), JsonObject.class);
-        assertEquals(
-                Document.decode(naming),
-                store.documents(List.of("smp")).getFirst().document());
-        assertEquals(
-                "smp/welcome",
-                list.getAsJsonArray("sharedParts")
-                        .get(0)
-                        .getAsJsonObject()
-                        .getAsJsonArray("documents")
-                        .get(0)
-                        .getAsString());
-
-        final String refused = send("DELETE", "/api/shared-parts/greeting", new byte[0], 400);
-        assertTrue(refused.contains("smp/welcome still uses shared part greeting"), refused);
-        assertEquals(1, store.sharedParts().size());
-    }
-
-    @Test
-    void aSharedPartThatBreaksADocumentOrDrawsItselfAndADocumentNamingAnUnsavedOneAreRefused() throws Exception {
-        final String row =
-                "{\"type\":\"ROW\",\"items\":[{\"slot\":\"join\",\"label\":{\"en\":\"Join\",\"de\":\"join-de\"}}]}";
-        final String naming = WELCOME.replace(row, "{\"type\":\"ROW\",\"shared\":\"buttons\"}");
-        final String unsaved = send("PUT", "/api/documents/smp/welcome", naming.getBytes(UTF_8), 400);
-        assertTrue(unsaved.contains("Shared part “buttons” is missing."), unsaved);
-        send("PUT", "/api/shared-parts/buttons", row.getBytes(UTF_8), 200);
-        send("PUT", "/api/documents/smp/welcome", naming.getBytes(UTF_8), 200);
-
-        final String refused = send("PUT", "/api/shared-parts/buttons", """
-                {"type":"SEPARATOR"}""".getBytes(UTF_8), 400);
-        assertTrue(refused.contains("it does not place the button join"), refused);
-        final String loop = send("PUT", "/api/shared-parts/buttons", """
-                {"type":"CONTAINER","parts":[{"type":"ROW","shared":"buttons"}]}""".getBytes(UTF_8), 400);
-        assertTrue(loop.contains("shared part buttons would include itself"), loop);
-
-        assertEquals(Part.Type.ROW, store.sharedParts().getFirst().part().type());
-        send("PUT", "/api/shared-parts/Not-A-Name", "{\"type\":\"SEPARATOR\"}".getBytes(UTF_8), 400);
     }
 
     @Test

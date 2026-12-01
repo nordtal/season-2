@@ -13,7 +13,6 @@ import { formatOf, type Format } from "@/lib/rich-text"
 import { setPendingTextJump } from "@/lib/settings-search"
 import { DOCUMENT_LEAF, leafPaths, messageName, textId, textsTree } from "@/lib/settings-tree"
 import { t } from "@/lib/texts"
-import { hitItemId } from "@/lib/translation-items"
 
 const MAX_HITS = 30
 
@@ -26,7 +25,7 @@ function argsOfDeclaration({ values, slots }: DocumentDeclaration): MessageArg[]
 }
 
 /**
- * The texts, documents and shared parts the server's search finds, in its order, each under its path on the Translations page with
+ * The texts and documents the server's search finds, in its order, each under its path on the Translations page with
  * the language it was found in. A hit opens the page on it in that language.
  */
 export function TranslationHits({ search, open, onDone }: { search: string; open: boolean; onDone: () => void }) {
@@ -38,16 +37,7 @@ export function TranslationHits({ search, open, onDone }: { search: string; open
   const drawLine = useDrawLine()
 
   const paths = React.useMemo(
-    () =>
-      leafPaths(
-        textsTree(
-          texts?.texts ?? [],
-          texts?.places ?? {},
-          documents?.documents ?? [],
-          undefined,
-          documents?.sharedParts,
-        ),
-      ),
+    () => leafPaths(textsTree(texts?.texts ?? [], texts?.places ?? {}, documents?.documents ?? [])),
     [texts, documents],
   )
   const rows = React.useMemo(() => {
@@ -59,21 +49,6 @@ export function TranslationHits({ search, open, onDone }: { search: string; open
         if (!entry) return []
         const format = formatOf(entry.format)
         return [{ hit, leaf: hit.id, name: messageName(entry), format, args: entry.args, bundle: entry.bundle }]
-      }
-      if (hit.kind === "SHARED_PART") {
-        const shared = documents?.sharedParts.find((part) => part.name === hit.id)
-        if (!shared) return []
-        // The part's placeholders are the values of the documents that name it, so the first one's fill them.
-        const named = views.get(shared.documents[0] ?? "")?.declaration
-        return [
-          {
-            hit,
-            leaf: hitItemId(hit),
-            name: shared.name,
-            format: "MINIMESSAGE",
-            args: named ? argsOfDeclaration(named) : [],
-          },
-        ]
       }
       const view = views.get(hit.id)
       if (!view) return []

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react"
-import type { DocumentView } from "@/lib/api"
 import { setDraftValue } from "@/lib/drafts"
 import { documentOf } from "@/lib/documents"
 import { ENGLISH, type Language } from "@/lib/message-text"
@@ -8,7 +7,6 @@ import { isBuildingBlock } from "@/lib/text-places"
 import type { Item } from "@/lib/translation-items"
 import { DocumentSaveBar, type DocumentSaveHandle } from "@/components/steward/document-save-bar"
 import { LanguageToggle } from "@/components/steward/document-fields"
-import { EmptyState } from "@/components/steward/empty-state"
 import { ShortcutKeys } from "@/components/steward/kbd"
 import { DocumentPreview } from "@/components/steward/message-editor/document-preview"
 import { OpenBlock } from "@/components/steward/message-editor/preview"
@@ -16,7 +14,7 @@ import { ShortTextPreview } from "@/components/steward/message-editor/short-text
 import { SaveBar } from "@/components/steward/save-bar"
 import { Hint } from "@/components/steward/status"
 import { TEXTS_FILE, type TextsModel } from "@/components/steward/texts"
-import { documentFor, sharedPartFor, type WorkspaceItem } from "@/components/steward/translations-list"
+import { documentFor, type WorkspaceItem } from "@/components/steward/translations-list"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
@@ -107,7 +105,7 @@ export function useSearchFocus(listVisible: boolean, inputRef: RefObject<HTMLInp
   )
 }
 
-/** Docked live preview pane for the currently open text, document or shared part. */
+/** Docked live preview pane for the currently open text or document. */
 export function TranslationsPreviewPane({
   open,
   model,
@@ -117,7 +115,6 @@ export function TranslationsPreviewPane({
   previewLanguage,
   onLanguage,
   openBlock,
-  sharedBase,
   isPhone,
 }: {
   open: WorkspaceItem
@@ -128,7 +125,6 @@ export function TranslationsPreviewPane({
   previewLanguage: Language
   onLanguage: (next: Language) => void
   openBlock: (key: string) => (() => void) | undefined
-  sharedBase: DocumentView | undefined
   isPhone: boolean
 }) {
   return (
@@ -160,22 +156,13 @@ export function TranslationsPreviewPane({
               previews={open.card.text.previews}
               language={previewLanguage}
             />
-          ) : open.card.kind === "document" ? (
+          ) : (
             <DocumentPreview
               declaration={open.card.view.declaration}
               game={open.card.view.game}
               document={documentFor(model, open.card)}
               language={previewLanguage}
             />
-          ) : sharedBase ? (
-            <DocumentPreview
-              declaration={sharedBase.declaration}
-              game={sharedBase.game}
-              document={{ parts: [sharedPartFor(model, open.card)] }}
-              language={previewLanguage}
-            />
-          ) : (
-            <EmptyState title={t("steward.texts.live-preview")} />
           )}
         </OpenBlock>
       </div>

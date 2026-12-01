@@ -196,8 +196,7 @@ public final class DocumentMerge {
                     part.thumbnail(),
                     part.media(),
                     items,
-                    part.slot(),
-                    part.shared());
+                    part.slot());
         }
     }
 }

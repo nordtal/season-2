@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { EyeIcon, EyeSlashIcon, ListIcon } from "@/components/ui/icons"
 
 import type { BlockUses, DocumentList, MessageTexts } from "@/lib/api"
-import { documentId, documentOf } from "@/lib/documents"
+import { documentOf } from "@/lib/documents"
 import { ENGLISH, type Language } from "@/lib/message-text"
 import { useTranslationSearch } from "@/lib/queries"
 import { servicePlace } from "@/lib/services"
@@ -18,7 +18,6 @@ import { OpenBlock } from "@/components/steward/message-editor/preview"
 import { ShortTextEditor } from "@/components/steward/message-editor/short-text-editor"
 import { Segmented } from "@/components/steward/segmented"
 import type { Highlight, Target } from "@/components/steward/settings-view"
-import { SharedPartEditor } from "@/components/steward/shared-parts"
 import { SplitView } from "@/components/steward/split-view"
 import { useTextsModel } from "@/components/steward/texts"
 import {
@@ -27,7 +26,6 @@ import {
   ItemMarks,
   liveDraftStatus,
   matchesStatus,
-  sharedPartFor,
   statusFlagsOf,
   Trail,
   TranslationsList,
@@ -130,40 +128,18 @@ export function TranslationsView({
     [texts.texts, documents?.documents],
   )
 
-  const documentServices = useMemo(() => {
-    const byId = new Map<string, string[]>()
-    for (const view of documents?.documents ?? []) {
-      byId.set(documentId(view.declaration), view.services)
-    }
-    return byId
-  }, [documents?.documents])
-
   const allItems = useMemo<WorkspaceItem[]>(() => {
     const nonEnglish = languages.filter((lang) => lang !== ENGLISH)
     return areas.flatMap((area) =>
       area.sections.flatMap((section) =>
         section.items.map((item): WorkspaceItem => {
           const isDraft = item.card.kind === "text" ? draftIds.has(item.id) : drafts[item.id] !== undefined
-          const serverStatus =
-            item.card.kind === "text"
-              ? item.card.text.status
-              : item.card.kind === "document"
-                ? item.card.view.status
-                : undefined
+          const serverStatus = item.card.kind === "text" ? item.card.text.status : item.card.view.status
           const missingFallback = nonEnglish.some((lang) => untranslated(item.card, lang, languagesOf))
           const fallbackFromApi = shared.fallenBack.has(item.id)
           const itemKind: WorkspaceItem["itemKind"] =
-            item.card.kind === "document"
-              ? "DOCUMENT"
-              : item.card.kind === "shared" || isBuildingBlock(item.card.text.entry)
-                ? "BLOCK"
-                : "TEXT"
-          const services =
-            item.card.kind === "text"
-              ? item.card.text.services
-              : item.card.kind === "document"
-                ? item.card.view.services
-                : [...new Set(item.card.shared.documents.flatMap((id) => documentServices.get(id) ?? []))]
+            item.card.kind === "document" ? "DOCUMENT" : isBuildingBlock(item.card.text.entry) ? "BLOCK" : "TEXT"
+          const services = item.card.kind === "text" ? item.card.text.services : item.card.view.services
           const status = liveDraftStatus(
             statusFlagsOf(serverStatus, isDraft, fallbackFromApi, missingFallback),
             item,
@@ -183,7 +159,7 @@ export function TranslationsView({
         }),
       ),
     )
-  }, [areas, documentServices, draft, draftIds, drafts, languages, languagesOf, shared.fallenBack])
+  }, [areas, draft, draftIds, drafts, languages, languagesOf, shared.fallenBack])
 
   const stewardCount = useMemo(() => allItems.filter((item) => item.surface === "STEWARD").length, [allItems])
 
@@ -541,7 +517,6 @@ export function TranslationsView({
   )
 
   const usesOf = (item: WorkspaceItem): BlockUses | undefined => {
-    if (item.card.kind === "shared") return { texts: [], documents: item.card.shared.documents }
     const key = blockKey(item)
     return key === undefined ? undefined : (texts.uses[key] ?? NO_USES)
   }
@@ -587,13 +562,6 @@ export function TranslationsView({
     return entryDraft ? Object.keys(entryDraft).length : 0
   }, [open, model.draft])
 
-  const sharedBase = useMemo(() => {
-    if (!open || open.card.kind !== "shared") return undefined
-    const list = documents?.documents ?? []
-    const sharedPart = open.card.shared
-    return list.find((view) => sharedPart.documents.includes(documentId(view.declaration))) ?? list[0]
-  }, [open, documents])
-
   const previewPaneContent = open ? (
     <TranslationsPreviewPane
       open={open}
@@ -604,7 +572,6 @@ export function TranslationsView({
       previewLanguage={previewLanguage}
       onLanguage={setLanguage}
       openBlock={openBlock}
-      sharedBase={sharedBase}
       isPhone={isPhone}
     />
   ) : null
@@ -657,24 +624,6 @@ export function TranslationsView({
                 <OpenBlock value={openBlock}>
                   {(() => {
                     const card = open.card
-                    if (card.kind === "shared") {
-                      return (
-                        <SharedPartEditor
-                          key={open.id}
-                          shared={card.shared}
-                          draft={sharedPartFor(model, card)}
-                          language={language}
-                          onDraft={(next) =>
-                            model.setDocumentDraft(
-                              open.id,
-                              next && JSON.stringify(next) !== JSON.stringify(card.shared.part)
-                                ? { parts: [next] }
-                                : undefined,
-                            )
-                          }
-                        />
-                      )
-                    }
                     if (card.kind === "document") {
                       return (
                         <DocumentEditor

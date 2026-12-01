@@ -12,9 +12,7 @@ import {
   type Document,
   type DocumentDeclaration,
   type DocumentDrawing,
-  type SharedPartChange,
   type DocumentList,
-  type DocumentPart,
   type DocumentVersion,
   type Uploaded,
   type MessageChanges,
@@ -214,36 +212,6 @@ export function useSaveDocument() {
     onSuccess: (list, { declaration }) => {
       client.setQueryData(keys.documents, list)
       void client.invalidateQueries({ queryKey: keys.documentVersions(documentPath(declaration)) })
-    },
-  })
-}
-
-/** Each admin's document that names the shared part, drawn before and after `part` is saved as it. */
-export function useSharedPartChanges(name: string, part: DocumentPart, enabled: boolean) {
-  const body = JSON.stringify(part)
-  return useQuery({
-    queryKey: keys.sharedPartChanges(name, body),
-    queryFn: () =>
-      api<SharedPartChange[]>(`/api/shared-parts/${encodeURIComponent(name)}/changes`, { method: "POST", body: part }),
-    enabled,
-  })
-}
-
-/**
- * Saves `part` as the shared part, which every document that names it draws from then on, or with `null` removes it.
- * The answer replaces the list.
- */
-export function useSaveSharedPart() {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: ({ name, part }: { name: string; part: DocumentPart | null }) =>
-      api<DocumentList>(
-        `/api/shared-parts/${encodeURIComponent(name)}`,
-        part ? { method: "PUT", body: part } : { method: "DELETE" },
-      ),
-    onSuccess: (list) => {
-      client.setQueryData(keys.documents, list)
-      void client.invalidateQueries({ queryKey: ["shared-part-changes"] })
     },
   })
 }

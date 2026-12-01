@@ -95,10 +95,7 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
   const [warnings, setWarnings] = useState<Warning[]>([])
   const drafts = useDraft<Document>(DOCUMENTS_FILE, isDocumentDraftRecord)
   const views = useMemo(() => documents?.documents ?? [], [documents])
-  const nodes = useMemo(
-    () => textsTree(texts.texts, texts.places, views, undefined, documents?.sharedParts),
-    [texts.texts, texts.places, views, documents],
-  )
+  const nodes = useMemo(() => textsTree(texts.texts, texts.places, views), [texts.texts, texts.places, views])
   const byId = useMemo(() => new Map(texts.texts.map((text) => [textId(text.entry), text])), [texts.texts])
   const languages = useMemo(
     () =>

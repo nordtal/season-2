@@ -134,7 +134,7 @@ public final class Routes {
         config.routes.get("/api/translation-search", api.translationSearch::serve, Gate.KEY_HELD);
     }
 
-    /** Registers the routes for Discord documents and their shared parts. */
+    /** Registers the routes for Discord and game documents. */
     private static void documentRoutes(final StackApi api, final JavalinConfig config, final Caller caller) {
         config.routes.get("/api/documents", api.documents::list, Gate.KEY_HELD);
         config.routes.put(
@@ -156,24 +156,6 @@ public final class Routes {
                 Gate.KEY_HELD,
                 Unjournaled.SHOWN_ONCE_SAVED);
         config.routes.get("/api/document-images/{id}", api.documents::image, Gate.KEY_HELD);
-        config.routes.put(
-                "/api/shared-parts/{name}",
-                ctx -> Journaling.line(
-                        ctx, new JournalDetail.MessagesSaved(api.documents.saveSharedPart(ctx, caller.actor(ctx)))),
-                Gate.KEY_HELD,
-                Journaled.as(JournalAction.SAVE_MESSAGES));
-        config.routes.delete(
-                "/api/shared-parts/{name}",
-                ctx -> Journaling.line(
-                        ctx, new JournalDetail.MessagesSaved(api.documents.removeSharedPart(ctx, caller.actor(ctx)))),
-                Gate.KEY_HELD,
-                Journaled.as(JournalAction.SAVE_MESSAGES));
-        // Draws a shared part's change for the admin alone and changes nothing.
-        config.routes.post(
-                "/api/shared-parts/{name}/changes",
-                api.documents::sharedPartChanges,
-                Gate.KEY_HELD,
-                Unjournaled.SHOWN_TO_ONESELF);
         // Draws a draft for the admin alone and changes nothing.
         config.routes.post("/api/documents/render", api.documents::render, Gate.KEY_HELD, Unjournaled.SHOWN_TO_ONESELF);
     }

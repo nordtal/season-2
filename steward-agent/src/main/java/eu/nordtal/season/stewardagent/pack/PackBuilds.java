@@ -185,7 +185,7 @@ public final class PackBuilds {
     private void holdTexts(final DocumentStore store) {
         if (documents != null) {
             try {
-                documents.hold(store.applied(Set.of(NAMESPACE)));
+                documents.hold(store.documents(Set.of(NAMESPACE)));
             } catch (final RuntimeException unreadable) {
                 log.warn("wheel text overrides unreadable, packaged texts used: cause={}", unreadable.getMessage());
             }

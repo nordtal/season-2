@@ -641,7 +641,6 @@ export type MessageSyntax = {
 export type DocumentList = {
   documents: DocumentView[]
   languages: string[]
-  sharedParts: SharedPartView[]
 }
 
 export type DocumentDraft = {
@@ -669,14 +668,6 @@ export type DocumentVersion = {
   document?: Document
   actor: Actor
   saved: string
-}
-
-export type SharedPartChange = {
-  declaration: DocumentDeclaration
-  game: boolean
-  before: Document
-  after: Document
-  problems: string[]
 }
 
 export type MessageProblem = {
@@ -1300,12 +1291,6 @@ export type DocumentView = {
   status: TranslationStatus
 }
 
-export type SharedPartView = {
-  name: string
-  part: DocumentPart
-  documents: string[]
-}
-
 export type DocumentDeclaration = {
   namespace: string
   name: string
@@ -1329,7 +1314,7 @@ export type DocumentProblem = {
   part: number[]
 }
 
-export type TranslationKind = "TEXT" | "DOCUMENT" | "SHARED_PART"
+export type TranslationKind = "TEXT" | "DOCUMENT"
 
 export type TranslationField = "NAME" | "KEY" | "PARENT" | "TEXT"
 
@@ -1561,7 +1546,6 @@ export type DocumentPart = {
   media?: string[]
   items?: DocumentItem[]
   slot?: string
-  shared?: string
 }
 
 export type JournalRun = {

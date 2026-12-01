@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/icons"
 import { useId, useMemo, useRef, type ReactNode } from "react"
 
-import type { SharedPartView, DocumentPart, DocumentProblem, DocumentValue, DocumentView, MessageArg } from "@/lib/api"
+import type { DocumentPart, DocumentProblem, DocumentValue, DocumentView, MessageArg } from "@/lib/api"
 import {
   insertValue,
   readWhen,
@@ -44,8 +44,6 @@ export type Context = {
   view: DocumentView
   /** The one language edited and previewed. */
   language: Language
-  /** The shared parts saved, to insert and to show in the place that names one. */
-  sharedParts: readonly SharedPartView[]
   /** What the check found in the draft, each at the part it is in. */
   problems: readonly DocumentProblem[]
   /** Returns the draft with the part at `path` changed, or removed when `change` returns nothing. */

@@ -1,10 +1,8 @@
 package eu.nordtal.season.database.document;
 
 import eu.nordtal.season.common.id.Actor;
-import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.database.Jdbis;
 import eu.nordtal.season.messages.document.Document;
-import eu.nordtal.season.messages.document.Part;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -66,39 +64,6 @@ final class JdbiDocumentStore implements DocumentStore {
                 .bind("id", actor.id())
                 .execute();
         keep(handle, document.namespace(), document.name(), document, actor);
-    }
-
-    @Override
-    public List<SharedPart> sharedParts() {
-        return jdbi.withHandle(handle -> handle.createQuery(
-                        "SELECT name, part::text AS part FROM shared_part ORDER BY name")
-                .map((rows, context) ->
-                        new SharedPart(rows.getString("name"), Json.decode(rows.getString("part"), Part.class)))
-                .list());
-    }
-
-    @Override
-    public void changeSharedPart(final String name, final @Nullable Part part, final Actor actor) {
-        jdbi.useTransaction(handle -> {
-            if (part == null) {
-                handle.createUpdate("DELETE FROM shared_part WHERE name = :name")
-                        .bind("name", name)
-                        .execute();
-            } else {
-                requireStored(handle, new Document(List.of(part)));
-                handle.createUpdate("""
-                                INSERT INTO shared_part (name, part, actor_kind, actor_id, changed)
-                                VALUES (:name, CAST(:part AS jsonb), :kind, :id, now())
-                                ON CONFLICT (name) DO UPDATE SET part = excluded.part, actor_kind = excluded.actor_kind,
-                                    actor_id = excluded.actor_id, changed = excluded.changed""")
-                        .bind("name", name)
-                        .bind("part", Json.encode(part))
-                        .bind("kind", actor.kind().name())
-                        .bind("id", actor.id())
-                        .execute();
-            }
-            signal(handle, "shared-parts");
-        });
     }
 
     // Keeps a save as a version in the transaction that wrote it; a removal keeps no document.

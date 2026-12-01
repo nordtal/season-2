@@ -67,25 +67,23 @@ export function SettingsWorkspace({
     const totalChanges = entries.reduce((sum, entry) => sum + Object.keys(entry.snapshot).length, 0)
     const label = t("steward.settings.settings-saved", { count: totalChanges })
     entries.forEach((entry) => entry.group.onBatchStarted(entry.snapshot))
-    batch.mutate(
-      entries.map((entry) => entry.request),
-      {
-        onSuccess: (result) => {
-          entries.forEach((entry, index) => {
-            const saved = result.groups[index]
-            if (saved) entry.group.onBatchSuccess(saved, entry.snapshot)
-          })
-          const restart = result.groups.find((item) => item.reload.status === "RESTART_REQUIRED")
-          announceSave(label, (restart ?? result.groups[0])?.reload)
-        },
-        onError: (error) => {
-          const err = error instanceof Error ? error : new Error(String(error))
-          const named = error instanceof ApiError ? error.body?.group : undefined
-          const refusalGroup = typeof named === "string" ? named : null
-          const matching = refusalGroup ? entries.filter((entry) => entry.group.id === refusalGroup) : []
-          const target = matching.length > 0 ? new Set(matching) : new Set([entries[0]])
-          entries.forEach((entry) => entry.group.onBatchError(target.has(entry) ? err : null))
-        },
+    void batch.mutateAsync(entries.map((entry) => entry.request)).then(
+      (result) => {
+        entries.forEach((entry, index) => {
+          const saved = result.groups[index]
+          if (saved) entry.group.onBatchSuccess(saved, entry.snapshot)
+        })
+        const restart = result.groups.find((item) => item.reload.status === "RESTART_REQUIRED")
+        const reload = (restart ?? result.groups[0])?.reload
+        if (reload !== undefined) announceSave(label, reload)
+      },
+      (error: unknown) => {
+        const err = error instanceof Error ? error : new Error(String(error))
+        const named = error instanceof ApiError ? error.body?.group : undefined
+        const refusalGroup = typeof named === "string" ? named : null
+        const matching = refusalGroup ? entries.filter((entry) => entry.group.id === refusalGroup) : []
+        const target = matching.length > 0 ? new Set(matching) : new Set([entries[0]])
+        entries.forEach((entry) => entry.group.onBatchError(target.has(entry) ? err : null))
       },
     )
   }

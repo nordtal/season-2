@@ -91,13 +91,14 @@ export function clearSavedDraft(file: string, saved: Record<string, unknown>) {
   changed()
 }
 
-/** Drops each entry of `file`'s draft whose current value matches `valueOf(key)`. */
-export function pruneDraftMatches(file: string, valueOf: (key: string) => unknown) {
+/** Drops each entry of `file`'s draft whose current value matches `valueOf(key)`, optionally limited to `keys`. */
+export function pruneDraftMatches(file: string, valueOf: (key: string) => unknown, keys?: ReadonlySet<string>) {
   const current = drafts.get(file)
   if (current === undefined) return
   let removed = false
   const next = { ...current }
   for (const [key, value] of Object.entries(current)) {
+    if (keys !== undefined && !keys.has(key)) continue
     if (sameDraftValue(value, valueOf(key))) {
       delete next[key]
       removed = true

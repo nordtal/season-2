@@ -29,7 +29,7 @@ import {
   type SettingValue,
 } from "@/lib/setting-groups"
 import type { SettingValues } from "@/lib/settings.gen"
-import { breaches, breachesById, refusalOf, type Json, type JsonObject } from "@/lib/setting-rules"
+import { breaches, breachesById, controlOf, refusalOf, worded, type Json, type JsonObject } from "@/lib/setting-rules"
 import { t } from "@/lib/texts"
 
 function isJsonRecord(value: unknown): value is Record<string, Json> {
@@ -141,10 +141,13 @@ export function useSettingGroup<G extends GroupId>(
   const skipped = useMemo(() => new Set(document?.environment ?? []), [document])
   const savingNow = mutation.isPending || batchSaving
   const activeError = mutation.error ?? batchError
-  const refusal = sent === JSON.stringify(draft) ? refusalOf(activeError) : null
+  const currentDraft = JSON.stringify(draft)
+  const refusal = sent === currentDraft ? refusalOf(activeError) : null
+  const refusalVisible =
+    refusal !== null && (scope === null || scope.has(leafOf(group.schema, controlOf(group.schema, refusal))))
   const errorsById = useMemo(() => {
     const found = breaches(group.schema, values, skipped)
-    const byId = breachesById(group.schema, refusal === null ? found : [...found, refusal])
+    const byId = breachesById(group.schema, refusal !== null && refusalVisible ? [...found, refusal] : found)
     for (const [path, problem] of Object.entries(unreadTexts)) byId.set(path, problem)
     if (scope !== null) {
       for (const path of byId.keys()) {
@@ -152,7 +155,7 @@ export function useSettingGroup<G extends GroupId>(
       }
     }
     return byId
-  }, [group, values, skipped, refusal, unreadTexts, scope])
+  }, [group, values, skipped, refusal, refusalVisible, unreadTexts, scope])
 
   const set = useCallback(
     (path: string, value: Json) => {
@@ -172,7 +175,13 @@ export function useSettingGroup<G extends GroupId>(
 
   const changes = Object.keys(draft).length
   const saveError =
-    activeError === null || refusal !== null || sent !== JSON.stringify(draft) ? null : errorMessage(activeError)
+    activeError === null || sent !== currentDraft
+      ? null
+      : refusal === null
+        ? errorMessage(activeError)
+        : refusalVisible
+          ? null
+          : worded(group.schema, refusal)
 
   const write = (path: string, value: Json) => {
     const leaf = leafOf(group.schema, path)
@@ -235,17 +244,14 @@ export function useSettingGroup<G extends GroupId>(
       const saving = structuredClone(draft)
       setBatchError(null)
       setSent(JSON.stringify(saving))
-      mutation.mutate(
-        { revision: document.revision, changes: saving },
-        {
-          onSuccess: (saved) => {
-            clearSavedDraft(id, saving)
-            setRestartDue(saved.reload.status === "RESTART_REQUIRED")
-            announceSave(label, saved.reload)
-          },
-          onError: () => {
-            pruneDraftMatches(id, (path) => valueAt(stored, path))
-          },
+      void mutation.mutateAsync({ revision: document.revision, changes: saving }).then(
+        (saved) => {
+          clearSavedDraft(id, saving)
+          setRestartDue(saved.reload.status === "RESTART_REQUIRED")
+          announceSave(label, saved.reload)
+        },
+        () => {
+          pruneDraftMatches(id, (path) => valueAt(stored, path), scope ?? undefined)
         },
       )
     },
@@ -281,7 +287,7 @@ export function useSettingGroup<G extends GroupId>(
     onBatchError: (error) => {
       setBatchSaving(false)
       setBatchError(error)
-      pruneDraftMatches(id, (path) => valueAt(stored, path))
+      pruneDraftMatches(id, (path) => valueAt(stored, path), scope ?? undefined)
     },
   }
 }

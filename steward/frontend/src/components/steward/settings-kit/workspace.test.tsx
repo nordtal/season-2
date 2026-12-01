@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { toast } from "sonner"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { NumberSetting, StringListSetting } from "@/components/steward/settings-kit/fields"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { ConfigDocument, GameData } from "@/lib/api"
-import { clearDraft, setDraftValue } from "@/lib/drafts"
+import { clearDraft, draftValue, setDraftValue } from "@/lib/drafts"
+import { words } from "@/lib/query-fixtures"
 import { fieldId, settingGroup } from "@/lib/setting-groups"
 import { useSettingGroup, type SavableGroup } from "@/lib/use-setting-group"
 
@@ -90,6 +92,16 @@ function EnvForm() {
   return (
     <SettingsWorkspace title="Gameplay" groups={[group]}>
       <NumberSetting group={group} path="time-factor" />
+    </SettingsWorkspace>
+  )
+}
+
+function BatchForm() {
+  const tunnel = useSettingGroup("smp/tunnel-miner")
+  const lang = useSettingGroup("network/language-and-time")
+  return (
+    <SettingsWorkspace title="Batch" groups={[tunnel, lang]}>
+      <NumberSetting group={tunnel} path="time-factor" />
     </SettingsWorkspace>
   )
 }
@@ -268,5 +280,65 @@ describe("SettingsWorkspace", () => {
     fireEvent.click(jump)
     expect(scrollIntoView).toHaveBeenCalled()
     expect(focus).toHaveBeenCalled()
+  })
+
+  it("still clears drafts and announces the batch save when unmounted mid-save", async () => {
+    const info = vi.spyOn(toast, "info")
+    let finishBatch: ((response: Response) => void) | undefined
+    const tunnelDoc = doc("smp", "tunnel-miner", { values: { "time-factor": 0.25 } })
+    const langDoc = doc("network", "language-and-time", {
+      values: { languages: ["en"], "time-zone": "Europe/Berlin" },
+    })
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url
+        if (url === "/api/setting-groups" && init?.method === "PUT") {
+          return new Promise<Response>((resolve) => {
+            finishBatch = resolve
+          })
+        }
+        if (url === "/api/setting-groups/smp/tunnel-miner") return Promise.resolve(json(tunnelDoc))
+        if (url === "/api/setting-groups/network/language-and-time") return Promise.resolve(json(langDoc))
+        return Promise.resolve(json(GAME))
+      }),
+    )
+    setDraftValue("smp/tunnel-miner", "time-factor", 0.5)
+    setDraftValue("network/language-and-time", "time-zone", "UTC")
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const { unmount } = render(
+      <QueryClientProvider client={queryClient}>
+        <BatchForm />
+      </QueryClientProvider>,
+    )
+
+    await screen.findByDisplayValue("0.5")
+    const save = await screen.findByRole("button", { name: "Save" })
+    fireEvent.click(save)
+    await waitFor(() => expect(finishBatch).toBeDefined())
+
+    unmount()
+    finishBatch?.(
+      json({
+        groups: [
+          {
+            document: { ...tunnelDoc, revision: "rev-2", values: { "time-factor": 0.5 } },
+            reload: { status: "APPLIED", message: words("Applied.") },
+          },
+          {
+            document: { ...langDoc, revision: "rev-2", values: { languages: ["en"], "time-zone": "UTC" } },
+            reload: { status: "RESTART_REQUIRED", message: words("Restart network.") },
+          },
+        ],
+      }),
+    )
+
+    await waitFor(() => {
+      expect(draftValue("smp/tunnel-miner", "time-factor")).toBeUndefined()
+      expect(draftValue("network/language-and-time", "time-zone")).toBeUndefined()
+    })
+    expect(info).toHaveBeenCalledWith("2 settings saved.", { description: "Restart network." })
+    info.mockRestore()
   })
 })

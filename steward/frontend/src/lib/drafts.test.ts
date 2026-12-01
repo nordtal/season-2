@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest"
 
-import { clearDraft, clearSavedDraft, draftValue, resetDrafts, setDraftValue } from "@/lib/drafts"
+import { clearDraft, clearSavedDraft, draftValue, pruneDraftMatches, resetDrafts, setDraftValue } from "@/lib/drafts"
 
 afterEach(() => {
   resetDrafts()
@@ -45,5 +45,24 @@ describe("clearDraft", () => {
     expect(draftValue("steward/steward", "update.at")).toBeUndefined()
     expect(draftValue("steward/steward", "update.days")).toBeUndefined()
     expect(draftValue("steward/steward", "http-timeout-seconds")).toBe(25)
+  })
+})
+
+describe("pruneDraftMatches", () => {
+  it("prunes only matching keys within the given key set and leaves hidden entries untouched", () => {
+    setDraftValue("steward/steward", "http-timeout-seconds", 15)
+    setDraftValue("steward/steward", "update.at", "")
+    setDraftValue("steward/steward", "update.days", ["MONDAY"])
+    const stored: Record<string, unknown> = {
+      "http-timeout-seconds": 15,
+      "update.at": "",
+      "update.days": ["SUNDAY"],
+    }
+
+    pruneDraftMatches("steward/steward", (key) => stored[key], new Set(["update.at", "update.days"]))
+
+    expect(draftValue("steward/steward", "update.at")).toBeUndefined()
+    expect(draftValue("steward/steward", "update.days")).toEqual(["MONDAY"])
+    expect(draftValue("steward/steward", "http-timeout-seconds")).toBe(15)
   })
 })

@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
+import { toast } from "sonner"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { clearDraft, draftValue, setDraftValue } from "@/lib/drafts"
-import { configSaved } from "@/lib/query-fixtures"
+import { configSaved, words } from "@/lib/query-fixtures"
 import { documentOf } from "@/lib/setting-fixtures"
 import type { GroupId } from "@/lib/setting-groups"
 import type { JsonObject } from "@/lib/setting-rules"
@@ -275,5 +276,110 @@ describe("useSettingGroup", () => {
     await waitFor(() => expect(result.current.changes).toBe(0))
     expect(puts).toEqual([{ revision: "r1", changes: { "update.at": "03:30" } }])
     expect(draftValue(STEWARD, "http-timeout-seconds")).toBe(-5)
+  })
+
+  it("never prunes hidden draft entries when a scoped single or batch save fails", async () => {
+    let finish: ((response: Response) => void) | undefined
+    backend(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve
+        }),
+      STEWARD,
+      { "http-timeout-seconds": 15, update: { at: "", days: ["SUNDAY"] } },
+    )
+    setDraftValue(STEWARD, "http-timeout-seconds", 15)
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(() => useSettingGroup(STEWARD, { paths: ["update.at", "update.days"] }), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => result.current.set("update.at", "03:30"))
+    act(() => result.current.save())
+    await waitFor(() => expect(result.current.saving).toBe(true))
+
+    act(() => result.current.set("update.at", ""))
+    act(() => finish?.(json({ error: "Bad gateway." }, 502)))
+    await waitFor(() => expect(result.current.saving).toBe(false))
+
+    expect(draftValue(STEWARD, "update.at")).toBeUndefined()
+    expect(draftValue(STEWARD, "http-timeout-seconds")).toBe(15)
+
+    act(() => result.current.set("update.at", "03:30"))
+    const payload = result.current.batchPayload()
+    expect(payload).not.toBeNull()
+    act(() => result.current.onBatchStarted(payload!.snapshot))
+    act(() => result.current.set("update.at", ""))
+    act(() => result.current.onBatchError(new Error("Bad gateway.")))
+
+    expect(draftValue(STEWARD, "update.at")).toBeUndefined()
+    expect(draftValue(STEWARD, "http-timeout-seconds")).toBe(15)
+  })
+
+  it("surfaces a server refusal for an off-panel field in saveError instead of dropping it", async () => {
+    backend(
+      () =>
+        json(
+          {
+            error: "Not saved.",
+            code: "SETTINGS_REFUSED",
+            refusal: { setting: "http-timeout-seconds", entries: [], rule: "POSITIVE", value: null },
+          },
+          422,
+        ),
+      STEWARD,
+      { "http-timeout-seconds": 15, update: { at: "", days: ["SUNDAY"] } },
+    )
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(() => useSettingGroup(STEWARD, { paths: ["update.at", "update.days"] }), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => result.current.set("update.at", "03:30"))
+    act(() => result.current.save())
+
+    await waitFor(() => expect(result.current.saveError).toBeTruthy())
+    expect(result.current.errors).toEqual([])
+    expect(result.current.saveError).not.toBe("Not saved.")
+    const bar = combined([result.current])
+    expect(bar.saveError).toBe(result.current.saveError)
+
+    act(() => result.current.set("update.at", "04:00"))
+    expect(result.current.saveError).toBeNull()
+  })
+
+  it("still clears the draft and announces the save when unmounted mid-save", async () => {
+    const info = vi.spyOn(toast, "info")
+    let finish: ((response: Response) => void) | undefined
+    backend(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const { result, unmount } = mount()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => result.current.set("death-penalty", 8))
+    act(() => result.current.save())
+    await waitFor(() => expect(result.current.saving).toBe(true))
+
+    unmount()
+    finish?.(
+      json({
+        document: documentOf(ID, { "death-penalty": 8 }, "r2"),
+        reload: { status: "RESTART_REQUIRED", message: words("Restart smp.") },
+      }),
+    )
+
+    await waitFor(() => expect(draftValue(ID, "death-penalty")).toBeUndefined())
+    expect(info).toHaveBeenCalledWith("One setting saved.", { description: "Restart smp." })
+    info.mockRestore()
   })
 })

@@ -2,6 +2,7 @@ package eu.nordtal.season.internalapi.agent;
 
 import com.google.gson.JsonParseException;
 import com.google.gson.reflect.TypeToken;
+import eu.nordtal.season.common.http.WebClient;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.internalapi.InternalClient;
@@ -104,7 +105,12 @@ public final class AgentClient {
 
     /** Returns the bytes of one finished archive as they arrive. The caller closes the stream. */
     public InputStream archive(final String name) {
-        return http.stream(AgentWire.of(AgentWire.BACKUP, encode(name)), "application/octet-stream");
+        return openArchive(name).body();
+    }
+
+    /** Opens one finished archive stream together with its upstream {@code Content-Length} if present. */
+    public WebClient.Stream openArchive(final String name) {
+        return http.openStream(AgentWire.of(AgentWire.BACKUP, encode(name)), "application/octet-stream");
     }
 
     public int logCapacity(final String service, final int max) {

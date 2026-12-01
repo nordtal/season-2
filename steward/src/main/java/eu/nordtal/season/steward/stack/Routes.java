@@ -11,8 +11,8 @@ import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.config.JavalinConfig;
 import io.javalin.http.BadRequestResponse;
-import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Registers every route of {@link StackApi} with its {@link Gate}.
@@ -188,11 +188,8 @@ public final class Routes {
                 ctx -> {
                     final String name = ctx.pathParam("name");
                     ctx.header("Cache-Control", "no-store");
-                    final Optional<AgentWire.Archive> listed = api.download(ctx, name);
-                    Journaling.line(
-                            ctx,
-                            new JournalDetail.BackupDownloaded(
-                                    name, listed.map(AgentWire.Archive::bytes).orElse(null)));
+                    final @Nullable Long bytes = api.download(ctx, name);
+                    Journaling.line(ctx, new JournalDetail.BackupDownloaded(name, bytes));
                 },
                 Gate.KEY_FRESH,
                 Journaled.as(JournalAction.DOWNLOAD_BACKUP));

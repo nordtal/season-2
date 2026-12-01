@@ -32,6 +32,7 @@ public final class ServiceRows {
     static final Duration AFTER_RUN = Duration.ofMinutes(2);
 
     private final AgentClient agent;
+    private final Supplier<AgentWire.Topology> topology;
     private final UpdateDirectory updates;
     private final ServicesApi players;
     private final Supplier<Optional<SeasonMode>> mode;
@@ -39,10 +40,12 @@ public final class ServiceRows {
     /** @param mode the active game mode, empty while it cannot be read */
     ServiceRows(
             final AgentClient agent,
+            final Supplier<AgentWire.Topology> topology,
             final UpdateDirectory updates,
             final ServicesApi players,
             final Supplier<Optional<SeasonMode>> mode) {
         this.agent = agent;
+        this.topology = topology;
         this.updates = updates;
         this.players = players;
         this.mode = mode;
@@ -227,7 +230,7 @@ public final class ServiceRows {
     }
 
     AgentWire.Topology topology() {
-        return agent.topology();
+        return topology.get();
     }
 
     /** Returns the server of the game mode that is not active, or {@code null} while the mode cannot be read. */

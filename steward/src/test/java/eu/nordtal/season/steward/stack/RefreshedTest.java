@@ -135,4 +135,22 @@ class RefreshedTest {
         tick(Duration.ofMinutes(2));
         assertTrue(value.refreshedAt().isBefore(now.get()));
     }
+
+    @Test
+    void invalidatingServesTheLastKnownValueWhileRefreshingInTheBackground() {
+        final AtomicInteger reads = new AtomicInteger();
+        final Later later = new Later();
+        final Refreshed<String> value =
+                new Refreshed<>(() -> "read " + reads.incrementAndGet(), Duration.ofMinutes(1), later, now::get);
+
+        assertEquals("read 1", value.get());
+        value.invalidate();
+
+        assertEquals("read 1", value.get(), "invalidating must keep serving the last known value");
+        assertEquals(1, reads.get(), "the reader must not block on the invalidated read");
+        assertEquals(1, later.pending(), "a background refresh must be scheduled");
+
+        later.runAll();
+        assertEquals("read 2", value.get());
+    }
 }

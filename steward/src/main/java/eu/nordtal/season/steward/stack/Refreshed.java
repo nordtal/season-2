@@ -26,6 +26,7 @@ public final class Refreshed<T> {
     private @Nullable T value;
     private @Nullable Instant refreshedAt;
     private boolean refreshing;
+    private boolean invalidated;
 
     Refreshed(final Supplier<T> read, final Duration ttl, final Executor background, final Supplier<Instant> clock) {
         this.read = read;
@@ -38,15 +39,18 @@ public final class Refreshed<T> {
         if (value == null) {
             value = read.get();
             refreshedAt = clock.get();
+            invalidated = false;
             return value;
         }
         final Instant readAt = Objects.requireNonNull(refreshedAt, "set together with value");
-        if (!refreshing && readAt.plus(ttl).isBefore(clock.get())) {
+        if (!refreshing && (invalidated || readAt.plus(ttl).isBefore(clock.get()))) {
             refreshing = true;
+            invalidated = false;
             try {
                 background.execute(this::refresh);
             } catch (RejectedExecutionException shuttingDown) {
                 refreshing = false;
+                invalidated = true;
             }
         }
         return Objects.requireNonNull(value, "set together with refreshedAt");
@@ -56,9 +60,11 @@ public final class Refreshed<T> {
         return Objects.requireNonNull(refreshedAt, "read only after the first get()");
     }
 
-    /** Drops the cached value, so the next {@link #get()} reads and blocks. */
+    /** Marks the cached value stale so the next {@link #get()} refreshes in the background while returning it. */
     synchronized void invalidate() {
-        value = null;
+        if (value != null) {
+            invalidated = true;
+        }
     }
 
     private void refresh() {

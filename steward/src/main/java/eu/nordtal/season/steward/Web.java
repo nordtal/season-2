@@ -429,6 +429,7 @@ public final class Web {
         overrides.follow(database, hub);
         hub.on(Channel.ALERT, "alert routing", () -> alertLane.execute(alertRouter::route));
         hub.on(Channel.UPDATE, "failed runs", () -> alertLane.execute(alertMonitor::runs));
+        hub.on(Channel.UPDATE, "agent topology cache", stack::invalidateTopology);
         Topic.byChannel()
                 .forEach((channel, topics) ->
                         hub.on(channel, "live topics for " + channel.sqlName(), () -> live.ring(topics)));

@@ -83,6 +83,18 @@ describe("the Duels topic", { timeout: 15_000 }, () => {
     expect(screen.queryByText("1 changed")).toBeNull()
   })
 
+  it("adds no second blank kit while the new one is untouched", async () => {
+    backend({ held: { "smp/duels": { "duel-kits": [kit("Knight")] } } })
+    draw(<DuelsSettings title="Duels" />)
+
+    fireEvent.click(await screen.findByRole("button", { name: "Kit" }))
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(2))
+    fireEvent.click(screen.getByRole("button", { name: "Kit" }))
+
+    expect(screen.getAllByRole("option")).toHaveLength(2)
+    expect(screen.getAllByRole("option")[1]?.getAttribute("aria-selected")).toBe("true")
+  })
+
   it("imports a loadout item from the game with its name and saves its data", async () => {
     const data = await itemData(
       stack("minecraft:diamond_sword", { "minecraft:custom_name": compound({ text: text("Frostbite") }) }),

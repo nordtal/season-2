@@ -519,6 +519,10 @@ function DuelKits({ duels }: { duels: SettingGroupState<"smp/duels"> }) {
 
   const addKit = () => {
     if (full) return
+    if (added !== null && isUntouchedKit(rows[added.index], added.values)) {
+      choose(added.index)
+      return
+    }
     const made: KitRow = { ...BLANK_KIT, loadout: [] }
     duels.write("duel-kits", [...rows, made])
     setAdded({ index: rows.length, values: made })

@@ -179,10 +179,7 @@ public final class SettingsApi {
         return items;
     }
 
-    /**
-     * Validates every group in {@code items} (including cross-group checks against candidate states), asks each
-     * live server to trial its change, and commits all groups atomically in one transaction.
-     */
+    /** Validates and commits every group in {@code items} atomically in one transaction. */
     public BatchSaved saveBatch(final List<GroupSaveRequest> items, final Actor actor) {
         record Prepared(
                 SettingStore.Group group, String revision, Map<String, @Nullable String> rows, JsonObject merged) {}

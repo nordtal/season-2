@@ -79,7 +79,7 @@ public interface BackupsPage {
     MessageRef archiveGroupPartial();
 
     @Name("Archive actions")
-    MessageRef archiveActions();
+    MessageRef archiveActions(@Arg("file") @Example("nordtal-s2_mc-smp-20260917T044500Z.tar.zst") String file);
 
     @Name("No archives on disk")
     MessageRef noArchivesOnDisk();

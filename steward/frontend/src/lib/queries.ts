@@ -286,37 +286,33 @@ export function useRefreshAvailable() {
   })
 }
 
-export function useRuns(limit = 20, enabled = true, options?: { kinds?: readonly string[]; before?: number }) {
-  const kinds = options?.kinds ?? []
-  const before = options?.before
+export function useRuns(limit = 20, enabled = true) {
   return useQuery({
-    queryKey: keys.runs(limit, kinds, before),
-    queryFn: () => {
-      const params = new URLSearchParams({ limit: String(limit) })
-      for (const kind of kinds) params.append("kind", kind)
-      if (before !== undefined) params.set("before", String(before))
-      return api<Run[]>(`/api/updates?${params.toString()}`)
-    },
+    queryKey: keys.runs(limit),
+    queryFn: () => api<Run[]>(`/api/updates?limit=${limit}`),
     ...live("RUNS"),
     enabled,
   })
 }
 
-/** Cursor-paginated runs query filtered by kinds; live invalidations refetch all loaded pages in order. */
+/** Cursor-paginated runs query filtered by kinds on the server and paged by `X-Next-Cursor`. */
 export function usePagedRuns(kinds: readonly string[], pageSize: number, enabled = true) {
   return useInfiniteQuery({
     queryKey: keys.pagedRuns(pageSize, kinds),
     initialPageParam: undefined as number | undefined,
     queryFn: async ({ pageParam }) => {
-      const params = new URLSearchParams({ limit: String(pageSize + 1) })
+      const params = new URLSearchParams({ limit: String(pageSize) })
       for (const kind of kinds) params.append("kind", kind)
       if (pageParam !== undefined) params.set("before", String(pageParam))
-      const fetched = await api<Run[]>(`/api/updates?${params.toString()}`)
-      const filtered = kinds.length > 0 ? fetched.filter((run) => kinds.includes(run.kind)) : fetched
-      const hasMore = filtered.length > pageSize
-      const items = hasMore ? filtered.slice(0, pageSize) : filtered
-      const nextCursor = hasMore ? items.at(-1)?.id : undefined
-      return { items, nextCursor }
+      let rawCursor: string | null = null
+      const data = await api<Run[]>(`/api/updates?${params.toString()}`, {
+        onHeaders: (headers) => {
+          rawCursor = headers.get("X-Next-Cursor")
+        },
+      })
+      const parsed = rawCursor ? Number(rawCursor) : Number.NaN
+      const nextCursor = Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
+      return { items: data, nextCursor }
     },
     getNextPageParam: (lastPage) => lastPage.nextCursor,
     ...live("RUNS"),

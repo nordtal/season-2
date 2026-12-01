@@ -28,7 +28,7 @@ import { AskButton, RunPage, savedCount } from "@/pages/operations"
 import { DataTable } from "@/components/steward/data-table"
 import { BackupDestinationsPanel } from "@/pages/backup-destinations"
 import { useBackupConfig } from "@/components/steward/group-form"
-import { BackupPolicySettings } from "@/components/steward/settings-topics/backup-policy"
+import { BackupPolicyPanel } from "@/components/steward/settings-topics/backup-policy"
 
 const BACKUP_KINDS = ["BACKUP"] as const
 const RUNS_PAGE_SIZE = 8
@@ -75,7 +75,7 @@ export function BackupsPage() {
 
       <BackupDestinationsPanel />
 
-      <BackupPolicySettings title={t("steward.settings-kit.backup-settings")} />
+      <BackupPolicyPanel title={t("steward.settings-kit.backup-settings")} />
 
       <Runs />
     </div>
@@ -302,7 +302,7 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
                         render: (item) =>
                           item.partial ? null : (
                             <RowActions
-                              label={t("steward.backups.archive-actions")}
+                              label={t("steward.backups.archive-actions", { file: item.name })}
                               actions={[
                                 {
                                   key: "download",
@@ -347,10 +347,6 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
   )
 }
 
-function backupRuns(runs: Run[] | undefined): Run[] {
-  return (runs ?? []).filter((run) => run.kind === "BACKUP")
-}
-
 /** Returns the archives the run saved, from the catalogue and not from the disk. */
 function savedBy(run: Run): RunArchive[] {
   return run.steps.flatMap((step) => step.saved)
@@ -366,7 +362,7 @@ function ran(run: Run): string {
 function Runs() {
   const navigate = useNavigate()
   const runs = usePagedRuns(BACKUP_KINDS, RUNS_PAGE_SIZE)
-  const rows = backupRuns(runs.data?.pages.flatMap((page) => page.items))
+  const rows = runs.data?.pages.flatMap((page) => page.items) ?? []
 
   return (
     <Panel title={t("steward.backups.runs")}>

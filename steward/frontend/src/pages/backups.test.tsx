@@ -225,6 +225,7 @@ describe("BackupsPage - the backup settings panel", () => {
     expect(asInput(await panel.findByLabelText(/^Daily/)).value).toBe("14")
     expect(panel.getByDisplayValue("04:45")).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Schedule" })).toBeNull()
+    expect(document.querySelector('[data-slot="settings-workspace"]')).toBeNull()
   })
 
   it("saves a retention change into network/backup", async () => {
@@ -285,6 +286,9 @@ describe("BackupsPage - the numbers it opens with", () => {
     expect(await screen.findByRole("link", { name: "Run #41" })).toBeTruthy()
     expect(screen.getByText("Stop not verified")).toBeTruthy()
     expect(screen.getByText("Offsite")).toBeTruthy()
+    expect(
+      screen.getByRole("button", { name: "Archive actions for nordtal-s2_mc-smp-20260917T044500Z.tar.zst" }),
+    ).toBeTruthy()
   })
 })
 

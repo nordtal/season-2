@@ -45,7 +45,9 @@ function run(id: number, kind: string) {
   }
 }
 
-function backend(over: { schedule?: unknown; put?: (body: unknown) => Response; runs?: unknown[] } = {}) {
+function backend(
+  over: { schedule?: unknown; put?: (body: unknown) => Response; runs?: ReturnType<typeof run>[] } = {},
+) {
   return vi.fn<(url: string, init?: { method?: string; body?: string }) => Promise<Response>>(async (url, init) => {
     if (url === "/api/setting-groups") {
       return json(200, [
@@ -76,7 +78,21 @@ function backend(over: { schedule?: unknown; put?: (body: unknown) => Response; 
         steps: [],
       })
     }
-    if (url.startsWith("/api/updates")) return json(200, over.runs ?? [])
+    if (url.startsWith("/api/updates")) {
+      const params = new URL(url, "http://localhost").searchParams
+      const kinds = params.getAll("kind")
+      const before = params.get("before") ? Number(params.get("before")) : undefined
+      const limit = params.get("limit") ? Number(params.get("limit")) : 20
+      const matching = (over.runs ?? []).filter(
+        (item) => (kinds.length === 0 || kinds.includes(item.kind)) && (before === undefined || item.id < before),
+      )
+      const page = matching.slice(0, limit)
+      const headers: Record<string, string> = { "Content-Type": "application/json" }
+      if (matching.length > limit && page.length > 0) {
+        headers["X-Next-Cursor"] = String(page[page.length - 1].id)
+      }
+      return new Response(JSON.stringify(page), { status: 200, headers })
+    }
     if (url === "/api/services") {
       return json(200, {
         services: [],
@@ -238,6 +254,20 @@ describe("UpdatesPage - the runs and the buttons", () => {
 
     expect(await screen.findByRole("link", { name: "#6" })).toBeTruthy()
     expect(screen.getByText("Start-up install")).toBeTruthy()
+  })
+
+  it("loads older runs using the server's X-Next-Cursor header", async () => {
+    const tenRuns = Array.from({ length: 10 }, (_, idx) => run(10 - idx, "UPDATE"))
+    vi.stubGlobal("fetch", backend({ runs: tenRuns }))
+    draw()
+
+    expect(await screen.findByRole("link", { name: "#10" })).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "#2" })).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: "Load older runs" }))
+    expect(await screen.findByRole("link", { name: "#2" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "#1" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Load older runs" })).toBeNull()
   })
 
   it("makes check again primary when zero updates exist and keeps restart everything in the overflow menu", async () => {

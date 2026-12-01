@@ -1,4 +1,4 @@
-import type { RunArchive, RunChange, RunImageRemoved, RunMove, RunOffsite } from "@/lib/api"
+import type { Run, RunArchive, RunChange, RunImageRemoved, RunMove, RunOffsite } from "@/lib/api"
 import type { RunStage } from "@/lib/api.gen"
 import { bytes, time } from "@/lib/format"
 import { choice, type MessageRef, span, t } from "@/lib/texts"
@@ -75,8 +75,9 @@ export function stepVerdict(step: RailStep): Verdict {
   return verdictOf([step])
 }
 
-export function stageName(key: StageKey): string {
-  return t("steward.operations.stage", { stage: choice(key) })
+export function stageName(key: StageKey, kind?: Run["kind"]): string {
+  const stage = key === "RESOLVE" && kind !== "UPDATE" ? "prepare" : choice(key)
+  return t("steward.operations.stage", { stage })
 }
 
 /** The most services a pill row names one by one before it counts them. */

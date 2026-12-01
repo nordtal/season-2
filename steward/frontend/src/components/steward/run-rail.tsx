@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { CaretDownIcon, CheckIcon, CircleIcon, CircleNotchIcon, MinusIcon } from "@/components/ui/icons"
+import type { Run } from "@/lib/api"
 import type { RunStage } from "@/lib/api.gen"
 import { cn } from "@/lib/utils"
 
@@ -50,22 +51,22 @@ export function Mark({ verdict, className }: { verdict: Verdict; className?: str
 /**
  * A run as its stages, top to bottom: each with its mark, its name and its coarse facts as pills. A stage opens to its steps, one fact per line. A failed or warned stage starts open.
  */
-export function RunRail({ steps, at }: { steps: RailStep[]; at?: RunStage }) {
+export function RunRail({ steps, at, kind }: { steps: RailStep[]; at?: RunStage; kind?: Run["kind"] }) {
   const stages = stagesOf(steps)
   return (
     <ol className="flex flex-col">
       {stages.map((stage, index) => (
-        <StageRow key={stage.key} stage={stage} at={at} last={index === stages.length - 1} />
+        <StageRow key={stage.key} stage={stage} at={at} kind={kind} last={index === stages.length - 1} />
       ))}
     </ol>
   )
 }
 
-function StageRow({ stage, at, last }: { stage: Stage; at?: RunStage; last: boolean }) {
+function StageRow({ stage, at, kind, last }: { stage: Stage; at?: RunStage; kind?: Run["kind"]; last: boolean }) {
   return (
     <RailStage
       id={`stage-${stage.key}`}
-      name={stageName(stage.key)}
+      name={stageName(stage.key, kind)}
       verdict={stage.verdict}
       pills={pillsOf(stage, at)}
       last={last}

@@ -6,7 +6,7 @@ import { TERM_ICON } from "@/components/steward/term-icons"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 
-import type { AvailableChange, Run } from "@/lib/api"
+import type { AvailableChange } from "@/lib/api"
 import { LOCALE, count, dateTime, relative, NO_VALUE } from "@/lib/format"
 import { message, t } from "@/lib/texts"
 import { versionJump } from "@/lib/version-jump"
@@ -281,20 +281,15 @@ function PlanNotes() {
   if (!available.data || available.data.steps.length === 0) return null
   return (
     <Panel title={t("steward.operations.notes")}>
-      <RunRail steps={available.data.steps} />
+      <RunRail steps={available.data.steps} kind="UPDATE" />
     </Panel>
   )
-}
-
-/** Returns the runs that install or restart. */
-export function updateRuns(runs: Run[] | undefined): Run[] {
-  return (runs ?? []).filter((run) => run.kind === "UPDATE" || run.kind === "RESTART" || run.kind === "INSTALL")
 }
 
 function Runs() {
   const navigate = useNavigate()
   const runs = usePagedRuns(UPDATE_KINDS, RUNS_PAGE_SIZE)
-  const rows = updateRuns(runs.data?.pages.flatMap((page) => page.items))
+  const rows = runs.data?.pages.flatMap((page) => page.items) ?? []
 
   return (
     <Panel title={t("steward.updates.runs")}>

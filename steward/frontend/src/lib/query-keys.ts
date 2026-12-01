@@ -18,8 +18,7 @@ export const keys = {
   backupSummary: ["backups", "summary"] as const,
   backupDestinations: ["backup-destinations"] as const,
   schedule: ["schedule"] as const,
-  runs: (limit: number, kinds: readonly string[] = [], before?: number) =>
-    ["runs", limit, kinds.join(","), before ?? ""] as const,
+  runs: (limit: number) => ["runs", limit] as const,
   /** Under "runs" like `runs`, but its own key, because it holds pages and not one list. */
   pagedRuns: (pageSize: number, kinds: readonly string[]) => ["runs", "paged", pageSize, kinds.join(",")] as const,
   /** Under "runs", so asking for and cancelling a run refresh the list too. */

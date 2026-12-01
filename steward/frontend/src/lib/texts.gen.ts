@@ -354,11 +354,11 @@ export type TextArgs = {
     kind: Arg["choice"]
   }
   "journal.choose-backup-account": {
-    series: Arg["text"]
+    series: Arg["choice"]
     email: Arg["text"]
   }
   "journal.clear-backup-account": {
-    series: Arg["text"]
+    series: Arg["choice"]
   }
   "journal.close-season": {
     from: Arg["instant"]
@@ -389,7 +389,7 @@ export type TextArgs = {
     archive: Arg["text"]
   }
   "journal.download-recovery-file": {
-    series: Arg["text"]
+    series: Arg["choice"]
     email: Arg["text"]
   }
   "journal.enforce-pack": Record<string, never>
@@ -1003,7 +1003,9 @@ export type TextArgs = {
   "steward.backups.all-backups": Record<string, never>
   "steward.backups.all-partial": Record<string, never>
   "steward.backups.archive": Record<string, never>
-  "steward.backups.archive-actions": Record<string, never>
+  "steward.backups.archive-actions": {
+    file: Arg["text"]
+  }
   "steward.backups.archive-group-partial": Record<string, never>
   "steward.backups.archive-group-run": {
     id: Arg["number"]

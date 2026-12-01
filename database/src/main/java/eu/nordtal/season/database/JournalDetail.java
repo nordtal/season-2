@@ -461,9 +461,15 @@ public sealed interface JournalDetail {
     record BackupAccountChosen(String series, @Nullable String email) implements JournalDetail {
         @Override
         public MessageRef line() {
+            final var known = AdminTexts.Journal.BackupSeries.from(series);
+            if (known != null) {
+                return email == null
+                        ? TEXTS.journal().clearBackupAccount(known)
+                        : TEXTS.journal().chooseBackupAccount(known, email);
+            }
             return email == null
-                    ? TEXTS.journal().clearBackupAccount(series)
-                    : TEXTS.journal().chooseBackupAccount(series, email);
+                    ? new MessageRef("journal.clear-backup-account", Map.of("series", series))
+                    : new MessageRef("journal.choose-backup-account", Map.of("series", series, "email", email));
         }
 
         @Override
@@ -475,7 +481,10 @@ public sealed interface JournalDetail {
     record RecoveryFileDownloaded(String series, String email) implements JournalDetail {
         @Override
         public MessageRef line() {
-            return TEXTS.journal().downloadRecoveryFile(series, email);
+            final var known = AdminTexts.Journal.BackupSeries.from(series);
+            return known != null
+                    ? TEXTS.journal().downloadRecoveryFile(known, email)
+                    : new MessageRef("journal.download-recovery-file", Map.of("series", series, "email", email));
         }
 
         @Override

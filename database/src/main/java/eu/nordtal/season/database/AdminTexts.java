@@ -248,18 +248,31 @@ public interface AdminTexts {
         @Name("Backup account disconnected")
         MessageRef disconnectBackupAccount(@Arg("email") @Example("backups@example.com") String email);
 
+        /** The backup series whose offsite destination or recovery file was touched. */
+        enum BackupSeries {
+            STACK,
+            PLANE;
+
+            /** Returns the known series matching {@code value}, or {@code null} when unknown. */
+            public static @org.jspecify.annotations.Nullable BackupSeries from(final String value) {
+                return switch (value.toLowerCase(java.util.Locale.ROOT)) {
+                    case "stack" -> STACK;
+                    case "plane" -> PLANE;
+                    default -> null;
+                };
+            }
+        }
+
         @Name("Backup account chosen")
         MessageRef chooseBackupAccount(
-                @Arg("series") @Example("stack") String series,
-                @Arg("email") @Example("backups@example.com") String email);
+                @Arg("series") BackupSeries series, @Arg("email") @Example("backups@example.com") String email);
 
         @Name("Backup account cleared")
-        MessageRef clearBackupAccount(@Arg("series") @Example("stack") String series);
+        MessageRef clearBackupAccount(@Arg("series") BackupSeries series);
 
         @Name("Recovery file downloaded")
         MessageRef downloadRecoveryFile(
-                @Arg("series") @Example("stack") String series,
-                @Arg("email") @Example("backups@example.com") String email);
+                @Arg("series") BackupSeries series, @Arg("email") @Example("backups@example.com") String email);
 
         @Name("Announcement")
         MessageRef announce(@Arg("languages") @Example("English,Deutsch") List<String> languages);

@@ -38,7 +38,6 @@ import type { TopicViewProps } from "@/components/steward/settings-topics/topic-
 import { Hint } from "@/components/steward/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { api, errorMessage, type CommandAsked, type CommandRun, type SpawnExceptionBlock } from "@/lib/api"
 import { askUntilDone, finalRun, RunNotDone } from "@/lib/queries-commands"
 import { keys } from "@/lib/query-keys"
@@ -516,7 +515,6 @@ function SpawnExceptions({ exceptions }: { exceptions: SettingGroupState<"smp/sp
 
   const sides = current ? iconSideLabels(current.kind, current.facing, current["default-state"]) : null
   const iconSidePath = at("icon-side")
-  const iconSideNode = exceptions.node("entries.icon-side")
 
   return (
     <div className="flex flex-col gap-4">
@@ -619,30 +617,18 @@ function SpawnExceptions({ exceptions }: { exceptions: SettingGroupState<"smp/sp
               <NumberSetting group={exceptions} path={at("reset-seconds")} width="full" />
             </>
           ) : null}
-          {current && sides ? (
-            <Field
-              id={fieldId(exceptions.id, iconSidePath)}
-              label={iconSideNode.label}
-              explanation={iconSideNode.explanation || undefined}
-              changed={exceptions.differs(iconSidePath)}
-              error={exceptions.errorAt(iconSidePath)}
-            >
-              <Select
-                value={current["icon-side"] || "BOTH"}
-                disabled={disabled}
-                onValueChange={(value) => exceptions.write(iconSidePath, value)}
-              >
-                <SelectTrigger id={fieldId(exceptions.id, iconSidePath)} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="BOTH">{t("steward.game.side-both")}</SelectItem>
-                  <SelectItem value="FRONT">{sides.front}</SelectItem>
-                  <SelectItem value="BACK">{sides.back}</SelectItem>
-                  <SelectItem value="NONE">{t("steward.game.side-none")}</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
+          {sides ? (
+            <SelectSetting
+              group={exceptions}
+              path={iconSidePath}
+              width="full"
+              options={[
+                { value: "BOTH", label: t("steward.game.side-both") },
+                { value: "FRONT", label: sides.front },
+                { value: "BACK", label: sides.back },
+                { value: "NONE", label: t("steward.game.side-none") },
+              ]}
+            />
           ) : null}
         </div>
         <TakePosition

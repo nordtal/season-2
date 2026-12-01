@@ -1,17 +1,15 @@
 import { PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { useMemo, useState } from "react"
 
-import { Field } from "@/components/steward/field"
 import { FormSection } from "@/components/steward/form-section"
 import { QueryState } from "@/components/steward/query-state"
 import { GlyphTile } from "@/components/steward/message-editor/preview"
-import { ReferenceSetting, SwitchSetting, TextSetting } from "@/components/steward/settings-kit/fields"
+import { ReferenceSetting, SelectSetting, SwitchSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { languageName } from "@/lib/language-names"
 import { useGlyphs } from "@/lib/queries"
 import { fieldId } from "@/lib/setting-groups"
@@ -47,10 +45,6 @@ export function DiscordOnboardingSettings({ title, focus }: TopicViewProps) {
 
   const languagePath = at("language")
   const glyphPath = at("glyph")
-  const languageNode = onboarding.node("countries.language")
-  const glyphNode = onboarding.node("countries.glyph")
-  const currentLanguage = current?.language ?? ""
-  const currentGlyph = current?.glyph ?? ""
 
   return (
     <SettingsWorkspace title={title} groups={[onboarding]} focus={focus}>
@@ -118,67 +112,34 @@ export function DiscordOnboardingSettings({ title, focus }: TopicViewProps) {
           <div className="grid grid-cols-2 gap-x-4 gap-y-3">
             <TextSetting group={onboarding} path={at("key")} mono width="full" />
             <TextSetting group={onboarding} path={at("name")} width="full" />
-            <Field
-              id={fieldId(onboarding.id, languagePath)}
-              label={languageNode.label}
-              explanation={languageNode.explanation || undefined}
-              changed={onboarding.differs(languagePath)}
-              error={onboarding.errorAt(languagePath)}
-            >
-              <Select
-                value={languages.includes(currentLanguage) ? currentLanguage : ""}
-                disabled={disabled || languages.length === 0}
-                onValueChange={(next) => {
-                  if (languages.includes(next)) onboarding.write(languagePath, next)
-                }}
-              >
-                <SelectTrigger id={fieldId(onboarding.id, languagePath)} className="w-full">
-                  <SelectValue placeholder={t("steward.settings.choose-one")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {languages.map((tag) => (
-                    <SelectItem key={tag} value={tag}>
-                      {languageName(tag)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
+            <SelectSetting
+              group={onboarding}
+              path={languagePath}
+              width="full"
+              placeholder={t("steward.settings.choose-one")}
+              options={languages.map((tag) => ({ value: tag, label: languageName(tag) }))}
+            />
             <TextSetting group={onboarding} path={at("zone")} mono width="full" />
             <TextSetting group={onboarding} path={at("emoji")} width="full" />
-            <Field
-              id={fieldId(onboarding.id, glyphPath)}
-              label={glyphNode.label}
-              explanation={glyphNode.explanation || undefined}
-              changed={onboarding.differs(glyphPath)}
-              error={onboarding.errorAt(glyphPath)}
-            >
-              <QueryState query={glyphsQuery} rows={1}>
-                {() => (
-                  <Select
-                    value={flags.some((glyph) => glyph.name === currentGlyph) ? currentGlyph : ""}
-                    disabled={disabled || flags.length === 0}
-                    onValueChange={(next) => {
-                      if (flags.some((glyph) => glyph.name === next)) onboarding.write(glyphPath, next)
-                    }}
-                  >
-                    <SelectTrigger id={fieldId(onboarding.id, glyphPath)} className="w-full">
-                      <SelectValue placeholder={t("steward.settings.choose-one")} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {flags.map((glyph) => (
-                        <SelectItem key={glyph.name} value={glyph.name}>
-                          <span className="inline-flex items-center gap-2">
-                            <GlyphTile glyph={glyph} className="size-5 shrink-0" />
-                            <span>{glyph.name}</span>
-                          </span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              </QueryState>
-            </Field>
+            <QueryState query={glyphsQuery} rows={1}>
+              {() => (
+                <SelectSetting
+                  group={onboarding}
+                  path={glyphPath}
+                  width="full"
+                  placeholder={t("steward.settings.choose-one")}
+                  options={flags.map((glyph) => ({
+                    value: glyph.name,
+                    label: (
+                      <span className="inline-flex items-center gap-2">
+                        <GlyphTile glyph={glyph} className="size-5 shrink-0" />
+                        <span>{glyph.name}</span>
+                      </span>
+                    ),
+                  }))}
+                />
+              )}
+            </QueryState>
           </div>
         </ListInspector>
       </FormSection>

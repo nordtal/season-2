@@ -271,32 +271,41 @@ export function SwitchSetting<G extends GroupId>({ group, path, className }: Bou
   )
 }
 
-/** A closed choice field backed by the spec's `@AllowedValues` and optional bundle labels. */
+/** A closed choice field backed by the spec's `@AllowedValues` and optional bundle labels, or by the options a topic offers. */
 export function SelectSetting<G extends GroupId>({
   group,
   path,
   width = "md",
   className,
+  options,
+  placeholder,
   onWrite,
-}: Bound<G, string> & { onWrite?: (value: string) => void }) {
+}: Bound<G, string> & {
+  /** The values to offer instead of the schema's choices, such as the languages the network serves. */
+  options?: readonly { value: string; label: ReactNode }[]
+  placeholder?: string
+  onWrite?: (value: string) => void
+}) {
   const field = useField(group, path)
-  const values = field.node.choices?.values ?? []
   const labels = group.choiceLabels(path)?.names
-  const current = textOf(group.read(path))
+  const offered =
+    options ?? (field.node.choices?.values ?? []).map((value) => ({ value, label: labels?.[value] ?? choice(value) }))
+  const held = textOf(group.read(path))
+  const current = offered.some((option) => option.value === held) ? held : ""
   return (
     <Shell group={group} path={path} {...field} width={width} className={className}>
       <Select
         value={current}
-        disabled={field.disabled}
+        disabled={field.disabled || offered.length === 0}
         onValueChange={(next) => (onWrite ? onWrite(next) : group.write(path, next))}
       >
         <SelectTrigger id={field.id} aria-invalid={field.error !== undefined} className="w-full">
-          <SelectValue />
+          <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
-          {values.map((option) => (
-            <SelectItem key={option} value={option}>
-              {labels?.[option] ?? choice(option)}
+          {offered.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
             </SelectItem>
           ))}
         </SelectContent>

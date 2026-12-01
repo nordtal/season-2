@@ -81,6 +81,14 @@ describe("the Spawn topic", { timeout: 15_000 }, () => {
     expect(await screen.findByLabelText("Reset minutes")).toHaveProperty("value", "2")
   })
 
+  it("offers a closed trapdoor's icon sides as top and bottom", async () => {
+    backend({ held: { "smp/spawn-exceptions": { entries: [hatch] } } })
+    draw(<SpawnSettings title="Spawn" />)
+
+    fireEvent.keyDown(await screen.findByRole("combobox", { name: "Icon side" }), { key: "Enter" })
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Both", "Top", "Bottom", "None"])
+  })
+
   it("merges an open capture in the game into the draft and keeps labels, timers and icon sides", async () => {
     backend({
       held: { "smp/spawn-exceptions": { entries: [door, hatch] } },

@@ -369,7 +369,7 @@ public final class AgentWire {
      * The {@code nordtal-plugin.json} of one jar on one service.
      *
      * @param id the service name under which its groups of settings are published, such as {@code smp}
-     * @param editors the custom editor of a group by group name, instead of the form built from its schema
+     * @param editors optional group editor metadata from the plugin descriptor
      */
     public record Descriptor(String service, String id, Map<String, String> editors) {}
 

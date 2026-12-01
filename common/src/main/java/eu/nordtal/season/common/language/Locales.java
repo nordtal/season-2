@@ -1,6 +1,7 @@
 package eu.nordtal.season.common.language;
 
 import java.util.Locale;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /** Converts a stored language tag to a {@link Locale} and back. It never throws. */
@@ -11,7 +12,18 @@ public final class Locales {
 
     public static final Locale DEFAULT = Locale.of(DEFAULT_TAG);
 
+    /** The canonical lowercase BCP-47 language tag pattern shared by checks and SQL constraints. */
+    public static final String LANGUAGE_TAG_REGEX = "[a-z]{2,3}(-[a-z0-9]+)*";
+
+    /** Compiled form of {@link #LANGUAGE_TAG_REGEX}. */
+    public static final Pattern LANGUAGE_TAG = Pattern.compile(LANGUAGE_TAG_REGEX);
+
     private Locales() {}
+
+    /** Returns whether {@code tag} matches {@link #LANGUAGE_TAG}. */
+    public static boolean isValidTag(final @Nullable String tag) {
+        return tag != null && LANGUAGE_TAG.matcher(tag).matches();
+    }
 
     /** Returns the locale of a stored tag, or {@link #DEFAULT} if the tag is null, blank or unreadable. */
     public static Locale parse(final @Nullable String tag) {

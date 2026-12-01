@@ -48,6 +48,10 @@ export const keys = {
   announcements: ["announcements"] as const,
   messageTexts: ["message-texts"] as const,
   translationBlocks: ["translation-blocks"] as const,
+  blockVersions: (key: string) => ["translation-block-versions", key] as const,
+  messageVersions: (bundle: string, key: string, language: string) =>
+    ["message-versions", bundle, key, language] as const,
+  messageChanges: (payload: string) => ["message-changes", payload] as const,
   documents: ["documents"] as const,
   translationSearch: (query: string) => ["translation-search", query] as const,
   documentVersions: (id: string) => ["document-versions", id] as const,

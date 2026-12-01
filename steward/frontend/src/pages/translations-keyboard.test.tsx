@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { resetDrafts } from "@/lib/drafts"
 import { asTextArea } from "@/lib/test-elements"
-import { backend, draw, listing, openItem, Page, source, text } from "@/pages/translations.fixtures"
+import { backend, documents, draw, listing, openItem, Page, source, text, view } from "@/pages/translations.fixtures"
 
 vi.mock("sonner", () => ({
   toast: {
@@ -52,6 +52,39 @@ describe("Ctrl+Enter focus transfer", () => {
     const secondArticle = await screen.findByRole("article", { name: "Second" })
     const secondFirstField = await within(secondArticle).findByRole("textbox", { name: "Second (EN)" })
     await waitFor(() => expect(document.activeElement).toBe(secondFirstField))
+  })
+
+  it("lands Enter from the list on the first text field of a Discord document, not its accent colour picker", async () => {
+    const discordDoc = view(
+      { name: "welcome", title: "Welcome panel" },
+      {
+        parts: [
+          {
+            type: "CONTAINER",
+            accent: "#4a63d8",
+            parts: [{ type: "TEXT", lines: [{ text: { en: "Hello", de: "Hallo" }, style: "TITLE" }] }],
+          },
+        ],
+      },
+    )
+    vi.stubGlobal(
+      "fetch",
+      backend(listing([], { languages: ["en", "de"] }), undefined, {
+        documents: documents([discordDoc]),
+        render: () => ({ components: [] }),
+      }),
+    )
+    draw(<Page />)
+    const card = await openItem("Welcome panel", /^Discord/)
+
+    const row = screen.getByRole("button", { name: "Welcome panel" })
+    row.focus()
+    fireEvent.keyDown(row, { key: "Enter" })
+
+    const active = document.activeElement
+    expect(active).not.toBeNull()
+    expect(active?.closest('[data-document-text-field="true"]')).not.toBeNull()
+    expect(within(card).queryByLabelText("Accent")).not.toBe(active)
   })
 })
 

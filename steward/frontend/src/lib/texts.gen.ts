@@ -1052,6 +1052,9 @@ export type TextArgs = {
   "steward.document-editor.discard": Record<string, never>
   "steward.document-editor.english-only": Record<string, never>
   "steward.document-editor.english-only-note": Record<string, never>
+  "steward.document-editor.error-count": {
+    count: Arg["number"]
+  }
   "steward.document-editor.image": Record<string, never>
   "steward.document-editor.label": Record<string, never>
   "steward.document-editor.language": Record<string, never>
@@ -3042,10 +3045,34 @@ export type TextArgs = {
   "steward.system.services": Record<string, never>
   "steward.system.settings": Record<string, never>
   "steward.system.settings-index": Record<string, never>
+  "steward.texts.add-parameter": Record<string, never>
+  "steward.texts.block-announcement": {
+    id: Arg["number"]
+  }
+  "steward.texts.block-delete": Record<string, never>
+  "steward.texts.block-delete-confirm": {
+    block: Arg["text"]
+  }
+  "steward.texts.block-delete-detail": Record<string, never>
+  "steward.texts.block-deleted": {
+    block: Arg["text"]
+  }
+  "steward.texts.block-impact": Record<string, never>
+  "steward.texts.block-impact-after": Record<string, never>
+  "steward.texts.block-impact-before": Record<string, never>
+  "steward.texts.block-impact-none": Record<string, never>
+  "steward.texts.block-in-use": Record<string, never>
+  "steward.texts.block-key": Record<string, never>
+  "steward.texts.block-name": Record<string, never>
+  "steward.texts.block-parameters": Record<string, never>
+  "steward.texts.block-saved": {
+    block: Arg["text"]
+  }
   "steward.texts.clear-filters": Record<string, never>
   "steward.texts.count": {
     count: Arg["number"]
   }
+  "steward.texts.custom-block": Record<string, never>
   "steward.texts.editor": Record<string, never>
   "steward.texts.group": {
     group: Arg["choice"]
@@ -3055,10 +3082,14 @@ export type TextArgs = {
   }
   "steward.texts.kind-label": Record<string, never>
   "steward.texts.live-preview": Record<string, never>
+  "steward.texts.new-block": Record<string, never>
   "steward.texts.none": Record<string, never>
   "steward.texts.none-open": Record<string, never>
   "steward.texts.open-block": Record<string, never>
   "steward.texts.open-list": Record<string, never>
+  "steward.texts.parameter-example": Record<string, never>
+  "steward.texts.parameter-kind": Record<string, never>
+  "steward.texts.parameter-name": Record<string, never>
   "steward.texts.preview": Record<string, never>
   "steward.texts.save-and-next": Record<string, never>
   "steward.texts.search": Record<string, never>

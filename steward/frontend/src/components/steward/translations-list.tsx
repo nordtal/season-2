@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
-import { CaretRightIcon } from "@/components/ui/icons"
+import { CaretRightIcon, PlusIcon } from "@/components/ui/icons"
 
-import type { BlockUses, Document, TranslationStatus } from "@/lib/api"
+import type { BlockUses, Document, TranslationBlock, TranslationStatus } from "@/lib/api"
 import { documentId, documentOf, type PageCard } from "@/lib/documents"
 import { ENGLISH, overrideOf, packagedOf, type Language } from "@/lib/message-text"
 import { isBuildingBlock, type TextGroup } from "@/lib/text-places"
 import { documentWords, type Area, type Item, type Section } from "@/lib/translation-items"
 import { choice, t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
-import { ComponentCount, DocumentMarks } from "@/components/steward/document-editor"
+import { DocumentMarks } from "@/components/steward/document-editor"
+import { ComponentCount } from "@/components/steward/document-versions"
 import { EmptyState } from "@/components/steward/empty-state"
 import { SearchField } from "@/components/steward/filter-bar"
 import { ListRow } from "@/components/steward/list-row"
@@ -23,7 +24,12 @@ import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 
 /** A translation item with its area, section, kind, and computed status flags. */
-export type WorkspaceItem = Item & {
+export type WorkspaceItem = {
+  id: string
+  name: string
+  trail: string[]
+  card?: PageCard
+  customBlock?: TranslationBlock
   area: Area
   section: Section
   surface: TextGroup
@@ -212,6 +218,7 @@ export function TranslationsList({
   filters,
   onFilters,
   onSelect,
+  onNewBlock,
   onSearchKeyDown,
   searchInputRef,
   listContainerRef,
@@ -228,6 +235,7 @@ export function TranslationsList({
   filters: ListFilters
   onFilters: (next: ListFilters) => void
   onSelect: (item: WorkspaceItem) => void
+  onNewBlock?: () => void
   onSearchKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
   searchInputRef: RefObject<HTMLInputElement | null>
   listContainerRef: RefObject<HTMLDivElement | null>
@@ -392,16 +400,24 @@ export function TranslationsList({
   return (
     <div ref={listContainerRef} className="flex h-full min-h-0 w-full flex-col bg-background">
       <div className="flex shrink-0 flex-col gap-1.5 border-b border-border p-2">
-        <div className="flex">
-          <SearchField
-            inputRef={searchInputRef}
-            value={query}
-            onValueChange={onQuery}
-            onKeyDown={onSearchKeyDown}
-            label={t("steward.texts.search")}
-            placeholder={t("steward.texts.search")}
-            shortcut="/"
-          />
+        <div className="flex items-center gap-1.5">
+          <div className="min-w-0 flex-1">
+            <SearchField
+              inputRef={searchInputRef}
+              value={query}
+              onValueChange={onQuery}
+              onKeyDown={onSearchKeyDown}
+              label={t("steward.texts.search")}
+              placeholder={t("steward.texts.search")}
+              shortcut="/"
+            />
+          </div>
+          {onNewBlock ? (
+            <Button type="button" variant="outline" size="xs" className="shrink-0" onClick={onNewBlock}>
+              <PlusIcon aria-hidden />
+              {t("steward.texts.new-block")}
+            </Button>
+          ) : null}
         </div>
 
         {stewardCount > 0 ? (
@@ -619,37 +635,6 @@ export function Trail({ labels }: { labels: string[] }) {
   )
 }
 
-/** Links to texts and documents that reference a building block or shared part. */
-export function UsedInLinks({
-  label,
-  links,
-  onOpen,
-}: {
-  label: string
-  links: (WorkspaceItem | string)[]
-  onOpen: (item: WorkspaceItem) => void
-}) {
-  if (links.length === 0) return null
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-      <span className="text-caption font-medium text-muted-foreground">{label}</span>
-      <ul aria-label={label} className="flex min-w-0 flex-wrap gap-1">
-        {links.map((link) => (
-          <li key={typeof link === "string" ? link : link.id} className="min-w-0">
-            {typeof link === "string" ? (
-              <span className="text-caption text-muted-foreground">{link}</span>
-            ) : (
-              <Button type="button" variant="outline" size="xs" onClick={() => onOpen(link)} className="max-w-full">
-                <span className="truncate">{link.name}</span>
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
 /** Metadata badges for the open translation item's header. */
 export function ItemMarks({
   model,
@@ -663,28 +648,43 @@ export function ItemMarks({
   uses: BlockUses | undefined
 }) {
   const card = item.card
-  const useTotal = uses ? uses.texts.length + uses.documents.length + uses.announcements.length : undefined
+  const customBlock = item.customBlock
+  const customUseTotal = customBlock
+    ? customBlock.uses.texts.length +
+      customBlock.uses.documents.length +
+      customBlock.uses.blocks.length +
+      customBlock.uses.announcements.length
+    : undefined
+  const useTotal =
+    customUseTotal ?? (uses ? uses.texts.length + uses.documents.length + uses.announcements.length : undefined)
   const docFor = (docCard: PageCard & { kind: "document" }): Document =>
     model.drafts[documentId(docCard.view.declaration)] ?? documentOf(docCard.view)
-  const docLang: Language = card.kind === "document" && card.view.declaration.englishOnly ? ENGLISH : language
+  const docLang: Language = card?.kind === "document" && card.view.declaration.englishOnly ? ENGLISH : language
   return (
     <>
+      {customBlock ? (
+        <Badge variant="outline" className="shrink-0 text-muted-foreground">
+          {t("steward.texts.custom-block")}
+        </Badge>
+      ) : null}
       {useTotal !== undefined ? (
         <Badge variant="outline" className="shrink-0 tabular-nums text-muted-foreground">
           {t("steward.texts.uses-count", { count: useTotal })}
         </Badge>
       ) : null}
-      {card.kind === "text" ? (
-        isBuildingBlock(card.text.entry) ? null : (
-          <Pills entry={card.text.entry} places={model.shared.places} />
+      {card ? (
+        card.kind === "text" ? (
+          isBuildingBlock(card.text.entry) ? null : (
+            <Pills entry={card.text.entry} places={model.shared.places} />
+          )
+        ) : (
+          <>
+            <DocumentMarks view={card.view} />
+            <ComponentCount view={card.view} draft={docFor(card)} language={docLang} />
+          </>
         )
-      ) : (
-        <>
-          <DocumentMarks view={card.view} />
-          <ComponentCount view={card.view} draft={docFor(card)} language={docLang} />
-        </>
-      )}
-      {card.kind === "text" && !card.text.entry.inBundle ? (
+      ) : null}
+      {card?.kind === "text" && !card.text.entry.inBundle ? (
         <Badge variant="outline" className="shrink-0 text-muted-foreground">
           {t("steward.settings.not-in-bundle")}
         </Badge>
@@ -696,7 +696,7 @@ export function ItemMarks({
       {item.status.missing ? (
         <StatusBadge tone="warn">{t("steward.texts.status", { status: choice("MISSING") })}</StatusBadge>
       ) : null}
-      {item.status.changed && card.kind === "text" && Object.keys(card.text.entry.overrides).length > 0 ? (
+      {item.status.changed && card?.kind === "text" && Object.keys(card.text.entry.overrides).length > 0 ? (
         <StatusBadge tone="idle">{t("steward.texts.status", { status: choice("CHANGED") })}</StatusBadge>
       ) : null}
     </>

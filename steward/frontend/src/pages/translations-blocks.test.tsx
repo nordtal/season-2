@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import type { Catalog } from "@/lib/api"
 import { resetDrafts } from "@/lib/drafts"
 import {
   type Around,
@@ -136,5 +137,132 @@ describe("a preview", () => {
     for (const place of ["Chat", "Discord message", "Steward"]) {
       expect(screen.getByRole("figure", { name: place }).textContent).toContain("Hi on Nordtal, something")
     }
+  })
+})
+
+describe("admin building blocks workspace", () => {
+  it("creates a standalone custom block, shows announcement usage, impact diff and version history", async () => {
+    const saved: Array<{ key: string; body: unknown }> = []
+    let catalog: Catalog = {
+      languages: ["en", "de"],
+      blocks: [
+        {
+          key: "snippets.retry",
+          bundle: "snippets",
+          name: "Retry line",
+          custom: true,
+          parameters: [],
+          texts: { en: "Try again soon.", de: "retry-de" },
+          examples: { en: "Try again soon.", de: "retry-de" },
+          uses: { texts: ["smp/welcome"], documents: ["discord/notice"], blocks: [], announcements: [7] },
+        },
+      ],
+    }
+    const base = backend(fixture, undefined, { documents: documents([notice]) })
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init?: { method?: string; body?: string }) => {
+        if (input === "/api/translation-blocks" && (!init?.method || init.method === "GET")) {
+          return new Response(JSON.stringify(catalog), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+        }
+        if (input.startsWith("/api/translation-blocks/") && init?.method === "PUT") {
+          const key = decodeURIComponent(input.slice("/api/translation-blocks/".length))
+          const raw: unknown = JSON.parse(init.body ?? "{}")
+          const parsed = typeof raw === "object" && raw !== null ? raw : {}
+          const name = "name" in parsed && typeof parsed.name === "string" ? parsed.name : key
+          const texts =
+            "texts" in parsed && typeof parsed.texts === "object" && parsed.texts !== null
+              ? Object.fromEntries(
+                  Object.entries(parsed.texts).filter(
+                    (entry): entry is [string, string] => typeof entry[1] === "string",
+                  ),
+                )
+              : {}
+          saved.push({ key, body: parsed })
+          const created = {
+            key,
+            bundle: "snippets",
+            name,
+            custom: true,
+            parameters: [],
+            texts,
+            examples: texts,
+            uses: { texts: [], documents: [], blocks: [], announcements: [] },
+          }
+          catalog = { ...catalog, blocks: [...catalog.blocks.filter((b) => b.key !== key), created] }
+          return new Response(JSON.stringify(catalog), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+        }
+        if (input === "/api/message-changes" && init?.method === "POST") {
+          return new Response(
+            JSON.stringify({
+              texts: [
+                {
+                  bundle: "smp",
+                  key: "welcome",
+                  language: "en",
+                  before: "Try again soon.",
+                  after: "Try again later.",
+                  breaks: [],
+                },
+              ],
+              documents: [],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          )
+        }
+        if (input.endsWith("/versions") && (!init?.method || init.method === "GET")) {
+          return new Response(
+            JSON.stringify([
+              {
+                id: 2,
+                block: { key: "snippets.retry", name: "Retry line", parameters: [], texts: { en: "Try again soon." } },
+                actor: { kind: "STEWARD" },
+                saved: "2026-11-30T10:00:00Z",
+              },
+              {
+                id: 1,
+                block: { key: "snippets.retry", name: "Retry line", parameters: [], texts: { en: "Old retry." } },
+                actor: { kind: "STEWARD" },
+                saved: "2026-11-29T10:00:00Z",
+              },
+            ]),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          )
+        }
+        return base(input, init)
+      }),
+    )
+
+    draw(<Page />)
+    const retry = await openItem("Retry line", /^Building blocks/)
+    expect(within(retry).getByText("Announcement #7")).toBeTruthy()
+    expect(within(retry).getByRole<HTMLButtonElement>("button", { name: "Delete block" }).disabled).toBe(true)
+
+    // Edit EN text and observe live impact diff via /api/message-changes.
+    const enField = within(retry).getByRole("textbox", { name: "Retry line (EN)" })
+    fireEvent.change(enField, { target: { value: "Try again later." } })
+    expect(await within(retry).findByText("Try again later.")).toBeTruthy()
+
+    // Expand Versions history.
+    fireEvent.click(within(retry).getByRole("button", { name: "Versions" }))
+    expect(await within(retry).findByRole("button", { name: "Restore" })).toBeTruthy()
+
+    // Create a new standalone custom block.
+    fireEvent.click(screen.getByRole("button", { name: "New block" }))
+    const createPane = await screen.findByRole("article", { name: "New block" })
+    fireEvent.change(within(createPane).getByLabelText("Key"), { target: { value: "support-line" } })
+    fireEvent.change(within(createPane).getByLabelText("Name"), { target: { value: "Support line" } })
+    fireEvent.change(within(createPane).getByRole("textbox", { name: "Support line (EN)" }), {
+      target: { value: "Ask in Discord." },
+    })
+    fireEvent.click(within(createPane).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect(saved[0].key).toBe("snippets.support-line")
   })
 })

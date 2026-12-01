@@ -18,10 +18,15 @@ import {
   type MessageChanges,
   type MessageSaveResult,
   type MessageTexts,
+  type MessageVersion,
   type MessageExamples,
   type MessageSyntax,
   type MessageFallback,
   type MessageProblem,
+  type AdminBlock,
+  type AdminBlockDraft,
+  type BlockChanges,
+  type BlockVersion,
   type Catalog,
   type TranslationHit,
   type PluginDescriptor,
@@ -161,6 +166,81 @@ export function useTranslationBlocks(enabled = true) {
     queryFn: () => api<Catalog>("/api/translation-blocks"),
     staleTime: 60 * SECOND,
     enabled,
+  })
+}
+
+/** Creates or updates an admin building block (`snippets.*`) and refreshes the catalog and text caches. */
+export function useSaveTranslationBlock() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ key, draft }: { key: string; draft: AdminBlockDraft }) =>
+      api<Catalog>(`/api/translation-blocks/${encodeURIComponent(key)}`, { method: "PUT", body: draft }),
+    onSuccess: (catalog, { key }) => {
+      client.setQueryData(keys.translationBlocks, catalog)
+      void client.invalidateQueries({ queryKey: keys.blockVersions(key) })
+      void client.invalidateQueries({ queryKey: keys.messageTexts })
+      void client.invalidateQueries({ queryKey: keys.documents })
+    },
+  })
+}
+
+/** Deletes an unused admin building block (`snippets.*`) and refreshes the catalog. */
+export function useDeleteTranslationBlock() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (key: string) =>
+      api<Catalog>(`/api/translation-blocks/${encodeURIComponent(key)}`, { method: "DELETE" }),
+    onSuccess: (catalog, key) => {
+      client.setQueryData(keys.translationBlocks, catalog)
+      void client.invalidateQueries({ queryKey: keys.blockVersions(key) })
+    },
+  })
+}
+
+/** Every saved version of an admin building block, newest first. */
+export function useTranslationBlockVersions(key: string, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.blockVersions(key),
+    queryFn: () => api<BlockVersion[]>(`/api/translation-blocks/${encodeURIComponent(key)}/versions`),
+    enabled,
+  })
+}
+
+/** Restores a previous version of an admin building block. */
+export function useRestoreTranslationBlockVersion() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ key, id }: { key: string; id: number }) =>
+      api<Catalog>(`/api/translation-blocks/${encodeURIComponent(key)}/versions/${id}/restore`, { method: "POST" }),
+    onSuccess: (catalog, { key }) => {
+      client.setQueryData(keys.translationBlocks, catalog)
+      void client.invalidateQueries({ queryKey: keys.blockVersions(key) })
+      void client.invalidateQueries({ queryKey: keys.messageTexts })
+      void client.invalidateQueries({ queryKey: keys.documents })
+    },
+  })
+}
+
+/** Every saved version of a packaged message or building block in one language, newest first. */
+export function useMessageVersions(bundle: string, key: string, language: string, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.messageVersions(bundle, key, language),
+    queryFn: () => {
+      const query = new URLSearchParams({ bundle, key, language })
+      return api<MessageVersion[]>(`/api/message-versions?${query}`)
+    },
+    enabled,
+  })
+}
+
+/** Previews every text and document affected by a packaged or admin building-block edit. */
+export function useMessageChanges(body: MessageChanges | { adminBlock: AdminBlock } | null) {
+  const serialized = useDebounced(body ? JSON.stringify(body) : "", 300)
+  return useQuery({
+    queryKey: keys.messageChanges(serialized),
+    queryFn: () => api<BlockChanges>("/api/message-changes", { method: "POST", body }),
+    enabled: body !== null && serialized !== "",
+    placeholderData: keepPreviousData,
   })
 }
 

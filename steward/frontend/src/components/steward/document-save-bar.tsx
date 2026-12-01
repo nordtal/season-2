@@ -1,8 +1,9 @@
 import { PaperPlaneTiltIcon } from "@/components/ui/icons"
-import { useCallback, useEffect, type RefObject } from "react"
+import { useCallback, useEffect, useMemo, useState, type RefObject } from "react"
 import { toast } from "sonner"
 
-import type { Document, DocumentView } from "@/lib/api"
+import { ApiError, type Document, type DocumentProblem, type DocumentView } from "@/lib/api"
+import type { PartPath } from "@/lib/document-edit"
 import type { Language } from "@/lib/message-text"
 import { useDocumentDrawing, useGameAction, useSaveDocument } from "@/lib/queries"
 import { useShortcut } from "@/lib/shortcuts"
@@ -18,6 +19,28 @@ import { Button } from "@/components/ui/button"
 /** Saves the open document if dirty and valid, calling `onDone` on completion; returns false when blocked. */
 export type DocumentSaveHandle = (onDone?: () => void) => boolean
 
+/** Extracts structured `DocumentProblem[]` from a 400 save refusal body, if present. */
+function problemsFromError(error: unknown): DocumentProblem[] {
+  if (!(error instanceof ApiError) || !error.body || !Array.isArray(error.body.problems)) return []
+  const out: DocumentProblem[] = []
+  for (const item of error.body.problems) {
+    if (
+      typeof item === "object" &&
+      item !== null &&
+      "error" in item &&
+      "text" in item &&
+      "part" in item &&
+      typeof item.error === "boolean" &&
+      typeof item.text === "string" &&
+      Array.isArray(item.part) &&
+      item.part.every((index: unknown) => typeof index === "number")
+    ) {
+      out.push({ error: item.error, text: item.text, part: item.part })
+    }
+  }
+  return out
+}
+
 /** Docked footer bar for a document in the Translations workspace, outside the scroll container. */
 export function DocumentSaveBar({
   view,
@@ -26,6 +49,8 @@ export function DocumentSaveBar({
   onDraft,
   onSaved,
   onSaveAndNext,
+  onSaveProblems,
+  onJumpToPart,
   saveHandleRef,
 }: {
   view: DocumentView
@@ -34,14 +59,26 @@ export function DocumentSaveBar({
   onDraft: (draft: Document | undefined) => void
   onSaved?: (sent: Document) => void
   onSaveAndNext?: () => void
+  onSaveProblems?: (problems: readonly DocumentProblem[]) => void
+  onJumpToPart?: (path: PartPath) => void
   saveHandleRef?: RefObject<DocumentSaveHandle | null>
 }) {
   const save = useSaveDocument()
   const drawing = useDocumentDrawing(view.declaration, useDebounced(draft, PAUSE_MS), language)
   const shown = view.written ?? view.packaged
-  const changed = JSON.stringify(draft) !== JSON.stringify(shown)
+  const draftKey = useMemo(() => JSON.stringify(draft), [draft])
+  const changed = draftKey !== JSON.stringify(shown)
+  const [refusedDraft, setRefusedDraft] = useState<string | null>(null)
+  const saveProblems = useMemo(
+    () => (refusedDraft === draftKey ? problemsFromError(save.error) : []),
+    [refusedDraft, draftKey, save.error],
+  )
+  useEffect(() => {
+    onSaveProblems?.(saveProblems)
+  }, [onSaveProblems, saveProblems])
   const problems = drawing.data?.problems ?? []
-  const firstError = problems.find((problem) => problem.error)?.text
+  const blocking = problems.find((problem) => problem.error) ?? saveProblems.find((problem) => problem.error)
+  const firstError = blocking?.text
   const refused = firstError !== undefined
   const name = view.declaration.title
   const sendable = view.game || view.declaration.shape === "MESSAGE" || view.declaration.shape === "PLAIN"
@@ -51,19 +88,25 @@ export function DocumentSaveBar({
   const submit = useCallback(
     (onDone?: () => void) => {
       const sent = draft
+      const sentKey = JSON.stringify(sent)
       save.mutate(
         { declaration: view.declaration, document: sent },
         {
           onSuccess: () => {
+            setRefusedDraft(null)
+            onSaveProblems?.([])
             if (onSaved) onSaved(sent)
             else onDraft(undefined)
             toast.success(t("steward.document-editor.saved", { document: name }))
             onDone?.()
           },
+          onError: () => {
+            setRefusedDraft(sentKey)
+          },
         },
       )
     },
-    [save, view.declaration, draft, onDraft, onSaved, name],
+    [save, view.declaration, draft, onDraft, onSaved, onSaveProblems, name],
   )
 
   useEffect(() => {
@@ -123,11 +166,22 @@ export function DocumentSaveBar({
           </Hint>
         ) : null}
         {firstError ? (
-          <span role="alert" className="truncate text-label text-destructive">
-            {firstError}
-          </span>
+          blocking && blocking.part.length > 0 && onJumpToPart ? (
+            <button
+              type="button"
+              role="alert"
+              onClick={() => onJumpToPart(blocking.part)}
+              className="truncate text-left text-label text-destructive underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              {firstError}
+            </button>
+          ) : (
+            <span role="alert" className="truncate text-label text-destructive">
+              {firstError}
+            </span>
+          )
         ) : null}
-        {save.error ? <Failure error={save.error} write /> : null}
+        {save.error && saveProblems.length === 0 ? <Failure error={save.error} write /> : null}
         {send.error ? <Failure error={send.error} write /> : null}
       </div>
       <div className="flex shrink-0 items-center gap-2">

@@ -127,6 +127,9 @@ public interface DocumentEditorTexts {
     @Name("Live version")
     MessageRef live();
 
+    @Name("Error count")
+    MessageRef errorCount(@Arg("count") @Example("2") int count);
+
     /** A kind of part, as {@code Part.Type} names it. */
     enum Part {
         CONTAINER,

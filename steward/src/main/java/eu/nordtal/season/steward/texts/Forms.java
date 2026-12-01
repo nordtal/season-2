@@ -22,12 +22,6 @@ public interface Forms {
     @Name("Weekday")
     MessageRef weekday(@Arg("day") DayOfWeek day);
 
-    @Name("Schedule")
-    MessageRef schedule();
-
-    @Name("Schedule saved")
-    MessageRef scheduleSaved();
-
     @Name("Cancel")
     MessageRef cancel();
 

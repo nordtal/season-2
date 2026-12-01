@@ -27,11 +27,17 @@ export function BackupPolicyPanel({ title }: { title: string }) {
 
 /** Reusable backup policy fields shared between Network settings and the inline Backups panel. */
 export function BackupPolicyFields({ backup }: { backup: SettingGroupState<"network/backup"> }) {
+  const missingDay = backup.get("at").trim() !== "" && backup.get("days").length === 0
   return (
     <>
       <FormSection title={t("steward.settings-kit.backup-schedule")} columns={2}>
         <TextSetting group={backup} path="at" mono width="sm" placeholder="04:45" />
         <DaysSetting group={backup} path="days" className="sm:col-span-2" />
+        {missingDay ? (
+          <p role="status" className="text-caption text-warning sm:col-span-2">
+            {t("steward.settings-kit.backup-schedule-no-day")}
+          </p>
+        ) : null}
       </FormSection>
       <FormSection title={t("steward.settings-kit.backup-retention")} columns={2}>
         <NumberSetting group={backup} path="retention.daily" unit={t("steward.settings-kit.unit-days")} />

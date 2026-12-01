@@ -185,6 +185,9 @@ public interface SettingsKit {
     @Name("Backup schedule")
     MessageRef backupSchedule();
 
+    @Name("Backup schedule no day")
+    MessageRef backupScheduleNoDay();
+
     @Name("Backup retention")
     MessageRef backupRetention();
 
@@ -346,6 +349,9 @@ public interface SettingsKit {
 
     @Name("Steward updates")
     MessageRef stewardUpdates();
+
+    @Name("Steward updates no day")
+    MessageRef stewardUpdatesNoDay();
 
     @Name("Steward web")
     MessageRef stewardWeb();

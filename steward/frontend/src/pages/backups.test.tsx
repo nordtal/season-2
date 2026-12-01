@@ -250,6 +250,21 @@ describe("BackupsPage - the backup settings panel", () => {
     await waitFor(() => expect(sent).toBeTruthy())
     expect(changesOf(sent)).toEqual({ "retention.daily": 7 })
   })
+
+  it("warns when a backup time is set without any selected weekday", async () => {
+    vi.stubGlobal("fetch", backend({}))
+    draw()
+
+    const panel = within(await screen.findByRole("region", { name: "Backup settings" }))
+    fireEvent.click(await panel.findByRole("button", { name: "Mon" }))
+    expect(panel.queryByText("Nightly backups will not run until you select a day.")).toBeNull()
+
+    fireEvent.click(panel.getByRole("button", { name: "Thu" }))
+    expect(panel.getByText("Nightly backups will not run until you select a day.")).toBeTruthy()
+
+    fireEvent.click(panel.getByRole("button", { name: "Mon" }))
+    expect(panel.queryByText("Nightly backups will not run until you select a day.")).toBeNull()
+  })
 })
 
 describe("BackupsPage - the numbers it opens with", () => {

@@ -7,7 +7,15 @@ import { toast } from "sonner"
 import { api, errorMessage, type Backup, type Run, type RunArchive } from "@/lib/api"
 import { archived, groupBackupsByRun, latestBackup, type BackupGroup } from "@/lib/backup-name"
 import { bytes, count, dateTime, parseInstant, relative, NO_VALUE } from "@/lib/format"
-import { useAlerts, useBackups, useBackupSummary, usePagedRuns, useRestore, useSchedule } from "@/lib/queries"
+import {
+  useAlerts,
+  useBackups,
+  useBackupSummary,
+  useConfig,
+  usePagedRuns,
+  useRestore,
+  useSchedule,
+} from "@/lib/queries"
 import { alertsForBackups, alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
 import { choice, span, t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
@@ -27,7 +35,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AskButton, RunPage, savedCount } from "@/pages/operations"
 import { DataTable } from "@/components/steward/data-table"
 import { BackupDestinationsPanel } from "@/pages/backup-destinations"
-import { useBackupConfig } from "@/components/steward/group-form"
 import { BackupPolicyPanel } from "@/components/steward/settings-topics/backup-policy"
 
 const BACKUP_KINDS = ["BACKUP"] as const
@@ -90,8 +97,8 @@ function Summary() {
   const summary = useBackupSummary()
   const alerts = useAlerts()
   const schedule = useSchedule()
-  const { document } = useBackupConfig()
-  const at = typeof document?.values?.at === "string" ? document.values.at : undefined
+  const backupConfig = useConfig("network/backup")
+  const at = typeof backupConfig.data?.values?.at === "string" ? backupConfig.data.values.at : undefined
 
   const newest = latestBackup(backups.data)
   const localAlerts = alertsForBackups(currentAlerts(alerts), "local")

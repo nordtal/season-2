@@ -24,7 +24,7 @@ import { Failure, QueryState, Skeleton, SkeletonText } from "@/components/stewar
 import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/steward/data-table"
 import { AskButton, CancelButton, ENDINGS, StageBadge, cancellable, summaryOf } from "@/pages/operations"
-import { ScheduleDialog } from "@/components/steward/group-form"
+import { UpdateSchedulePanel } from "@/components/steward/settings-topics/steward-service"
 
 const UPDATE_KINDS = ["UPDATE", "RESTART", "INSTALL"] as const
 const RUNS_PAGE_SIZE = 8
@@ -55,7 +55,6 @@ export function UpdatesPage() {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <ScheduleDialog empty={t("steward.updates.no-section")} noDay={t("steward.updates.no-day")} />
             <Button
               type="button"
               variant={hasUpdates ? "outline" : "default"}
@@ -109,6 +108,8 @@ export function UpdatesPage() {
       <Available />
 
       <PlanNotes />
+
+      <UpdateSchedulePanel />
 
       <Runs />
     </div>

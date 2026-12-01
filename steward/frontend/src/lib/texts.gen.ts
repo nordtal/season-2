@@ -1210,8 +1210,6 @@ export type TextArgs = {
     count: Arg["number"]
   }
   "steward.form.saving": Record<string, never>
-  "steward.form.schedule": Record<string, never>
-  "steward.form.schedule-saved": Record<string, never>
   "steward.form.waiting": Record<string, never>
   "steward.form.weekday": {
     day: Arg["choice"]
@@ -2872,6 +2870,7 @@ export type TextArgs = {
   "steward.settings-kit.appearance-sounds": Record<string, never>
   "steward.settings-kit.backup-retention": Record<string, never>
   "steward.settings-kit.backup-schedule": Record<string, never>
+  "steward.settings-kit.backup-schedule-no-day": Record<string, never>
   "steward.settings-kit.backup-settings": Record<string, never>
   "steward.settings-kit.backup-storage": Record<string, never>
   "steward.settings-kit.border-add-area": Record<string, never>
@@ -3024,6 +3023,7 @@ export type TextArgs = {
   "steward.settings-kit.steward-agent": Record<string, never>
   "steward.settings-kit.steward-bunq": Record<string, never>
   "steward.settings-kit.steward-updates": Record<string, never>
+  "steward.settings-kit.steward-updates-no-day": Record<string, never>
   "steward.settings-kit.steward-web": Record<string, never>
   "steward.settings-kit.topic-awards": Record<string, never>
   "steward.settings-kit.topic-border": Record<string, never>
@@ -3271,9 +3271,7 @@ export type TextArgs = {
   "steward.updates.load-more": Record<string, never>
   "steward.updates.more-actions": Record<string, never>
   "steward.updates.next": Record<string, never>
-  "steward.updates.no-day": Record<string, never>
   "steward.updates.no-run": Record<string, never>
-  "steward.updates.no-section": Record<string, never>
   "steward.updates.not-scheduled": Record<string, never>
   "steward.updates.nothing": Record<string, never>
   "steward.updates.nothing-to-install": Record<string, never>

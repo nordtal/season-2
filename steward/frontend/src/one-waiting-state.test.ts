@@ -89,11 +89,6 @@ const FLAT_BARS_ALLOWED = new Map<string, string>([
     "The run being looked up is one row out of a list, so there is no shape to draw until it is" +
       " known which run it is. The card holds its height instead.",
   ],
-  [
-    "components/steward/group-form.tsx",
-    "The schedule dialog is a form whose fields come from the groups it edits. A form cannot draw" +
-      " fields it does not know the names of yet.",
-  ],
 ])
 
 function sourceFiles(directory: string): string[] {

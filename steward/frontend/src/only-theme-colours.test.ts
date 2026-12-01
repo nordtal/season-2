@@ -22,7 +22,7 @@ const EXEMPT = new Map<string, string>([
   ["components/steward/message-preview.tsx", "Minecraft's white, the colour of unstyled game text"],
   ["components/steward/message-editor/preview.tsx", "the game's and Discord's own surfaces in the previews"],
   ["components/steward/message-editor/document-preview.tsx", "Discord's own surfaces in a document's preview"],
-  ["components/steward/message-editor/visual-editor.tsx", "a text as the game or Discord draws it"],
+  ["components/steward/message-editor/visual-dom.ts", "a text as the game or Discord draws it"],
   ["components/steward/message-editor/colour-menu.tsx", "a colour a person picks for a text"],
   [
     "components/steward/npc/preview.tsx",

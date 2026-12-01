@@ -54,6 +54,48 @@ public interface MessageEditorTexts {
     @Name("Placeholder")
     MessageRef placeholder();
 
+    @Name("Insert")
+    MessageRef insert();
+
+    @Name("Search values and blocks")
+    MessageRef searchInsert();
+
+    @Name("Local placeholders section")
+    MessageRef sectionLocal();
+
+    @Name("Building blocks section")
+    MessageRef sectionBlocks();
+
+    @Name("Slot labels section")
+    MessageRef sectionSlots();
+
+    @Name("Globals section")
+    MessageRef sectionGlobals();
+
+    @Name("Placed state")
+    MessageRef placed();
+
+    @Name("Unused state")
+    MessageRef unused();
+
+    @Name("No insert matches")
+    MessageRef noMatches();
+
+    @Name("Configure block")
+    MessageRef configureBlock();
+
+    @Name("Capitalise first word")
+    MessageRef capitalFirst();
+
+    @Name("Literal value")
+    MessageRef customValue();
+
+    @Name("Insert block")
+    MessageRef insertBlock();
+
+    @Name("Back")
+    MessageRef back();
+
     @Name("Glyph")
     MessageRef glyph();
 

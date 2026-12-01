@@ -42,6 +42,7 @@ export const keys = {
   guildChannels: ["guild-channels"] as const,
   announcements: ["announcements"] as const,
   messageTexts: ["message-texts"] as const,
+  translationBlocks: ["translation-blocks"] as const,
   documents: ["documents"] as const,
   translationSearch: (query: string) => ["translation-search", query] as const,
   documentVersions: (id: string) => ["document-versions", id] as const,

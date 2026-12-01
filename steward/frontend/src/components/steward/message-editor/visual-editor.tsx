@@ -1,21 +1,18 @@
 import { Hint } from "@/components/steward/status"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import type { CSSProperties, ReactNode } from "react"
+import type { ReactNode } from "react"
 import { ChatTextIcon } from "@/components/ui/icons"
 import { cn } from "@/lib/utils"
 
-import type { GlyphInfo, MessageArg } from "@/lib/api"
+import type { GlyphInfo, MessageArg, TranslationBlock } from "@/lib/api"
 import {
   applyStyle,
   capabilities,
-  colourOf,
   commonStyle,
   gradientAt,
   insert,
   inside,
   lengthOf,
-  normalize,
-  plainText,
   textRuns,
   remove,
   shadowOf,
@@ -30,23 +27,55 @@ import {
   GlyphMenu,
   PlaceholderChip,
   rawChip,
-  PlaceholderMenu,
   StyleButtons,
   ValueStyleMenu,
 } from "@/components/steward/message-editor/parts"
 import { BreakButton, NumberButton, Toolbar } from "@/components/steward/message-editor/tools"
-import { BlockLink, Glyph, MINECRAFT_FONT, type Tones } from "@/components/steward/message-editor/preview"
+import { BlockLink, Glyph, type Tones } from "@/components/steward/message-editor/preview"
+import { BlockChip } from "@/components/steward/message-editor/block-chip"
+import {
+  defaultBindingsFor,
+  findInlineTrigger,
+  formatBlockRef,
+  parseBlockRef,
+  usedPlaceholders,
+} from "@/components/steward/message-editor/block-utils"
+import {
+  completionCandidates,
+  InlineCompletion,
+  InsertMenu,
+  type CompletionCandidate,
+  type InsertPayload,
+} from "@/components/steward/message-editor/insert-menu"
+
+import {
+  backward,
+  currentRange,
+  forward,
+  gradientSpan,
+  marksOf,
+  modelOffset,
+  placeCaret,
+  readDom,
+  surfaceStyle,
+  textBeforeCaret,
+  textStyle,
+  type Range,
+} from "@/components/steward/message-editor/visual-dom"
 
 export type VisualEditorProps = {
   runs: Run[]
   onChange: (runs: Run[]) => void
   format: Format
   args: MessageArg[]
+  slotLabels?: MessageArg[]
+  blocks?: TranslationBlock[]
   glyphs: GlyphInfo[]
   fill: Fill
   tones: Tones
   kinds: Record<string, string[]>
   label: string
+  language?: string
   /** A hover's own text, which has no hover, click or action inside it. */
   nested?: boolean
   pound?: string
@@ -59,8 +88,6 @@ export type VisualEditorProps = {
   trailing?: ReactNode
 }
 
-type Range = { from: number; to: number }
-
 /**
  * The runs are the state. Each `beforeinput` edit is applied to them, and only a composition is read back. The tool row stays in view on a phone, scrolling sideways and not following the selection.
  */
@@ -69,11 +96,14 @@ export function VisualEditor({
   onChange,
   format,
   args,
+  slotLabels = [],
+  blocks = [],
   glyphs,
   fill,
   tones,
   kinds,
   label,
+  language = "en",
   nested,
   pound,
   around,
@@ -83,12 +113,29 @@ export function VisualEditor({
   const root = useRef<HTMLDivElement>(null)
   const [generation, setGeneration] = useState(0)
   const [range, setRange] = useState<Range>({ from: totalLength(runs), to: totalLength(runs) })
+  const [focused, setFocused] = useState(false)
+  const [dismissedAt, setDismissedAt] = useState<number | null>(null)
+  const [completionIndex, setCompletionIndex] = useState(0)
+  const [openChipOffset, setOpenChipOffset] = useState<number | null>(null)
   const last = useRef<Range>(range)
   const caret = useRef<Range | null>(null)
   const history = useRef<{ past: Run[][]; future: Run[][] }>({ past: [], future: [] })
   const composing = useRef(false)
   const can = capabilities(format)
   const shown = around ? runs.map((run) => ({ ...run, style: inside(around, run.style) })) : runs
+  const allArgs = useMemo(() => [...args, ...slotLabels], [args, slotLabels])
+  const used = useMemo(() => usedPlaceholders(runs, ""), [runs])
+
+  const inlineTrigger = useMemo(() => {
+    if (disabled || !focused || range.from !== range.to || dismissedAt === range.from) return null
+    return findInlineTrigger(textBeforeCaret(runs, range.from))
+  }, [disabled, focused, range, dismissedAt, runs])
+
+  const candidates = useMemo(
+    () => (inlineTrigger ? completionCandidates(inlineTrigger, args, slotLabels, blocks, used, fill, language) : []),
+    [inlineTrigger, args, slotLabels, blocks, used, fill, language],
+  )
+  const activeCompletion = candidates.length === 0 ? 0 : Math.min(completionIndex, candidates.length - 1)
 
   const commit = useCallback(
     (next: Run[], at: Range) => {
@@ -96,6 +143,7 @@ export function VisualEditor({
       history.current.future = []
       caret.current = at
       last.current = at
+      setRange(at)
       onChange(next)
     },
     [runs, onChange],
@@ -105,7 +153,10 @@ export function VisualEditor({
     const previous = history.current.past.pop()
     if (!previous) return
     history.current.future.push(runs)
-    caret.current = { from: totalLength(previous), to: totalLength(previous) }
+    const at = { from: totalLength(previous), to: totalLength(previous) }
+    caret.current = at
+    last.current = at
+    setRange(at)
     onChange(previous)
   }
 
@@ -113,7 +164,10 @@ export function VisualEditor({
     const next = history.current.future.pop()
     if (!next) return
     history.current.past.push(runs)
-    caret.current = { from: totalLength(next), to: totalLength(next) }
+    const at = { from: totalLength(next), to: totalLength(next) }
+    caret.current = at
+    last.current = at
+    setRange(at)
     onChange(next)
   }
 
@@ -165,9 +219,47 @@ export function VisualEditor({
       const cleared = remove(runs, at.from, at.to)
       const length = inserted.reduce((sum, run) => sum + lengthOf(run), 0)
       commit(insert(cleared, at.from, inserted), { from: at.from + length, to: at.from + length })
+      setDismissedAt(null)
+      setCompletionIndex(0)
       root.current?.focus()
     },
     [runs, commit],
+  )
+
+  const handleInsert = useCallback(
+    (payload: InsertPayload) => {
+      if (payload.kind === "block") {
+        insertAt([{ kind: "raw", source: payload.source, style: {} }])
+        return
+      }
+      insertAt([
+        {
+          kind: "placeholder",
+          name: payload.arg.name,
+          k: payload.style ? payload.arg.kind : undefined,
+          s: payload.style,
+          style: {},
+        },
+      ])
+    },
+    [insertAt],
+  )
+
+  const acceptCandidate = useCallback(
+    (candidate: CompletionCandidate) => {
+      if (!inlineTrigger) return
+      const at = { from: inlineTrigger.start, to: range.from }
+      if (candidate.kind === "placeholder") {
+        insertAt([{ kind: "placeholder", name: candidate.arg.name, style: {} }], at)
+        return
+      }
+      const defaults = defaultBindingsFor(candidate.block, allArgs)
+      const source = formatBlockRef(candidate.block.key, defaults)
+      const hasRequiredParams = candidate.block.parameters.some((p) => p.name !== "capital" && p.name !== "case")
+      if (hasRequiredParams) setOpenChipOffset(at.from)
+      insertAt([{ kind: "raw", source, style: {} }], at)
+    },
+    [inlineTrigger, range.from, allArgs, insertAt],
   )
 
   useEffect(() => {
@@ -244,6 +336,28 @@ export function VisualEditor({
       insertAt(textRuns(text, can.breaks && !nested), currentRange(element, runs) ?? last.current)
     }
     const onKeyDown = (event: KeyboardEvent) => {
+      if (candidates.length > 0) {
+        if (event.key === "ArrowDown") {
+          event.preventDefault()
+          setCompletionIndex((activeCompletion + 1) % candidates.length)
+          return
+        }
+        if (event.key === "ArrowUp") {
+          event.preventDefault()
+          setCompletionIndex((activeCompletion - 1 + candidates.length) % candidates.length)
+          return
+        }
+        if (event.key === "Enter" || event.key === "Tab") {
+          event.preventDefault()
+          acceptCandidate(candidates[activeCompletion])
+          return
+        }
+        if (event.key === "Escape") {
+          event.preventDefault()
+          setDismissedAt(range.from)
+          return
+        }
+      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
         event.preventDefault()
         if (event.shiftKey) redo()
@@ -267,7 +381,7 @@ export function VisualEditor({
   const selected = range.from < range.to
   const shared = useMemo(() => (selected ? commonStyle(runs, range.from, range.to) : {}), [runs, range, selected])
   const value = selectedValue(runs, range)
-  const valueArg = value ? args.find((arg) => arg.name === value.run.name) : undefined
+  const valueArg = value ? allArgs.find((arg) => arg.name === value.run.name) : undefined
   const styles = valueArg?.kind ? (kinds[valueArg.kind] ?? []) : []
   const empty = runs.length === 0
 
@@ -284,14 +398,16 @@ export function VisualEditor({
   return (
     <div className="flex min-w-0 flex-col">
       <Toolbar label={label} nested={nested} end={trailing}>
-        {args.some((arg) => !arg.action) ? (
-          <PlaceholderMenu
-            args={args}
-            fill={fill}
-            disabled={disabled}
-            onPick={(arg) => insertAt([{ kind: "placeholder", name: arg.name, style: {} }])}
-          />
-        ) : null}
+        <InsertMenu
+          args={args}
+          slotLabels={slotLabels}
+          blocks={blocks}
+          used={used}
+          fill={fill}
+          kinds={kinds}
+          disabled={disabled}
+          onInsert={handleInsert}
+        />
         {can.glyph ? (
           <GlyphMenu
             glyphs={glyphs}
@@ -310,7 +426,7 @@ export function VisualEditor({
           format={format}
           style={shared}
           tones={tones}
-          args={args}
+          args={allArgs}
           fill={fill}
           nested={nested}
           disabled={!selected || disabled}
@@ -323,52 +439,77 @@ export function VisualEditor({
                 restyle((style) => ({ ...style, hover: hover.length > 0 ? hover : undefined }), range)
               }
               args={args}
+              slotLabels={slotLabels}
+              blocks={blocks}
               glyphs={glyphs}
               fill={fill}
               tones={tones}
               kinds={kinds}
+              language={language}
             />
           }
         />
       </Toolbar>
-      <div
-        key={generation}
-        ref={root}
-        role="textbox"
-        aria-label={label}
-        aria-multiline={can.breaks}
-        contentEditable={!disabled}
-        aria-disabled={disabled || undefined}
-        suppressContentEditableWarning
-        spellCheck={false}
-        data-slot="input-group-control"
-        data-empty={empty || undefined}
-        data-placeholder={t("steward.message-editor.empty")}
-        className={cn(
-          "min-h-12 w-full min-w-0 px-2.5 py-2 break-words whitespace-pre-wrap outline-none",
-          "data-[empty]:before:text-muted-foreground data-[empty]:before:content-[attr(data-placeholder)]",
-          nested && "rounded-md",
-          format === "MINIMESSAGE" && "font-mono",
-          format === "PLAIN" && "text-sm max-md:text-base",
-          format === "DISCORD_MARKDOWN" && "text-[15px] leading-[1.375] max-md:text-base",
-        )}
-        style={surfaceStyle(format)}
-      >
-        {shown.map((run, index) => (
-          <RunView
-            key={index}
-            index={index}
-            run={run}
-            runs={shown}
-            format={format}
-            args={args}
-            glyphs={glyphs}
-            fill={fill}
-            tones={tones}
-            onSelect={(at) => select({ from: at, to: at + 1 })}
-          />
-        ))}
-        {runs[runs.length - 1]?.kind === "break" ? <br /> : null}
+      <div className="relative min-w-0">
+        <div
+          key={generation}
+          ref={root}
+          role="textbox"
+          aria-label={label}
+          aria-multiline={can.breaks}
+          contentEditable={!disabled}
+          aria-disabled={disabled || undefined}
+          suppressContentEditableWarning
+          spellCheck={false}
+          data-slot="input-group-control"
+          data-empty={empty || undefined}
+          data-placeholder={t("steward.message-editor.empty")}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          className={cn(
+            "min-h-12 w-full min-w-0 px-2.5 py-2 break-words whitespace-pre-wrap outline-none",
+            "data-[empty]:before:text-muted-foreground data-[empty]:before:content-[attr(data-placeholder)]",
+            nested && "rounded-md",
+            format === "MINIMESSAGE" && "font-mono",
+            format === "PLAIN" && "text-sm max-md:text-base",
+            format === "DISCORD_MARKDOWN" && "text-[15px] leading-[1.375] max-md:text-base",
+          )}
+          style={surfaceStyle(format)}
+        >
+          {shown.map((run, index) => (
+            <RunView
+              key={index}
+              index={index}
+              run={run}
+              runs={shown}
+              format={format}
+              args={allArgs}
+              blocks={blocks}
+              glyphs={glyphs}
+              fill={fill}
+              tones={tones}
+              language={language}
+              disabled={disabled}
+              openChipOffset={openChipOffset}
+              onOpenChipConsumed={() => setOpenChipOffset(null)}
+              onSelect={(at) => select({ from: at, to: at + 1 })}
+              onUpdateBlock={(runAt, nextSource) => {
+                const next = runs.with(runAt, { ...runs[runAt], kind: "raw", source: nextSource })
+                commit(next, last.current)
+              }}
+              onRemoveRun={(runAt, offsetAt) => {
+                commit(runs.toSpliced(runAt, 1), { from: offsetAt, to: offsetAt })
+              }}
+            />
+          ))}
+          {runs[runs.length - 1]?.kind === "break" ? <br /> : null}
+        </div>
+        <InlineCompletion
+          candidates={candidates}
+          activeIndex={activeCompletion}
+          onHover={setCompletionIndex}
+          onSelect={acceptCandidate}
+        />
       </div>
     </div>
   )
@@ -389,39 +530,40 @@ function selectedValue(
   return null
 }
 
-function surfaceStyle(format: Format): CSSProperties {
-  if (format === "MINIMESSAGE") {
-    return {
-      ...MINECRAFT_FONT,
-      background: "linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0.5)), #3a4a5e",
-      color: "#FFFFFF",
-      caretColor: "#FFFFFF",
-    }
-  }
-  if (format === "DISCORD_MARKDOWN") return { background: "#313338", color: "#dbdee1" }
-  return {}
-}
-
 function RunView({
   index,
   run,
   runs,
   format,
   args,
+  blocks,
   glyphs,
   fill,
   tones,
+  language,
+  disabled,
+  openChipOffset,
+  onOpenChipConsumed,
   onSelect,
+  onUpdateBlock,
+  onRemoveRun,
 }: {
   index: number
   run: Run
   runs: Run[]
   format: Format
   args: MessageArg[]
+  blocks: readonly TranslationBlock[]
   glyphs: GlyphInfo[]
   fill: Fill
   tones: Tones
+  language: string
+  disabled?: boolean
+  openChipOffset: number | null
+  onOpenChipConsumed: () => void
   onSelect: (at: number) => void
+  onUpdateBlock: (runAt: number, nextSource: string) => void
+  onRemoveRun: (runAt: number, offsetAt: number) => void
 }) {
   const minecraft = format === "MINIMESSAGE"
   const marks = marksOf(run.style, format)
@@ -484,6 +626,25 @@ function RunView({
         </span>
       )
     case "raw": {
+      if (parseBlockRef(run.source)) {
+        const at = startOf()
+        return (
+          <span data-run={index} contentEditable={false} style={{ ...textStyle(run.style, format, tones), ...marks }}>
+            <BlockChip
+              source={run.source}
+              blocks={blocks}
+              args={args}
+              language={language}
+              disabled={disabled}
+              openInitially={openChipOffset === at}
+              onOpenConsumed={onOpenChipConsumed}
+              onSelect={() => onSelect(at)}
+              onUpdate={(nextSource) => onUpdateBlock(index, nextSource)}
+              onRemove={() => onRemoveRun(index, at)}
+            />
+          </span>
+        )
+      }
       const chip = rawChip(run.source)
       return (
         <span
@@ -506,81 +667,30 @@ function RunView({
 /** The key a building block reference names. */
 const BLOCK_REFERENCE = /^\{@([^\s,}]+)/
 
-/** None of the three is visible in the game until used. */
-function marksOf(style: Style, format: Format): CSSProperties {
-  if (format === "DISCORD_MARKDOWN") return style.click ? { color: "#00a8fc" } : {}
-  const marks: CSSProperties = {}
-  if (style.hover) Object.assign(marks, { borderBottom: "2px dotted var(--mark)", background: "var(--mark-wash)" })
-  if (style.click || style.action)
-    Object.assign(marks, { outline: "1px dashed var(--primary)", outlineOffset: 1, cursor: "pointer" })
-  return marks
-}
-
-function textStyle(style: Style, format: Format, tones: Tones): CSSProperties {
-  const lines = [style.underlined && "underline", style.strikethrough && "line-through"].filter(Boolean).join(" ")
-  const css: CSSProperties = {
-    fontWeight: style.bold ? 700 : undefined,
-    fontStyle: style.italic ? "italic" : undefined,
-    textDecorationLine: lines || undefined,
-    fontSynthesis: "weight style",
-  }
-  if (format === "MINIMESSAGE") {
-    const colour = colourOf(style, tones, "#FFFFFF")
-    Object.assign(css, {
-      color: colour,
-      textShadow: `2px 2px 0 ${shadowOf(colour)}`,
-      textDecorationThickness: lines ? 2 : undefined,
-    })
-    if (style.obfuscated)
-      Object.assign(css, {
-        backgroundImage: "repeating-linear-gradient(90deg, transparent 0 3px, rgba(255,255,255,0.15) 3px 4px)",
-      })
-  }
-  if (format === "DISCORD_MARKDOWN" && style.code) {
-    Object.assign(css, {
-      fontFamily: "var(--font-mono, monospace)",
-      fontSize: "0.85em",
-      background: "#2b2d31",
-      borderRadius: 4,
-      padding: "0 4px",
-    })
-  }
-  return css
-}
-
-function runLength(run: Run): number {
-  return run.kind === "text" ? run.text.length : run.kind === "placeholder" ? 1 : 0
-}
-
-function gradientSpan(runs: Run[], index: number): { start: number; total: number } {
-  const key = JSON.stringify(runs[index].style.gradient)
-  let first = index
-  while (first > 0 && JSON.stringify(runs[first - 1].style.gradient) === key) first -= 1
-  let end = index
-  while (end < runs.length && JSON.stringify(runs[end].style.gradient) === key) end += 1
-  const start = runs.slice(first, index).reduce((sum, run) => sum + runLength(run), 0)
-  const total = runs.slice(first, end).reduce((sum, run) => sum + runLength(run), 0)
-  return { start, total }
-}
-
 function HoverMenu({
   hover,
   onChange,
   disabled,
   args,
+  slotLabels,
+  blocks,
   glyphs,
   fill,
   tones,
   kinds,
+  language,
 }: {
   hover: Run[]
   onChange: (hover: Run[]) => void
   disabled?: boolean
   args: MessageArg[]
+  slotLabels: MessageArg[]
+  blocks: readonly TranslationBlock[]
   glyphs: GlyphInfo[]
   fill: Fill
   tones: Tones
   kinds: Record<string, string[]>
+  language: string
 }) {
   const [draft, setDraft] = useState<Run[]>(hover)
   const [open, setOpen] = useState(false)
@@ -615,11 +725,14 @@ function HoverMenu({
           onChange={setDraft}
           format="MINIMESSAGE"
           args={args}
+          slotLabels={slotLabels}
+          blocks={[...blocks]}
           glyphs={glyphs}
           fill={fill}
           tones={tones}
           kinds={kinds}
           label={label}
+          language={language}
           nested
         />
         <div className="flex gap-2">
@@ -651,142 +764,4 @@ function HoverMenu({
       </PopoverContent>
     </Popover>
   )
-}
-
-function backward(runs: Run[], offset: number, type: string): number {
-  if (offset === 0) return 0
-  if (type === "deleteContentBackward") return offset - 1
-  const text = plainText(runs, () => "\u0001")
-  if (type === "deleteWordBackward") {
-    let at = offset
-    while (at > 0 && /\s/.test(text[at - 1])) at -= 1
-    while (at > 0 && !/\s/.test(text[at - 1])) at -= 1
-    return at
-  }
-  const line = text.lastIndexOf("\n", offset - 1)
-  return line + 1
-}
-
-function forward(runs: Run[], offset: number, type: string): number {
-  const length = totalLength(runs)
-  if (offset >= length) return length
-  if (type === "deleteContentForward") return offset + 1
-  const text = plainText(runs, () => "\u0001")
-  let at = offset
-  while (at < length && /\s/.test(text[at])) at += 1
-  while (at < length && !/\s/.test(text[at])) at += 1
-  return at
-}
-
-function runIndex(node: Node): number | null {
-  if (!(node instanceof HTMLElement)) return null
-  const value = node.dataset.run
-  return value === undefined ? null : Number(value)
-}
-
-function lengthOfNode(node: Node, runs: Run[]): number {
-  const index = runIndex(node)
-  if (index !== null) {
-    const run = runs[index]
-    return run?.kind === "text" ? (node.textContent ?? "").length : 1
-  }
-  return node.nodeType === Node.TEXT_NODE ? (node.textContent ?? "").length : 0
-}
-
-function textOffsetWithin(element: Node, node: Node, offset: number): number {
-  let sum = 0
-  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
-  const stop: Node | null = node.nodeType === Node.TEXT_NODE ? node : (node.childNodes[offset] ?? null)
-  for (let current = walker.nextNode(); current; current = walker.nextNode()) {
-    if (current === stop) return sum + (node.nodeType === Node.TEXT_NODE ? offset : 0)
-    if (stop && stop.contains(current)) return sum
-    sum += (current.textContent ?? "").length
-  }
-  return sum
-}
-
-function modelOffset(root: HTMLElement, runs: Run[], node: Node, offset: number): number {
-  const children = Array.from(root.childNodes)
-  if (node === root) return children.slice(0, offset).reduce((sum, child) => sum + lengthOfNode(child, runs), 0)
-  let top: Node | null = node
-  while (top && top.parentNode !== root) top = top.parentNode
-  if (!top) return 0
-  let position = 0
-  for (const child of children) {
-    if (child === top) break
-    position += lengthOfNode(child, runs)
-  }
-  const index = runIndex(top)
-  if (index === null) return position + (top.nodeType === Node.TEXT_NODE ? offset : 0)
-  if (runs[index]?.kind !== "text")
-    return position + (offset === 0 && (node === top || node === top.firstChild) ? 0 : 1)
-  return position + textOffsetWithin(top, node, offset)
-}
-
-function currentRange(root: HTMLElement, runs: Run[]): Range | null {
-  const selection = document.getSelection()
-  if (!selection || selection.rangeCount === 0) return null
-  const range = selection.getRangeAt(0)
-  if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) return null
-  return {
-    from: modelOffset(root, runs, range.startContainer, range.startOffset),
-    to: modelOffset(root, runs, range.endContainer, range.endOffset),
-  }
-}
-
-function domPoint(root: HTMLElement, runs: Run[], target: number): { node: Node; offset: number } {
-  let position = 0
-  const children = Array.from(root.childNodes)
-  for (let index = 0; index < runs.length; index += 1) {
-    const run = runs[index]
-    const length = lengthOf(run)
-    const element = children.find((child) => runIndex(child) === index)
-    if (!element) continue
-    if (run.kind === "text" && target >= position && target <= position + length) {
-      let remaining = target - position
-      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
-      let lastText: Node | null = null
-      for (let current = walker.nextNode(); current; current = walker.nextNode()) {
-        const size = (current.textContent ?? "").length
-        if (remaining <= size) return { node: current, offset: remaining }
-        remaining -= size
-        lastText = current
-      }
-      if (lastText) return { node: lastText, offset: (lastText.textContent ?? "").length }
-    }
-    if (run.kind !== "text" && target === position) return { node: root, offset: children.indexOf(element) }
-    position += length
-    if (run.kind !== "text" && target === position && runs[index + 1]?.kind !== "text") {
-      return { node: root, offset: children.indexOf(element) + 1 }
-    }
-  }
-  return { node: root, offset: children.length }
-}
-
-function placeCaret(root: HTMLElement, runs: Run[], range: Range) {
-  const selection = document.getSelection()
-  if (!selection) return
-  const start = domPoint(root, runs, range.from)
-  const end = range.to === range.from ? start : domPoint(root, runs, range.to)
-  selection.setBaseAndExtent(start.node, start.offset, end.node, end.offset)
-}
-
-function readDom(root: HTMLElement, runs: Run[]): { runs: Run[]; caret: Range } {
-  const selection = document.getSelection()
-  const caretAt =
-    selection && selection.rangeCount > 0 && root.contains(selection.focusNode)
-      ? modelOffset(root, runs, selection.focusNode!, selection.focusOffset)
-      : totalLength(runs)
-  const out: Run[] = []
-  for (const child of Array.from(root.childNodes)) {
-    const index = runIndex(child)
-    if (index !== null && runs[index]) {
-      const run = runs[index]
-      out.push(run.kind === "text" ? { ...run, text: child.textContent ?? "" } : run)
-    } else if (child.nodeType === Node.TEXT_NODE && child.textContent) {
-      const before = out[out.length - 1]
-      out.push({ kind: "text", text: child.textContent, style: before?.style ?? {} })
-    }
-  }
-  return { runs: normalize(out), caret: { from: caretAt, to: caretAt } }
 }

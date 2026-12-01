@@ -115,7 +115,8 @@ describe("a building block reference", () => {
     drawPage()
     await openItem("Welcome")
 
-    fireEvent.click(screen.getByRole("button", { name: "{@terms.access}" }))
+    fireEvent.click(screen.getByRole("button", { name: /terms\.access/ }))
+    fireEvent.click(await screen.findByRole("button", { name: "Open building block" }))
     expect(await screen.findByRole("article", { name: "Access" })).toBeDefined()
   })
 

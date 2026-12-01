@@ -7,13 +7,14 @@ import { AwardsSettings } from "@/components/steward/settings-topics/awards"
 import { BorderSettings } from "@/components/steward/settings-topics/border"
 import { GameplaySettings } from "@/components/steward/settings-topics/gameplay"
 import { MilestonesSettings } from "@/components/steward/settings-topics/milestones"
+import { iconSideLabels, mergeCapturedExceptions, SpawnSettings } from "@/components/steward/settings-topics/spawn"
 import { TextSetting } from "@/components/steward/settings-kit/fields"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import type { GameData } from "@/lib/api"
 import { clearDraft } from "@/lib/drafts"
 import { configSaved } from "@/lib/query-fixtures"
 import { documentOf } from "@/lib/setting-fixtures"
-import { GROUP_IDS, isGroupId, type GroupId } from "@/lib/setting-groups"
+import { GROUP_IDS, isGroupId, isJsonObject, type GroupId } from "@/lib/setting-groups"
 import type { JsonObject } from "@/lib/setting-rules"
 import { useSettingGroup } from "@/lib/use-setting-group"
 
@@ -30,6 +31,7 @@ function backend({
   refuse,
   putResponse,
   game,
+  exceptionDraft,
 }: {
   held?: Partial<Record<GroupId, JsonObject>>
   /** The draft the admin's player has open in the game. */
@@ -38,6 +40,8 @@ function backend({
   putResponse?: (id: GroupId, body: unknown) => Response | undefined
   /** The game catalogue, which no server has reported when it is left out. */
   game?: GameData
+  /** The doors and trapdoors of a spawn exception capture the admin's player has open in the game. */
+  exceptionDraft?: unknown[]
 } = {}) {
   const puts: { group: string; body: unknown }[] = []
   const runs = new Map<string, Record<string, unknown>>()
@@ -86,6 +90,17 @@ function backend({
         if (!reads) return run({ status: "DONE" })
         return run(draft ? { status: "DONE", answer: draft } : { status: "REFUSED", reason: "NO_AREA_DRAFT" })
       }
+      if (url === "/api/smp/spawn-exceptions-editor") return run({ status: "DONE" })
+      if (url === "/api/smp/spawn-exceptions-draft") {
+        const step: unknown = JSON.parse(init?.body ?? "null")
+        const reads = typeof step === "object" && step !== null && "step" in step && step.step === "READ"
+        if (!reads) return run({ status: "DONE" })
+        return run(
+          exceptionDraft
+            ? { status: "DONE", answer: { entries: exceptionDraft } }
+            : { status: "REFUSED", reason: "NO_SPAWN_EXCEPTION_DRAFT" },
+        )
+      }
       if (url.startsWith("/api/commands/")) return json(runs.get(url.slice("/api/commands/".length)))
       return json({ error: "not in this test" }, 404)
     }),
@@ -106,6 +121,24 @@ function savebar(): HTMLElement {
   const bar = document.querySelector<HTMLElement>('[data-slot="save-bar"]')
   if (bar === null) throw new Error("no SaveBar is drawn")
   return bar
+}
+
+/** Returns the changes a save sent for `group`, alone or in a batch. */
+function changesOf(puts: { group: string; body: unknown }[], group: string): unknown {
+  for (const put of puts) {
+    const sent: { id: string; body: unknown }[] =
+      put.group === "batch" && isJsonObject(put.body) && Array.isArray(put.body.groups)
+        ? put.body.groups
+            .filter(isJsonObject)
+            .map((item) => ({
+              id: `${typeof item.service === "string" ? item.service : ""}/${typeof item.name === "string" ? item.name : ""}`,
+              body: item,
+            }))
+        : [{ id: put.group, body: put.body }]
+    const found = sent.find((one) => one.id === group)
+    if (found && isJsonObject(found.body)) return found.body.changes
+  }
+  return undefined
 }
 
 afterEach(() => {
@@ -463,19 +496,20 @@ describe("the Border topic", { timeout: 15_000 }, () => {
   })
 })
 
+/** A hand-in objective of the milestone track. */
+const objective = (key: string, aura: number, spins: number) => ({
+  key,
+  type: "HAND_IN",
+  target: 4,
+  "aura-budget": aura,
+  "spin-budget": spins,
+  items: ["minecraft:iron_ingot"],
+  statistic: "",
+  subjects: [],
+  advancement: "",
+  "reward-item": [],
+})
 describe("the Milestones topic", { timeout: 15_000 }, () => {
-  const objective = (key: string, aura: number, spins: number) => ({
-    key,
-    type: "HAND_IN",
-    target: 4,
-    "aura-budget": aura,
-    "spin-budget": spins,
-    items: ["minecraft:iron_ingot"],
-    statistic: "",
-    subjects: [],
-    advancement: "",
-    "reward-item": [],
-  })
   const track = {
     milestones: [
       {
@@ -495,11 +529,6 @@ describe("the Milestones topic", { timeout: 15_000 }, () => {
     ],
   }
 
-  function changes(puts: { group: string; body: unknown }[]): unknown {
-    const body = puts[0]?.body
-    return typeof body === "object" && body !== null && "changes" in body ? body.changes : undefined
-  }
-
   it("moves a milestone down and saves the season's new order", async () => {
     const puts = backend({ held: { "smp/milestones": track } })
     draw(<MilestonesSettings title="Milestones" />)
@@ -509,7 +538,7 @@ describe("the Milestones topic", { timeout: 15_000 }, () => {
     fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
 
     await waitFor(() => expect(puts).toHaveLength(1))
-    expect(changes(puts)).toEqual({ milestones: [track.milestones[1], track.milestones[0]] })
+    expect(changesOf(puts, "smp/milestones")).toEqual({ milestones: [track.milestones[1], track.milestones[0]] })
   })
 
   it("asks before it removes a milestone and keeps it when the admin cancels", async () => {
@@ -603,7 +632,7 @@ describe("the Milestones topic", { timeout: 15_000 }, () => {
 
     await waitFor(() => expect(puts).toHaveLength(1))
     const [stored] = statisticTrack.milestones
-    expect(changes(puts)).toEqual({
+    expect(changesOf(puts, "smp/milestones")).toEqual({
       milestones: [
         { ...stored, objectives: [{ ...stored?.objectives[0], statistic: "minecraft:jump", subjects: [] }] },
       ],
@@ -619,11 +648,130 @@ describe("the Milestones topic", { timeout: 15_000 }, () => {
     fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
 
     await waitFor(() => expect(puts).toHaveLength(1))
-    expect(changes(puts)).toEqual({
+    expect(changesOf(puts, "smp/milestones")).toEqual({
       milestones: [
         { ...track.milestones[0], objectives: [{ ...objective("ingots", 5, 1), type: "ADVANCEMENT", items: [] }] },
         track.milestones[1],
       ],
     })
+  })
+})
+
+describe("the Spawn topic", { timeout: 15_000 }, () => {
+  const corners = [
+    { x: 0, z: 0 },
+    { x: 100, z: 0 },
+    { x: 50, z: 100 },
+  ]
+  const gate = { name: "Gate", world: "nordtal", "min-y": 60, "max-y": 90, corners }
+  const fort = { name: "Fort", world: "nether", "min-y": 30, "max-y": 70, corners }
+  const spot = { world: "nordtal", x: 0, y: 64, z: 0, yaw: 0, pitch: 0 }
+  const door = {
+    world: "nordtal",
+    x: 1,
+    y: 64,
+    z: 1,
+    label: "Gate door",
+    kind: "DOOR",
+    facing: "NORTH",
+    "default-state": "CLOSED",
+    "reset-mode": "STAY",
+    "reset-minutes": 0,
+    "reset-seconds": 0,
+    "icon-side": "FRONT",
+  } as const
+  const hatch = {
+    ...door,
+    x: 3,
+    label: "Hatch",
+    kind: "TRAPDOOR",
+    "reset-mode": "AUTO_RESET",
+    "reset-minutes": 2,
+    "icon-side": "BOTH",
+  } as const
+
+  it("shows one world's protected areas and takes the game's draft for it, keeping the other world's", async () => {
+    const harbor = { name: "Harbor", corners, bottom: 50, top: 80 }
+    const puts = backend({
+      held: { "smp/spawn": { "protected-areas": [gate, fort], "nordtal-spawn": spot } },
+      draft: { world: "nordtal", shapes: [harbor] },
+    })
+    draw(<SpawnSettings title="Spawn" />)
+
+    expect(await screen.findByRole("button", { name: /^Gate(?! door)/ })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /^Fort/ })).toBeNull()
+
+    await screen.findByText(OPEN)
+    fireEvent.click(
+      within(screen.getByText(OPEN).closest("section") ?? document.body).getByRole("button", { name: "Save" }),
+    )
+    await waitFor(() => expect(screen.queryByText(OPEN)).toBeNull())
+    fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(changesOf(puts, "smp/spawn")).toEqual({
+      "protected-areas": [fort, { name: "Harbor", world: "nordtal", "min-y": 50, "max-y": 80, corners }],
+    })
+  })
+
+  it("shows reset timers only for a door or trapdoor that resets itself", async () => {
+    backend({ held: { "smp/spawn-exceptions": { entries: [door, hatch] } } })
+    draw(<SpawnSettings title="Spawn" />)
+
+    await screen.findByLabelText("Reset behaviour")
+    expect(screen.queryByLabelText("Reset minutes")).toBeNull()
+
+    fireEvent.click(screen.getByRole("option", { name: /Hatch/ }))
+    expect(await screen.findByLabelText("Reset minutes")).toHaveProperty("value", "2")
+  })
+
+  it("merges an open capture in the game into the draft and keeps labels, timers and icon sides", async () => {
+    backend({
+      held: { "smp/spawn-exceptions": { entries: [door, hatch] } },
+      exceptionDraft: [
+        { world: "nordtal", x: 1, y: 64, z: 1, kind: "DOOR", facing: "EAST", defaultOpen: false },
+        { world: "nordtal", x: 9, y: 64, z: 9, kind: "TRAPDOOR", facing: "NORTH", defaultOpen: true },
+      ],
+    })
+    draw(<SpawnSettings title="Spawn" />)
+
+    expect(await screen.findByText("Right-click wood or copper doors and trapdoors inside spawn.")).toBeTruthy()
+    await waitFor(() => expect(screen.getByText("9, 64, 9")).toBeTruthy())
+    expect(screen.getByRole("option", { name: /Gate door/ })).toBeTruthy()
+    expect(screen.queryByRole("option", { name: /Hatch/ })).toBeNull()
+  })
+
+  it("merges a capture by position, taking kind and facing from the game", () => {
+    const merged = mergeCapturedExceptions(
+      [door, hatch],
+      [
+        { world: "nordtal", x: 1, y: 64, z: 1, kind: "DOOR", facing: "EAST", defaultOpen: false },
+        { world: "nordtal", x: 9, y: 64, z: 9, kind: "TRAPDOOR", facing: "WEST", defaultOpen: true },
+      ],
+    )
+    expect(merged).toEqual([
+      { ...door, facing: "EAST" },
+      {
+        world: "nordtal",
+        x: 9,
+        y: 64,
+        z: 9,
+        label: "",
+        kind: "TRAPDOOR",
+        facing: "WEST",
+        "default-state": "OPEN",
+        "reset-mode": "STAY",
+        "reset-minutes": 0,
+        "reset-seconds": 0,
+        "icon-side": "BOTH",
+      },
+    ])
+  })
+
+  it("names icon sides by the direction they face in the block's default state", () => {
+    expect(iconSideLabels("TRAPDOOR", "NORTH", "CLOSED")).toEqual({ front: "Top", back: "Bottom" })
+    expect(iconSideLabels("TRAPDOOR", "EAST", "OPEN")).toEqual({ front: "East", back: "West" })
+    expect(iconSideLabels("DOOR", "NORTH", "CLOSED")).toEqual({ front: "North", back: "South" })
+    expect(iconSideLabels("DOOR", "NORTH", "OPEN")).toEqual({ front: "East", back: "West" })
   })
 })

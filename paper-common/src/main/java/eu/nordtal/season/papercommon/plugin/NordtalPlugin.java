@@ -737,6 +737,11 @@ public abstract class NordtalPlugin extends JavaPlugin {
         return colours;
     }
 
+    /** Returns the setting store for this plugin's database pool. */
+    protected final SettingStore settingStore() {
+        return SettingStore.using(pool);
+    }
+
     /** Returns the documents of {@code paper-common} and of this plugin, an admin's in place of a packaged one. */
     public final AppliedDocuments documents() {
         return documents;

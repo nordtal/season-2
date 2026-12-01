@@ -83,7 +83,8 @@ public final class SettingsApi {
         }
         final SettingsDocument document = documentOf(group);
         final Map<String, @Nullable String> rows = document.rowsFor(changes.getAsJsonObject());
-        document.requireRules(rows);
+        final JsonObject merged = document.requireRules(rows);
+        GroupChecks.check(group, merged, store);
         final ServerTrial.Verdict verdict = trial.ask(group.service(), changeOf(group, rows), actor);
         if (verdict.kind() == ServerTrial.Verdict.Kind.REFUSED) {
             throw verdict.refusal() == null

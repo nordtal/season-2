@@ -432,21 +432,44 @@ public final class SmpPlugin extends NordtalPlugin {
         if (!(value instanceof final MilestonesSpec milestones)) {
             return null;
         }
+        final StoredProgress stored = trackRows == null
+                ? StoredProgress.none()
+                : new StoredProgress(trackRows.storedMilestones(), trackRows.storedObjectives());
+        return checkMilestones(group.name(), milestones, stored, TrackNames.Server.running());
+    }
+
+    /** Checks a candidate milestones group against parsing, stored progress and the server's registries. */
+    static @Nullable SettingRefused checkMilestones(
+            final String groupName,
+            final MilestonesSpec milestones,
+            final StoredProgress stored,
+            final TrackNames.Server server) {
         final Milestones.Result result = Milestones.read(milestones);
-        final List<String> problems = new ArrayList<>();
-        final String refusal = milestonesRefusal(result, problems::add);
-        if (refusal == null) {
-            return null;
-        }
-        final String sentence = refusal + ": " + String.join("; ", problems);
         final MilestoneTrack loadedTrack = result.track();
         if (loadedTrack == null) {
-            return new SettingRefused(group.name(), SettingRule.TRACK, sentence);
+            final String sentence = "the milestones group could not be parsed into a track at all: "
+                    + String.join(
+                            "; ",
+                            result.problems().stream().map(Object::toString).toList());
+            return new SettingRefused(groupName, SettingRule.TRACK, sentence);
         }
-        final TrackValidation.Problem first =
-                TrackNames.validate(loadedTrack, TrackNames.Server.running()).getFirst();
+        final List<TrackValidation.Problem> progressProblems = TrackValidation.validate(loadedTrack, stored);
+        if (!progressProblems.isEmpty()) {
+            final String sentence = "the milestones group conflicts with stored progress: "
+                    + String.join(
+                            "; ",
+                            progressProblems.stream().map(Object::toString).toList());
+            return new SettingRefused(groupName, SettingRule.TRACK, sentence);
+        }
+        final List<TrackValidation.Problem> unknown = TrackNames.validate(loadedTrack, server);
+        if (unknown.isEmpty()) {
+            return null;
+        }
+        final String sentence = "the milestones group names what this server does not have: "
+                + String.join("; ", unknown.stream().map(Object::toString).toList());
+        final TrackValidation.Problem first = unknown.getFirst();
         final String objective = first.objectiveKey() == null ? first.milestoneKey() : first.objectiveKey();
-        return new SettingRefused(group.name(), SettingRule.OBJECTIVE_NAMES, objective, sentence);
+        return new SettingRefused(groupName, SettingRule.OBJECTIVE_NAMES, objective, sentence);
     }
 
     /** Returns why the server does not start with this track, or null, and hands each problem to {@code problems}. */
@@ -729,10 +752,12 @@ public final class SmpPlugin extends NordtalPlugin {
                 problems.forEach(problem -> getLogger().severe("milestone track problem found: problem=" + problem));
                 trackProblems =
                         problems.stream().map(TrackValidation.Problem::toString).toList();
+                settingStore().problem(getName(), "milestones", String.join("; ", trackProblems));
             } else {
                 // ensureRows runs first, so the track stays unchanged if it throws.
                 ensureRows(candidate);
                 trackProblems = List.of();
+                settingStore().problem(getName(), "milestones", null);
                 track = candidate;
                 completeWhateverTheNewTargetsAlreadyReach();
                 PaperScheduler.of(this).execute(this::loadSeasonState);

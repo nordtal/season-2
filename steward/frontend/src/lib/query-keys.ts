@@ -18,7 +18,8 @@ export const keys = {
   backupSummary: ["backups", "summary"] as const,
   backupDestinations: ["backup-destinations"] as const,
   schedule: ["schedule"] as const,
-  runs: (limit: number) => ["runs", limit] as const,
+  runs: (limit: number, kinds: readonly string[] = [], before?: number) =>
+    ["runs", limit, kinds.join(","), before ?? ""] as const,
   /** Under "runs", so asking for and cancelling a run refresh the list too. */
   activeRun: ["runs", "active"] as const,
   run: (id: string) => ["run", id] as const,

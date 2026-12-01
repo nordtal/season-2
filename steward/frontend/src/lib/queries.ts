@@ -249,7 +249,7 @@ export function useBackups(enabled = true) {
   return useQuery({
     queryKey: keys.backups,
     queryFn: () => api<Backup[]>("/api/backups"),
-    ...live("RUNS"),
+    ...live("RUNS", "BACKUP_DESTINATIONS"),
     enabled,
   })
 }
@@ -258,7 +258,7 @@ export function useBackupSummary(enabled = true) {
   return useQuery({
     queryKey: keys.backupSummary,
     queryFn: () => api<BackupSummary>("/api/backups/summary"),
-    ...live("RUNS"),
+    ...live("RUNS", "BACKUP_DESTINATIONS"),
     enabled,
   })
 }
@@ -286,10 +286,17 @@ export function useRefreshAvailable() {
   })
 }
 
-export function useRuns(limit = 20, enabled = true) {
+export function useRuns(limit = 20, enabled = true, options?: { kinds?: readonly string[]; before?: number }) {
+  const kinds = options?.kinds ?? []
+  const before = options?.before
   return useQuery({
-    queryKey: keys.runs(limit),
-    queryFn: () => api<Run[]>(`/api/updates?limit=${limit}`),
+    queryKey: keys.runs(limit, kinds, before),
+    queryFn: () => {
+      const params = new URLSearchParams({ limit: String(limit) })
+      for (const kind of kinds) params.append("kind", kind)
+      if (before !== undefined) params.set("before", String(before))
+      return api<Run[]>(`/api/updates?${params.toString()}`)
+    },
     ...live("RUNS"),
     enabled,
   })

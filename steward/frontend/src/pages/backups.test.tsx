@@ -127,6 +127,16 @@ function backend(
       if (over.backupsDown) return json(500, { error: "The catalogue is not readable." })
       return json(200, over.backups ?? [backup()])
     }
+    if (url === "/api/backups/summary") {
+      return json(200, {
+        latestAt: "2026-09-17T04:45:00Z",
+        totalBytes: 1_500_000_000,
+        archiveCount: 1,
+        offsite: "all",
+        diskUsableBytes: 40_000_000_000,
+        diskTotalBytes: 100_000_000_000,
+      })
+    }
     if (url.startsWith("/api/backups/") && init?.method === "POST") {
       return json(202, { id: 7, kind: "RESTORE", archive: url })
     }
@@ -284,12 +294,13 @@ describe("BackupsPage - the schedule dialog carries the retention numbers now (i
 })
 
 describe("BackupsPage - the numbers it opens with", () => {
-  it("says storage is not tracked rather than inventing a number for it", async () => {
+  it("shows real local backup disk capacity instead of not tracked", async () => {
     vi.stubGlobal("fetch", backend({}))
     draw()
 
     expect(await screen.findByText("Storage available")).toBeTruthy()
-    expect(screen.getByText("not tracked")).toBeTruthy()
+    expect(await screen.findByText(/free$/)).toBeTruthy()
+    expect(screen.queryByText("not tracked")).toBeNull()
   })
 
   it("says there is no nightly clock rather than drawing a next run there is none of", async () => {
@@ -298,6 +309,27 @@ describe("BackupsPage - the numbers it opens with", () => {
 
     expect(await screen.findByText("No nightly backup scheduled")).toBeTruthy()
   })
+
+  it("renders the disk archives catalogue directly on the backups page", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        backups: [
+          backup({
+            runId: 41,
+            volume: "nordtal-s2_mc-smp",
+            stopVerified: false,
+            offsite: true,
+          }),
+        ],
+      }),
+    )
+    draw()
+
+    expect(await screen.findByRole("link", { name: "Run #41" })).toBeTruthy()
+    expect(screen.getByText("Stop unverified")).toBeTruthy()
+    expect(screen.getByText("Offsite")).toBeTruthy()
+  })
 })
 
 describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
@@ -305,7 +337,7 @@ describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
     vi.stubGlobal("fetch", backend({}))
     draw()
 
-    expect(await screen.findByText("Archives")).toBeTruthy()
+    expect((await screen.findAllByText("Archives")).length).toBeGreaterThanOrEqual(2)
     expect(screen.queryByText("Volumes")).toBeNull()
     expect(screen.queryByText("0 of 12")).toBeNull()
   })

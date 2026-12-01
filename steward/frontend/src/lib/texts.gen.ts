@@ -353,6 +353,13 @@ export type TextArgs = {
     run: Arg["number"]
     kind: Arg["choice"]
   }
+  "journal.choose-backup-account": {
+    series: Arg["text"]
+    email: Arg["text"]
+  }
+  "journal.clear-backup-account": {
+    series: Arg["text"]
+  }
   "journal.close-season": {
     from: Arg["instant"]
   }
@@ -363,9 +370,16 @@ export type TextArgs = {
   "journal.complete-objective": {
     objective: Arg["text"]
   }
+  "journal.connect-backup-account": {
+    email: Arg["text"]
+    folder: Arg["text"]
+  }
   "journal.console": {
     service: Arg["text"]
     command: Arg["text"]
+  }
+  "journal.disconnect-backup-account": {
+    email: Arg["text"]
   }
   "journal.download-backup": {
     archive: Arg["text"]
@@ -373,6 +387,10 @@ export type TextArgs = {
   }
   "journal.download-backup-unsized": {
     archive: Arg["text"]
+  }
+  "journal.download-recovery-file": {
+    series: Arg["text"]
+    email: Arg["text"]
   }
   "journal.enforce-pack": Record<string, never>
   "journal.exempt-pack": Record<string, never>
@@ -987,7 +1005,16 @@ export type TextArgs = {
   "steward.backups.all-backups": Record<string, never>
   "steward.backups.all-partial": Record<string, never>
   "steward.backups.archive": Record<string, never>
+  "steward.backups.archive-actions": Record<string, never>
+  "steward.backups.archive-group-run": {
+    id: Arg["number"]
+  }
+  "steward.backups.archive-group-uncatalogued": Record<string, never>
   "steward.backups.archives": Record<string, never>
+  "steward.backups.archives-summary": {
+    count: Arg["number"]
+    size: Arg["text"]
+  }
   "steward.backups.back-up-now": Record<string, never>
   "steward.backups.backup": {
     id: Arg["text"]
@@ -1023,20 +1050,26 @@ export type TextArgs = {
   "steward.backups.initiated-by": Record<string, never>
   "steward.backups.latest": Record<string, never>
   "steward.backups.left": Record<string, never>
+  "steward.backups.load-more": Record<string, never>
+  "steward.backups.local-only": Record<string, never>
   "steward.backups.missing": Record<string, never>
   "steward.backups.next": Record<string, never>
   "steward.backups.no-account": Record<string, never>
   "steward.backups.no-accounts": Record<string, never>
   "steward.backups.no-archive": Record<string, never>
   "steward.backups.no-archive-yet": Record<string, never>
+  "steward.backups.no-archives-on-disk": Record<string, never>
   "steward.backups.no-clock": Record<string, never>
   "steward.backups.no-run": Record<string, never>
   "steward.backups.none": Record<string, never>
   "steward.backups.none-finished": Record<string, never>
   "steward.backups.not-catalogued": Record<string, never>
   "steward.backups.not-copied": Record<string, never>
-  "steward.backups.not-tracked": Record<string, never>
   "steward.backups.nothing-to-restore": Record<string, never>
+  "steward.backups.offsite": Record<string, never>
+  "steward.backups.offsite-state": {
+    offsite: Arg["choice"]
+  }
   "steward.backups.pruned": {
     rule: Arg["choice"]
   }
@@ -1055,7 +1088,16 @@ export type TextArgs = {
   }
   "steward.backups.size": Record<string, never>
   "steward.backups.status": Record<string, never>
+  "steward.backups.stop-unverified": Record<string, never>
   "steward.backups.storage": Record<string, never>
+  "steward.backups.storage-free": {
+    free: Arg["text"]
+  }
+  "steward.backups.storage-of": {
+    used: Arg["text"]
+    total: Arg["text"]
+  }
+  "steward.backups.storage-unavailable": Record<string, never>
   "steward.backups.title": Record<string, never>
   "steward.backups.took": Record<string, never>
   "steward.backups.type": Record<string, never>
@@ -3220,6 +3262,8 @@ export type TextArgs = {
   "steward.updates.incomplete": Record<string, never>
   "steward.updates.initiated-by": Record<string, never>
   "steward.updates.kind": Record<string, never>
+  "steward.updates.load-more": Record<string, never>
+  "steward.updates.more-actions": Record<string, never>
   "steward.updates.next": Record<string, never>
   "steward.updates.no-day": Record<string, never>
   "steward.updates.no-run": Record<string, never>

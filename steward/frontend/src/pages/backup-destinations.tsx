@@ -81,11 +81,13 @@ function Destinations({ destinations }: { destinations: BackupDestinations }) {
   const connected = destinations.accounts.filter((account) => account.connected)
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {destinations.series.map((series) => (
-          <SeriesCopy key={series.series} series={series} accounts={connected} />
-        ))}
-      </div>
+      {connected.length > 0 ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {destinations.series.map((series) => (
+            <SeriesCopy key={series.series} series={series} accounts={connected} />
+          ))}
+        </div>
+      ) : null}
       <Accounts destinations={destinations} />
     </div>
   )

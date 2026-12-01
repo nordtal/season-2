@@ -38,3 +38,63 @@ function compareBackup(a: Backup, b: Backup): number {
   if (a.bytes !== b.bytes) return b.bytes - a.bytes
   return a.name < b.name ? -1 : a.name > b.name ? 1 : 0
 }
+
+/** Maximum gap in milliseconds between consecutive uncatalogued archives belonging to the same run. */
+const UNCATALOGUED_GAP_MS = 20 * 60 * 1000
+
+export type BackupGroup = {
+  key: string
+  runId?: number
+  modified: string
+  totalBytes: number
+  archives: Backup[]
+}
+
+/**
+ * Groups newest-first disk archives by their catalogued run id when present,
+ * or by consecutive 20-minute window when uncatalogued.
+ */
+export function groupBackupsByRun(backups: readonly Backup[]): BackupGroup[] {
+  const groups: BackupGroup[] = []
+  const byRunId = new Map<number, BackupGroup>()
+
+  for (const backup of backups) {
+    if (backup.runId !== undefined) {
+      const existing = byRunId.get(backup.runId)
+      if (existing) {
+        existing.archives.push(backup)
+        existing.totalBytes += backup.bytes
+      } else {
+        const group: BackupGroup = {
+          key: `run-${backup.runId}`,
+          runId: backup.runId,
+          modified: backup.modified,
+          totalBytes: backup.bytes,
+          archives: [backup],
+        }
+        byRunId.set(backup.runId, group)
+        groups.push(group)
+      }
+      continue
+    }
+
+    const last = groups.at(-1)
+    const canJoin =
+      last !== undefined &&
+      last.runId === undefined &&
+      Math.abs(Date.parse(last.archives.at(-1)?.modified ?? last.modified) - Date.parse(backup.modified)) <=
+        UNCATALOGUED_GAP_MS
+    if (canJoin) {
+      last.archives.push(backup)
+      last.totalBytes += backup.bytes
+    } else {
+      groups.push({
+        key: `disk-${backup.modified}-${groups.length}`,
+        modified: backup.modified,
+        totalBytes: backup.bytes,
+        archives: [backup],
+      })
+    }
+  }
+  return groups
+}

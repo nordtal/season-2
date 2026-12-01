@@ -240,13 +240,19 @@ describe("UpdatesPage - the runs and the buttons", () => {
     expect(screen.getByText("Start-up install")).toBeTruthy()
   })
 
-  it("offers updating and restarting everything, and checking again", async () => {
+  it("makes check again primary when zero updates exist and keeps restart everything in the overflow menu", async () => {
     vi.stubGlobal("fetch", backend())
     draw()
 
-    expect(await screen.findByRole("button", { name: /update everything/i })).toBeTruthy()
-    expect(screen.getByRole("button", { name: /restart everything/i })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy()
+    const checkAgain = await screen.findByRole("button", { name: "Check again" })
+    const updateEverything = screen.getByRole("button", { name: /update everything/i })
+    expect(checkAgain.getAttribute("data-variant")).toBe("default")
+    expect(updateEverything.getAttribute("data-variant")).toBe("outline")
+    expect(screen.queryByRole("button", { name: /restart everything/i })).toBeNull()
+
+    const more = screen.getByRole("button", { name: "More actions" })
+    fireEvent.pointerDown(more)
+    expect(await screen.findByRole("menuitem", { name: /restart everything/i })).toBeTruthy()
   })
 })
 

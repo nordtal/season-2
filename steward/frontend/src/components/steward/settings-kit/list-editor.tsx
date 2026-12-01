@@ -159,7 +159,7 @@ export function ListEditor<R>({
                 draggable={!disabled}
                 onDragStart={() => setDragged(index)}
                 onDragEnd={() => setDragged(null)}
-                className="hidden cursor-grab text-center text-caption text-muted-foreground tnum select-none sm:block"
+                className="max-sm:sr-only cursor-grab text-center text-caption text-muted-foreground tnum select-none sm:block"
               >
                 {index + 1}
               </span>
@@ -201,7 +201,9 @@ export function ListEditor<R>({
                 )}
               >
                 {onMove ? (
-                  <span className="text-caption text-muted-foreground tnum sm:hidden">#{index + 1}</span>
+                  <span aria-hidden="true" className="text-caption text-muted-foreground tnum sm:hidden">
+                    #{index + 1}
+                  </span>
                 ) : null}
                 <div className="flex items-center justify-end gap-0.5">
                   {compactActions ? (
@@ -312,13 +314,13 @@ function bindCellControl(
   fallbackId: string,
 ): { controlId: string | undefined; content: ReactNode } {
   if (!isValidElement<{ id?: string }>(rendered)) return { controlId: undefined, content: rendered }
-  if (typeof rendered.props.id === "string" && rendered.props.id !== "") {
-    return { controlId: rendered.props.id, content: rendered }
-  }
-  if (typeof rendered.type === "string" && NATIVE_CONTROLS.has(rendered.type)) {
+  const existingId = typeof rendered.props.id === "string" && rendered.props.id !== "" ? rendered.props.id : undefined
+  if (typeof rendered.type === "string") {
+    if (!NATIVE_CONTROLS.has(rendered.type)) return { controlId: undefined, content: rendered }
+    if (existingId !== undefined) return { controlId: existingId, content: rendered }
     return { controlId: fallbackId, content: cloneElement(rendered, { id: fallbackId }) }
   }
-  return { controlId: undefined, content: rendered }
+  return { controlId: existingId, content: rendered }
 }
 
 function focusCell(table: HTMLElement, row: number, column: string | undefined) {

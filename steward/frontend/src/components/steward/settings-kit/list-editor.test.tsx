@@ -95,7 +95,9 @@ describe("the list editor", () => {
               key: "preview",
               header: "EUR",
               track: "minmax(5rem,auto)",
-              render: (row) => <span>{(row.cents / 100).toFixed(2)} €</span>,
+              render: (row, index) => (
+                <span id={index === 0 ? "preview" : undefined}>{(row.cents / 100).toFixed(2)} €</span>
+              ),
             },
           ]}
         />
@@ -121,6 +123,20 @@ describe("the list editor", () => {
     )
 
     const previewCell = dataRows[0].querySelector('[data-cell="preview"]')
+    expect(previewCell?.querySelector("#preview")).not.toBeNull()
     expect(previewCell?.querySelector("label")).toBeNull()
+    expect(dataRows[1].querySelector('[data-cell="preview"] label')).toBeNull()
+  })
+
+  it("keeps position cells aligned with column headers and hides the mobile position badge from assistive tech", () => {
+    draw()
+    const [headerRow, firstDataRow] = screen.getAllByRole("row")
+    expect(within(firstDataRow).getAllByRole("cell")).toHaveLength(
+      within(headerRow).getAllByRole("columnheader").length,
+    )
+    const positionCell = within(firstDataRow).getAllByRole("cell")[0]
+    expect(positionCell.className).toMatch(/\bmax-sm:sr-only\b/)
+    expect(positionCell.className).not.toMatch(/\bhidden\b/)
+    expect(within(firstDataRow).getByText("#1").getAttribute("aria-hidden")).toBe("true")
   })
 })

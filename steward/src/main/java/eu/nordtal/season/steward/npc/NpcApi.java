@@ -87,9 +87,6 @@ public final class NpcApi {
         this.texts = texts;
     }
 
-    /** One structured validation problem returned in 400 {@code NPC_REFUSED} responses. */
-    public record NpcProblem(@Nullable Integer stepIndex, String field, String message) {}
-
     /** An NPC as published, and how many versions it has: the number of the live one. */
     public record NpcView(Npc npc, int version) {}
 
@@ -165,7 +162,9 @@ public final class NpcApi {
                 .withSkin(
                         source.skin() == null ? null : store.skin(source.skin()).orElse(null))
                 .withLook(source.plate(), source.artwork());
-        store.publish(copy, accounts.apply(ctx).actor(), 0);
+        if (!store.publish(copy, accounts.apply(ctx).actor(), 0)) {
+            throw new IllegalStateException("fresh copy id collided: " + copyId);
+        }
         Journaling.line(ctx, null, null);
         log.info("npc duplicated: source={} copy={}", source.id(), copyId);
         ctx.status(201).json(view(copyId));
@@ -333,7 +332,7 @@ public final class NpcApi {
     /** Returns the draft with its skin's model as stored, or refuses it with every structured problem. */
     private Npc checked(final Npc draft) {
         final List<MessageRef> refs = new ArrayList<>();
-        final List<NpcProblem> problems = new ArrayList<>();
+        final List<Dialogue.Problem> problems = new ArrayList<>();
         final String en = draft.name().en().strip();
         final String de = draft.name().de().strip();
         checkIdentity(draft, en, de, refs, problems);
@@ -363,7 +362,7 @@ public final class NpcApi {
             final String en,
             final String de,
             final List<MessageRef> refs,
-            final List<NpcProblem> problems) {
+            final List<Dialogue.Problem> problems) {
         if (en.isEmpty() || de.isEmpty()) {
             if (en.isEmpty()) {
                 addProblem(refs, problems, null, "name.en", ANSWER.npcNameMissing());
@@ -395,7 +394,8 @@ public final class NpcApi {
         }
     }
 
-    private void checkDialogueAndAssets(final Npc draft, final List<MessageRef> refs, final List<NpcProblem> problems) {
+    private void checkDialogueAndAssets(
+            final Npc draft, final List<MessageRef> refs, final List<Dialogue.Problem> problems) {
         draft.equipment().forEach((slot, item) -> {
             if (!readable(item)) {
                 addProblem(refs, problems, null, "equipment." + slot, ANSWER.npcItemUnreadable(slot));
@@ -418,12 +418,12 @@ public final class NpcApi {
 
     private void addProblem(
             final List<MessageRef> refs,
-            final List<NpcProblem> problems,
+            final List<Dialogue.Problem> problems,
             final @Nullable Integer stepIndex,
             final String field,
             final MessageRef ref) {
         refs.add(ref);
-        problems.add(new NpcProblem(stepIndex, field, texts.format(Locales.DEFAULT, ref)));
+        problems.add(new Dialogue.Problem(stepIndex, field, texts.format(Locales.DEFAULT, ref)));
     }
 
     private static List<Dialogue.Problem> pageHeightProblems(final Dialogue dialogue) {

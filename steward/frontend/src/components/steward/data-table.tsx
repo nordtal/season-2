@@ -1,5 +1,5 @@
 import { ArrowDownIcon, ArrowUpIcon } from "@/components/ui/icons"
-import { useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react"
+import { useEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
 import { SkeletonText } from "@/components/steward/query-state"
@@ -74,6 +74,16 @@ export function DataTable<T>({
   const cardLines: CSSProperties & { "--phone-lines": number } = { "--phone-lines": lines(columns) }
   // The pointer that pressed last, as the tooltip reads it: a click itself does not say so in every browser.
   const pressedBy = useRef("")
+  const selectedRowRef = useRef<HTMLTableRowElement | null>(null)
+  useEffect(() => {
+    if (
+      selectedKey !== undefined &&
+      selectedKey !== null &&
+      typeof selectedRowRef.current?.scrollIntoView === "function"
+    ) {
+      selectedRowRef.current.scrollIntoView({ block: "nearest" })
+    }
+  }, [selectedKey])
   return (
     <Table className="steward-table">
       <TableHeader>
@@ -130,7 +140,9 @@ export function DataTable<T>({
               return (
                 <TableRow
                   key={key}
+                  ref={selected ? selectedRowRef : undefined}
                   style={cardLines}
+                  aria-selected={selected || undefined}
                   data-selected={selected ? "" : undefined}
                   className={cn(onRowClick && "cursor-pointer", selected && "bg-control")}
                   onPointerDown={onRowClick ? (event) => (pressedBy.current = event.pointerType) : undefined}

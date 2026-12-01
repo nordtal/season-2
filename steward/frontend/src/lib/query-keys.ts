@@ -31,8 +31,8 @@ export const keys = {
   personPayments: (discordId: string) => ["payments", "person", discordId] as const,
   inventories: (discordId: string) => ["inventories", discordId] as const,
   grants: (discordId: string) => ["grants", discordId] as const,
-  journal: (q: string, limit: number, kinds: readonly string[] = [], since = "") =>
-    ["journal", q, limit, kinds.join(","), since] as const,
+  journal: (q: string, limit: number, kinds: readonly string[] = [], since = "", until = "") =>
+    ["journal", q, limit, kinds.join(","), since, until] as const,
   settings: ["settings"] as const,
   commandRun: (id: string) => ["command-run", id] as const,
   captureReadiness: ["capture-readiness"] as const,

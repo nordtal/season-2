@@ -11,33 +11,40 @@ export function AlertAnnouncer() {
   const alerts = useAlerts()
   const [announcement, setAnnouncement] = useState("")
   const previousKeyRef = useRef<string | null>(null)
+  const previousKindRef = useRef<"open" | "clear" | "unavailable" | null>(null)
 
   const unavailableCause = alertsUnavailableCause(alerts)
   const openAlerts = currentAlerts(alerts)
   const settled = unavailableCause !== undefined || alerts.data?.checkedAt !== undefined
 
   let stateKey: string | null = null
+  let stateKind: "open" | "clear" | "unavailable" | null = null
   let nextText = ""
   if (unavailableCause !== undefined) {
+    stateKind = "unavailable"
     stateKey = `unavailable:${unavailableCause}`
     nextText = t("steward.overview.alerts-unavailable-cause", { cause: unavailableCause })
   } else if (settled && openAlerts !== undefined) {
     const unique = deduplicateAlerts(openAlerts)
-    nextText = unique.length > 0 ? alertAccessibleSummary(unique) : t("steward.journal.all-clear")
+    stateKind = unique.length > 0 ? "open" : "clear"
+    nextText = unique.length > 0 ? alertAccessibleSummary(unique) : ""
     stateKey = `open:${unique.map((item) => `${item.type}:${item.subject}:${item.title.key}:${item.level}`).join("|")}:${nextText}`
   }
 
   useEffect(() => {
-    if (stateKey === null) return
+    if (stateKey === null || stateKind === null) return
     if (previousKeyRef.current === null) {
       previousKeyRef.current = stateKey
+      previousKindRef.current = stateKind
       return
     }
     if (previousKeyRef.current !== stateKey) {
+      const recovered = previousKindRef.current === "open" && stateKind === "clear"
       previousKeyRef.current = stateKey
-      setAnnouncement(nextText)
+      previousKindRef.current = stateKind
+      setAnnouncement(recovered ? t("steward.journal.all-clear") : nextText)
     }
-  }, [stateKey, nextText])
+  }, [stateKey, stateKind, nextText])
 
   return (
     <div role="status" aria-live="polite" aria-atomic="true" className="sr-only" data-alert-announcer="">

@@ -28,6 +28,7 @@ import { ConfigFile } from "@/components/steward/settings-config"
 import type { Target } from "@/components/steward/settings-view"
 import { StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
+import { hasOpenMenuOrListbox } from "@/components/steward/translations-preview-pane"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -224,18 +225,18 @@ export function NpcDetailPage() {
   return <NpcEditor key={id} id={id} />
 }
 
-/** Exported for tests that render the list and dialogue settings directly. */
-export function NpcsTab() {
-  return (
-    <div className="flex flex-col gap-10">
-      <NpcList showCreate />
-      <DialogueSettings target={null} />
-    </div>
-  )
+const INTERACTIVE_ENTER =
+  'button, a, input, select, textarea, [role="button"], [role="menuitem"], [role="option"], [role="tab"]'
+
+function isNpcListEnterTarget(target: EventTarget | null): boolean {
+  if (hasOpenMenuOrListbox(target)) return false
+  if (target === null || target === document.body || target === document.documentElement) return true
+  if (!(target instanceof HTMLElement)) return false
+  return target.closest(INTERACTIVE_ENTER) === null
 }
 
 /** Every NPC of the game, and drafts of unpublished ones, with search, world filter, sorting and keyboard navigation. */
-function NpcList({ showCreate = false }: { showCreate?: boolean }) {
+function NpcList() {
   const npcs = useNpcs()
   const drafts = useNpcDraftIds()
   const navigate = useNavigate()
@@ -250,11 +251,6 @@ function NpcList({ showCreate = false }: { showCreate?: boolean }) {
   const [deleting, setDeleting] = useState<Row | null>(null)
 
   const open = (id: string) => void navigate(npcPath(id))
-  const create = () => {
-    const id = crypto.randomUUID()
-    setNpcDraft(id, { npc: blankNpc(id), base: 0 })
-    open(id)
-  }
 
   const allRows = useMemo<Row[]>(() => {
     const views = npcs.data ?? []
@@ -314,6 +310,7 @@ function NpcList({ showCreate = false }: { showCreate?: boolean }) {
     keys: "/",
     label: t("steward.npcs.shortcut-search"),
     scope: "List",
+    when: (event) => !hasOpenMenuOrListbox(event.target),
     run: () => searchRef.current?.focus(),
   })
   useShortcut({
@@ -321,6 +318,7 @@ function NpcList({ showCreate = false }: { showCreate?: boolean }) {
     keys: "ArrowDown",
     label: t("steward.npcs.shortcut-list-nav"),
     scope: "List",
+    when: (event) => !hasOpenMenuOrListbox(event.target),
     run: () => moveSelection(1),
   })
   useShortcut({
@@ -328,6 +326,7 @@ function NpcList({ showCreate = false }: { showCreate?: boolean }) {
     keys: "ArrowUp",
     label: t("steward.npcs.shortcut-list-nav"),
     scope: "List",
+    when: (event) => !hasOpenMenuOrListbox(event.target),
     run: () => moveSelection(-1),
   })
   useShortcut({
@@ -335,6 +334,7 @@ function NpcList({ showCreate = false }: { showCreate?: boolean }) {
     keys: "j",
     label: t("steward.npcs.shortcut-list-nav"),
     scope: "List",
+    when: (event) => !hasOpenMenuOrListbox(event.target),
     run: () => moveSelection(1),
   })
   useShortcut({
@@ -342,6 +342,7 @@ function NpcList({ showCreate = false }: { showCreate?: boolean }) {
     keys: "k",
     label: t("steward.npcs.shortcut-list-nav"),
     scope: "List",
+    when: (event) => !hasOpenMenuOrListbox(event.target),
     run: () => moveSelection(-1),
   })
   useShortcut({
@@ -349,7 +350,7 @@ function NpcList({ showCreate = false }: { showCreate?: boolean }) {
     keys: "Enter",
     label: t("steward.npcs.shortcut-list-open"),
     scope: "List",
-    when: () => activeId !== null,
+    when: (event) => activeId !== null && isNpcListEnterTarget(event.target),
     run: () => {
       if (activeId) open(activeId)
     },
@@ -448,15 +449,6 @@ function NpcList({ showCreate = false }: { showCreate?: boolean }) {
 
   return (
     <section className="flex flex-col gap-4">
-      {showCreate ? (
-        <div>
-          <Button type="button" onClick={create}>
-            <PlusIcon aria-hidden />
-            {t("steward.npcs.create")}
-          </Button>
-        </div>
-      ) : null}
-
       <FilterBar>
         <SearchField
           inputRef={searchRef}

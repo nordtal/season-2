@@ -8,6 +8,7 @@ import {
   type NpcTextMeasurement,
   type Words,
 } from "@/lib/api"
+import { measureKey } from "@/lib/queries-npcs"
 
 /** Extracts all structured problem messages from a 400 NPC_REFUSED error body, if present. */
 export function serverProblemsOf(error: unknown): string[] {
@@ -20,7 +21,6 @@ export function serverProblemsOf(error: unknown): string[] {
     )
     .filter((line) => line !== "")
 }
-import { measureKey } from "@/lib/queries-npcs"
 
 /**
  * An NPC's draft as the editor changes it: every edit answers a new NPC, and the canvas geometry follows from the steps alone.

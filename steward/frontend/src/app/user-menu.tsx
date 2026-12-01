@@ -11,6 +11,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { t } from "@/lib/texts"
 import { NO_VALUE } from "@/lib/format"
 
+/** Ends the current session and returns to the sign-in screen. */
+export async function signOutSession(): Promise<void> {
+  await api<void>("/auth/logout", { method: "POST" })
+  window.location.assign("/")
+}
+
 export function UserAvatar({ me, url, className }: { me: Me | undefined; url?: string; className?: string }) {
   const [broken, setBroken] = useState(false)
   const size = className ?? "size-control"
@@ -104,10 +110,7 @@ export function UserMenu({
             variant="ghost"
             size="sm"
             className="justify-start"
-            onClick={async () => {
-              await api<void>("/auth/logout", { method: "POST" })
-              window.location.assign("/")
-            }}
+            onClick={() => void signOutSession()}
           >
             <SignOutIcon aria-hidden />
             {t("steward.shell.sign-out")}

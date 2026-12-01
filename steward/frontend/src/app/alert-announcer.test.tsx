@@ -78,6 +78,28 @@ describe("AlertAnnouncer", () => {
 
     alertsBody = { checkedAt: new Date().toISOString(), level: "ok", alerts: [] }
     await queryClient.invalidateQueries({ queryKey: ["alerts"] })
+    await waitFor(() => expect(region?.textContent).toBe(""))
+
+    alertsBody = {
+      checkedAt: new Date().toISOString(),
+      level: "down",
+      alerts: [
+        {
+          type: "service",
+          level: "down",
+          subject: "smp",
+          title: { key: "alert.not-running", args: { service: { kind: "text", value: "smp" } } },
+          detail: [],
+          measured: [],
+          path: "/services/smp",
+        },
+      ],
+    }
+    await queryClient.invalidateQueries({ queryKey: ["alerts"] })
+    await waitFor(() => expect(region?.textContent).toContain("SMP is not running"))
+
+    alertsBody = { checkedAt: new Date().toISOString(), level: "ok", alerts: [] }
+    await queryClient.invalidateQueries({ queryKey: ["alerts"] })
     await waitFor(() => expect(region?.textContent).toBe("All alerts cleared"))
   })
 })

@@ -158,20 +158,15 @@ final class JdbiJournalStream implements JournalStream {
     }
 
     private static String entryKindClause(final JournalKind kind) {
-        return switch (kind) {
-            case ALERTS -> "e.level IS NOT NULL";
-            case RUNS ->
-                "e.action IN ('REQUEST_RUN', 'CANCEL_RUN', 'DOWNLOAD_BACKUP', 'CONNECT_BACKUP_ACCOUNT',"
-                        + " 'DISCONNECT_BACKUP_ACCOUNT', 'CHOOSE_BACKUP_ACCOUNT', 'DOWNLOAD_RECOVERY_FILE')";
-            case ACCESS ->
-                "e.action IN ('ADMIN_ROOT', 'GRANT_ADMIN', 'REVOKE_ADMIN', 'ENFORCE_PACK', 'EXEMPT_PACK',"
-                        + " 'GRANT_ACCESS', 'REVOKE_ACCESS', 'SET_PLAYTIME', 'LINK', 'UNLINK', 'SETTLE',"
-                        + " 'SET_AURA', 'SET_SPINS', 'REMOVE_STACK', 'OPEN_INVENTORY', 'LINK_CODES_EXHAUSTED')";
-            case SETTINGS ->
-                "e.action IN ('SAVE_SETTINGS', 'SAVE_MESSAGES', 'SAVE_NPC', 'REMOVE_NPC', 'ADD_PLUGIN',"
-                        + " 'REMOVE_PLUGIN', 'ANNOUNCE', 'SET_LAUNCH_DATE', 'LAUNCH_NOW', 'CLOSE_SEASON',"
-                        + " 'SET_MAINTENANCE', 'SWITCH_MODE', 'SET_ALERT_PREFERENCE', 'RESET_TRACK', 'CONSOLE')";
-        };
+        if (kind == JournalKind.ALERTS) {
+            return "e.level IS NOT NULL";
+        }
+        final String actions = kind.actions().stream()
+                .map(Enum::name)
+                .sorted()
+                .map(name -> "'" + name + "'")
+                .collect(Collectors.joining(", "));
+        return "e.action IN (" + actions + ")";
     }
 
     private static String runKindClause(final JournalKind kind) {

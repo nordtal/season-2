@@ -159,57 +159,39 @@ function alertKey(alert: Alert): string {
   return `${alert.type}:${alert.subject}:${alert.title.key}`
 }
 
-/** Resolves the route and action label for an open alert from its structured target. */
+/** Resolves the route and action label for an open alert, preserving the server's deep link path. */
 function alertTargetLink(alert: Alert): { to: string; label: string } {
+  const to = alert.path || "/"
   const target = alert.target
   if (target) {
     switch (target.kind) {
       case "service":
         if (target.id) {
-          return {
-            to: `/services/${encodeURIComponent(target.id)}`,
-            label: t("steward.journal.open-target", { target: serviceTitle(target.id) }),
-          }
+          return { to, label: t("steward.journal.open-target", { target: serviceTitle(target.id) }) }
         }
         break
       case "backups":
-        return {
-          to: "/backups",
-          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "backups" }) }),
-        }
+        return { to, label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "backups" }) }) }
       case "updates":
-        return {
-          to: "/updates",
-          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "updates" }) }),
-        }
+        return { to, label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "updates" }) }) }
       case "system":
-        return {
-          to: "/system",
-          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "system" }) }),
-        }
+        return { to, label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "system" }) }) }
       case "network":
-        return {
-          to: "/network",
-          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "network" }) }),
-        }
+        return { to, label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "network" }) }) }
       case "payments":
         return {
-          to: "/payments",
+          to,
           label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "payments" }) }),
         }
       case "users":
-        return {
-          to: "/users",
-          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "users" }) }),
-        }
+        return { to, label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "users" }) }) }
       case "overview":
         return {
-          to: "/",
+          to,
           label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "overview" }) }),
         }
     }
   }
-  const to = alert.path || "/"
   const labelTarget = alert.type === "service" ? serviceTitle(alert.subject) : alert.subject
   return { to, label: t("steward.journal.open-target", { target: labelTarget }) }
 }
@@ -457,22 +439,29 @@ export function JournalStream({
   const journal = useJournal(q, limit, true, filter)
   const now = useNow()
   const rawItems = journal.data?.pages.flatMap((page) => page.items)
-  const list = useMemo(() => {
+  const { list, edge } = useMemo(() => {
     const all = rawItems ?? []
-    if (!suppressOpen || suppressOpen.size === 0) return all
+    const allEdges = edges(all)
+    if (!suppressOpen || suppressOpen.size === 0) return { list: all, edge: allEdges }
     const suppressed = new Set<string>()
-    return all.filter((item) => {
-      if (!item.alert || item.alert.level === "ok") return true
-      const key = alertKey(item.alert)
-      if (!suppressOpen.has(key) || suppressed.has(key)) return true
-      suppressed.add(key)
-      return false
+    const keptItems: JournalItem[] = []
+    const keptEdges: (AlertLevel | undefined)[] = []
+    all.forEach((item, index) => {
+      if (item.alert && item.alert.level !== "ok") {
+        const key = alertKey(item.alert)
+        if (suppressOpen.has(key) && !suppressed.has(key)) {
+          suppressed.add(key)
+          return
+        }
+      }
+      keptItems.push(item)
+      keptEdges.push(allEdges[index])
     })
+    return { list: keptItems, edge: keptEdges }
   }, [rawItems, suppressOpen])
   const stamp = days
     ? (iso: string) => <time dateTime={iso}>{time(iso)}</time>
     : (iso: string) => <When at={iso} now={now} />
-  const edge = edges(list)
   const rows = (from: number, to: number) => (
     <ul className="flex flex-col">
       {list.slice(from, to).map((item, index) => (
@@ -559,17 +548,18 @@ export function JournalPage() {
   const [q, setQ] = useState("")
   const [kind, setKind] = useState<KindChoice>("all")
   const [windowChoice, setWindowChoice] = useState<WindowChoice>("all")
+  const [since, setSince] = useState("")
   const alerts = useAlerts()
-  const now = useNow()
+
+  const handleWindowChange = (next: WindowChoice) => {
+    setWindowChoice(next)
+    setSince(next === "all" ? "" : new Date(Date.now() - WINDOW_HOURS[next] * 3_600_000).toISOString())
+  }
 
   const filter = useMemo<JournalFilter>(() => {
     const kinds = kind === "all" ? [] : [kind]
-    const since =
-      windowChoice === "all"
-        ? ""
-        : new Date(Math.floor(now / 60_000) * 60_000 - WINDOW_HOURS[windowChoice] * 3_600_000).toISOString()
     return { kinds, since }
-  }, [kind, windowChoice, now])
+  }, [kind, since])
 
   const filtered = q.trim() !== "" || kind !== "all" || windowChoice !== "all"
   const openAlerts = alerts.data?.alerts
@@ -579,7 +569,7 @@ export function JournalPage() {
   }, [openAlerts, filtered])
 
   return (
-    <div className="flex max-w-5xl flex-col gap-6">
+    <div className="flex max-w-page flex-col gap-6">
       <PageHead title={t("steward.journal.title")} />
       <div className="flex flex-col gap-2">
         <FilterBar>
@@ -600,7 +590,7 @@ export function JournalPage() {
           <Segmented
             value={windowChoice}
             options={WINDOW_OPTIONS}
-            onChange={setWindowChoice}
+            onChange={handleWindowChange}
             ariaLabel={t("steward.journal.window-filter")}
           />
         </FilterBar>

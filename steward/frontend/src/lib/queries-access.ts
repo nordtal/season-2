@@ -127,7 +127,7 @@ export function useJournal(q: string, limit = 50, enabled = true, filter?: Journ
   const since = filter?.since ?? ""
   const until = filter?.until ?? ""
   return useInfiniteQuery({
-    queryKey: keys.journal(q, limit, kinds, since),
+    queryKey: keys.journal(q, limit, kinds, since, until),
     queryFn: ({ pageParam }) => {
       const query = new URLSearchParams({ limit: String(limit) })
       if (q.trim() !== "") query.set("q", q.trim())

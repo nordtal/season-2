@@ -65,6 +65,40 @@ class UpdateWritesAnnounceIntegrationTest {
     }
 
     @Test
+    void anEndedVerifyIsAnnouncedAndAnotherEndedStepIsNot() throws Exception {
+        final UpdateDirectory updates = UpdateDirectory.using(dataSource);
+        final long run =
+                updates.submit(UpdateKind.RESTART, Actor.HOST, Duration.ZERO).id();
+        final RunRecorder recorder = updates.recorder();
+        final long stop = recorder.begin(run, RunStep.Kind.STOP, "limbo");
+        final long verify = recorder.begin(run, RunStep.Kind.VERIFY, "limbo");
+
+        try (Connection listener = dataSource.getConnection()) {
+            try (Statement statement = listener.createStatement()) {
+                statement.execute("LISTEN " + Channel.UPDATE.sqlName());
+            }
+            final PGConnection pg = listener.unwrap(PGConnection.class);
+
+            recorder.end(run, stop, RunStep.Outcome.DONE, null, null);
+            assertFalse(heard(pg, 500), "a stop woke every proxy although none routes on it");
+
+            recorder.end(run, verify, RunStep.Outcome.DONE, null, null);
+            assertTrue(heard(pg, 5000), "a passed health check was written without a word");
+
+            recorder.end(run, verify, RunStep.Outcome.DONE, null, null);
+            assertFalse(heard(pg, 500), "a step that had ended announced again");
+
+            recorder.begin(run, RunStep.Kind.STOP, "smp");
+            recorder.endOpen(run, RunStep.Outcome.FAILED, RunStep.Reason.INTERRUPTED);
+            assertFalse(heard(pg, 500), "ending an open stop woke every proxy although none routes on it");
+
+            recorder.begin(run, RunStep.Kind.VERIFY, "smp");
+            recorder.endOpen(run, RunStep.Outcome.FAILED, RunStep.Reason.INTERRUPTED);
+            assertTrue(heard(pg, 5000), "ending an open verify was written without a word");
+        }
+    }
+
+    @Test
     void everyStepStartAndEndIsAnnouncedOnce() throws Exception {
         final UpdateDirectory updates = UpdateDirectory.using(dataSource);
         final long run =
@@ -84,19 +118,23 @@ class UpdateWritesAnnounceIntegrationTest {
 
             final long stop = recorder.begin(run, RunStep.Kind.STOP, "limbo");
             assertTrue(heard(stepPg, 5000), "starting a step was written without a word");
+            assertFalse(heard(updatePg, 500), "starting a step must not wake listeners on nordtal_update");
 
             final long verify = recorder.begin(run, RunStep.Kind.VERIFY, "limbo");
             assertTrue(heard(stepPg, 5000), "starting verify was written without a word");
+            assertFalse(heard(updatePg, 500), "starting verify must not wake listeners on nordtal_update");
 
             recorder.end(run, stop, RunStep.Outcome.DONE, null, null);
             assertTrue(heard(stepPg, 5000), "ending stop was written without a word");
+            assertFalse(heard(updatePg, 500), "ending stop must not wake listeners on nordtal_update");
 
             recorder.end(run, verify, RunStep.Outcome.DONE, null, null);
             assertTrue(heard(stepPg, 5000), "ending verify was written without a word");
+            assertTrue(heard(updatePg, 5000), "ending verify must wake proxy listeners on nordtal_update");
 
             recorder.end(run, verify, RunStep.Outcome.DONE, null, null);
             assertFalse(heard(stepPg, 500), "a step that had ended announced again");
-            assertFalse(heard(updatePg, 500), "step transitions must not wake listeners on nordtal_update");
+            assertFalse(heard(updatePg, 500), "a step that had ended announced again on nordtal_update");
         }
     }
 

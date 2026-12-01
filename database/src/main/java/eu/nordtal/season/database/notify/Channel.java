@@ -23,7 +23,10 @@ public enum Channel {
     /** A request in the inbox of a Minecraft server changed. smp, hunger-games and steward listen. */
     SERVER("nordtal_server"),
 
-    /** A run was requested, changed or finished. steward, the proxy and the bot's update feed listen. */
+    /**
+     * A run was requested, changed, finished, or ended a {@code VERIFY} step.
+     * steward, steward-agent, the proxy and the bot's update feed listen.
+     */
     UPDATE("nordtal_update"),
 
     /** A step of a run began or ended. Steward's live run view listens. */

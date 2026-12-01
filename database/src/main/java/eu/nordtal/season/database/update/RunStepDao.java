@@ -53,18 +53,24 @@ interface RunStepDao {
     long begin(@Bind("run") long run, @Bind("step") String step, @Bind("service") @Nullable String service);
 
     /**
-     * Ends a step of that run that is open and announces the transition. A step that already ended gives zero.
+     * Ends a step of that run that is open and announces the transition on {@link Channel#RUN_STEP}.
+     * An ended {@code VERIFY} also announces on {@link Channel#UPDATE}, because a proxy routes to a
+     * service again once it passed. A step that already ended gives zero.
      */
     @SqlQuery("""
             WITH ended AS (
                 UPDATE run_step SET finished = now(), outcome = :outcome, reason = :reason, exit_code = :exitCode
                 WHERE id = :step AND run = :run AND finished IS NULL
                 RETURNING step
-            ), announced AS (
+            ), announced_step AS (
                 SELECT pg_notify(:channel, '') FROM ended
+            ), announced_verify AS (
+                SELECT pg_notify('nordtal_update', '') FROM ended WHERE step = 'VERIFY'
             )
-            -- announced runs only because it is referenced here
-            SELECT (SELECT count(*) FROM ended)::int + 0 * (SELECT count(*) FROM announced)::int
+            -- announced_step and announced_verify run only because they are referenced here
+            SELECT (SELECT count(*) FROM ended)::int
+                    + 0 * (SELECT count(*) FROM announced_step)::int
+                    + 0 * (SELECT count(*) FROM announced_verify)::int
             """)
     int end(
             @Bind("run") long run,
@@ -77,15 +83,24 @@ interface RunStepDao {
     @SqlUpdate("UPDATE run_step SET refusal = :answer WHERE id = :step AND reason = 'REFUSED'")
     void refusal(@Bind("step") long step, @Bind("answer") String answer);
 
+    /**
+     * Ends every open step of that run and announces each transition on {@link Channel#RUN_STEP}.
+     * Any ended {@code VERIFY} also announces on {@link Channel#UPDATE}.
+     */
     @SqlQuery("""
             WITH ended AS (
                 UPDATE run_step SET finished = now(), outcome = :outcome, reason = :reason
                 WHERE run = :run AND finished IS NULL
-                RETURNING id
-            ), announced AS (
+                RETURNING step
+            ), announced_step AS (
                 SELECT pg_notify(:channel, '') FROM ended
+            ), announced_verify AS (
+                SELECT pg_notify('nordtal_update', '') FROM ended WHERE step = 'VERIFY'
             )
-            SELECT (SELECT count(*) FROM ended)::int + 0 * (SELECT count(*) FROM announced)::int
+            -- announced_step and announced_verify run only because they are referenced here
+            SELECT (SELECT count(*) FROM ended)::int
+                    + 0 * (SELECT count(*) FROM announced_step)::int
+                    + 0 * (SELECT count(*) FROM announced_verify)::int
             """)
     int endOpen(@Bind("run") long run, @Bind("outcome") String outcome, @Bind("reason") @Nullable String reason);
 

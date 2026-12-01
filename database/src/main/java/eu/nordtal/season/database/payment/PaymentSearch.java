@@ -70,6 +70,16 @@ final class PaymentSearch {
                 .one();
 
         final List<String> clauses = filterClauses(query);
+        final String filterWhere = clauses.isEmpty() ? "" : "WHERE " + String.join(" AND ", clauses);
+        final Query countQuery = handle.createQuery("""
+                SELECT count(*)
+                FROM payment_request pr
+                         LEFT JOIN discord_user usr ON usr.discord_id = pr.discord_id
+                         LEFT JOIN account_link link ON link.discord_id = pr.discord_id
+                """ + filterWhere);
+        bindFilters(countQuery, query);
+        final int total = countQuery.mapTo(Integer.class).one();
+
         final @Nullable Cursor cursor = parseCursor(query.after());
         if (cursor != null) {
             clauses.add("(pr.created, pr.id) < (:afterCreated, :afterId)");
@@ -77,14 +87,7 @@ final class PaymentSearch {
         final String where = clauses.isEmpty() ? "" : "WHERE " + String.join(" AND ", clauses);
         final Query select =
                 handle.createQuery(SELECT_SQL + where + " ORDER BY pr.created DESC, pr.id DESC LIMIT :limit");
-        if (query.status() != null) {
-            select.bind("status", query.status().name());
-        }
-        if (query.search() != null && !query.search().isBlank()) {
-            final String escaped =
-                    query.search().trim().replace("!", "!!").replace("%", "!%").replace("_", "!_");
-            select.bind("pattern", "%" + escaped + "%");
-        }
+        bindFilters(select, query);
         if (cursor != null) {
             select.bind("afterCreated", cursor.created().atOffset(ZoneOffset.UTC));
             select.bind("afterId", cursor.id());
@@ -95,7 +98,18 @@ final class PaymentSearch {
         final List<PaymentSummary> items = hasMore ? rows.subList(0, query.limit()) : rows;
         final @Nullable String next =
                 hasMore ? items.getLast().created() + "_" + items.getLast().id() : null;
-        return new PaymentsSlice(items, next, totals);
+        return new PaymentsSlice(items, next, total, totals);
+    }
+
+    private static void bindFilters(final Query statement, final PaymentsQuery query) {
+        if (query.status() != null) {
+            statement.bind("status", query.status().name());
+        }
+        if (query.search() != null && !query.search().isBlank()) {
+            final String escaped =
+                    query.search().trim().replace("!", "!!").replace("%", "!%").replace("_", "!_");
+            statement.bind("pattern", "%" + escaped + "%");
+        }
     }
 
     private static List<String> filterClauses(final PaymentsQuery query) {

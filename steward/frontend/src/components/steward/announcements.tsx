@@ -1,74 +1,61 @@
-import { CaretRightIcon, PlusIcon } from "@/components/ui/icons"
+import { LayoutIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { useState } from "react"
+import { toast } from "sonner"
 
-import type { AnnouncementView, DocumentView } from "@/lib/api"
-import { ACCESS_FILE, FALLBACK_LANGUAGES, announcementTargets } from "@/lib/announcement-targets"
-import { defaultChannels, matches, missing, templateOf, titleOf } from "@/lib/announcements"
+import type { AnnouncementList, AnnouncementTemplateView, AnnouncementView } from "@/lib/api"
+import { FALLBACK_LANGUAGES } from "@/lib/announcement-targets"
+import { matches, missing, titleOf } from "@/lib/announcements"
 import { dateTime, relative } from "@/lib/format"
 import { ENGLISH, type Language } from "@/lib/message-text"
-import { useAnnouncements, useConfig, useConfigs, useCreateAnnouncement, useDocuments } from "@/lib/queries"
+import { useAnnouncements, useCreateAnnouncement, useDeleteAnnouncementTemplate } from "@/lib/queries"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 import { AnnouncementItem, DeliveryPills } from "@/components/steward/announcement-item"
-import { LanguageToggle } from "@/components/steward/document-fields"
 import { SearchField } from "@/components/steward/filter-bar"
 import { Empty, Failure, QueryState } from "@/components/steward/query-state"
-import { useWide } from "@/components/steward/settings-view"
+import { Hint, StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 
 /**
- * The bot's announcements: the drafts and the searchable sent ones beside the one open, as on Translations. On a phone the
- * list and the open announcement are two steps.
+ * The bot's announcements: drafts, scheduled drafts, saved templates and searchable sent announcements beside the
+ * bilingual editor. Never downloads `/api/documents`.
  */
 export function Announcements() {
   const announcements = useAnnouncements()
-  const documents = useDocuments()
   return (
     <QueryState query={announcements} rows={4}>
-      {(list) => (
-        <QueryState query={documents} rows={4}>
-          {(loaded) => (
-            <AnnouncementsView drafts={list.drafts} sent={list.sent} template={templateOf(loaded.documents)} />
-          )}
-        </QueryState>
-      )}
+      {(list) => <AnnouncementsView list={list} />}
     </QueryState>
   )
 }
 
-function AnnouncementsView({
-  drafts,
-  sent,
-  template,
-}: {
-  drafts: AnnouncementView[]
-  sent: AnnouncementView[]
-  template: DocumentView | undefined
-}) {
-  const configs = useConfigs(false)
-  const hasAccessFile =
-    configs.data !== undefined ? configs.data.some((item) => item.path === ACCESS_FILE) : configs.fetchStatus === "idle"
-  const file = useConfig(ACCESS_FILE, hasAccessFile)
-  const targets = announcementTargets(file.data)
-  const languages = targets?.languages.map((language) => language.tag) ?? FALLBACK_LANGUAGES
+function AnnouncementsView({ list }: { list: AnnouncementList }) {
+  const { drafts, sent, templates, defaultChannels, template, globals } = list
+  const languages = list.languages.length > 0 ? list.languages : FALLBACK_LANGUAGES
   const [open, setOpen] = useState<number>()
   const [language, setLanguage] = useState<Language>(ENGLISH)
-  const [sentOpen, setSentOpen] = useState(false)
   const [query, setQuery] = useState("")
   const create = useCreateAnnouncement()
-  const wide = useWide()
+  const deleteTemplate = useDeleteAnnouncementTemplate()
   const item = [...drafts, ...sent].find((each) => each.id === open)
   const found = sent.filter((each) => matches(each.document, query))
   const notEverywhere = sent.filter((each) => missing(each).length > 0).length
   const nothing = drafts.length === 0 && sent.length === 0
-  const toggle = <LanguageToggle languages={languages} language={language} onLanguage={setLanguage} />
   const title = (each: AnnouncementView) => titleOf(each.document, language) || t("steward.announcements.untitled")
 
   const startNew = (
     from = template ? (template.written ?? template.packaged) : undefined,
-    channels = defaultChannels(targets),
+    channels = defaultChannels,
   ) => {
     if (!from) return
     create.mutate({ document: from, channels }, { onSuccess: (made) => setOpen(made.id) })
@@ -77,14 +64,31 @@ function AnnouncementsView({
   return (
     <div className="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
       <div className={cn("flex min-w-0 flex-col gap-4", item && "max-lg:hidden")}>
-        <div className="flex min-w-0 items-center gap-2">
-          <Button type="button" disabled={!template || file.isPending || create.isPending} onClick={() => startNew()}>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Button type="button" disabled={!template || create.isPending} onClick={() => startNew()}>
             <PlusIcon aria-hidden />
             {t("steward.announcements.compose")}
           </Button>
-          <span className="ml-auto">{wide || !item ? toggle : null}</span>
+          {template ? (
+            <TemplatesMenu
+              templates={templates}
+              disabled={create.isPending}
+              onUse={(entry) => startNew(entry.document, defaultChannels)}
+              onDelete={(entry) =>
+                deleteTemplate.mutate(entry.id, {
+                  onSuccess: () => toast.success(t("steward.announcements.template-deleted")),
+                })
+              }
+            />
+          ) : null}
         </div>
+        {!template ? (
+          <p className="text-sm text-muted-foreground" role="status">
+            {t("steward.announcements.compose-unavailable")}
+          </p>
+        ) : null}
         {create.error ? <Failure error={create.error} write /> : null}
+        {deleteTemplate.error ? <Failure error={deleteTemplate.error} write /> : null}
         {nothing ? null : (
           <section aria-label={t("steward.announcements.drafts")} className="flex flex-col gap-2">
             <h3 className="flex items-center gap-2 px-1 text-sm font-medium">
@@ -96,15 +100,21 @@ function AnnouncementsView({
             {drafts.length === 0 ? (
               <p className="px-1 text-sm text-muted-foreground">{t("steward.announcements.no-drafts")}</p>
             ) : (
-              <ul className="flex flex-col rounded-md border">
+              <ul className="flex flex-col rounded-md border border-border">
                 {drafts.map((draft) => (
-                  <li key={draft.id} className="border-b last:border-b-0">
+                  <li key={draft.id} className="border-b border-border last:border-b-0">
                     <ListButton current={open === draft.id} onClick={() => setOpen(draft.id)}>
                       <TERM_ICON.announcement aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="truncate text-sm">{title(draft)}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {t("steward.announcements.changed", { time: relative(draft.changed) })}
+                        <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                          <span>{t("steward.announcements.changed", { time: relative(draft.changed) })}</span>
+                          {draft.scheduledAt ? (
+                            <span className="inline-flex items-center gap-1 tabular-nums">
+                              <TERM_ICON.schedule aria-hidden className="size-3" />
+                              {t("steward.announcements.scheduled-at", { time: dateTime(draft.scheduledAt) })}
+                            </span>
+                          ) : null}
                         </span>
                       </span>
                     </ListButton>
@@ -116,50 +126,39 @@ function AnnouncementsView({
         )}
         {sent.length === 0 ? null : (
           <section aria-label={t("steward.announcements.sent")} className="flex flex-col gap-2">
-            <button
-              type="button"
-              aria-expanded={sentOpen}
-              onClick={() => setSentOpen(!sentOpen)}
-              className="flex items-center gap-2 rounded-sm px-1 text-left text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <CaretRightIcon aria-hidden className={cn("size-3.5 transition-transform", sentOpen && "rotate-90")} />
-              {t("steward.announcements.sent")}
+            <div className="flex flex-wrap items-center gap-2 px-1">
+              <h3 className="text-sm font-medium">{t("steward.announcements.sent")}</h3>
               <Badge variant="secondary" className="tabular-nums">
                 {sent.length}
               </Badge>
               {notEverywhere > 0 ? (
-                <Badge variant="outline" className="text-destructive">
-                  <TERM_ICON.failed aria-hidden />
+                <StatusBadge tone="down">
                   {t("steward.announcements.not-everywhere", { count: notEverywhere })}
-                </Badge>
+                </StatusBadge>
               ) : null}
-            </button>
-            {sentOpen ? (
-              <>
-                <div className="flex min-w-0">
-                  <SearchField value={query} onValueChange={setQuery} label={t("steward.announcements.search")} />
-                </div>
-                {found.length === 0 ? (
-                  <p className="px-1 text-sm text-muted-foreground">{t("steward.announcements.no-match")}</p>
-                ) : (
-                  <ul className="flex flex-col rounded-md border">
-                    {found.map((each) => (
-                      <li key={each.id} className="border-b last:border-b-0">
-                        <ListButton current={open === each.id} onClick={() => setOpen(each.id)}>
-                          <span className="flex min-w-0 flex-1 flex-col gap-1">
-                            <span className="truncate text-sm">
-                              <Highlighted words={title(each)} query={query} />
-                            </span>
-                            <span className="text-xs text-muted-foreground tabular-nums">{dateTime(each.sent)}</span>
-                          </span>
-                          <DeliveryPills announcement={each} short />
-                        </ListButton>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </>
-            ) : null}
+            </div>
+            <div className="flex min-w-0">
+              <SearchField value={query} onValueChange={setQuery} label={t("steward.announcements.search")} />
+            </div>
+            {found.length === 0 ? (
+              <p className="px-1 text-sm text-muted-foreground">{t("steward.announcements.no-match")}</p>
+            ) : (
+              <ul className="flex flex-col rounded-md border border-border">
+                {found.map((each) => (
+                  <li key={each.id} className="border-b border-border last:border-b-0">
+                    <ListButton current={open === each.id} onClick={() => setOpen(each.id)}>
+                      <span className="flex min-w-0 flex-1 flex-col gap-1">
+                        <span className="truncate text-sm">
+                          <Highlighted words={title(each)} query={query} />
+                        </span>
+                        <span className="text-xs text-muted-foreground tabular-nums">{dateTime(each.sent)}</span>
+                      </span>
+                      <DeliveryPills announcement={each} short />
+                    </ListButton>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         )}
         {nothing ? <Empty title={t("steward.announcements.empty")} /> : null}
@@ -170,12 +169,13 @@ function AnnouncementsView({
           key={item.id}
           announcement={item}
           template={template}
+          globals={globals}
           languages={languages}
           language={language}
+          onLanguage={setLanguage}
           heading={title(item)}
-          toggle={wide ? null : toggle}
           onBack={() => setOpen(undefined)}
-          onCopy={() => startNew(item.document, defaultChannels(targets))}
+          onOpened={(id) => setOpen(id)}
         />
       ) : (
         <div className="max-lg:hidden">
@@ -183,6 +183,63 @@ function AnnouncementsView({
         </div>
       )}
     </div>
+  )
+}
+
+function TemplatesMenu({
+  templates,
+  disabled,
+  onUse,
+  onDelete,
+}: {
+  templates: AnnouncementTemplateView[]
+  disabled: boolean
+  onUse: (entry: AnnouncementTemplateView) => void
+  onDelete: (entry: AnnouncementTemplateView) => void
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="outline" disabled={disabled}>
+          <LayoutIcon aria-hidden />
+          {t("steward.announcements.templates")}
+          {templates.length > 0 ? (
+            <Badge variant="secondary" className="tabular-nums">
+              {templates.length}
+            </Badge>
+          ) : null}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64">
+        <DropdownMenuLabel>{t("steward.announcements.use-template")}</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {templates.length === 0 ? (
+          <div className="px-2 py-2 text-xs text-muted-foreground">{t("steward.announcements.no-templates")}</div>
+        ) : (
+          templates.map((entry) => (
+            <div key={entry.id} className="flex items-center gap-1 pr-1">
+              <DropdownMenuItem className="min-w-0 flex-1 truncate" onSelect={() => onUse(entry)}>
+                <span className="truncate">{entry.name}</span>
+              </DropdownMenuItem>
+              <Hint tip={t("steward.announcements.delete-template")}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={t("steward.announcements.delete-template")}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onDelete(entry)
+                  }}
+                >
+                  <TrashIcon aria-hidden />
+                </Button>
+              </Hint>
+            </div>
+          ))
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -218,7 +275,7 @@ function Highlighted({ words, query }: { words: string; query: string }) {
   return (
     <>
       {words.slice(0, at)}
-      <mark className="rounded-sm bg-mark/20 text-foreground">{words.slice(at, end)}</mark>
+      <mark className="rounded-sm bg-mark-wash text-foreground">{words.slice(at, end)}</mark>
       {words.slice(end)}
     </>
   )

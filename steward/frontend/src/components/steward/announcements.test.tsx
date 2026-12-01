@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { AnnouncementView, ConfigDocument, ConfigEntry, Document, DocumentView } from "@/lib/api"
+import type { AnnouncementList, AnnouncementView, Document, DocumentView } from "@/lib/api"
 import { matches, same, titleOf } from "@/lib/announcements"
 import { urlOf, wideScreen } from "@/lib/query-fixtures"
 import { asButton } from "@/lib/test-elements"
@@ -46,45 +46,6 @@ const TEMPLATE: DocumentView = {
   revision: "",
 }
 
-function field(key: string, value: string): ConfigEntry {
-  return {
-    path: key,
-    key,
-    label: key,
-    value,
-    kind: "SCALAR",
-    type: "STRING",
-    explanation: "",
-    noExplanationNeeded: false,
-    filled: true,
-    editable: true,
-    secret: false,
-    environmentOverridden: false,
-  }
-}
-
-const ACCESS: ConfigDocument = {
-  service: "discord-bot",
-  path: "discord-bot/access",
-  name: "access",
-  label: "",
-  live: true,
-  readable: true,
-  writable: true,
-  revision: "r1",
-  entries: [
-    {
-      ...field("languages", ""),
-      kind: "SECTIONS",
-      editable: false,
-      sections: [
-        [field("tag", "en"), field("announcement-channel", "222")],
-        [field("tag", "de"), field("announcement-channel", "111")],
-      ],
-    },
-  ],
-}
-
 function draft(id: number, document: Document, channels: Record<string, string>): AnnouncementView {
   return {
     id,
@@ -104,13 +65,26 @@ function sent(id: number, document: Document, notPosted: string[] = []): Announc
       language,
       channel: language === "de" ? "111" : "222",
       delivery: notPosted.includes(language) ? "NOT_POSTED" : "POSTED",
+      discordMessageId: notPosted.includes(language) ? undefined : `msg-${language}`,
     })),
   }
 }
 
 type Call = { method: string; url: string; body: unknown }
 
-function backend(list: { drafts: AnnouncementView[]; sent: AnnouncementView[] }) {
+function backend(
+  partial: Pick<AnnouncementList, "drafts" | "sent"> &
+    Partial<Pick<AnnouncementList, "templates" | "template" | "languages" | "defaultChannels" | "globals">>,
+) {
+  const list: AnnouncementList = {
+    drafts: partial.drafts,
+    sent: partial.sent,
+    templates: partial.templates ?? [],
+    languages: partial.languages ?? ["en", "de"],
+    defaultChannels: partial.defaultChannels ?? { en: "222", de: "111" },
+    template: "template" in partial ? partial.template : TEMPLATE,
+    globals: partial.globals ?? {},
+  }
   const calls: Call[] = []
   vi.stubGlobal(
     "fetch",
@@ -121,12 +95,12 @@ function backend(list: { drafts: AnnouncementView[]; sent: AnnouncementView[] })
         calls.push({ method, url, body: init?.body ? JSON.parse(init.body) : undefined })
       if (url === "/api/announcements" && method === "GET") return json(200, list)
       if (url === "/api/announcements" && method === "POST") return json(201, { id: 9 })
+      if (/^\/api\/announcements\/\d+\/duplicate$/.test(url)) return json(201, { id: 10 })
+      if (/^\/api\/announcements\/\d+\/schedule$/.test(url)) return json(204, undefined)
       if (/^\/api\/announcements\/\d+$/.test(url)) return json(204, undefined)
       if (/^\/api\/announcements\/\d+\/send$/.test(url)) return json(202, { ids: { de: "announce:5:de" } })
       if (url.startsWith("/api/commands/")) return json(200, { id: "announce:5:de", status: "DONE" })
-      if (url === "/api/documents") return json(200, { documents: [TEMPLATE], globals: {}, languages: ["en", "de"] })
       if (url === "/api/documents/render") return json(200, { components: 1, most: 40, problems: [] })
-      if (url === "/api/setting-groups/discord-bot/access") return json(200, ACCESS)
       if (url === "/api/discord/channels") {
         return json(200, {
           available: true,
@@ -160,11 +134,12 @@ afterEach(() => {
 })
 
 describe("Announcements", () => {
-  it("starts a new draft from the bot's document with the default channel of each language", async () => {
+  it("starts a new draft from the inline template without fetching /api/documents", async () => {
     const calls = backend({ drafts: [], sent: [] })
     draw(<Announcements />)
 
     expect(await screen.findByText("No announcements yet")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "EN" })).toBeNull()
     const compose = screen.getByRole("button", { name: "Write announcement" })
     await waitFor(() => expect(asButton(compose).disabled).toBe(false))
     fireEvent.click(compose)
@@ -178,6 +153,18 @@ describe("Announcements", () => {
         },
       ]),
     )
+  })
+
+  it("explains why compose is disabled when the template is missing", async () => {
+    backend({ drafts: [], sent: [], template: undefined })
+    draw(<Announcements />)
+
+    expect(
+      await screen.findByText(
+        "Compose is unavailable because the Discord bot’s announcement template could not be loaded.",
+      ),
+    ).toBeTruthy()
+    expect(asButton(screen.getByRole("button", { name: "Write announcement" })).disabled).toBe(true)
   })
 
   it("saves a draft with a channel removed and sends it to the one channel left", async () => {
@@ -210,17 +197,15 @@ describe("Announcements", () => {
     )
   })
 
-  it("searches the sent ones, opens one to read and retries only what was not posted", async () => {
+  it("keeps sent visible, searches them, opens one and retries or duplicates", async () => {
     const calls = backend({
       drafts: [],
       sent: [sent(2, text("The end opens", "The end DE"), ["de"]), sent(1, text("Maintenance", "Maintenance DE"))],
     })
     draw(<Announcements />)
 
-    const archive = await screen.findByRole("button", { name: /Sent/ })
-    expect(within(archive).getByText("1 announcement not fully posted")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: /Maintenance/ })).toBeNull()
-    fireEvent.click(archive)
+    expect(await screen.findByText("1 announcement not fully posted")).toBeTruthy()
+    expect(screen.getByRole("button", { name: /Maintenance/ })).toBeTruthy()
     fireEvent.change(screen.getByRole("searchbox", { name: "Search sent announcements" }), {
       target: { value: "end de" },
     })
@@ -230,7 +215,7 @@ describe("Announcements", () => {
     const article = await screen.findByRole("article", { name: "The end opens" })
     expect(within(article).getByText("Not posted in Deutsch")).toBeTruthy()
     expect(within(article).getByText("Posted in English")).toBeTruthy()
-    expect(within(article).queryByText("Send to Discord")).toBeNull()
+    expect(within(article).getByRole("button", { name: /Edit posted announcement/ })).toBeTruthy()
     fireEvent.click(asButton(within(article).getByRole("button", { name: /Post in Deutsch/ })))
 
     await waitFor(() => expect(calls).toEqual([{ method: "POST", url: "/api/announcements/2/send", body: undefined }]))

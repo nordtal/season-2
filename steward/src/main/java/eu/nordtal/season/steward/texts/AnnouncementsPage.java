@@ -54,9 +54,6 @@ public interface AnnouncementsPage {
     @Name("Not everywhere")
     MessageRef notEverywhere(@Arg("count") @Example("1") int count);
 
-    @Name("Copy")
-    MessageRef copy();
-
     @Name("Retry")
     MessageRef retry(@Arg("languages") @Example("Deutsch") String languages);
 
@@ -92,4 +89,67 @@ public interface AnnouncementsPage {
 
     @Name("Posting")
     MessageRef posting(@Arg("language") @Example("Deutsch") String language);
+
+    @Name("Compose unavailable")
+    MessageRef composeUnavailable();
+
+    @Name("Duplicate")
+    MessageRef duplicate();
+
+    @Name("Duplicated")
+    MessageRef duplicated();
+
+    @Name("Schedule")
+    MessageRef schedule();
+
+    @Name("Scheduled at")
+    MessageRef scheduledAt(@Arg("time") @Example("Nov 1, 18:00") String time);
+
+    @Name("Schedule title")
+    MessageRef scheduleTitle();
+
+    @Name("Schedule set")
+    MessageRef scheduleSet();
+
+    @Name("Schedule cleared")
+    MessageRef scheduleCleared();
+
+    @Name("Unschedule")
+    MessageRef unschedule();
+
+    @Name("Edit sent")
+    MessageRef editSent();
+
+    @Name("Update Discord")
+    MessageRef updateDiscord();
+
+    @Name("Updated Discord")
+    MessageRef updatedDiscord();
+
+    @Name("Edited at")
+    MessageRef editedAt(@Arg("time") @Example("Nov 1, 18:10") String time);
+
+    @Name("Templates")
+    MessageRef templates();
+
+    @Name("Save template")
+    MessageRef saveTemplate();
+
+    @Name("Template name")
+    MessageRef templateName();
+
+    @Name("Template saved")
+    MessageRef templateSaved();
+
+    @Name("Template deleted")
+    MessageRef templateDeleted();
+
+    @Name("Use template")
+    MessageRef useTemplate();
+
+    @Name("No templates")
+    MessageRef noTemplates();
+
+    @Name("Delete template")
+    MessageRef deleteTemplate();
 }

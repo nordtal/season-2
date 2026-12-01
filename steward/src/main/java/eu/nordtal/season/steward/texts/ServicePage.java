@@ -123,6 +123,9 @@ public interface ServicePage {
     @Name("Add plugin")
     MessageRef addPlugin();
 
+    @Name("Config files")
+    MessageRef configFiles();
+
     @Name("Check for updates")
     MessageRef checkUpdates();
 

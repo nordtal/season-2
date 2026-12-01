@@ -4,8 +4,10 @@ import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.common.id.PlayerId;
 import java.time.InstantSource;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -39,6 +41,15 @@ public interface AccessReader {
      * @return the state. {@link AccessState#linked()} is false for an unlinked UUID, and the season is always set
      */
     AccessState accessState(UUID mcUuid);
+
+    /** Returns the access state of every account in {@code mcUuids} in one round trip. */
+    default Map<UUID, AccessState> accessStates(final Collection<UUID> mcUuids) {
+        final Map<UUID, AccessState> states = new LinkedHashMap<>();
+        for (final UUID mcUuid : mcUuids) {
+            states.put(mcUuid, accessState(mcUuid));
+        }
+        return Map.copyOf(states);
+    }
 
     /** Returns the language a Discord account reads, the network's default if it chose none. */
     Locale language(DiscordId discordId);

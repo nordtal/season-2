@@ -43,4 +43,31 @@ class HandedRunIntegrationTest {
         assertEquals(Optional.empty(), updates.handedTo(), "a settled row is handed to nobody");
         assertFalse(updates.handOver(apply.id(), "late"), "a settled row cannot be handed over");
     }
+
+    @Test
+    void lastHandStartReturnsTheLatestFinishedStartForTheServiceAndRespectsSince() {
+        final UpdateRequest other = updates.record(
+                UpdateKind.START.request(),
+                java.util.List.of("limbo"),
+                Actor.HOST,
+                UpdateStatus.DONE,
+                Duration.ofSeconds(1));
+        final UpdateRequest failed = updates.record(
+                UpdateKind.START.request(),
+                java.util.List.of("smp"),
+                Actor.HOST,
+                UpdateStatus.FAILED,
+                Duration.ofSeconds(1));
+        final UpdateRequest done = updates.record(
+                UpdateKind.START.request(),
+                java.util.List.of("smp"),
+                Actor.HOST,
+                UpdateStatus.DONE,
+                Duration.ofSeconds(2));
+
+        assertEquals(Optional.of(done), updates.lastHandStart("smp", null));
+        assertEquals(Optional.of(other), updates.lastHandStart("limbo", null));
+        assertTrue(updates.lastHandStart("smp", done.finished().plusSeconds(1)).isEmpty());
+        assertFalse(failed.id() == done.id());
+    }
 }

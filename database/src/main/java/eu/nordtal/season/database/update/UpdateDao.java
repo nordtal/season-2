@@ -2,6 +2,7 @@ package eu.nordtal.season.database.update;
 
 import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.notify.Notifies;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.jdbi.v3.sqlobject.config.RegisterConstructorMapper;
@@ -39,6 +40,19 @@ interface UpdateDao {
             LIMIT 1
             """)
     Optional<UpdateRequest> lastStartedSwitch();
+
+    /** Returns the newest finished start of {@code service} alone, at or after {@code since} when given. */
+    @SqlQuery(RUN + """
+            WHERE r.kind = 'START'
+              AND r.status = 'DONE'
+              AND r.finished IS NOT NULL
+              AND (cast(:since AS timestamptz) IS NULL OR r.finished >= cast(:since AS timestamptz))
+              AND EXISTS (SELECT 1 FROM run_service s WHERE s.run = r.id AND s.named AND s.service = :service)
+              AND NOT EXISTS (SELECT 1 FROM run_service s WHERE s.run = r.id AND s.named AND s.service <> :service)
+            ORDER BY r.id DESC
+            LIMIT 1
+            """)
+    Optional<UpdateRequest> lastHandStart(@Bind("service") String service, @Bind("since") @Nullable Instant since);
 
     /** Returns the oldest pending or running run, which refuses a new one. */
     @SqlQuery(RUN + """

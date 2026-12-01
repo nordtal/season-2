@@ -287,6 +287,40 @@ interface AccessDao {
     @RegisterRowMapper(AccessStateMapper.class)
     Optional<AccessState> accessState(@Bind("mcUuid") UUID mcUuid);
 
+    /** Returns the login state of every linked account in {@code mcUuids} in one statement. */
+    @SqlQuery("""
+            SELECT link.mc_uuid,
+                   link.discord_id,
+                   usr.member_state,
+                   usr.locale,
+                   usr.flag,
+                   usr.donor,
+                   usr.admin,
+                   usr.pack_exempt_at IS NOT NULL                           AS pack_exempt,
+                   coalesce(playtime.seconds, 0)                            AS playtime_seconds,
+                   EXISTS (SELECT 1
+                           FROM access_grant grant_row
+                           WHERE grant_row.discord_id = link.discord_id
+                             AND grant_row.revoked IS NULL
+                             AND grant_row.valid_from <= now()
+                             AND grant_row.valid_until > now())             AS access_active,
+                   (SELECT max(grant_row.valid_until)
+                    FROM access_grant grant_row
+                    WHERE grant_row.discord_id = link.discord_id
+                      AND grant_row.revoked IS NULL
+                      AND grant_row.valid_until > now())                    AS valid_until,
+                   season.launch,
+                   season.maintenance,
+                   season.mode
+            FROM account_link link
+                     LEFT JOIN season_state season ON season.id
+                     LEFT JOIN discord_user usr ON usr.discord_id = link.discord_id
+                     LEFT JOIN player_playtime playtime ON playtime.discord_id = link.discord_id
+            WHERE link.mc_uuid = ANY(:mcUuids)
+            """)
+    @RegisterRowMapper(AccessStateMapper.class)
+    List<AccessState> accessStates(@Bind("mcUuids") UUID[] mcUuids);
+
     @SqlQuery("""
             SELECT link.mc_uuid, link.discord_id, link.mc_name, usr.locale, usr.flag, usr.time_zone,
                    usr.admin, usr.donor,

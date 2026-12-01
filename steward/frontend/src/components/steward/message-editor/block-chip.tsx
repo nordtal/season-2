@@ -2,6 +2,7 @@ import { use, useState } from "react"
 import { ArrowSquareOutIcon } from "@/components/ui/icons"
 
 import type { BlockParameter, MessageArg, TranslationBlock } from "@/lib/api"
+import { languageName } from "@/lib/language-names"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -210,10 +211,11 @@ export function BlockChip({
 }) {
   const parsed = parseBlockRef(source)
   const block = parsed ? blocks.find((candidate) => candidate.key === parsed.key) : undefined
-  const [open, setOpen] = useState(Boolean(openInitially))
+  const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<Record<string, string>>(() => parsed?.bindings ?? {})
   const opener = use(OpenBlock)
   const openBlock = parsed ? opener(parsed.key) : undefined
+  const isOpen = open || Boolean(openInitially)
 
   if (!parsed) return null
 
@@ -223,20 +225,28 @@ export function BlockChip({
     .join(", ")
   const tip = [
     `@${parsed.key}${bindingSummary ? ` (${bindingSummary})` : ""}`,
-    block?.examples.en ? `EN: ${resolveBlockPreview(block, parsed.bindings, "en")}` : null,
-    block?.examples.de ? `DE: ${resolveBlockPreview(block, parsed.bindings, "de")}` : null,
+    block?.examples.en ? `${languageName("en")}: ${resolveBlockPreview(block, parsed.bindings, "en")}` : null,
+    block?.examples.de ? `${languageName("de")}: ${resolveBlockPreview(block, parsed.bindings, "de")}` : null,
   ]
     .filter(Boolean)
     .join("\n")
 
+  const closePopover = () => {
+    if (openInitially) onOpenConsumed?.()
+    setOpen(false)
+  }
+
   const handleOpenChange = (next: boolean) => {
-    if (next) setDraft({ ...parsed.bindings })
-    if (!next && openInitially) onOpenConsumed?.()
-    setOpen(next)
+    if (next) {
+      setDraft({ ...parsed.bindings })
+      setOpen(true)
+    } else {
+      closePopover()
+    }
   }
 
   return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
+    <Popover open={isOpen} onOpenChange={handleOpenChange}>
       <Hint tip={tip}>
         <PopoverTrigger asChild>
           <button
@@ -279,7 +289,7 @@ export function BlockChip({
                 size="icon-xs"
                 aria-label={t("steward.texts.open-block")}
                 onClick={() => {
-                  setOpen(false)
+                  closePopover()
                   openBlock()
                 }}
               >
@@ -313,7 +323,7 @@ export function BlockChip({
             className="flex-1"
             onClick={() => {
               onUpdate(formatBlockRef(parsed.key, draft))
-              setOpen(false)
+              closePopover()
             }}
           >
             {t("steward.message-editor.apply")}
@@ -323,7 +333,7 @@ export function BlockChip({
             size="sm"
             variant="outline"
             onClick={() => {
-              setOpen(false)
+              closePopover()
               onRemove()
             }}
           >

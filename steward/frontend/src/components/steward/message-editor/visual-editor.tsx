@@ -478,7 +478,7 @@ export function VisualEditor({
         >
           {shown.map((run, index) => (
             <RunView
-              key={index}
+              key={run.kind === "raw" ? `raw:${index}:${run.source}` : index}
               index={index}
               run={run}
               runs={shown}

@@ -189,7 +189,7 @@ function DocumentVersion({
   const syntax = useMessageSyntax()
   const examples = useMessageExamples()
   const words = useWords()
-  const args = useMemo(() => argsOf(values, globals), [values, globals])
+  const args = useMemo(() => argsOf(values, globals, slotLabels), [values, globals, slotLabels])
   const slotArgs = useMemo(() => slotLabelArgs(slotLabels), [slotLabels])
   const fill = useMemo(
     () => fillOf([...args, ...slotArgs], examples.data, words(language)),
@@ -242,25 +242,24 @@ export function slotLabelArgs(slotLabels: Record<string, DocumentValue> = {}): M
 
 /**
  * A document's local values and top-level globals as the rich field names them.
- * A global role (such as `player.*`) is shadowed only by an exact key match or a local context role (`value.type` set),
- * never by a plain value or a slot label that happens to share a prefix.
+ * Matches `DocumentDeclaration.named()` on the server: any global whose role prefix matches a local value or slot label
+ * is omitted so the picker never offers a placeholder `DocumentCheck` would reject.
  */
 export function argsOf(
   values: Record<string, DocumentValue>,
   globals: Record<string, DocumentValue> = {},
+  slotLabels: Record<string, DocumentValue> = {},
 ): MessageArg[] {
-  const localContextRoles = new Set<string>()
-  for (const [name, value] of Object.entries(values)) {
+  const localRoles = new Set<string>()
+  for (const name of [...Object.keys(values), ...Object.keys(slotLabels)]) {
     const dot = name.indexOf(".")
-    if (dot > 0 && value.type !== undefined) {
-      localContextRoles.add(name.slice(0, dot))
-    }
+    localRoles.add(dot < 0 ? name : name.slice(0, dot))
   }
   const args = Object.entries(values).map(([name, value]) => toDocumentArg(name, value, false))
   for (const [name, value] of Object.entries(globals)) {
     const dot = name.indexOf(".")
-    const role = dot > 0 ? name.slice(0, dot) : null
-    if (!(name in values) && (role === null || !localContextRoles.has(role))) {
+    const role = dot < 0 ? name : name.slice(0, dot)
+    if (!(name in values) && !(name in slotLabels) && !localRoles.has(role)) {
       args.push(toDocumentArg(name, value, true))
     }
   }

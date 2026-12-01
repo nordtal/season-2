@@ -56,22 +56,25 @@ const SAMPLE_VIEW: DocumentView = {
 }
 
 describe("argsOf", () => {
-  it("shadows a global role only for matching local context roles, not plain values or slot labels", () => {
+  it("matches DocumentDeclaration.named() by omitting global roles shadowed by local values or slot labels", () => {
     const args = argsOf(
       {
         season: { kind: "text", example: "Summer" },
-        "network.label": { kind: "text", example: "Open network" },
         "player.name": { kind: "name", example: "Sam", type: "player" },
       },
       GLOBALS,
+      { "network.label": { kind: "text", example: "Open network" } },
     )
     const names = args.map((arg) => arg.name)
-    // Plain value `season` and slot-like `network.label` do not shadow globals.
-    expect(names).toContain("season.name")
-    expect(names).toContain("network.address")
-    // Local context `player.*` shadows global `player.*`.
+    expect(names).not.toContain("season.name")
+    expect(names).not.toContain("network.address")
     expect(names).not.toContain("player.self")
     expect(args.find((arg) => arg.name === "player.name")?.global).toBe(false)
+
+    // Unshadowed globals remain available.
+    const unshadowed = argsOf({ count: { kind: "number", example: "3" } }, GLOBALS)
+    expect(unshadowed.map((arg) => arg.name)).toContain("network.address")
+    expect(unshadowed.map((arg) => arg.name)).toContain("season.name")
   })
 })
 

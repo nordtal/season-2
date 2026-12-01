@@ -87,14 +87,14 @@ describe("RichField Insert popover, inline completion and block chips", () => {
 
     expect(screen.getByText("This text")).toBeTruthy()
     expect(screen.getByText("Building blocks")).toBeTruthy()
-    expect(screen.getByText("Slot labels")).toBeTruthy()
-    expect(screen.getByText("Globals")).toBeTruthy()
+    expect(screen.getByText("Button labels")).toBeTruthy()
+    expect(screen.getByText("Network and server")).toBeTruthy()
     expect(screen.getByText("Placed")).toBeTruthy()
     expect(screen.getAllByText("Unused").length).toBeGreaterThan(0)
 
     // Globals start collapsed until toggled or searched.
     expect(screen.queryByText("network.address")).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: /Globals/ }))
+    fireEvent.click(screen.getByRole("button", { name: /Network and server/ }))
     expect(screen.getByText("network.address")).toBeTruthy()
 
     // Building blocks show EN and DE live examples and insert on click.

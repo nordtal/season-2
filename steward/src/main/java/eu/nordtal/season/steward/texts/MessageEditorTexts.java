@@ -66,10 +66,10 @@ public interface MessageEditorTexts {
     @Name("Building blocks section")
     MessageRef sectionBlocks();
 
-    @Name("Slot labels section")
+    @Name("Button labels section")
     MessageRef sectionSlots();
 
-    @Name("Globals section")
+    @Name("Network and server section")
     MessageRef sectionGlobals();
 
     @Name("Placed state")
@@ -87,7 +87,7 @@ public interface MessageEditorTexts {
     @Name("Capitalise first word")
     MessageRef capitalFirst();
 
-    @Name("Literal value")
+    @Name("Custom value")
     MessageRef customValue();
 
     @Name("Insert block")

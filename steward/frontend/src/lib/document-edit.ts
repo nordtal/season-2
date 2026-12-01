@@ -190,12 +190,6 @@ export function withVersions(text: DocumentText | undefined, language: string, v
   return { ...text, [language]: versions.length === 1 ? versions[0] : versions }
 }
 
-/** Inserts `{name}` into `source` at `at`, the end when the field has no caret. */
-export function insertValue(source: string, name: string, at: number | null): string {
-  const index = at ?? source.length
-  return `${source.slice(0, index)}{${name}}${source.slice(index)}`
-}
-
 export function withLine(part: DocumentPart, index: number, line: DocumentLine | undefined): DocumentPart {
   const lines = [...(part.lines ?? [])]
   if (line) lines[index] = line

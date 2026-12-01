@@ -65,9 +65,17 @@ final class StewardPreviewContent {
                 .publish(
                         Topology.SMP,
                         List.of(
-                                new NpcMenu("wheel", new Words("Opens the daily prize wheel", "wheel-menu-de")),
-                                new NpcMenu("milestones", new Words("Opens the milestone track", "milestones-menu-de")),
-                                new NpcMenu("stations", new Words("Opens the rail station directory", "stations-de"))));
+                                new NpcMenu(
+                                        "wheel",
+                                        new Words("Opens the daily prize wheel", "Öffnet das tägliche Glücksrad")),
+                                new NpcMenu(
+                                        "milestones",
+                                        new Words("Opens the milestone track", "Öffnet die Meilensteine")),
+                                new NpcMenu(
+                                        "stations",
+                                        new Words(
+                                                "Opens the rail station directory",
+                                                "Öffnet das Bahnhofsverzeichnis"))));
     }
 
     private static void seedNpcs(final DataSource steward, final Actor admin) {
@@ -92,19 +100,19 @@ final class StewardPreviewContent {
                                 40,
                                 80,
                                 List.of(
-                                        new Words("Welcome to Nordtal Spawn!", "spawn-welcome-de"),
-                                        new Words("Pick a topic to get started.", "spawn-topic-de")),
+                                        new Words("Welcome to Nordtal Spawn!", "Willkommen am Nordtal-Spawn!"),
+                                        new Words("Pick a topic to get started.", "Wähle ein Thema, um loszulegen.")),
                                 List.of(
-                                        new Answer(new Words("Show milestones", "milestones-choice-de"), "track"),
-                                        new Answer(new Words("Tell me about spawn", "spawn-choice-de"), "about"),
-                                        new Answer(new Words("Goodbye", "goodbye-choice-de"), null)),
+                                        new Answer(new Words("Show milestones", "Meilensteine zeigen"), "track"),
+                                        new Answer(new Words("Tell me about spawn", "Erzähl mir vom Spawn"), "about"),
+                                        new Answer(new Words("Goodbye", "Tschüss"), null)),
                                 null,
                                 null),
                         new Step(
                                 "track",
                                 320,
                                 40,
-                                List.of(new Words("Opening the milestone track.", "track-open-de")),
+                                List.of(new Words("Opening the milestone track.", "Ich öffne die Meilensteine.")),
                                 List.of(),
                                 null,
                                 "milestones"),
@@ -112,13 +120,15 @@ final class StewardPreviewContent {
                                 "about",
                                 320,
                                 180,
-                                List.of(new Words("Spawn is protected and connects all rail lines.", "about-de")),
+                                List.of(new Words(
+                                        "Spawn is protected and connects all rail lines.",
+                                        "Der Spawn ist geschützt und verbindet alle Bahnlinien.")),
                                 List.of(),
                                 "intro",
                                 null)));
         return new Npc(
                 GUIDE_NPC,
-                new Words("Spawn Guide", "spawn-guide-de"),
+                new Words("Spawn Guide", "Spawn-Wegweiser"),
                 new Place("world", 0.5, 65.0, -12.5, 180.0f),
                 Pose.STAND,
                 1.0f,
@@ -138,23 +148,25 @@ final class StewardPreviewContent {
                                 "greet",
                                 40,
                                 80,
-                                List.of(new Words("Ready to spin the daily prize wheel?", "wheel-greet-de")),
+                                List.of(new Words(
+                                        "Ready to spin the daily prize wheel?",
+                                        "Bereit für deinen täglichen Dreh am Glücksrad?")),
                                 List.of(
-                                        new Answer(new Words("Spin now", "wheel-spin-de"), "open"),
-                                        new Answer(new Words("Later", "wheel-later-de"), null)),
+                                        new Answer(new Words("Spin now", "Jetzt drehen"), "open"),
+                                        new Answer(new Words("Later", "Später"), null)),
                                 null,
                                 null),
                         new Step(
                                 "open",
                                 300,
                                 80,
-                                List.of(new Words("Good luck on your spin!", "wheel-luck-de")),
+                                List.of(new Words("Good luck on your spin!", "Viel Glück beim Drehen!")),
                                 List.of(),
                                 null,
                                 "wheel")));
         return new Npc(
                 WHEEL_NPC,
-                new Words("Wheel Keeper", "wheel-keeper-de"),
+                new Words("Wheel Keeper", "Glücksrad-Wächter"),
                 new Place("world", 14.5, 65.0, 4.5, -90.0f),
                 Pose.STAND,
                 1.15f,
@@ -174,23 +186,24 @@ final class StewardPreviewContent {
                                 "hello",
                                 40,
                                 80,
-                                List.of(new Words("All rail lines depart from here.", "station-hello-de")),
+                                List.of(new Words(
+                                        "All rail lines depart from here.", "Alle Bahnlinien fahren von hier ab.")),
                                 List.of(
-                                        new Answer(new Words("Open stations", "station-open-de"), "board"),
-                                        new Answer(new Words("Just looking", "station-look-de"), null)),
+                                        new Answer(new Words("Open stations", "Bahnhöfe öffnen"), "board"),
+                                        new Answer(new Words("Just looking", "Ich schaue nur"), null)),
                                 null,
                                 null),
                         new Step(
                                 "board",
                                 300,
                                 80,
-                                List.of(new Words("Choose your destination.", "station-dest-de")),
+                                List.of(new Words("Choose your destination.", "Wähle dein Ziel.")),
                                 List.of(),
                                 null,
                                 "stations")));
         return new Npc(
                 STATION_NPC,
-                new Words("Station Master", "station-master-de"),
+                new Words("Station Master", "Bahnhofsvorsteher"),
                 new Place("world", -18.5, 64.0, 22.5, 45.0f),
                 Pose.SIT,
                 0.9f,
@@ -210,14 +223,18 @@ final class StewardPreviewContent {
                             "snippets.support-hint",
                             "Support hint",
                             List.of(),
-                            Map.of("en", "Ask in #help if anything looks wrong.", "de", "support-hint-de")),
+                            Map.of(
+                                    "en",
+                                    "Ask in #help if anything looks wrong.",
+                                    "de",
+                                    "Frag in #help, falls etwas nicht stimmt.")),
                     admin);
             blocks.save(
                     new AdminBlock(
                             "snippets.server-address",
                             "Server address",
                             List.of(new AdminBlock.Parameter("host", "text", "play.nordtal.eu")),
-                            Map.of("en", "Connect at {host}.", "de", "connect-de {host}.")),
+                            Map.of("en", "Connect at {host}.", "de", "Verbinde dich unter {host}.")),
                     admin);
         }
         final MessageOverrideStore overrides = MessageOverrideStore.using(steward);
@@ -230,8 +247,8 @@ final class StewardPreviewContent {
             final Document edited = Document.decode("""
                     {"parts":[
                       {"type":"CONTAINER","accent":"#345ab4","parts":[
-                        {"type":"TEXT","lines":[{"text":{"en":"Welcome {player} to Nordtal!","de":"welcome-de {player}"},"style":"TITLE"}]}]},
-                      {"type":"ROW","items":[{"slot":"join","label":{"en":"Join now","de":"join-de"}}]}]}
+                        {"type":"TEXT","lines":[{"text":{"en":"Welcome {player} to Nordtal!","de":"Willkommen bei Nordtal, {player}!"},"style":"TITLE"}]}]},
+                      {"type":"ROW","items":[{"slot":"join","label":{"en":"Join now","de":"Jetzt beitreten"}}]}]}
                     """);
             docs.change(new DocumentStore.StoredDocument("discord", "welcome", edited, "0".repeat(64)), admin);
         }
@@ -240,7 +257,10 @@ final class StewardPreviewContent {
     private static void seedGameCatalogue(final DataSource smp) {
         final Map<String, List<GameCatalogue.Entry>> registries = new LinkedHashMap<>();
         addCoreRegistries(registries);
+        addItemAndBlockRegistries(registries);
         addExtraRegistries(registries);
+        addAdvancements(registries);
+        addSounds(registries);
 
         final Map<String, List<GameCatalogue.Tag>> tags = Map.of(
                 "damage_type",
@@ -272,7 +292,16 @@ final class StewardPreviewContent {
                         GameCatalogue.Entry.named("minecraft:arrow", null, "Arrow"),
                         GameCatalogue.Entry.named("minecraft:explosion", null, "Explosion"),
                         GameCatalogue.Entry.named("minecraft:cramming", null, "Cramming"),
-                        GameCatalogue.Entry.named("minecraft:out_of_world", null, "Void")));
+                        GameCatalogue.Entry.named("minecraft:out_of_world", null, "Void"),
+                        GameCatalogue.Entry.named("minecraft:on_fire", null, "On fire"),
+                        GameCatalogue.Entry.named("minecraft:in_wall", null, "Suffocation"),
+                        GameCatalogue.Entry.named("minecraft:starve", null, "Starvation"),
+                        GameCatalogue.Entry.named("minecraft:wither", null, "Wither"),
+                        GameCatalogue.Entry.named("minecraft:magic", null, "Magic"),
+                        GameCatalogue.Entry.named("minecraft:freeze", null, "Freezing")));
+    }
+
+    private static void addItemAndBlockRegistries(final Map<String, List<GameCatalogue.Entry>> registries) {
         registries.put(
                 "item",
                 List.of(
@@ -291,8 +320,17 @@ final class StewardPreviewContent {
                                 "minecraft:golden_carrot", "item.minecraft.golden_carrot", "Golden Carrot"),
                         GameCatalogue.Entry.named(
                                 "minecraft:shulker_box", "block.minecraft.shulker_box", "Shulker Box"),
+                        GameCatalogue.Entry.named("minecraft:bundle", "item.minecraft.bundle", "Bundle"),
                         GameCatalogue.Entry.named("minecraft:diamond", "item.minecraft.diamond", "Diamond"),
+                        GameCatalogue.Entry.named("minecraft:emerald", "item.minecraft.emerald", "Emerald"),
+                        GameCatalogue.Entry.named("minecraft:gold_ingot", "item.minecraft.gold_ingot", "Gold Ingot"),
+                        GameCatalogue.Entry.named("minecraft:iron_ingot", "item.minecraft.iron_ingot", "Iron Ingot"),
+                        GameCatalogue.Entry.named(
+                                "minecraft:netherite_ingot", "item.minecraft.netherite_ingot", "Netherite Ingot"),
                         GameCatalogue.Entry.named("minecraft:oak_log", "block.minecraft.oak_log", "Oak Log"),
+                        GameCatalogue.Entry.named("minecraft:compass", "item.minecraft.compass", "Compass"),
+                        GameCatalogue.Entry.named(
+                                "minecraft:totem_of_undying", "item.minecraft.totem_of_undying", "Totem of Undying"),
                         GameCatalogue.Entry.named(
                                 "minecraft:ender_pearl", "item.minecraft.ender_pearl", "Ender Pearl")));
         registries.put(
@@ -328,29 +366,79 @@ final class StewardPreviewContent {
                         GameCatalogue.Entry.named(
                                 "minecraft:protection", "enchantment.minecraft.protection", "Protection")));
         registries.put(
-                "advancement",
-                List.of(new GameCatalogue.Entry(
-                        "minecraft:story/mine_diamond",
-                        null,
-                        "Diamonds!",
-                        "minecraft:story/iron_tools",
-                        "Acquire diamonds",
-                        "task",
-                        "minecraft:diamond",
-                        false,
-                        null)));
-        registries.put(
-                "sound_event",
-                List.of(
-                        GameCatalogue.Entry.named("minecraft:entity.experience_orb.pickup", null, null),
-                        GameCatalogue.Entry.named("minecraft:ui.button.click", null, null)));
-        registries.put(
                 "biome",
                 List.of(
                         GameCatalogue.Entry.named("minecraft:plains", "biome.minecraft.plains", "Plains"),
                         GameCatalogue.Entry.named("minecraft:taiga", "biome.minecraft.taiga", "Taiga")));
         registries.put("statistic", List.of());
         registries.put("mob_effect", List.of());
+    }
+
+    private static void addAdvancements(final Map<String, List<GameCatalogue.Entry>> registries) {
+        registries.put(
+                "advancement",
+                List.of(
+                        new GameCatalogue.Entry(
+                                "minecraft:story/mine_diamond",
+                                null,
+                                "Diamonds!",
+                                "minecraft:story/iron_tools",
+                                "Acquire diamonds",
+                                "task",
+                                "minecraft:diamond",
+                                false,
+                                null),
+                        new GameCatalogue.Entry(
+                                "minecraft:story/enter_the_nether",
+                                null,
+                                "We Need to Go Deeper",
+                                "minecraft:story/form_obsidian",
+                                "Build, light and enter a Nether Portal",
+                                "task",
+                                "minecraft:flint_and_steel",
+                                false,
+                                null),
+                        new GameCatalogue.Entry(
+                                "minecraft:end/kill_dragon",
+                                null,
+                                "Free the End",
+                                "minecraft:end/root",
+                                "Good luck",
+                                "goal",
+                                "minecraft:dragon_head",
+                                false,
+                                null),
+                        new GameCatalogue.Entry(
+                                "minecraft:adventure/adventuring_time",
+                                null,
+                                "Adventuring Time",
+                                "minecraft:adventure/sleep_in_bed",
+                                "Discover every biome",
+                                "challenge",
+                                "minecraft:diamond_boots",
+                                false,
+                                null)));
+    }
+
+    private static void addSounds(final Map<String, List<GameCatalogue.Entry>> registries) {
+        registries.put(
+                "sound_event",
+                List.of(
+                        GameCatalogue.Entry.named("minecraft:entity.experience_orb.pickup", null, null),
+                        GameCatalogue.Entry.named("minecraft:entity.player.levelup", null, null),
+                        GameCatalogue.Entry.named("minecraft:block.note_block.bass", null, null),
+                        GameCatalogue.Entry.named("minecraft:entity.villager.no", null, null),
+                        GameCatalogue.Entry.named("minecraft:block.barrel.open", null, null),
+                        GameCatalogue.Entry.named("minecraft:block.barrel.close", null, null),
+                        GameCatalogue.Entry.named("minecraft:ui.button.click", null, null),
+                        GameCatalogue.Entry.named("minecraft:block.beacon.power_select", null, null),
+                        GameCatalogue.Entry.named("minecraft:block.note_block.hat", null, null),
+                        GameCatalogue.Entry.named("minecraft:ui.toast.challenge_complete", null, null),
+                        GameCatalogue.Entry.named("minecraft:entity.skeleton.death", null, null),
+                        GameCatalogue.Entry.named("minecraft:block.grindstone.use", null, null),
+                        GameCatalogue.Entry.named("minecraft:entity.item.pickup", null, null),
+                        GameCatalogue.Entry.named("minecraft:block.note_block.chime", null, null),
+                        GameCatalogue.Entry.named("minecraft:block.note_block.pling", null, null)));
     }
 
     private static void seedCommandTrees(final TestDatabase postgres) {

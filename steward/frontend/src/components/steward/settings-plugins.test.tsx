@@ -135,7 +135,7 @@ describe("the plugins' files on the settings page", () => {
     expect(screen.queryByText("Applies after a restart.")).toBeNull()
     type(text, "language: de\n")
 
-    expect(await screen.findByRole("button", { name: "Save 1" })).toBeTruthy()
+    expect(await screen.findByRole("button", { name: "Save" })).toBeTruthy()
     const chunky = screen.getByRole("button", { name: /Chunky/ })
     expect(within(chunky).getByLabelText("Changed")).toBeTruthy()
 
@@ -143,7 +143,7 @@ describe("the plugins' files on the settings page", () => {
     await waitFor(() => expect(text.textContent).toBe("language: en"))
   })
 
-  it("colours a YAML file's text by its syntax and marks where it stops parsing", async () => {
+  it("colours a YAML file's text by its syntax, marks where it stops parsing and blocks saving", async () => {
     vi.stubGlobal("fetch", backend({ "smp/wheel": WHEEL }, [], PLUGINS))
 
     draw(<Settings service="smp" />)
@@ -154,5 +154,8 @@ describe("the plugins' files on the settings page", () => {
     type(text, "language: [en\nother: 1\n")
     // The linter waits for typing to pause; the gutter marks the line whether the error is a range or a point.
     await waitFor(() => expect(document.querySelector(".cm-lint-marker-error")).toBeTruthy(), { timeout: 3000 })
+    const save = screen.getByRole("button", { name: "Save" })
+    expect(save.hasAttribute("disabled")).toBe(true)
+    expect(screen.getByRole("alert").textContent).toMatch(/syntax error/i)
   })
 })

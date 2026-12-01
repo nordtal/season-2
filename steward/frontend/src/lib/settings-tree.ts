@@ -97,8 +97,8 @@ export function pluginLabel(file: PluginFile): string {
 }
 
 /** Returns the id a plugin file is selected, drafted and named in `?file=` by. */
-export function pluginFileId(file: Pick<PluginFile, "plugin" | "path">): string {
-  return `plugin:${file.plugin}/${file.path}`
+export function pluginFileId(file: Pick<PluginFile, "service" | "plugin" | "path">): string {
+  return `plugin:${file.service}:${file.plugin}/${file.path}`
 }
 
 /**

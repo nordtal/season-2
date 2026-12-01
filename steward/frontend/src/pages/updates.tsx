@@ -189,9 +189,9 @@ function Jump({ change }: { change: AvailableChange }) {
 }
 
 function Pair({ from, to, exact }: { from: string; to: string; exact: boolean }) {
-  const face = exact ? "tnum" : "font-mono break-all"
+  const face = exact ? "tnum" : "font-mono max-md:break-all"
   return (
-    <span className="flex flex-wrap items-baseline gap-1 text-xs">
+    <span className="flex flex-wrap items-baseline gap-1 text-xs md:flex-nowrap md:whitespace-nowrap">
       <span className={face}>{from}</span>
       <ArrowRightIcon aria-hidden className="size-3 shrink-0 self-center text-muted-foreground" />
       <span className={cn(face, "text-foreground")}>{to}</span>
@@ -256,7 +256,7 @@ function Available() {
                   {
                     head: t("steward.updates.change"),
                     phone: { line: 2, side: "end" },
-                    className: "text-muted-foreground",
+                    className: "text-muted-foreground md:whitespace-nowrap",
                     render: (change) => <Jump change={change} />,
                   },
                   {

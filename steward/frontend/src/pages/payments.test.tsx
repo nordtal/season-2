@@ -45,6 +45,9 @@ describe("PaymentsPage - settle as a row action", () => {
     const row = await rowFor("AB12CD")
     fireEvent.click(within(row).getByRole("button", { name: /settle/i }))
     const dialog = await screen.findByRole("alertdialog")
+    expect(within(dialog).getByText("30 days")).toBeTruthy()
+    expect(within(dialog).getByText("€5.00")).toBeTruthy()
+    expect(await within(dialog).findByText("Ally")).toBeTruthy()
     fireEvent.click(within(dialog).getByRole("button", { name: "Settle payment" }))
 
     // Booked by Steward in one answer, with no bot request to wait for.

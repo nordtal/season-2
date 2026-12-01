@@ -9,7 +9,10 @@ import eu.nordtal.season.settings.DatabaseSettings;
 import eu.nordtal.season.settings.Environment;
 import eu.nordtal.season.settings.Group;
 import eu.nordtal.season.settings.SettingsException;
+import eu.nordtal.season.settings.network.LanguageAndTimeSpec;
+import eu.nordtal.season.settings.network.NetworkSettings;
 import java.util.Map;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /** Publishes setting groups with sample environment overrides and writes modified settings for the preview. */
@@ -72,7 +75,50 @@ final class StewardPreviewSettings {
         store.change("steward", "alerts", Map.of("memory-percent", "85"), admin, current -> true);
 
         store.change(
-                "discord-bot", "bot", Map.of("admin-channel-id", "\"100000000000000014\""), admin, current -> true);
+                "discord-bot",
+                "access",
+                Map.of("channels.admin", "\"100000000000000014\"", "languages", """
+                        [{"tag":"en","role-name":"English","link-channel":"100000000000000015","hunger-games-channel":"100000000000000012","status-channel":"","announcement-channel":"100000000000000010","category":"100000000000000009","rules-channel":"100000000000000013","emoji":""},
+                         {"tag":"de","role-name":"Deutsch","link-channel":"100000000000000015","hunger-games-channel":"100000000000000012","status-channel":"","announcement-channel":"100000000000000011","category":"100000000000000009","rules-channel":"100000000000000013","emoji":""}]
+                        """),
+                admin,
+                current -> true);
+    }
+
+    /** Reloads Steward's live setting groups in the preview after a save so {@code /api/schedule} reflects edits. */
+    static void reload(final Steward.Configs configs) {
+        final Logger log = LoggerFactory.getLogger(StewardPreviewSettings.class);
+        try {
+            configs.alerts().reload();
+        } catch (final SettingsException broken) {
+            log.warn("preview alerts reload rejected: {}", broken.getMessage());
+        }
+        try {
+            if (configs.prices().reload()) {
+                configs.tiers().set(NetworkSettings.tiers(configs.prices().get()));
+            }
+        } catch (final SettingsException broken) {
+            log.warn("preview prices reload rejected: {}", broken.getMessage());
+        }
+        try {
+            if (configs.languageAndTime().reload()) {
+                final LanguageAndTimeSpec updated = configs.languageAndTime().get();
+                configs.zone().set(NetworkSettings.zone(updated));
+                configs.languages().set(NetworkSettings.languages(updated));
+            }
+        } catch (final SettingsException broken) {
+            log.warn("preview language-and-time reload rejected: {}", broken.getMessage());
+        }
+        try {
+            configs.backup().reload();
+        } catch (final SettingsException broken) {
+            log.warn("preview backup reload rejected: {}", broken.getMessage());
+        }
+        try {
+            configs.handle().reload();
+        } catch (final SettingsException broken) {
+            log.warn("preview steward reload rejected: {}", broken.getMessage());
+        }
     }
 
     private static <T> Group<T> unchecked(final Group<T> group) {

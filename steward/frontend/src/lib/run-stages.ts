@@ -92,7 +92,8 @@ export function pillsOf(stage: Stage, at?: RunStage): Pill[] {
   const facts = FACTS[stage.key](stage.steps)
   const reasons = reasonsOf(stage.steps)
   if (facts.length === 0 && reasons.length === 0) {
-    const nothing = stage.key === "RESOLVE" ? at === "NOTHING_TO_DO" : stage.verdict === "done"
+    const nothing =
+      stage.key === "RESOLVE" ? at === "NOTHING_TO_DO" : stage.key !== "MIGRATE" && stage.verdict === "done"
     if (nothing) return [{ text: t("steward.updates.nothing") }]
     if (stage.verdict === "skipped") return [{ text: t("run.outcome", { outcome: "skipped" }), tone: "idle" }]
   }

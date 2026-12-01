@@ -40,6 +40,14 @@ public interface OperationsPage {
     @Name("What a run costs")
     MessageRef askWarning(@Arg("kind") @Example("restart") UpdateKind kind);
 
+    @Name("Pending updates summary")
+    MessageRef updateSummary(
+            @Arg("count") @Example("3") int count,
+            @Arg("artefacts") @Example("SMP paper, Proxy proxy") String artefacts);
+
+    @Name("No updates pending")
+    MessageRef updateNonePending();
+
     @Name("Local builds an update replaces")
     MessageRef localBuilds(@Arg("builds") @Example("smp,proxy") List<String> builds);
 

@@ -13,6 +13,7 @@ final class StewardPreviewFixtures {
     static void seed(final TestDatabase postgres, final String adminId, final Instant now) throws SQLException {
         StewardPreviewPeople.seed(postgres, adminId, now);
         StewardPreviewRuns.seed(postgres, adminId, now);
+        StewardPreviewRuns.seedMetrics(postgres, now);
         StewardPreviewContent.seed(postgres, adminId);
         StewardPreviewJars.seedAnnouncements(postgres, adminId);
         StewardPreviewSettings.seedOverrides(postgres, adminId);

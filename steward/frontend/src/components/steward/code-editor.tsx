@@ -2,37 +2,49 @@ import { useEffect, useRef } from "react"
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands"
 import { json } from "@codemirror/lang-json"
 import { yaml } from "@codemirror/lang-yaml"
-import { HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language"
+import { ensureSyntaxTree, HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language"
 import { linter, lintGutter, type Diagnostic } from "@codemirror/lint"
-import { EditorState, type Extension } from "@codemirror/state"
+import { Compartment, EditorState, type Extension } from "@codemirror/state"
 import { EditorView, keymap, lineNumbers } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
 
+import { useWide } from "@/components/steward/settings-view"
 import { t } from "@/lib/texts"
 
-/** The formats the editor reads, by a file's extension; any other file is plain text. */
-function language(path: string): Extension[] {
-  if (/\.ya?ml$/i.test(path)) return [yaml(), syntaxErrors]
-  if (/\.json$/i.test(path)) return [json(), syntaxErrors]
-  return []
+/** Whether the editor parses this file's syntax by extension. */
+function isStructured(path: string): boolean {
+  return /\.(?:ya?ml|json)$/i.test(path)
 }
 
-/** Marks where the parser could not read on, which is where the server's own parser stops too. */
-const syntaxErrors = linter((view) => {
+/** Collects parse-error nodes from the current syntax tree. */
+function syntaxDiagnostics(state: EditorState): Diagnostic[] {
+  const tree = ensureSyntaxTree(state, state.doc.length, 50) ?? syntaxTree(state)
   const found: Diagnostic[] = []
-  syntaxTree(view.state).iterate({
+  tree.iterate({
     enter: (node) => {
       if (!node.type.isError) return
       found.push({
         from: node.from,
-        to: Math.max(node.to, Math.min(node.from + 1, view.state.doc.length)),
+        to: Math.max(node.to, Math.min(node.from + 1, state.doc.length)),
         severity: "error",
         message: t("steward.settings.syntax-error"),
       })
     },
   })
   return found
-})
+}
+
+/** The formats the editor reads, by a file's extension; any other file is plain text. */
+function language(path: string, report: (count: number) => void): Extension[] {
+  const syntaxErrors = linter((view) => {
+    const found = syntaxDiagnostics(view.state)
+    report(found.length)
+    return found
+  })
+  if (/\.ya?ml$/i.test(path)) return [yaml(), syntaxErrors]
+  if (/\.json$/i.test(path)) return [json(), syntaxErrors]
+  return []
+}
 
 const highlight = HighlightStyle.define([
   { tag: [tags.propertyName, tags.definition(tags.propertyName)], color: "var(--mark)" },
@@ -64,25 +76,33 @@ export function CodeEditor({
   path,
   value,
   onChange,
+  onErrors,
   readOnly,
   label,
 }: {
   path: string
   value: string
   onChange: (text: string) => void
+  onErrors?: (count: number) => void
   readOnly: boolean
   label: string
 }) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView>(null)
+  const wrap = useRef(new Compartment())
+  const wide = useWide()
   // The editor is made once per file and reads these at its own pace, so neither recreates it.
-  const latest = useRef({ value, onChange })
+  const latest = useRef({ value, onChange, onErrors, wide })
 
   useEffect(() => {
     latest.current.onChange = onChange
-  }, [onChange])
+    latest.current.onErrors = onErrors
+    latest.current.wide = wide
+  }, [onChange, onErrors, wide])
 
   useEffect(() => {
+    const structured = isStructured(path)
+    const report = (count: number) => latest.current.onErrors?.(count)
     const editor = new EditorView({
       parent: host.current!,
       state: EditorState.create({
@@ -90,22 +110,33 @@ export function CodeEditor({
         extensions: [
           history(),
           keymap.of([...defaultKeymap, ...historyKeymap]),
-          language(path),
+          language(path, report),
           lineNumbers(),
           lintGutter(),
           syntaxHighlighting(highlight),
           theme,
+          wrap.current.of(latest.current.wide ? [] : EditorView.lineWrapping),
           EditorState.readOnly.of(readOnly),
           EditorView.contentAttributes.of({ "aria-label": label, spellcheck: "false" }),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) latest.current.onChange(update.state.doc.toString())
+            if (update.docChanged) {
+              latest.current.onChange(update.state.doc.toString())
+              report(structured ? syntaxDiagnostics(update.state).length : 0)
+            }
           }),
         ],
       }),
     })
     view.current = editor
+    report(structured ? syntaxDiagnostics(editor.state).length : 0)
     return () => editor.destroy()
   }, [path, readOnly, label])
+
+  useEffect(() => {
+    const editor = view.current
+    if (!editor) return
+    editor.dispatch({ effects: wrap.current.reconfigure(wide ? [] : EditorView.lineWrapping) })
+  }, [wide])
 
   useEffect(() => {
     latest.current.value = value

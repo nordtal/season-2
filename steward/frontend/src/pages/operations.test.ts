@@ -96,16 +96,28 @@ describe("summaryOf - what a run did, counted", () => {
     ])
   })
 
-  it("counts one archive per finished save step, also for a run from before the catalogue", () => {
+  it("counts saved archives per step and falls back to finished save steps before the catalogue", () => {
     const steps = [
       step({ step: "DUMP_DATABASE", saved: [archive("nordtal-1.dump")] }),
-      step({ step: "SAVE_VOLUME", service: "smp" }),
+      step({
+        step: "SAVE_VOLUME",
+        service: "smp",
+        saved: [archive("s2_mc-smp-1.tar.zst"), archive("s2_mc-smp-plugins-1.tar.zst")],
+      }),
       step({ step: "SAVE_VOLUME", service: "limbo", outcome: "FAILED" }),
     ]
 
     expect(summaryOf(row({ kind: "BACKUP", status: "DONE", stage: "DONE", steps }))).toEqual([
-      "2 archives saved",
+      "3 archives saved",
       "1 step failed",
+    ])
+
+    const preCatalogue = [
+      step({ step: "DUMP_DATABASE", saved: [archive("nordtal-1.dump")] }),
+      step({ step: "SAVE_VOLUME", service: "smp" }),
+    ]
+    expect(summaryOf(row({ kind: "BACKUP", status: "DONE", stage: "DONE", steps: preCatalogue }))).toEqual([
+      "2 archives saved",
     ])
   })
 

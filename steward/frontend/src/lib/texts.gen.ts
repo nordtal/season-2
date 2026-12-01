@@ -1110,6 +1110,9 @@ export type TextArgs = {
   "steward.backups.took": Record<string, never>
   "steward.backups.type": Record<string, never>
   "steward.backups.unknown": Record<string, never>
+  "steward.backups.volume-plugins": {
+    service: Arg["text"]
+  }
   "steward.backups.volume-replaced": Record<string, never>
   "steward.backups.when": Record<string, never>
   "steward.backups.written": Record<string, never>
@@ -1211,9 +1214,6 @@ export type TextArgs = {
     name: Arg["text"]
   }
   "steward.form.save": Record<string, never>
-  "steward.form.save-count": {
-    count: Arg["number"]
-  }
   "steward.form.saving": Record<string, never>
   "steward.form.waiting": Record<string, never>
   "steward.form.weekday": {
@@ -2120,6 +2120,11 @@ export type TextArgs = {
     run: Arg["number"]
     status: Arg["choice"]
   }
+  "steward.operations.update-none-pending": Record<string, never>
+  "steward.operations.update-summary": {
+    count: Arg["number"]
+    artefacts: Arg["text"]
+  }
   "steward.overview.alerts-unavailable": Record<string, never>
   "steward.overview.alerts-unavailable-cause": {
     cause: Arg["text"]
@@ -2208,6 +2213,9 @@ export type TextArgs = {
   "steward.payments.search-hint": Record<string, never>
   "steward.payments.settle": Record<string, never>
   "steward.payments.settle-ask": Record<string, never>
+  "steward.payments.settle-days": {
+    days: Arg["number"]
+  }
   "steward.payments.settle-note": {
     reference: Arg["text"]
   }
@@ -2234,6 +2242,9 @@ export type TextArgs = {
   "steward.people.admin": Record<string, never>
   "steward.people.admins": Record<string, never>
   "steward.people.armour": Record<string, never>
+  "steward.people.armour-slot": {
+    slot: Arg["choice"]
+  }
   "steward.people.aura": Record<string, never>
   "steward.people.aura-set": {
     name: Arg["text"]
@@ -2739,6 +2750,7 @@ export type TextArgs = {
   "steward.service-page.check-updates": Record<string, never>
   "steward.service-page.close-find": Record<string, never>
   "steward.service-page.commands": Record<string, never>
+  "steward.service-page.config-file": Record<string, never>
   "steward.service-page.config-file-for": {
     plugin: Arg["text"]
     file: Arg["text"]
@@ -3030,6 +3042,8 @@ export type TextArgs = {
   "steward.settings-kit.steward-agent": Record<string, never>
   "steward.settings-kit.steward-bunq": Record<string, never>
   "steward.settings-kit.steward-updates": Record<string, never>
+  "steward.settings-kit.steward-updates-at-placeholder": Record<string, never>
+  "steward.settings-kit.steward-updates-disabled": Record<string, never>
   "steward.settings-kit.steward-updates-no-day": Record<string, never>
   "steward.settings-kit.steward-web": Record<string, never>
   "steward.settings-kit.topic-alerts": Record<string, never>
@@ -3108,9 +3122,6 @@ export type TextArgs = {
   "steward.settings.filters": Record<string, never>
   "steward.settings.invalid-colour": Record<string, never>
   "steward.settings.invalid-euros": Record<string, never>
-  "steward.settings.invalid-fields": {
-    count: Arg["number"]
-  }
   "steward.settings.invalid-time": Record<string, never>
   "steward.settings.no-colour": Record<string, never>
   "steward.settings.no-files": Record<string, never>
@@ -3146,6 +3157,9 @@ export type TextArgs = {
     count: Arg["number"]
   }
   "steward.settings.syntax-error": Record<string, never>
+  "steward.settings.syntax-errors": {
+    count: Arg["number"]
+  }
   "steward.settings.tag": Record<string, never>
   "steward.settings.texts-saved": {
     count: Arg["number"]

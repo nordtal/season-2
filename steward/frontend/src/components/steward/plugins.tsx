@@ -267,6 +267,7 @@ function PluginRow({
       ) : null}
       {plugin?.dataFolder && configFiles.length > 0 && onOpenFile ? (
         <ConfigFilesButton
+          service={service}
           pluginName={plugin.name}
           folder={plugin.dataFolder}
           files={configFiles}
@@ -282,11 +283,13 @@ function PluginRow({
 }
 
 function ConfigFilesButton({
+  service,
   pluginName,
   folder,
   files,
   onOpenFile,
 }: {
+  service: string
   pluginName: string
   folder: string
   files: string[]
@@ -296,17 +299,18 @@ function ConfigFilesButton({
   const label = t("steward.service-page.config-files-for", { plugin: pluginName })
   if (files.length === 1) {
     const file = files[0]
+    const singleLabel = t("steward.service-page.config-file-for", { plugin: pluginName, file })
     return (
-      <Hint tip={t("steward.service-page.config-file-for", { plugin: pluginName, file })}>
+      <Hint tip={singleLabel}>
         <Button
           type="button"
           variant="outline"
           size="sm"
-          aria-label={label}
-          onClick={() => onOpenFile(pluginFileId({ plugin: folder, path: file }))}
+          aria-label={singleLabel}
+          onClick={() => onOpenFile(pluginFileId({ service, plugin: folder, path: file }))}
         >
           <CodeIcon aria-hidden />
-          <span className="max-sm:hidden">{t("steward.service-page.config-files")}</span>
+          <span className="max-sm:hidden">{t("steward.service-page.config-file")}</span>
         </Button>
       </Hint>
     )
@@ -325,7 +329,10 @@ function ConfigFilesButton({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
         {files.map((file) => (
-          <DropdownMenuItem key={file} onSelect={() => onOpenFile(pluginFileId({ plugin: folder, path: file }))}>
+          <DropdownMenuItem
+            key={file}
+            onSelect={() => onOpenFile(pluginFileId({ service, plugin: folder, path: file }))}
+          >
             <span className="truncate text-xs">{file}</span>
           </DropdownMenuItem>
         ))}

@@ -158,7 +158,7 @@ public final class StewardPreview {
             final AgentStandIn agent = startAgent(started, scratch, options, startedAt);
             final StandInDiscord discord = push(started, new StandInDiscord());
             furnish(agent);
-            furnishWhatIsNeverListed(agent.volumes.resolve("smp/plugins"));
+            StewardPreviewJars.furnishWhatIsNeverListed(agent.volumes.resolve("smp/plugins"));
             copyJars(options.jars(), agent.configs);
             final Steward.Configs configs = previewConfigs(postgres, database, options);
             final Data data = new Data(database, Clock.systemUTC());
@@ -172,7 +172,11 @@ public final class StewardPreview {
                     webEnv,
                     eu.nordtal.season.steward.settings.Settings.SystemEnvironment.of(
                             webEnv, StewardPreviewEnv.STEWARD, STAND_IN_ENDPOINTS),
-                    () -> new Thresholds(85, 90, 36),
+                    () -> {
+                        final eu.nordtal.season.steward.config.AlertsSpec alerts =
+                                configs.alerts().get();
+                        return new Thresholds(alerts.diskPercent(), alerts.memoryPercent(), alerts.backupAgeHours());
+                    },
                     new DiscordAuth(config.discord(), webEnv.discord().clientSecret(), config.publicUrl(), discordBase),
                     stackOf(configs, client, database, data, scheduler),
                     client,
@@ -184,6 +188,7 @@ public final class StewardPreview {
             web.start(options.port());
             started.push(web::stop);
             final SignalHub signals = push(started, signalsOf(asSteward(postgres)));
+            configs.settings().listen(signals, () -> StewardPreviewSettings.reload(configs));
             web.listen(signals);
             signals.start();
             keepAdminsOnline(postgres, scheduler);
@@ -362,38 +367,24 @@ public final class StewardPreview {
                 logFailedRequests: false
                 """);
         write(plugins.resolve("bStats/notes.txt"), "Opened as text: no form for a .txt file.\n");
-        write(agent.volumes.resolve("hunger-games/plugins/Chunky/config.yml"), """
+        furnishOtherServices(agent.volumes);
+    }
+
+    private static void furnishOtherServices(final Path volumes) throws IOException {
+        write(volumes.resolve("hunger-games/plugins/Chunky/config.yml"), """
                 version: 2
                 continue-on-restart: false
                 silent: true
                 """);
-        write(agent.volumes.resolve("proxy/plugins/voicechat/config.yml"), """
+        write(volumes.resolve("proxy/plugins/voicechat/config.yml"), """
                 port: 24454
                 max-voice-distance: 48.0
                 """);
-    }
-
-    /**
-     * Writes what the settings tab never lists: Nordtal's own folders and each kind of file a plugin folder must hide.
-     *
-     * {@code SettingsPageEndToEndTest} holds the page to listing none of them.
-     */
-    private static void furnishWhatIsNeverListed(final Path plugins) throws IOException {
-        write(plugins.resolve("smp/config.yml"), "spawn: world\n");
-        write(plugins.resolve("smp/name-tags.yml"), "admin: red\n");
-        write(plugins.resolve("smp/colours.yml"), "brand: blue\n");
-        write(plugins.resolve("smp/translations/en.properties"), "greeting=Hello\n");
-        write(plugins.resolve("DisplayTags/config.yml"), "tags: []\n");
-        final Path coreProtect = plugins.resolve("CoreProtect");
-        write(coreProtect.resolve("config.schema.json"), "{}\n");
-        write(coreProtect.resolve("config.yml.bak"), "use-mysql: true\n");
-        write(coreProtect.resolve("tmp/cache.yml"), "cached: true\n");
-        write(coreProtect.resolve("logs/latest.txt"), "started\n");
-        write(coreProtect.resolve("language.yml"), "rollback: Rollback\n");
-        write(coreProtect.resolve("database.yml"), "binary\0data\n");
-        write(coreProtect.resolve("big.yml"), "#".repeat(1024 * 1024) + "\n");
-        write(coreProtect.resolve("addon.jar"), "not a config\n");
-        Files.createSymbolicLink(coreProtect.resolve("link.yml"), coreProtect.resolve("config.yml"));
+        write(volumes.resolve("proxy/plugins/LuckPerms/config.yml"), """
+                # The name of this proxy, used in contexts.
+                server: proxy
+                storage-method: h2
+                """);
     }
 
     private static void write(final Path file, final String text) throws IOException {
@@ -445,6 +436,13 @@ public final class StewardPreview {
         final List<AgentWire.Plugin> own = switch (service) {
             case Topology.SMP -> PLUGINS;
             case Topology.HUNGER_GAMES -> List.of(nordtal(service, "0.74.1"));
+            case Topology.PROXY ->
+                List.of(
+                        plugin(
+                                "LuckPerms",
+                                AgentWire.PluginGroup.ADDED,
+                                "https://cdn.modrinth.com/data/Vebnzrzj/90943902cc650e95b167265b8f2d7c893f82c8f4_96.webp"),
+                        nordtal(service, "0.80.0"));
             default -> List.of(nordtal(service, "0.80.0"));
         };
         return new AgentWire.Plugins(service, service.equals(Topology.PROXY) ? "velocity" : "paper", "26.3", true, own);

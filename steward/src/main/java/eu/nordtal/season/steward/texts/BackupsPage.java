@@ -165,6 +165,9 @@ public interface BackupsPage {
     @Name("The database")
     MessageRef database();
 
+    @Name("Service plugins volume")
+    MessageRef volumePlugins(@Arg("service") @Example("SMP") String service);
+
     @Name("Unknown")
     MessageRef unknown();
 

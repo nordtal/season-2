@@ -447,7 +447,7 @@ describe("CommandPalette - finding a plugin's file", () => {
     expect(navigateSpy).toHaveBeenCalledWith({
       to: "/services/$name",
       params: { name: "smp" },
-      search: { tab: "settings", file: "plugin:LuckPerms/yaml-storage/groups/default.yml" },
+      search: { tab: "settings", file: "plugin:smp:LuckPerms/yaml-storage/groups/default.yml" },
     })
   })
 
@@ -486,7 +486,7 @@ describe("CommandPalette - finding a plugin's file", () => {
 
     expect(navigateSpy).toHaveBeenCalledWith({
       to: "/network",
-      search: { tab: "settings", file: "plugin:MiniMOTD/main.conf" },
+      search: { tab: "settings", file: "plugin:proxy:MiniMOTD/main.conf" },
     })
   })
 })

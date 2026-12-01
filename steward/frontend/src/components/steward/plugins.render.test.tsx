@@ -331,10 +331,12 @@ describe("ServicePlugins", () => {
       </QueryClientProvider>,
     )
 
-    const chunkyBtn = await screen.findByRole("button", { name: "Config files for Chunky" })
+    const chunkyBtn = await screen.findByRole("button", { name: "Config file for Chunky: config.yml" })
     expect(tipOf(chunkyBtn)).toBe("Config file for Chunky: config.yml")
+    expect(chunkyBtn.textContent).toContain("Config file")
+    expect(chunkyBtn.textContent).not.toContain("Config files")
     fireEvent.click(chunkyBtn)
-    expect(opened).toEqual(["plugin:Chunky/config.yml"])
+    expect(opened).toEqual(["plugin:smp:Chunky/config.yml"])
 
     const lpBtn = screen.getByRole("button", { name: "Config files for LuckPerms" })
     expect(tipOf(lpBtn)).toBe("Config files for LuckPerms")

@@ -20,6 +20,9 @@ public interface PaymentsPage {
     @Name("Settle, said")
     MessageRef settleNote(@Arg("reference") @Example("NT-A1B2C3") String reference);
 
+    @Name("Settle days")
+    MessageRef settleDays(@Arg("days") @Example("30") int days);
+
     @Name("Settled")
     MessageRef settled(@Arg("reference") @Example("NT-A1B2C3") String reference);
 

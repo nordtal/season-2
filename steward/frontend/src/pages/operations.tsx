@@ -1,12 +1,12 @@
 import type { ReactNode } from "react"
-import { ArrowRightIcon, ShieldWarningIcon } from "@/components/ui/icons"
+import { ArrowLeftIcon, ShieldWarningIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Link, Navigate, useParams } from "@tanstack/react-router"
 import { toast } from "sonner"
 
 import type { Run } from "@/lib/api"
 import { dateTime, parseInstant, relative, NO_VALUE } from "@/lib/format"
-import { useAskForRun, useCancelRun, useRun, useServices } from "@/lib/queries"
+import { useAskForRun, useAvailable, useCancelRun, useRun, useServices } from "@/lib/queries"
 import { useRunLock } from "@/lib/run-lock"
 import { runPath } from "@/lib/run-path"
 import { choice, span, t } from "@/lib/texts"
@@ -69,11 +69,13 @@ export function cancellable(run: Run, now = new Date()): boolean {
 /** The kinds a countdown runs for, as in Steward's SQL. */
 const CANCELLABLE_KINDS = new Set(["RESTART", "UPDATE", "BACKUP", "DOWN", "SWITCH_MODE", "LIVE_SWAP"])
 
-/** Returns the archives a run saved, one per finished save step, which holds before the catalogue too. */
+/** Returns the archives a run saved, counting catalogued archives per step and falling back to finished save steps before the catalogue existed. */
 export function savedCount(run: Run): number {
-  return run.steps.filter(
-    (step) => (step.step === "DUMP_DATABASE" || step.step === "SAVE_VOLUME") && step.outcome === "DONE",
-  ).length
+  return run.steps.reduce((sum, step) => {
+    if (step.step !== "DUMP_DATABASE" && step.step !== "SAVE_VOLUME") return sum
+    if (step.saved.length > 0) return sum + step.saved.length
+    return step.outcome === "DONE" ? sum + 1 : sum
+  }, 0)
 }
 
 /** Returns what a run did, one fact per line, counted out of its steps. */
@@ -147,6 +149,13 @@ export function AskButton({
   const scoped = services !== undefined && services.length > 0
   const serviceNames = services?.map(serviceTitle) ?? []
   const table = useServices(kind === "UPDATE")
+  const available = useAvailable()
+  const pendingUpdates =
+    kind === "UPDATE" && Array.isArray(available.data?.changes)
+      ? available.data.changes.filter(
+          (change) => change.work && (!scoped || (change.service !== undefined && services.includes(change.service))),
+        )
+      : undefined
   const localBuilds =
     kind === "UPDATE"
       ? (table.data?.services ?? [])
@@ -193,6 +202,20 @@ export function AskButton({
         <p className="flex items-start gap-2 text-sm text-warning">
           <TERM_ICON.warning className="mt-0.5 size-4 shrink-0" aria-hidden />
           {warning}
+        </p>
+      ) : null}
+      {pendingUpdates !== undefined ? (
+        <p className="text-sm text-muted-foreground">
+          {pendingUpdates.length > 0
+            ? t("steward.operations.update-summary", {
+                count: pendingUpdates.length,
+                artefacts: pendingUpdates
+                  .map((change) =>
+                    change.service ? `${serviceTitle(change.service)} ${change.artifact}` : change.artifact,
+                  )
+                  .join(", "),
+              })
+            : t("steward.operations.update-none-pending")}
         </p>
       ) : null}
       {localBuilds.length > 0 ? (
@@ -277,7 +300,7 @@ export function RunPage({
         actions={
           <Button asChild variant="outline">
             <Link to={list.to}>
-              <ArrowRightIcon aria-hidden />
+              <ArrowLeftIcon aria-hidden />
               {list.label}
             </Link>
           </Button>

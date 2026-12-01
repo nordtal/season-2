@@ -426,11 +426,12 @@ describe("BackupsPage - the volumes panel is gone and archives read by volume", 
     expect(screen.queryByRole("heading", { name: "Volumes" })).toBeNull()
   })
 
-  it("names an archive by its volume, not by its file name", async () => {
+  it("names an archive by its human-readable volume label, not by its file name", async () => {
     vi.stubGlobal("fetch", backend({}))
     draw()
 
-    expect(await screen.findByText("nordtal-s2_mc-smp")).toBeTruthy()
+    expect(await screen.findByText("SMP")).toBeTruthy()
+    expect(screen.queryByText("nordtal-s2_mc-smp")).toBeNull()
     expect(screen.queryByText("nordtal-s2_mc-smp-20260917T044500Z.tar.zst")).toBeNull()
   })
 })

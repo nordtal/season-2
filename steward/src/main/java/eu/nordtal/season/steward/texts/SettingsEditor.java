@@ -37,6 +37,9 @@ public interface SettingsEditor {
     @Name("Syntax error")
     MessageRef syntaxError();
 
+    @Name("Syntax errors")
+    MessageRef syntaxErrors(@Arg("count") @Example("2") int count);
+
     @Name("Changed")
     MessageRef changed();
 
@@ -63,9 +66,6 @@ public interface SettingsEditor {
             @Arg("setting") @Example("Duel kits") String setting,
             @Arg("rule") @Example("most-entries") SettingRule rule,
             @Arg("value") @Example("5") String value);
-
-    @Name("Invalid fields")
-    MessageRef invalidFields(@Arg("count") @Example("2") int count);
 
     @Name("Not saved yet")
     MessageRef notSaved();

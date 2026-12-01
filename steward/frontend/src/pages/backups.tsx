@@ -5,7 +5,7 @@ import { TERM_ICON } from "@/components/steward/term-icons"
 import { toast } from "sonner"
 
 import { api, errorMessage, type Backup, type Run, type RunArchive } from "@/lib/api"
-import { archived, groupBackupsByRun, latestBackup, type BackupGroup } from "@/lib/backup-name"
+import { archived, groupBackupsByRun, latestBackup, volumeLabel, type BackupGroup } from "@/lib/backup-name"
 import { bytes, count, dateTime, parseInstant, relative, NO_VALUE } from "@/lib/format"
 import {
   useAlerts,
@@ -16,6 +16,7 @@ import {
   useRestore,
   useSchedule,
 } from "@/lib/queries"
+import { useRunLock } from "@/lib/run-lock"
 import { alertsForBackups, alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
 import { choice, span, t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
@@ -25,7 +26,7 @@ import { Panel } from "@/components/steward/panel"
 import { RowActions } from "@/components/steward/row-actions"
 import { Stat } from "@/components/steward/stat"
 import { When } from "@/components/steward/when"
-import { AlertCue, AlertsUnavailableBadge, RunStatus, StatusBadge, runKind } from "@/components/steward/status"
+import { AlertCue, AlertsUnavailableBadge, Hint, RunStatus, StatusBadge, runKind } from "@/components/steward/status"
 import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -169,11 +170,11 @@ function Summary() {
 }
 
 function diskArchiveSubject(archive: Backup): string {
-  if (archive.volume === "database") return t("steward.backups.database")
-  if (archive.volume) return archive.volume
+  if (archive.volume) return volumeLabel(archive.volume)
   const parsed = archived(archive.name)
   if (parsed.kind === "database") return t("steward.backups.database")
-  return parsed.subject ?? archive.restoresInto ?? t("steward.backups.unknown")
+  const raw = parsed.subject ?? archive.restoresInto
+  return raw ? volumeLabel(raw) : t("steward.backups.unknown")
 }
 
 async function triggerArchiveDownload(file: string): Promise<void> {
@@ -192,6 +193,7 @@ function groupOffsiteState(group: BackupGroup): "all" | "partial" | "none" {
 
 function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
   const backups = useBackups()
+  const lock = useRunLock()
   const [downloading, setDownloading] = useState<string | null>(null)
   const [showAll, setShowAll] = useState(false)
   const groups = useMemo(() => (backups.data ? groupBackupsByRun(backups.data) : []), [backups.data])
@@ -325,6 +327,7 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
                                         label: t("steward.backups.restore"),
                                         icon: <TERM_ICON.restore aria-hidden />,
                                         destructive: true,
+                                        disabled: lock.locked,
                                         onSelect: () => onRestore(item.name),
                                       },
                                     ]
@@ -468,6 +471,7 @@ function RestoreDialog({
 }) {
   const backups = useBackups()
   const restore = useRestore()
+  const lock = useRunLock()
   const [typed, setTyped] = useState("")
   const restorable = useMemo(
     () => (backups.data ?? []).filter((backup) => !backup.partial && backup.restoresInto),
@@ -483,15 +487,17 @@ function RestoreDialog({
         setTyped("")
       }}
       trigger={
-        <Button variant="outline" size="sm">
-          <TERM_ICON.restore />
-          {t("steward.backups.restore")}
-        </Button>
+        <Hint tip={lock.title}>
+          <Button variant="outline" size="sm" disabled={lock.locked}>
+            <TERM_ICON.restore />
+            {t("steward.backups.restore")}
+          </Button>
+        </Hint>
       }
       title={t("steward.backups.restore")}
       action={t("steward.backups.restore")}
       destructive
-      disabled={!replaces || typed !== replaces}
+      disabled={lock.locked || !replaces || typed !== replaces}
       act={() =>
         restore
           .mutateAsync({ archive: chosen, confirm: typed })
@@ -534,22 +540,24 @@ function RestoreDialog({
             </Select>
           </div>
           {replaces ? (
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="restore-confirm">
-                {t("steward.backups.type")} <span className="font-mono">{replaces}</span>
-              </Label>
-              <Input
-                id="restore-confirm"
-                value={typed}
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(event) => setTyped(event.target.value)}
-              />
-            </div>
+            <>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="restore-confirm">
+                  {t("steward.backups.type")} <span className="font-mono">{replaces}</span>
+                </Label>
+                <Input
+                  id="restore-confirm"
+                  value={typed}
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={(event) => setTyped(event.target.value)}
+                />
+              </div>
+              <p className="text-xs text-warning">
+                {replaces === "nordtal" ? t("steward.backups.database-replaced") : t("steward.backups.volume-replaced")}
+              </p>
+            </>
           ) : null}
-          <p className="text-xs text-warning">
-            {replaces === "nordtal" ? t("steward.backups.database-replaced") : t("steward.backups.volume-replaced")}
-          </p>
         </div>
       )}
     </AskThenAct>
@@ -578,7 +586,11 @@ function whereabouts(file: RunFile): string {
 function holds(file: RunFile): string {
   const what = archived(file.file)
   const subject =
-    what.kind === "database" ? t("steward.backups.database") : (what.subject ?? t("steward.backups.unknown"))
+    what.kind === "database"
+      ? t("steward.backups.database")
+      : what.subject
+        ? volumeLabel(what.subject)
+        : t("steward.backups.unknown")
   return t("steward.backups.holds", { subject, partial: file.onDisk?.partial ?? false })
 }
 

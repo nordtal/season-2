@@ -130,10 +130,21 @@ class StewardPreviewFixturesTest {
             }
         }
         assertEquals(
-                Set.of("database", "s2_mc-smp", "s2_mc-smp-plugins", "s2_mc-hunger-games"),
+                Set.of(
+                        "database",
+                        "s2_mc-smp",
+                        "s2_mc-smp-plugins",
+                        "s2_mc-hunger-games",
+                        "s2_mc-hunger-games-plugins"),
                 cataloguedVolumes,
                 "expected /api/backups to join all seeded archive catalogue entries");
         assertFalse(get(http, preview, "/api/schedule").getAsJsonObject().isEmpty());
+        final JsonObject hostCpu = get(http, preview, "/api/metrics?subject=host&metric=cpu_percent&minutes=360")
+                .getAsJsonObject();
+        assertFalse(hostCpu.getAsJsonArray("points").isEmpty(), "expected seeded metric_sample points for host");
+        final JsonObject smpCpu = get(http, preview, "/api/metrics?subject=smp&metric=cpu_percent&minutes=360")
+                .getAsJsonObject();
+        assertFalse(smpCpu.getAsJsonArray("points").isEmpty(), "expected seeded metric_sample points for smp");
     }
 
     private static void assertNpcsAndContent(final HttpClient http, final StewardPreview.Running preview)

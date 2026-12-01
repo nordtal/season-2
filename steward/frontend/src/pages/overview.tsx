@@ -12,7 +12,7 @@ import {
   partitionServiceAlerts,
   worstAlertLevel,
 } from "@/lib/alerts"
-import { bytes, count, percent, relativeShort, NO_VALUE } from "@/lib/format"
+import { bytes, count, percent, relative, NO_VALUE } from "@/lib/format"
 import type { Alert, AlertLevel, MetricPoint, Service } from "@/lib/api"
 import {
   useActiveRun,
@@ -372,7 +372,7 @@ function MetricRow({ alerts }: { alerts?: readonly Alert[] }) {
             backupsFailed
               ? NO_VALUE
               : summary?.latestAt
-                ? relativeShort(summary.latestAt)
+                ? relative(summary.latestAt)
                 : summary
                   ? t("steward.overview.none")
                   : undefined
@@ -387,7 +387,18 @@ function MetricRow({ alerts }: { alerts?: readonly Alert[] }) {
                   ? t("steward.overview.no-finished-backup")
                   : WAITING_HINT
           }
-          curve={!backupsFailed && backupAlerts.length > 0 ? <AlertCue alerts={backupAlerts} /> : null}
+          curve={
+            !backupsFailed && (backupAlerts.length > 0 || summary?.latestAt) ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {summary?.latestAt ? (
+                  <span className="text-caption text-muted-foreground">
+                    {t("steward.backups.offsite-state", { offsite: summary.offsite })}
+                  </span>
+                ) : null}
+                {backupAlerts.length > 0 ? <AlertCue alerts={backupAlerts} /> : null}
+              </div>
+            ) : null
+          }
         />
       </Link>
     </div>

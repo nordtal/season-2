@@ -81,8 +81,42 @@ describe("JournalPage - profiles, never user ids", () => {
     )
     draw(<JournalPage />)
 
-    await screen.findByText("Typed “list” into the console of smp.")
+    await screen.findByText("Typed “list” into the console of SMP.")
     expect((await screen.findAllByText("Host"))[0].closest("[data-entity='unknown']")).toBeNull()
+  })
+
+  it("resolves Discord display names and service titles inside journal lines", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        journal: () => [
+          {
+            id: "j4",
+            occurred: "2026-09-18T09:05:00Z",
+            action: "REVOKE_ADMIN",
+            actor: { kind: "PERSON", person: "214906139328839681" },
+            line: {
+              key: "journal.revoke-admin",
+              args: { count: { kind: "number", value: 1 }, below: { kind: "text", value: "@300000000000000002" } },
+            },
+          },
+          {
+            id: "j5",
+            occurred: "2026-09-18T09:00:00Z",
+            action: "SAVE_SETTINGS",
+            actor: { kind: "PERSON", person: "214906139328839681" },
+            line: {
+              key: "journal.save-settings",
+              args: { group: { kind: "text", value: "round" }, service: { kind: "text", value: "hunger-games" } },
+            },
+          },
+        ],
+      }),
+    )
+    draw(<JournalPage />)
+
+    expect(await screen.findByText("Removed the admin role, and from bob below.")).toBeTruthy()
+    expect(screen.getByText("Saved round of Hunger Games.")).toBeTruthy()
   })
 
   it("draws Steward itself when no admin was behind the line", async () => {

@@ -7,11 +7,11 @@ import { cn } from "@/lib/utils"
 import type { Icon } from "@/components/ui/icons"
 
 import { alertDetailLines, deduplicateAlerts, formatAlertMessage } from "@/lib/alerts"
-import type { Alert, AlertLevel, AlertType, JournalItem, JournalTerm, Measure } from "@/lib/api"
+import type { Alert, AlertLevel, AlertType, JournalItem, JournalTerm, Measure, Person } from "@/lib/api"
 import { LOCALE, relative, time } from "@/lib/format"
-import { useAlerts, useJournal, type JournalFilter } from "@/lib/queries"
+import { useAlerts, useJournal, usePeople, type JournalFilter } from "@/lib/queries"
 import { runPath } from "@/lib/run-path"
-import { choice, message, t } from "@/lib/texts"
+import { choice, message, t, type MessageRef } from "@/lib/texts"
 import { useDebounced } from "@/lib/use-debounced"
 import { useNow } from "@/lib/use-now"
 import { actionIcon } from "@/components/steward/actions"
@@ -325,16 +325,51 @@ function itemIcon(item: JournalItem) {
   return actionIcon(item.entry?.action ?? "")
 }
 
+const DISCORD_MENTION = /@(\d{17,20})/g
+
+/** Formats a journal message ref with service display names and resolved Discord display names. */
+function formatJournalMessage(ref: MessageRef, people: readonly Person[] | undefined): string {
+  const args = ref.args
+  if (!args) return message(ref)
+  const byId = people ? new Map(people.map((person) => [person.discordId, person])) : undefined
+  const resolveMentions = (text: string) =>
+    text.replace(DISCORD_MENTION, (full, id: string) => {
+      const found = byId?.get(id)
+      return found?.discordDisplayName ?? found?.discordUsername ?? found?.mcName ?? full
+    })
+  const nextArgs = { ...args }
+  for (const [key, arg] of Object.entries(args)) {
+    if (arg.kind !== "text") continue
+    if (key === "service") {
+      nextArgs[key] = { kind: "text", value: serviceTitle(arg.value) }
+    } else if (key === "services") {
+      nextArgs[key] = {
+        kind: "text",
+        value: arg.value
+          .split(",")
+          .map((part) => serviceTitle(part.trim()))
+          .join(", "),
+      }
+    } else if (DISCORD_MENTION.test(arg.value)) {
+      DISCORD_MENTION.lastIndex = 0
+      nextArgs[key] = { kind: "text", value: resolveMentions(arg.value) }
+    }
+  }
+  return message({ ...ref, args: nextArgs })
+}
+
 /** One item: what happened with its time at the right, its facts below, and who did it at the end. */
 function JournalRow({
   item,
   edge,
   person,
+  people,
   stamp,
 }: {
   item: JournalItem
   edge: AlertLevel | undefined
   person?: string
+  people?: readonly Person[]
   stamp: (iso: string) => ReactNode
 }) {
   const icons = { Icon: itemIcon(item) }
@@ -375,7 +410,7 @@ function JournalRow({
       ) : null}
       {run?.why.map((line, index) => (
         <p key={index} className="text-sm break-words text-muted-foreground">
-          <MessageText text={message(line)} />
+          <MessageText text={formatJournalMessage(line, people)} />
         </p>
       ))}
       {alert && alert.level !== "ok" ? <AlertLines alert={alert} meters={false} /> : null}
@@ -385,7 +420,7 @@ function JournalRow({
           {!concerns && entry.mcUuid ? <Entity id={entry.mcUuid} kind="minecraft" /> : null}
           {Object.keys(entry.line.args ?? {}).length > 0 ? (
             <span className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
-              <MessageText text={message(entry.line)} />
+              <MessageText text={formatJournalMessage(entry.line, people)} />
             </span>
           ) : null}
         </div>
@@ -442,6 +477,7 @@ export function JournalStream({
   empty: string
 }) {
   const journal = useJournal(q, limit, true, filter)
+  const people = usePeople()
   const now = useNow()
   const rawItems = journal.data?.pages.flatMap((page) => page.items)
   const { list, edge } = useMemo(() => {
@@ -470,7 +506,14 @@ export function JournalStream({
   const rows = (from: number, to: number) => (
     <ul className="flex flex-col">
       {list.slice(from, to).map((item, index) => (
-        <JournalRow key={item.key} item={item} edge={edge[from + index]} person={person} stamp={stamp} />
+        <JournalRow
+          key={item.key}
+          item={item}
+          edge={edge[from + index]}
+          person={person}
+          people={people.data}
+          stamp={stamp}
+        />
       ))}
     </ul>
   )

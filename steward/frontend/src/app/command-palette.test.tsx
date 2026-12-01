@@ -174,6 +174,7 @@ function oneBundle(entries: MessageEntry[]) {
     colours: {},
     places: {},
     uses: {},
+    revisions: {},
   }
   vi.mocked(useMessageTexts).mockReturnValue(queryResult(texts))
 }

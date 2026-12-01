@@ -116,6 +116,7 @@ public final class Routes {
     /** Registers the routes for message bundles and the search over every translation. */
     private static void messageRoutes(final StackApi api, final JavalinConfig config, final Caller caller) {
         config.routes.get("/api/messages", api.messages::list, Gate.KEY_HELD);
+        config.routes.get("/api/message-versions", api.messages::versions, Gate.KEY_HELD);
         config.routes.get("/api/message-fallbacks", api.messages::fallbacks, Gate.KEY_HELD);
         config.routes.get("/api/message-check", api.messages::check, Gate.KEY_HELD);
         config.routes.get("/api/message-syntax", api.messages::syntax, Gate.KEY_HELD);

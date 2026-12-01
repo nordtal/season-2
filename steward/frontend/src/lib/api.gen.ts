@@ -615,12 +615,20 @@ export type MessageTexts = {
   colours: Record<string, Record<string, string>>
   places: Record<string, MessageSurface>
   uses: Record<string, BlockUses>
+  revisions: Record<string, string>
 }
 
 export type MessageSaveResult = {
   texts: MessageTexts
   warnings: Warning[]
   reload: ReloadOutcome
+}
+
+export type MessageVersion = {
+  id: number
+  texts: string[]
+  actor: Actor
+  saved: string
 }
 
 export type MessageFallback = {
@@ -1320,6 +1328,7 @@ export type DocumentView = {
   outdated: boolean
   adapted: DocumentAdaptation[]
   status: TranslationStatus
+  revision: string
 }
 
 export type DocumentValue = {

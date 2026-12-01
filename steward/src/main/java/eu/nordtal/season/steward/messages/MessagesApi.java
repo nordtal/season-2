@@ -2,9 +2,7 @@ package eu.nordtal.season.steward.messages;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonSyntaxException;
 import eu.nordtal.season.common.id.Actor;
-import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.database.inbox.MessagePreview;
 import eu.nordtal.season.database.message.MessageOverrideStore;
@@ -36,6 +34,7 @@ import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.http.BadRequestResponse;
 import io.javalin.http.Context;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -109,13 +108,18 @@ public final class MessagesApi {
     }
 
     /**
-     * {@code PUT /api/messages} writes the override of each named language as rows, and a {@code null} resets one.
-     * A validator error is a 400 that writes nothing.
+     * {@code PUT /api/messages} writes the override of each named language atomically, and a {@code null} resets one.
+     * A validator error is a 400 that writes nothing; a stale revision is a 409 that writes nothing.
      *
      * @return the bundles a row was written for, in the order the body names them
      */
     public List<String> save(final Context ctx, final Actor actor) {
-        final List<Change> changes = changesOf(bodyOf(ctx.body()));
+        final JsonObject body = TextRevisions.jsonObject(ctx.body());
+        final List<Change> changes = TextRevisions.messageChanges(body, LANGUAGE);
+        final Map<String, String> expectedRevisions = TextRevisions.expectedBundleRevisions(
+                body,
+                ctx.header("If-Match"),
+                changes.stream().map(Change::bundle).toList());
         final List<Found> union = union();
         final Map<String, MessageEntry> entries = new HashMap<>();
         union.forEach(found -> entries.put(idOf(found.entry()), found.entry()));
@@ -140,18 +144,24 @@ public final class MessagesApi {
             }
         }
         refuseBroken(affected(changes, entries, union));
+        final List<MessageOverrideStore.Change> batch = new ArrayList<>(changes.size());
         final Set<String> written = new LinkedHashSet<>();
         for (final Change change : changes) {
             final MessageEntry entry =
                     Objects.requireNonNull(entries.get(change.bundle() + "/" + change.key()), change.key());
-            overrides.change(
+            batch.add(new MessageOverrideStore.Change(
                     entry.bundle(),
                     change.key(),
                     change.language(),
                     change.texts(),
-                    entry.packaged(change.language()),
-                    actor);
+                    entry.packaged(change.language())));
             written.add(entry.bundle());
+        }
+        final boolean saved =
+                overrides.changeAll(batch, actor, current -> TextRevisions.overridesMatch(expectedRevisions, current));
+        if (!saved) {
+            final String firstBundle = written.iterator().next();
+            throw new RequestRefused(409, ANSWER.settingsChanged(firstBundle, "messages"));
         }
         ctx.json(new Saved(
                 texts(layered(union)),
@@ -159,6 +169,22 @@ public final class MessagesApi {
                 Reloading.applied(StewardTexts.TEXTS.steward().said().message())));
         return List.copyOf(written);
     }
+
+    /** {@code GET /api/message-versions?bundle=&key=&language=} answers every saved version, newest first. */
+    public void versions(final Context ctx) {
+        final String bundle = ctx.queryParamAsClass("bundle", String.class).get();
+        final String key = ctx.queryParamAsClass("key", String.class).get();
+        final String language = ctx.queryParamAsClass("language", String.class).get();
+        if (!LANGUAGE.matcher(language).matches()) {
+            throw new BadRequestResponse("A language is a lowercase tag like \"en\", not " + language + ".");
+        }
+        ctx.json(overrides.versions(bundle, key, language).stream()
+                .map(version -> new MessageVersion(version.id(), version.texts(), version.actor(), version.saved()))
+                .toList());
+    }
+
+    /** One saved version of a message override, newest first. */
+    public record MessageVersion(long id, List<String> texts, Actor actor, Instant saved) {}
 
     /**
      * {@code POST /api/message-changes} answers each text and document that names a building block the body changes.
@@ -168,7 +194,7 @@ public final class MessagesApi {
         final List<Found> union = union();
         final Map<String, MessageEntry> entries = new HashMap<>();
         union.forEach(found -> entries.put(idOf(found.entry()), found.entry()));
-        final List<Change> changes = changesOf(bodyOf(ctx.body()));
+        final List<Change> changes = TextRevisions.messageChanges(TextRevisions.jsonObject(ctx.body()), LANGUAGE);
         for (final Change change : changes) {
             if (!entries.containsKey(change.bundle() + "/" + change.key())) {
                 throw new RequestRefused(400, ANSWER.noMessage(change.bundle(), change.key()));
@@ -346,14 +372,14 @@ public final class MessagesApi {
      * no preview reaches.
      */
     public MessagePreview preview(final Context ctx) {
-        final JsonObject body = bodyOf(ctx.body());
-        final String key = textOf(body, "key");
-        final String language = textOf(body, "language");
-        final String text = textOf(body, "text");
+        final JsonObject body = TextRevisions.jsonObject(ctx.body());
+        final String key = TextRevisions.stringField(body, "key");
+        final String language = TextRevisions.stringField(body, "language");
+        final String text = TextRevisions.stringField(body, "text");
         if (!LANGUAGE.matcher(language).matches()) {
             throw new BadRequestResponse("A language is a lowercase tag like \"en\", not " + language + ".");
         }
-        final AgentWire.BundleRef location = locate(textOf(body, "bundle"));
+        final AgentWire.BundleRef location = locate(TextRevisions.stringField(body, "bundle"));
         final MessageEntry entry = entryOf(location, key);
         final Optional<MessageCheck.Problem> broken =
                 OverrideCheck.problems(
@@ -369,7 +395,7 @@ public final class MessagesApi {
                     ANSWER.previewRefused(
                             key, language, MessageCheck.english(broken.get().text())));
         }
-        final String place = textOf(body, "shown");
+        final String place = TextRevisions.stringField(body, "shown");
         final Display shown = previewable(entry).stream()
                 .filter(display -> display.name().equals(place))
                 .findFirst()
@@ -588,7 +614,8 @@ public final class MessagesApi {
             List<String> languages,
             Map<String, Map<String, String>> colours,
             Map<String, Display.Surface> places,
-            Map<String, BlockUses> uses) {}
+            Map<String, BlockUses> uses,
+            Map<String, String> revisions) {}
 
     /**
      * What names one building block itself.
@@ -705,7 +732,20 @@ public final class MessagesApi {
                 networkLanguages,
                 colours,
                 places,
-                MessageCatalogMetadata.uses(entries, documents));
+                MessageCatalogMetadata.uses(entries, documents),
+                revisionsByBundle(union));
+    }
+
+    private static Map<String, String> revisionsByBundle(final List<Found> union) {
+        final Map<String, List<MessageOverride>> byBundle = new TreeMap<>();
+        for (final Found found : union) {
+            final String bundle = found.entry().bundle();
+            final List<MessageOverride> list = byBundle.computeIfAbsent(bundle, ignored -> new ArrayList<>());
+            found.rows().values().forEach(list::addAll);
+        }
+        final Map<String, String> revisions = new TreeMap<>();
+        byBundle.forEach((bundle, rows) -> revisions.put(bundle, TextRevisions.ofOverrides(rows)));
+        return Map.copyOf(revisions);
     }
 
     /** Returns the network's languages, the default first, and the defaults when the settings cannot be read. */
@@ -730,82 +770,5 @@ public final class MessagesApi {
     }
 
     /** The variants of one language for one key of one bundle. No variants reset it to the packaged texts. */
-    private record Change(String bundle, String key, String language, List<String> texts) {}
-
-    private static JsonObject bodyOf(final String body) {
-        try {
-            return Json.tree(body == null ? "" : body).getAsJsonObject();
-        } catch (final JsonSyntaxException | IllegalStateException | IllegalArgumentException e) {
-            throw new BadRequestResponse("The body has to be a JSON object.");
-        }
-    }
-
-    /** Returns the body field {@code field}, which must be a text. */
-    private static String textOf(final JsonObject body, final String field) {
-        final JsonElement value = body.get(field);
-        if (value == null
-                || !value.isJsonPrimitive()
-                || !value.getAsJsonPrimitive().isString()) {
-            throw new BadRequestResponse("`" + field + "` has to be a text.");
-        }
-        return value.getAsString();
-    }
-
-    /** Returns the changes in body order, read from bundle to key to language to variants. */
-    private static List<Change> changesOf(final JsonObject body) {
-        final JsonElement changes = body.get("changes");
-        if (changes == null || !changes.isJsonObject()) {
-            throw new BadRequestResponse(
-                    "`changes` has to be an object of bundle to key to {\"<language>\": [variants]},"
-                            + " where null resets that language.");
-        }
-        final List<Change> all = new ArrayList<>();
-        for (final Map.Entry<String, JsonElement> bundle :
-                changes.getAsJsonObject().entrySet()) {
-            if (!bundle.getValue().isJsonObject()) {
-                throw new BadRequestResponse(bundle.getKey() + " has to be an object of key to its languages.");
-            }
-            for (final Map.Entry<String, JsonElement> change :
-                    bundle.getValue().getAsJsonObject().entrySet()) {
-                if (!change.getValue().isJsonObject()) {
-                    throw new BadRequestResponse(change.getKey()
-                            + " has to be an object of language to its variants, like {\"en\": [\"...\"]}.");
-                }
-                for (final Map.Entry<String, JsonElement> text :
-                        change.getValue().getAsJsonObject().entrySet()) {
-                    if (!LANGUAGE.matcher(text.getKey()).matches()) {
-                        throw new BadRequestResponse(
-                                "A language is a lowercase tag like \"en\", not " + text.getKey() + ".");
-                    }
-                    all.add(new Change(
-                            bundle.getKey(),
-                            change.getKey(),
-                            text.getKey(),
-                            variantsOf(change.getKey(), text.getValue())));
-                }
-            }
-        }
-        if (all.isEmpty()) {
-            throw new BadRequestResponse("`changes` is empty - there is nothing to save.");
-        }
-        return all;
-    }
-
-    /** Returns the variants of a language, and none for a {@code null}. */
-    private static List<String> variantsOf(final String key, final @Nullable JsonElement value) {
-        if (value == null || value.isJsonNull()) {
-            return List.of();
-        }
-        if (!value.isJsonArray() || value.getAsJsonArray().isEmpty()) {
-            throw new BadRequestResponse(key + " has to name each language's variants as a list of texts, or null.");
-        }
-        final List<String> variants = new ArrayList<>();
-        for (final JsonElement variant : value.getAsJsonArray()) {
-            if (!variant.isJsonPrimitive() || !variant.getAsJsonPrimitive().isString()) {
-                throw new BadRequestResponse(key + " has a variant that is not a text.");
-            }
-            variants.add(variant.getAsString());
-        }
-        return variants;
-    }
+    record Change(String bundle, String key, String language, List<String> texts) {}
 }

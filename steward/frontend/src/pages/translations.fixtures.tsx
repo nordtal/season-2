@@ -85,7 +85,7 @@ export function text(
 }
 
 export function listing(texts: MessageText[], over: Partial<MessageTexts> = {}): MessageTexts {
-  return { texts, globals: [], languages: [], colours: {}, places: PLACES, uses: {}, ...over }
+  return { texts, globals: [], languages: [], colours: {}, places: PLACES, uses: {}, revisions: {}, ...over }
 }
 
 /**
@@ -117,6 +117,7 @@ export function view(
     outdated: false,
     adapted: [],
     status: EMPTY_STATUS,
+    revision: "",
     ...around,
   }
 }

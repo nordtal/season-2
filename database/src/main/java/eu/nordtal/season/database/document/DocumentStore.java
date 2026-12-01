@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 
@@ -39,6 +40,24 @@ public interface DocumentStore {
      * @throws IllegalArgumentException if it shows an {@code upload://} image that is not stored
      */
     void change(StoredDocument document, Actor actor);
+
+    /**
+     * Replaces an admin's document only when {@code expected} accepts the currently stored row (or {@code null}).
+     *
+     * @throws IllegalArgumentException if it shows an {@code upload://} image that is not stored
+     */
+    default boolean change(
+            final StoredDocument document, final Actor actor, final Predicate<@Nullable StoredDocument> expected) {
+        final @Nullable StoredDocument current = documents(List.of(document.namespace())).stream()
+                .filter(existing -> existing.name().equals(document.name()))
+                .findFirst()
+                .orElse(null);
+        if (!expected.test(current)) {
+            return false;
+        }
+        change(document, actor);
+        return true;
+    }
 
     /** Removes an admin's document, so the packaged one applies again, keeps that as a version, and signals. */
     void remove(String namespace, String name, Actor actor);

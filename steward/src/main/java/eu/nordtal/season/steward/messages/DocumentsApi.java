@@ -192,7 +192,8 @@ public final class DocumentsApi {
             @Nullable Document written,
             boolean outdated,
             List<DocumentMerge.Adaptation> adapted,
-            TranslationStatus status) {}
+            TranslationStatus status,
+            String revision) {}
 
     /**
      * A document to draw, with the declaration whose examples fill it.
@@ -366,16 +367,24 @@ public final class DocumentsApi {
         if (!shape.game() && shape != DocumentSpec.Shape.MESSAGE && shape != DocumentSpec.Shape.PLAIN) {
             throw new RequestRefused(400, ANSWER.draftNotMessage(declaration.id()));
         }
-        final List<String> problems;
+        final List<DocumentCheck.Problem> errors;
         try {
-            problems = DocumentCheck.errors(
-                    declaration, draft.document(), MessageCheck.Mode.OVERRIDE, renderer(languages())::blocks);
+            errors =
+                    DocumentCheck.check(
+                                    declaration,
+                                    draft.document(),
+                                    MessageCheck.Mode.OVERRIDE,
+                                    renderer(languages())::blocks)
+                            .stream()
+                            .filter(DocumentCheck.Problem::error)
+                            .toList();
         } catch (final RuntimeException unreadable) {
             throw new RequestRefused(
                     400, ANSWER.draftRefused(declaration.id(), String.valueOf(unreadable.getMessage())));
         }
-        if (!problems.isEmpty()) {
-            throw new RequestRefused(400, ANSWER.draftRefused(declaration.id(), problems.getFirst()));
+        if (!errors.isEmpty()) {
+            throw RequestRefused.withProblems(
+                    400, ANSWER.draftRefused(declaration.id(), errors.getFirst().text()), errors);
         }
         final Documents.Packaged packaged = new Documents.Packaged(declaration, draft.document());
         final List<Locale> languages = languages();
@@ -422,24 +431,24 @@ public final class DocumentsApi {
     public String save(final Context ctx, final Actor actor) {
         final Documents.Packaged packaged = packagedOf(ctx);
         final DocumentDeclaration declaration = packaged.declaration();
-        final Document document;
-        try {
-            document = Document.decode(ctx.body());
-        } catch (final RuntimeException malformed) {
-            throw new RequestRefused(400, ANSWER.notJson());
-        }
-        if (document == null) {
-            throw new RequestRefused(400, ANSWER.empty());
-        }
+        final TextRevisions.DocumentSave parsed = TextRevisions.parseDocumentSave(ctx);
+        final Document document = parsed.document();
+        final @Nullable String expectedRevision = parsed.revision();
         check(declaration, document);
+        final boolean saved;
         try {
-            store.change(
+            saved = store.change(
                     new DocumentStore.StoredDocument(
                             declaration.namespace(), declaration.name(), document, packaged.hash()),
-                    actor);
+                    actor,
+                    current -> expectedRevision == null
+                            || TextRevisions.ofDocument(current).equals(expectedRevision));
         } catch (final IllegalArgumentException missing) {
             throw new RequestRefused(
                     400, ANSWER.documentRefused(declaration.id(), String.valueOf(missing.getMessage())));
+        }
+        if (!saved) {
+            throw new RequestRefused(409, ANSWER.settingsChanged(declaration.namespace(), declaration.name()));
         }
         ctx.json(documents());
         return declaration.id();
@@ -459,15 +468,20 @@ public final class DocumentsApi {
 
     private void check(final DocumentDeclaration declaration, final Document document) {
         final Renderer renderer = renderer(languages());
-        final List<String> problems;
+        final List<DocumentCheck.Problem> errors;
         try {
-            problems = DocumentCheck.errors(declaration, document, MessageCheck.Mode.OVERRIDE, renderer::blocks);
+            errors = DocumentCheck.check(declaration, document, MessageCheck.Mode.OVERRIDE, renderer::blocks).stream()
+                    .filter(DocumentCheck.Problem::error)
+                    .toList();
         } catch (final RuntimeException unreadable) {
             throw new RequestRefused(
                     400, ANSWER.documentRefused(declaration.id(), String.valueOf(unreadable.getMessage())));
         }
-        if (!problems.isEmpty()) {
-            throw new RequestRefused(400, ANSWER.documentRefused(declaration.id(), problems.getFirst()));
+        if (!errors.isEmpty()) {
+            throw RequestRefused.withProblems(
+                    400,
+                    ANSWER.documentRefused(declaration.id(), errors.getFirst().text()),
+                    errors);
         }
     }
 
@@ -767,7 +781,8 @@ public final class DocumentsApi {
                     writtenDocument,
                     outdated,
                     merged.adaptations(),
-                    status));
+                    status,
+                    TextRevisions.ofDocument(admin)));
         });
         return new DocumentList(views, Value.withExampleValues(DocumentDeclaration.globals()), networkLanguages);
     }

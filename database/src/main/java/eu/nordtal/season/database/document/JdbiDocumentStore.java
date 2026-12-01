@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.jdbi.v3.core.Handle;
@@ -41,9 +42,31 @@ final class JdbiDocumentStore implements DocumentStore {
 
     @Override
     public void change(final StoredDocument document, final Actor actor) {
-        jdbi.useTransaction(handle -> {
+        change(document, actor, ignored -> true);
+    }
+
+    @Override
+    public boolean change(
+            final StoredDocument document, final Actor actor, final Predicate<@Nullable StoredDocument> expected) {
+        return jdbi.inTransaction(handle -> {
+            final @Nullable StoredDocument current = handle.createQuery("""
+                            SELECT namespace, name, document::text AS document, replaced FROM document_override
+                            WHERE namespace = :namespace AND name = :name FOR UPDATE""")
+                    .bind("namespace", document.namespace())
+                    .bind("name", document.name())
+                    .map((rows, context) -> new StoredDocument(
+                            rows.getString("namespace"),
+                            rows.getString("name"),
+                            Document.decode(rows.getString("document")),
+                            rows.getString("replaced")))
+                    .findFirst()
+                    .orElse(null);
+            if (!expected.test(current)) {
+                return false;
+            }
             write(handle, document, actor);
             signal(handle, document.namespace());
+            return true;
         });
     }
 

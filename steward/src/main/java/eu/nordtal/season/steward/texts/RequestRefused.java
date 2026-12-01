@@ -1,7 +1,9 @@
 package eu.nordtal.season.steward.texts;
 
 import eu.nordtal.season.messages.MessageRef;
+import eu.nordtal.season.messages.document.DocumentCheck;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -16,6 +18,7 @@ public final class RequestRefused extends RuntimeException {
     private final @Nullable String code;
     private final boolean retryable;
     private final @Nullable Duration retryAfter;
+    private final @Nullable transient List<DocumentCheck.Problem> problems;
 
     public RequestRefused(final int status, final MessageRef why) {
         this(status, why, null, false);
@@ -28,7 +31,13 @@ public final class RequestRefused extends RuntimeException {
      */
     public RequestRefused(
             final int status, final MessageRef why, final @Nullable String code, final boolean retryable) {
-        this(status, why, code, retryable, null);
+        this(status, why, code, retryable, null, null);
+    }
+
+    /** Refuses a document save or preview with every structured {@link DocumentCheck.Problem}. */
+    public static RequestRefused withProblems(
+            final int status, final MessageRef why, final List<DocumentCheck.Problem> problems) {
+        return new RequestRefused(status, why, null, false, null, List.copyOf(problems));
     }
 
     private RequestRefused(
@@ -36,13 +45,15 @@ public final class RequestRefused extends RuntimeException {
             final MessageRef why,
             final @Nullable String code,
             final boolean retryable,
-            final @Nullable Duration retryAfter) {
+            final @Nullable Duration retryAfter,
+            final @Nullable List<DocumentCheck.Problem> problems) {
         super(why.key(), null, false, false);
         this.status = status;
         this.why = Objects.requireNonNull(why, "why");
         this.code = code;
         this.retryable = retryable;
         this.retryAfter = retryAfter;
+        this.problems = problems;
     }
 
     /**
@@ -54,7 +65,7 @@ public final class RequestRefused extends RuntimeException {
             final int status, final Duration wait, final Function<Duration, MessageRef> why) {
         final long seconds = Math.max(1, wait.toSeconds() + (wait.toNanosPart() > 0 ? 1 : 0));
         final Duration rounded = Duration.ofSeconds(seconds);
-        return new RequestRefused(status, why.apply(rounded), null, false, rounded);
+        return new RequestRefused(status, why.apply(rounded), null, false, rounded, null);
     }
 
     public int status() {
@@ -76,5 +87,10 @@ public final class RequestRefused extends RuntimeException {
     /** Returns the wait in whole seconds, or null when the refusal names none. */
     public @Nullable Duration retryAfter() {
         return retryAfter;
+    }
+
+    /** Returns the structured document problems, or null when the refusal carries none. */
+    public @Nullable List<DocumentCheck.Problem> problems() {
+        return problems;
     }
 }

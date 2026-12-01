@@ -441,6 +441,9 @@ class MigrationsAreImmutableTest {
         FROZEN.put(
                 "V152__an_admin_creates_and_versions_plain_text_building_blocks.sql",
                 "0e04faf7d88f554007ca76969254a268369ab542a39ce3441a87b1db02a8d850");
+        FROZEN.put(
+                "V153__every_save_of_a_message_override_is_kept_as_a_version.sql",
+                "76f552083eda468349000f70394bc705ba5c8d18c1627f6b9af66e2062a42f00");
     }
 
     @Test

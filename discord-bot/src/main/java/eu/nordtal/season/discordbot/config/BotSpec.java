@@ -5,23 +5,13 @@ import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
 import eu.nordtal.season.spec.annotation.Order;
-import eu.nordtal.season.spec.annotation.Secret;
 
-/** The {@code bot} group. The token comes from {@code NORDTAL_BOT_TOKEN}. */
+/** The {@code bot} group. */
 @ConfigSpec
 public interface BotSpec {
 
-    @Order(1)
-    @Name("Bot token")
-    @Key("token")
-    @Secret
-    @NoExplanationNeeded
-    default String token() {
-        return "";
-    }
-
     /** The link on a run's card in the admin channel. An empty value shows no link. */
-    @Order(2)
+    @Order(1)
     @Name("Steward's address")
     @Key("steward-url")
     @NoExplanationNeeded

@@ -1,7 +1,6 @@
 package eu.nordtal.season.proxy.config;
 
 import eu.nordtal.season.settings.rule.Positive;
-import eu.nordtal.season.settings.rule.Required;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
 import eu.nordtal.season.spec.annotation.Explain;
 import eu.nordtal.season.spec.annotation.Key;
@@ -56,47 +55,8 @@ public interface GateSpec {
         return 300;
     }
 
-    /** The server for {@code MAINTENANCE}. */
-    @Order(9)
-    @Name("Limbo server")
-    @Key("server-limbo")
-    @Required
-    @Explain("Must match a server in velocity.toml.")
-    default String serverLimbo() {
-        return "limbo";
-    }
-
-    /** The server of Hunger Games. */
-    @Order(10)
-    @Name("Hunger Games server")
-    @Key("server-hunger-games")
-    @Required
-    @Explain("Must match a server in velocity.toml.")
-    default String serverHungerGames() {
-        return "hunger-games";
-    }
-
-    /** The server for {@code SMP}. */
-    @Order(11)
-    @Name("SMP server")
-    @Key("server-smp")
-    @Required
-    @Explain("Must match a server in velocity.toml.")
-    default String serverSmp() {
-        return "smp";
-    }
-
-    /** The server that replaces the waiting room while an update stops it. */
-    @Order(12)
-    @Name("Limbo standby server")
-    @Key("server-limbo-standby")
-    @NoExplanationNeeded
-    default String serverLimboStandby() {
-        return "limbo-standby";
-    }
-
     /** The seconds between two checks of the waiting players for a backend that accepts connections. */
-    @Order(13)
+    @Order(9)
     @Name("Limbo sweep interval (seconds)")
     @Key("limbo-sweep-interval-seconds")
     @Positive
@@ -106,7 +66,7 @@ public interface GateSpec {
     }
 
     /** The seconds after which the proxy sends a player on even without a {@code READY} message. */
-    @Order(14)
+    @Order(10)
     @Name("Limbo ready grace (seconds)")
     @Key("limbo-ready-grace-seconds")
     @NoExplanationNeeded

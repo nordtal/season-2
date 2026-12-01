@@ -168,11 +168,32 @@ public final class StewardPreview {
             final Data data = new Data(database, Clock.systemUTC());
             final AgentClient client = new AgentClient(agent.client());
             final WebSpec config = config(options.port(), discord);
+            final eu.nordtal.season.steward.config.WebEnvironmentSpec webEnv = previewWebEnvironment(options.port());
             final String discordBase = discord.start(0);
             final Web web = new Web(
                     config,
+                    webEnv,
+                    eu.nordtal.season.steward.settings.Settings.SystemEnvironment.of(
+                            webEnv,
+                            new eu.nordtal.season.steward.config.StewardEnvironmentSpec() {
+                                @Override
+                                public BunqSecrets bunq() {
+                                    return new BunqSecrets() {};
+                                }
+
+                                @Override
+                                public AgentSecrets agent() {
+                                    return new AgentSecrets() {
+                                        @Override
+                                        public String token() {
+                                            return "preview-agent-token";
+                                        }
+                                    };
+                                }
+                            },
+                            STAND_IN_ENDPOINTS),
                     () -> new Thresholds(85, 90, 36),
-                    new DiscordAuth(config.discord(), config.publicUrl(), discordBase),
+                    new DiscordAuth(config.discord(), webEnv.discord().clientSecret(), config.publicUrl(), discordBase),
                     stackOf(configs, client, database, data, scheduler),
                     client,
                     "preview-agent-token",
@@ -663,11 +684,6 @@ public final class StewardPreview {
     private static WebSpec config(final int port, final StandInDiscord discord) {
         return new WebSpec() {
             @Override
-            public int port() {
-                return port;
-            }
-
-            @Override
             public String publicUrl() {
                 return "http://localhost:" + port;
             }
@@ -692,21 +708,9 @@ public final class StewardPreview {
                 return new AvatarSpec() {};
             }
 
-            // A key that lives for this run only, so an authenticator app can be added and used here.
-            @Override
-            public String totpKey() {
-                return PREVIEW_TOTP_KEY;
-            }
-
             @Override
             public WebPushSpec webPush() {
                 return new WebPushSpec() {};
-            }
-
-            // A key and a client that live for this run only, so the backups page offers Google Drive.
-            @Override
-            public String backupKey() {
-                return PREVIEW_TOTP_KEY;
             }
 
             @Override
@@ -716,15 +720,54 @@ public final class StewardPreview {
         };
     }
 
+    private static eu.nordtal.season.steward.config.WebEnvironmentSpec previewWebEnvironment(final int port) {
+        return new eu.nordtal.season.steward.config.WebEnvironmentSpec() {
+            @Override
+            public int port() {
+                return port;
+            }
+
+            @Override
+            public String totpKey() {
+                return PREVIEW_TOTP_KEY;
+            }
+
+            @Override
+            public String backupKey() {
+                return PREVIEW_TOTP_KEY;
+            }
+
+            @Override
+            public DiscordSecrets discord() {
+                return new DiscordSecrets() {
+                    @Override
+                    public String clientSecret() {
+                        return StandInDiscord.CLIENT_SECRET;
+                    }
+                };
+            }
+
+            @Override
+            public GoogleDriveSecrets googleDrive() {
+                return new GoogleDriveSecrets() {
+                    @Override
+                    public String clientSecret() {
+                        return "preview";
+                    }
+                };
+            }
+
+            @Override
+            public WebPushSecrets webPush() {
+                return new WebPushSecrets() {};
+            }
+        };
+    }
+
     private static final WebSpec.GoogleDriveSpec PREVIEW_DRIVE = new WebSpec.GoogleDriveSpec() {
         @Override
         public String clientId() {
             return "preview.apps.googleusercontent.com";
-        }
-
-        @Override
-        public String clientSecret() {
-            return "preview";
         }
     };
 

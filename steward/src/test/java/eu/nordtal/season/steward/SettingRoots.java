@@ -64,7 +64,6 @@ public final class SettingRoots {
             new Root("steward", Colours.GROUP),
             new Root("steward", NetworkSettings.SOUNDS),
             restart("proxy", "gate", "eu.nordtal.season.proxy.config.GateSpec"),
-            live("proxy", "network", "eu.nordtal.season.proxy.config.NetworkSpec"),
             live("proxy", "pack", "eu.nordtal.season.proxy.config.PackSpec"),
             new Root("steward", NetworkSettings.NPC_DIALOGUE),
             new Root("steward", NetworkSettings.PRICES),

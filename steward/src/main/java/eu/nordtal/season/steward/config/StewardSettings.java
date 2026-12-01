@@ -50,8 +50,36 @@ public final class StewardSettings {
         return settings.load(alertsGroup());
     }
 
+    public static Group<WebSpec> webGroup() {
+        return Group.of("web", WebSpec.class).checkedBy(StewardSettings::checkWeb);
+    }
+
     public static Setting<WebSpec> web(final Settings settings) throws SettingsException {
-        return settings.load(Group.of("web", WebSpec.class).checkedBy(StewardSettings::checkWeb));
+        return settings.load(webGroup());
+    }
+
+    /** Loads the deploy-only web port and secrets from the environment alone. */
+    public static WebEnvironmentSpec webEnvironment() throws SettingsException {
+        return webEnvironment(ENVIRONMENT);
+    }
+
+    /** Loads the deploy-only web port and secrets from {@code environment}. */
+    public static WebEnvironmentSpec webEnvironment(final Environment environment) throws SettingsException {
+        return EnvironmentSettings.of(environment)
+                .load(Group.of("web", WebEnvironmentSpec.class))
+                .get();
+    }
+
+    /** Loads the deploy-only internal service tokens from the environment alone. */
+    public static StewardEnvironmentSpec stewardEnvironment() throws SettingsException {
+        return stewardEnvironment(ENVIRONMENT);
+    }
+
+    /** Loads the deploy-only internal service tokens from {@code environment}. */
+    public static StewardEnvironmentSpec stewardEnvironment(final Environment environment) throws SettingsException {
+        return EnvironmentSettings.of(environment)
+                .load(Group.of("steward", StewardEnvironmentSpec.class))
+                .get();
     }
 
     /** Reads both endpoints from the environment alone. A missing one stops the start. */

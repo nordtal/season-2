@@ -70,11 +70,11 @@ class AgentSettingsTest {
     }
 
     @Test
-    void aSlugWhereAModrinthIdBelongsIsRefused() throws Exception {
-        final Setting<RunSpec> runs = runs();
-        store.set(AgentSettings.SERVICE, "runs", "packetevents-project", "packetevents");
-
-        final SettingsException refused = assertThrows(SettingsException.class, runs::reload);
+    void aSlugWhereAModrinthIdBelongsIsRefused() {
+        final SettingsException refused = assertThrows(
+                SettingsException.class,
+                () -> AgentSettings.environment(AgentSettings.ENVIRONMENT.reading(
+                        key -> key.equals("NORDTAL_STEWARD_AGENT_PACKETEVENTS_PROJECT") ? "packetevents" : null)));
 
         final String message = String.valueOf(refused.getMessage()) + refused.getCause();
         assertTrue(message.contains("Modrinth project id"), message);

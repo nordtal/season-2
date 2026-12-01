@@ -41,6 +41,7 @@ final class PaymentsStartup {
      */
     static @Nullable PaymentLoop start(
             final StewardSpec config,
+            final String bunqToken,
             final String url,
             final Tiers tiers,
             final Database database,
@@ -49,13 +50,13 @@ final class PaymentsStartup {
             final Scheduler scheduler) {
         final StewardSpec.BunqSpec settings = config.bunq();
         final Duration poll = Duration.ofSeconds(settings.pollIntervalSeconds());
-        if (settings.token().isBlank()) {
+        if (bunqToken.isBlank()) {
             announce(database, false);
             log.warn("payments off, bunq token empty: key=bunq.token");
             return null;
         }
 
-        final Bank bank = new Bank(new InternalClient(BankWire.SERVICE, url, settings.token(), timeout));
+        final Bank bank = new Bank(new InternalClient(BankWire.SERVICE, url, bunqToken, timeout));
         final Optional<BankWire.Account> account = waiting.until(
                 () -> {
                     try {

@@ -30,12 +30,15 @@ import eu.nordtal.season.steward.backup.Schedules;
 import eu.nordtal.season.steward.bunq.PaymentLoop;
 import eu.nordtal.season.steward.config.AlertsSpec;
 import eu.nordtal.season.steward.config.ConnectionSpec;
+import eu.nordtal.season.steward.config.StewardEnvironmentSpec;
 import eu.nordtal.season.steward.config.StewardSettings;
 import eu.nordtal.season.steward.config.StewardSpec;
+import eu.nordtal.season.steward.config.WebEnvironmentSpec;
 import eu.nordtal.season.steward.config.WebSpec;
 import eu.nordtal.season.steward.data.Data;
 import eu.nordtal.season.steward.metric.MetricRecorder;
 import eu.nordtal.season.steward.settings.InboxTrial;
+import eu.nordtal.season.steward.settings.Settings;
 import eu.nordtal.season.steward.stack.PluginsForward;
 import eu.nordtal.season.steward.stack.StackApi;
 import java.time.Clock;
@@ -123,6 +126,8 @@ public final class Steward {
             Setting<StewardSpec> handle,
             StewardSpec config,
             WebSpec web,
+            WebEnvironmentSpec webEnvironment,
+            StewardEnvironmentSpec stewardEnvironment,
             ConnectionSpec connections,
             Setting<AlertsSpec> alerts,
             DatabaseSpec database,
@@ -138,6 +143,8 @@ public final class Steward {
         try {
             final Setting<StewardSpec> handle = StewardSettings.steward(settings);
             final WebSpec web = StewardSettings.web(settings).get();
+            final WebEnvironmentSpec webEnvironment = StewardSettings.webEnvironment();
+            final StewardEnvironmentSpec stewardEnvironment = StewardSettings.stewardEnvironment();
             final Setting<AlertsSpec> alerts = StewardSettings.alerts(settings);
             // Publishes the network's groups before any server asks for them.
             settings.load(NetworkSettings.PLAYERS);
@@ -154,6 +161,8 @@ public final class Steward {
                     handle,
                     handle.get(),
                     web,
+                    webEnvironment,
+                    stewardEnvironment,
                     connections,
                     alerts,
                     databaseConfig,
@@ -169,8 +178,10 @@ public final class Steward {
 
     private static int serveNetwork(final Configs configs, final Database database, final Scheduler scheduler) {
         final StewardSpec config = configs.config();
-        final AgentClient agent = agentOf(config, configs.connections().agentUrl());
-        if (config.agent().token().isBlank()) {
+        final String agentToken = configs.stewardEnvironment().agent().token();
+        final AgentClient agent =
+                agentOf(config, agentToken, configs.connections().agentUrl());
+        if (agentToken.isBlank()) {
             log.warn("agent token empty: key=agent.token group=steward");
         }
         try (MetricRecorder recorder =
@@ -181,9 +192,9 @@ public final class Steward {
     }
 
     /** Returns the client of steward-agent that the curves and the web share. */
-    private static AgentClient agentOf(final StewardSpec config, final String url) {
-        return new AgentClient(new InternalClient(
-                AgentWire.SERVICE, url, config.agent().token(), Duration.ofSeconds(config.httpTimeoutSeconds())));
+    private static AgentClient agentOf(final StewardSpec config, final String token, final String url) {
+        return new AgentClient(
+                new InternalClient(AgentWire.SERVICE, url, token, Duration.ofSeconds(config.httpTimeoutSeconds())));
     }
 
     private static int serveWithAgent(
@@ -213,23 +224,31 @@ public final class Steward {
             final Data data,
             final Scheduler scheduler) {
         final WebSpec webConfig = configs.web();
-        final StewardSpec config = configs.config();
+        final WebEnvironmentSpec webEnv = configs.webEnvironment();
+        final StewardEnvironmentSpec stewardEnv = configs.stewardEnvironment();
         if (webConfig.webPush().publicKey().isBlank()) {
             log.warn("vapid keypair missing: group=web");
         }
         final AlertsSpec alerts = configs.alerts().get();
         final Web web = new Web(
                 webConfig,
+                webEnv,
+                Settings.SystemEnvironment.of(webEnv, stewardEnv, configs.connections()),
                 () -> new Thresholds(alerts.diskPercent(), alerts.memoryPercent(), alerts.backupAgeHours()),
-                new DiscordAuth(webConfig.discord(), webConfig.publicUrl(), DiscordAuth.DISCORD_API, CLOCK),
+                new DiscordAuth(
+                        webConfig.discord(),
+                        webEnv.discord().clientSecret(),
+                        webConfig.publicUrl(),
+                        DiscordAuth.DISCORD_API,
+                        CLOCK),
                 stack,
                 agent,
-                config.agent().token(),
+                stewardEnv.agent().token(),
                 data,
                 configs.languages(),
                 CLOCK,
                 scheduler);
-        web.start(webConfig.port());
+        web.start(webEnv.port());
         stack.warm();
         return web;
     }
@@ -306,6 +325,7 @@ public final class Steward {
         final DatabaseSpec databaseConfig = configs.database();
         try (PaymentLoop paymentLoop = PaymentsStartup.start(
                         config,
+                        configs.stewardEnvironment().bunq().token(),
                         configs.connections().bunqUrl(),
                         configs.tiers(),
                         database,

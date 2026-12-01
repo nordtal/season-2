@@ -144,6 +144,8 @@ public class AccessBot implements AutoCloseable {
         try {
             SchemaCheck.validate(database.dataSource());
             final DatabaseSettings settings = BotSettings.stored(database.dataSource());
+            final eu.nordtal.season.discordbot.config.BotEnvironmentSpec botEnv = BotSettings.botEnvironment();
+            final String guildId = BotSettings.accessEnvironment().guildId();
             final BotSpec botConfig = BotSettings.bot(settings).get();
             final LanguageAndTimeSpec languageAndTime =
                     settings.load(NetworkSettings.LANGUAGE_AND_TIME).get();
@@ -161,9 +163,9 @@ public class AccessBot implements AutoCloseable {
 
             final CoreServices core =
                     loadCoreServices(accessConfig, network, season, languageAndTime, tiers, onboarding);
-            this.jda = connectJda(botConfig, season.get());
+            this.jda = connectJda(botEnv.token(), season.get());
 
-            final DiscordWiring wiring = wireDiscord(jda, accessConfig, core, botConfig.stewardUrl());
+            final DiscordWiring wiring = wireDiscord(jda, guildId, accessConfig, core, botConfig.stewardUrl());
             publishAndReconcile(jda, core.languages(), core.tiers(), core.messages(), core.documents(), wiring);
 
             this.signals = finishStartup(
@@ -314,8 +316,8 @@ public class AccessBot implements AutoCloseable {
                 onboarding);
     }
 
-    private JDA connectJda(final BotSpec botConfig, final SeasonSpec season) throws InterruptedException {
-        final JDA connected = JDABuilder.createLight(botConfig.token())
+    private JDA connectJda(final String token, final SeasonSpec season) throws InterruptedException {
+        final JDA connected = JDABuilder.createLight(token)
                 .enableIntents(GatewayIntent.GUILD_MEMBERS, GatewayIntent.GUILD_MODERATION)
                 .setMemberCachePolicy(MemberCachePolicy.ALL)
                 .setChunkingFilter(ChunkingFilter.ALL)
@@ -333,7 +335,11 @@ public class AccessBot implements AutoCloseable {
     }
 
     private DiscordWiring wireDiscord(
-            final JDA jda, final AccessSpec accessConfig, final CoreServices core, final String stewardUrl) {
+            final JDA jda,
+            final String guildId,
+            final AccessSpec accessConfig,
+            final CoreServices core,
+            final String stewardUrl) {
         final AdminLog admin = new AdminLog(
                 jda,
                 accessConfig,
@@ -344,9 +350,10 @@ public class AccessBot implements AutoCloseable {
                 stewardUrl);
         final GuildRoles guildRoles = GuildRoles.stored(database.jdbi(), admin::alert);
         final Executor onboardingLane = scheduler.serial();
-        final Onboarding onboarding = onboarding(jda, accessConfig, core, guildRoles, admin, onboardingLane);
+        final Onboarding onboarding = onboarding(jda, guildId, accessConfig, core, guildRoles, admin, onboardingLane);
         final AccessRoles roles = new AccessRoles(
                 jda,
+                guildId,
                 accessConfig,
                 core.languages(),
                 guildRoles,
@@ -358,8 +365,8 @@ public class AccessBot implements AutoCloseable {
                 clock);
         final BookingReaction bookings = new BookingReaction(roles, admin);
         final AdminTree adminTree = AdminTree.using(database.dataSource());
-        final GuildState guildState = new GuildState(jda, accessConfig, access, adminTree, database.jdbi());
-        final AdminRole adminRole = new AdminRole(jda, accessConfig, guildRoles, adminTree, admin);
+        final GuildState guildState = new GuildState(jda, guildId, access, adminTree, database.jdbi());
+        final AdminRole adminRole = new AdminRole(jda, guildId, guildRoles, adminTree, admin);
         final OnboardingFlow onboardingFlow =
                 new OnboardingFlow(onboarding, core.languages(), guildRoles, core.renderer(), replies, onboardingLane);
 
@@ -376,6 +383,7 @@ public class AccessBot implements AutoCloseable {
 
         return finishWiring(
                 jda,
+                guildId,
                 accessConfig,
                 core,
                 admin,
@@ -387,11 +395,12 @@ public class AccessBot implements AutoCloseable {
                 purchaseFlow,
                 onboarding,
                 onboardingFlow,
-                new LockedRoles(accessConfig.guildId(), guildRoles, roles, scheduler.serial()));
+                new LockedRoles(guildId, guildRoles, roles, scheduler.serial()));
     }
 
     private Onboarding onboarding(
             final JDA jda,
+            final String guildId,
             final AccessSpec accessConfig,
             final CoreServices core,
             final GuildRoles guildRoles,
@@ -399,7 +408,7 @@ public class AccessBot implements AutoCloseable {
             final Executor lane) {
         return new Onboarding(
                 jda,
-                accessConfig.guildId(),
+                guildId,
                 core.languages(),
                 fixedRoles(accessConfig),
                 core.onboarding(),
@@ -424,6 +433,7 @@ public class AccessBot implements AutoCloseable {
 
     private DiscordWiring finishWiring(
             final JDA jda,
+            final String guildId,
             final AccessSpec accessConfig,
             final CoreServices core,
             final AdminLog admin,
@@ -436,8 +446,8 @@ public class AccessBot implements AutoCloseable {
             final Onboarding onboarding,
             final OnboardingFlow onboardingFlow,
             final LockedRoles lockedRoles) {
-        final ChannelList channels = new ChannelList(
-                jda, accessConfig.guildId(), GuildChannels.using(database.dataSource()), scheduler.serial());
+        final ChannelList channels =
+                new ChannelList(jda, guildId, GuildChannels.using(database.dataSource()), scheduler.serial());
         jda.addEventListener(
                 channels,
                 guildState,

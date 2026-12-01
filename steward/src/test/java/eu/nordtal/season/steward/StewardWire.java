@@ -143,6 +143,7 @@ public final class StewardWire {
             AdminTree.Revocation.class,
             PackExemptionApi.Exempted.class,
             Settings.PageSettings.class,
+            Settings.SystemEnvironment.class,
             GameDataRoutes.GameData.class,
             ConsoleCommands.ConsoleTree.class,
             StackApi.ServiceTable.class,

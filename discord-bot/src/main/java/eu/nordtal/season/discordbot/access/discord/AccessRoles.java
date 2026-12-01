@@ -44,6 +44,7 @@ public final class AccessRoles {
     private static final int EXPIRED_LOOKBACK_HOURS = 48;
 
     private final JDA jda;
+    private final String guildId;
     private final AccessSpec config;
     private final GuildLanguages languages;
     private final GuildRoles roles;
@@ -58,6 +59,7 @@ public final class AccessRoles {
 
     public AccessRoles(
             final JDA jda,
+            final String guildId,
             final AccessSpec config,
             final GuildLanguages languages,
             final GuildRoles roles,
@@ -69,6 +71,7 @@ public final class AccessRoles {
             final Clock clock) {
         this.clock = java.util.Objects.requireNonNull(clock, "clock");
         this.jda = jda;
+        this.guildId = guildId;
         this.config = config;
         this.languages = languages;
         this.roles = roles;
@@ -363,7 +366,7 @@ public final class AccessRoles {
     public Optional<Member> member(final DiscordId discordId) {
         final Guild guild = guild();
         if (guild == null) {
-            throw new IllegalStateException("guild " + config.guildId() + " is not available to the"
+            throw new IllegalStateException("guild " + guildId + " is not available to the"
                     + " bot, so guild membership cannot be answered either way");
         }
         try {
@@ -381,9 +384,9 @@ public final class AccessRoles {
     }
 
     private Guild guild() {
-        final Guild guild = jda.getGuildById(config.guildId());
+        final Guild guild = jda.getGuildById(guildId);
         if (guild == null) {
-            log.error("discord server unavailable: guild={}", config.guildId());
+            log.error("discord server unavailable: guild={}", guildId);
         }
         return guild;
     }

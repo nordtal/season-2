@@ -223,9 +223,8 @@ public final class Web {
                         stack.plainLine("smp", "milestone-name"), stack.plainLine("smp", "objective-name")));
     }
 
-    private static Authenticators authenticatorsOf(final WebSpec config, final Data data, final Clock clock) {
-        return new Authenticators(
-                data.dataSource(), SecretBox.of(config.totpKey()).orElse(null), clock);
+    private static Authenticators authenticatorsOf(final String totpKey, final Data data, final Clock clock) {
+        return new Authenticators(data.dataSource(), SecretBox.of(totpKey).orElse(null), clock);
     }
 
     /**
@@ -234,6 +233,8 @@ public final class Web {
      */
     public Web(
             final WebSpec config,
+            final eu.nordtal.season.steward.config.WebEnvironmentSpec webEnvironment,
+            final Settings.SystemEnvironment systemEnvironment,
             final Supplier<Thresholds> thresholds,
             final DiscordAuth discord,
             final StackApi stack,
@@ -254,7 +255,7 @@ public final class Web {
         final Credentials localCredentials = new Credentials(data.dataSource());
         final WebAuthn localWebauthn =
                 new WebAuthn(config.webauthn().relyingPartyId(), config.publicUrl(), localCredentials);
-        final Authenticators localApps = authenticatorsOf(config, data, clock);
+        final Authenticators localApps = authenticatorsOf(webEnvironment.totpKey(), data, clock);
         this.secondFactor = new SecondFactor(
                 this::requireSession, localCredentials, this.sessions, localWebauthn, localApps, clock);
         this.authenticatorApp = new AuthenticatorApp(this::requireSession, secondFactor, localApps, this.sessions);
@@ -274,26 +275,36 @@ public final class Web {
                 data, admins, texts.messages(), ctx -> account(ctx).orElseThrow());
         this.gameData = new GameDataRoutes(GameDataStore.using(data.dataSource()));
         this.consoleCommands = new ConsoleCommands(CommandTreeStore.using(data.dataSource()));
-        this.settings = new Settings(config);
+        this.settings = new Settings(config, systemEnvironment);
         this.adminApi = new AdminApi(admins, this.sessions, ctx -> account(ctx).orElseThrow());
         this.packExemptionApi = new PackExemptionApi(
                 PackExemptions.using(data.dataSource()), ctx -> account(ctx).orElseThrow());
-        this.authFlow = new AuthFlow(config, discord, data, this.sessions, admins, clock);
+        this.authFlow = new AuthFlow(
+                config, webEnvironment.discord().clientSecret(), discord, data, this.sessions, admins, clock);
         this.updates = new Updates(data, ctx -> account(ctx).orElseThrow(), secondFactor::requireStepUp);
         this.pack = new PackApi(PackBuildStore.using(data.dataSource()));
         this.season = new SeasonRoutes(
                 data, ctx -> account(ctx).orElseThrow(), stack::online, secondFactor::requireStepUp, clock);
         this.deployments = new AgentApi(agent, !agentToken.isBlank());
         this.backupDestinations = backupDestinationsOf(
-                config, agentToken, data, clock, () -> live.ring(Topic.BACKUP_DESTINATIONS, Topic.JOURNAL));
+                config,
+                webEnvironment,
+                agentToken,
+                data,
+                clock,
+                () -> live.ring(Topic.BACKUP_DESTINATIONS, Topic.JOURNAL));
         final PushSubscriptions localPushSubscriptions = new PushSubscriptions(data.dataSource());
         this.profile = profileOf(localCredentials, localApps, data, localWebauthn);
-        final AlertWiring wiring = wireAlerts(config, thresholds, stack, data, localPushSubscriptions, clock);
+        final AlertWiring wiring =
+                wireAlerts(config, webEnvironment, thresholds, stack, data, localPushSubscriptions, clock);
         this.alertMonitor = wiring.monitor();
         this.alertRouter = wiring.router();
         this.alerts = new AlertRoutes(this::requireSession, wiring.monitor(), wiring.preferences());
         this.push = new PushEndpoints(
-                this::requireSession, localPushSubscriptions, wiring.router(), WebPushSender.keysOf(config.webPush()));
+                this::requireSession,
+                localPushSubscriptions,
+                wiring.router(),
+                WebPushSender.keysOf(config.webPush(), webEnvironment.webPush().privateKey()));
         watchLive(this.live, data, clock);
         this.overrides = MessageOverrideStore.using(data.dataSource());
     }
@@ -314,19 +325,24 @@ public final class Web {
     /** The routes that connect Google accounts for remote backup copies. Without a backup key they offer nothing. */
     private DestinationRoutes backupDestinationsOf(
             final WebSpec config,
+            final eu.nordtal.season.steward.config.WebEnvironmentSpec webEnvironment,
             final String agentToken,
             final Data data,
             final Clock clock,
             final Runnable onChange) {
-        final @Nullable SecretBox box = SecretBox.of(config.backupKey()).orElse(null);
+        final @Nullable SecretBox box = SecretBox.of(webEnvironment.backupKey()).orElse(null);
         return new DestinationRoutes(
                 box == null ? null : new Destinations(data.dataSource(), box),
                 new GoogleDrive(
                         config.googleDrive().clientId(),
-                        config.googleDrive().clientSecret(),
+                        webEnvironment.googleDrive().clientSecret(),
                         GoogleDrive.Endpoints.GOOGLE),
                 config.publicUrl(),
-                Map.of(BackupDestinationWire.STACK, agentToken, BackupDestinationWire.PLANE, config.planeBackupToken()),
+                Map.of(
+                        BackupDestinationWire.STACK,
+                        agentToken,
+                        BackupDestinationWire.PLANE,
+                        webEnvironment.planeBackupToken()),
                 data.audit(),
                 ctx -> account(ctx).orElseThrow(),
                 clock,
@@ -404,12 +420,14 @@ public final class Web {
     /** Measures the stack, raises alerts as rows and routes them to push and the admin channel. */
     private AlertWiring wireAlerts(
             final WebSpec config,
+            final eu.nordtal.season.steward.config.WebEnvironmentSpec webEnvironment,
             final Supplier<Thresholds> thresholds,
             final StackApi stack,
             final Data data,
             final PushSubscriptions localPushSubscriptions,
             final Clock clock) {
-        final com.interaso.webpush.@Nullable VapidKeys localVapidKeys = WebPushSender.keysOf(config.webPush());
+        final com.interaso.webpush.@Nullable VapidKeys localVapidKeys =
+                WebPushSender.keysOf(config.webPush(), webEnvironment.webPush().privateKey());
         final AlertBook book = AlertBook.using(data.dataSource());
         final AdminTree tree = admins;
         final AlertPreferences preferences = new AlertPreferences(data.dataSource());

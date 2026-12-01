@@ -58,14 +58,41 @@ public final class BotSettings {
                 SettingStore.using(dataSource), SERVICE, ENVIRONMENT, LoggerFactory.getLogger(BotSettings.class));
     }
 
-    /** Loads the bot group. The Discord token comes from the environment only. */
+    /** Loads the bot token from the environment alone. */
+    public static BotEnvironmentSpec botEnvironment() throws SettingsException {
+        return botEnvironment(ENVIRONMENT);
+    }
+
+    /** Loads the bot token from {@code environment}. */
+    public static BotEnvironmentSpec botEnvironment(final Environment environment) throws SettingsException {
+        return EnvironmentSettings.of(environment)
+                .load(Group.of("bot", BotEnvironmentSpec.class)
+                        .checkedBy(config -> Checks.requireSecret("token", "NORDTAL_BOT_TOKEN", config.token())))
+                .get();
+    }
+
+    /** Loads the Discord server ID from the environment alone. */
+    public static AccessEnvironmentSpec accessEnvironment() throws SettingsException {
+        return accessEnvironment(ENVIRONMENT);
+    }
+
+    /** Loads the Discord server ID from {@code environment}. */
+    public static AccessEnvironmentSpec accessEnvironment(final Environment environment) throws SettingsException {
+        return EnvironmentSettings.of(environment)
+                .load(Group.of("access", AccessEnvironmentSpec.class)
+                        .checkedBy(config -> requireSnowflake("guild-id", config.guildId())))
+                .get();
+    }
+
+    /** Loads the bot group. */
     public static Setting<BotSpec> bot(final Settings settings) throws SettingsException {
-        return settings.load(Group.of("bot", BotSpec.class)
-                .checkedBy(config -> Checks.requireSecret("token", "NORDTAL_BOT_TOKEN", config.token())));
+        return settings.load(Group.of("bot", BotSpec.class));
     }
 
     static Group<AccessSpec> accessGroup(final Languages network) {
-        return Group.of("access", AccessSpec.class).checkedBy(config -> validateAccess(config, network));
+        return Group.of("access", AccessSpec.class)
+                .checkedBy(config -> validateAccess(config, network))
+                .whileRunning();
     }
 
     public static Setting<AccessSpec> access(final Settings settings, final Languages network)
@@ -80,8 +107,6 @@ public final class BotSettings {
 
     /** Requires every snowflake to be numeric. */
     private static void validateAccess(final AccessSpec config, final Languages network) {
-        requireSnowflake("guild-id", config.guildId());
-
         final Set<String> names = new HashSet<>();
         requireRoleName("role-names.access", config.roleNames().access(), names);
         requireRoleName("role-names.donor", config.roleNames().donor(), names);

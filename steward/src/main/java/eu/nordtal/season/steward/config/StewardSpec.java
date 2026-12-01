@@ -2,16 +2,14 @@ package eu.nordtal.season.steward.config;
 
 import eu.nordtal.season.settings.rule.Positive;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
-import eu.nordtal.season.spec.annotation.Explain;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
 import eu.nordtal.season.spec.annotation.Order;
-import eu.nordtal.season.spec.annotation.Secret;
 import java.util.List;
 
 /**
- * Holds the {@code steward} group: the bank, the clocks and the agent that Steward asks.
+ * Holds the {@code steward} group: the bank polling policy and the scheduled clocks.
  * The {@code runs} group of steward-agent holds where versions come from.
  */
 @ConfigSpec
@@ -48,23 +46,8 @@ public interface StewardSpec {
     @NoExplanationNeeded
     UpdateSpec update();
 
-    @Order(17)
-    @Name("Agent")
-    @Key("agent")
-    @NoExplanationNeeded
-    AgentSpec agent();
-
     @ConfigSpec
     interface BunqSpec {
-
-        @Order(2)
-        @Name("Token")
-        @Key("token")
-        @Secret
-        @Explain("An empty token disables payments.")
-        default String token() {
-            return "";
-        }
 
         @Order(3)
         @Name("Poll interval (seconds)")
@@ -82,19 +65,6 @@ public interface StewardSpec {
         @NoExplanationNeeded
         default int recentPaymentCount() {
             return 50;
-        }
-    }
-
-    @ConfigSpec
-    interface AgentSpec {
-
-        @Order(2)
-        @Name("Token")
-        @Key("token")
-        @Secret
-        @Explain("Without this token, Steward cannot show or change containers.")
-        default String token() {
-            return "";
         }
     }
 

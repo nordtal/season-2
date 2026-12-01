@@ -65,15 +65,12 @@ class ProxySettingsTest {
                 config.playtimeFlushIntervalSeconds(),
                 "five minutes is the decided flush interval - a proxy crash "
                         + "costing up to five minutes of playtime is the accepted trade");
-        assertEquals("limbo", config.serverLimbo());
-        assertEquals("hunger-games", config.serverHungerGames());
-        assertEquals("smp", config.serverSmp());
     }
 
     @Test
     void theServerNamesDefaultToTheModuleDirectoryNames() throws Exception {
         // The defaults are the module directory names, the runtime identity of the three Paper plugins.
-        final GateSpec config = store.checked("proxy", Group.of("gate", GateSpec.class), values);
+        final GateServersSpec config = gateServers();
 
         assertEquals("limbo", config.serverLimbo(), "MAINTENANCE routes here");
         assertEquals("hunger-games", config.serverHungerGames(), "Hunger Games routes here");
@@ -81,12 +78,12 @@ class ProxySettingsTest {
     }
 
     @Test
-    void aBlankServerNameIsRejected() throws Exception {
+    void aBlankServerNameIsRejected() {
         // A name that could never resolve to a registered server is a mistake; a velocity.toml mismatch is not.
         values.put("server-limbo", "");
 
         final SettingsException error = assertThrows(
-                SettingsException.class, () -> store.checked("proxy", Group.of("gate", GateSpec.class), values));
+                SettingsException.class, () -> store.checked("proxy", Group.of("gate", GateServersSpec.class), values));
         assertTrue(error.getMessage().contains("server-limbo"), error.getMessage());
     }
 
@@ -152,12 +149,21 @@ class ProxySettingsTest {
 
     /** Takes the proxy's database settings from an environment holding what {@link #values} names. */
     private DatabaseSpec database() throws SettingsException {
-        return EnvironmentSettings.of(
-                        Environment.of("NORDTAL_PROXY").withMain("proxy").reading(name -> {
-                            final Object value = values.get(name);
-                            return value == null ? null : value.toString();
-                        }))
+        return EnvironmentSettings.of(environment())
                 .load(Group.of("database", DatabaseSpec.class).checkedBy(DatabasePool::check))
                 .get();
+    }
+
+    private GateServersSpec gateServers() throws SettingsException {
+        return EnvironmentSettings.of(environment())
+                .load(Group.of("gate", GateServersSpec.class))
+                .get();
+    }
+
+    private Environment environment() {
+        return Environment.of("NORDTAL_PROXY").withMain("proxy").reading(name -> {
+            final Object value = values.get(name);
+            return value == null ? null : value.toString();
+        });
     }
 }

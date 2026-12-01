@@ -4,6 +4,7 @@ import eu.nordtal.season.common.Platform;
 import eu.nordtal.season.common.time.Waiting;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.Topology;
+import eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec;
 import eu.nordtal.season.stewardagent.config.RunSpec;
 import eu.nordtal.season.stewardagent.plan.PluginFiles;
 import eu.nordtal.season.stewardagent.plan.PluginsApi;
@@ -27,16 +28,19 @@ import java.util.function.Supplier;
 final class RunRoutes {
 
     private final Supplier<RunSpec> config;
+    private final AgentEnvironmentSpec environment;
     private final PluginDirectory plugins;
     private final PluginsApi pluginsApi;
     private final Supplier<AgentWire.Topology> topology;
 
     RunRoutes(
             final Supplier<RunSpec> config,
+            final AgentEnvironmentSpec environment,
             final PluginDirectory plugins,
             final Clock clock,
             final Supplier<AgentWire.Topology> topology) {
         this.config = config;
+        this.environment = environment;
         this.topology = topology;
         this.plugins = plugins;
         final RunSpec now = config.get();
@@ -44,26 +48,26 @@ final class RunRoutes {
                 () -> topology.get().servers(),
                 plugins,
                 new Modrinth(SourceHttp.over(SourceHttp.client(
-                        Duration.ofSeconds(now.httpTimeoutSeconds()), now.githubToken(), Waiting.on(clock)))),
-                Path.of(now.volumesRoot()),
+                        Duration.ofSeconds(now.httpTimeoutSeconds()), environment.githubToken(), Waiting.on(clock)))),
+                Path.of(environment.volumesRoot()),
                 Platform.MINECRAFT,
                 Map.of(
-                        Topology.PACKETEVENTS, now.packetEventsProject(),
-                        Topology.VOICE_CHAT, now.voiceChatProject(),
-                        Topology.VOICE_CHAT_PROXY, now.voiceChatProject(),
-                        Topology.PRISM, now.prismProject(),
-                        Topology.NBT_API, now.nbtApiProject()),
+                        Topology.PACKETEVENTS, environment.packetEventsProject(),
+                        Topology.VOICE_CHAT, environment.voiceChatProject(),
+                        Topology.VOICE_CHAT_PROXY, environment.voiceChatProject(),
+                        Topology.PRISM, environment.prismProject(),
+                        Topology.NBT_API, environment.nbtApiProject()),
                 clock);
     }
 
     void register(final JavalinConfig config) {
         config.routes.get(
-                AgentWire.PLAN, ctx -> ctx.json(PlanView.of(Runs.resolve(this.config.get(), topology.get(), plugins))));
+                AgentWire.PLAN,
+                ctx -> ctx.json(PlanView.of(Runs.resolve(this.config.get(), environment, topology.get(), plugins))));
         config.routes.get(AgentWire.PLUGINS, pluginsApi::list);
         config.routes.get(AgentWire.PLUGIN_SEARCH, pluginsApi::search);
         config.routes.post(AgentWire.PLUGINS, pluginsApi::add);
-        final PluginFiles files =
-                new PluginFiles(pluginsApi::plugins, Path.of(this.config.get().volumesRoot()));
+        final PluginFiles files = new PluginFiles(pluginsApi::plugins, Path.of(environment.volumesRoot()));
         config.routes.get(AgentWire.PLUGIN_FILES, files::list);
         config.routes.get(AgentWire.PLUGIN_FILE, files::read);
         config.routes.post(AgentWire.PLUGIN_FILE, files::save);

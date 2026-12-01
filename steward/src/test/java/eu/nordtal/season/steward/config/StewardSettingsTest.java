@@ -48,9 +48,11 @@ class StewardSettingsTest {
     @Test
     void noBankTokenIsAValidDeployment() throws Exception {
         final StewardSpec.BunqSpec bunq = steward().get().bunq();
+        final StewardEnvironmentSpec environment =
+                StewardSettings.stewardEnvironment(StewardSettings.ENVIRONMENT.reading(key -> null));
 
         // An empty value is the default and loads, so a season without a bank account starts.
-        assertEquals("", bunq.token());
+        assertEquals("", environment.bunq().token());
         assertEquals(30, bunq.pollIntervalSeconds());
         assertEquals(50, bunq.recentPaymentCount());
     }
@@ -60,13 +62,13 @@ class StewardSettingsTest {
         store.set(StewardSettings.SERVICE, "steward", "bunq.poll-interval-seconds", 45)
                 .set(StewardSettings.SERVICE, "steward", "bunq.recent-payment-count", 10);
 
-        final StewardSpec.BunqSpec bunq = StewardSettings.steward(store.settings(
-                        StewardSettings.SERVICE,
-                        StewardSettings.ENVIRONMENT.reading(Map.of("NORDTAL_STEWARD_BUNQ_TOKEN", "a-token")::get)))
+        final StewardSpec.BunqSpec bunq = StewardSettings.steward(store.settings(StewardSettings.SERVICE))
                 .get()
                 .bunq();
+        final StewardEnvironmentSpec environment = StewardSettings.stewardEnvironment(
+                StewardSettings.ENVIRONMENT.reading(Map.of("NORDTAL_STEWARD_BUNQ_TOKEN", "a-token")::get));
 
-        assertEquals("a-token", bunq.token());
+        assertEquals("a-token", environment.bunq().token());
         assertEquals(45, bunq.pollIntervalSeconds());
         assertEquals(10, bunq.recentPaymentCount());
     }

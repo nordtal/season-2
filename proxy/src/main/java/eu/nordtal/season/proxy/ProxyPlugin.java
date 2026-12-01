@@ -40,6 +40,7 @@ import eu.nordtal.season.proxy.command.CommandGate;
 import eu.nordtal.season.proxy.command.CommandTrees;
 import eu.nordtal.season.proxy.command.InfoTexts;
 import eu.nordtal.season.proxy.command.PrivateMessages;
+import eu.nordtal.season.proxy.config.GateServersSpec;
 import eu.nordtal.season.proxy.config.GateSpec;
 import eu.nordtal.season.proxy.config.NetworkSpec;
 import eu.nordtal.season.proxy.config.PackSpec;
@@ -157,6 +158,7 @@ public final class ProxyPlugin {
             HikariDataSource pool,
             DatabaseSpec database,
             GateSpec gate,
+            GateServersSpec gateServers,
             Setting<PackSpec> pack,
             PublishedPackStore publishedPackStore,
             AtomicReference<Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack>> publishedPacks,
@@ -217,9 +219,14 @@ public final class ProxyPlugin {
     /** Opens the pool and reads the settings groups. */
     private Loaded load() throws SettingsException {
         final Environment environment = Environment.of("NORDTAL_PROXY").withMain("proxy");
-        final DatabaseSpec database = EnvironmentSettings.of(environment)
-                .load(Group.of("database", DatabaseSpec.class).checkedBy(DatabasePool::check))
+        final EnvironmentSettings deploy = EnvironmentSettings.of(environment);
+        final DatabaseSpec database = deploy.load(
+                        Group.of("database", DatabaseSpec.class).checkedBy(DatabasePool::check))
                 .get();
+        final GateServersSpec gateServers =
+                deploy.load(Group.of("gate", GateServersSpec.class)).get();
+        final NetworkSpec network =
+                deploy.load(Group.of("network", NetworkSpec.class)).get();
         final HikariDataSource opened = DatabasePool.open(database, "proxy-access");
         this.pool = opened;
         final DatabaseSettings settings =
@@ -230,9 +237,6 @@ public final class ProxyPlugin {
         final PublishedPackStore publishedPackStore = PublishedPackStore.using(opened);
         final AtomicReference<Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack>> publishedPacks =
                 new AtomicReference<>(publishedPackStore.readAll());
-        final NetworkSpec network = settings.load(
-                        Group.of("network", NetworkSpec.class).whileRunning())
-                .get();
         final Setting<QueueSpec> queue =
                 settings.load(Group.of("queue", QueueSpec.class).whileRunning());
         final ToneColours colours =
@@ -252,6 +256,7 @@ public final class ProxyPlugin {
                 opened,
                 database,
                 gate,
+                gateServers,
                 pack,
                 publishedPackStore,
                 publishedPacks,
@@ -309,7 +314,7 @@ public final class ProxyPlugin {
         final LoginRoster roster = new LoginRoster();
         final MessageRenderer renderer = MessageRenderer.of(loaded.messages(), Names.BARE, roster.cards(() -> prestige))
                 .reading(documents);
-        final NetworkServers servers = NetworkServers.from(loaded.gate());
+        final NetworkServers servers = NetworkServers.from(loaded.gateServers());
         final ProxyRole role = ProxyRole.of(loaded.network().standby());
         final InetSocketAddress publicAddress =
                 SwapAddresses.publicAddress(loaded.network().publicAddress()).orElse(null);

@@ -80,7 +80,7 @@ final class Kinds {
         // Held services are removed first, since starting one to verify it is what the hold forbids.
         final List<String> holds = runner.held();
         final AgentWire.Topology topology = runner.topology();
-        final UpdatePlan plan = Runs.resolve(runner.config, topology, runner.plugins)
+        final UpdatePlan plan = Runs.resolve(runner.config, runner.environment, topology, runner.plugins)
                 .onlyServices(scope)
                 .withoutServices(holds);
         final Work planned = ForeignImages.withImages(Work.of(plan), images, topology, scope)
@@ -297,7 +297,8 @@ final class Kinds {
                 log.warn("migration not run: cause={}", migrated.message());
                 throw new Run.Abort();
             }
-            final ApplyResult result = Runs.apply(runner.config, runner.topology(), plan, runner.plugins);
+            final ApplyResult result =
+                    Runs.apply(runner.config, runner.environment, runner.topology(), plan, runner.plugins);
             final List<String> installed = new ArrayList<>(state.services());
             installed.addAll(resting);
             Installed.record(record, planned, result, installed);

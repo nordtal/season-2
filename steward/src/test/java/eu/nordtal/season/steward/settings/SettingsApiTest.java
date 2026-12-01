@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import eu.nordtal.season.common.id.Actor;
@@ -130,7 +129,7 @@ class SettingsApiTest {
     }
 
     @Test
-    void theSettingsApiMasksTheDiscordSignInSecretAndTheGitHubToken() throws Exception {
+    void deployOnlySecretsAreAbsentFromPublishedSettingsGroups() throws Exception {
         store.settings("steward").load(Group.of("web", WebSpec.class));
         store.set("steward", "web", "discord.client-secret", "stored-discord-secret");
         store.settings("steward-agent").load(AgentSettings.runsGroup());
@@ -141,18 +140,12 @@ class SettingsApiTest {
         final HttpResponse<String> webAnswer = read("steward", "web");
         assertEquals(200, webAnswer.statusCode());
         assertFalse(webAnswer.body().contains("stored-discord-secret"), webAnswer.body());
-        final JsonObject discordSecret = entryOf(webAnswer.body(), "discord.client-secret");
-        assertTrue(discordSecret.get("secret").getAsBoolean());
-        assertFalse(discordSecret.get("editable").getAsBoolean());
-        assertNoValue(discordSecret);
+        assertFalse(webAnswer.body().contains("\"discord.client-secret\""), webAnswer.body());
 
         final HttpResponse<String> runsAnswer = read("steward-agent", "runs");
         assertEquals(200, runsAnswer.statusCode());
         assertFalse(runsAnswer.body().contains("stored-github-token"), runsAnswer.body());
-        final JsonObject githubToken = entryOf(runsAnswer.body(), "github-token");
-        assertTrue(githubToken.get("secret").getAsBoolean());
-        assertFalse(githubToken.get("editable").getAsBoolean());
-        assertNoValue(githubToken);
+        assertFalse(runsAnswer.body().contains("\"github-token\""), runsAnswer.body());
     }
 
     private void startServer() {
@@ -182,22 +175,6 @@ class SettingsApiTest {
                                 .GET()
                                 .build(),
                         HttpResponse.BodyHandlers.ofString());
-    }
-
-    private static JsonObject entryOf(final String body, final String path) {
-        for (final JsonElement element :
-                JsonParser.parseString(body).getAsJsonObject().getAsJsonArray("entries")) {
-            final JsonObject entry = element.getAsJsonObject();
-            if (path.equals(entry.get("path").getAsString())) {
-                return entry;
-            }
-        }
-        throw new AssertionError("No entry for path " + path + " in " + body);
-    }
-
-    private static void assertNoValue(final JsonObject entry) {
-        final JsonElement value = entry.get("value");
-        assertTrue(value == null || value.isJsonNull(), "expected masked value, got " + value);
     }
 
     private HttpResponse<String> save(final String changes) throws Exception {

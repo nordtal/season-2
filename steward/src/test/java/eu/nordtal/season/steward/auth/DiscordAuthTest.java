@@ -34,17 +34,13 @@ class DiscordAuthTest {
 
     @Test
     void theMissingValueIsNamedRatherThanGuessedAt() {
-        assertEquals("discord.client-id", missingFrom(new Values()));
-        assertTrue(missingFrom(new Values().withClientId("an-application")).startsWith("discord.client-secret"));
-        assertEquals(
-                "discord.guild-id",
-                missingFrom(new Values().withClientId("an-application").withClientSecret("shh")));
+        assertEquals("discord.client-id", missingFrom(new Values(), ""));
+        assertTrue(missingFrom(new Values().withClientId("an-application"), "").startsWith("discord.client-secret"));
+        assertEquals("discord.guild-id", missingFrom(new Values().withClientId("an-application"), "shh"));
         // The admin tree in the database decides who may sign in, not a Discord role.
         assertTrue(new DiscordAuth(
-                        new Values()
-                                .withClientId("an-application")
-                                .withClientSecret("shh")
-                                .withGuildId("1234"),
+                        new Values().withClientId("an-application").withGuildId("1234"),
+                        "shh",
                         "https://steward.example")
                 .whatIsMissing()
                 .isEmpty());
@@ -55,7 +51,7 @@ class DiscordAuthTest {
         // The redirect URI must not follow the Host header.
         assertEquals(
                 "https://steward.nordtal.eu/auth/callback",
-                new DiscordAuth(new Values(), "https://steward.nordtal.eu").redirectUri());
+                new DiscordAuth(new Values(), "", "https://steward.nordtal.eu").redirectUri());
     }
 
     private static final List<String> GUIDANCE =
@@ -66,7 +62,7 @@ class DiscordAuthTest {
     @Test
     void theGuidanceNamesTheRealRedirectUri() {
         // The path derives from DiscordAuth, so the test fails when the route moves.
-        final String built = new DiscordAuth(new Values(), "https://steward.example").redirectUri();
+        final String built = new DiscordAuth(new Values(), "", "https://steward.example").redirectUri();
         final String path = built.substring("https://steward.example".length());
 
         final List<String> wrong = new ArrayList<>();
@@ -103,26 +99,20 @@ class DiscordAuthTest {
         }
     }
 
-    private static String missingFrom(final WebSpec.DiscordSpec values) {
-        return new DiscordAuth(values, "https://steward.example")
+    private static String missingFrom(final WebSpec.DiscordSpec values, final String secret) {
+        return new DiscordAuth(values, secret, "https://steward.example")
                 .whatIsMissing()
                 .orElseThrow();
     }
 
-    /** Holds the three values, each empty until a test sets it. */
+    /** Holds the non-secret Discord sign-in values, each empty until a test sets it. */
     private static final class Values implements WebSpec.DiscordSpec {
 
         private String clientId = "";
-        private String clientSecret = "";
         private String guildId = "";
 
         Values withClientId(final String value) {
             clientId = value;
-            return this;
-        }
-
-        Values withClientSecret(final String value) {
-            clientSecret = value;
             return this;
         }
 
@@ -137,11 +127,6 @@ class DiscordAuthTest {
         }
 
         @Override
-        public String clientSecret() {
-            return clientSecret;
-        }
-
-        @Override
         public String guildId() {
             return guildId;
         }
@@ -153,14 +138,14 @@ class DiscordAuthTest {
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new DiscordAuth(config, "https://steward.example", "http://discord.example"));
+                () -> new DiscordAuth(config, "", "https://steward.example", "http://discord.example"));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new DiscordAuth(config, "https://steward.example", "http://10.0.0.5:8080"));
+                () -> new DiscordAuth(config, "", "https://steward.example", "http://10.0.0.5:8080"));
 
         // Allowed are the real API and a stand-in on a loopback port.
-        assertDoesNotThrow(() -> new DiscordAuth(config, "https://steward.example", DiscordAuth.DISCORD_API));
-        assertDoesNotThrow(() -> new DiscordAuth(config, "https://steward.example", "http://127.0.0.1:18093"));
+        assertDoesNotThrow(() -> new DiscordAuth(config, "", "https://steward.example", DiscordAuth.DISCORD_API));
+        assertDoesNotThrow(() -> new DiscordAuth(config, "", "https://steward.example", "http://127.0.0.1:18093"));
     }
 
     private static final Instant NOON = Instant.parse("2026-11-23T12:00:00Z");
@@ -255,7 +240,8 @@ class DiscordAuthTest {
                     })
                     .start(0);
             auth = new DiscordAuth(
-                    new Values().withClientId("app").withClientSecret("secret").withGuildId("1234"),
+                    new Values().withClientId("app").withGuildId("1234"),
+                    "secret",
                     "https://steward.example",
                     "http://127.0.0.1:" + server.port(),
                     now::get);

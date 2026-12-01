@@ -275,7 +275,7 @@ public final class Web {
         this.consoleCommands = new ConsoleCommands(CommandTreeStore.using(data.dataSource()));
         this.settings = new Settings(config);
         this.admins = AdminTree.using(data.dataSource());
-        this.adminApi = new AdminApi(admins, ctx -> account(ctx).orElseThrow());
+        this.adminApi = new AdminApi(admins, this.sessions, ctx -> account(ctx).orElseThrow());
         this.packExemptionApi = new PackExemptionApi(
                 PackExemptions.using(data.dataSource()), ctx -> account(ctx).orElseThrow());
         this.authFlow = new AuthFlow(config, discord, data, this.sessions, admins, clock);
@@ -587,7 +587,7 @@ public final class Web {
 
             @Override
             public boolean stillSignedIn(final Context ctx) {
-                return sessions.find(ctx.cookie(Sessions.COOKIE)).isPresent();
+                return readSession(ctx).isPresent();
             }
         };
     }
@@ -607,8 +607,15 @@ public final class Web {
         if (parked.isPresent()) {
             return parked;
         }
+        final Optional<Sessions.Session> found = readSession(ctx);
+        found.ifPresent(session -> ctx.attribute(PARKED, session));
+        return found;
+    }
+
+    /** Reads the current session from PostgreSQL and ends it when the account is no longer an admin. */
+    private Optional<Sessions.Session> readSession(final Context ctx) {
         Optional<Sessions.Session> found = sessions.find(ctx.cookie(Sessions.COOKIE));
-        // The admin check runs on every request, so a revocation ends the session at its next request.
+        // The admin check runs on every request and SSE check, so a revocation ends the session immediately.
         if (found.isPresent()
                 && found.get().signedIn()
                 && !admins.isAdmin(found.get().signedInDiscordId())) {
@@ -619,7 +626,6 @@ public final class Web {
                     found.get().signedInDiscordId());
             found = Optional.empty();
         }
-        found.ifPresent(session -> ctx.attribute(PARKED, session));
         return found;
     }
 

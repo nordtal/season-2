@@ -62,7 +62,9 @@ async function sections(page: Page): Promise<Record<string, string[]>> {
     const out: Record<string, string[]> = {}
     for (const section of nav.querySelectorAll("section")) {
       const heading = section.querySelector("h2")?.textContent?.trim() ?? ""
-      out[heading] = [...section.querySelectorAll("button")].map((button) => button.textContent?.trim() ?? "")
+      out[heading] = [...section.querySelectorAll("button")].map(
+        (button) => (button.querySelector("span") ?? button).textContent?.trim() ?? "",
+      )
     }
     return out
   })
@@ -89,7 +91,7 @@ async function icon(page: Page, row: string): Promise<string> {
 async function open(page: Page) {
   await page.goto(`${base}/services/smp?tab=settings`)
   // Nordtal's groups and the plugin files arrive in two requests, in either order.
-  await page.getByRole("button", { name: "Worlds and distances", exact: true }).waitFor()
+  await page.getByRole("button", { name: /^Worlds and distances\b/ }).waitFor()
   await page.getByRole("button", { name: "CoreProtect", exact: true }).waitFor()
 }
 

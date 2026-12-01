@@ -20,6 +20,7 @@ import eu.nordtal.season.settings.Database;
 import eu.nordtal.season.settings.DatabaseSettings;
 import eu.nordtal.season.settings.DatabaseSpec;
 import eu.nordtal.season.settings.DatabaseWaiting;
+import eu.nordtal.season.settings.Environment;
 import eu.nordtal.season.settings.Setting;
 import eu.nordtal.season.settings.SettingsException;
 import eu.nordtal.season.settings.network.LanguageAndTimeSpec;
@@ -159,12 +160,21 @@ public final class Steward {
     /** Loads Steward's stored settings beside the deployment's endpoints, or returns {@code null}. */
     static @Nullable Configs configsOf(
             final DatabaseSpec databaseConfig, final ConnectionSpec connections, final Database database) {
-        final DatabaseSettings settings = StewardSettings.stored(database.dataSource(), SETTINGS_LOG);
+        return configsOf(databaseConfig, connections, database, StewardSettings.ENVIRONMENT);
+    }
+
+    /** Loads Steward's stored settings under {@code environment}, or returns {@code null}. */
+    static @Nullable Configs configsOf(
+            final DatabaseSpec databaseConfig,
+            final ConnectionSpec connections,
+            final Database database,
+            final Environment environment) {
+        final DatabaseSettings settings = StewardSettings.stored(database.dataSource(), environment, SETTINGS_LOG);
         try {
             final Setting<StewardSpec> handle = StewardSettings.steward(settings);
             final WebSpec web = StewardSettings.web(settings).get();
-            final WebEnvironmentSpec webEnvironment = StewardSettings.webEnvironment();
-            final StewardEnvironmentSpec stewardEnvironment = StewardSettings.stewardEnvironment();
+            final WebEnvironmentSpec webEnvironment = StewardSettings.webEnvironment(environment);
+            final StewardEnvironmentSpec stewardEnvironment = StewardSettings.stewardEnvironment(environment);
             final Setting<AlertsSpec> alerts = StewardSettings.alerts(settings);
             // Publishes the network's groups before any server asks for them.
             settings.load(NetworkSettings.PLAYERS);

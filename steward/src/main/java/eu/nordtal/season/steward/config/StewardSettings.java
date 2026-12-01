@@ -115,7 +115,12 @@ public final class StewardSettings {
     }
 
     public static DatabaseSettings stored(final DataSource dataSource, final Logger logger) {
-        return DatabaseSettings.over(SettingStore.using(dataSource), SERVICE, ENVIRONMENT, logger);
+        return stored(dataSource, ENVIRONMENT, logger);
+    }
+
+    public static DatabaseSettings stored(
+            final DataSource dataSource, final Environment environment, final Logger logger) {
+        return DatabaseSettings.over(SettingStore.using(dataSource), SERVICE, environment, logger);
     }
 
     private static void checkWeb(final WebSpec config) {

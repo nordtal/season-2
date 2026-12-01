@@ -225,7 +225,9 @@ describe("BackupsPage - the backup settings panel", () => {
     expect(asInput(await panel.findByLabelText(/^Daily/)).value).toBe("14")
     expect(panel.getByDisplayValue("04:45")).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Schedule" })).toBeNull()
-    expect(document.querySelector('[data-slot="settings-workspace"]')).toBeNull()
+    const workspace = document.querySelector('[data-slot="settings-workspace"]')
+    expect(workspace).not.toBeNull()
+    expect(workspace?.className).not.toContain("lg:h-settings-workspace")
   })
 
   it("saves a retention change into network/backup", async () => {

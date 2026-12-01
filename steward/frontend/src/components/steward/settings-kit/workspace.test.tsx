@@ -116,6 +116,28 @@ describe("SettingsWorkspace", () => {
     expect(saveBar?.className).toContain("max-lg:bottom-0")
   })
 
+  it("renders in-flow without fixed height or inner scroll area when embedded and labels the region from its heading", () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <SettingsWorkspace title="Backup settings" groups={[dirtyGroup()]} embedded>
+          <div>Controls</div>
+        </SettingsWorkspace>
+      </QueryClientProvider>,
+    )
+
+    const region = screen.getByRole("region", { name: "Backup settings" })
+    const heading = screen.getByRole("heading", { name: "Backup settings" })
+    const saveBar = container.querySelector('[data-slot="save-bar"]')
+
+    expect(region.getAttribute("aria-labelledby")).toBe(heading.id)
+    expect(region.getAttribute("aria-label")).toBeNull()
+    expect(region.className).not.toContain("lg:h-settings-workspace")
+    expect(container.querySelector('[data-slot="scroll-area-viewport"]')).toBeNull()
+    expect(saveBar).not.toBeNull()
+    expect(saveBar?.className).not.toContain("max-lg:sticky")
+  })
+
   it("puts a batch save's refusal on the group the answer names", async () => {
     vi.stubGlobal(
       "fetch",

@@ -5,9 +5,9 @@ import { TERM_ICON } from "@/components/steward/term-icons"
 import { toast } from "sonner"
 
 import { api, errorMessage, type Backup, type Run, type RunArchive } from "@/lib/api"
-import { archived, groupBackupsByRun, latestBackup } from "@/lib/backup-name"
+import { archived, groupBackupsByRun, latestBackup, type BackupGroup } from "@/lib/backup-name"
 import { bytes, count, dateTime, parseInstant, relative, NO_VALUE } from "@/lib/format"
-import { useAlerts, useBackups, useBackupSummary, useRestore, useRuns, useSchedule } from "@/lib/queries"
+import { useAlerts, useBackups, useBackupSummary, usePagedRuns, useRestore, useSchedule } from "@/lib/queries"
 import { alertsForBackups, alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
 import { choice, span, t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
@@ -29,8 +29,9 @@ import { DataTable } from "@/components/steward/data-table"
 import { BackupDestinationsPanel } from "@/pages/backup-destinations"
 import { ScheduleDialog, useBackupConfig } from "@/components/steward/group-form"
 
-const BACKUP_KINDS = ["BACKUP", "RESTORE"] as const
+const BACKUP_KINDS = ["BACKUP"] as const
 const RUNS_PAGE_SIZE = 8
+const INITIAL_ARCHIVE_GROUPS = 3
 
 /**
  * Everything about the backups. A secret is never drawn. A backup and a restore are runs like every other.
@@ -119,18 +120,18 @@ function Summary() {
   const storageValue =
     diskUsable !== undefined && diskTotal !== undefined
       ? t("steward.backups.storage-free", { free: bytes(diskUsable) })
-      : backups.data !== undefined
-        ? t("steward.backups.archives-summary", { count: allArchives.length, size: bytes(allArchivesBytes) })
-        : summary.data !== undefined
-          ? t("steward.backups.storage-unavailable")
-          : NO_VALUE
+      : summary.data !== undefined
+        ? t("steward.backups.storage-unavailable")
+        : NO_VALUE
   const storageHint =
     diskUsable !== undefined && diskTotal !== undefined
       ? t("steward.backups.storage-of", {
           used: bytes(Math.max(0, diskTotal - diskUsable)),
           total: bytes(diskTotal),
         })
-      : undefined
+      : backups.data !== undefined
+        ? t("steward.backups.archives-summary", { count: allArchives.length, size: bytes(allArchivesBytes) })
+        : undefined
 
   return (
     <div className="grid grid-cols-2 gap-x-4 gap-y-5 lg:grid-cols-3">
@@ -162,13 +163,6 @@ function Summary() {
   )
 }
 
-/** One archive row in the main catalogue table, carrying its run group metadata. */
-type DiskArchiveRow = Backup & {
-  groupKey: string
-  groupRunId?: number
-  groupFirst: boolean
-}
-
 function diskArchiveSubject(archive: Backup): string {
   if (archive.volume === "database") return t("steward.backups.database")
   if (archive.volume) return archive.volume
@@ -185,20 +179,18 @@ async function triggerArchiveDownload(file: string): Promise<void> {
   link.click()
 }
 
+function groupOffsiteState(group: BackupGroup): "all" | "partial" | "none" {
+  const copied = group.archives.filter((item) => item.offsite).length
+  if (copied === 0) return "none"
+  return copied === group.archives.length ? "all" : "partial"
+}
+
 function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
   const backups = useBackups()
   const [downloading, setDownloading] = useState<string | null>(null)
-  const rows = useMemo<DiskArchiveRow[]>(() => {
-    if (!backups.data) return []
-    return groupBackupsByRun(backups.data).flatMap((group) =>
-      group.archives.map((archive, index) => ({
-        ...archive,
-        groupKey: group.key,
-        groupRunId: group.runId,
-        groupFirst: index === 0,
-      })),
-    )
-  }, [backups.data])
+  const [showAll, setShowAll] = useState(false)
+  const groups = useMemo(() => (backups.data ? groupBackupsByRun(backups.data) : []), [backups.data])
+  const visibleGroups = showAll ? groups : groups.slice(0, INITIAL_ARCHIVE_GROUPS)
 
   async function download(file: string): Promise<void> {
     setDownloading(file)
@@ -215,117 +207,146 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
     <Panel title={t("steward.backups.archives")}>
       <QueryState
         query={backups}
-        isEmpty={() => rows.length === 0}
+        isEmpty={() => groups.length === 0}
         empty={{ title: t("steward.backups.no-archives-on-disk") }}
       >
-        {(answer) => (
-          <DataTable
-            rows={answer ? rows : undefined}
-            waiting={4}
-            rowKey={(item) => item.name}
-            columns={[
-              {
-                head: t("steward.backups.run"),
-                phone: { line: 1, side: "start" },
-                className: "tnum",
-                waiting: <SkeletonText width="short" />,
-                render: (item) =>
-                  item.groupRunId !== undefined ? (
-                    <Link
-                      to="/backups/$id"
-                      params={{ id: String(item.groupRunId) }}
-                      className="font-medium underline-offset-4 tap-target hover:text-primary hover:underline"
-                    >
-                      {t("steward.backups.archive-group-run", { id: item.groupRunId })}
-                    </Link>
-                  ) : (
-                    <span className="text-muted-foreground">{t("steward.backups.archive-group-uncatalogued")}</span>
-                  ),
-              },
-              {
-                head: t("steward.backups.holds-column"),
-                grow: true,
-                phone: { line: 2, side: "start" },
-                render: (item) => (
-                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                    <span className="font-medium">
-                      {t("steward.backups.holds", { subject: diskArchiveSubject(item), partial: item.partial })}
-                    </span>
-                    {!item.inBackup ? (
-                      <Badge variant="outline" className="font-normal text-muted-foreground">
-                        {t("steward.backups.left")}
-                      </Badge>
-                    ) : null}
+        {(answer) =>
+          !answer ? (
+            <SkeletonText width="long" />
+          ) : (
+            <div className="flex flex-col gap-5">
+              {visibleGroups.map((group) => (
+                <section key={group.key} className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border pb-2">
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      {group.runId !== undefined ? (
+                        <Link
+                          to="/backups/$id"
+                          params={{ id: String(group.runId) }}
+                          className="font-medium underline-offset-4 tap-target hover:text-primary hover:underline"
+                        >
+                          {t("steward.backups.archive-group-run", { id: group.runId })}
+                        </Link>
+                      ) : (
+                        <span className="font-medium">{t("steward.backups.archive-group-uncatalogued")}</span>
+                      )}
+                      <span className="text-xs text-muted-foreground">{dateTime(group.modified)}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground tnum">
+                      <span>
+                        {t("steward.backups.archives-summary", {
+                          count: group.archives.length,
+                          size: bytes(group.totalBytes),
+                        })}
+                      </span>
+                      <StatusBadge tone={groupOffsiteState(group) === "all" ? "ok" : "idle"}>
+                        {t("steward.backups.offsite-state", { offsite: groupOffsiteState(group) })}
+                      </StatusBadge>
+                    </div>
                   </div>
-                ),
-              },
-              {
-                head: t("steward.backups.written"),
-                phone: { line: 3, side: "start" },
-                className: "text-muted-foreground",
-                render: (item) => dateTime(item.modified),
-              },
-              {
-                head: t("steward.backups.size"),
-                end: true,
-                phone: { line: 1, side: "end" },
-                className: "tnum",
-                render: (item) => bytes(item.bytes),
-              },
-              {
-                head: t("steward.backups.status"),
-                phone: { line: 2, side: "end" },
-                render: (item) => (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {item.stopVerified === false ? (
-                      <StatusBadge tone="warn">{t("steward.backups.stop-unverified")}</StatusBadge>
-                    ) : null}
-                    <StatusBadge tone={item.offsite ? "ok" : "idle"}>
-                      {item.offsite ? t("steward.backups.offsite") : t("steward.backups.local-only")}
-                    </StatusBadge>
-                  </div>
-                ),
-              },
-              {
-                head: "",
-                phone: "action",
-                render: (item) =>
-                  item.partial ? null : (
-                    <RowActions
-                      label={t("steward.backups.archive-actions")}
-                      actions={[
-                        {
-                          key: "download",
-                          label: t("steward.backups.download-file", { file: item.name }),
-                          icon: <DownloadIcon aria-hidden />,
-                          disabled: downloading === item.name,
-                          onSelect: () => void download(item.name),
-                        },
-                        ...(item.restoresInto
-                          ? [
-                              {
-                                key: "restore",
-                                label: t("steward.backups.restore"),
-                                icon: <TERM_ICON.restore aria-hidden />,
-                                destructive: true,
-                                onSelect: () => onRestore(item.name),
-                              },
-                            ]
-                          : []),
-                      ]}
-                    />
-                  ),
-              },
-            ]}
-          />
-        )}
+                  <DataTable
+                    rows={group.archives}
+                    waiting={2}
+                    rowKey={(item) => item.name}
+                    columns={[
+                      {
+                        head: t("steward.backups.holds-column"),
+                        grow: true,
+                        phone: { line: 1, side: "start" },
+                        render: (item) => (
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                            <span className="font-medium">
+                              {t("steward.backups.holds", { subject: diskArchiveSubject(item), partial: item.partial })}
+                            </span>
+                            {!item.inBackup ? (
+                              <Badge variant="outline" className="font-normal text-muted-foreground">
+                                {t("steward.backups.left")}
+                              </Badge>
+                            ) : null}
+                          </div>
+                        ),
+                      },
+                      {
+                        head: t("steward.backups.took"),
+                        end: true,
+                        phone: { line: 2, side: "start", labelled: true },
+                        className: "text-muted-foreground tnum",
+                        render: (item) => (item.tookMillis !== undefined ? span(item.tookMillis / 1000) : NO_VALUE),
+                      },
+                      {
+                        head: t("steward.backups.size"),
+                        end: true,
+                        phone: { line: 1, side: "end" },
+                        className: "tnum",
+                        render: (item) => bytes(item.bytes),
+                      },
+                      {
+                        head: t("steward.backups.status"),
+                        phone: { line: 2, side: "end" },
+                        render: (item) => (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {item.stopVerified === false ? (
+                              <StatusBadge tone="warn">{t("steward.backups.stop-unverified")}</StatusBadge>
+                            ) : null}
+                            <StatusBadge tone={item.offsite ? "ok" : "idle"}>
+                              {item.offsite ? t("steward.backups.offsite") : t("steward.backups.local-only")}
+                            </StatusBadge>
+                          </div>
+                        ),
+                      },
+                      {
+                        head: "",
+                        phone: "action",
+                        render: (item) =>
+                          item.partial ? null : (
+                            <RowActions
+                              label={t("steward.backups.archive-actions")}
+                              actions={[
+                                {
+                                  key: "download",
+                                  label: t("steward.backups.download-file", { file: item.name }),
+                                  icon: <DownloadIcon aria-hidden />,
+                                  disabled: downloading === item.name,
+                                  onSelect: () => void download(item.name),
+                                },
+                                ...(item.restoresInto
+                                  ? [
+                                      {
+                                        key: "restore",
+                                        label: t("steward.backups.restore"),
+                                        icon: <TERM_ICON.restore aria-hidden />,
+                                        destructive: true,
+                                        onSelect: () => onRestore(item.name),
+                                      },
+                                    ]
+                                  : []),
+                              ]}
+                            />
+                          ),
+                      },
+                    ]}
+                  />
+                </section>
+              ))}
+              {groups.length > INITIAL_ARCHIVE_GROUPS ? (
+                <div className="flex justify-center">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setShowAll((open) => !open)}>
+                    {showAll
+                      ? t("steward.backups.show-fewer-runs")
+                      : t("steward.backups.show-all-runs", { count: groups.length })}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          )
+        }
       </QueryState>
     </Panel>
   )
 }
 
 function backupRuns(runs: Run[] | undefined): Run[] {
-  return (runs ?? []).filter((run) => run.kind === "BACKUP" || run.kind === "RESTORE")
+  return (runs ?? []).filter((run) => run.kind === "BACKUP")
 }
 
 /** Returns the archives the run saved, from the catalogue and not from the disk. */
@@ -342,36 +363,8 @@ function ran(run: Run): string {
 
 function Runs() {
   const navigate = useNavigate()
-  const runs = useRuns(RUNS_PAGE_SIZE + 1, true, { kinds: BACKUP_KINDS })
-  const [older, setOlder] = useState<Run[]>([])
-  const [loadingOlder, setLoadingOlder] = useState(false)
-  const [hasOlder, setHasOlder] = useState<boolean | null>(null)
-
-  const head = backupRuns(runs.data)
-  const initialHasMore = head.length > RUNS_PAGE_SIZE
-  const initialRows = initialHasMore ? head.slice(0, RUNS_PAGE_SIZE) : head
-  const seen = new Set(initialRows.map((run) => run.id))
-  const rows = [...initialRows, ...older.filter((run) => !seen.has(run.id))]
-  const canLoadMore = hasOlder ?? initialHasMore
-
-  async function loadMore(): Promise<void> {
-    const last = rows.at(-1)
-    if (!last) return
-    setLoadingOlder(true)
-    try {
-      const params = new URLSearchParams({ limit: String(RUNS_PAGE_SIZE + 1), before: String(last.id) })
-      for (const kind of BACKUP_KINDS) params.append("kind", kind)
-      const fetched = backupRuns(await api<Run[]>(`/api/updates?${params.toString()}`))
-      const more = fetched.length > RUNS_PAGE_SIZE
-      const page = more ? fetched.slice(0, RUNS_PAGE_SIZE) : fetched
-      setOlder((current) => [...current, ...page])
-      setHasOlder(more)
-    } catch (failure) {
-      toast.error(errorMessage(failure))
-    } finally {
-      setLoadingOlder(false)
-    }
-  }
+  const runs = usePagedRuns(BACKUP_KINDS, RUNS_PAGE_SIZE)
+  const rows = backupRuns(runs.data?.pages.flatMap((page) => page.items))
 
   return (
     <Panel title={t("steward.backups.runs")}>
@@ -434,14 +427,14 @@ function Runs() {
                 },
               ]}
             />
-            {canLoadMore ? (
+            {runs.hasNextPage ? (
               <div className="flex justify-center pt-2">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={loadingOlder}
-                  onClick={() => void loadMore()}
+                  disabled={runs.isFetchingNextPage}
+                  onClick={() => void runs.fetchNextPage()}
                 >
                   {t("steward.backups.load-more")}
                 </Button>
@@ -667,11 +660,7 @@ function BackupDownload({ file }: { file: string }) {
   async function download(): Promise<void> {
     setChecking(true)
     try {
-      await api<void>("/api/step-up")
-      const link = document.createElement("a")
-      link.href = `/api/backups/${encodeURIComponent(file)}/download`
-      link.download = file
-      link.click()
+      await triggerArchiveDownload(file)
     } catch (failure) {
       toast.error(errorMessage(failure))
     } finally {

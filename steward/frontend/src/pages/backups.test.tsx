@@ -327,7 +327,7 @@ describe("BackupsPage - the numbers it opens with", () => {
     draw()
 
     expect(await screen.findByRole("link", { name: "Run #41" })).toBeTruthy()
-    expect(screen.getByText("Stop unverified")).toBeTruthy()
+    expect(screen.getByText("Stop not verified")).toBeTruthy()
     expect(screen.getByText("Offsite")).toBeTruthy()
   })
 })

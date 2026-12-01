@@ -90,6 +90,12 @@ public interface BackupsPage {
     @Name("Load older runs")
     MessageRef loadMore();
 
+    @Name("Show all backup runs")
+    MessageRef showAllRuns(@Arg("count") @Example("12") int count);
+
+    @Name("Show fewer backup runs")
+    MessageRef showFewerRuns();
+
     @Name("Next")
     MessageRef next();
 

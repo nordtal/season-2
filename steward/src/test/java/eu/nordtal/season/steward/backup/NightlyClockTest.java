@@ -264,30 +264,7 @@ class NightlyClockTest {
 
     /** A directory that records every submit and answers with request 12. */
     private static UpdateDirectory recording(final List<Object[]> submitted) {
-        return (UpdateDirectory) java.lang.reflect.Proxy.newProxyInstance(
-                UpdateDirectory.class.getClassLoader(),
-                new Class<?>[] {UpdateDirectory.class},
-                (proxy, method, args) -> {
-                    if (method.getName().equals("submit")) {
-                        submitted.add(args);
-                        return new eu.nordtal.season.database.update.UpdateRequest(
-                                12L,
-                                (eu.nordtal.season.database.update.UpdateKind) args[0],
-                                eu.nordtal.season.database.update.UpdateStatus.PENDING,
-                                (eu.nordtal.season.common.id.Actor) args[1],
-                                java.time.Instant.now(),
-                                java.time.Instant.now(),
-                                null,
-                                List.of(),
-                                null,
-                                null,
-                                null);
-                    }
-                    if (method.getName().equals("hasRunSince")) {
-                        return true;
-                    }
-                    throw new AssertionError("the clock asked the database: " + method.getName());
-                });
+        return directoryWithHistory(submitted, true);
     }
 
     @Test

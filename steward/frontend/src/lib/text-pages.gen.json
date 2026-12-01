@@ -237,6 +237,8 @@
     "steward.backups.run": ["backups"],
     "steward.backups.runs": ["backups"],
     "steward.backups.series": ["backups"],
+    "steward.backups.show-all-runs": ["backups"],
+    "steward.backups.show-fewer-runs": ["backups"],
     "steward.backups.size": ["backups"],
     "steward.backups.status": ["backups"],
     "steward.backups.stop-unverified": ["backups"],

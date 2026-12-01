@@ -261,42 +261,6 @@ interface RunStepDao {
     @RegisterConstructorMapper(ChangeRow.class)
     List<ChangeRow> changesByRuns(@Bind("runs") Long[] runs);
 
-    @SqlQuery("""
-            SELECT p.step, p.from_service, p.to_service, p.moved, p.returned
-            FROM run_players p JOIN run_step s ON s.id = p.step WHERE s.run = ANY(:runs) ORDER BY p.step, p.from_service
-            """)
-    @RegisterConstructorMapper(MoveRow.class)
-    List<MoveRow> movesByRuns(@Bind("runs") Long[] runs);
-
-    @SqlQuery("""
-            SELECT r.step, r.image, r.bytes
-            FROM run_image_removed r JOIN run_step s ON s.id = r.step WHERE s.run = ANY(:runs) ORDER BY r.step, r.image
-            """)
-    @RegisterConstructorMapper(RemovedRow.class)
-    List<RemovedRow> imagesRemovedByRuns(@Bind("runs") Long[] runs);
-
-    @SqlQuery("""
-            SELECT s.id AS step, f.bytes AS cache_freed, r.bytes_needed, r.bytes_free, o.snapshot, o.bytes_added
-            FROM run_step s
-            LEFT JOIN run_cache_freed f ON f.step = s.id
-            LEFT JOIN run_room r ON r.step = s.id
-            LEFT JOIN run_offsite o ON o.step = s.id
-            WHERE s.run = ANY(:runs) AND (f.step IS NOT NULL OR r.step IS NOT NULL OR o.step IS NOT NULL)
-            """)
-    @RegisterConstructorMapper(NumbersRow.class)
-    List<NumbersRow> numbersByRuns(@Bind("runs") Long[] runs);
-
-    @SqlQuery("""
-            SELECT a.saved_by, a.pruned_by, a.volume, a.file, a.bytes,
-                   cast(extract(epoch FROM a.took) * 1000 AS bigint) AS took_millis, a.stop_verified, a.prune_rule
-            FROM backup_archive a
-            WHERE a.saved_by IN (SELECT id FROM run_step WHERE run = ANY(:runs))
-               OR a.pruned_by IN (SELECT id FROM run_step WHERE run = ANY(:runs))
-            ORDER BY a.id
-            """)
-    @RegisterConstructorMapper(ArchiveRow.class)
-    List<ArchiveRow> archivesByRuns(@Bind("runs") Long[] runs);
-
     /** Returns the catalogue metadata for the named archive files, joined with their saving run. */
     @SqlQuery("""
             SELECT s.run AS run_id, a.volume, a.file, a.bytes,

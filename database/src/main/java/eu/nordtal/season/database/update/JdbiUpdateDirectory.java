@@ -340,11 +340,6 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
     }
 
     @Override
-    public Map<Long, List<RunStep.Row>> stepsOfRuns(final Collection<Long> ids) {
-        return recorder.stepsByRuns(ids);
-    }
-
-    @Override
     public List<RunProgress.Step> stepsOf(final UpdateRequest run) {
         return recorder.steps(run.id());
     }

@@ -65,13 +65,11 @@ class UpdateWritesAnnounceIntegrationTest {
     }
 
     @Test
-    void anEndedVerifyIsAnnouncedAndAnotherEndedStepIsNot() throws Exception {
+    void everyStepStartAndEndIsAnnouncedOnce() throws Exception {
         final UpdateDirectory updates = UpdateDirectory.using(dataSource);
         final long run =
                 updates.submit(UpdateKind.RESTART, Actor.HOST, Duration.ZERO).id();
         final RunRecorder recorder = updates.recorder();
-        final long stop = recorder.begin(run, RunStep.Kind.STOP, "limbo");
-        final long verify = recorder.begin(run, RunStep.Kind.VERIFY, "limbo");
 
         try (Connection listener = dataSource.getConnection()) {
             try (Statement statement = listener.createStatement()) {
@@ -79,11 +77,17 @@ class UpdateWritesAnnounceIntegrationTest {
             }
             final PGConnection pg = listener.unwrap(PGConnection.class);
 
+            final long stop = recorder.begin(run, RunStep.Kind.STOP, "limbo");
+            assertTrue(heard(pg, 5000), "starting a step was written without a word");
+
+            final long verify = recorder.begin(run, RunStep.Kind.VERIFY, "limbo");
+            assertTrue(heard(pg, 5000), "starting verify was written without a word");
+
             recorder.end(run, stop, RunStep.Outcome.DONE, null, null);
-            assertFalse(heard(pg, 500), "a stop woke every proxy although none routes on it");
+            assertTrue(heard(pg, 5000), "ending stop was written without a word");
 
             recorder.end(run, verify, RunStep.Outcome.DONE, null, null);
-            assertTrue(heard(pg, 5000), "a passed health check was written without a word");
+            assertTrue(heard(pg, 5000), "ending verify was written without a word");
 
             recorder.end(run, verify, RunStep.Outcome.DONE, null, null);
             assertFalse(heard(pg, 500), "a step that had ended announced again");

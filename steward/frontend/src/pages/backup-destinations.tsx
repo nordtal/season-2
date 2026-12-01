@@ -79,9 +79,12 @@ function useGoogleResult() {
 
 function Destinations({ destinations }: { destinations: BackupDestinations }) {
   const connected = destinations.accounts.filter((account) => account.connected)
+  const showSeries =
+    connected.length > 0 ||
+    destinations.series.some((series) => series.accountId !== undefined || series.lastError !== undefined)
   return (
     <div className="flex flex-col gap-6">
-      {connected.length > 0 ? (
+      {showSeries ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {destinations.series.map((series) => (
             <SeriesCopy key={series.series} series={series} accounts={connected} />

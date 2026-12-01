@@ -6,12 +6,12 @@ import { TERM_ICON } from "@/components/steward/term-icons"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 
-import { api, errorMessage, type AvailableChange, type Run } from "@/lib/api"
+import type { AvailableChange, Run } from "@/lib/api"
 import { LOCALE, count, dateTime, relative, NO_VALUE } from "@/lib/format"
 import { message, t } from "@/lib/texts"
 import { versionJump } from "@/lib/version-jump"
 import { alertsForPath, alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
-import { useAlerts, useAvailable, useRefreshAvailable, useRuns, useSchedule } from "@/lib/queries"
+import { useAlerts, useAvailable, usePagedRuns, useRefreshAvailable, useSchedule } from "@/lib/queries"
 import { useRunLock } from "@/lib/run-lock"
 import { Actor } from "@/components/steward/entity"
 import { PageHead } from "@/components/steward/page-head"
@@ -293,36 +293,8 @@ export function updateRuns(runs: Run[] | undefined): Run[] {
 
 function Runs() {
   const navigate = useNavigate()
-  const runs = useRuns(RUNS_PAGE_SIZE + 1, true, { kinds: UPDATE_KINDS })
-  const [older, setOlder] = useState<Run[]>([])
-  const [loadingOlder, setLoadingOlder] = useState(false)
-  const [hasOlder, setHasOlder] = useState<boolean | null>(null)
-
-  const head = updateRuns(runs.data)
-  const initialHasMore = head.length > RUNS_PAGE_SIZE
-  const initialRows = initialHasMore ? head.slice(0, RUNS_PAGE_SIZE) : head
-  const seen = new Set(initialRows.map((run) => run.id))
-  const rows = [...initialRows, ...older.filter((run) => !seen.has(run.id))]
-  const canLoadMore = hasOlder ?? initialHasMore
-
-  async function loadMore(): Promise<void> {
-    const last = rows.at(-1)
-    if (!last) return
-    setLoadingOlder(true)
-    try {
-      const params = new URLSearchParams({ limit: String(RUNS_PAGE_SIZE + 1), before: String(last.id) })
-      for (const kind of UPDATE_KINDS) params.append("kind", kind)
-      const fetched = updateRuns(await api<Run[]>(`/api/updates?${params.toString()}`))
-      const more = fetched.length > RUNS_PAGE_SIZE
-      const page = more ? fetched.slice(0, RUNS_PAGE_SIZE) : fetched
-      setOlder((current) => [...current, ...page])
-      setHasOlder(more)
-    } catch (failure) {
-      toast.error(errorMessage(failure))
-    } finally {
-      setLoadingOlder(false)
-    }
-  }
+  const runs = usePagedRuns(UPDATE_KINDS, RUNS_PAGE_SIZE)
+  const rows = updateRuns(runs.data?.pages.flatMap((page) => page.items))
 
   return (
     <Panel title={t("steward.updates.runs")}>
@@ -399,14 +371,14 @@ function Runs() {
                 },
               ]}
             />
-            {canLoadMore ? (
+            {runs.hasNextPage ? (
               <div className="flex justify-center pt-2">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={loadingOlder}
-                  onClick={() => void loadMore()}
+                  disabled={runs.isFetchingNextPage}
+                  onClick={() => void runs.fetchNextPage()}
                 >
                   {t("steward.updates.load-more")}
                 </Button>

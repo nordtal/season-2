@@ -462,6 +462,9 @@ class MigrationsAreImmutableTest {
         FROZEN.put(
                 "V161__network_backup_seeds_from_service_overrides.sql",
                 "4ef4938f6da96eaf1d39c5a27492aa88ddee672746fa9299ce041c88606f6323");
+        FROZEN.put(
+                "V162__backup_destination_journal_entries_record_their_details.sql",
+                "2576a33b23106ffd89ce2c1b78494c3a200a0ba0a7bf09db1950a81ccbc74c65");
     }
 
     @Test

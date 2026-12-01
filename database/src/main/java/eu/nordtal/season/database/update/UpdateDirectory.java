@@ -313,15 +313,6 @@ public interface UpdateDirectory {
         return summaries;
     }
 
-    /** Returns the full steps with all facts for each run id in {@code ids}. */
-    default Map<Long, List<RunStep.Row>> stepsOfRuns(final Collection<Long> ids) {
-        final Map<Long, List<RunStep.Row>> all = new java.util.HashMap<>();
-        for (final Long id : ids) {
-            all.put(id, recordOf(id).steps());
-        }
-        return all;
-    }
-
     /** Returns where the steps and facts of a run are written. */
     default RunRecorder recorder() {
         return RunRecorder.NONE;

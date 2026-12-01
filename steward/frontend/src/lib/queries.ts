@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { UseQueryOptions } from "@tanstack/react-query"
 
 import {
@@ -297,6 +297,28 @@ export function useRuns(limit = 20, enabled = true, options?: { kinds?: readonly
       if (before !== undefined) params.set("before", String(before))
       return api<Run[]>(`/api/updates?${params.toString()}`)
     },
+    ...live("RUNS"),
+    enabled,
+  })
+}
+
+/** Cursor-paginated runs query filtered by kinds; live invalidations refetch all loaded pages in order. */
+export function usePagedRuns(kinds: readonly string[], pageSize: number, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: keys.runs(pageSize, kinds),
+    initialPageParam: undefined as number | undefined,
+    queryFn: async ({ pageParam }) => {
+      const params = new URLSearchParams({ limit: String(pageSize + 1) })
+      for (const kind of kinds) params.append("kind", kind)
+      if (pageParam !== undefined) params.set("before", String(pageParam))
+      const fetched = await api<Run[]>(`/api/updates?${params.toString()}`)
+      const filtered = kinds.length > 0 ? fetched.filter((run) => kinds.includes(run.kind)) : fetched
+      const hasMore = filtered.length > pageSize
+      const items = hasMore ? filtered.slice(0, pageSize) : filtered
+      const nextCursor = hasMore ? items.at(-1)?.id : undefined
+      return { items, nextCursor }
+    },
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
     ...live("RUNS"),
     enabled,
   })

@@ -1086,6 +1086,10 @@ export type TextArgs = {
   "steward.backups.series": {
     series: Arg["choice"]
   }
+  "steward.backups.show-all-runs": {
+    count: Arg["number"]
+  }
+  "steward.backups.show-fewer-runs": Record<string, never>
   "steward.backups.size": Record<string, never>
   "steward.backups.status": Record<string, never>
   "steward.backups.stop-unverified": Record<string, never>

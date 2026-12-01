@@ -254,25 +254,14 @@ public final class Updates {
             List<RunStep.Archive> pruned) {
 
         static Step of(final RunStep.Row row) {
-            return new Step(
-                    row.seq(),
-                    row.step(),
-                    row.service(),
-                    row.started(),
-                    row.finished(),
-                    row.outcome(),
-                    row.reason(),
-                    RunLines.of(row),
-                    row.changes(),
-                    row.players(),
-                    row.imagesRemoved(),
-                    row.cacheFreed(),
-                    row.offsite(),
-                    row.saved(),
-                    row.pruned());
+            return build(row, true);
         }
 
         static Step summaryOf(final RunStep.Row row) {
+            return build(row, false);
+        }
+
+        private static Step build(final RunStep.Row row, final boolean detailed) {
             return new Step(
                     row.seq(),
                     row.step(),
@@ -281,14 +270,14 @@ public final class Updates {
                     row.finished(),
                     row.outcome(),
                     row.reason(),
-                    List.of(),
+                    detailed ? RunLines.of(row) : List.of(),
                     row.changes(),
-                    List.of(),
-                    List.of(),
-                    null,
-                    null,
-                    List.of(),
-                    List.of());
+                    detailed ? row.players() : List.of(),
+                    detailed ? row.imagesRemoved() : List.of(),
+                    detailed ? row.cacheFreed() : null,
+                    detailed ? row.offsite() : null,
+                    detailed ? row.saved() : List.of(),
+                    detailed ? row.pruned() : List.of());
         }
     }
 
@@ -297,19 +286,9 @@ public final class Updates {
 
     private static Run describeSummary(
             final UpdateRequest request, final List<String> scope, final List<RunStep.Row> steps) {
-        return new Run(
-                request.id(),
-                request.kind(),
-                request.status(),
-                request.actor().kind(),
-                java.util.Objects.requireNonNullElse(request.actor().id(), ""),
+        return describeRun(
+                request,
                 scope,
-                request.requested(),
-                request.scheduledFor(),
-                request.countdownEnd(),
-                request.moving(),
-                request.started(),
-                request.finished(),
                 request.stage(),
                 steps.stream().map(Step::summaryOf).toList());
     }
@@ -325,6 +304,18 @@ public final class Updates {
 
     /** Returns the run for {@code scope}, and an empty scope means the whole network. */
     public static Run describe(final UpdateRequest request, final List<String> scope, final RunRecord record) {
+        return describeRun(
+                request,
+                scope,
+                record.stage(),
+                record.steps().stream().map(Step::of).toList());
+    }
+
+    private static Run describeRun(
+            final UpdateRequest request,
+            final List<String> scope,
+            final @Nullable RunStage stage,
+            final List<Step> steps) {
         return new Run(
                 request.id(),
                 request.kind(),
@@ -338,8 +329,8 @@ public final class Updates {
                 request.moving(),
                 request.started(),
                 request.finished(),
-                record.stage(),
-                record.steps().stream().map(Step::of).toList());
+                stage,
+                steps);
     }
 
     /**

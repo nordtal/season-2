@@ -253,12 +253,12 @@ public interface AdminTexts {
             STACK,
             PLANE;
 
-            /** Returns the known series matching {@code value}, or {@code null} when unknown. */
-            public static @org.jspecify.annotations.Nullable BackupSeries from(final String value) {
+            /** Returns the known series matching {@code value}. */
+            public static BackupSeries from(final String value) {
                 return switch (value.toLowerCase(java.util.Locale.ROOT)) {
                     case "stack" -> STACK;
                     case "plane" -> PLANE;
-                    default -> null;
+                    default -> throw new IllegalArgumentException("unknown backup series: " + value);
                 };
             }
         }

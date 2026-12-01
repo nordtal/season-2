@@ -39,7 +39,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 
-const CHANNEL = { to: "DISCORD_CHANNEL", optional: true } as const
+const CHANNEL = { to: "DISCORD_TEXT_CHANNEL", optional: true } as const
 
 /** One announcement: a draft with bilingual editing and scheduling, or a sent one that can be edited live on Discord. */
 export function AnnouncementItem({

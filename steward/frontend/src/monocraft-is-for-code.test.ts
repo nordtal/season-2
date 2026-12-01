@@ -50,6 +50,7 @@ const ALLOWED = new Map<string, { count: number; reason: string }>([
     "components/steward/settings-kit/fields.tsx",
     { count: 1, reason: "mono mode for identifier and URL text settings" },
   ],
+  ["components/steward/settings-topics/awards.tsx", { count: 1, reason: "canonical advancement identifier" }],
   [
     "components/steward/settings-topics/milestones.tsx",
     { count: 2, reason: "milestone and objective key identifiers" },

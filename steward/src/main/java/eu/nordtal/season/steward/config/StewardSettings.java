@@ -34,7 +34,16 @@ public final class StewardSettings {
     private StewardSettings() {}
 
     public static Group<StewardSpec> stewardGroup() {
-        return Group.of("steward", StewardSpec.class).whileRunning();
+        return Group.of("steward", StewardSpec.class)
+                .checkedBy(StewardSettings::checkSteward)
+                .whileRunning();
+    }
+
+    private static void checkSteward(final StewardSpec config) {
+        if (config.update() != null) {
+            eu.nordtal.season.settings.network.NetworkSettings.checkTimeOfDay(
+                    "update.at", config.update().at());
+        }
     }
 
     public static Setting<StewardSpec> steward(final Settings settings) throws SettingsException {

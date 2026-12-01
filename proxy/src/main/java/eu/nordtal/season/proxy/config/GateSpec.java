@@ -14,7 +14,7 @@ public interface GateSpec {
 
     /** The minutes that a link code is valid. A player who joins again within that time gets the same code. */
     @Order(2)
-    @Name("Link code lifetime (minutes)")
+    @Name("Link code lifetime")
     @Key("link-code-ttl-minutes")
     @Positive
     @NoExplanationNeeded
@@ -27,7 +27,7 @@ public interface GateSpec {
      * The cache only allows a player whose period is running.
      */
     @Order(3)
-    @Name("Fallback cache window (minutes)")
+    @Name("Fallback cache window")
     @Key("fallback-cache-window-minutes")
     @Positive
     @NoExplanationNeeded
@@ -37,7 +37,7 @@ public interface GateSpec {
 
     /** The minutes before the end of the period at which the player gets a warning. */
     @Order(5)
-    @Name("Warning before expiry (minutes)")
+    @Name("Warning before expiry")
     @Key("expiry-warning-lead-minutes")
     @Positive
     @NoExplanationNeeded
@@ -47,7 +47,7 @@ public interface GateSpec {
 
     /** The seconds between two writes of the playtime of the connected players. */
     @Order(8)
-    @Name("Playtime flush interval (seconds)")
+    @Name("Playtime flush interval")
     @Key("playtime-flush-interval-seconds")
     @Positive
     @NoExplanationNeeded
@@ -57,7 +57,7 @@ public interface GateSpec {
 
     /** The seconds between two checks of the waiting players for a backend that accepts connections. */
     @Order(9)
-    @Name("Limbo sweep interval (seconds)")
+    @Name("Limbo sweep interval")
     @Key("limbo-sweep-interval-seconds")
     @Positive
     @Explain("Keep it well below the pack's apply timeout.")
@@ -67,7 +67,7 @@ public interface GateSpec {
 
     /** The seconds after which the proxy sends a player on even without a {@code READY} message. */
     @Order(10)
-    @Name("Limbo ready grace (seconds)")
+    @Name("Limbo ready grace")
     @Key("limbo-ready-grace-seconds")
     @NoExplanationNeeded
     default int limboReadyGraceSeconds() {

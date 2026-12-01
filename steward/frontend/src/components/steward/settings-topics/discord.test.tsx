@@ -69,7 +69,7 @@ describe("the Discord onboarding topic", { timeout: 15_000 }, () => {
     })
     draw(<DiscordOnboardingSettings title="Discord onboarding" />)
 
-    fireEvent.click(await screen.findByRole("button", { name: "Add country" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Add region" }))
     await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(2))
     expect(screen.getByRole("combobox", { name: "Language" }).textContent).toBe("English")
     fireEvent.change(screen.getByLabelText("Key"), { target: { value: "de" } })

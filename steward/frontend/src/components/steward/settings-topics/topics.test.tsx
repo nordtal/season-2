@@ -2,8 +2,12 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { AwardsSettings } from "@/components/steward/settings-topics/awards"
+import { BackupPolicySettings } from "@/components/steward/settings-topics/backup-policy"
 import { BorderSettings } from "@/components/steward/settings-topics/border"
 import { GameplaySettings } from "@/components/steward/settings-topics/gameplay"
+import { PrestigeSettings } from "@/components/steward/settings-topics/prestige"
+import { PricesSettings } from "@/components/steward/settings-topics/prices"
+import { WorldsSettings } from "@/components/steward/settings-topics/worlds"
 import { backend, draw, json, OPEN, resetTopics, savebar } from "@/components/steward/settings-topics/topic-fixtures"
 import { TextSetting } from "@/components/steward/settings-kit/fields"
 import { useSettingGroup } from "@/lib/use-setting-group"
@@ -356,5 +360,58 @@ describe("the Border topic", { timeout: 15_000 }, () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Harbor/ }))
     await waitFor(() => expect(document.querySelector('[data-slot="save-bar"]')).toBeNull())
+  })
+})
+
+describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
+  it("renders SMP Worlds and distances without crashing", async () => {
+    backend()
+    draw(<WorldsSettings title="Worlds and distances" />)
+
+    expect(await screen.findByLabelText("Nordtal world")).toHaveProperty("value", "nordtal")
+    expect(screen.getByLabelText("Nether world")).toHaveProperty("value", "nordtal_nether")
+    expect(screen.getByLabelText("End world")).toHaveProperty("value", "nordtal_the_end")
+  })
+
+  it("edits Prices in decimal Euros, stores integer cents, and shows the tier-retirement warning", async () => {
+    const puts = backend()
+    draw(<PricesSettings title="Prices" />)
+
+    expect(await screen.findByText("Changing 'days' on an entry retires that tier.")).toBeTruthy()
+    const donation = screen.getByLabelText("Donation")
+    expect(donation).toHaveProperty("value", "5.00")
+    fireEvent.change(donation, { target: { value: "7.50" } })
+    fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(puts[0]?.body).toEqual({ revision: "r1", changes: { "donation-cents": 750 } })
+  })
+
+  it("validates HH:mm time of day on Backup policy and allows blank", async () => {
+    backend()
+    draw(<BackupPolicySettings title="Backup policy" />)
+
+    const at = await screen.findByLabelText("Time of day")
+    fireEvent.change(at, { target: { value: "25:99" } })
+    expect(at.getAttribute("aria-invalid")).toBe("true")
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
+
+    fireEvent.change(at, { target: { value: "" } })
+    expect(at.getAttribute("aria-invalid")).toBeNull()
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", false)
+  })
+
+  it("renders distinct Hours and Colour labels on Prestige and flags invalid hex colours", async () => {
+    backend()
+    draw(<PrestigeSettings title="Prestige" />)
+
+    expect(await screen.findByText("Tier 1")).toBeTruthy()
+    expect(screen.getAllByLabelText("Hours")).toHaveLength(13)
+    expect(screen.getAllByLabelText("Colour")).toHaveLength(13)
+
+    const admin = screen.getByLabelText("Admin")
+    fireEvent.change(admin, { target: { value: "not-hex" } })
+    expect(admin.getAttribute("aria-invalid")).toBe("true")
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
   })
 })

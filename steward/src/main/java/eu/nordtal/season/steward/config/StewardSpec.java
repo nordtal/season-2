@@ -16,7 +16,7 @@ import java.util.List;
 public interface StewardSpec {
 
     @Order(9)
-    @Name("HTTP timeout (seconds)")
+    @Name("HTTP timeout")
     @Key("http-timeout-seconds")
     @Positive
     @NoExplanationNeeded
@@ -44,7 +44,7 @@ public interface StewardSpec {
     interface BunqSpec {
 
         @Order(3)
-        @Name("Poll interval (seconds)")
+        @Name("Poll interval")
         @Key("poll-interval-seconds")
         @Positive
         @NoExplanationNeeded

@@ -128,12 +128,14 @@ function Awards({ group }: { group: SettingGroupState<"smp/advancement-awards"> 
             rowKey={(row) => `${row.award.advancement}-${row.index}`}
             rowName={(row) => row.name}
             disabled={!group.writable}
+            stickyHeader
             empty={awards.length === 0 ? t("steward.game.no-awards") : t("steward.settings.no-match")}
             columns={[
               {
                 key: "advancement",
                 header: group.node(`${LIST}.advancement`).label,
                 track: "minmax(0,1fr)",
+                mobileFull: true,
                 render: (row) => <Advancement row={row} icons={icons} registry={choices.registry} listed={listed} />,
               },
               amount("aura"),
@@ -173,7 +175,10 @@ function Advancement({
       ) : listed ? (
         <TERM_ICON.warning aria-hidden className="size-6 shrink-0 text-warning" />
       ) : null}
-      <span className="line-clamp-2 min-w-0 sm:line-clamp-1">{row.name}</span>
+      <span className="flex min-w-0 flex-col">
+        <span className="line-clamp-2 min-w-0 sm:line-clamp-1">{row.name}</span>
+        <span className="truncate font-mono text-caption text-muted-foreground">{row.award.advancement}</span>
+      </span>
     </span>
   )
 }

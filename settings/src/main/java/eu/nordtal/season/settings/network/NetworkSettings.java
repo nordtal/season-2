@@ -45,8 +45,10 @@ public final class NetworkSettings {
     /**
      * When each crest is reached and the colour of a name. The card of every name shows the crest.
      */
-    public static final Group<PrestigeSpec> PRESTIGE =
-            Group.of("prestige", PrestigeSpec.class).whileRunning().networkWide();
+    public static final Group<PrestigeSpec> PRESTIGE = Group.of("prestige", PrestigeSpec.class)
+            .checkedBy(NetworkSettings::checkPrestige)
+            .whileRunning()
+            .networkWide();
 
     public static final Group<PricesSpec> PRICES = Group.of("prices", PricesSpec.class)
             .checkedBy(NetworkSettings::checkPrices)
@@ -64,8 +66,14 @@ public final class NetworkSettings {
             Group.of("sounds", SoundsSpec.class).whileRunning().networkWide();
 
     /** Backup schedule, retention and disk policy shared by Steward and steward-agent. */
-    public static final Group<BackupSpec> BACKUP =
-            Group.of("backup", BackupSpec.class).whileRunning().networkWide();
+    public static final Group<BackupSpec> BACKUP = Group.of("backup", BackupSpec.class)
+            .checkedBy(NetworkSettings::checkBackup)
+            .whileRunning()
+            .networkWide();
+
+    private static final java.util.regex.Pattern HH_MM = java.util.regex.Pattern.compile("^([01]\\d|2[0-3]):[0-5]\\d$");
+
+    private static final java.util.regex.Pattern HEX_COLOUR = java.util.regex.Pattern.compile("^#[0-9a-fA-F]{6}$");
 
     /** The widest zoom: above it the view would widen instead of narrow. */
     public static final double MOST_ZOOM = 1.0;
@@ -237,6 +245,38 @@ public final class NetworkSettings {
                 throw new IllegalArgumentException("command-allowlist entry '" + entry
                         + "' is nothing once the slash and namespace are taken off; write a path like 'hg ready'");
             }
+        }
+    }
+
+    /** Refuses a time of day that is neither blank nor strict 24-hour {@code HH:mm}. */
+    public static void checkTimeOfDay(final String key, final String value) {
+        if (value == null || value.isBlank()) {
+            return;
+        }
+        if (!HH_MM.matcher(value.strip()).matches()) {
+            throw new IllegalArgumentException(key + " must be a 24-hour time (HH:mm) or empty, was '" + value + "'");
+        }
+    }
+
+    /** Refuses a backup schedule whose time of day is not blank or {@code HH:mm}. */
+    public static void checkBackup(final BackupSpec spec) {
+        checkTimeOfDay("at", spec.at());
+    }
+
+    /** Refuses any prestige colour that is not a six-digit {@code #rrggbb} hex colour. */
+    public static void checkPrestige(final PrestigeSpec spec) {
+        checkHexColour("admin", spec.admin());
+        final List<String> colours = prestigeColours(spec);
+        for (int index = 0; index < colours.size(); index++) {
+            final String key = String.format(Locale.ROOT, "colours.tier-%02d", index + 1);
+            checkHexColour(key, colours.get(index));
+        }
+    }
+
+    /** Refuses a colour that is not a six-digit {@code #rrggbb} hex value. */
+    public static void checkHexColour(final String key, final String value) {
+        if (value == null || !HEX_COLOUR.matcher(value).matches()) {
+            throw new IllegalArgumentException(key + " must be a #rrggbb hex colour, was '" + value + "'");
         }
     }
 

@@ -31,7 +31,7 @@ public interface PackSpec {
 
     /** The seconds until the proxy disconnects a player who has not answered the offer. */
     @Order(3)
-    @Name("Apply timeout (seconds)")
+    @Name("Apply timeout")
     @Key("apply-timeout-seconds")
     @Positive
     @NoExplanationNeeded

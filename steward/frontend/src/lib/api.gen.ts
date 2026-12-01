@@ -1918,6 +1918,8 @@ export type ReferenceKind =
   | "DAMAGE_TYPE"
   | "COLOUR"
   | "DISCORD_CHANNEL"
+  | "DISCORD_TEXT_CHANNEL"
+  | "DISCORD_CATEGORY"
   | "DISCORD_USER"
   | "WORLD"
 

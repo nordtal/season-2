@@ -52,17 +52,18 @@ export function useChoices(
   sibling: string | undefined,
 ): { choices: Choices; icons?: GameIcons; pending: boolean } {
   const kind = reference.to
+  const isDiscordChannel = kind === "DISCORD_CHANNEL" || kind === "DISCORD_TEXT_CHANNEL" || kind === "DISCORD_CATEGORY"
   const game = useGameData(isGameReference(reference))
-  const channels = useGuildChannels(kind === "DISCORD_CHANNEL")
+  const channels = useGuildChannels(isDiscordChannel)
   const people = usePeople(kind === "DISCORD_USER")
   const service = use(SettingsService)
   const choices = useMemo(() => {
-    if (kind === "DISCORD_CHANNEL") return guildChoices(channels.data)
+    if (isDiscordChannel) return guildChoices(channels.data, kind)
     if (kind === "DISCORD_USER") return peopleChoices(people.data)
     if (kind === "WORLD") return worldChoices(game.data, service)
     return gameChoices(game.data, registryOf(reference, game.data, sibling), reference.except)
-  }, [kind, reference, sibling, service, game.data, channels.data, people.data])
-  const asked = kind === "DISCORD_CHANNEL" ? channels : kind === "DISCORD_USER" ? people : game
+  }, [isDiscordChannel, kind, reference, sibling, service, game.data, channels.data, people.data])
+  const asked = isDiscordChannel ? channels : kind === "DISCORD_USER" ? people : game
   return { choices, icons: game.data?.icons, pending: asked.isPending }
 }
 

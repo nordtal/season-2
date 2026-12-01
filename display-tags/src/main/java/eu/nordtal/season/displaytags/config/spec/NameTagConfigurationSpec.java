@@ -2,9 +2,12 @@ package eu.nordtal.season.displaytags.config.spec;
 
 import eu.nordtal.season.displaytags.SeeThroughMode;
 import eu.nordtal.season.displaytags.wrapper.display.TextAlignment;
+import eu.nordtal.season.settings.rule.Between;
+import eu.nordtal.season.settings.rule.Positive;
 import eu.nordtal.season.spec.Specs;
 import eu.nordtal.season.spec.annotation.AllowedValues;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
+import eu.nordtal.season.spec.annotation.Explain;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
@@ -29,6 +32,7 @@ public interface NameTagConfigurationSpec {
     @Order(2)
     @Name("Update interval")
     @Key("update-interval")
+    @Positive
     @NoExplanationNeeded
     default int updateInterval() {
         return 1;
@@ -64,7 +68,8 @@ public interface NameTagConfigurationSpec {
     @Order(6)
     @Name("Opacity while sneaking")
     @Key("sneak-text-opacity")
-    @NoExplanationNeeded
+    @Between(least = -1, most = 255)
+    @Explain("0 to 255 (vanilla is 32), or -1 for fully opaque. Values 4 to 26 render invisible in Minecraft.")
     default int sneakTextOpacity() {
         return 32;
     }

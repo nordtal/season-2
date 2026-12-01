@@ -149,7 +149,7 @@ export function DiscordAccessSettings({ title, focus }: TopicViewProps) {
             )
           }
         >
-          <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+          <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
             <TextSetting group={access} path={at("tag")} mono width="full" />
             <TextSetting group={access} path={at("role-name")} width="full" />
             <TextSetting group={access} path={at("emoji")} width="full" />
@@ -158,7 +158,7 @@ export function DiscordAccessSettings({ title, focus }: TopicViewProps) {
             <ReferenceSetting group={access} path={at("link-channel")} width="full" />
             <ReferenceSetting group={access} path={at("status-channel")} width="full" />
             <ReferenceSetting group={access} path={at("announcement-channel")} width="full" />
-            <ReferenceSetting group={access} path={at("hunger-games-channel")} width="full" className="col-span-2" />
+            <ReferenceSetting group={access} path={at("hunger-games-channel")} width="full" className="sm:col-span-2" />
           </div>
         </ListInspector>
       </FormSection>

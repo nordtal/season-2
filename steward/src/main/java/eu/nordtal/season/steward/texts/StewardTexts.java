@@ -94,6 +94,21 @@ public interface StewardTexts {
 
         AccountPage account();
 
+        TableControls table();
+
+        @Name("Table")
+        interface TableControls {
+
+            @Name("Sort by")
+            MessageRef sortBy();
+
+            @Name("Sort descending")
+            MessageRef sortDescending();
+
+            @Name("Sort ascending")
+            MessageRef sortAscending();
+        }
+
         @Name("Service")
         interface Service {
 

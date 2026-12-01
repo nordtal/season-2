@@ -1652,6 +1652,7 @@ export type TextArgs = {
   "steward.notifications.newest-backup": Record<string, never>
   "steward.notifications.no-device": Record<string, never>
   "steward.notifications.no-push": Record<string, never>
+  "steward.notifications.not-configured": Record<string, never>
   "steward.notifications.notify-about": Record<string, never>
   "steward.notifications.off": Record<string, never>
   "steward.notifications.on": Record<string, never>
@@ -2220,6 +2221,7 @@ export type TextArgs = {
     usable: Arg["choice"]
   }
   "steward.people.country": Record<string, never>
+  "steward.people.details": Record<string, never>
   "steward.people.discord-id-copied": Record<string, never>
   "steward.people.edit-aura": Record<string, never>
   "steward.people.edit-in-game": Record<string, never>
@@ -3057,6 +3059,9 @@ export type TextArgs = {
   "steward.system.services": Record<string, never>
   "steward.system.settings": Record<string, never>
   "steward.system.settings-index": Record<string, never>
+  "steward.table.sort-ascending": Record<string, never>
+  "steward.table.sort-by": Record<string, never>
+  "steward.table.sort-descending": Record<string, never>
   "steward.texts.add-parameter": Record<string, never>
   "steward.texts.block-announcement": {
     id: Arg["number"]

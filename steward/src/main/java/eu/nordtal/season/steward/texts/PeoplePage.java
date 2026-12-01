@@ -18,6 +18,9 @@ public interface PeoplePage {
     @Name("Title")
     MessageRef title();
 
+    @Name("Details")
+    MessageRef details();
+
     @Name("Person column")
     MessageRef person();
 

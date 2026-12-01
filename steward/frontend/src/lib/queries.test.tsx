@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ApiError, currentCsrf, rememberCsrf, type ConfigDocument } from "@/lib/api"
 import { RECONCILE, announce } from "@/lib/live"
-import { useCommandRun, useMe, useSaveConfig } from "@/lib/queries"
+import { useCommandRun, useMe, useSaveConfig, useSendAnnouncement } from "@/lib/queries"
 import { useSetAura } from "@/lib/queries-access"
 import { useTranslationSearch } from "@/lib/queries-settings"
 import { keys } from "@/lib/query-keys"
@@ -305,5 +305,23 @@ describe("useTranslationSearch - the server is asked once the typing pauses", ()
 
     await waitFor(() => expect(fetched).toHaveBeenCalled())
     expect(fetched.mock.calls.map(([url]) => url)).toEqual(["/api/translation-search?query=restart"])
+  })
+})
+
+describe("useSendAnnouncement - sending a draft drops its building-block usages", () => {
+  it("invalidates translationBlocks when the send mutation settles", async () => {
+    const queryClient = client()
+    const invalidated = vi.spyOn(queryClient, "invalidateQueries")
+    fetched.mockImplementation(async (url) => {
+      if (url === "/api/announcements/4/send") return answer(202, { ids: { en: "announce:4:en" } })
+      return answer(200, { id: "announce:4:en", status: "DONE" })
+    })
+    const { result } = renderHook(() => useSendAnnouncement(), { wrapper: wrap(queryClient) })
+
+    await result.current.mutateAsync(4)
+
+    expect(invalidated).toHaveBeenCalledWith({ queryKey: keys.announcements })
+    expect(invalidated).toHaveBeenCalledWith({ queryKey: keys.translationBlocks })
+    expect(invalidated).toHaveBeenCalledWith({ queryKey: ["journal"] })
   })
 })

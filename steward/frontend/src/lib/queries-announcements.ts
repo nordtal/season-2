@@ -111,6 +111,7 @@ export function useSendAnnouncement() {
     },
     onSettled: () => {
       void client.invalidateQueries({ queryKey: keys.announcements })
+      void client.invalidateQueries({ queryKey: keys.translationBlocks })
       void client.invalidateQueries({ queryKey: ["journal"] })
     },
   })

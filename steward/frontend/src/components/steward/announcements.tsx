@@ -45,17 +45,26 @@ export function Announcements({
   const announcements = useAnnouncements()
   return (
     <QueryState query={announcements} rows={4}>
-      {(list) => <AnnouncementsView list={list} selectedId={selectedId} onSelectId={onSelectId} />}
+      {(list) => (
+        <AnnouncementsView
+          list={list}
+          fetching={announcements.isFetching}
+          selectedId={selectedId}
+          onSelectId={onSelectId}
+        />
+      )}
     </QueryState>
   )
 }
 
 function AnnouncementsView({
   list,
+  fetching,
   selectedId,
   onSelectId,
 }: {
   list: AnnouncementList
+  fetching: boolean
   selectedId?: number
   onSelectId?: (id: number | undefined, replace?: boolean) => void
 }) {
@@ -82,8 +91,9 @@ function AnnouncementsView({
 
   useEffect(() => {
     if (!onSelectId || isNarrow || activeId === undefined || activeId === selectedId) return
+    if (selectedId !== undefined && fetching) return
     onSelectId(activeId, true)
-  }, [onSelectId, isNarrow, activeId, selectedId])
+  }, [onSelectId, isNarrow, activeId, selectedId, fetching])
   const found = sent.filter((each) => matches(each.document, query))
   const notEverywhere = sent.filter((each) => missing(each).length > 0).length
   const nothing = drafts.length === 0 && sent.length === 0

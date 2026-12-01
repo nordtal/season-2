@@ -56,6 +56,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
@@ -721,40 +722,16 @@ public final class DocumentsApi {
         final Renderer activeRenderer =
                 renderer(networkLanguages.stream().map(Locales::parse).toList());
         final List<DocumentView> views = new ArrayList<>();
-        shipped.forEach((id, each) -> {
-            final Documents.Packaged own = each.packaged();
-            final DocumentStore.StoredDocument admin = written.get(id);
-            final DocumentMerge.Merged merged = admin == null
-                    ? new DocumentMerge.Merged(own.document(), List.of())
-                    : DocumentMerge.merge(own, admin.document(), admin.replaced(), activeRenderer::blocks);
-            final @Nullable Document writtenDocument = admin == null ? null : merged.document();
-            final boolean outdated = admin != null && !admin.replaced().equals(own.hash());
-            final TranslationStatus status = TranslationStatus.ofDocument(
-                    own.declaration(), own.document(), writtenDocument, merged.adaptations(), networkLanguages);
-            views.add(new DocumentView(
-                    own.declaration().withExampleValues(),
-                    Value.withExampleValues(own.declaration().slotLabels()),
-                    List.copyOf(each.services()),
-                    own.declaration().shape().game(),
-                    own.document(),
-                    own.hash(),
-                    writtenDocument,
-                    outdated,
-                    merged.adaptations(),
-                    status,
-                    TextRevisions.ofDocument(admin)));
-        });
+        shipped.forEach((id, each) -> views.add(viewOf(each, written.get(id), networkLanguages, activeRenderer)));
         return new DocumentList(views, Value.withExampleValues(DocumentDeclaration.globals()), networkLanguages);
     }
 
     /** Returns one packaged/overridden document without building the entire catalog, or empty when absent. */
-    public java.util.Optional<DocumentView> findDocument(final String namespace, final String name) {
-        final String id = namespace + "/" + name;
-        final Shipped each = shipped().get(id);
+    public Optional<DocumentView> findDocument(final String namespace, final String name) {
+        final Shipped each = shipped().get(namespace + "/" + name);
         if (each == null) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
-        final Documents.Packaged own = each.packaged();
         final DocumentStore.StoredDocument admin = store.documents(List.of(namespace)).stream()
                 .filter(stored -> stored.name().equals(name))
                 .findFirst()
@@ -762,6 +739,15 @@ public final class DocumentsApi {
         final List<String> networkLanguages = MessagesApi.languages(settings);
         final Renderer activeRenderer =
                 renderer(networkLanguages.stream().map(Locales::parse).toList());
+        return Optional.of(viewOf(each, admin, networkLanguages, activeRenderer));
+    }
+
+    private static DocumentView viewOf(
+            final Shipped each,
+            final DocumentStore.@Nullable StoredDocument admin,
+            final List<String> networkLanguages,
+            final Renderer activeRenderer) {
+        final Documents.Packaged own = each.packaged();
         final DocumentMerge.Merged merged = admin == null
                 ? new DocumentMerge.Merged(own.document(), List.of())
                 : DocumentMerge.merge(own, admin.document(), admin.replaced(), activeRenderer::blocks);
@@ -769,7 +755,7 @@ public final class DocumentsApi {
         final boolean outdated = admin != null && !admin.replaced().equals(own.hash());
         final TranslationStatus status = TranslationStatus.ofDocument(
                 own.declaration(), own.document(), writtenDocument, merged.adaptations(), networkLanguages);
-        return java.util.Optional.of(new DocumentView(
+        return new DocumentView(
                 own.declaration().withExampleValues(),
                 Value.withExampleValues(own.declaration().slotLabels()),
                 List.copyOf(each.services()),
@@ -780,7 +766,7 @@ public final class DocumentsApi {
                 outdated,
                 merged.adaptations(),
                 status,
-                TextRevisions.ofDocument(admin)));
+                TextRevisions.ofDocument(admin));
     }
 
     /** Returns the global placeholders every document can name, with example values. */

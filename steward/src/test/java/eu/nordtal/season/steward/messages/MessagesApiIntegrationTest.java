@@ -92,6 +92,7 @@ class MessagesApiIntegrationTest {
                         settings,
                         store,
                         eu.nordtal.season.database.message.AdminBlockStore.using(database)),
+                List::of,
                 List::of);
         app = Javalin.create(config -> {
                     config.jsonMapper(new JavalinGson(new Gson(), true));

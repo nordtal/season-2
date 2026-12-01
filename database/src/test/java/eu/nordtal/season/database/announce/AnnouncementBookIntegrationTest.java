@@ -95,7 +95,7 @@ class AnnouncementBookIntegrationTest {
         assertEquals(request, bot.claim().orElseThrow().id());
 
         final List<BotRequest.PostAnnouncement.Posted> results = List.of(
-                new BotRequest.PostAnnouncement.Posted("de", false, null, "Missing permissions"),
+                new BotRequest.PostAnnouncement.Posted("de", false, null, BotRequest.DeliveryError.MISSING_PERMISSIONS),
                 new BotRequest.PostAnnouncement.Posted("en", true, "9900112233", null));
         bot.settle(request, Outcome.done(new BotRequest.PostAnnouncement.Answer(results)));
         asBot.posted(id, results);
@@ -103,7 +103,9 @@ class AnnouncementBookIntegrationTest {
         final AnnouncementBook.Announcement afterPost = steward.find(id).orElseThrow();
         assertEquals(
                 List.of(AnnouncementBook.Delivery.NOT_POSTED, AnnouncementBook.Delivery.POSTED), deliveries(afterPost));
-        assertEquals("Missing permissions", afterPost.targets().get(0).lastError());
+        assertEquals(
+                BotRequest.DeliveryError.MISSING_PERMISSIONS,
+                afterPost.targets().get(0).lastError());
         assertEquals("9900112233", afterPost.targets().get(1).discordMessageId());
         assertNull(afterPost.targets().get(1).lastError());
 
@@ -137,9 +139,9 @@ class AnnouncementBookIntegrationTest {
         assertTrue(steward.schedule(draftId, due, ADMIN));
         final AnnouncementBook.Announcement scheduled = steward.find(draftId).orElseThrow();
         assertEquals(due, scheduled.scheduledAt());
-        assertEquals("123456789012345678", scheduled.scheduledBy());
+        assertEquals(ADMIN, scheduled.scheduledBy());
         assertEquals(List.of(), steward.dueScheduled(due.minusSeconds(1)));
-        assertEquals(List.of(new AnnouncementBook.Due(draftId, "123456789012345678")), steward.dueScheduled(due));
+        assertEquals(List.of(new AnnouncementBook.Due(draftId, ADMIN)), steward.dueScheduled(due));
 
         assertTrue(steward.unschedule(draftId));
         assertNull(steward.find(draftId).orElseThrow().scheduledAt());

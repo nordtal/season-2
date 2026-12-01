@@ -40,21 +40,26 @@ export function useCreateAnnouncement() {
   )
 }
 
-/** Saves a draft (204), or edits a sent announcement in place on Discord (202) and awaits every channel edit. */
+/** Saves a draft (204). */
 export function useSaveAnnouncement() {
+  return useAnnouncementWrite(({ id, draft }: { id: number; draft: AnnouncementDraft }) =>
+    api<void>(`/api/announcements/${id}`, { method: "PUT", body: draft }),
+  )
+}
+
+/** Edits a sent announcement in place on Discord (202) and awaits every channel edit. */
+export function useEditSentAnnouncement() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: async ({ id, draft }: { id: number; draft: AnnouncementDraft }) => {
-      const asked = await api<AnnouncementsAsked | undefined>(`/api/announcements/${id}`, {
-        method: "PUT",
+      const asked = await api<AnnouncementsAsked>(`/api/announcements/${id}/edit`, {
+        method: "POST",
         body: draft,
       })
-      if (asked?.ids && Object.keys(asked.ids).length > 0) {
-        void client.invalidateQueries({ queryKey: keys.announcements })
-        const runs = await Promise.allSettled(Object.values(asked.ids).map((line) => doneRun(client, line)))
-        const failed = runs.find((run) => run.status === "rejected")
-        if (failed) throw failed.reason
-      }
+      void client.invalidateQueries({ queryKey: keys.announcements })
+      const runs = await Promise.allSettled(Object.values(asked.ids).map((line) => doneRun(client, line)))
+      const failed = runs.find((run) => run.status === "rejected")
+      if (failed) throw failed.reason
     },
     onSettled: () => {
       void client.invalidateQueries({ queryKey: keys.announcements })
@@ -82,12 +87,6 @@ export function useScheduleAnnouncement() {
 export function useCreateAnnouncementTemplate() {
   return useAnnouncementWrite((draft: AnnouncementTemplateDraft) =>
     api<AnnouncementTemplateCreated>("/api/announcement-templates", { method: "POST", body: draft }),
-  )
-}
-
-export function useUpdateAnnouncementTemplate() {
-  return useAnnouncementWrite(({ id, draft }: { id: number; draft: AnnouncementTemplateDraft }) =>
-    api<void>(`/api/announcement-templates/${id}`, { method: "PUT", body: draft }),
   )
 }
 

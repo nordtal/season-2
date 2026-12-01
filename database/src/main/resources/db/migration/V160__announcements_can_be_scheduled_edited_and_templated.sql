@@ -1,15 +1,23 @@
 -- Announcements gain scheduled delivery, live edits via stored Discord message ids, per-channel error reasons and
 -- saved copy-on-create templates.
 ALTER TABLE announcement
-    ADD COLUMN scheduled_at timestamptz,
-    ADD COLUMN scheduled_by varchar(64),
-    ADD CONSTRAINT announcement_scheduled_by_check CHECK (scheduled_at IS NOT NULL OR scheduled_by IS NULL);
+    ADD COLUMN scheduled_at      timestamptz,
+    ADD COLUMN scheduled_by_kind varchar(16)
+        CONSTRAINT announcement_scheduled_by_kind_check CHECK (scheduled_by_kind IN ('PERSON', 'STEWARD', 'HOST')),
+    ADD COLUMN scheduled_by_id   varchar(32),
+    ADD CONSTRAINT announcement_scheduled_by_check CHECK (
+        (scheduled_at IS NULL AND scheduled_by_kind IS NULL AND scheduled_by_id IS NULL)
+        OR (scheduled_at IS NOT NULL AND scheduled_by_kind IS NOT NULL
+            AND (scheduled_by_kind = 'PERSON') = (scheduled_by_id IS NOT NULL)));
 
 ALTER TABLE announcement_channel
     ADD COLUMN discord_message_id varchar(32)
         CONSTRAINT announcement_channel_discord_message_id_check CHECK (discord_message_id ~ '^[0-9]{1,32}$'),
-    ADD COLUMN edited_at timestamptz,
-    ADD COLUMN last_error text;
+    ADD COLUMN edited_at          timestamptz,
+    ADD COLUMN last_error         varchar(32)
+        CONSTRAINT announcement_channel_last_error_check CHECK (last_error IN (
+            'ANNOUNCEMENT_MISSING', 'RENDER_FAILED', 'CHANNEL_NOT_FOUND', 'MISSING_PERMISSIONS',
+            'MESSAGE_NOT_FOUND', 'TIMED_OUT', 'DISCORD_REJECTED', 'DELIVERY_FAILED'));
 
 CREATE TABLE announcement_template
 (
@@ -25,7 +33,10 @@ COMMENT ON TABLE announcement_template IS 'Owned by steward: a saved announcemen
 ALTER TABLE bot_post_announcement_target
     ADD COLUMN message_id varchar(32)
         CONSTRAINT bot_post_announcement_target_message_id_check CHECK (message_id ~ '^[0-9]{1,32}$'),
-    ADD COLUMN error text;
+    ADD COLUMN error      varchar(32)
+        CONSTRAINT bot_post_announcement_target_error_check CHECK (error IN (
+            'ANNOUNCEMENT_MISSING', 'RENDER_FAILED', 'CHANNEL_NOT_FOUND', 'MISSING_PERMISSIONS',
+            'MESSAGE_NOT_FOUND', 'TIMED_OUT', 'DISCORD_REJECTED', 'DELIVERY_FAILED'));
 
 CREATE TABLE bot_edit_announcement
 (
@@ -48,7 +59,10 @@ CREATE TABLE bot_edit_announcement_target
     message_id varchar(32) NOT NULL
         CONSTRAINT bot_edit_announcement_target_message_id_check CHECK (message_id ~ '^[0-9]{1,32}$'),
     edited     boolean,
-    error      text,
+    error      varchar(32)
+        CONSTRAINT bot_edit_announcement_target_error_check CHECK (error IN (
+            'ANNOUNCEMENT_MISSING', 'RENDER_FAILED', 'CHANNEL_NOT_FOUND', 'MISSING_PERMISSIONS',
+            'MESSAGE_NOT_FOUND', 'TIMED_OUT', 'DISCORD_REJECTED', 'DELIVERY_FAILED')),
     CONSTRAINT bot_edit_announcement_target_pkey PRIMARY KEY (request, language)
 );
 COMMENT ON TABLE bot_edit_announcement_target IS 'Owned by discord-bot, which claims its inbox: one language of an EDIT_ANNOUNCEMENT row, the posted Discord message id and whether the edit succeeded.';

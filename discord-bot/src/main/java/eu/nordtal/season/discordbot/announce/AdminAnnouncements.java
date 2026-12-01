@@ -52,8 +52,8 @@ public final class AdminAnnouncements {
         final List<BotRequest.PostAnnouncement.Posted> answers = new ArrayList<>();
         for (final BotRequest.PostAnnouncement.Target target : request.targets()) {
             if (document.isEmpty()) {
-                answers.add(
-                        new BotRequest.PostAnnouncement.Posted(target.language(), false, null, "Announcement deleted"));
+                answers.add(new BotRequest.PostAnnouncement.Posted(
+                        target.language(), false, null, BotRequest.DeliveryError.ANNOUNCEMENT_MISSING));
                 continue;
             }
             final Announcements.Delivery delivery = post(document.get(), target);
@@ -75,7 +75,8 @@ public final class AdminAnnouncements {
         final List<BotRequest.EditAnnouncement.Edited> answers = new ArrayList<>();
         for (final BotRequest.EditAnnouncement.Target target : request.targets()) {
             if (document.isEmpty()) {
-                answers.add(new BotRequest.EditAnnouncement.Edited(target.language(), false, "Announcement deleted"));
+                answers.add(new BotRequest.EditAnnouncement.Edited(
+                        target.language(), false, BotRequest.DeliveryError.ANNOUNCEMENT_MISSING));
                 continue;
             }
             final Announcements.Delivery delivery = edit(document.get(), target);
@@ -93,9 +94,7 @@ public final class AdminAnnouncements {
             message = draw.apply(document, target.language());
         } catch (final RuntimeException broken) {
             log.error("announcement not rendered: language={}", target.language(), broken);
-            final String reason = broken.getMessage();
-            return Announcements.Delivery.failed(
-                    reason != null && !reason.isBlank() ? reason : "Could not render document");
+            return Announcements.Delivery.failed(BotRequest.DeliveryError.RENDER_FAILED);
         }
         return channels.post(target.channel(), target.language(), message);
     }
@@ -106,9 +105,7 @@ public final class AdminAnnouncements {
             message = draw.apply(document, target.language());
         } catch (final RuntimeException broken) {
             log.error("announcement edit not rendered: language={}", target.language(), broken);
-            final String reason = broken.getMessage();
-            return Announcements.Delivery.failed(
-                    reason != null && !reason.isBlank() ? reason : "Could not render document");
+            return Announcements.Delivery.failed(BotRequest.DeliveryError.RENDER_FAILED);
         }
         return channels.edit(target.channel(), target.messageId(), target.language(), message);
     }

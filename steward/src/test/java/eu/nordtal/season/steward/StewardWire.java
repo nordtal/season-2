@@ -217,6 +217,7 @@ public final class StewardWire {
             Map.entry(eu.nordtal.season.database.journal.JournalSearch.Term.class, "JournalTerm"),
             Map.entry(eu.nordtal.season.database.journal.JournalSearch.Term.Kind.class, "TermKind"),
             Map.entry(Actor.Kind.class, "ActorKind"),
+            Map.entry(eu.nordtal.season.database.inbox.BotRequest.DeliveryError.class, "DeliveryError"),
             Map.entry(Updates.Step.class, "RunStep"),
             Map.entry(eu.nordtal.season.database.update.RunStep.Kind.class, "StepKind"),
             Map.entry(eu.nordtal.season.database.update.RunStep.Outcome.class, "StepOutcome"),

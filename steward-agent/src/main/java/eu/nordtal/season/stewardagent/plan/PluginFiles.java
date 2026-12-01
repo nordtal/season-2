@@ -80,14 +80,6 @@ public final class PluginFiles {
     private final @Nullable Function<String, AgentWire.Plugins> plugins;
     private final @Nullable Path volumesRoot;
 
-    /**
-     * @param servers the Minecraft servers from compose.yml labels; unknown names answer 404
-     * @param volumesRoot the mounted volumes, {@code null} when none are
-     */
-    public PluginFiles(final Supplier<List<Topology.Service>> servers, final @Nullable Path volumesRoot) {
-        this(servers, null, volumesRoot);
-    }
-
     /** Creates plugin file routes whose reads and saves scan allowlisted directories directly without Modrinth. */
     public PluginFiles(
             final Supplier<List<Topology.Service>> servers,

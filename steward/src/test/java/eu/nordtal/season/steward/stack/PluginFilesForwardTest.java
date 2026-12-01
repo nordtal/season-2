@@ -63,6 +63,7 @@ class PluginFilesForwardTest {
         final PluginFiles files = new PluginFiles(
                 () -> List.of(new eu.nordtal.season.internalapi.agent.Topology.Service(
                         "smp", eu.nordtal.season.internalapi.agent.Topology.Kind.PAPER, List.of())),
+                null,
                 scratch.resolve("volumes"));
         agent = new AgentStandIn(scratch, 0, cfg -> {
             cfg.routes.get(AgentWire.PLUGIN_FILES, files::list);

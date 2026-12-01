@@ -56,14 +56,6 @@ public final class TranslationBlocksApi {
             final AdminBlockStore store,
             final MessagesApi messages,
             final DocumentsApi documents,
-            final Supplier<List<AnnouncementBook.Announcement>> announcements) {
-        this(store, messages, documents, announcements, List::of);
-    }
-
-    public TranslationBlocksApi(
-            final AdminBlockStore store,
-            final MessagesApi messages,
-            final DocumentsApi documents,
             final Supplier<List<AnnouncementBook.Announcement>> announcements,
             final Supplier<List<AnnouncementBook.Template>> announcementTemplates) {
         this.store = store;
@@ -101,10 +93,19 @@ public final class TranslationBlocksApi {
             @Nullable List<String> choices) {}
 
     /** Everything that references a building block. */
-    public record Usage(List<String> texts, List<String> documents, List<String> blocks, List<Long> announcements) {
+    public record Usage(
+            List<String> texts,
+            List<String> documents,
+            List<String> blocks,
+            List<Long> announcements,
+            List<Long> announcementTemplates) {
 
         boolean isEmpty() {
-            return texts.isEmpty() && documents.isEmpty() && blocks.isEmpty() && announcements.isEmpty();
+            return texts.isEmpty()
+                    && documents.isEmpty()
+                    && blocks.isEmpty()
+                    && announcements.isEmpty()
+                    && announcementTemplates.isEmpty();
         }
 
         String firstUser() {
@@ -117,7 +118,10 @@ public final class TranslationBlocksApi {
             if (!blocks.isEmpty()) {
                 return blocks.getFirst();
             }
-            return "announcement #" + announcements.getFirst();
+            if (!announcements.isEmpty()) {
+                return "announcement #" + announcements.getFirst();
+            }
+            return "announcement template #" + announcementTemplates.getFirst();
         }
     }
 
@@ -432,7 +436,8 @@ public final class TranslationBlocksApi {
                 }
             }
         }
-        collectAnnouncementUsers(announcementUsers);
+        final Map<String, Set<Long>> templateUsers = new TreeMap<>();
+        collectAnnouncementUsers(announcementUsers, templateUsers);
 
         final Set<String> allKeys = new TreeSet<>(Messages.blocks().keySet());
         customBlocks.forEach(block -> allKeys.add(block.key()));
@@ -444,12 +449,14 @@ public final class TranslationBlocksApi {
                             List.copyOf(textUsers.getOrDefault(key, Set.of())),
                             List.copyOf(docUsers.getOrDefault(key, Set.of())),
                             List.copyOf(blockUsers.getOrDefault(key, Set.of())),
-                            List.copyOf(announcementUsers.getOrDefault(key, Set.of()))));
+                            List.copyOf(announcementUsers.getOrDefault(key, Set.of())),
+                            List.copyOf(templateUsers.getOrDefault(key, Set.of()))));
         }
         return result;
     }
 
-    private void collectAnnouncementUsers(final Map<String, Set<Long>> announcementUsers) {
+    private void collectAnnouncementUsers(
+            final Map<String, Set<Long>> announcementUsers, final Map<String, Set<Long>> templateUsers) {
         for (final AnnouncementBook.Announcement announcement : announcements.get()) {
             if (announcement.sent() != null) {
                 continue;
@@ -462,9 +469,7 @@ public final class TranslationBlocksApi {
         }
         for (final AnnouncementBook.Template template : announcementTemplates.get()) {
             for (final String ref : DocumentsApi.blocksOf(template.document())) {
-                announcementUsers
-                        .computeIfAbsent(ref, ignored -> new TreeSet<>())
-                        .add(template.id());
+                templateUsers.computeIfAbsent(ref, ignored -> new TreeSet<>()).add(template.id());
             }
         }
     }
@@ -478,7 +483,7 @@ public final class TranslationBlocksApi {
     }
 
     private static Usage emptyUsage() {
-        return new Usage(List.of(), List.of(), List.of(), List.of());
+        return new Usage(List.of(), List.of(), List.of(), List.of(), List.of());
     }
 
     private static String validKey(final Context ctx) {

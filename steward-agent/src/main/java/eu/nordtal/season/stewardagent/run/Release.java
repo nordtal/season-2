@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
  *
  * A newer release goes to a one-shot steward-agent at that release, which also renews this agent last.
  */
-final class Release {
+public final class Release {
 
     private Release() {}
 

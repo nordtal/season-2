@@ -6,15 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.announce.AnnouncementBook;
 import eu.nordtal.season.database.inbox.BotRequest;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.Outcome;
-import eu.nordtal.season.database.inbox.Schedule;
 import eu.nordtal.season.messages.document.Document;
 import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
@@ -40,6 +37,10 @@ class AnnouncementsApiTest extends WebTestSupport {
         channels.put("de", "111");
         channels.put("en", "222");
         return channels;
+    }
+
+    private static String draftJson(final Document document, final Map<String, String> channels) {
+        return "{\"document\": " + document.json() + ", \"channels\": " + GSON.toJson(channels) + "}";
     }
 
     private static JsonObject find(final String list, final long id) throws Exception {
@@ -96,7 +97,7 @@ class AnnouncementsApiTest extends WebTestSupport {
         // Stands in for the bot: posts English with message id and fails German with reason.
         final long asked = Long.parseLong(ids.get("en").getAsString().replaceAll("\\D", ""));
         final List<BotRequest.PostAnnouncement.Posted> results = List.of(
-                new BotRequest.PostAnnouncement.Posted("de", false, null, "Missing permissions"),
+                new BotRequest.PostAnnouncement.Posted("de", false, null, BotRequest.DeliveryError.MISSING_PERMISSIONS),
                 new BotRequest.PostAnnouncement.Posted("en", true, "987654321", null));
         Inbox.over(WebFixture.postgres.dataSource(), BotRequest.TABLE)
                 .drain(request -> request.id() == asked
@@ -112,11 +113,19 @@ class AnnouncementsApiTest extends WebTestSupport {
                 german.getAsJsonObject("result").get("key").getAsString());
         assertEquals(List.of("de NOT_POSTED", "en POSTED"), deliveries(find("sent", id)));
 
-        // Editing a sent announcement dispatches EditAnnouncement for posted Discord message ids.
-        final AnnouncementBook.Sent edited = book().editSent(
-                        id, UPDATED, Actor.STEWARD, Schedule.within(Duration.ofMinutes(1)))
-                .orElseThrow();
-        assertEquals(List.of("en"), edited.languages());
+        // PUT /api/announcements/{id} refuses sent announcements; POST /api/announcements/{id}/edit updates Discord.
+        assertEquals(
+                409,
+                put("/api/announcements/" + id, draftJson(UPDATED, bothChannels()))
+                        .statusCode());
+        final HttpResponse<String> edited =
+                post("/api/announcements/" + id + "/edit", draftJson(UPDATED, bothChannels()));
+        assertEquals(202, edited.statusCode(), edited.body());
+        assertEquals(
+                List.of("en"),
+                List.copyOf(GSON.fromJson(edited.body(), JsonObject.class)
+                        .getAsJsonObject("ids")
+                        .keySet()));
 
         final HttpResponse<String> retried = post("/api/announcements/" + id + "/send", "");
         assertEquals(202, retried.statusCode(), retried.body());

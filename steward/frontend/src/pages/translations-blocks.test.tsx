@@ -39,9 +39,14 @@ const fixture = listing(
   ],
   {
     uses: {
-      "terms.access": { texts: ["smp/welcome"], documents: ["discord/notice"], announcements: [] },
-      "terms.network": { texts: ["smp/welcome"], documents: [], announcements: [] },
-      "terms.spare": { texts: [], documents: [], announcements: [] },
+      "terms.access": {
+        texts: ["smp/welcome"],
+        documents: ["discord/notice"],
+        announcements: [],
+        announcementTemplates: [],
+      },
+      "terms.network": { texts: ["smp/welcome"], documents: [], announcements: [], announcementTemplates: [] },
+      "terms.spare": { texts: [], documents: [], announcements: [], announcementTemplates: [] },
     },
   },
 )
@@ -154,7 +159,13 @@ describe("admin building blocks workspace", () => {
           parameters: [],
           texts: { en: "Try again soon.", de: "retry-de" },
           examples: { en: "Try again soon.", de: "retry-de" },
-          uses: { texts: ["smp/welcome"], documents: ["discord/notice"], blocks: [], announcements: [7] },
+          uses: {
+            texts: ["smp/welcome"],
+            documents: ["discord/notice"],
+            blocks: [],
+            announcements: [7],
+            announcementTemplates: [],
+          },
         },
       ],
     }
@@ -190,7 +201,7 @@ describe("admin building blocks workspace", () => {
             parameters: [],
             texts,
             examples: texts,
-            uses: { texts: [], documents: [], blocks: [], announcements: [] },
+            uses: { texts: [], documents: [], blocks: [], announcements: [], announcementTemplates: [] },
           }
           catalog = { ...catalog, blocks: [...catalog.blocks.filter((b) => b.key !== key), created] }
           return new Response(JSON.stringify(catalog), {

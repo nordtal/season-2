@@ -139,16 +139,20 @@ public final class PluginsForward {
             final LoaderOptions options = new LoaderOptions();
             options.setAllowDuplicateKeys(false);
             try {
-                new Yaml(options).compose(new StringReader(text));
+                for (final var _ : new Yaml(options).composeAll(new StringReader(text))) {
+                    // Drain every document so syntax errors in later documents are caught.
+                }
             } catch (final MarkedYAMLException invalid) {
                 final Mark mark =
                         invalid.getProblemMark() != null ? invalid.getProblemMark() : invalid.getContextMark();
-                final String location =
-                        mark == null ? "" : " at line " + (mark.getLine() + 1) + ", column " + (mark.getColumn() + 1);
-                final String problem = invalid.getProblem() != null ? invalid.getProblem() : invalid.getMessage();
-                throw new BadRequestResponse("Invalid YAML" + location + ": " + problem);
+                final String location = mark == null
+                        ? ""
+                        : "at line " + (mark.getLine() + 1) + ", column " + (mark.getColumn() + 1) + ": ";
+                final String problem =
+                        invalid.getProblem() != null ? invalid.getProblem() : String.valueOf(invalid.getMessage());
+                throw new RequestRefused(400, ANSWER.invalidConfigFile("YAML", location + problem));
             } catch (final YAMLException invalid) {
-                throw new BadRequestResponse("Invalid YAML: " + invalid.getMessage());
+                throw new RequestRefused(400, ANSWER.invalidConfigFile("YAML", String.valueOf(invalid.getMessage())));
             }
         } else if (lower.endsWith(".json")) {
             try {
@@ -156,7 +160,7 @@ public final class PluginsForward {
             } catch (final JsonSyntaxException invalid) {
                 final Throwable cause = invalid.getCause() != null ? invalid.getCause() : invalid;
                 final String message = cause.getMessage() != null ? cause.getMessage() : "malformed JSON";
-                throw new BadRequestResponse("Invalid JSON: " + message);
+                throw new RequestRefused(400, ANSWER.invalidConfigFile("JSON", message));
             }
         }
     }

@@ -1,5 +1,6 @@
 package eu.nordtal.season.discordbot.announce;
 
+import eu.nordtal.season.database.inbox.BotRequest;
 import eu.nordtal.season.discordbot.StoredDocuments;
 import eu.nordtal.season.discordbot.config.GuildLanguages;
 import eu.nordtal.season.messages.document.DocumentSpec;
@@ -15,13 +16,16 @@ import java.util.function.Function;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel;
+import net.dv8tion.jda.api.exceptions.ErrorResponseException;
+import net.dv8tion.jda.api.exceptions.InsufficientPermissionException;
+import net.dv8tion.jda.api.requests.ErrorResponse;
 import net.dv8tion.jda.api.utils.messages.MessageCreateBuilder;
 import net.dv8tion.jda.api.utils.messages.MessageCreateData;
 import net.dv8tion.jda.api.utils.messages.MessageEditData;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
-/** Posts and edits announcements in Discord channels and returns message ids or error reasons. */
+/** Posts and edits announcements in Discord channels and returns message ids or structured error reasons. */
 public final class Announcements {
 
     /** The document a new admin announcement starts from, whose declaration every draft is drawn with. */
@@ -32,20 +36,13 @@ public final class Announcements {
     private static final Duration POST_TIMEOUT = Duration.ofSeconds(15);
 
     /** Outcome of posting or editing one announcement message in Discord. */
-    public record Delivery(
-            boolean ok,
-            @Nullable String messageId,
-            @Nullable String error) {
+    public record Delivery(boolean ok, @Nullable String messageId, BotRequest.@Nullable DeliveryError error) {
 
-        public static Delivery posted(final String messageId) {
+        public static Delivery succeeded(final String messageId) {
             return new Delivery(true, Objects.requireNonNull(messageId, "messageId"), null);
         }
 
-        public static Delivery edited(final String messageId) {
-            return new Delivery(true, Objects.requireNonNull(messageId, "messageId"), null);
-        }
-
-        public static Delivery failed(final String error) {
+        public static Delivery failed(final BotRequest.DeliveryError error) {
             return new Delivery(false, null, Objects.requireNonNull(error, "error"));
         }
     }
@@ -100,9 +97,8 @@ public final class Announcements {
     public Delivery post(final String channelId, final String languageTag, final MessageCreateData message) {
         final Optional<String> channel = channels.name(channelId);
         if (channel.isEmpty()) {
-            final String reason = "Channel " + channelId + " not found or not visible to the bot";
             log.error("announcement channel not found: channel={} language={}", channelId, languageTag);
-            return Delivery.failed(reason);
+            return Delivery.failed(BotRequest.DeliveryError.CHANNEL_NOT_FOUND);
         }
         try {
             final String messageId = channels.send(channelId, message);
@@ -112,13 +108,13 @@ public final class Announcements {
                     channelId,
                     channel.get(),
                     messageId);
-            return Delivery.posted(messageId);
+            return Delivery.succeeded(messageId);
         } catch (final InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             log.warn("announcement interrupted: language={}", languageTag);
-            return Delivery.failed("Interrupted while posting to Discord");
+            return Delivery.failed(BotRequest.DeliveryError.DELIVERY_FAILED);
         } catch (final ExecutionException | TimeoutException failure) {
-            final String reason = reasonOf(failure);
+            final BotRequest.DeliveryError reason = reasonOf(failure);
             log.warn("announcement not posted: language={} channel={} cause={}", languageTag, channelId, reason);
             return Delivery.failed(reason);
         }
@@ -129,9 +125,8 @@ public final class Announcements {
             final String channelId, final String messageId, final String languageTag, final MessageCreateData message) {
         final Optional<String> channel = channels.name(channelId);
         if (channel.isEmpty()) {
-            final String reason = "Channel " + channelId + " not found or not visible to the bot";
             log.error("announcement channel not found for edit: channel={} language={}", channelId, languageTag);
-            return Delivery.failed(reason);
+            return Delivery.failed(BotRequest.DeliveryError.CHANNEL_NOT_FOUND);
         }
         try {
             channels.edit(channelId, messageId, MessageEditData.fromCreateData(message));
@@ -141,13 +136,13 @@ public final class Announcements {
                     channelId,
                     channel.get(),
                     messageId);
-            return Delivery.edited(messageId);
+            return Delivery.succeeded(messageId);
         } catch (final InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             log.warn("announcement edit interrupted: language={}", languageTag);
-            return Delivery.failed("Interrupted while editing on Discord");
+            return Delivery.failed(BotRequest.DeliveryError.DELIVERY_FAILED);
         } catch (final ExecutionException | TimeoutException failure) {
-            final String reason = reasonOf(failure);
+            final BotRequest.DeliveryError reason = reasonOf(failure);
             log.warn(
                     "announcement not edited: language={} channel={} message={} cause={}",
                     languageTag,
@@ -158,15 +153,28 @@ public final class Announcements {
         }
     }
 
-    private static String reasonOf(final Exception failure) {
+    private static BotRequest.DeliveryError reasonOf(final Exception failure) {
         if (failure instanceof TimeoutException) {
-            return "Discord did not answer within " + POST_TIMEOUT.toSeconds() + " seconds";
+            return BotRequest.DeliveryError.TIMED_OUT;
         }
         final Throwable cause = failure.getCause() != null ? failure.getCause() : failure;
-        final String message = cause.getMessage();
-        return message != null && !message.isBlank()
-                ? message
-                : cause.getClass().getSimpleName();
+        if (cause instanceof InsufficientPermissionException) {
+            return BotRequest.DeliveryError.MISSING_PERMISSIONS;
+        }
+        if (cause instanceof ErrorResponseException response) {
+            final ErrorResponse code = response.getErrorResponse();
+            if (code == ErrorResponse.UNKNOWN_CHANNEL) {
+                return BotRequest.DeliveryError.CHANNEL_NOT_FOUND;
+            }
+            if (code == ErrorResponse.UNKNOWN_MESSAGE) {
+                return BotRequest.DeliveryError.MESSAGE_NOT_FOUND;
+            }
+            if (code == ErrorResponse.MISSING_ACCESS || code == ErrorResponse.MISSING_PERMISSIONS) {
+                return BotRequest.DeliveryError.MISSING_PERMISSIONS;
+            }
+            return BotRequest.DeliveryError.DISCORD_REJECTED;
+        }
+        return BotRequest.DeliveryError.DELIVERY_FAILED;
     }
 
     interface Channels {

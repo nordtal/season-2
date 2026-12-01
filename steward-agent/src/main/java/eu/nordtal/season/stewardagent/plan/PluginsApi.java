@@ -7,6 +7,7 @@ import eu.nordtal.season.internalapi.agent.JarName;
 import eu.nordtal.season.internalapi.agent.Topology;
 import eu.nordtal.season.stewardagent.plugin.ManagedPlugin;
 import eu.nordtal.season.stewardagent.plugin.PluginDirectory;
+import eu.nordtal.season.stewardagent.run.Release;
 import eu.nordtal.season.stewardagent.source.Modrinth;
 import eu.nordtal.season.stewardagent.source.RemoteFile;
 import io.javalin.http.BadGatewayResponse;
@@ -234,7 +235,7 @@ public final class PluginsApi {
                         return row;
                     }
                     final @Nullable String tag = releases.get(row.fileName());
-                    return row.released(tag == null ? null : tag.replaceFirst("^v+", ""));
+                    return row.released(tag == null ? null : Release.version(tag));
                 })
                 .toList();
     }
@@ -285,7 +286,8 @@ public final class PluginsApi {
                     added,
                     addedBy,
                     iconUrl,
-                    pageUrl);
+                    pageUrl,
+                    List.of());
         }
     }
 

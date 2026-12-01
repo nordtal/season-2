@@ -1073,7 +1073,7 @@ export type AnnouncementView = {
   changed: string
   sent?: string
   scheduledAt?: string
-  scheduledBy?: string
+  scheduledBy?: Actor
   targets: AnnouncementTarget[]
 }
 
@@ -1456,6 +1456,7 @@ export type BlockUses = {
   texts: string[]
   documents: string[]
   announcements: number[]
+  announcementTemplates: number[]
 }
 
 export type Warning = {
@@ -1763,7 +1764,7 @@ export type AnnouncementTarget = {
   delivery: Delivery
   discordMessageId?: string
   editedAt?: string
-  lastError?: string
+  lastError?: DeliveryError
 }
 
 export type DocumentAdaptation = {
@@ -1953,6 +1954,7 @@ export type Usage = {
   documents: string[]
   blocks: string[]
   announcements: number[]
+  announcementTemplates: number[]
 }
 
 export type Gauge =
@@ -2010,6 +2012,16 @@ export type NpcAnswer = {
 }
 
 export type Delivery = "UNSENT" | "SENDING" | "POSTED" | "NOT_POSTED"
+
+export type DeliveryError =
+  | "ANNOUNCEMENT_MISSING"
+  | "RENDER_FAILED"
+  | "CHANNEL_NOT_FOUND"
+  | "MISSING_PERMISSIONS"
+  | "MESSAGE_NOT_FOUND"
+  | "TIMED_OUT"
+  | "DISCORD_REJECTED"
+  | "DELIVERY_FAILED"
 
 export type DocumentChange = "SLOT_ADDED" | "SLOT_REMOVED" | "SET_ASIDE"
 

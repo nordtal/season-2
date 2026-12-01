@@ -77,8 +77,9 @@ public final class GameRoutes {
         cfg.routes.delete("/api/announcements/{id}", announcements::delete, Gate.KEY_HELD, Unjournaled.DRAFT);
         cfg.routes.post(
                 "/api/announcements/{id}/duplicate", announcements::duplicate, Gate.KEY_HELD, Unjournaled.DRAFT);
-        cfg.routes.put("/api/announcements/{id}/schedule", announcements::schedule, Gate.KEY_HELD, Unjournaled.DRAFT);
+        cfg.routes.put("/api/announcements/{id}/schedule", announcements::schedule, Gate.KEY_FRESH, Unjournaled.DRAFT);
         cfg.routes.post("/api/announcements/{id}/send", announcements::send, Gate.KEY_FRESH, Unjournaled.IN_THE_CHANGE);
+        cfg.routes.post("/api/announcements/{id}/edit", announcements::edit, Gate.KEY_FRESH, Unjournaled.IN_THE_CHANGE);
         cfg.routes.post("/api/announcement-templates", announcements::createTemplate, Gate.KEY_HELD, Unjournaled.DRAFT);
         cfg.routes.put(
                 "/api/announcement-templates/{id}", announcements::changeTemplate, Gate.KEY_HELD, Unjournaled.DRAFT);

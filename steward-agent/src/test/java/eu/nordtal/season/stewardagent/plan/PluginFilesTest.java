@@ -44,7 +44,9 @@ class PluginFilesTest {
     void start() throws IOException {
         plugins = Files.createDirectories(scratch.resolve("volumes/smp/plugins"));
         final PluginFiles files = new PluginFiles(
-                () -> List.of(new Topology.Service("smp", Topology.Kind.PAPER, List.of())), scratch.resolve("volumes"));
+                () -> List.of(new Topology.Service("smp", Topology.Kind.PAPER, List.of())),
+                null,
+                scratch.resolve("volumes"));
         agent = new AgentStandIn(scratch, 0, config -> {
             config.routes.get(AgentWire.PLUGIN_FILES, files::list);
             config.routes.get(AgentWire.PLUGIN_FILE, files::read);

@@ -57,10 +57,12 @@ class AnnouncementsTest {
         for (final Request<BotRequest> row : List.of(
                 draft(
                         new BotRequest.PostAnnouncement.Posted("en", true, "9002", null),
-                        new BotRequest.PostAnnouncement.Posted("de", false, null, "Missing access")),
+                        new BotRequest.PostAnnouncement.Posted(
+                                "de", false, null, BotRequest.DeliveryError.MISSING_PERMISSIONS)),
                 edited(
                         new BotRequest.EditAnnouncement.Edited("en", true, null),
-                        new BotRequest.EditAnnouncement.Edited("de", false, "Unknown message")))) {
+                        new BotRequest.EditAnnouncement.Edited(
+                                "de", false, BotRequest.DeliveryError.MESSAGE_NOT_FOUND)))) {
             assertEquals(InboxStatus.FAILED, Announcements.status(row, "de"));
             assertEquals(
                     StewardTexts.TEXTS.steward().said().notAnnounced("Deutsch"),

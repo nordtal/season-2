@@ -458,7 +458,7 @@ class MigrationsAreImmutableTest {
                 "6aa06f4559cd54c1d235039bf33b802dabfcba9f2ef53ee80bbd64208a6ecbc2");
         FROZEN.put(
                 "V160__announcements_can_be_scheduled_edited_and_templated.sql",
-                "a74c3eeb2428443b4abfd9510b8b251eb3221d21dbb66731bca4437962528ff4");
+                "7284f20063fadb43524126df746206ddafab6985a0473568e0fa29d017be56ea");
     }
 
     @Test

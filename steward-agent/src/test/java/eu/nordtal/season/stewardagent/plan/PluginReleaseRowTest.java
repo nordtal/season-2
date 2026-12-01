@@ -28,7 +28,8 @@ class PluginReleaseRowTest {
                 null,
                 null,
                 null,
-                null);
+                null,
+                List.of());
     }
 
     @Test

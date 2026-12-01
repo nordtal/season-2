@@ -143,18 +143,30 @@ public sealed interface BotRequest {
          * Outcome of posting one language of an announcement.
          *
          * @param messageId Discord message id when posted, otherwise null
-         * @param error reason when posting failed, otherwise null
+         * @param error structured failure reason when posting failed, otherwise null
          */
         public record Posted(
                 String language,
                 boolean posted,
                 @Nullable String messageId,
-                @Nullable String error) {
+                @Nullable DeliveryError error) {
 
             public Posted {
                 Objects.requireNonNull(language, "language");
             }
         }
+    }
+
+    /** Structured reason why posting or editing one announcement target failed. */
+    enum DeliveryError {
+        ANNOUNCEMENT_MISSING,
+        RENDER_FAILED,
+        CHANNEL_NOT_FOUND,
+        MISSING_PERMISSIONS,
+        MESSAGE_NOT_FOUND,
+        TIMED_OUT,
+        DISCORD_REJECTED,
+        DELIVERY_FAILED
     }
 
     /**
@@ -198,7 +210,7 @@ public sealed interface BotRequest {
 
         /** Outcome of editing one language of a sent announcement in place. */
         public record Edited(
-                String language, boolean edited, @Nullable String error) {
+                String language, boolean edited, @Nullable DeliveryError error) {
 
             public Edited {
                 Objects.requireNonNull(language, "language");

@@ -152,4 +152,13 @@ public interface AnnouncementsPage {
 
     @Name("Delete template")
     MessageRef deleteTemplate();
+
+    @Name("Delete template ask")
+    MessageRef deleteTemplateAsk(@Arg("name") @Example("Maintenance") String name);
+
+    @Name("Edit unavailable")
+    MessageRef editUnavailable();
+
+    @Name("Delivery error")
+    MessageRef deliveryError(@Arg("error") eu.nordtal.season.database.inbox.BotRequest.DeliveryError error);
 }

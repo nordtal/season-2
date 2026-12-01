@@ -28,16 +28,31 @@ final class StewardPreviewJars {
         PluginJars.write(
                 agent.configs.resolve("discord-bot/discord-bot-0.80.0.jar"),
                 "{\"id\": \"discord-bot\", \"editors\": {}, \"messages\": true}",
-                Map.of("documents/discord/declarations.json", """
+                Map.of(
+                        "documents/discord/declarations.json",
+                        """
                         [{"namespace":"discord","name":"welcome","title":"Welcome notice","area":"Onboarding",
                           "shape":"MESSAGE",
                           "values":{"player":{"kind":"text","example":"Alex"}},
-                          "slots":[{"id":"join","type":"BUTTON","required":true,"values":{}}]}]
-                        """, "documents/discord/welcome.json", """
+                          "slots":[{"id":"join","type":"BUTTON","required":true,"values":{}}]},
+                         {"namespace":"discord","name":"announcement","title":"New announcement","area":"Announcements",
+                          "shape":"MESSAGE",
+                          "values":{},
+                          "slots":[]}]
+                        """,
+                        "documents/discord/welcome.json",
+                        """
                         {"parts":[
                           {"type":"CONTAINER","accent":"#5865f2","parts":[
                             {"type":"TEXT","lines":[{"text":{"en":"Welcome {player}","de":"welcome-de {player}"},"style":"TITLE"}]}]},
                           {"type":"ROW","items":[{"slot":"join","label":{"en":"Join","de":"join-de"}}]}]}
+                        """,
+                        "documents/discord/announcement.json",
+                        """
+                        {"parts":[
+                          {"type":"CONTAINER","accent":"#5865f2","parts":[
+                            {"type":"TEXT","lines":[{"text":{"en":"New announcement","de":"Neue Ankündigung"},"style":"TITLE"}]},
+                            {"type":"TEXT","lines":[{"text":{"en":"Write the details here.","de":"Hier die Details schreiben."}}]}]}]}
                         """));
     }
 }

@@ -11,9 +11,10 @@ import { useAnnouncements, useCreateAnnouncement, useDeleteAnnouncementTemplate 
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 import { AnnouncementItem, DeliveryPills } from "@/components/steward/announcement-item"
+import { AskThenAct } from "@/components/steward/ask-then-act"
 import { SearchField } from "@/components/steward/filter-bar"
 import { Empty, Failure, QueryState } from "@/components/steward/query-state"
-import { Hint, StatusBadge } from "@/components/steward/status"
+import { StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -45,6 +46,7 @@ function AnnouncementsView({ list }: { list: AnnouncementList }) {
   const [open, setOpen] = useState<number>()
   const [language, setLanguage] = useState<Language>(ENGLISH)
   const [query, setQuery] = useState("")
+  const [deletingTemplate, setDeletingTemplate] = useState<AnnouncementTemplateView>()
   const create = useCreateAnnouncement()
   const deleteTemplate = useDeleteAnnouncementTemplate()
   const item = [...drafts, ...sent].find((each) => each.id === open)
@@ -74,11 +76,7 @@ function AnnouncementsView({ list }: { list: AnnouncementList }) {
               templates={templates}
               disabled={create.isPending}
               onUse={(entry) => startNew(entry.document, defaultChannels)}
-              onDelete={(entry) =>
-                deleteTemplate.mutate(entry.id, {
-                  onSuccess: () => toast.success(t("steward.announcements.template-deleted")),
-                })
-              }
+              onDelete={(entry) => setDeletingTemplate(entry)}
             />
           ) : null}
         </div>
@@ -182,6 +180,23 @@ function AnnouncementsView({ list }: { list: AnnouncementList }) {
           <Empty title={t("steward.announcements.none-open")} />
         </div>
       )}
+      <AskThenAct
+        open={Boolean(deletingTemplate)}
+        onOpenChange={(next) => {
+          if (!next) setDeletingTemplate(undefined)
+        }}
+        title={t("steward.announcements.delete-template")}
+        description={
+          deletingTemplate ? t("steward.announcements.delete-template-ask", { name: deletingTemplate.name }) : undefined
+        }
+        action={t("steward.announcements.delete-template")}
+        destructive
+        act={async () => {
+          if (!deletingTemplate) return
+          await deleteTemplate.mutateAsync(deletingTemplate.id)
+          toast.success(t("steward.announcements.template-deleted"))
+        }}
+      />
     </div>
   )
 }
@@ -216,27 +231,21 @@ function TemplatesMenu({
         {templates.length === 0 ? (
           <div className="px-2 py-2 text-xs text-muted-foreground">{t("steward.announcements.no-templates")}</div>
         ) : (
-          templates.map((entry) => (
-            <div key={entry.id} className="flex items-center gap-1 pr-1">
-              <DropdownMenuItem className="min-w-0 flex-1 truncate" onSelect={() => onUse(entry)}>
+          <>
+            {templates.map((entry) => (
+              <DropdownMenuItem key={entry.id} onSelect={() => onUse(entry)}>
                 <span className="truncate">{entry.name}</span>
               </DropdownMenuItem>
-              <Hint tip={t("steward.announcements.delete-template")}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={t("steward.announcements.delete-template")}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    onDelete(entry)
-                  }}
-                >
-                  <TrashIcon aria-hidden />
-                </Button>
-              </Hint>
-            </div>
-          ))
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>{t("steward.announcements.delete-template")}</DropdownMenuLabel>
+            {templates.map((entry) => (
+              <DropdownMenuItem key={`delete-${entry.id}`} variant="destructive" onSelect={() => onDelete(entry)}>
+                <TrashIcon aria-hidden />
+                <span className="truncate">{entry.name}</span>
+              </DropdownMenuItem>
+            ))}
+          </>
         )}
       </DropdownMenuContent>
     </DropdownMenu>

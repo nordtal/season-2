@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/responsive-dialog"
 import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Hint, runKind, StatusBadge } from "@/components/steward/status"
+import { pluginFileId } from "@/lib/settings-tree"
 import { choice, t } from "@/lib/texts"
 
 export function ServicePlugins({ service, onOpenFile }: { service: string; onOpenFile?: (fileId: string) => void }) {
@@ -288,7 +289,12 @@ function ConfigFilesButton({
     const file = files[0]
     return (
       <Hint tip={file}>
-        <Button type="button" variant="outline" size="sm" onClick={() => onOpenFile(`plugin:${folder}/${file}`)}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => onOpenFile(pluginFileId({ plugin: folder, path: file }))}
+        >
           <CodeIcon aria-hidden />
           <span className="max-sm:hidden">{t("steward.service-page.config-files")}</span>
         </Button>
@@ -305,7 +311,7 @@ function ConfigFilesButton({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
         {files.map((file) => (
-          <DropdownMenuItem key={file} onSelect={() => onOpenFile(`plugin:${folder}/${file}`)}>
+          <DropdownMenuItem key={file} onSelect={() => onOpenFile(pluginFileId({ plugin: folder, path: file }))}>
             <span className="truncate text-xs">{file}</span>
           </DropdownMenuItem>
         ))}

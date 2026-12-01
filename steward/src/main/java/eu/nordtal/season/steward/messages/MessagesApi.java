@@ -70,21 +70,12 @@ public final class MessagesApi {
     private final Supplier<List<AnnouncementBook.Template>> announcementTemplates;
 
     /**
-     * @param catalog       the shared packaged-bundle catalog
-     * @param settings      the store of the network's languages and each service's colours
-     * @param documents     the documents that a change of a building block draws anew
-     * @param announcements unsent announcement drafts checked for building-block usage
+     * @param catalog               the shared packaged-bundle catalog
+     * @param settings              the store of the network's languages and each service's colours
+     * @param documents             the documents that a change of a building block draws anew
+     * @param announcements         unsent announcement drafts checked for building-block usage
+     * @param announcementTemplates saved announcement templates checked for building-block usage
      */
-    public MessagesApi(
-            final PackagedCatalog catalog,
-            final MessageOverrideStore overrides,
-            final SettingStore settings,
-            final DocumentsApi documents,
-            final Supplier<List<AnnouncementBook.Announcement>> announcements) {
-        this(catalog, overrides, settings, documents, announcements, List::of);
-    }
-
-    /** Creates the messages API with unsent announcements and saved announcement templates. */
     public MessagesApi(
             final PackagedCatalog catalog,
             final MessageOverrideStore overrides,
@@ -656,7 +647,8 @@ public final class MessagesApi {
      * @param documents     each document's id
      * @param announcements each unsent announcement draft's id
      */
-    public record BlockUses(List<String> texts, List<String> documents, List<Long> announcements) {}
+    public record BlockUses(
+            List<String> texts, List<String> documents, List<Long> announcements, List<Long> announcementTemplates) {}
 
     /**
      * One key of one bundle.

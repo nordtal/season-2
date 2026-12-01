@@ -11,12 +11,13 @@ import {
   useCreateAnnouncementTemplate,
   useDeleteAnnouncement,
   useDuplicateAnnouncement,
+  useEditSentAnnouncement,
   useGuildChannels,
   useSaveAnnouncement,
   useScheduleAnnouncement,
   useSendAnnouncement,
 } from "@/lib/queries"
-import { t } from "@/lib/texts"
+import { choice, t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { DocumentEditor } from "@/components/steward/document-editor"
 import { LanguageToggle } from "@/components/steward/document-fields"
@@ -386,16 +387,17 @@ function SentItem({
 }) {
   const [editing, setEditing] = useState(false)
   const [document, setDocument] = useState<Document>(announcement.document)
-  const save = useSaveAnnouncement()
+  const edit = useEditSentAnnouncement()
   const send = useSendAnnouncement()
   const open = missing(announcement)
   const channels = channelsOf(announcement)
   const view = viewFor(template, announcement.document)
   const changed = !same(document, announcement.document)
+  const canEditSent = announcement.targets.some((target) => Boolean(target.discordMessageId))
   const errors = announcement.targets.filter((target) => target.lastError)
 
   const submitEdit = () => {
-    save.mutate(
+    edit.mutate(
       { id: announcement.id, draft: { document, channels } },
       {
         onSuccess: () => {
@@ -418,13 +420,14 @@ function SentItem({
         <ul className="flex flex-col gap-1 rounded-md border border-border p-3 text-xs text-destructive">
           {errors.map((target) => (
             <li key={target.language}>
-              {languageName(target.language)}: {target.lastError}
+              {languageName(target.language)}:{" "}
+              {target.lastError ? t("steward.announcements.delivery-error", { error: choice(target.lastError) }) : null}
             </li>
           ))}
         </ul>
       ) : null}
       {send.error ? <Failure error={send.error} write /> : null}
-      {save.error ? <Failure error={save.error} write /> : null}
+      {edit.error ? <Failure error={edit.error} write /> : null}
       {editing ? (
         <DocumentEditor
           view={view}
@@ -439,7 +442,7 @@ function SentItem({
               <Button
                 type="button"
                 variant="ghost"
-                disabled={save.isPending}
+                disabled={edit.isPending}
                 onClick={() => {
                   setDocument(announcement.document)
                   setEditing(false)
@@ -447,44 +450,50 @@ function SentItem({
               >
                 {t("steward.document-editor.discard")}
               </Button>
-              <Button type="button" disabled={!changed || refused || save.isPending} onClick={submitEdit}>
-                <RequestIcon request={save} icon={PencilSimpleIcon} />
+              <Button type="button" disabled={!changed || refused || edit.isPending} onClick={submitEdit}>
+                <RequestIcon request={edit} icon={PencilSimpleIcon} />
                 {t("steward.announcements.update-discord")}
               </Button>
             </span>
           )}
         />
       ) : (
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => onSaveTemplate(announcement.document)}>
-            <LayoutIcon aria-hidden />
-            {t("steward.announcements.save-template")}
-          </Button>
-          <Button type="button" variant="outline" disabled={duplicating} onClick={onDuplicate}>
-            <CopyIcon aria-hidden />
-            {t("steward.announcements.duplicate")}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              setDocument(announcement.document)
-              setEditing(true)
-            }}
-          >
-            <PencilSimpleIcon aria-hidden />
-            {t("steward.announcements.edit-sent")}
-          </Button>
-          {open.length > 0 ? (
+        <div className="flex flex-col items-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => onSaveTemplate(announcement.document)}>
+              <LayoutIcon aria-hidden />
+              {t("steward.announcements.save-template")}
+            </Button>
+            <Button type="button" variant="outline" disabled={duplicating} onClick={onDuplicate}>
+              <CopyIcon aria-hidden />
+              {t("steward.announcements.duplicate")}
+            </Button>
             <Button
               type="button"
-              aria-invalid={send.isError || undefined}
-              disabled={send.isPending}
-              onClick={() => send.mutate(announcement.id)}
+              variant="secondary"
+              disabled={!canEditSent}
+              onClick={() => {
+                setDocument(announcement.document)
+                setEditing(true)
+              }}
             >
-              <RequestIcon request={send} icon={TERM_ICON.announcement} />
-              {t("steward.announcements.retry", { languages: open.map(languageName).join(", ") })}
+              <PencilSimpleIcon aria-hidden />
+              {t("steward.announcements.edit-sent")}
             </Button>
+            {open.length > 0 ? (
+              <Button
+                type="button"
+                aria-invalid={send.isError || undefined}
+                disabled={send.isPending}
+                onClick={() => send.mutate(announcement.id)}
+              >
+                <RequestIcon request={send} icon={TERM_ICON.announcement} />
+                {t("steward.announcements.retry", { languages: open.map(languageName).join(", ") })}
+              </Button>
+            ) : null}
+          </div>
+          {!canEditSent ? (
+            <p className="text-xs text-muted-foreground">{t("steward.announcements.edit-unavailable")}</p>
           ) : null}
         </div>
       )}

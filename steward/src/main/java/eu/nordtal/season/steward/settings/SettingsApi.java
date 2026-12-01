@@ -58,11 +58,11 @@ public final class SettingsApi {
         ctx.json(store.groups().stream().map(SettingsDocument::describe).toList());
     }
 
-    public java.util.List<Object> read() {
-        final java.util.List<SettingStore.Group> groups = store.groups();
-        final java.util.List<String> services =
+    public List<Object> read() {
+        final List<SettingStore.Group> groups = store.groups();
+        final List<String> services =
                 groups.stream().map(SettingStore.Group::service).distinct().toList();
-        return java.util.List.of(groups.stream().map(SettingsDocument::describe).toList(), store.overrides(services));
+        return List.of(groups.stream().map(SettingsDocument::describe).toList(), store.overrides(services));
     }
 
     public void one(final Context ctx) {
@@ -75,12 +75,12 @@ public final class SettingsApi {
         if (group == null) {
             return Map.of();
         }
-        final Map<String, String> result = new java.util.LinkedHashMap<>();
+        final Map<String, String> result = new LinkedHashMap<>();
         for (final SettingsDocument.Entry entry : documentOf(group).document().entries()) {
             if (!"languages".equals(entry.path()) || entry.sections() == null) {
                 continue;
             }
-            for (final java.util.List<SettingsDocument.Entry> section : entry.sections()) {
+            for (final List<SettingsDocument.Entry> section : entry.sections()) {
                 String tag = "";
                 String channel = "";
                 for (final SettingsDocument.Entry field : section) {

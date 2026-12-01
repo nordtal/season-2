@@ -87,6 +87,8 @@ class GateTest extends WebFixture {
             Map.entry("POST /api/smp/milestone", Gate.KEY_FRESH),
             Map.entry("POST /api/smp/track/reset", Gate.KEY_FRESH),
             Map.entry("POST /api/announcements/{id}/send", Gate.KEY_FRESH),
+            Map.entry("POST /api/announcements/{id}/edit", Gate.KEY_FRESH),
+            Map.entry("PUT /api/announcements/{id}/schedule", Gate.KEY_FRESH),
             // These changes are easily undone or touch only the admin's session, notifications or preview.
             Map.entry("POST /api/updates", Gate.KEY_HELD),
             Map.entry("POST /api/updates/cancel", Gate.KEY_HELD),
@@ -102,7 +104,6 @@ class GateTest extends WebFixture {
             Map.entry("PUT /api/announcements/{id}", Gate.KEY_HELD),
             Map.entry("DELETE /api/announcements/{id}", Gate.KEY_HELD),
             Map.entry("POST /api/announcements/{id}/duplicate", Gate.KEY_HELD),
-            Map.entry("PUT /api/announcements/{id}/schedule", Gate.KEY_HELD),
             Map.entry("POST /api/announcement-templates", Gate.KEY_HELD),
             Map.entry("PUT /api/announcement-templates/{id}", Gate.KEY_HELD),
             Map.entry("DELETE /api/announcement-templates/{id}", Gate.KEY_HELD),

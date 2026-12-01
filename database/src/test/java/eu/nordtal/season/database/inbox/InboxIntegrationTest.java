@@ -347,7 +347,7 @@ class InboxIntegrationTest {
         assertEquals(edit, claimed.payload());
 
         final BotRequest.EditAnnouncement.Answer answered = new BotRequest.EditAnnouncement.Answer(List.of(
-                new BotRequest.EditAnnouncement.Edited("de", false, "Missing access"),
+                new BotRequest.EditAnnouncement.Edited("de", false, BotRequest.DeliveryError.MISSING_PERMISSIONS),
                 new BotRequest.EditAnnouncement.Edited("en", true, null)));
         bot.settle(asked, Outcome.done(answered));
         assertEquals(

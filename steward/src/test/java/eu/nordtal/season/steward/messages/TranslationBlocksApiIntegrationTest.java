@@ -76,9 +76,10 @@ class TranslationBlocksApiIntegrationTest {
         final eu.nordtal.season.steward.PackagedCatalog catalog =
                 eu.nordtal.season.steward.PackagedCatalog.uncached(client);
         final DocumentsApi documents = new DocumentsApi(catalog, documentStore, settings, overrides, adminBlocks);
-        final MessagesApi messages = new MessagesApi(catalog, overrides, settings, documents, announcements::all);
-        final TranslationBlocksApi blocks =
-                new TranslationBlocksApi(adminBlocks, messages, documents, announcements::all);
+        final MessagesApi messages =
+                new MessagesApi(catalog, overrides, settings, documents, announcements::all, announcements::templates);
+        final TranslationBlocksApi blocks = new TranslationBlocksApi(
+                adminBlocks, messages, documents, announcements::all, announcements::templates);
 
         app = Javalin.create(config -> {
                     config.jsonMapper(new JavalinGson(Json.gson(), true));

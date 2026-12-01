@@ -54,7 +54,7 @@ public final class AnnouncementBook {
             Instant changed,
             @Nullable Instant sent,
             @Nullable Instant scheduledAt,
-            @Nullable String scheduledBy,
+            @Nullable Actor scheduledBy,
             List<Target> targets) {
 
         public Announcement {
@@ -71,7 +71,7 @@ public final class AnnouncementBook {
             Delivery delivery,
             @Nullable String discordMessageId,
             @Nullable Instant editedAt,
-            @Nullable String lastError) {
+            BotRequest.@Nullable DeliveryError lastError) {
 
         public Target {
             Objects.requireNonNull(language, "language");
@@ -91,7 +91,12 @@ public final class AnnouncementBook {
     }
 
     /** A draft whose scheduled send time has arrived. */
-    public record Due(long id, @Nullable String scheduledBy) {}
+    public record Due(long id, Actor scheduledBy) {
+
+        public Due {
+            Objects.requireNonNull(scheduledBy, "scheduledBy");
+        }
+    }
 
     /** How far one language of an announcement got. */
     public enum Delivery {
@@ -122,7 +127,8 @@ public final class AnnouncementBook {
     public List<Announcement> all() {
         return jdbi.withHandle(handle -> {
             final Map<Long, List<Target>> targets = targets(handle, null);
-            return handle.createQuery("SELECT id, document::text AS document, changed, sent, scheduled_at, scheduled_by"
+            return handle.createQuery("SELECT id, document::text AS document, changed, sent, scheduled_at,"
+                            + " scheduled_by_kind, scheduled_by_id"
                             + " FROM announcement ORDER BY coalesce(sent, changed) DESC, id DESC")
                     .map((rows, context) -> announcement(
                             rows.getLong("id"),
@@ -130,7 +136,8 @@ public final class AnnouncementBook {
                             rows.getTimestamp("changed"),
                             rows.getTimestamp("sent"),
                             rows.getTimestamp("scheduled_at"),
-                            rows.getString("scheduled_by"),
+                            rows.getString("scheduled_by_kind"),
+                            rows.getString("scheduled_by_id"),
                             targets))
                     .list();
         });
@@ -184,12 +191,13 @@ public final class AnnouncementBook {
     public boolean schedule(final long id, final Instant scheduledAt, final Actor actor) {
         Objects.requireNonNull(scheduledAt, "scheduledAt");
         Objects.requireNonNull(actor, "actor");
-        final String by = actor.id() != null ? actor.id() : actor.kind().name();
         return jdbi.inTransaction(handle -> {
-            final int updated = handle.createUpdate("UPDATE announcement SET scheduled_at = :at, scheduled_by = :by,"
+            final int updated = handle.createUpdate("UPDATE announcement SET scheduled_at = :at,"
+                            + " scheduled_by_kind = :kind, scheduled_by_id = :actorId,"
                             + " changed = now() WHERE id = :id AND sent IS NULL")
                     .bind("at", Timestamp.from(scheduledAt))
-                    .bind("by", by)
+                    .bind("kind", actor.kind().name())
+                    .bind("actorId", actor.id())
                     .bind("id", id)
                     .execute();
             if (updated == 0) {
@@ -204,7 +212,8 @@ public final class AnnouncementBook {
     public boolean unschedule(final long id) {
         return jdbi.inTransaction(handle -> {
             final int updated = handle.createUpdate(
-                            "UPDATE announcement SET scheduled_at = NULL, scheduled_by = NULL, changed = now()"
+                            "UPDATE announcement SET scheduled_at = NULL, scheduled_by_kind = NULL,"
+                                    + " scheduled_by_id = NULL, changed = now()"
                                     + " WHERE id = :id AND sent IS NULL")
                     .bind("id", id)
                     .execute();
@@ -219,11 +228,14 @@ public final class AnnouncementBook {
     /** Returns unsent drafts whose scheduled send time is at or before {@code now}. */
     public List<Due> dueScheduled(final Instant now) {
         Objects.requireNonNull(now, "now");
-        return jdbi.withHandle(handle -> handle.createQuery("SELECT id, scheduled_by FROM announcement"
+        return jdbi.withHandle(handle -> handle.createQuery("SELECT id, scheduled_by_kind, scheduled_by_id"
+                        + " FROM announcement"
                         + " WHERE sent IS NULL AND scheduled_at IS NOT NULL AND scheduled_at <= :now"
                         + " ORDER BY scheduled_at, id")
                 .bind("now", Timestamp.from(now))
-                .map((rows, context) -> new Due(rows.getLong("id"), rows.getString("scheduled_by")))
+                .map((rows, context) -> new Due(
+                        rows.getLong("id"),
+                        Actor.of(rows.getString("scheduled_by_kind"), rows.getString("scheduled_by_id"))))
                 .list());
     }
 
@@ -287,7 +299,7 @@ public final class AnnouncementBook {
                 return Optional.of(new Sent(Optional.empty(), List.of()));
             }
             handle.createUpdate("UPDATE announcement SET sent = coalesce(sent, now()),"
-                            + " scheduled_at = NULL, scheduled_by = NULL WHERE id = :id")
+                            + " scheduled_at = NULL, scheduled_by_kind = NULL, scheduled_by_id = NULL WHERE id = :id")
                     .bind("id", id)
                     .execute();
             final List<String> languages = open.stream()
@@ -315,11 +327,6 @@ public final class AnnouncementBook {
             if (found.isEmpty() || found.get().sent() == null) {
                 return Optional.empty();
             }
-            handle.createUpdate("UPDATE announcement SET document = CAST(:document AS jsonb), changed = now()"
-                            + " WHERE id = :id")
-                    .bind("document", document.json())
-                    .bind("id", id)
-                    .execute();
             final List<BotRequest.EditAnnouncement.Target> editable = new ArrayList<>();
             for (final Target target : found.get().targets()) {
                 if (target.discordMessageId() != null) {
@@ -328,9 +335,13 @@ public final class AnnouncementBook {
                 }
             }
             if (editable.isEmpty()) {
-                notifyChange(handle);
                 return Optional.of(new Sent(Optional.empty(), List.of()));
             }
+            handle.createUpdate("UPDATE announcement SET document = CAST(:document AS jsonb), changed = now()"
+                            + " WHERE id = :id")
+                    .bind("document", document.json())
+                    .bind("id", id)
+                    .execute();
             final List<String> languages = editable.stream()
                     .map(BotRequest.EditAnnouncement.Target::language)
                     .toList();
@@ -365,7 +376,11 @@ public final class AnnouncementBook {
                                     + " WHERE announcement = :id AND language = :language")
                             .bind("id", id)
                             .bind("language", result.language())
-                            .bind("error", result.error())
+                            .bind(
+                                    "error",
+                                    result.error() == null
+                                            ? null
+                                            : result.error().name())
                             .execute();
                 }
             }
@@ -391,7 +406,11 @@ public final class AnnouncementBook {
                                     + " WHERE announcement = :id AND language = :language")
                             .bind("id", id)
                             .bind("language", result.language())
-                            .bind("error", result.error())
+                            .bind(
+                                    "error",
+                                    result.error() == null
+                                            ? null
+                                            : result.error().name())
                             .execute();
                 }
             }
@@ -503,7 +522,8 @@ public final class AnnouncementBook {
             return Optional.empty();
         }
         final Map<Long, List<Target>> targets = targets(handle, id);
-        return handle.createQuery("SELECT id, document::text AS document, changed, sent, scheduled_at, scheduled_by"
+        return handle.createQuery("SELECT id, document::text AS document, changed, sent, scheduled_at,"
+                        + " scheduled_by_kind, scheduled_by_id"
                         + " FROM announcement WHERE id = :id")
                 .bind("id", id)
                 .map((rows, context) -> announcement(
@@ -512,7 +532,8 @@ public final class AnnouncementBook {
                         rows.getTimestamp("changed"),
                         rows.getTimestamp("sent"),
                         rows.getTimestamp("scheduled_at"),
-                        rows.getString("scheduled_by"),
+                        rows.getString("scheduled_by_kind"),
+                        rows.getString("scheduled_by_id"),
                         targets))
                 .findOne();
     }
@@ -523,7 +544,8 @@ public final class AnnouncementBook {
             final Timestamp changed,
             final @Nullable Timestamp sent,
             final @Nullable Timestamp scheduledAt,
-            final @Nullable String scheduledBy,
+            final @Nullable String scheduledByKind,
+            final @Nullable String scheduledById,
             final Map<Long, List<Target>> targets) {
         return new Announcement(
                 id,
@@ -531,7 +553,7 @@ public final class AnnouncementBook {
                 changed.toInstant(),
                 sent == null ? null : sent.toInstant(),
                 scheduledAt == null ? null : scheduledAt.toInstant(),
-                scheduledBy,
+                scheduledByKind == null ? null : Actor.of(scheduledByKind, scheduledById),
                 targets.getOrDefault(id, List.of()));
     }
 
@@ -558,6 +580,7 @@ public final class AnnouncementBook {
                 .bind("id", id)
                 .map((rows, context) -> {
                     final @Nullable Timestamp editedAt = rows.getTimestamp("edited_at");
+                    final @Nullable String errorName = rows.getString("last_error");
                     return new Row(
                             rows.getLong("announcement"),
                             new Target(
@@ -566,7 +589,7 @@ public final class AnnouncementBook {
                                     Delivery.valueOf(rows.getString("delivery")),
                                     rows.getString("discord_message_id"),
                                     editedAt == null ? null : editedAt.toInstant(),
-                                    rows.getString("last_error")));
+                                    errorName == null ? null : BotRequest.DeliveryError.valueOf(errorName)));
                 })
                 .forEach(row -> targets.computeIfAbsent(row.announcement(), _ -> new ArrayList<>())
                         .add(row.target()));

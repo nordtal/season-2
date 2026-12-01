@@ -41,6 +41,7 @@ class JournaledRoutesTest extends WebFixture {
             Map.entry("POST /api/smp/track/reset", Unjournaled.IN_THE_CHANGE),
             Map.entry("POST /api/hunger-games/start", Unjournaled.IN_THE_CHANGE),
             Map.entry("POST /api/announcements/{id}/send", Unjournaled.IN_THE_CHANGE),
+            Map.entry("POST /api/announcements/{id}/edit", Unjournaled.IN_THE_CHANGE),
             Map.entry("POST /api/announcements", Unjournaled.DRAFT),
             Map.entry("PUT /api/announcements/{id}", Unjournaled.DRAFT),
             Map.entry("DELETE /api/announcements/{id}", Unjournaled.DRAFT),

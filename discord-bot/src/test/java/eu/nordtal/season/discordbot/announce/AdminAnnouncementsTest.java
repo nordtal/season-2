@@ -96,7 +96,9 @@ class AdminAnnouncementsTest {
         assertNull(answer.targets().get(0).error());
         assertFalse(answer.targets().get(1).posted());
         assertNull(answer.targets().get(1).messageId());
-        assertNotNull(answer.targets().get(1).error());
+        assertEquals(
+                BotRequest.DeliveryError.CHANNEL_NOT_FOUND,
+                answer.targets().get(1).error());
     }
 
     @Test
@@ -111,9 +113,31 @@ class AdminAnnouncementsTest {
         assertEquals(List.of("222/9002: en 1"), editedMessages);
         assertEquals(2, notedEdited.size());
         assertFalse(answer.targets().get(0).edited());
-        assertEquals("missing access", answer.targets().get(0).error());
+        assertEquals(
+                BotRequest.DeliveryError.DELIVERY_FAILED,
+                answer.targets().get(0).error());
         assertTrue(answer.targets().get(1).edited());
         assertNull(answer.targets().get(1).error());
+    }
+
+    @Test
+    void postingThenEditingUpdatesTheSameDiscordMessageId() {
+        final Document updated = Document.decode("""
+                {"parts": [
+                  {"type": "TEXT", "lines": [{"text": {"en": "Hello", "de": "Hallo"}}]},
+                  {"type": "TEXT", "lines": [{"text": {"en": "Updated", "de": "Aktualisiert"}}]}
+                ]}""");
+        final BotRequest.PostAnnouncement.Answer posted = subject(Optional.of(HELLO))
+                .post(new BotRequest.PostAnnouncement(7, List.of(new BotRequest.PostAnnouncement.Target("en", "222"))));
+        final String messageId = posted.targets().getFirst().messageId();
+        assertNotNull(messageId);
+        assertEquals(List.of("222: en 1"), sent);
+
+        final BotRequest.EditAnnouncement.Answer edited = subject(Optional.of(updated))
+                .edit(new BotRequest.EditAnnouncement(
+                        7, List.of(new BotRequest.EditAnnouncement.Target("en", "222", messageId))));
+        assertTrue(edited.targets().getFirst().edited());
+        assertEquals(List.of("222/" + messageId + ": en 2"), editedMessages);
     }
 
     @Test
@@ -124,6 +148,8 @@ class AdminAnnouncementsTest {
         assertEquals(List.of(), sent);
         assertEquals(List.of(), notedPosted);
         assertFalse(answer.targets().getFirst().posted());
-        assertEquals("Announcement deleted", answer.targets().getFirst().error());
+        assertEquals(
+                BotRequest.DeliveryError.ANNOUNCEMENT_MISSING,
+                answer.targets().getFirst().error());
     }
 }

@@ -1,7 +1,6 @@
 package eu.nordtal.season.steward.game;
 
 import eu.nordtal.season.common.id.Actor;
-import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.database.announce.AnnouncementBook;
@@ -110,7 +109,7 @@ public final class Announcements {
             Instant changed,
             @Nullable Instant sent,
             @Nullable Instant scheduledAt,
-            @Nullable String scheduledBy,
+            @Nullable Actor scheduledBy,
             List<AnnouncementTarget> targets) {}
 
     /** One language of an announcement, its channel, Discord message id, delivery state and last error. */
@@ -120,7 +119,7 @@ public final class Announcements {
             AnnouncementBook.Delivery delivery,
             @Nullable String discordMessageId,
             @Nullable Instant editedAt,
-            @Nullable String lastError) {}
+            BotRequest.@Nullable DeliveryError lastError) {}
 
     /** A saved copy-on-create announcement template. */
     public record AnnouncementTemplateView(long id, String name, Document document, Instant changed) {}
@@ -179,30 +178,10 @@ public final class Announcements {
         ctx.status(201).json(new AnnouncementCreated(id));
     }
 
-    /** {@code PUT /api/announcements/{id}} updates a draft, or edits a sent announcement in place on Discord. */
+    /** {@code PUT /api/announcements/{id}} updates a draft. A sent announcement is a 409. */
     public void change(final Context ctx) {
         final long id = idOf(ctx);
-        final AnnouncementBook.Announcement found =
-                book.find(id).orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
         final AnnouncementDraft draft = draftOf(ctx);
-        if (found.sent() != null) {
-            final AnnouncementBook.Sent edited;
-            try {
-                edited = book.editSent(
-                                id, draft.document(), accounts.apply(ctx).actor(), Schedule.within(CommandApi.PATIENCE))
-                        .orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
-            } catch (final IllegalArgumentException missing) {
-                throw new RequestRefused(
-                        400, ANSWER.documentRefused("discord/announcement", String.valueOf(missing.getMessage())));
-            }
-            onChange.run();
-            final Map<String, String> ids = new LinkedHashMap<>();
-            edited.request()
-                    .ifPresent(request ->
-                            edited.languages().forEach(tag -> ids.put(tag, "announce:" + request + ":" + tag)));
-            ctx.status(202).json(new AnnouncementsAsked(ids));
-            return;
-        }
         final boolean changed;
         try {
             changed = book.change(id, draft.document(), draft.channels());
@@ -215,6 +194,35 @@ public final class Announcements {
         }
         onChange.run();
         ctx.status(204);
+    }
+
+    /** {@code POST /api/announcements/{id}/edit} edits a sent announcement in place on Discord. */
+    public void edit(final Context ctx) {
+        final long id = idOf(ctx);
+        final AnnouncementBook.Announcement found =
+                book.find(id).orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
+        if (found.sent() == null) {
+            throw new RequestRefused(409, ANSWER.announcementNotEditable());
+        }
+        final AnnouncementDraft draft = draftOf(ctx);
+        final AnnouncementBook.Sent edited;
+        try {
+            edited = book.editSent(
+                            id, draft.document(), accounts.apply(ctx).actor(), Schedule.within(CommandApi.PATIENCE))
+                    .orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
+        } catch (final IllegalArgumentException missing) {
+            throw new RequestRefused(
+                    400, ANSWER.documentRefused("discord/announcement", String.valueOf(missing.getMessage())));
+        }
+        if (edited.request().isEmpty()) {
+            throw new RequestRefused(409, ANSWER.announcementNotEditable());
+        }
+        onChange.run();
+        final Map<String, String> ids = new LinkedHashMap<>();
+        edited.request()
+                .ifPresent(
+                        request -> edited.languages().forEach(tag -> ids.put(tag, "announce:" + request + ":" + tag)));
+        ctx.status(202).json(new AnnouncementsAsked(ids));
     }
 
     /** {@code DELETE /api/announcements/{id}} deletes a draft. A sent one is a 409. */
@@ -264,7 +272,7 @@ public final class Announcements {
             throw new RequestRefused(400, ANSWER.noAnnouncementChannel());
         }
         if (!body.scheduledAt().isAfter(clock.instant())) {
-            throw new BadRequestResponse("Scheduled time must be in the future.");
+            throw new RequestRefused(400, ANSWER.announcementSchedulePast());
         }
         if (!book.schedule(id, body.scheduledAt(), accounts.apply(ctx).actor())) {
             throw refusal(id);
@@ -299,7 +307,7 @@ public final class Announcements {
                     400, ANSWER.documentRefused("discord/announcement", String.valueOf(invalid.getMessage())));
         }
         if (!updated) {
-            throw new RequestRefused(404, ANSWER.noAnnouncement(id));
+            throw new RequestRefused(404, ANSWER.noAnnouncementTemplate(id));
         }
         onChange.run();
         ctx.status(204);
@@ -309,7 +317,7 @@ public final class Announcements {
     public void deleteTemplate(final Context ctx) {
         final long id = idOf(ctx);
         if (!book.deleteTemplate(id)) {
-            throw new RequestRefused(404, ANSWER.noAnnouncement(id));
+            throw new RequestRefused(404, ANSWER.noAnnouncementTemplate(id));
         }
         onChange.run();
         ctx.status(204);
@@ -339,26 +347,24 @@ public final class Announcements {
     /** Dispatches any draft whose scheduled send time has arrived. Safe to call repeatedly. */
     public int dispatchScheduled() {
         int dispatched = 0;
+        boolean changed = false;
         for (final AnnouncementBook.Due due : book.dueScheduled(clock.instant())) {
-            final Actor actor = actorFrom(due.scheduledBy());
             final Optional<AnnouncementBook.Sent> sent =
-                    book.send(due.id(), actor, Schedule.within(CommandApi.PATIENCE));
+                    book.send(due.id(), due.scheduledBy(), Schedule.within(CommandApi.PATIENCE));
             if (sent.isPresent() && sent.get().request().isPresent()) {
                 dispatched++;
-                log.info("scheduled announcement dispatched: announcement={} actor={}", due.id(), actor);
+                changed = true;
+                log.info("scheduled announcement dispatched: announcement={} actor={}", due.id(), due.scheduledBy());
+            } else if (sent.isEmpty()) {
+                book.unschedule(due.id());
+                changed = true;
+                log.warn("scheduled announcement had no channels, schedule cleared: announcement={}", due.id());
             }
         }
-        if (dispatched > 0) {
+        if (changed) {
             onChange.run();
         }
         return dispatched;
-    }
-
-    private static Actor actorFrom(final @Nullable String scheduledBy) {
-        if (scheduledBy != null && scheduledBy.matches("[0-9]{1,32}")) {
-            return Actor.person(DiscordId.of(scheduledBy));
-        }
-        return Actor.STEWARD;
     }
 
     private RequestRefused refusal(final long id) {

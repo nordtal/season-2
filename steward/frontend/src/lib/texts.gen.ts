@@ -656,12 +656,19 @@ export type TextArgs = {
   "steward.announcements.compose-unavailable": Record<string, never>
   "steward.announcements.delete": Record<string, never>
   "steward.announcements.delete-template": Record<string, never>
+  "steward.announcements.delete-template-ask": {
+    name: Arg["text"]
+  }
   "steward.announcements.deleted": Record<string, never>
+  "steward.announcements.delivery-error": {
+    error: Arg["choice"]
+  }
   "steward.announcements.draft": Record<string, never>
   "steward.announcements.drafts": Record<string, never>
   "steward.announcements.duplicate": Record<string, never>
   "steward.announcements.duplicated": Record<string, never>
   "steward.announcements.edit-sent": Record<string, never>
+  "steward.announcements.edit-unavailable": Record<string, never>
   "steward.announcements.edited-at": {
     time: Arg["text"]
   }
@@ -717,6 +724,8 @@ export type TextArgs = {
   }
   "steward.answer.agent-unconfigured": Record<string, never>
   "steward.answer.already-admin": Record<string, never>
+  "steward.answer.announcement-not-editable": Record<string, never>
+  "steward.answer.announcement-schedule-past": Record<string, never>
   "steward.answer.announcement-sent": Record<string, never>
   "steward.answer.answer-unreadable": Record<string, never>
   "steward.answer.artwork-refused": {
@@ -795,6 +804,10 @@ export type TextArgs = {
     most: Arg["number"]
   }
   "steward.answer.interrupted": Record<string, never>
+  "steward.answer.invalid-config-file": {
+    format: Arg["text"]
+    detail: Arg["text"]
+  }
   "steward.answer.inventory-held": {
     server: Arg["text"]
   }
@@ -823,6 +836,9 @@ export type TextArgs = {
     announcement: Arg["number"]
   }
   "steward.answer.no-announcement-channel": Record<string, never>
+  "steward.answer.no-announcement-template": {
+    template: Arg["number"]
+  }
   "steward.answer.no-artwork": Record<string, never>
   "steward.answer.no-authenticator": Record<string, never>
   "steward.answer.no-backup": {

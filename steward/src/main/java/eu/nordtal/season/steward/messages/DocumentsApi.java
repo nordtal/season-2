@@ -44,6 +44,7 @@ import eu.nordtal.season.settings.network.LanguageAndTimeSpec;
 import eu.nordtal.season.settings.network.NetworkSettings;
 import eu.nordtal.season.settings.network.SeasonSpec;
 import eu.nordtal.season.spec.Specs;
+import eu.nordtal.season.steward.PackagedCatalog;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.http.Context;
@@ -79,7 +80,7 @@ public final class DocumentsApi {
     private static final StewardTexts.Steward.Answer ANSWER =
             StewardTexts.TEXTS.steward().answer();
 
-    private final AgentClient agent;
+    private final PackagedCatalog catalog;
     private final DocumentStore store;
     private final SettingStore settings;
     private final MessageOverrideStore overrides;
@@ -96,7 +97,7 @@ public final class DocumentsApi {
             final DocumentStore store,
             final SettingStore settings,
             final MessageOverrideStore overrides) {
-        this(agent, store, settings, overrides, EMPTY_ADMIN_BLOCKS);
+        this(PackagedCatalog.uncached(agent), store, settings, overrides, EMPTY_ADMIN_BLOCKS);
     }
 
     /**
@@ -111,7 +112,23 @@ public final class DocumentsApi {
             final SettingStore settings,
             final MessageOverrideStore overrides,
             final AdminBlockStore adminBlocks) {
-        this.agent = agent;
+        this(PackagedCatalog.uncached(agent), store, settings, overrides, adminBlocks);
+    }
+
+    /**
+     * @param catalog     the shared packaged-bundle catalog
+     * @param store       the admins' documents and images
+     * @param settings    the network's languages and prices
+     * @param overrides   the admins' texts, of which the building blocks fill every drawing
+     * @param adminBlocks the admin-defined building blocks
+     */
+    public DocumentsApi(
+            final PackagedCatalog catalog,
+            final DocumentStore store,
+            final SettingStore settings,
+            final MessageOverrideStore overrides,
+            final AdminBlockStore adminBlocks) {
+        this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.store = store;
         this.settings = settings;
         this.overrides = overrides;
@@ -690,10 +707,14 @@ public final class DocumentsApi {
 
     /** Every document the jars ship, by {@code namespace/name}. */
     private Map<String, Shipped> shipped() {
+        final PackagedCatalog.Snapshot snapshot = catalog.snapshot();
         final Map<String, Shipped> shipped = new LinkedHashMap<>();
-        for (final AgentWire.BundleRef location : agent.bundles()) {
-            for (final JsonObject json :
-                    agent.bundle(location.service(), location.module()).documents()) {
+        for (final AgentWire.BundleRef location : snapshot.refs()) {
+            final var bundle = snapshot.bundle(location);
+            if (bundle == null) {
+                continue;
+            }
+            for (final JsonObject json : bundle.documents()) {
                 final DocumentDeclaration declaration =
                         Json.decode(json.get("declaration").toString(), DocumentDeclaration.class);
                 final List<String> services = shipped.computeIfAbsent(

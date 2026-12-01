@@ -9,6 +9,7 @@ import eu.nordtal.season.database.message.MessageOverrideStore;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.messages.MessageRef;
+import eu.nordtal.season.steward.PackagedCatalog;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.http.BadRequestResponse;
@@ -30,7 +31,7 @@ public final class SettingsApi {
             StewardTexts.TEXTS.steward().answer();
 
     private final SettingStore store;
-    private final AgentClient agent;
+    private final PackagedCatalog catalog;
     private final MessageOverrideStore overrides;
     private final ServerTrial trial;
 
@@ -39,8 +40,16 @@ public final class SettingsApi {
             final AgentClient agent,
             final MessageOverrideStore overrides,
             final ServerTrial trial) {
+        this(store, PackagedCatalog.uncached(agent), overrides, trial);
+    }
+
+    public SettingsApi(
+            final SettingStore store,
+            final PackagedCatalog catalog,
+            final MessageOverrideStore overrides,
+            final ServerTrial trial) {
         this.store = store;
-        this.agent = agent;
+        this.catalog = catalog;
         this.overrides = overrides;
         this.trial = trial;
     }
@@ -119,7 +128,7 @@ public final class SettingsApi {
         final List<SettingStore.Value> stored = store.overrides(List.of(group.service())).stream()
                 .filter(value -> value.group().equals(group.name()))
                 .toList();
-        return SettingsDocument.of(group, stored, PluginNames.of(agent, overrides, group.service()));
+        return SettingsDocument.of(group, stored, PluginNames.of(catalog, overrides, group.service()));
     }
 
     private static Reloading outcomeOf(final SettingStore.Group group, final boolean unchecked) {

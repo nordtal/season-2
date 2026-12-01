@@ -77,7 +77,7 @@ public final class TranslationSearch {
     public void serve(final Context ctx) {
         final DocumentsApi.DocumentList listed = documents.documents();
         final List<Candidate> candidates = new ArrayList<>();
-        messages.current().forEach(text -> candidates.add(candidateOf(text.entry())));
+        messages.entries().forEach(entry -> candidates.add(candidateOf(entry)));
         candidates.addAll(candidatesOf(listed));
         ctx.json(find(Objects.requireNonNullElse(ctx.queryParam("query"), ""), candidates, listed.languages()));
     }

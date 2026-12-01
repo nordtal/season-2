@@ -181,8 +181,7 @@ public final class TranslationBlocksApi {
         final Map<String, Usage> usage = usageOf(customBlocks);
         final List<TranslationBlock> result = new ArrayList<>();
 
-        for (final MessagesApi.Text text : messages.current()) {
-            final MessageEntry entry = text.entry();
+        for (final MessageEntry entry : messages.entries()) {
             if (Messages.BLOCKS.contains(entry.bundle())) {
                 result.add(packagedBlock(entry, languageTags, locales, renderer.messages(), usage));
             }
@@ -328,8 +327,7 @@ public final class TranslationBlocksApi {
             final List<Locale> locales,
             final DocumentsApi.Renderer before,
             final DocumentsApi.Renderer after) {
-        for (final MessagesApi.Text item : messages.current()) {
-            final MessageEntry entry = item.entry();
+        for (final MessageEntry entry : messages.entries()) {
             if (!entry.described()) {
                 continue;
             }
@@ -410,8 +408,7 @@ public final class TranslationBlocksApi {
         final Map<String, Set<String>> blockUsers = new TreeMap<>();
         final Map<String, Set<Long>> announcementUsers = new TreeMap<>();
 
-        for (final MessagesApi.Text item : messages.current()) {
-            final MessageEntry entry = item.entry();
+        for (final MessageEntry entry : messages.entries()) {
             final boolean markup =
                     entry.described() && OverrideCheck.declaration(entry).markup();
             final Set<String> langs = new TreeSet<>(entry.overrides().keySet());

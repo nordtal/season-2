@@ -19,6 +19,7 @@ import java.io.InputStreamReader;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -30,6 +31,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -56,7 +58,26 @@ public final class MessageBundles {
     /** The declarations a module's documents write into the jar at build time, one file per namespace. */
     private static final Pattern DOCUMENTS_ENTRY = Pattern.compile("documents/([^/]+)/declarations\\.json");
 
+    private static final Map<Path, Stamped<Boolean>> DISCOVERY_CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, Stamped<MessageBundle>> BUNDLE_CACHE = new ConcurrentHashMap<>();
+
+    private record JarStamp(Path path, long lastModifiedMillis, long size) {}
+
+    private record Stamped<T>(JarStamp stamp, T value) {}
+
     private MessageBundles() {}
+
+    /** Returns the stamp of {@code jar}, or {@code null} when its attributes cannot be read. */
+    private static @Nullable JarStamp stampOf(final Path jar) {
+        try {
+            return new JarStamp(
+                    jar.toAbsolutePath().normalize(),
+                    Files.getLastModifiedTime(jar).toMillis(),
+                    Files.size(jar));
+        } catch (final IOException unreadable) {
+            return null;
+        }
+    }
 
     /**
      * Returns the bundles of every jar whose process follows the message overrides.
@@ -80,10 +101,21 @@ public final class MessageBundles {
 
     /** Whether a jar carries a packaged bundle or documents; one that cannot be opened is left out with a warning. */
     private static boolean packagesBundles(final Path jar) {
+        final @Nullable JarStamp stamp = stampOf(jar);
+        if (stamp != null) {
+            final @Nullable Stamped<Boolean> cached = DISCOVERY_CACHE.get(stamp.path());
+            if (cached != null && cached.stamp().equals(stamp)) {
+                return cached.value();
+            }
+        }
         try (ZipFile zip = new ZipFile(jar.toFile())) {
-            return zip.stream()
+            final boolean hasBundles = zip.stream()
                     .anyMatch(entry -> BUNDLE_ENTRY.matcher(entry.getName()).matches()
                             || DOCUMENTS_ENTRY.matcher(entry.getName()).matches());
+            if (stamp != null) {
+                DISCOVERY_CACHE.put(stamp.path(), new Stamped<>(stamp, hasBundles));
+            }
+            return hasBundles;
         } catch (final IOException e) {
             LOG.warn("jar not opened for message bundles: file={} cause={}", jar, e.toString());
             return false;
@@ -98,6 +130,23 @@ public final class MessageBundles {
      * @throws IllegalStateException if a packaged file numbers its variants with a gap
      */
     public static MessageBundle read(final MessageBundleLocation location) throws IOException {
+        final @Nullable JarStamp stamp = stampOf(location.jar());
+        final String cacheKey =
+                location.service() + "/" + location.module() + "@" + (stamp == null ? location.jar() : stamp.path());
+        if (stamp != null) {
+            final @Nullable Stamped<MessageBundle> cached = BUNDLE_CACHE.get(cacheKey);
+            if (cached != null && cached.stamp().equals(stamp)) {
+                return cached.value();
+            }
+        }
+        final MessageBundle bundle = readUncached(location);
+        if (stamp != null) {
+            BUNDLE_CACHE.put(cacheKey, new Stamped<>(stamp, bundle));
+        }
+        return bundle;
+    }
+
+    private static MessageBundle readUncached(final MessageBundleLocation location) throws IOException {
         final Packaged packaged = readPackaged(location);
         final Map<String, SchemaEntry> described = new LinkedHashMap<>();
         final Map<String, String> bundleOf = new HashMap<>();

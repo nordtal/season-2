@@ -10,6 +10,7 @@ import eu.nordtal.season.messages.text.Filling;
 import eu.nordtal.season.messages.text.MessageSyntaxException;
 import eu.nordtal.season.messages.text.MessageText;
 import eu.nordtal.season.messages.text.Piece;
+import eu.nordtal.season.steward.PackagedCatalog;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,20 +28,25 @@ final class PluginNames implements SettingsDocument.Names {
 
     private static final Logger LOG = LoggerFactory.getLogger(PluginNames.class);
 
-    private final AgentClient agent;
+    private final PackagedCatalog catalog;
     private final MessageOverrideStore overrides;
     private final String service;
     private @Nullable Map<String, String> byKey;
 
-    private PluginNames(final AgentClient agent, final MessageOverrideStore overrides, final String service) {
-        this.agent = agent;
+    private PluginNames(final PackagedCatalog catalog, final MessageOverrideStore overrides, final String service) {
+        this.catalog = catalog;
         this.overrides = overrides;
         this.service = service;
     }
 
     static SettingsDocument.Names of(
             final AgentClient agent, final MessageOverrideStore overrides, final String service) {
-        return new PluginNames(agent, overrides, service);
+        return new PluginNames(PackagedCatalog.uncached(agent), overrides, service);
+    }
+
+    static SettingsDocument.Names of(
+            final PackagedCatalog catalog, final MessageOverrideStore overrides, final String service) {
+        return new PluginNames(catalog, overrides, service);
     }
 
     @Override
@@ -56,11 +62,13 @@ final class PluginNames implements SettingsDocument.Names {
     private Map<String, String> read() {
         final Map<String, MessageEntry> entries = new HashMap<>();
         try {
-            for (final AgentWire.BundleRef location : agent.bundles()) {
+            final PackagedCatalog.Snapshot snapshot = catalog.snapshot();
+            for (final AgentWire.BundleRef location : snapshot.refs()) {
                 if (location.service().equals(service)) {
-                    agent.bundle(location.service(), location.module())
-                            .entries()
-                            .forEach(entry -> entries.putIfAbsent(entry.key(), entry));
+                    final var bundle = snapshot.bundle(location);
+                    if (bundle != null) {
+                        bundle.entries().forEach(entry -> entries.putIfAbsent(entry.key(), entry));
+                    }
                 }
             }
         } catch (final RuntimeException unreachable) {

@@ -18,6 +18,7 @@ import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.ImageResult;
 import eu.nordtal.season.settings.PackState;
+import eu.nordtal.season.steward.PackagedCatalog;
 import eu.nordtal.season.steward.alert.StackReading;
 import eu.nordtal.season.steward.backup.NightlyClock;
 import eu.nordtal.season.steward.journal.Journaling;
@@ -117,6 +118,8 @@ public final class StackApi implements AutoCloseable {
     /** The resolve, or {@code null} without sources, which makes the endpoint answer 503. */
     final @Nullable Refreshed<AgentWire.Resolve> available;
 
+    private static final Duration PACKAGED_CATALOG_TTL = Duration.ofSeconds(30);
+
     final MessagesApi messages;
     final DocumentsApi documents;
     final TranslationBlocksApi translationBlocks;
@@ -164,11 +167,12 @@ public final class StackApi implements AutoCloseable {
         this.driftRefresh = scheduler.serial();
         this.updates = updates;
         this.plugins = plugins;
-        this.settings = new SettingsApi(settings, agent, messageOverrides, trial);
+        final PackagedCatalog catalog = PackagedCatalog.cached(agent, clock, PACKAGED_CATALOG_TTL);
+        this.settings = new SettingsApi(settings, catalog, messageOverrides, trial);
         this.agent = agent;
         this.nightly = nightly;
-        this.documents = new DocumentsApi(agent, documentStore, settings, messageOverrides, adminBlocks);
-        this.messages = new MessagesApi(agent, messageOverrides, settings, documents);
+        this.documents = new DocumentsApi(catalog, documentStore, settings, messageOverrides, adminBlocks);
+        this.messages = new MessagesApi(catalog, messageOverrides, settings, documents);
         this.translationBlocks = new TranslationBlocksApi(adminBlocks, messages, documents, announcements);
         this.translationSearch = new TranslationSearch(messages, documents);
         this.disk = new DiskUsage(agent, scheduler, clock::instant);

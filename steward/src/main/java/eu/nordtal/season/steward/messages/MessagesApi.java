@@ -30,6 +30,7 @@ import eu.nordtal.season.settings.Colours;
 import eu.nordtal.season.settings.DatabaseSettings;
 import eu.nordtal.season.settings.SettingsException;
 import eu.nordtal.season.settings.network.NetworkSettings;
+import eu.nordtal.season.steward.PackagedCatalog;
 import eu.nordtal.season.steward.settings.Reloading;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
@@ -64,7 +65,7 @@ public final class MessagesApi {
     /** A lowercase language tag. */
     private static final Pattern LANGUAGE = Pattern.compile("[a-z]{2,3}(-[a-z0-9]+)*");
 
-    private final AgentClient agent;
+    private final PackagedCatalog catalog;
     private final MessageOverrideStore overrides;
     private final SettingStore settings;
     private final DocumentsApi documents;
@@ -78,7 +79,20 @@ public final class MessagesApi {
             final MessageOverrideStore overrides,
             final SettingStore settings,
             final DocumentsApi documents) {
-        this.agent = agent;
+        this(PackagedCatalog.uncached(agent), overrides, settings, documents);
+    }
+
+    /**
+     * @param catalog   the shared packaged-bundle catalog
+     * @param settings  the store of the network's languages and each service's colours
+     * @param documents the documents that a change of a building block draws anew
+     */
+    public MessagesApi(
+            final PackagedCatalog catalog,
+            final MessageOverrideStore overrides,
+            final SettingStore settings,
+            final DocumentsApi documents) {
+        this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.overrides = overrides;
         this.settings = settings;
         this.documents = documents;
@@ -89,9 +103,9 @@ public final class MessagesApi {
         ctx.json(texts(layered(union())));
     }
 
-    /** Returns every text of every bundle as {@code list} answers them. */
-    List<Text> current() {
-        return texts(layered(union())).texts();
+    /** Returns every layered message entry without recomputing document usage. */
+    List<MessageEntry> entries() {
+        return layered(union()).stream().map(Found::entry).toList();
     }
 
     /**
@@ -472,10 +486,14 @@ public final class MessagesApi {
 
     /** Returns each key once, read from the first jar that has it, with every service whose jar has it. */
     private List<Found> union() {
+        final PackagedCatalog.Snapshot snapshot = catalog.snapshot();
         final Map<String, Found> byId = new LinkedHashMap<>();
-        for (final AgentWire.BundleRef location : agent.bundles()) {
-            for (final MessageEntry raw :
-                    agent.bundle(location.service(), location.module()).entries()) {
+        for (final AgentWire.BundleRef location : snapshot.refs()) {
+            final var bundle = snapshot.bundle(location);
+            if (bundle == null) {
+                continue;
+            }
+            for (final MessageEntry raw : bundle.entries()) {
                 if (STEWARD_BUNDLE.equals(raw.bundle())) {
                     continue;
                 }
@@ -531,7 +549,7 @@ public final class MessagesApi {
             Map<String, List<MessageOverride>> rows) {}
 
     private AgentWire.BundleRef locate(final String asked) {
-        return agent.bundles().stream()
+        return catalog.snapshot().refs().stream()
                 .filter(location -> identityOf(location).equals(asked))
                 .findFirst()
                 .orElseThrow(() -> new RequestRefused(404, ANSWER.noBundle(asked)));
@@ -539,7 +557,11 @@ public final class MessagesApi {
 
     /** Returns the key from the bundle's jar and refuses an undeclared or static Steward key. */
     private MessageEntry entryOf(final AgentWire.BundleRef location, final String key) {
-        return agent.bundle(location.service(), location.module()).entries().stream()
+        final var bundle = catalog.snapshot().bundle(location);
+        if (bundle == null) {
+            throw new RequestRefused(404, ANSWER.noBundle(identityOf(location)));
+        }
+        return bundle.entries().stream()
                 .filter(candidate -> !STEWARD_BUNDLE.equals(candidate.bundle())
                         && candidate.key().equals(key))
                 .findFirst()

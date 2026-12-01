@@ -485,6 +485,51 @@ public interface NpcsPage {
     @Name("Deleted")
     MessageRef deleted(@Arg("name") @Example("Warden Runa") String name);
 
+    @Name("Page tab")
+    MessageRef pageTab(@Arg("tab") PageTab tab);
+
+    @Name("Search NPCs")
+    MessageRef search();
+
+    @Name("Search hint")
+    MessageRef searchHint();
+
+    @Name("World filter")
+    MessageRef worldFilter();
+
+    @Name("All worlds")
+    MessageRef allWorlds();
+
+    @Name("Row actions for an NPC")
+    MessageRef actionsOf(@Arg("name") @Example("Warden Runa") String name);
+
+    @Name("Edit NPC")
+    MessageRef edit();
+
+    @Name("Duplicate NPC")
+    MessageRef duplicate();
+
+    @Name("Duplicated")
+    MessageRef duplicated(@Arg("name") @Example("Warden Runa (Copy)") String name);
+
+    @Name("No matching NPCs")
+    MessageRef noMatch();
+
+    @Name("Shortcut: focus search")
+    MessageRef shortcutSearch();
+
+    @Name("Shortcut: move list selection")
+    MessageRef shortcutListNav();
+
+    @Name("Shortcut: open selected NPC")
+    MessageRef shortcutListOpen();
+
+    /** A tab of the NPCs overview page. */
+    enum PageTab {
+        LIST,
+        DEFAULTS
+    }
+
     /** A tab of the editor. */
     enum Tab {
         DIALOGUE,

@@ -109,6 +109,19 @@ export function useRemoveNpc() {
   })
 }
 
+/** Publishes a copy of an existing NPC under a new id. */
+export function useDuplicateNpc() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api<NpcView>(`/api/npcs/${id}/duplicate`, { method: "POST" }),
+    onSuccess: (view) => {
+      client.setQueryData(keys.npc(view.npc.id), view)
+      void client.invalidateQueries({ queryKey: keys.npcs, exact: true })
+      void client.invalidateQueries({ queryKey: ["journal"] })
+    },
+  })
+}
+
 /** Stores a skin's PNG with the arms it was drawn for. */
 export function useUploadSkin() {
   return useMutation({

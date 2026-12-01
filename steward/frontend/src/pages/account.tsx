@@ -1,28 +1,51 @@
-import { GearIcon } from "@/components/ui/icons"
+import { GearIcon, SignOutIcon } from "@/components/ui/icons"
+import { useState } from "react"
+import { toast } from "sonner"
 
 import { AuthenticatorAppDialogs, AuthenticatorAppRow, useAuthenticatorActions } from "@/app/authenticator-app"
 import { NotificationsDialog, useNotificationActions } from "@/app/notifications"
 import { SecurityKeyDialogs, SecurityKeyList, useSecurityKeyActions } from "@/app/security-keys"
-import { StepUpHolding, UserAvatar } from "@/app/user-menu"
+import { StepUpHolding, UserAvatar, signOutSession } from "@/app/user-menu"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { QueryState } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
+import { errorMessage } from "@/lib/api"
 import { NO_VALUE } from "@/lib/format"
 import { useMe } from "@/lib/queries"
 import { t } from "@/lib/texts"
 
-/** Account settings: signed-in identity, security keys, authenticator app and notifications. */
+/** Account settings: signed-in identity, security keys, authenticator app, notifications and sign out. */
 export function AccountPage() {
   const meQuery = useMe()
   const me = meQuery.data
   const keys = useSecurityKeyActions(me)
   const app = useAuthenticatorActions(me)
   const notifications = useNotificationActions()
+  const [signingOut, setSigningOut] = useState(false)
+
+  const signOut = async () => {
+    setSigningOut(true)
+    try {
+      await signOutSession()
+    } catch (error) {
+      toast.error(errorMessage(error))
+    } finally {
+      setSigningOut(false)
+    }
+  }
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHead title={t("steward.shell.page", { page: "account" })} />
+      <PageHead
+        title={t("steward.shell.page", { page: "account" })}
+        actions={
+          <Button type="button" variant="outline" size="sm" disabled={signingOut} onClick={() => void signOut()}>
+            <SignOutIcon aria-hidden />
+            {t("steward.shell.sign-out")}
+          </Button>
+        }
+      />
 
       <QueryState query={meQuery} rows={4}>
         {() => (

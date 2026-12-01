@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import type { ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import { CheckIcon } from "@/components/ui/icons"
@@ -6,10 +6,10 @@ import { cn } from "@/lib/utils"
 
 import type { Icon } from "@/components/ui/icons"
 
-import { formatAlertMessage } from "@/lib/alerts"
+import { deduplicateAlerts, formatAlertMessage } from "@/lib/alerts"
 import type { Alert, AlertLevel, AlertType, JournalItem, JournalTerm, Measure } from "@/lib/api"
 import { LOCALE, relative, time } from "@/lib/format"
-import { useAlerts, useJournal } from "@/lib/queries"
+import { useAlerts, useJournal, type JournalFilter } from "@/lib/queries"
 import { runPath } from "@/lib/run-path"
 import { choice, message, t } from "@/lib/texts"
 import { useNow } from "@/lib/use-now"
@@ -20,6 +20,7 @@ import { FilterBar, SearchField } from "@/components/steward/filter-bar"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
+import { Segmented } from "@/components/steward/segmented"
 import { RunStatus, StatusBadge, runKind, runStatus } from "@/components/steward/status"
 import { TERM_ICON, type Glyph } from "@/components/steward/term-icons"
 import { serviceGlyph } from "@/components/steward/service-name"
@@ -145,15 +146,66 @@ function AlertLines({ alert, meters }: { alert: Alert; meters: boolean }) {
   )
 }
 
-/** The alerts open now: each row shows its status dot and word, with neutral rules between rows. */
+type KindChoice = "all" | "ALERTS" | "RUNS" | "ACCESS" | "SETTINGS"
+type WindowChoice = "all" | "24h" | "7d" | "30d"
+
+const WINDOW_HOURS: Record<Exclude<WindowChoice, "all">, number> = {
+  "24h": 24,
+  "7d": 24 * 7,
+  "30d": 24 * 30,
+}
+
+function alertKey(alert: Alert): string {
+  return `${alert.type}:${alert.subject}:${alert.title.key}`
+}
+
+/** Resolves the route and action label for an open alert, preserving the server's deep link path. */
+function alertTargetLink(alert: Alert): { to: string; label: string } {
+  const to = alert.path || "/"
+  const target = alert.target
+  if (target) {
+    switch (target.kind) {
+      case "service":
+        if (target.id) {
+          return { to, label: t("steward.journal.open-target", { target: serviceTitle(target.id) }) }
+        }
+        break
+      case "backups":
+        return { to, label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "backups" }) }) }
+      case "updates":
+        return { to, label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "updates" }) }) }
+      case "system":
+        return { to, label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "system" }) }) }
+      case "network":
+        return { to, label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "network" }) }) }
+      case "payments":
+        return {
+          to,
+          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "payments" }) }),
+        }
+      case "users":
+        return { to, label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "users" }) }) }
+      case "overview":
+        return {
+          to,
+          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "overview" }) }),
+        }
+    }
+  }
+  const labelTarget = alert.type === "service" ? serviceTitle(alert.subject) : alert.subject
+  return { to, label: t("steward.journal.open-target", { target: labelTarget }) }
+}
+
+/** The alerts open now: deduplicated, each with its status dot, word, and direct link to its target. */
 function OpenNow() {
   const alerts = useAlerts()
   const now = useNow()
   return (
     <Panel title={t("steward.journal.open-now")}>
       <QueryState query={alerts} rows={2}>
-        {(data) =>
-          data.alerts.length === 0 && !data.unreadable ? (
+        {(data) => {
+          const open = deduplicateAlerts(data.alerts)
+          return open.length === 0 && !data.unreadable ? (
             <p className="flex items-center gap-2 text-sm">
               <CheckIcon aria-hidden className="size-4 text-muted-foreground" />
               <span className="font-medium">{t("steward.journal.nothing-open")}</span>
@@ -174,27 +226,31 @@ function OpenNow() {
                   <p className="text-sm break-words text-muted-foreground">{data.unreadable}</p>
                 </li>
               ) : null}
-              {data.alerts.map((alert) => (
-                <li
-                  key={`${alert.type} ${alert.subject}`}
-                  data-alert={alert.level}
-                  className="flex flex-col gap-2 py-3"
-                >
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <StatusBadge tone={alert.level}>{t("alert.level", { level: alert.level })}</StatusBadge>
-                    <Link
-                      to={alert.path}
-                      className="min-w-0 text-sm font-medium break-words underline-offset-4 tap-target hover:underline"
-                    >
-                      {formatAlertMessage(alert.title)}
-                    </Link>
-                  </div>
-                  <AlertLines alert={alert} meters />
-                </li>
-              ))}
+              {open.map((alert) => {
+                const action = alertTargetLink(alert)
+                return (
+                  <li key={alertKey(alert)} data-alert={alert.level} className="flex flex-col gap-2 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <StatusBadge tone={alert.level}>{t("alert.level", { level: alert.level })}</StatusBadge>
+                        <Link
+                          to={action.to}
+                          className="min-w-0 text-sm font-medium break-words underline-offset-4 tap-target hover:underline"
+                        >
+                          {formatAlertMessage(alert.title)}
+                        </Link>
+                      </div>
+                      <Button asChild variant="outline" size="sm" className="shrink-0">
+                        <Link to={action.to}>{action.label}</Link>
+                      </Button>
+                    </div>
+                    <AlertLines alert={alert} meters />
+                  </li>
+                )
+              })}
             </ul>
           )
-        }
+        }}
       </QueryState>
     </Panel>
   )
@@ -363,6 +419,8 @@ export function JournalStream({
   limit = 50,
   paged = true,
   person,
+  filter,
+  suppressOpen,
   empty,
 }: {
   q: string
@@ -372,16 +430,38 @@ export function JournalStream({
   paged?: boolean
   /** The person the caller is about, whom no row names again. */
   person?: string
+  /** Structured category and time-window filters. */
+  filter?: JournalFilter
+  /** Active open alert keys already shown in OpenNow, suppressed once from the unfiltered stream. */
+  suppressOpen?: ReadonlySet<string>
   empty: string
 }) {
-  const journal = useJournal(q, limit)
+  const journal = useJournal(q, limit, true, filter)
   const now = useNow()
-  const items = journal.data?.pages.flatMap((page) => page.items)
+  const rawItems = journal.data?.pages.flatMap((page) => page.items)
+  const { list, edge } = useMemo(() => {
+    const all = rawItems ?? []
+    const allEdges = edges(all)
+    if (!suppressOpen || suppressOpen.size === 0) return { list: all, edge: allEdges }
+    const suppressed = new Set<string>()
+    const keptItems: JournalItem[] = []
+    const keptEdges: (AlertLevel | undefined)[] = []
+    all.forEach((item, index) => {
+      if (item.alert && item.alert.level !== "ok") {
+        const key = alertKey(item.alert)
+        if (suppressOpen.has(key) && !suppressed.has(key)) {
+          suppressed.add(key)
+          return
+        }
+      }
+      keptItems.push(item)
+      keptEdges.push(allEdges[index])
+    })
+    return { list: keptItems, edge: keptEdges }
+  }, [rawItems, suppressOpen])
   const stamp = days
     ? (iso: string) => <time dateTime={iso}>{time(iso)}</time>
     : (iso: string) => <When at={iso} now={now} />
-  const list = items ?? []
-  const edge = edges(list)
   const rows = (from: number, to: number) => (
     <ul className="flex flex-col">
       {list.slice(from, to).map((item, index) => (
@@ -409,11 +489,7 @@ export function JournalStream({
     ) : null
 
   return (
-    <QueryState
-      query={journal}
-      isEmpty={(data) => data.pages.every((page) => page.items.length === 0)}
-      empty={{ title: empty }}
-    >
+    <QueryState query={journal} isEmpty={() => list.length === 0 && !journal.hasNextPage} empty={{ title: empty }}>
       {(data) =>
         data === undefined ? (
           <WaitingRows count={Math.min(limit, 6)} />
@@ -438,8 +514,8 @@ export function JournalStream({
 }
 
 /** The words the server recognised in the query, each as one badge. */
-function Terms({ q }: { q: string }) {
-  const journal = useJournal(q)
+function Terms({ q, filter }: { q: string; filter?: JournalFilter }) {
+  const journal = useJournal(q, 50, true, filter)
   const terms = journal.data?.pages[0]?.terms ?? []
   if (terms.length === 0) return null
   return (
@@ -451,13 +527,49 @@ function Terms({ q }: { q: string }) {
   )
 }
 
-/** The journal: what is open now, one search field, and the stream of entries, alerts and runs by day. */
+const KIND_OPTIONS: readonly { value: KindChoice; label: string }[] = [
+  { value: "all", label: t("steward.journal.kind", { kind: "all" }) },
+  { value: "ALERTS", label: t("steward.journal.kind", { kind: "alerts" }) },
+  { value: "RUNS", label: t("steward.journal.kind", { kind: "runs" }) },
+  { value: "ACCESS", label: t("steward.journal.kind", { kind: "access" }) },
+  { value: "SETTINGS", label: t("steward.journal.kind", { kind: "settings" }) },
+]
+
+const WINDOW_OPTIONS: readonly { value: WindowChoice; label: string }[] = [
+  { value: "all", label: t("steward.journal.window", { window: "all" }) },
+  { value: "24h", label: t("steward.journal.window", { window: "day" }) },
+  { value: "7d", label: t("steward.journal.window", { window: "week" }) },
+  { value: "30d", label: t("steward.journal.window", { window: "month" }) },
+]
+
+/** The journal: what is open now, structured filters and search, and the stream of entries, alerts and runs by day. */
 export function JournalPage() {
   const [typed, setTyped] = useState("")
   const [q, setQ] = useState("")
+  const [kind, setKind] = useState<KindChoice>("all")
+  const [windowChoice, setWindowChoice] = useState<WindowChoice>("all")
+  const [since, setSince] = useState("")
+  const alerts = useAlerts()
+
+  const handleWindowChange = (next: WindowChoice) => {
+    setWindowChoice(next)
+    setSince(next === "all" ? "" : new Date(Date.now() - WINDOW_HOURS[next] * 3_600_000).toISOString())
+  }
+
+  const filter = useMemo<JournalFilter>(() => {
+    const kinds = kind === "all" ? [] : [kind]
+    return { kinds, since }
+  }, [kind, since])
+
+  const filtered = q.trim() !== "" || kind !== "all" || windowChoice !== "all"
+  const openAlerts = alerts.data?.alerts
+  const openKeys = useMemo(() => {
+    if (filtered || !openAlerts) return undefined
+    return new Set(deduplicateAlerts(openAlerts).map(alertKey))
+  }, [openAlerts, filtered])
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex max-w-page flex-col gap-6">
       <PageHead title={t("steward.journal.title")} />
       <div className="flex flex-col gap-2">
         <FilterBar>
@@ -468,11 +580,24 @@ export function JournalPage() {
             label={t("steward.journal.search")}
             placeholder={t("steward.journal.search-hint")}
           />
+          <Segmented
+            value={kind}
+            options={KIND_OPTIONS}
+            onChange={setKind}
+            ariaLabel={t("steward.journal.kind-filter")}
+            className="max-w-full overflow-x-auto"
+          />
+          <Segmented
+            value={windowChoice}
+            options={WINDOW_OPTIONS}
+            onChange={handleWindowChange}
+            ariaLabel={t("steward.journal.window-filter")}
+          />
         </FilterBar>
-        <Terms q={q} />
+        <Terms q={q} filter={filter} />
       </div>
       <OpenNow />
-      <JournalStream q={q} days empty={t("steward.journal.no-entry")} />
+      <JournalStream q={q} days filter={filter} suppressOpen={openKeys} empty={t("steward.journal.no-entry")} />
     </div>
   )
 }

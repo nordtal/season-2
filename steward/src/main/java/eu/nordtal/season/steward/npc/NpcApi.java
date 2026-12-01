@@ -2,6 +2,7 @@ package eu.nordtal.season.steward.npc;
 
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.json.Json;
+import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.database.npc.Dialogue;
 import eu.nordtal.season.database.npc.Npc;
@@ -12,6 +13,7 @@ import eu.nordtal.season.database.npc.NpcSkin;
 import eu.nordtal.season.database.npc.NpcStore;
 import eu.nordtal.season.messagerendering.text.DialogueRoom;
 import eu.nordtal.season.messages.MessageRef;
+import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.steward.auth.DiscordAuth;
 import eu.nordtal.season.steward.auth.Gate;
 import eu.nordtal.season.steward.game.GameActions;
@@ -62,6 +64,7 @@ public final class NpcApi {
     private final NpcSkinSource skins;
     private final Function<Context, DiscordAuth.Account> accounts;
     private final Previewer previewer;
+    private final Messages texts;
 
     /** Sends a checked draft to the admin's own player and returns the name of the request to follow. */
     @FunctionalInterface
@@ -74,12 +77,14 @@ public final class NpcApi {
             final NpcMenuStore menus,
             final NpcSkinSource skins,
             final Function<Context, DiscordAuth.Account> accounts,
-            final Previewer previewer) {
+            final Previewer previewer,
+            final Messages texts) {
         this.store = store;
         this.menus = menus;
         this.skins = skins;
         this.accounts = accounts;
         this.previewer = previewer;
+        this.texts = texts;
     }
 
     /** An NPC as published, and how many versions it has: the number of the live one. */
@@ -138,6 +143,39 @@ public final class NpcApi {
         Journaling.line(ctx, null, null);
         log.info("npc published: npc={} version={}", id, publication.version() + 1);
         ctx.json(view(id));
+    }
+
+    /** {@code POST /api/npcs/{id}/duplicate}: publishes a copy of an existing NPC under a new id. */
+    public void duplicate(final Context ctx) {
+        final Npc source = found(id(ctx));
+        final UUID copyId = UUID.randomUUID();
+        final Npc copy = new Npc(
+                        copyId,
+                        new Dialogue.Words(
+                                copyName(source.name().en(), " (Copy)"),
+                                copyName(source.name().de(), " (Kopie)")),
+                        source.place(),
+                        source.pose(),
+                        source.pitch(),
+                        source.equipment(),
+                        source.dialogue())
+                .withSkin(
+                        source.skin() == null ? null : store.skin(source.skin()).orElse(null))
+                .withLook(source.plate(), source.artwork());
+        if (!store.publish(copy, accounts.apply(ctx).actor(), 0)) {
+            throw new IllegalStateException("fresh copy id collided: " + copyId);
+        }
+        Journaling.line(ctx, null, null);
+        log.info("npc duplicated: source={} copy={}", source.id(), copyId);
+        ctx.status(201).json(view(copyId));
+    }
+
+    private static String copyName(final String name, final String suffix) {
+        final String trimmed = name.strip();
+        final int maxBase = Math.max(0, NAME - suffix.length());
+        final String base =
+                trimmed.length() > maxBase ? trimmed.substring(0, maxBase).stripTrailing() : trimmed;
+        return base + suffix;
     }
 
     /** {@code DELETE /api/npcs/{id}}: removes the NPC from the game, keeping its versions. */
@@ -272,6 +310,8 @@ public final class NpcApi {
         cfg.routes.get("/api/npcs", this::list, Gate.KEY_HELD);
         cfg.routes.get("/api/npcs/{id}", this::read, Gate.KEY_HELD);
         cfg.routes.put("/api/npcs/{id}", this::publish, Gate.KEY_HELD, Journaled.as(JournalAction.SAVE_NPC));
+        cfg.routes.post(
+                "/api/npcs/{id}/duplicate", this::duplicate, Gate.KEY_HELD, Journaled.as(JournalAction.SAVE_NPC));
         cfg.routes.delete("/api/npcs/{id}", this::remove, Gate.KEY_HELD, Journaled.as(JournalAction.REMOVE_NPC));
         cfg.routes.get("/api/npcs/{id}/versions", this::versions, Gate.KEY_HELD);
         cfg.routes.get("/api/npc-menus", this::menus, Gate.KEY_HELD);
@@ -289,65 +329,108 @@ public final class NpcApi {
         ctx.status(201).json(new NpcSkinUploaded(skin.id(), skin.model(), "/api/npc-skins/" + skin.id()));
     }
 
-    /** Returns the draft with its skin's model as stored, or refuses it with its first problem. */
+    /** Returns the draft with its skin's model as stored, or refuses it with every structured problem. */
     private Npc checked(final Npc draft) {
-        final List<MessageRef> problems = new ArrayList<>();
+        final List<MessageRef> refs = new ArrayList<>();
+        final List<Dialogue.Problem> problems = new ArrayList<>();
         final String en = draft.name().en().strip();
         final String de = draft.name().de().strip();
+        checkIdentity(draft, en, de, refs, problems);
+        checkDialogueAndAssets(draft, refs, problems);
+        final Optional<NpcSkin> skin =
+                draft.skin() == null ? Optional.empty() : store.skin(Objects.requireNonNull(draft.skin()));
+        if (draft.skin() != null && skin.isEmpty()) {
+            addProblem(refs, problems, null, "skin", ANSWER.noSkin());
+        }
+        if (!problems.isEmpty()) {
+            throw RequestRefused.withStructuredProblems(400, refs.getFirst(), "NPC_REFUSED", problems);
+        }
+        return new Npc(
+                        draft.id(),
+                        new Dialogue.Words(en, de),
+                        draft.place(),
+                        draft.pose(),
+                        draft.pitch(),
+                        draft.equipment(),
+                        draft.dialogue())
+                .withSkin(skin.orElse(null))
+                .withLook(draft.plate(), draft.artwork());
+    }
+
+    private void checkIdentity(
+            final Npc draft,
+            final String en,
+            final String de,
+            final List<MessageRef> refs,
+            final List<Dialogue.Problem> problems) {
         if (en.isEmpty() || de.isEmpty()) {
-            problems.add(ANSWER.npcNameMissing());
+            if (en.isEmpty()) {
+                addProblem(refs, problems, null, "name.en", ANSWER.npcNameMissing());
+            }
+            if (de.isEmpty()) {
+                addProblem(refs, problems, null, "name.de", ANSWER.npcNameMissing());
+            }
         } else if (en.length() > NAME || de.length() > NAME) {
-            problems.add(ANSWER.npcNameLong(NAME));
+            if (en.length() > NAME) {
+                addProblem(refs, problems, null, "name.en", ANSWER.npcNameLong(NAME));
+            }
+            if (de.length() > NAME) {
+                addProblem(refs, problems, null, "name.de", ANSWER.npcNameLong(NAME));
+            }
         }
         final Npc.Place place = draft.place();
         if (place.world().isBlank() || place.world().length() > 64) {
-            problems.add(ANSWER.npcNoPlace());
+            addProblem(refs, problems, null, "place.world", ANSWER.npcNoPlace());
         } else if (!Double.isFinite(place.x())
                 || !Double.isFinite(place.y())
                 || !Double.isFinite(place.z())
                 || !Float.isFinite(place.yaw())
                 || place.yaw() < -180
                 || place.yaw() > 180) {
-            problems.add(ANSWER.npcPlaceRefused());
+            addProblem(refs, problems, null, "place", ANSWER.npcPlaceRefused());
         }
         if (!(draft.pitch() >= 0.5f && draft.pitch() <= 2f)) {
-            problems.add(ANSWER.npcPitchRange());
+            addProblem(refs, problems, null, "pitch", ANSWER.npcPitchRange());
         }
+    }
+
+    private void checkDialogueAndAssets(
+            final Npc draft, final List<MessageRef> refs, final List<Dialogue.Problem> problems) {
         draft.equipment().forEach((slot, item) -> {
             if (!readable(item)) {
-                problems.add(ANSWER.npcItemUnreadable(slot));
+                addProblem(refs, problems, null, "equipment." + slot, ANSWER.npcItemUnreadable(slot));
             }
         });
         final Set<String> offered = menus.menus().stream().map(NpcMenu::key).collect(Collectors.toSet());
-        draft.dialogue().problems(offered).forEach(problem -> problems.add(ANSWER.npcDialogueRefused(problem)));
-        pageHeightProblems(draft.dialogue()).forEach(problem -> problems.add(ANSWER.npcDialogueRefused(problem)));
-        final Optional<NpcSkin> skin =
-                draft.skin() == null ? Optional.empty() : store.skin(Objects.requireNonNull(draft.skin()));
-        if (draft.skin() != null && skin.isEmpty()) {
-            problems.add(ANSWER.noSkin());
+        for (final Dialogue.Problem problem : draft.dialogue().structuredProblems(offered)) {
+            addProblem(
+                    refs, problems, problem.stepIndex(), problem.field(), ANSWER.npcDialogueRefused(problem.message()));
+        }
+        for (final Dialogue.Problem problem : pageHeightProblems(draft.dialogue())) {
+            addProblem(
+                    refs, problems, problem.stepIndex(), problem.field(), ANSWER.npcDialogueRefused(problem.message()));
         }
         final UUID artwork = draft.artwork();
         if (artwork != null && store.artwork(artwork).isEmpty()) {
-            problems.add(ANSWER.noArtwork());
+            addProblem(refs, problems, null, "artwork", ANSWER.noArtwork());
         }
-        if (!problems.isEmpty()) {
-            throw new RequestRefused(400, problems.getFirst(), "NPC_REFUSED", false);
-        }
-        return new Npc(
-                        draft.id(),
-                        new Dialogue.Words(en, de),
-                        place,
-                        draft.pose(),
-                        draft.pitch(),
-                        draft.equipment(),
-                        draft.dialogue())
-                .withSkin(skin.orElse(null))
-                .withLook(draft.plate(), artwork);
     }
 
-    private static List<String> pageHeightProblems(final Dialogue dialogue) {
-        final List<String> problems = new ArrayList<>();
-        for (final Dialogue.Step step : dialogue.steps()) {
+    private void addProblem(
+            final List<MessageRef> refs,
+            final List<Dialogue.Problem> problems,
+            final @Nullable Integer stepIndex,
+            final String field,
+            final MessageRef ref) {
+        refs.add(ref);
+        problems.add(new Dialogue.Problem(stepIndex, field, texts.format(Locales.DEFAULT, ref)));
+    }
+
+    private static List<Dialogue.Problem> pageHeightProblems(final Dialogue dialogue) {
+        final List<Dialogue.Problem> problems = new ArrayList<>();
+        final List<Dialogue.Step> steps = dialogue.steps();
+        for (int stepIndex = 0; stepIndex < steps.size(); stepIndex++) {
+            final Dialogue.Step step = steps.get(stepIndex);
             final List<Dialogue.Words> pages = step.pages();
             for (int i = 0; i < pages.size(); i++) {
                 final boolean lastWithAnswers =
@@ -357,10 +440,12 @@ public final class NpcApi {
                         pages.size() == 1 ? "Step " + step.id() : "Page " + (i + 1) + " of step " + step.id();
                 final Dialogue.Words page = pages.get(i);
                 if (DialogueRoom.wrap(page.en()).size() > limit) {
-                    problems.add(label + " exceeds " + limit + " lines in English.");
+                    problems.add(new Dialogue.Problem(
+                            stepIndex, "pages[" + i + "].en", label + " exceeds " + limit + " lines in English."));
                 }
                 if (DialogueRoom.wrap(page.de()).size() > limit) {
-                    problems.add(label + " exceeds " + limit + " lines in German.");
+                    problems.add(new Dialogue.Problem(
+                            stepIndex, "pages[" + i + "].de", label + " exceeds " + limit + " lines in German."));
                 }
             }
         }

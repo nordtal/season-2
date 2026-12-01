@@ -39,6 +39,24 @@ public interface JournalPage {
     @Name("Search hint")
     MessageRef searchHint();
 
+    @Name("Category filter")
+    MessageRef kindFilter();
+
+    @Name("Category")
+    MessageRef kind(@Arg("kind") KindFilter kind);
+
+    @Name("Time window filter")
+    MessageRef windowFilter();
+
+    @Name("Time window")
+    MessageRef window(@Arg("window") TimeWindow window);
+
+    @Name("Open alert target")
+    MessageRef openTarget(@Arg("target") @Example("SMP") String target);
+
+    @Name("All alerts cleared")
+    MessageRef allClear();
+
     @Name("Recognised words")
     MessageRef readAs();
 
@@ -62,4 +80,21 @@ public interface JournalPage {
 
     @Name("Open for hours")
     MessageRef afterHours(@Arg("hours") @Example("2") long hours, @Arg("minutes") @Example("15") long minutes);
+
+    /** A category chip on the journal page. */
+    enum KindFilter {
+        ALL,
+        ALERTS,
+        RUNS,
+        ACCESS,
+        SETTINGS
+    }
+
+    /** A time-window preset on the journal page. */
+    enum TimeWindow {
+        ALL,
+        DAY,
+        WEEK,
+        MONTH
+    }
 }

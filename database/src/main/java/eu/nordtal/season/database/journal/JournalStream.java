@@ -1,6 +1,7 @@
 package eu.nordtal.season.database.journal;
 
 import eu.nordtal.season.database.journal.JournalSearch.Term;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import javax.sql.DataSource;
@@ -26,7 +27,37 @@ public interface JournalStream {
      * @param after the {@link Page#next()} of the page before, null for the newest
      * @param limit the maximum count, raised to 1 if lower
      */
-    Page page(List<Term> terms, @Nullable String after, int limit);
+    default Page page(final List<Term> terms, final @Nullable String after, final int limit) {
+        return page(terms, Filter.NONE, after, limit);
+    }
+
+    /**
+     * Returns the rows that match every term and structured filter, newest first.
+     *
+     * @param filter structured category and time-window filters
+     * @param after the {@link Page#next()} of the page before, null for the newest
+     * @param limit the maximum count, raised to 1 if lower
+     */
+    Page page(List<Term> terms, Filter filter, @Nullable String after, int limit);
+
+    /**
+     * Structured filters applied alongside free-text terms.
+     *
+     * @param kinds categories to include, empty for all
+     * @param since earliest instant to include (inclusive), null for unbounded
+     * @param until latest instant to include (inclusive), null for unbounded
+     */
+    record Filter(
+            Set<JournalKind> kinds,
+            @Nullable Instant since,
+            @Nullable Instant until) {
+
+        public static final Filter NONE = new Filter(Set.of(), null, null);
+
+        public Filter {
+            kinds = kinds == null ? Set.of() : Set.copyOf(kinds);
+        }
+    }
 
     /**
      * One page of the stream.

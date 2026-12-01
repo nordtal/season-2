@@ -157,23 +157,23 @@ Every global shortcut is declared once in `src/lib/shortcuts.ts`, shown in its c
 the `?` shortcut sheet (`src/app/shortcuts-sheet.tsx`). Global `keydown` listeners outside the registry fail
 the build. _(checked in `shortcuts-are-listed.test.ts`)_
 
-| Key                                     | Effect                                                                                                       |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `Ctrl/Cmd + K`                          | Open command palette                                                                                         |
-| `Ctrl/Cmd + B`                          | Toggle sidebar and icon rail                                                                                 |
-| `G` then a letter                       | Go to a sidebar page                                                                                         |
-| `Ctrl/Cmd + S`                          | Save the active draft (`SaveBar`)                                                                            |
-| `Ctrl/Cmd + F`                          | Find in the service console                                                                                  |
-| `Ctrl/Cmd + Enter`                      | Save and open the next filtered item on Translations                                                         |
-| `/`                                     | Focus the Translations search field                                                                          |
-| `ArrowDown`, `ArrowUp`, `J`, `K`        | Move selection in the Translations list                                                                      |
-| `Ctrl/Cmd + Z`, `Shift`, `Ctrl/Cmd + Y` | Undo and redo in the NPC dialogue editor                                                                     |
-| `Delete`, `Backspace`, `Enter`          | Delete or edit the selected step in NPC dialogue; `Enter` from the Translations list focuses the editor      |
-| `Escape`                                | Clear selection or cancel a drag in NPC dialogue; return to the search field or clear search on Translations |
-| Arrow keys, with `Shift` for ten blocks | Move the focused corner in a `PlanView`                                                                      |
-| `Insert`, `Delete`                      | Add or remove a corner in a `PlanView`                                                                       |
-| `Alt` + `Up` or `Down`, `Enter`         | Move a `ListEditor` row, or go down its column                                                               |
-| `?`                                     | Open the keyboard shortcuts sheet                                                                            |
+| Key                                     | Effect                                                                                                              |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `Ctrl/Cmd + K`                          | Open command palette                                                                                                |
+| `Ctrl/Cmd + B`                          | Toggle sidebar and icon rail                                                                                        |
+| `G` then a letter                       | Go to a sidebar page                                                                                                |
+| `Ctrl/Cmd + S`                          | Save the active draft (`SaveBar`)                                                                                   |
+| `Ctrl/Cmd + F`                          | Find in the service console                                                                                         |
+| `Ctrl/Cmd + Enter`                      | Save and open the next filtered item on Translations                                                                |
+| `/`                                     | Focus the Translations or NPCs search field                                                                         |
+| `ArrowDown`, `ArrowUp`, `J`, `K`        | Move selection in the Translations or NPCs list                                                                     |
+| `Ctrl/Cmd + Z`, `Shift`, `Ctrl/Cmd + Y` | Undo and redo in the NPC dialogue editor                                                                            |
+| `Delete`, `Backspace`, `Enter`          | Delete or edit the selected step in NPC dialogue; `Enter` opens the selected NPC or focuses the Translations editor |
+| `Escape`                                | Clear selection or cancel a drag in NPC dialogue; return to the search field or clear search on Translations        |
+| Arrow keys, with `Shift` for ten blocks | Move the focused corner in a `PlanView`                                                                             |
+| `Insert`, `Delete`                      | Add or remove a corner in a `PlanView`                                                                              |
+| `Alt` + `Up` or `Down`, `Enter`         | Move a `ListEditor` row, or go down its column                                                                      |
+| `?`                                     | Open the keyboard shortcuts sheet                                                                                   |
 
 ## States
 

@@ -19,6 +19,7 @@ import {
   placeStep,
   problemsOf,
   sameNpc,
+  serverProblemsOf,
   setAnswerThen,
   setStart,
   setThen,
@@ -449,7 +450,10 @@ function Editor({
             else setConflict(true)
           })
         } else {
-          toast.error(t("steward.npcs.not-published-yet"), { description: errorMessage(error) })
+          const messages = serverProblemsOf(error)
+          toast.error(t("steward.npcs.not-published-yet"), {
+            description: messages.length > 1 ? messages.join("\n") : errorMessage(error),
+          })
         }
       },
     )

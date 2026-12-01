@@ -80,9 +80,10 @@ final class JdbiJournalStream implements JournalStream {
     }
 
     @Override
-    public Page page(final List<Term> terms, final @Nullable String after, final int limit) {
+    public Page page(final List<Term> terms, final Filter filter, final @Nullable String after, final int limit) {
         final int count = Math.max(1, limit);
-        final List<Row> rows = jdbi.withHandle(handle -> rows(handle, terms, after, count + 1));
+        final Filter applied = filter == null ? Filter.NONE : filter;
+        final List<Row> rows = jdbi.withHandle(handle -> rows(handle, terms, applied, after, count + 1));
         final List<Row> shown = rows.subList(0, Math.min(count, rows.size()));
         final List<JournalItem> items = items(shown);
         final Row last = shown.isEmpty() ? null : shown.getLast();
@@ -90,13 +91,20 @@ final class JdbiJournalStream implements JournalStream {
     }
 
     private static List<Row> rows(
-            final Handle handle, final List<Term> terms, final @Nullable String after, final int limit) {
+            final Handle handle,
+            final List<Term> terms,
+            final Filter filter,
+            final @Nullable String after,
+            final int limit) {
         final List<String> entries = new ArrayList<>();
         final List<String> runs = new ArrayList<>();
         for (int index = 0; index < terms.size(); index++) {
             final String name = "t" + index;
             entries.add("AND (" + entryClause(terms.get(index).kind(), name) + ")");
             runs.add("AND (" + runClause(terms.get(index).kind(), name) + ")");
+        }
+        if (!filter.kinds().isEmpty()) {
+            appendKinds(entries, runs, filter.kinds());
         }
         final Query query = handle.createQuery("""
                 SELECT s.key, s.occurred, s.entry, s.alert, s.run FROM (
@@ -112,7 +120,9 @@ final class JdbiJournalStream implements JournalStream {
                     FROM steward_inbox r
                     WHERE true %s
                 ) s
-                WHERE cast(:at AS timestamptz) IS NULL OR (s.occurred, s.key) < (cast(:at AS timestamptz), :key)
+                WHERE (cast(:at AS timestamptz) IS NULL OR (s.occurred, s.key) < (cast(:at AS timestamptz), :key))
+                  AND (cast(:since AS timestamptz) IS NULL OR s.occurred >= cast(:since AS timestamptz))
+                  AND (cast(:until AS timestamptz) IS NULL OR s.occurred <= cast(:until AS timestamptz))
                 ORDER BY s.occurred DESC, s.key DESC
                 LIMIT :limit
                 """.formatted(String.join(" ", entries), String.join(" ", runs)));
@@ -125,6 +135,8 @@ final class JdbiJournalStream implements JournalStream {
         }
         return query.bind("at", after == null ? null : Timestamp.from(Instant.parse(after.substring(0, split))))
                 .bind("key", after == null ? "" : after.substring(split + 1))
+                .bind("since", filter.since() == null ? null : Timestamp.from(filter.since()))
+                .bind("until", filter.until() == null ? null : Timestamp.from(filter.until()))
                 .bind("limit", limit)
                 .map((row, context) -> new Row(
                         Objects.requireNonNull(row.getString("key"), "key"),
@@ -134,6 +146,35 @@ final class JdbiJournalStream implements JournalStream {
                         row.getBoolean("alert"),
                         row.getObject("run", Long.class)))
                 .list();
+    }
+
+    private static void appendKinds(final List<String> entries, final List<String> runs, final Set<JournalKind> kinds) {
+        entries.add("AND ("
+                + kinds.stream().map(JdbiJournalStream::entryKindClause).collect(Collectors.joining(" OR "))
+                + ")");
+        runs.add("AND ("
+                + kinds.stream().map(JdbiJournalStream::runKindClause).collect(Collectors.joining(" OR "))
+                + ")");
+    }
+
+    private static String entryKindClause(final JournalKind kind) {
+        if (kind == JournalKind.ALERTS) {
+            return "e.level IS NOT NULL";
+        }
+        final String actions = kind.actions().stream()
+                .map(Enum::name)
+                .sorted()
+                .map(name -> "'" + name + "'")
+                .collect(Collectors.joining(", "));
+        return "e.action IN (" + actions + ")";
+    }
+
+    private static String runKindClause(final JournalKind kind) {
+        return switch (kind) {
+            case ALERTS -> "r.status = 'FAILED'";
+            case RUNS -> "true";
+            case ACCESS, SETTINGS -> "false";
+        };
     }
 
     private static void bind(final Query query, final String name, final Term term) {

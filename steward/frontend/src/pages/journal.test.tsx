@@ -383,4 +383,49 @@ describe("JournalPage - one search field", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Older entries" }))
     await waitFor(() => expect(asked).toContain("/api/journal?limit=50&after=2026-09-18T09%3A00%3A00Z_ej1"))
   })
+
+  it("filters by category chip and time-window pill through structured query parameters", async () => {
+    const fetched = backend({ journal: JOURNAL_ENTRIES })
+    const asked: string[] = []
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      asked.push(url)
+      return fetched(url, init)
+    })
+    draw(<JournalPage />)
+
+    fireEvent.click(await screen.findByRole("radio", { name: "Alerts" }))
+    await waitFor(() => expect(asked.some((url) => url.includes("/api/journal?limit=50&kind=ALERTS"))).toBe(true))
+
+    fireEvent.click(screen.getByRole("radio", { name: "7d" }))
+    await waitFor(() => expect(asked.some((url) => url.includes("kind=ALERTS") && url.includes("since="))).toBe(true))
+  })
+
+  it("links open alerts via their structured target and suppresses duplicate active raises in the unfiltered stream", async () => {
+    const fetched = backend({
+      stream: () => [
+        { key: "e1", occurred: "2026-09-18T09:00:00Z", actor: STEWARD, alert: { ...ALERT, level: "down" } },
+      ],
+    })
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      url === "/api/alerts"
+        ? new Response(
+            JSON.stringify({
+              checkedAt: "2026-09-18T09:30:00Z",
+              level: "down",
+              alerts: [
+                { ...ALERT, level: "down" },
+                { ...ALERT, level: "down" },
+              ],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          )
+        : fetched(url, init),
+    )
+    draw(<JournalPage />)
+
+    const openLinks = await screen.findAllByRole("link", { name: "Open SMP" })
+    expect(openLinks).toHaveLength(1)
+    expect(openLinks[0].getAttribute("href")).toBe("/services/smp")
+    expect(document.querySelectorAll("[data-key='e1']")).toHaveLength(0)
+  })
 })

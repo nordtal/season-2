@@ -183,6 +183,7 @@
     "steward.backups.all-partial": ["backups"],
     "steward.backups.archive": ["backups"],
     "steward.backups.archive-actions": ["backups"],
+    "steward.backups.archive-group-partial": ["backups"],
     "steward.backups.archive-group-run": ["backups"],
     "steward.backups.archive-group-uncatalogued": ["backups"],
     "steward.backups.archives": ["backups"],

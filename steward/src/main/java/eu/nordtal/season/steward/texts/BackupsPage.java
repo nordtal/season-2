@@ -75,6 +75,9 @@ public interface BackupsPage {
     @Name("Archive group without a run")
     MessageRef archiveGroupUncatalogued();
 
+    @Name("Archive group still being written")
+    MessageRef archiveGroupPartial();
+
     @Name("Archive actions")
     MessageRef archiveActions();
 

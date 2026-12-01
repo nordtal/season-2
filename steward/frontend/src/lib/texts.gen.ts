@@ -1004,6 +1004,7 @@ export type TextArgs = {
   "steward.backups.all-partial": Record<string, never>
   "steward.backups.archive": Record<string, never>
   "steward.backups.archive-actions": Record<string, never>
+  "steward.backups.archive-group-partial": Record<string, never>
   "steward.backups.archive-group-run": {
     id: Arg["number"]
   }

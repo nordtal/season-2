@@ -1030,6 +1030,7 @@
     "steward.backups.all-partial": [["All archives are incomplete (.partial files)."]],
     "steward.backups.archive": [["Archive"]],
     "steward.backups.archive-actions": [["Archive actions"]],
+    "steward.backups.archive-group-partial": [["Unfinished backup"]],
     "steward.backups.archive-group-run": [["Run #",{"v":"id","k":"number","s":"plain"}]],
     "steward.backups.archive-group-uncatalogued": [["Earlier backup"]],
     "steward.backups.archives": [["Archives"]],

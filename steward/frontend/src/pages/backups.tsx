@@ -226,7 +226,11 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
                           {t("steward.backups.archive-group-run", { id: group.runId })}
                         </Link>
                       ) : (
-                        <span className="font-medium">{t("steward.backups.archive-group-uncatalogued")}</span>
+                        <span className="font-medium">
+                          {group.archives.every((archive) => archive.partial)
+                            ? t("steward.backups.archive-group-partial")
+                            : t("steward.backups.archive-group-uncatalogued")}
+                        </span>
                       )}
                       <span className="text-xs text-muted-foreground">{dateTime(group.modified)}</span>
                     </div>

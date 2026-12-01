@@ -8,6 +8,7 @@ import { BackupRunDetailPage, BackupsPage } from "@/pages/backups"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { asButton, asElement, asInput } from "@/lib/test-elements"
 import { changesOf, configSaved } from "@/lib/query-fixtures"
+import { t } from "@/lib/texts"
 import { documentOf } from "@/lib/setting-fixtures"
 
 function json(status: number, body: unknown): Response {
@@ -361,7 +362,18 @@ describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
   })
 })
 
-describe("BackupsPage - the volumes panel and the archive listing are gone (items 5 & 6)", () => {
+describe("BackupsPage - the volumes panel is gone and archives read by volume", () => {
+  it("heads a group of files still being written as unfinished, not as an earlier backup", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({ backups: [backup({ name: "nordtal-s2_mc-smp-20260917T044500Z.tar.zst.partial", partial: true })] }),
+    )
+    draw()
+
+    expect(await screen.findByText(t("steward.backups.archive-group-partial"))).toBeTruthy()
+    expect(screen.queryByText(t("steward.backups.archive-group-uncatalogued"))).toBeNull()
+  })
+
   it("draws no separate volumes panel - the run's own steps already carry that", async () => {
     vi.stubGlobal("fetch", backend({}))
     draw()
@@ -370,11 +382,11 @@ describe("BackupsPage - the volumes panel and the archive listing are gone (item
     expect(screen.queryByRole("heading", { name: "Volumes" })).toBeNull()
   })
 
-  it("lists no archive files on the page itself any more", async () => {
+  it("names an archive by its volume, not by its file name", async () => {
     vi.stubGlobal("fetch", backend({}))
     draw()
-    await screen.findByText("Runs")
 
+    expect(await screen.findByText("nordtal-s2_mc-smp")).toBeTruthy()
     expect(screen.queryByText("nordtal-s2_mc-smp-20260917T044500Z.tar.zst")).toBeNull()
   })
 })

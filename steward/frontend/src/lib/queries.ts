@@ -305,7 +305,7 @@ export function useRuns(limit = 20, enabled = true, options?: { kinds?: readonly
 /** Cursor-paginated runs query filtered by kinds; live invalidations refetch all loaded pages in order. */
 export function usePagedRuns(kinds: readonly string[], pageSize: number, enabled = true) {
   return useInfiniteQuery({
-    queryKey: keys.runs(pageSize, kinds),
+    queryKey: keys.pagedRuns(pageSize, kinds),
     initialPageParam: undefined as number | undefined,
     queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams({ limit: String(pageSize + 1) })

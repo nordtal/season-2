@@ -416,7 +416,7 @@ public final class StewardAgent {
             final Optional<PackBuilds> pack = packBuilds(server, database, settingStore, scheduler, clock);
             final DocumentStore documents = DocumentStore.using(database.dataSource());
             pack.ifPresent(builds -> builds.start(documents));
-            mapPacks(server, settingStore, scheduler, clock).ifPresent(MapPacks::start);
+            mapPacks(server, database, settingStore, scheduler, clock).ifPresent(MapPacks::start);
             if (runs.get().bootstrap()) {
                 Bootstrap.installMissing(
                         runs.get(), database, api.topology()::read, clock, services -> handOver(compose, services));
@@ -509,14 +509,18 @@ public final class StewardAgent {
 
     /** Returns the nightly map builds, or empty when the shelf cannot be used. */
     private static Optional<MapPacks> mapPacks(
-            final InternalServer server, final SettingStore settings, final Scheduler scheduler, final Clock clock) {
+            final InternalServer server,
+            final Database database,
+            final SettingStore settings,
+            final Scheduler scheduler,
+            final Clock clock) {
         final Path shelf = Path.of(server.setting("PACK_DIR", "/pack"));
         try {
             final ZoneId zone = NetworkSettings.zone(
                     DatabaseSettings.current(settings, AgentSettings.SERVICE, NetworkSettings.LANGUAGE_AND_TIME));
             return Optional.of(MapPacks.fromTiles(
                     Path.of(server.setting("MAP_TILES", "/map-tiles")),
-                    settings,
+                    eu.nordtal.season.database.pack.PublishedPackStore.using(database.dataSource()),
                     shelf,
                     server.setting("PACK_BASE_URL", "https://pack.nordtal.eu"),
                     scheduler,

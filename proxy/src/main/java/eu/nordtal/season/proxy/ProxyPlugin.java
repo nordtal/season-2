@@ -28,6 +28,7 @@ import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.notify.SignalHub;
 import eu.nordtal.season.database.online.OnlineDirectory;
 import eu.nordtal.season.database.online.OnlineRoster;
+import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.database.season.SeasonDirectory;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.database.update.UpdateDirectory;
@@ -42,7 +43,6 @@ import eu.nordtal.season.proxy.command.PrivateMessages;
 import eu.nordtal.season.proxy.config.GateSpec;
 import eu.nordtal.season.proxy.config.NetworkSpec;
 import eu.nordtal.season.proxy.config.PackSpec;
-import eu.nordtal.season.proxy.config.ProxySettings;
 import eu.nordtal.season.proxy.config.QueueSpec;
 import eu.nordtal.season.proxy.feedback.ProxySounds;
 import eu.nordtal.season.proxy.gate.BackendHealth;
@@ -58,6 +58,7 @@ import eu.nordtal.season.proxy.gate.WaitingRooms;
 import eu.nordtal.season.proxy.launch.LaunchCountdown;
 import eu.nordtal.season.proxy.online.OnlineWriter;
 import eu.nordtal.season.proxy.pack.AccessQueue;
+import eu.nordtal.season.proxy.pack.PackKind;
 import eu.nordtal.season.proxy.pack.PackMessages;
 import eu.nordtal.season.proxy.pack.PackStation;
 import eu.nordtal.season.proxy.pack.WaitingBook;
@@ -99,6 +100,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
@@ -156,6 +158,8 @@ public final class ProxyPlugin {
             DatabaseSpec database,
             GateSpec gate,
             Setting<PackSpec> pack,
+            PublishedPackStore publishedPackStore,
+            AtomicReference<Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack>> publishedPacks,
             NetworkSpec network,
             Messages messages,
             DatabaseSettings settings,
@@ -221,9 +225,11 @@ public final class ProxyPlugin {
         final DatabaseSettings settings =
                 DatabaseSettings.over(SettingStore.using(opened), "proxy", environment, logger);
         final GateSpec gate = settings.load(Group.of("gate", GateSpec.class)).get();
-        final Setting<PackSpec> pack = settings.load(Group.of("pack", PackSpec.class)
-                .checkedBy(ProxySettings::checkPack)
-                .whileRunning());
+        final Setting<PackSpec> pack =
+                settings.load(Group.of("pack", PackSpec.class).whileRunning());
+        final PublishedPackStore publishedPackStore = PublishedPackStore.using(opened);
+        final AtomicReference<Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack>> publishedPacks =
+                new AtomicReference<>(publishedPackStore.readAll());
         final NetworkSpec network = settings.load(
                         Group.of("network", NetworkSpec.class).whileRunning())
                 .get();
@@ -247,6 +253,8 @@ public final class ProxyPlugin {
                 database,
                 gate,
                 pack,
+                publishedPackStore,
+                publishedPacks,
                 network,
                 loadedMessages,
                 settings,
@@ -362,7 +370,11 @@ public final class ProxyPlugin {
     private PackStation wirePackStation(final Shared shared) {
         final Setting<PackSpec> config = shared.loaded().pack();
         final PackMessages packMessages = new PackMessages(shared.renderer());
-        logPack(config.get(), "resource pack configured");
+        logPack(
+                config.get(),
+                java.util.Objects.requireNonNullElse(
+                        shared.loaded().publishedPacks().get(), Map.of()),
+                "resource pack configured");
         final WaitingBook book = new WaitingBook(
                 () -> config.get().enabled(),
                 () -> Duration.ofSeconds(config.get().applyTimeoutSeconds()),
@@ -381,6 +393,8 @@ public final class ProxyPlugin {
                 shared.roster(),
                 packMessages,
                 config::get,
+                () -> java.util.Objects.requireNonNullElse(
+                        shared.loaded().publishedPacks().get(), Map.of()),
                 book,
                 shared.backendHealth());
         packs.registerChannel();
@@ -633,6 +647,16 @@ public final class ProxyPlugin {
         this.signals = hub;
         hub.on(Channel.SEASON, "the season state", shared.seasonWatch()::refresh);
         loaded.settings().listen(hub, () -> reloadNetwork(loaded, packs));
+        hub.watch(
+                Channel.PACK_BUILD,
+                "published resource packs",
+                loaded.publishedPacks().get(),
+                loaded.publishedPackStore()::readAll,
+                updated -> {
+                    loaded.publishedPacks().set(updated);
+                    logPack(loaded.pack().get(), updated, "resource pack changed");
+                    final var _ = packs.packChanged();
+                });
         MessageOverrideStore.using(loaded.pool()).follow(loaded.messages(), hub);
         documents.follow(DocumentStore.using(loaded.pool()), loaded.messages(), hub, () -> {});
         hub.on(Channel.ADMIN, "the admin roster", () -> refreshAdmins(shared, router));
@@ -709,7 +733,10 @@ public final class ProxyPlugin {
     /** Reads the live groups again: pack, players, crests, season and queue. An invalid change keeps the old values. */
     private void reloadNetwork(final Loaded loaded, final PackStation packs) {
         if (reloadSetting("resource pack setting", loaded.pack())) {
-            logPack(loaded.pack().get(), "resource pack changed");
+            logPack(
+                    loaded.pack().get(),
+                    java.util.Objects.requireNonNullElse(loaded.publishedPacks().get(), Map.of()),
+                    "resource pack changed");
             final var _ = packs.packChanged();
         }
         reloadSetting("network setting", loaded.players());
@@ -729,9 +756,17 @@ public final class ProxyPlugin {
         }
     }
 
-    private void logPack(final PackSpec pack, final String event) {
+    private void logPack(
+            final PackSpec pack,
+            final Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack> published,
+            final String event) {
         if (pack.enabled()) {
-            logger.info("{}: sha1={} map_sha1={} force={}", event, pack.sha1(), pack.mapSha1(), pack.force());
+            logger.info(
+                    "{}: sha1={} map_sha1={} force={}",
+                    event,
+                    PackKind.LANGUAGE.sha1(published),
+                    PackKind.MAP.sha1(published),
+                    pack.force());
         } else {
             logger.warn("resource pack disabled");
         }

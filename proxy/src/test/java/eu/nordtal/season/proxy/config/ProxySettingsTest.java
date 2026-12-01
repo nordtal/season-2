@@ -119,141 +119,24 @@ class ProxySettingsTest {
 
     // pack
 
-    private static final String REAL_LOOKING_SHA1 = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c";
-
     @Test
-    void aFreshPackConfigIsEnabledButRefusesToStartUntilItIsFilledIn() throws Exception {
-        // Enabled but empty by default, so a fresh install fails closed.
-        assertThrows(
-                SettingsException.class,
-                () -> store.checked(
-                        "proxy", Group.of("pack", PackSpec.class).checkedBy(ProxySettings::checkPack), values));
-    }
-
-    @Test
-    void aFilledInPackConfigLoadsWithTheDocumentedDefaults() throws Exception {
-        writePack(
-                "https://github.com/nordtal/season-2/releases/download/v0.1.0/pack.zip",
-                REAL_LOOKING_SHA1,
-                true,
-                true,
-                180);
-
-        final PackSpec config =
-                store.checked("proxy", Group.of("pack", PackSpec.class).checkedBy(ProxySettings::checkPack), values);
+    void aFreshPackConfigGetsTheDocumentedDefaults() throws Exception {
+        final PackSpec config = store.checked("proxy", Group.of("pack", PackSpec.class), values);
 
         assertTrue(config.enabled());
         assertTrue(config.force(), "the pack offer is forced");
-        assertEquals(REAL_LOOKING_SHA1, config.sha1());
         assertEquals(180, config.applyTimeoutSeconds());
     }
 
     @Test
-    void aDisabledPackIsAllowedToLeaveTheUrlAndHashEmpty() throws Exception {
-        // The escape hatch for a development proxy, which must not be refused over values nothing reads.
-        writePack("", "", false, true, 180);
-
-        final PackSpec config =
-                store.checked("proxy", Group.of("pack", PackSpec.class).checkedBy(ProxySettings::checkPack), values);
-
-        assertFalse(config.enabled());
-        assertEquals("", config.url());
-    }
-
-    @Test
-    void anEmptyUrlIsRejectedWhileThePackIsEnabled() throws Exception {
-        writePack("", REAL_LOOKING_SHA1, true, true, 180);
-
-        final SettingsException error = assertThrows(
-                SettingsException.class,
-                () -> store.checked(
-                        "proxy", Group.of("pack", PackSpec.class).checkedBy(ProxySettings::checkPack), values));
-        assertTrue(error.getMessage().contains("url"), error.getMessage());
-    }
-
-    @Test
-    void aUrlTheClientCannotDownloadFromIsRejected() throws Exception {
-        // A path or a file: URL makes the client answer INVALID_URL for every player.
-        writePack("/var/www/pack.zip", REAL_LOOKING_SHA1, true, true, 180);
-
-        final SettingsException error = assertThrows(
-                SettingsException.class,
-                () -> store.checked(
-                        "proxy", Group.of("pack", PackSpec.class).checkedBy(ProxySettings::checkPack), values));
-        assertTrue(error.getMessage().contains("url"), error.getMessage());
-    }
-
-    @Test
-    void aHashThatIsNotFortyHexCharactersIsRejected() throws Exception {
-        // Only length and alphabet can be checked here.
-        for (final String wrong : new String[] {
-            "deadbeef", REAL_LOOKING_SHA1 + "0", "sha1-" + REAL_LOOKING_SHA1, "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3g"
-        }) {
-            writePack("https://example.invalid/pack.zip", wrong, true, true, 180);
-
-            final SettingsException error = assertThrows(
-                    SettingsException.class,
-                    () -> store.checked(
-                            "proxy", Group.of("pack", PackSpec.class).checkedBy(ProxySettings::checkPack), values),
-                    wrong);
-            assertTrue(error.getMessage().contains("sha1"), error.getMessage());
-        }
-    }
-
-    @Test
-    void anUppercaseHashIsAccepted() throws Exception {
-        // Some tools write it uppercase, which is not a safety concern.
-        writePack(
-                "https://example.invalid/pack.zip",
-                REAL_LOOKING_SHA1.toUpperCase(java.util.Locale.ROOT),
-                true,
-                true,
-                180);
-
-        assertEquals(
-                REAL_LOOKING_SHA1.toUpperCase(java.util.Locale.ROOT),
-                store.checked("proxy", Group.of("pack", PackSpec.class).checkedBy(ProxySettings::checkPack), values)
-                        .sha1());
-    }
-
-    @Test
     void aZeroApplyTimeoutIsRejectedEvenWhenThePackIsOff() throws Exception {
-        // Checked before the enabled branch, since the sweep reads it regardless.
-        writePack("", "", false, true, 0);
+        values.put("enabled", false);
+        values.put("force", true);
+        values.put("apply-timeout-seconds", 0);
 
         final SettingsException error = assertThrows(
-                SettingsException.class,
-                () -> store.checked(
-                        "proxy", Group.of("pack", PackSpec.class).checkedBy(ProxySettings::checkPack), values));
+                SettingsException.class, () -> store.checked("proxy", Group.of("pack", PackSpec.class), values));
         assertTrue(error.getMessage().contains("apply-timeout-seconds"), error.getMessage());
-    }
-
-    @Test
-    void aMapPackNeedsBothItsUrlAndItsHashOrNeither() throws Exception {
-        writePack("https://example.invalid/pack.zip", REAL_LOOKING_SHA1, true, true, 180);
-        values.put("map-url", "https://example.invalid/map.zip");
-        values.put("map-sha1", "");
-
-        final SettingsException error = assertThrows(
-                SettingsException.class,
-                () -> store.checked(
-                        "proxy", Group.of("pack", PackSpec.class).checkedBy(ProxySettings::checkPack), values));
-        assertTrue(error.getMessage().contains("map-sha1"), error.getMessage());
-
-        values.put("map-sha1", REAL_LOOKING_SHA1);
-        assertEquals(
-                REAL_LOOKING_SHA1,
-                store.checked("proxy", Group.of("pack", PackSpec.class).checkedBy(ProxySettings::checkPack), values)
-                        .mapSha1());
-    }
-
-    private void writePack(
-            final String url, final String sha1, final boolean enabled, final boolean force, final int timeout) {
-        values.put("enabled", enabled);
-        values.put("url", url);
-        values.put("sha1", sha1);
-        values.put("force", force);
-        values.put("apply-timeout-seconds", timeout);
     }
 
     // network

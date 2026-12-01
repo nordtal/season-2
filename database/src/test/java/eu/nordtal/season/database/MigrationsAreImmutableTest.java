@@ -450,6 +450,9 @@ class MigrationsAreImmutableTest {
         FROZEN.put(
                 "V157__each_service_reports_its_own_state_on_shared_setting_groups.sql",
                 "a2a2b651e2cd7ff79362c83ca3bfc4de91c9847e025176c468aed044a0d2226c");
+        FROZEN.put(
+                "V158__the_agent_publishes_built_packs_in_their_own_table.sql",
+                "3e1d0db67fb3e3d16ceeb1028e2c4aa9081324ab78332490f15ae07510fc2502");
     }
 
     @Test

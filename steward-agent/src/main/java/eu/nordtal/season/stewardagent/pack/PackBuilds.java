@@ -9,6 +9,7 @@ import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.notify.SignalHub;
 import eu.nordtal.season.database.npc.NpcStore;
 import eu.nordtal.season.database.pack.PackBuildStore;
+import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.Palette;
@@ -68,7 +69,7 @@ public final class PackBuilds {
 
     private final Source source;
     private final PackBuildStore record;
-    private final SettingStore settings;
+    private final PublishedPackStore packs;
     private final PackShelf shelf;
     private final PackZipper zipper;
     private final Path facts;
@@ -99,7 +100,7 @@ public final class PackBuilds {
     PackBuilds(
             final Source source,
             final PackBuildStore record,
-            final SettingStore settings,
+            final PublishedPackStore packs,
             final PackShelf shelf,
             final PackZipper zipper,
             final Path facts,
@@ -108,7 +109,7 @@ public final class PackBuilds {
             final Clock clock) {
         this.source = Objects.requireNonNull(source, "source");
         this.record = Objects.requireNonNull(record, "record");
-        this.settings = Objects.requireNonNull(settings, "settings");
+        this.packs = Objects.requireNonNull(packs, "packs");
         this.shelf = Objects.requireNonNull(shelf, "shelf");
         this.zipper = Objects.requireNonNull(zipper, "zipper");
         this.facts = Objects.requireNonNull(facts, "facts");
@@ -156,7 +157,7 @@ public final class PackBuilds {
         final PackBuilds builds = new PackBuilds(
                 () -> PackInputs.read(settings, documents, messages, prizes, NpcStore.using(dataSource)),
                 PackBuildStore.using(dataSource),
-                settings,
+                PublishedPackStore.using(dataSource),
                 new PackShelf(shelf, KEEP, clock),
                 new ChildZipper(TIMEOUT),
                 image.resolve("vanilla-facts.zip"),
@@ -256,7 +257,7 @@ public final class PackBuilds {
 
     /** Takes the active pack's inputs as built when it is on the shelf and was built from this image. */
     private void adopt() {
-        final String sha1 = PackState.read(settings).sha1();
+        final String sha1 = PackState.read(packs).sha1();
         if (sha1 == null || !shelf.has(sha1) || !builtFromThisImage()) {
             return;
         }
@@ -326,13 +327,13 @@ public final class PackBuilds {
         }
         try {
             shelf.clearUnfinished();
-            final String sha1 = PackState.read(settings).sha1();
+            final String sha1 = PackState.read(packs).sha1();
             if (sha1 == null || !shelf.has(sha1)) {
                 log.info("active pack missing, build selected: sha1={}", sha1);
                 build();
                 return;
             }
-            if (PackWriter.write(settings, url(sha1), sha1)) {
+            if (PackWriter.write(packs, url(sha1), sha1)) {
                 log.info("resource pack url set: url={}", url(sha1));
             }
             if (builtFromThisImage()) {
@@ -432,12 +433,12 @@ public final class PackBuilds {
             final byte[] bytes = Files.readAllBytes(zip);
             final String sha1 = ReproducibleZip.sha1(bytes);
             shelf.put(zip, sha1);
-            PackWriter.write(settings, url(sha1), sha1);
+            PackWriter.write(packs, url(sha1), sha1);
             built = inputs;
             markImage();
             log.info("pack built: id={} sha1={} bytes={}", id, sha1, bytes.length);
             succeed(id, sha1, bytes.length);
-            shelf.prune(settings, sha1);
+            shelf.prune(packs, sha1);
             return Optional.of(sha1);
         } catch (final IOException | RuntimeException failure) {
             log.warn("pack build failed, active pack kept: id={} cause={}", id, failure.getMessage());
@@ -547,10 +548,10 @@ public final class PackBuilds {
         return HexFormat.of().formatHex(digest.digest());
     }
 
-    /** Returns the SHA-1 the proxy offers now, empty if none or if the settings cannot be read. */
+    /** Returns the SHA-1 the proxy offers now, empty if none or if the published pack cannot be read. */
     private Optional<String> active() {
         try {
-            return Optional.ofNullable(PackState.read(settings).sha1());
+            return Optional.ofNullable(PackState.read(packs).sha1());
         } catch (final RuntimeException unreadable) {
             log.warn("active pack unreadable: cause={}", unreadable.getMessage());
             return Optional.empty();

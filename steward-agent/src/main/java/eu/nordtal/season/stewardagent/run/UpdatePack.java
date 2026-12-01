@@ -1,6 +1,6 @@
 package eu.nordtal.season.stewardagent.run;
 
-import eu.nordtal.season.database.setting.SettingStore;
+import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.database.update.RunStep;
 import eu.nordtal.season.database.update.UpdateRequest;
 import eu.nordtal.season.internalapi.agent.Topology;
@@ -25,10 +25,10 @@ final class UpdatePack {
      * @return the pack the proxy offered before, when the build changed it
      */
     static Optional<PackState> build(final Runner runner, final Steps record) {
-        final SettingStore settings = SettingStore.using(runner.database.dataSource());
-        final PackState before = active(settings);
+        final PublishedPackStore packs = PublishedPackStore.using(runner.database.dataSource());
+        final PackState before = active(packs);
         runner.pack.build();
-        final PackState after = active(settings);
+        final PackState after = active(packs);
         if (after.sha1() == null || after.sha1().equals(before.sha1())) {
             return Optional.empty();
         }
@@ -46,7 +46,7 @@ final class UpdatePack {
             return;
         }
         try {
-            PackWriter.write(SettingStore.using(runner.database.dataSource()), before.url(), before.sha1());
+            PackWriter.write(PublishedPackStore.using(runner.database.dataSource()), before.url(), before.sha1());
             log.info("run cancelled, previous pack offered: request={} sha1={}", request.id(), before.sha1());
         } catch (final RuntimeException unwritten) {
             log.warn(
@@ -57,9 +57,9 @@ final class UpdatePack {
     }
 
     /** The pack the proxy offers now, an absent one when it cannot be read. */
-    private static PackState active(final SettingStore settings) {
+    private static PackState active(final PublishedPackStore packs) {
         try {
-            return PackState.read(settings);
+            return PackState.read(packs);
         } catch (final RuntimeException unread) {
             log.warn("active pack unreadable: cause={}", unread.getMessage());
             return new PackState(null, null);

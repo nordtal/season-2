@@ -59,7 +59,7 @@ import {
   WhenField,
   type Context,
 } from "@/components/steward/document-fields"
-import { ComponentCount, DocumentVersions, Outdated, ProblemList } from "@/components/steward/document-versions"
+import { DocumentVersions, Outdated, ProblemList } from "@/components/steward/document-versions"
 import { PAUSE_MS } from "@/components/steward/message-editor/document-preview"
 import { useDrawLine } from "@/components/steward/message-editor/examples"
 import { Button } from "@/components/ui/button"
@@ -771,5 +771,4 @@ function AddPart({ parts, path, context }: { parts: DocumentPart[]; path: PartPa
   )
 }
 
-export { ComponentCount }
 export { DocumentMarks } from "@/components/steward/document-fields"

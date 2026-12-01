@@ -1,5 +1,5 @@
 import { PaperPlaneTiltIcon } from "@/components/ui/icons"
-import { useCallback, useEffect, useMemo, type RefObject } from "react"
+import { useCallback, useEffect, useMemo, useState, type RefObject } from "react"
 import { toast } from "sonner"
 
 import { ApiError, type Document, type DocumentProblem, type DocumentView } from "@/lib/api"
@@ -66,8 +66,13 @@ export function DocumentSaveBar({
   const save = useSaveDocument()
   const drawing = useDocumentDrawing(view.declaration, useDebounced(draft, PAUSE_MS), language)
   const shown = view.written ?? view.packaged
-  const changed = JSON.stringify(draft) !== JSON.stringify(shown)
-  const saveProblems = useMemo(() => problemsFromError(save.error), [save.error])
+  const draftKey = useMemo(() => JSON.stringify(draft), [draft])
+  const changed = draftKey !== JSON.stringify(shown)
+  const [refusedDraft, setRefusedDraft] = useState<string | null>(null)
+  const saveProblems = useMemo(
+    () => (refusedDraft === draftKey ? problemsFromError(save.error) : []),
+    [refusedDraft, draftKey, save.error],
+  )
   useEffect(() => {
     onSaveProblems?.(saveProblems)
   }, [onSaveProblems, saveProblems])
@@ -83,15 +88,20 @@ export function DocumentSaveBar({
   const submit = useCallback(
     (onDone?: () => void) => {
       const sent = draft
+      const sentKey = JSON.stringify(sent)
       save.mutate(
         { declaration: view.declaration, document: sent },
         {
           onSuccess: () => {
+            setRefusedDraft(null)
             onSaveProblems?.([])
             if (onSaved) onSaved(sent)
             else onDraft(undefined)
             toast.success(t("steward.document-editor.saved", { document: name }))
             onDone?.()
+          },
+          onError: () => {
+            setRefusedDraft(sentKey)
           },
         },
       )

@@ -1,5 +1,5 @@
 import { CaretRightIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
-import { useMemo, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useState, type ReactNode, type RefObject } from "react"
 import { toast } from "sonner"
 
 import type { AdminBlock, AdminBlockDraft, MessageChanges, Parameter, TranslationBlock, Usage } from "@/lib/api"
@@ -20,7 +20,9 @@ import type { Area, Section } from "@/lib/translation-items"
 import { cn } from "@/lib/utils"
 import type { WorkspaceItem } from "@/components/steward/translations-list"
 import { AskThenAct } from "@/components/steward/ask-then-act"
+import type { DocumentSaveHandle } from "@/components/steward/document-save-bar"
 import { Actor } from "@/components/steward/entity"
+import { ShortcutKeys } from "@/components/steward/kbd"
 import { Failure } from "@/components/steward/query-state"
 import { SaveBar } from "@/components/steward/save-bar"
 import { Hint, StatusBadge } from "@/components/steward/status"
@@ -30,9 +32,32 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 
-const PARAMETER_KINDS = ["text", "number", "money", "duration", "date", "time", "date-time", "flag", "choice"] as const
+const PARAMETER_KINDS = [
+  "text",
+  "number",
+  "money",
+  "duration",
+  "instant",
+  "list",
+  "name",
+  "mention",
+  "item",
+  "glyph",
+  "choice",
+  "message",
+] as const
 
 const KEY_PREFIX = "snippets."
+const ADMIN_BLOCK_KEY = /^snippets\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*)*$/
+const ADMIN_BLOCK_MAX_KEY = 64
+
+type ParameterRow = Parameter & { id: number }
+
+let nextParamId = 1
+
+function withParamIds(params: readonly Parameter[]): ParameterRow[] {
+  return params.map((param) => ({ ...param, id: nextParamId++ }))
+}
 
 function emptyDraft(languages: readonly Language[]): AdminBlockDraft {
   const texts: Record<string, string> = {}
@@ -365,6 +390,8 @@ export function AdminBlockEditor({
   onSaved,
   onDeleted,
   onCancelCreate,
+  onSaveAndNext,
+  saveHandleRef,
   resolveLabel,
   onOpenId,
 }: {
@@ -375,6 +402,8 @@ export function AdminBlockEditor({
   onSaved: (savedKey: string) => void
   onDeleted?: () => void
   onCancelCreate?: () => void
+  onSaveAndNext?: () => void
+  saveHandleRef?: RefObject<DocumentSaveHandle | null>
   resolveLabel: (id: string) => string
   onOpenId: (id: string) => void
 }) {
@@ -384,10 +413,12 @@ export function AdminBlockEditor({
   const [draft, setDraft] = useState<AdminBlockDraft>(() =>
     block ? draftFromBlock(block, orderedLanguages) : emptyDraft(orderedLanguages),
   )
+  const [paramRows, setParamRows] = useState<ParameterRow[]>(() => (block ? withParamIds(block.parameters) : []))
   const [syncedBlock, setSyncedBlock] = useState(block)
   if (block !== syncedBlock) {
     setSyncedBlock(block)
     setDraft(block ? draftFromBlock(block, orderedLanguages) : emptyDraft(orderedLanguages))
+    setParamRows(block ? withParamIds(block.parameters) : [])
     setSlug("")
   }
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -403,7 +434,7 @@ export function AdminBlockEditor({
   const changed = isNew
     ? slug.trim() !== "" || draft.name.trim() !== "" || (draft.texts[ENGLISH] ?? "").trim() !== ""
     : JSON.stringify(draft) !== JSON.stringify(baseline)
-  const validKey = /^snippets\.[a-z][a-z0-9-]*$/.test(fullKey)
+  const validKey = fullKey.length <= ADMIN_BLOCK_MAX_KEY && ADMIN_BLOCK_KEY.test(fullKey)
   const hasEnglish = (draft.texts[ENGLISH] ?? "").trim() !== ""
   const hasName = draft.name.trim() !== ""
   const canSave = validKey && hasEnglish && hasName && changed && !save.isPending
@@ -424,22 +455,17 @@ export function AdminBlockEditor({
     }
   }, [isNew, changed, validKey, hasEnglish, hasName, draft, fullKey])
 
-  const parameters = draft.parameters ?? []
-  const updateParameter = (index: number, next: Parameter) =>
+  const syncParameters = (rows: ParameterRow[]) => {
+    setParamRows(rows)
     setDraft((current) => ({
       ...current,
-      parameters: (current.parameters ?? []).map((param, at) => (at === index ? next : param)),
+      parameters: rows.map(({ name, kind, example }) => ({ name, kind, example })),
     }))
-  const removeParameter = (index: number) =>
-    setDraft((current) => ({
-      ...current,
-      parameters: (current.parameters ?? []).filter((_, at) => at !== index),
-    }))
-  const addParameter = () =>
-    setDraft((current) => ({
-      ...current,
-      parameters: [...(current.parameters ?? []), { name: "", kind: "text", example: "" }],
-    }))
+  }
+  const updateParameter = (id: number, next: Parameter) =>
+    syncParameters(paramRows.map((row) => (row.id === id ? { ...next, id } : row)))
+  const removeParameter = (id: number) => syncParameters(paramRows.filter((row) => row.id !== id))
+  const addParameter = () => syncParameters([...paramRows, { id: nextParamId++, name: "", kind: "text", example: "" }])
 
   const inUse =
     block !== undefined &&
@@ -448,18 +474,38 @@ export function AdminBlockEditor({
       block.uses.blocks.length > 0 ||
       block.uses.announcements.length > 0)
 
-  const submit = () => {
-    if (!canSave) return
-    save.mutate(
-      { key: fullKey, draft },
-      {
-        onSuccess: () => {
-          toast.success(t("steward.texts.block-saved", { block: fullKey }))
-          onSaved(fullKey)
+  const submit = useCallback(
+    (onDone?: () => void) => {
+      if (!canSave) return
+      save.mutate(
+        { key: fullKey, draft },
+        {
+          onSuccess: () => {
+            toast.success(t("steward.texts.block-saved", { block: fullKey }))
+            onSaved(fullKey)
+            onDone?.()
+          },
         },
-      },
-    )
-  }
+      )
+    },
+    [canSave, save, fullKey, draft, onSaved],
+  )
+
+  useEffect(() => {
+    if (!saveHandleRef) return undefined
+    saveHandleRef.current = (onDone) => {
+      if (!changed) {
+        onDone?.()
+        return true
+      }
+      if (!canSave) return false
+      submit(onDone)
+      return true
+    }
+    return () => {
+      saveHandleRef.current = null
+    }
+  }, [saveHandleRef, changed, canSave, submit])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -469,26 +515,30 @@ export function AdminBlockEditor({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor="admin-block-key" className="text-caption font-medium text-foreground">
-                {t("steward.texts.block-key")}
-              </label>
               {isNew ? (
-                <div className="flex items-center gap-1">
-                  <span className="font-mono text-caption text-muted-foreground">{KEY_PREFIX}</span>
-                  <Input
-                    id="admin-block-key"
-                    value={slug}
-                    placeholder="support-line"
-                    className="font-mono text-caption"
-                    onChange={(event) => setSlug(event.target.value)}
-                  />
-                </div>
+                <>
+                  <label htmlFor="admin-block-key" className="text-caption font-medium text-foreground">
+                    {t("steward.texts.block-key")}
+                  </label>
+                  <div className="flex items-center gap-1">
+                    <span className="font-mono text-caption text-muted-foreground">{KEY_PREFIX}</span>
+                    <Input
+                      id="admin-block-key"
+                      value={slug}
+                      className="font-mono text-caption"
+                      onChange={(event) => setSlug(event.target.value)}
+                    />
+                  </div>
+                </>
               ) : (
-                <div id="admin-block-key" className="flex h-control items-center">
-                  <Badge variant="outline" className="font-mono text-caption">
-                    {block.key}
-                  </Badge>
-                </div>
+                <>
+                  <span className="text-caption font-medium text-foreground">{t("steward.texts.block-key")}</span>
+                  <div className="flex h-control items-center">
+                    <Badge variant="outline" className="font-mono text-caption">
+                      {block.key}
+                    </Badge>
+                  </div>
+                </>
               )}
             </div>
             <div className="flex min-w-0 flex-col gap-1">
@@ -498,7 +548,6 @@ export function AdminBlockEditor({
               <Input
                 id="admin-block-name"
                 value={draft.name}
-                placeholder="Support line"
                 onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
               />
             </div>
@@ -549,18 +598,29 @@ export function AdminBlockEditor({
                 {t("steward.texts.add-parameter")}
               </Button>
             </div>
-            {parameters.length > 0 ? (
+            {paramRows.length > 0 ? (
               <div className="flex flex-col gap-2">
-                {parameters.map((param, index) => (
-                  <div key={index} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                {paramRows.map((param) => (
+                  <div key={param.id} className="flex flex-col gap-2 sm:flex-row sm:items-center">
                     <Input
                       aria-label={t("steward.texts.parameter-name")}
                       placeholder={t("steward.texts.parameter-name")}
                       value={param.name}
                       className="min-w-0 flex-1 font-mono text-caption"
-                      onChange={(event) => updateParameter(index, { ...param, name: event.target.value })}
+                      onChange={(event) =>
+                        updateParameter(param.id, {
+                          name: event.target.value,
+                          kind: param.kind,
+                          example: param.example,
+                        })
+                      }
                     />
-                    <Select value={param.kind} onValueChange={(kind) => updateParameter(index, { ...param, kind })}>
+                    <Select
+                      value={param.kind}
+                      onValueChange={(kind) =>
+                        updateParameter(param.id, { name: param.name, kind, example: param.example })
+                      }
+                    >
                       <SelectTrigger size="sm" aria-label={t("steward.texts.parameter-kind")} className="w-32 shrink-0">
                         <SelectValue />
                       </SelectTrigger>
@@ -577,14 +637,16 @@ export function AdminBlockEditor({
                       placeholder={t("steward.texts.parameter-example")}
                       value={param.example}
                       className="min-w-0 flex-1"
-                      onChange={(event) => updateParameter(index, { ...param, example: event.target.value })}
+                      onChange={(event) =>
+                        updateParameter(param.id, { name: param.name, kind: param.kind, example: event.target.value })
+                      }
                     />
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-sm"
                       aria-label={t("steward.document-editor.remove")}
-                      onClick={() => removeParameter(index)}
+                      onClick={() => removeParameter(param.id)}
                     >
                       <TrashIcon aria-hidden />
                     </Button>
@@ -627,11 +689,30 @@ export function AdminBlockEditor({
         saving={save.isPending}
         onDiscard={() => {
           if (isNew) onCancelCreate?.()
-          else setDraft(baseline)
+          else {
+            setDraft(baseline)
+            setParamRows(block ? withParamIds(block.parameters) : [])
+          }
         }}
-        onSave={submit}
+        onSave={() => submit()}
         saveLabel={t("steward.document-editor.save")}
         discardLabel={t("steward.document-editor.discard")}
+        extraActions={
+          onSaveAndNext ? (
+            <Hint
+              tip={
+                <span className="inline-flex items-center gap-1.5">
+                  <span>{t("steward.texts.shortcut-save-next")}</span>
+                  <ShortcutKeys keys="Mod+Enter" />
+                </span>
+              }
+            >
+              <Button type="button" variant="secondary" size="sm" disabled={!canSave} onClick={onSaveAndNext}>
+                {t("steward.texts.save-and-next")}
+              </Button>
+            </Hint>
+          ) : undefined
+        }
       />
 
       {block ? (

@@ -2191,7 +2191,7 @@
     "steward.texts.block-announcement": [["Announcement #",{"v":"id","k":"number","s":"plain"}]],
     "steward.texts.block-delete": [["Delete block"]],
     "steward.texts.block-delete-confirm": [["Delete ",{"v":"block"},"?"]],
-    "steward.texts.block-delete-detail": [["The block is removed immediately. Previous versions stay in history."]],
+    "steward.texts.block-delete-detail": [["The block is removed immediately."]],
     "steward.texts.block-deleted": [["Deleted ",{"v":"block"}]],
     "steward.texts.block-impact": [["Affected texts and documents"]],
     "steward.texts.block-impact-after": [["After"]],

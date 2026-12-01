@@ -481,7 +481,7 @@ public final class TranslationBlocksApi {
         return draft;
     }
 
-    private static AdminBlock validated(final String key, final AdminBlockDraft draft) {
+    static AdminBlock validated(final String key, final AdminBlockDraft draft) {
         final String name = draft.name().strip();
         if (name.isEmpty()) {
             throw new BadRequestResponse("Enter a name for the building block.");

@@ -444,6 +444,9 @@ class MigrationsAreImmutableTest {
         FROZEN.put(
                 "V153__every_save_of_a_message_override_is_kept_as_a_version.sql",
                 "76f552083eda468349000f70394bc705ba5c8d18c1627f6b9af66e2062a42f00");
+        FROZEN.put(
+                "V156__announcement_language_tags_follow_locales_pattern.sql",
+                "3f2bc56dd81416248a0dd4ba29e8479a4cc3ac1daf19e61ef0328c51674fb0d1");
     }
 
     @Test

@@ -106,6 +106,7 @@ export function TranslationsView({
   const listContainerRef = useRef<HTMLDivElement>(null)
   const editorPaneRef = useRef<HTMLDivElement>(null)
   const docSaveRef = useRef<DocumentSaveHandle | null>(null)
+  const blockSaveRef = useRef<DocumentSaveHandle | null>(null)
   const pendingFocusId = useRef<string | null>(null)
   const [shortTextError, setShortTextError] = useState<{ language: Language; message: string } | null>(null)
   const [docSaveProblems, setDocSaveProblems] = useState<readonly DocumentProblem[]>([])
@@ -403,6 +404,10 @@ export function TranslationsView({
       model.submit(open.id, openNextFiltered)
       return
     }
+    if (open.customBlock) {
+      blockSaveRef.current?.(openNextFiltered)
+      return
+    }
     if (open.card?.kind === "document") {
       docSaveRef.current?.(openNextFiltered)
       return
@@ -619,6 +624,8 @@ export function TranslationsView({
           onActiveLanguage={setLanguage}
           onSaved={(savedKey) => onState({ area: "VALUES", document: undefined, text: savedKey })}
           onDeleted={() => onState({ area: undefined, document: undefined, text: undefined }, { replace: true })}
+          onSaveAndNext={saveAndNext}
+          saveHandleRef={blockSaveRef}
           resolveLabel={resolveUsageLabel}
           onOpenId={openById}
         />

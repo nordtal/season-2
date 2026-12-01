@@ -4,7 +4,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonSyntaxException;
 import eu.nordtal.season.common.json.Json;
-import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.database.document.DocumentStore;
 import eu.nordtal.season.messages.AdminBlock;
 import eu.nordtal.season.messages.MessageOverride;
@@ -23,6 +22,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -256,21 +256,7 @@ final class TextRevisions {
         if (draft == null || draft.name() == null || draft.texts() == null) {
             throw new BadRequestResponse("`adminBlock` requires name and texts.");
         }
-        final Map<String, String> texts = new LinkedHashMap<>();
-        draft.texts().forEach((language, text) -> {
-            if (!Locales.isValidTag(language)) {
-                throw new BadRequestResponse(language + " is not a valid language tag.");
-            }
-            if (text != null && !text.isBlank()) {
-                texts.put(language, text);
-            }
-        });
-        if (!texts.containsKey(Locales.DEFAULT_TAG)) {
-            throw new BadRequestResponse("Enter an English text for the building block.");
-        }
-        final List<AdminBlock.Parameter> params =
-                draft.parameters() == null ? List.of() : List.copyOf(draft.parameters());
-        return new AdminBlock(key, draft.name().strip(), params, texts);
+        return TranslationBlocksApi.validated(key, draft);
     }
 
     /** Returns {@code current} with {@code block} replacing any existing entry of the same key, or appended. */
@@ -293,7 +279,7 @@ final class TextRevisions {
 
     /** Computes per-bundle revision hashes across every known bundle in {@code bundles}. */
     static Map<String, String> revisionsByBundle(final List<String> bundles, final List<MessageOverride> storedRows) {
-        final Map<String, List<MessageOverride>> byBundle = new java.util.TreeMap<>();
+        final Map<String, List<MessageOverride>> byBundle = new TreeMap<>();
         bundles.forEach(bundle -> byBundle.computeIfAbsent(bundle, ignored -> new ArrayList<>()));
         // Hash every stored row of each bundle so orphaned keys match JdbiMessageOverrideStore.changeAll.
         for (final MessageOverride row : storedRows) {
@@ -302,7 +288,7 @@ final class TextRevisions {
                 list.add(row);
             }
         }
-        final Map<String, String> revisions = new java.util.TreeMap<>();
+        final Map<String, String> revisions = new TreeMap<>();
         byBundle.forEach((bundle, rows) -> revisions.put(bundle, ofOverrides(rows)));
         return Map.copyOf(revisions);
     }

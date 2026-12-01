@@ -48,7 +48,12 @@ function run(id: number, kind: string) {
 }
 
 function backend(
-  over: { schedule?: unknown; put?: (body: unknown) => Response; runs?: ReturnType<typeof run>[] } = {},
+  over: {
+    config?: unknown
+    schedule?: unknown
+    put?: (body: unknown) => Response
+    runs?: ReturnType<typeof run>[]
+  } = {},
 ) {
   return vi.fn<(url: string, init?: { method?: string; body?: string }) => Promise<Response>>(async (url, init) => {
     if (url === "/api/setting-groups") {
@@ -68,7 +73,7 @@ function backend(
     if (url === `/api/setting-groups/${FILE}`) {
       if (init?.method === "PUT")
         return (over.put ?? (() => json(200, configSaved(stewardConfig()))))(JSON.parse(init?.body ?? ""))
-      return json(200, stewardConfig())
+      return json(200, over.config ?? stewardConfig())
     }
     if (url.startsWith("/api/updates/available")) {
       return json(200, {
@@ -254,6 +259,19 @@ describe("UpdatesPage - its own schedule", () => {
 
     fireEvent.click(panel.getByRole("button", { name: "Mon" }))
     expect(panel.queryByText("Automatic updates will not run until you select a day.")).toBeNull()
+  })
+
+  it("warns when stored update days contain only unrecognized weekday names", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        config: documentOf("steward/steward", { update: { at: "03:30", days: ["FUNDAY"] } }, "rev-1"),
+      }),
+    )
+    draw()
+
+    const panel = within(await screen.findByRole("region", { name: "Update schedule" }))
+    expect(await panel.findByText("Automatic updates will not run until you select a day.")).toBeTruthy()
   })
 
   it("says there is no schedule when the update clock is off", async () => {

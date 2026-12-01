@@ -4,6 +4,7 @@ import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
+import { hasRecognizedWeekday } from "@/lib/weekdays"
 
 /** Consolidated backup schedule, retention windows, disk budget, and database dump settings. */
 export function BackupPolicySettings({ title, focus }: TopicViewProps) {
@@ -27,7 +28,7 @@ export function BackupPolicyPanel({ title }: { title: string }) {
 
 /** Reusable backup policy fields shared between Network settings and the inline Backups panel. */
 export function BackupPolicyFields({ backup }: { backup: SettingGroupState<"network/backup"> }) {
-  const missingDay = backup.get("at").trim() !== "" && backup.get("days").length === 0
+  const missingDay = backup.get("at").trim() !== "" && !hasRecognizedWeekday(backup.get("days"))
   return (
     <>
       <FormSection title={t("steward.settings-kit.backup-schedule")} columns={2}>

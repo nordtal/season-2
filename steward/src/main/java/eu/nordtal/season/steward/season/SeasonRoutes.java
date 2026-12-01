@@ -192,14 +192,14 @@ public final class SeasonRoutes {
     /** Sets the launch date to a future instant. {@code SeasonDirectory} writes the journal entry. */
     public void launch(final Context ctx) {
         final Change ask = body(ctx);
-        if (ask.at == null || ask.at.isBlank()) {
+        if (ask.at() == null || ask.at().isBlank()) {
             throw new BadRequestResponse("at is the launch date as an ISO-8601 instant");
         }
         final Instant at;
         try {
-            at = Instant.parse(ask.at.trim());
+            at = Instant.parse(ask.at().trim());
         } catch (DateTimeParseException e) {
-            throw new BadRequestResponse(ask.at + " is not an ISO-8601 instant");
+            throw new BadRequestResponse(ask.at() + " is not an ISO-8601 instant");
         }
         answer(ctx, data.season().setLaunch(at, actor(ctx), reason(ask)));
     }
@@ -216,13 +216,13 @@ public final class SeasonRoutes {
 
     public void maintenance(final Context ctx) {
         final Change ask = body(ctx);
-        if (ask.on == null) {
+        if (ask.on() == null) {
             throw new BadRequestResponse("on is true to start maintenance and false to end it");
         }
-        if (ask.on) {
+        if (ask.on()) {
             stepUp.accept(ctx);
         }
-        answer(ctx, data.season().setMaintenance(ask.on, actor(ctx), reason(ask)));
+        answer(ctx, data.season().setMaintenance(ask.on(), actor(ctx), reason(ask)));
     }
 
     /**
@@ -231,14 +231,14 @@ public final class SeasonRoutes {
      */
     public void switchMode(final Context ctx) {
         final Change ask = body(ctx);
-        if (ask.target == null) {
+        if (ask.target() == null) {
             throw new BadRequestResponse("target is SMP or HUNGER_GAMES");
         }
         final SeasonMode target;
         try {
-            target = SeasonMode.valueOf(ask.target.trim().toUpperCase(Locale.ROOT));
+            target = SeasonMode.valueOf(ask.target().trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new BadRequestResponse(ask.target + " is not a game mode");
+            throw new BadRequestResponse(ask.target() + " is not a game mode");
         }
         final Optional<UpdateRequest> last = data.updates().lastSwitch();
         if (last.isPresent() && isOpen(last.get().status())) {
@@ -272,7 +272,9 @@ public final class SeasonRoutes {
     }
 
     private static @Nullable String reason(final Change ask) {
-        return ask.reason == null || ask.reason.isBlank() ? null : ask.reason.trim();
+        return ask.reason() == null || ask.reason().isBlank()
+                ? null
+                : ask.reason().trim();
     }
 
     private static void answer(final Context ctx, final SeasonChange change) {
@@ -280,19 +282,11 @@ public final class SeasonRoutes {
     }
 
     /** The body of every change: the fields one change reads, and an optional reason for the journal. */
-    static final class Change {
-        @Nullable
-        String at;
-
-        @Nullable
-        Boolean on;
-
-        @Nullable
-        String target;
-
-        @Nullable
-        String reason;
-    }
+    public record Change(
+            @Nullable String at,
+            @Nullable Boolean on,
+            @Nullable String target,
+            @Nullable String reason) {}
 
     public void register(final JavalinConfig cfg) {
         cfg.routes.get("/api/season", this::summary, Gate.KEY_HELD);

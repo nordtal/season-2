@@ -139,10 +139,10 @@ public final class SecondFactor {
     public void finishRegistration(final Context ctx) {
         final Sessions.Session who = requireSession.apply(ctx);
         final Answer answer = ctx.bodyAsClass(Answer.class);
-        if (answer == null || answer.credential == null || answer.credential.isBlank()) {
+        if (answer == null || answer.credential() == null || answer.credential().isBlank()) {
             throw new BadRequestResponse("no credential in that answer");
         }
-        final String label = answer.label == null ? "" : answer.label.trim();
+        final String label = answer.label() == null ? "" : answer.label().trim();
         if (label.isEmpty() || label.length() > MOST_LABEL) {
             throw new RequestRefused(400, ANSWER.keyName(MOST_LABEL));
         }
@@ -156,7 +156,7 @@ public final class SecondFactor {
 
         final WebAuthn.Registered key;
         try {
-            key = webauthn.finishRegistration(parked, answer.credential, label, who.signedInDiscordId());
+            key = webauthn.finishRegistration(parked, answer.credential(), label, who.signedInDiscordId());
         } catch (WebAuthn.Refused refused) {
             throw new RequestRefused(400, refused.why());
         }
@@ -176,11 +176,10 @@ public final class SecondFactor {
     public record KeyRemoved(String removed, int left) {}
 
     /** {@code credential} is a {@code String} so that only the WebAuthn library parses it. */
-    private static final class Answer {
-        private @Nullable String label;
-        private @Nullable String credential;
-        private @Nullable String hold;
-    }
+    public record Answer(
+            @Nullable String label,
+            @Nullable String credential,
+            @Nullable String hold) {}
 
     /** Refuses with a 403 when the account has none. */
     public void beginAssertion(final Context ctx) {
@@ -198,15 +197,15 @@ public final class SecondFactor {
     public void finishAssertion(final Context ctx) {
         final Sessions.Session who = requireSession.apply(ctx);
         final Answer answer = ctx.bodyAsClass(Answer.class);
-        if (answer == null || answer.credential == null || answer.credential.isBlank()) {
+        if (answer == null || answer.credential() == null || answer.credential().isBlank()) {
             throw new BadRequestResponse("no credential in that answer");
         }
-        final StepUpLength hold = StepUpLength.of(answer.hold);
+        final StepUpLength hold = StepUpLength.of(answer.hold());
         final String parked = sessions.consumeCeremony(who.id())
                 .orElseThrow(() -> new RequestRefused(400, ANSWER.ceremonyElsewhere(false)));
         final WebAuthn.Held held;
         try {
-            held = webauthn.finishAssertion(parked, answer.credential, who.signedInDiscordId());
+            held = webauthn.finishAssertion(parked, answer.credential(), who.signedInDiscordId());
         } catch (WebAuthn.Refused refused) {
             throw new RequestRefused(400, refused.why());
         }
@@ -235,7 +234,8 @@ public final class SecondFactor {
     public void renameKey(final Context ctx) {
         final Sessions.Session who = requireSession.apply(ctx);
         final Answer body = ctx.bodyAsClass(Answer.class);
-        final String label = body == null || body.label == null ? "" : body.label.trim();
+        final String label =
+                body == null || body.label() == null ? "" : body.label().trim();
         if (label.isEmpty() || label.length() > MOST_LABEL) {
             throw new RequestRefused(400, ANSWER.keyName(MOST_LABEL));
         }

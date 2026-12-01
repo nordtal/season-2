@@ -334,4 +334,30 @@ class WebRoutesTest extends WebTestSupport {
             statement.execute("delete from bot_inbox");
         }
     }
+
+    @Test
+    void malformedPathIdsAndOverlongMetricsWindowAnswerBadRequest() throws Exception {
+        assertEquals(400, get("/api/updates/not-a-number").statusCode());
+        assertEquals(400, get("/api/people/not-a-discord-id/grants").statusCode());
+        assertEquals(400, get("/api/people/not-a-discord-id/payments").statusCode());
+        assertEquals(
+                400,
+                get("/api/metrics?subject=host&metric=load1&minutes=999999").statusCode());
+    }
+
+    @Test
+    void unknownApiAndAuthRoutesAnswerJson404ForAllMethods() throws Exception {
+        for (final String path : java.util.List.of("/api/does-not-exist", "/auth/does-not-exist")) {
+            for (final String method : java.util.List.of("GET", "POST", "PUT", "PATCH", "DELETE")) {
+                final HttpResponse<String> response = http.send(
+                        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + webPort + path))
+                                .method(method, HttpRequest.BodyPublishers.noBody())
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+                assertEquals(404, response.statusCode(), method + " " + path + ": " + response.body());
+                final JsonObject body = GSON.fromJson(response.body(), JsonObject.class);
+                assertTrue(body.has("error"), method + " " + path + " did not return JSON error: " + response.body());
+            }
+        }
+    }
 }

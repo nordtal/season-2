@@ -85,7 +85,6 @@ import eu.nordtal.season.steward.update.Updates;
 import io.javalin.Javalin;
 import io.javalin.config.JavalinConfig;
 import io.javalin.http.Context;
-import io.javalin.http.NotFoundResponse;
 import io.javalin.http.UnauthorizedResponse;
 import io.javalin.http.staticfiles.Location;
 import io.javalin.json.JavalinGson;
@@ -548,19 +547,19 @@ public final class Web {
     }
 
     private void registerFallbackRoutes(final JavalinConfig cfg) {
-        // These routes register last. Without them an unmatched call returns 500 instead of 404.
-        cfg.routes.get(
-                "/api/<path>",
-                ctx -> {
-                    throw new NotFoundResponse("no such endpoint: " + ctx.path());
-                },
-                Gate.ANYONE);
-        cfg.routes.get(
-                "/auth/<path>",
-                ctx -> {
-                    throw new NotFoundResponse("no such endpoint: " + ctx.path());
-                },
-                Gate.ANYONE);
+        // These routes register last. Without them an unmatched call returns 500 or HTML instead of JSON 404.
+        for (final String path : List.of("/api/<path>", "/auth/<path>")) {
+            cfg.routes.get(path, Web::notFoundJson, Gate.ANYONE);
+            cfg.routes.head(path, Web::notFoundJson, Gate.ANYONE);
+            cfg.routes.post(path, Web::notFoundJson, Gate.ANYONE, Unjournaled.FALLBACK);
+            cfg.routes.put(path, Web::notFoundJson, Gate.ANYONE, Unjournaled.FALLBACK);
+            cfg.routes.patch(path, Web::notFoundJson, Gate.ANYONE, Unjournaled.FALLBACK);
+            cfg.routes.delete(path, Web::notFoundJson, Gate.ANYONE, Unjournaled.FALLBACK);
+        }
+    }
+
+    private static void notFoundJson(final Context ctx) {
+        ctx.status(404).json(Map.of("error", "no such endpoint: " + ctx.path()));
     }
 
     /** Answers 200 when the database and steward-agent answer and 503 otherwise. Anyone may call it. */

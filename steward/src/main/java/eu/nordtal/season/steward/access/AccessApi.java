@@ -50,10 +50,10 @@ public final class AccessApi {
     public void grant(final Context ctx) {
         final Body ask = bodyOf(ctx);
         final DiscordId discordId = discordId(ask);
-        if (ask.days == null || ask.days <= 0 || ask.days > MOST_DAYS) {
+        if (ask.days() == null || ask.days() <= 0 || ask.days() > MOST_DAYS) {
             throw new RequestRefused(400, ANSWER.grantDays(MOST_DAYS));
         }
-        submit(ctx, new BotRequest.Grant(discordId, ask.days));
+        submit(ctx, new BotRequest.Grant(discordId, ask.days()));
     }
 
     /** {@code POST /api/access/revoke} with {@code {discordId}}. */
@@ -85,10 +85,10 @@ public final class AccessApi {
     /** {@code POST /api/access/settle} with {@code {reference}} books an open payment request by hand as ordered. */
     public void settle(final Context ctx) {
         final Body ask = bodyOf(ctx);
-        if (ask.reference == null || ask.reference.isBlank()) {
+        if (ask.reference() == null || ask.reference().isBlank()) {
             throw new BadRequestResponse("reference is the payment to settle");
         }
-        final String reference = ask.reference.trim();
+        final String reference = ask.reference().trim();
         final Optional<PaymentRequest> found = data.payments().byReference(reference);
         if (found.isEmpty()) {
             ctx.json(new Settled(SettleOutcome.UNKNOWN, null, null, null));
@@ -127,10 +127,10 @@ public final class AccessApi {
     /** {@code POST /api/people/{id}/playtime} with {@code {seconds}} sets the total play time. */
     public void playtime(final Context ctx) {
         final Body ask = bodyOf(ctx);
-        if (ask.seconds == null || ask.seconds < 0 || ask.seconds > MOST_PLAYTIME_SECONDS) {
+        if (ask.seconds() == null || ask.seconds() < 0 || ask.seconds() > MOST_PLAYTIME_SECONDS) {
             throw new RequestRefused(400, ANSWER.playtimeRange(Duration.ofSeconds(MOST_PLAYTIME_SECONDS)));
         }
-        submit(ctx, new BotRequest.SetPlaytime(discordId(ctx.pathParam("id")), ask.seconds));
+        submit(ctx, new BotRequest.SetPlaytime(discordId(ctx.pathParam("id")), ask.seconds()));
     }
 
     private void submit(final Context ctx, final BotRequest request) {
@@ -156,10 +156,10 @@ public final class AccessApi {
     }
 
     private static DiscordId discordId(final Body ask) {
-        if (ask.discordId == null || ask.discordId.isBlank()) {
+        if (ask.discordId() == null || ask.discordId().isBlank()) {
             throw new BadRequestResponse("discordId is whose access this is");
         }
-        return discordId(ask.discordId);
+        return discordId(ask.discordId());
     }
 
     private static DiscordId discordId(final String id) {
@@ -170,10 +170,10 @@ public final class AccessApi {
         }
     }
 
-    private static final class Body {
-        private @Nullable String discordId;
-        private @Nullable Integer days;
-        private @Nullable Long seconds;
-        private @Nullable String reference;
-    }
+    /** The body of an access, payment settlement or playtime request. */
+    public record Body(
+            @Nullable String discordId,
+            @Nullable Integer days,
+            @Nullable Long seconds,
+            @Nullable String reference) {}
 }

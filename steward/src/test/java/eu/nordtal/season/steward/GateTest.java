@@ -133,7 +133,16 @@ class GateTest extends WebFixture {
             Map.entry("PUT /api/alerts/preferences", Gate.KEY_HELD),
             Map.entry("POST /api/message-preview", Gate.KEY_HELD),
             Map.entry("POST /api/document-preview", Gate.KEY_HELD),
-            Map.entry("POST /api/documents/render", Gate.KEY_HELD));
+            Map.entry("POST /api/documents/render", Gate.KEY_HELD),
+            // Unmatched API and auth fallbacks answer JSON 404 and change nothing.
+            Map.entry("POST /api/<path>", Gate.ANYONE),
+            Map.entry("PUT /api/<path>", Gate.ANYONE),
+            Map.entry("PATCH /api/<path>", Gate.ANYONE),
+            Map.entry("DELETE /api/<path>", Gate.ANYONE),
+            Map.entry("POST /auth/<path>", Gate.ANYONE),
+            Map.entry("PUT /auth/<path>", Gate.ANYONE),
+            Map.entry("PATCH /auth/<path>", Gate.ANYONE),
+            Map.entry("DELETE /auth/<path>", Gate.ANYONE));
 
     @Test
     void everyWriteCarriesTheGateTheAuditGaveIt() {

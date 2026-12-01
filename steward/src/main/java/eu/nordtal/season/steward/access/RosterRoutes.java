@@ -34,12 +34,21 @@ public final class RosterRoutes {
     }
 
     public void grants(final Context ctx) {
-        ctx.json(data.access().grantsOf(DiscordId.of(ctx.pathParam("id"))));
+        ctx.json(data.access().grantsOf(discordId(ctx)));
     }
 
     /** Answers the payment requests of one person, newest first, up to a limit. */
     public void paymentsOf(final Context ctx) {
-        ctx.json(data.payments().recentOf(DiscordId.of(ctx.pathParam("id")), QueryLimit.of(ctx, 200, 1000)));
+        ctx.json(data.payments().recentOf(discordId(ctx), QueryLimit.of(ctx, 200, 1000)));
+    }
+
+    private static DiscordId discordId(final Context ctx) {
+        final String raw = ctx.pathParam("id");
+        final String trimmed = raw.trim();
+        if (!trimmed.matches("\\d{1,32}")) {
+            throw new BadRequestResponse(raw + " is not a Discord id");
+        }
+        return DiscordId.of(trimmed);
     }
 
     public void payments(final Context ctx) {

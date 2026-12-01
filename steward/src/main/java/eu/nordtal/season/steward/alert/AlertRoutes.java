@@ -92,23 +92,22 @@ public final class AlertRoutes {
     public void setPreference(final Context ctx) {
         final Sessions.Session who = sessions.apply(ctx);
         final PreferenceBody body = ctx.bodyAsClass(PreferenceBody.class);
-        final AlertType type = body == null ? null : AlertType.of(body.type);
-        final AlertChannel channel = body == null ? null : AlertChannel.of(body.channel);
-        if (type == null || channel == null || body.enabled == null) {
+        final AlertType type = body == null ? null : AlertType.of(body.type());
+        final AlertChannel channel = body == null ? null : AlertChannel.of(body.channel());
+        if (type == null || channel == null || body.enabled() == null) {
             throw new BadRequestResponse("a notification preference is a known type, a channel and an enabled flag");
         }
-        preferences.set(who.signedInDiscordId(), type, channel, body.enabled);
+        preferences.set(who.signedInDiscordId(), type, channel, body.enabled());
         Journaling.line(
-                ctx, who.signedInDiscordId(), new JournalDetail.AlertPreferenceSet(type, channel, body.enabled));
-        ctx.json(new AlertPreference(type, channel, body.enabled));
+                ctx, who.signedInDiscordId(), new JournalDetail.AlertPreferenceSet(type, channel, body.enabled()));
+        ctx.json(new AlertPreference(type, channel, body.enabled()));
     }
 
-    private static final class PreferenceBody {
-        private @Nullable String type;
-        private @Nullable String channel;
-        /** Boxed so that a missing field is a bad request, not false. */
-        private @Nullable Boolean enabled;
-    }
+    /** The body of {@code PUT /api/alerts/preferences}. */
+    public record PreferenceBody(
+            @Nullable String type,
+            @Nullable String channel,
+            @Nullable Boolean enabled) {}
 
     /** Registers the alerts, an admin's preferences and the web push routes of {@code push}. */
     public void register(final JavalinConfig cfg, final PushEndpoints push) {

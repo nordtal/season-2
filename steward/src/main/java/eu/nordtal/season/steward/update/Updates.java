@@ -65,7 +65,12 @@ public final class Updates {
     }
 
     public void lookup(final Context ctx) {
-        final long id = Long.parseLong(ctx.pathParam("id"));
+        final long id;
+        try {
+            id = Long.parseLong(ctx.pathParam("id"));
+        } catch (final NumberFormatException malformed) {
+            throw new BadRequestResponse(ctx.pathParam("id") + " is not a run id");
+        }
         ctx.json(data.updates()
                 .find(id)
                 .map(this::describe)
@@ -75,38 +80,38 @@ public final class Updates {
     /** Writes a request row for a run. Kinds that need a step-up require one. It touches no container. */
     public void ask(final Context ctx) {
         final Ask ask = ctx.bodyAsClass(Ask.class);
-        if (ask == null || ask.kind == null) {
+        if (ask == null || ask.kind() == null) {
             throw new BadRequestResponse("kind is UPDATE, BACKUP, RESTART, DOWN, START, RECREATE, DEPLOY or LIVE_SWAP");
         }
         final UpdateKind kind;
         try {
-            kind = UpdateKind.valueOf(ask.kind.trim().toUpperCase(java.util.Locale.ROOT));
+            kind = UpdateKind.valueOf(ask.kind().trim().toUpperCase(java.util.Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new BadRequestResponse(ask.kind + " is not a kind of run");
+            throw new BadRequestResponse(ask.kind() + " is not a kind of run");
         }
         if (kind == UpdateKind.SWITCH_MODE) {
             throw new BadRequestResponse("a mode switch is asked for at /api/season/switch");
         }
-        if (needsStepUp(kind, ask.services)) {
+        if (needsStepUp(kind, ask.services())) {
             stepUp.accept(ctx);
         }
         if ((kind == UpdateKind.DOWN || kind == UpdateKind.RECREATE)
-                && (ask.services == null || ask.services.isEmpty())) {
+                && (ask.services() == null || ask.services().isEmpty())) {
             throw new BadRequestResponse("a " + kind + " has to name the services it is for");
         }
         final DiscordAuth.Account who = accounts.apply(ctx);
-        final Duration delay = ask.delaySeconds == null || ask.delaySeconds <= 0
+        final Duration delay = ask.delaySeconds() == null || ask.delaySeconds() <= 0
                 ? Duration.ZERO
-                : Duration.ofSeconds(ask.delaySeconds);
-        final boolean replaceLocal = Boolean.TRUE.equals(ask.replaceLocal);
+                : Duration.ofSeconds(ask.delaySeconds());
+        final boolean replaceLocal = Boolean.TRUE.equals(ask.replaceLocal());
         if (replaceLocal && kind != UpdateKind.UPDATE) {
             throw new BadRequestResponse("replaceLocal is for an UPDATE only, the one run that replaces a build");
         }
         final UpdateRequest written;
         try {
             written = replaceLocal
-                    ? data.updates().submit(new StewardRequest.Update(true), ask.services, who.actor(), delay)
-                    : data.updates().submit(kind, who.actor(), delay, ask.services);
+                    ? data.updates().submit(new StewardRequest.Update(true), ask.services(), who.actor(), delay)
+                    : data.updates().submit(kind, who.actor(), delay, ask.services());
         } catch (final IllegalArgumentException named) {
             throw new BadRequestResponse(named.getMessage());
         }
@@ -115,7 +120,7 @@ public final class Updates {
                 who.name(),
                 kind,
                 written.id(),
-                ask.services == null ? "" : String.join(", ", ask.services));
+                ask.services() == null ? "" : String.join(", ", ask.services()));
         final List<String> scope = data.updates().scopeOf(written.id());
         Journaling.line(ctx, new JournalDetail.RunAsked(written.id(), written.kind(), scope));
         ctx.status(202).json(describe(written, scope, RunRecord.EMPTY));
@@ -246,19 +251,16 @@ public final class Updates {
                 record.steps().stream().map(Step::of).toList());
     }
 
-    /** The body of {@code POST /api/updates}. */
-    static final class Ask {
-        @Nullable
-        String kind;
-
-        @Nullable
-        Long delaySeconds;
-
-        java.util.@Nullable List<String> services;
-        /** For an update: true confirms that the update replaces builds made on the host. */
-        @Nullable
-        Boolean replaceLocal;
-    }
+    /**
+     * The body of {@code POST /api/updates}.
+     *
+     * @param replaceLocal for an update, true confirms that the update replaces builds made on the host
+     */
+    public record Ask(
+            @Nullable String kind,
+            @Nullable Long delaySeconds,
+            @Nullable List<String> services,
+            @Nullable Boolean replaceLocal) {}
 
     /** Registers the update runs. Steward's own /api/updates/available comes first, before /api/updates/{id}. */
     public void register(final JavalinConfig cfg) {

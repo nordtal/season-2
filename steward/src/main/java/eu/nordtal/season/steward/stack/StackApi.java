@@ -437,7 +437,7 @@ public final class StackApi implements AutoCloseable {
             throw new RequestRefused(400, ANSWER.backupUnfinished(name));
         }
         final Confirmation body = ctx.bodyAsClass(Confirmation.class);
-        if (body == null || !replaces.equals(body.confirm)) {
+        if (body == null || !replaces.equals(body.confirm())) {
             throw new RequestRefused(400, ANSWER.confirmRestore(replaces));
         }
         final eu.nordtal.season.database.update.UpdateRequest written = updates.submit(
@@ -450,10 +450,8 @@ public final class StackApi implements AutoCloseable {
     /** The answer to {@code POST /api/backups/{name}/restore}. */
     public record RestoreAsked(long id, eu.nordtal.season.database.update.UpdateKind kind, String archive) {}
 
-    static final class Confirmation {
-        @Nullable
-        String confirm;
-    }
+    /** The body of {@code POST /api/backups/{name}/restore}. */
+    public record Confirmation(@Nullable String confirm) {}
 
     /** Returns the service table, the archives and the host numbers that the alerts read. */
     public StackReading stackReading() {
@@ -500,10 +498,8 @@ public final class StackApi implements AutoCloseable {
                         numbers.memoryTotalBytes());
     }
 
-    static final class ConsoleLine {
-        @Nullable
-        String command;
-    }
+    /** The body of {@code POST /api/services/{name}/console}. */
+    public record ConsoleLine(@Nullable String command) {}
 
     /** Types one line into a server's console through the agent. */
     void console(final String service, final String command, final eu.nordtal.season.common.id.Actor actor) {

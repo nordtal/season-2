@@ -74,13 +74,16 @@ public final class Routes {
                 "/api/services/{name}/console",
                 ctx -> {
                     final StackApi.ConsoleLine body = ctx.bodyAsClass(StackApi.ConsoleLine.class);
-                    if (body == null || body.command == null || body.command.isBlank()) {
+                    if (body == null || body.command() == null || body.command().isBlank()) {
                         throw new BadRequestResponse("command is the line to type");
                     }
-                    api.console(ctx.pathParam("name"), body.command.strip(), caller.actor(ctx));
-                    Journaling.line(ctx, new JournalDetail.ConsoleTyped(ctx.pathParam("name"), body.command.strip()));
+                    api.console(ctx.pathParam("name"), body.command().strip(), caller.actor(ctx));
+                    Journaling.line(
+                            ctx,
+                            new JournalDetail.ConsoleTyped(
+                                    ctx.pathParam("name"), body.command().strip()));
                     ctx.status(202)
-                            .json(new ConsoleSent(body.command.strip(), "the answer appears in this service's log"));
+                            .json(new ConsoleSent(body.command().strip(), "the answer appears in this service's log"));
                 },
                 Gate.KEY_FRESH,
                 Journaled.as(JournalAction.CONSOLE));

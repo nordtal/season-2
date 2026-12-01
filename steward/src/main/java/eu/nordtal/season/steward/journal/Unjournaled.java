@@ -29,5 +29,8 @@ public enum Unjournaled implements RouteRole {
     RETRY,
 
     /** A service of the stack reports how its own scheduled work went, which no admin asked for. */
-    SERVICE_REPORT
+    SERVICE_REPORT,
+
+    /** An unmatched endpoint fallback that changes nothing and answers 404. */
+    FALLBACK
 }

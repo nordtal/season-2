@@ -12,7 +12,6 @@ import eu.nordtal.season.database.access.Person;
 import eu.nordtal.season.database.notify.SignalHub;
 import eu.nordtal.season.database.online.OnlineDirectory;
 import eu.nordtal.season.database.online.OnlineRoster;
-import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.Topology;
@@ -150,8 +149,8 @@ public final class StewardPreview {
             final TestDatabase postgres =
                     options.dump() == null ? TestDatabase.fresh() : TestDatabase.restored(options.dump(), DUMP_OWNER);
             if (options.dump() == null) {
-                publishServerGroups(postgres);
-                StewardPreviewJars.seedAnnouncements(postgres, ADMIN);
+                StewardPreviewSettings.publish(postgres);
+                StewardPreviewFixtures.seed(postgres, ADMIN, Clock.systemUTC());
             }
             final Database database = push(started, Database.open(asSteward(postgres), "steward-preview"));
             final ProcessScheduler scheduler = push(
@@ -295,16 +294,6 @@ public final class StewardPreview {
         }
     }
 
-    /**
-     * Publishes every setting group of the season as its process does at its start.
-     *
-     * Every settings page then shows its groups, the NPCs tab the dialogue settings, and the backup schedule dialog its
-     * retention fields.
-     */
-    private static void publishServerGroups(final TestDatabase postgres) throws Exception {
-        SettingRoots.publish(SettingStore.using(postgres.dataSource()));
-    }
-
     /** Gives the stand-in agent the jars and plugin files that the preview shows. */
     private static void furnish(final AgentStandIn agent) throws IOException {
         // smp's and discord-bot's descriptors sit where the agent reads them, with bilingual texts and a document.
@@ -355,6 +344,15 @@ public final class StewardPreview {
                 logFailedRequests: false
                 """);
         write(plugins.resolve("bStats/notes.txt"), "Opened as text: no form for a .txt file.\n");
+        write(agent.volumes.resolve("hunger-games/plugins/Chunky/config.yml"), """
+                version: 2
+                continue-on-restart: false
+                silent: true
+                """);
+        write(agent.volumes.resolve("proxy/plugins/voicechat/config.yml"), """
+                port: 24454
+                max-voice-distance: 48.0
+                """);
     }
 
     /**
@@ -443,23 +441,23 @@ public final class StewardPreview {
                 List.of());
     }
 
-    /** What the stand-in agent answers for the plan: every jar, the server builds and the pack on the live release. */
+    /** What the stand-in agent answers for the plan: current jars alongside available updates for v0.81.0. */
     private static final UpdatePlan PLAN = new UpdatePlan(
             Clock.systemUTC().instant(),
-            "v0.80.0",
+            "v0.81.0",
             false,
             List.of(
-                    current(Topology.SMP, Topology.SMP, "0.80.0", "smp-0.80.0.jar"),
-                    current(Topology.SMP, Topology.PAPER, "26.3-41", "paper-26.3-41.jar"),
+                    outdated(Topology.SMP, Topology.SMP, "smp-0.80.0.jar", "0.81.0", "smp-0.81.0.jar"),
+                    outdated(Topology.SMP, Topology.PAPER, "paper-26.3-41.jar", "26.3-44", "paper-26.3-44.jar"),
                     current(Topology.SMP, Topology.PACKETEVENTS, "2.10.1", "packetevents-spigot-2.10.1.jar"),
                     current(Topology.LIMBO, Topology.LIMBO, "0.80.0", "limbo-0.80.0.jar"),
                     current(Topology.LIMBO, Topology.PAPER, "26.3-41", "paper-26.3-41.jar"),
                     current(Topology.HUNGER_GAMES, Topology.HUNGER_GAMES, "0.74.1", "hunger-games-0.74.1.jar"),
                     current(Topology.HUNGER_GAMES, Topology.PAPER, "26.3-41", "paper-26.3-41.jar"),
-                    current(Topology.PROXY, Topology.PROXY, "0.80.0", "proxy-0.80.0.jar"),
+                    outdated(Topology.PROXY, Topology.PROXY, "proxy-0.80.0.jar", "0.81.0", "proxy-0.81.0.jar"),
                     current(Topology.PROXY, Topology.VELOCITY, "4.0.0-51", "velocity-4.0.0-51.jar"),
                     current(null, Topology.DISCORD_BOT, "0.80.0", "discord-bot-0.80.0.jar"),
-                    current(null, Topology.RESOURCE_PACK, "v0.80.0", "nordtal-pack.zip")),
+                    outdated(null, Topology.RESOURCE_PACK, "v0.80.0", "v0.81.0", "nordtal-pack.zip")),
             List.of(),
             List.of());
 
@@ -470,6 +468,16 @@ public final class StewardPreview {
             final String fileName) {
         return new Change(
                 service, artifact, Change.Status.UP_TO_DATE, fileName, remote(artifact, version, fileName), null);
+    }
+
+    private static Change outdated(
+            final @org.jspecify.annotations.Nullable String service,
+            final String artifact,
+            final String installed,
+            final String version,
+            final String fileName) {
+        return new Change(
+                service, artifact, Change.Status.OUTDATED, installed, remote(artifact, version, fileName), null);
     }
 
     private static RemoteFile remote(final String artifact, final String version, final String fileName) {

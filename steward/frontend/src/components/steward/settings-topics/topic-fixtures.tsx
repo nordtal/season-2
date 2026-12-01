@@ -4,7 +4,7 @@ import type { ReactNode } from "react"
 import { vi } from "vitest"
 
 import { TooltipProvider } from "@/components/ui/tooltip"
-import type { GameData } from "@/lib/api"
+import type { GameData, PackStatus } from "@/lib/api"
 import { clearDraft } from "@/lib/drafts"
 import { configSaved } from "@/lib/query-fixtures"
 import { documentOf } from "@/lib/setting-fixtures"
@@ -26,6 +26,7 @@ export function backend({
   game,
   exceptionDraft,
   takeIn,
+  pack,
 }: {
   held?: Partial<Record<GroupId, JsonObject>>
   /** The draft the admin's player has open in the game. */
@@ -38,6 +39,8 @@ export function backend({
   exceptionDraft?: unknown[]
   /** The item the admin's player holds when an import from the game is asked for. */
   takeIn?: { item: string; data: string }
+  /** The resource pack builds; a build asked for again is recorded as a put to its path. */
+  pack?: PackStatus
 } = {}) {
   const puts: { group: string; body: unknown }[] = []
   const runs = new Map<string, Record<string, unknown>>()
@@ -85,6 +88,11 @@ export function backend({
         const reads = typeof step === "object" && step !== null && "step" in step && step.step === "READ"
         if (!reads) return run({ status: "DONE" })
         return run(draft ? { status: "DONE", answer: draft } : { status: "REFUSED", reason: "NO_AREA_DRAFT" })
+      }
+      if (url === "/api/pack" && pack) return json(pack)
+      if (url === "/api/pack/build" && method === "POST") {
+        puts.push({ group: url, body: null })
+        return new Response(null, { status: 204 })
       }
       if (url === "/api/smp/take-in" && takeIn) return run({ status: "DONE", answer: takeIn })
       if (url === "/api/smp/spawn-exceptions-editor") return run({ status: "DONE" })

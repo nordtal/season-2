@@ -31,4 +31,4 @@ The stand-in agent shows the services of `compose.yml`, and none of them run. No
 Discord, bunq or a Docker daemon. `StewardPreview` in the steward tests holds the details.
 
 The build writes only into volumes, so the checkout's own `build/` and `node_modules/` stay those
-of the host. `STEWARD_UI_PORT` and `STEWARD_UI_POSTGRES_PORT` move the published ports.
+of the host. `STEWARD_UI_PORT`, `STEWARD_UI_PREVIEW_PORT` and `STEWARD_UI_POSTGRES_PORT` move the published ports.

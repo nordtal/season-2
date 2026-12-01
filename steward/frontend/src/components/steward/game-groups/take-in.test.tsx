@@ -19,11 +19,11 @@ function json(body: unknown, status = 200) {
 }
 
 function held() {
-  let arrive: () => void = () => {}
+  const box: { resolve?: () => void } = {}
   const promise = new Promise<void>((resolve) => {
-    arrive = resolve
+    box.resolve = resolve
   })
-  return { promise, arrive }
+  return { promise, arrive: () => box.resolve?.() }
 }
 
 function mockBackend(run: Record<string, unknown>, sent: Promise<void> = Promise.resolve()) {

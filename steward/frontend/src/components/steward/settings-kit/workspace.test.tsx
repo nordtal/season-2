@@ -71,6 +71,24 @@ function dirtyGroup(over: Partial<SavableGroup> = {}): SavableGroup {
   }
 }
 
+function ListForm() {
+  const group = useSettingGroup("network/language-and-time")
+  return (
+    <SettingsWorkspace title="Languages" groups={[group]}>
+      <StringListSetting group={group} path="languages" />
+    </SettingsWorkspace>
+  )
+}
+
+function EnvForm() {
+  const group = useSettingGroup("smp/tunnel-miner")
+  return (
+    <SettingsWorkspace title="Gameplay" groups={[group]}>
+      <NumberSetting group={group} path="time-factor" />
+    </SettingsWorkspace>
+  )
+}
+
 describe("SettingsWorkspace", () => {
   it("clips its frame without creating a scroll container that traps the sticky SaveBar below 1024 px", () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -133,14 +151,6 @@ describe("SettingsWorkspace", () => {
         return Promise.resolve(json(GAME))
       }),
     )
-    function EnvForm() {
-      const group = useSettingGroup("smp/tunnel-miner")
-      return (
-        <SettingsWorkspace title="Gameplay" groups={[group]}>
-          <NumberSetting group={group} path="time-factor" />
-        </SettingsWorkspace>
-      )
-    }
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={queryClient}>
@@ -149,7 +159,7 @@ describe("SettingsWorkspace", () => {
     )
 
     const lockedInput = await screen.findByDisplayValue("99")
-    expect((lockedInput as HTMLInputElement).disabled).toBe(true)
+    expect(lockedInput).toHaveProperty("disabled", true)
     expect(screen.getByText("Environment override")).toBeTruthy()
     expect(screen.queryByRole("button", { name: /Reset/i })).toBeNull()
   })
@@ -171,14 +181,6 @@ describe("SettingsWorkspace", () => {
       }),
     )
     setDraftValue("network/language-and-time", "languages", ["en", "en"])
-    function ListForm() {
-      const group = useSettingGroup("network/language-and-time")
-      return (
-        <SettingsWorkspace title="Languages" groups={[group]}>
-          <StringListSetting group={group} path="languages" />
-        </SettingsWorkspace>
-      )
-    }
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={queryClient}>

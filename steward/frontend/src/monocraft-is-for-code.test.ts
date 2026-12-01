@@ -51,10 +51,6 @@ const ALLOWED = new Map<string, { count: number; reason: string }>([
     { count: 1, reason: "mono mode for identifier and URL text settings" },
   ],
   [
-    "components/steward/settings-topics/discord-onboarding.tsx",
-    { count: 1, reason: "verification code or identifier" },
-  ],
-  [
     "components/steward/settings-topics/milestones.tsx",
     { count: 2, reason: "milestone and objective key identifiers" },
   ],

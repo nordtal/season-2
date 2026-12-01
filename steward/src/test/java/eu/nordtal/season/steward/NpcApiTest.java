@@ -117,6 +117,66 @@ class NpcApiTest extends WebTestSupport {
     }
 
     @Test
+    void multipleValidationProblemsAreReturnedTogetherWithStepIndices() throws Exception {
+        final UUID id = UUID.randomUUID();
+        final String broken = publication(id, "", 0)
+                .replace("\"pitch\":1.2", "\"pitch\":7")
+                .replace("\"menu\":\"objectives\"", "\"menu\":\"bank\"");
+        final HttpResponse<String> refused = put(npcs(id), broken);
+        assertEquals(400, refused.statusCode(), refused.body());
+        final JsonObject body = GSON.fromJson(refused.body(), JsonObject.class);
+        assertEquals("NPC_REFUSED", body.get("code").getAsString());
+        final JsonArray problems = body.getAsJsonArray("problems");
+        assertTrue(problems.size() >= 3, refused.body());
+        assertTrue(
+                problems.asList().stream()
+                        .anyMatch(item -> item.getAsJsonObject()
+                                .get("field")
+                                .getAsString()
+                                .equals("pitch")),
+                refused.body());
+        assertTrue(
+                problems.asList().stream()
+                        .anyMatch(item -> item.getAsJsonObject()
+                                        .get("field")
+                                        .getAsString()
+                                        .equals("pages[0].en")
+                                && item.getAsJsonObject().get("stepIndex").getAsInt() == 0),
+                refused.body());
+        assertTrue(
+                problems.asList().stream()
+                        .anyMatch(item -> item.getAsJsonObject()
+                                        .get("field")
+                                        .getAsString()
+                                        .equals("menu")
+                                && item.getAsJsonObject().get("stepIndex").getAsInt() == 1),
+                refused.body());
+    }
+
+    @Test
+    void duplicatingAnNpcPublishesACopyUnderANewId() throws Exception {
+        final UUID sourceId = UUID.randomUUID();
+        assertEquals(
+                200,
+                put(npcs(sourceId), publication(sourceId, "Hello there.", 0)).statusCode());
+
+        final HttpResponse<String> created = post(npcs(sourceId) + "/duplicate", "");
+        assertEquals(201, created.statusCode(), created.body());
+        final JsonObject copy = GSON.fromJson(created.body(), JsonObject.class);
+        assertEquals(1, copy.get("version").getAsInt());
+        final JsonObject npc = copy.getAsJsonObject("npc");
+        final String copyId = npc.get("id").getAsString();
+        assertFalse(sourceId.toString().equals(copyId));
+        assertEquals("Ida (Copy)", npc.getAsJsonObject("name").get("en").getAsString());
+        assertEquals("Ida (Kopie)", npc.getAsJsonObject("name").get("de").getAsString());
+        assertEquals("Hello there.", greeting(npc));
+
+        assertEquals(404, post(npcs(UUID.randomUUID()) + "/duplicate", "").statusCode());
+        assertEquals(204, delete(http, npcs(sourceId)).statusCode());
+        assertEquals(204, delete(http, "/api/npcs/" + copyId).statusCode());
+    }
+
+    @Test
     void theMenusAreThoseTheGameRegistered() throws Exception {
         final JsonArray menus = GSON.fromJson(get("/api/npc-menus").body(), JsonArray.class);
         final JsonObject objectives = menus.asList().stream()

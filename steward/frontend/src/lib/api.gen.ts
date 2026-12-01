@@ -233,6 +233,12 @@ export type NpcPublication = {
   version: number
 }
 
+export type NpcProblem = {
+  stepIndex?: number
+  field: string
+  message: string
+}
+
 export type NpcVersion = {
   number: number
   npc?: Npc
@@ -393,6 +399,8 @@ export type JournalPage = {
   next?: string
   terms: JournalTerm[]
 }
+
+export type JournalKind = "ALERTS" | "RUNS" | "ACCESS" | "SETTINGS"
 
 export type SecondFactorAnswer = {
   label?: string

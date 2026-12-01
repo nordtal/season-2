@@ -34,20 +34,36 @@ public record Dialogue(String start, List<Step> steps) {
 
     /** Returns what keeps this dialogue from playing, each as one English sentence; empty when it plays. */
     public List<String> problems(final Set<String> menus) {
-        final List<String> problems = new ArrayList<>();
+        return structuredProblems(menus).stream().map(Problem::message).toList();
+    }
+
+    /** Returns every dialogue problem with its step index and field name; empty when it plays. */
+    public List<Problem> structuredProblems(final Set<String> menus) {
+        final List<Problem> problems = new ArrayList<>();
         final Set<String> ids = new HashSet<>();
-        for (final Step step : steps) {
+        for (int index = 0; index < steps.size(); index++) {
+            final Step step = steps.get(index);
             if (!ids.add(step.id())) {
-                problems.add("Two steps are called " + step.id() + ".");
+                problems.add(new Problem(index, "id", "Two steps are called " + step.id() + "."));
             }
         }
         if (!ids.contains(start)) {
-            problems.add("The dialogue starts at step " + start + ", which does not exist.");
+            problems.add(
+                    new Problem(null, "start", "The dialogue starts at step " + start + ", which does not exist."));
         }
-        for (final Step step : steps) {
-            problems.addAll(step.problems(ids, menus));
+        for (int index = 0; index < steps.size(); index++) {
+            problems.addAll(steps.get(index).structuredProblems(index, ids, menus));
         }
         return List.copyOf(problems);
+    }
+
+    /** One validation problem in a dialogue, with its step index when it belongs to a step. */
+    public record Problem(@Nullable Integer stepIndex, String field, String message) {
+
+        public Problem {
+            Objects.requireNonNull(field, "field");
+            Objects.requireNonNull(message, "message");
+        }
     }
 
     /** One or more explicit pages of text, and what follows them. */
@@ -71,49 +87,61 @@ public record Dialogue(String start, List<Step> steps) {
             return menu != null;
         }
 
-        List<String> problems(final Set<String> ids, final Set<String> menus) {
-            final List<String> problems = new ArrayList<>();
+        List<Problem> structuredProblems(final int stepIndex, final Set<String> ids, final Set<String> menus) {
+            final List<Problem> problems = new ArrayList<>();
             if (pages.isEmpty()) {
-                problems.add("Step " + id + " has no pages.");
+                problems.add(new Problem(stepIndex, "pages", "Step " + id + " has no pages."));
             } else if (pages.size() > MOST_PAGES) {
-                problems.add("Step " + id + " has " + pages.size() + " pages, at most " + MOST_PAGES + ".");
+                problems.add(new Problem(
+                        stepIndex,
+                        "pages",
+                        "Step " + id + " has " + pages.size() + " pages, at most " + MOST_PAGES + "."));
             }
             for (int i = 0; i < pages.size(); i++) {
                 final Words page = pages.get(i);
                 final String name = pages.size() == 1 ? "Step " + id : "Page " + (i + 1) + " of step " + id;
                 if (page.en().isBlank()) {
-                    problems.add(name + " has no English text.");
+                    problems.add(new Problem(stepIndex, "pages[" + i + "].en", name + " has no English text."));
                 }
                 if (page.de().isBlank()) {
-                    problems.add(name + " has no German text.");
+                    problems.add(new Problem(stepIndex, "pages[" + i + "].de", name + " has no German text."));
                 }
             }
             if (answers.size() > MOST_ANSWERS) {
-                problems.add("Step " + id + " offers " + answers.size() + " answers, at most " + MOST_ANSWERS + ".");
+                problems.add(new Problem(
+                        stepIndex,
+                        "answers",
+                        "Step " + id + " offers " + answers.size() + " answers, at most " + MOST_ANSWERS + "."));
             }
             if (menu != null && (!answers.isEmpty() || next != null)) {
-                problems.add("Step " + id + " opens a menu and also has answers or a next step.");
+                problems.add(new Problem(
+                        stepIndex, "menu", "Step " + id + " opens a menu and also has answers or a next step."));
             }
             if (!answers.isEmpty() && next != null) {
-                problems.add("Step " + id + " has both answers and a next step.");
+                problems.add(new Problem(stepIndex, "next", "Step " + id + " has both answers and a next step."));
             }
             if (menu != null && !menus.contains(menu)) {
-                problems.add("Step " + id + " opens the menu " + menu + ", which no server offers.");
+                problems.add(new Problem(
+                        stepIndex, "menu", "Step " + id + " opens the menu " + menu + ", which no server offers."));
             }
             if (next != null && !ids.contains(next)) {
-                problems.add("Step " + id + " goes on to step " + next + ", which does not exist.");
+                problems.add(new Problem(
+                        stepIndex, "next", "Step " + id + " goes on to step " + next + ", which does not exist."));
             }
             for (int i = 0; i < answers.size(); i++) {
                 final Answer answer = answers.get(i);
                 final String name = "Answer " + (i + 1) + " of step " + id;
                 if (answer.text().en().isBlank()) {
-                    problems.add(name + " has no English text.");
+                    problems.add(new Problem(stepIndex, "answers[" + i + "].en", name + " has no English text."));
                 }
                 if (answer.text().de().isBlank()) {
-                    problems.add(name + " has no German text.");
+                    problems.add(new Problem(stepIndex, "answers[" + i + "].de", name + " has no German text."));
                 }
                 if (answer.next() != null && !ids.contains(answer.next())) {
-                    problems.add(name + " goes on to step " + answer.next() + ", which does not exist.");
+                    problems.add(new Problem(
+                            stepIndex,
+                            "answers[" + i + "].next",
+                            name + " goes on to step " + answer.next() + ", which does not exist."));
                 }
             }
             return problems;

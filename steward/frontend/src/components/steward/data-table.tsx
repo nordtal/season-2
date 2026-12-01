@@ -58,6 +58,7 @@ export function DataTable<T>({
   rowKey,
   waiting = 8,
   onRowClick,
+  selectedKey,
   sort,
   onSortChange,
 }: {
@@ -66,6 +67,7 @@ export function DataTable<T>({
   rowKey: (row: T) => string | number
   waiting?: number
   onRowClick?: (row: T) => void
+  selectedKey?: string | number | null
   sort?: Sort
   onSortChange?: (sort: Sort) => void
 }) {
@@ -122,30 +124,35 @@ export function DataTable<T>({
                 ))}
               </TableRow>
             ))
-          : rows.map((row) => (
-              <TableRow
-                key={rowKey(row)}
-                style={cardLines}
-                className={onRowClick ? "cursor-pointer" : undefined}
-                onPointerDown={onRowClick ? (event) => (pressedBy.current = event.pointerType) : undefined}
-                onClick={
-                  onRowClick
-                    ? (event) => rowClicked(event, pressedBy.current === "touch") && onRowClick(row)
-                    : undefined
-                }
-              >
-                {columns.map((column, columnIndex) => (
-                  <TableCell
-                    key={columnIndex}
-                    data-label={column.head || undefined}
-                    className={cn(column.grow && "whitespace-normal", column.end && "text-right", column.className)}
-                    {...placement(typeof column.phone === "function" ? column.phone(row) : column.phone)}
-                  >
-                    {column.render(row)}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
+          : rows.map((row) => {
+              const key = rowKey(row)
+              const selected = selectedKey !== undefined && selectedKey !== null && key === selectedKey
+              return (
+                <TableRow
+                  key={key}
+                  style={cardLines}
+                  data-selected={selected ? "" : undefined}
+                  className={cn(onRowClick && "cursor-pointer", selected && "bg-control")}
+                  onPointerDown={onRowClick ? (event) => (pressedBy.current = event.pointerType) : undefined}
+                  onClick={
+                    onRowClick
+                      ? (event) => rowClicked(event, pressedBy.current === "touch") && onRowClick(row)
+                      : undefined
+                  }
+                >
+                  {columns.map((column, columnIndex) => (
+                    <TableCell
+                      key={columnIndex}
+                      data-label={column.head || undefined}
+                      className={cn(column.grow && "whitespace-normal", column.end && "text-right", column.className)}
+                      {...placement(typeof column.phone === "function" ? column.phone(row) : column.phone)}
+                    >
+                      {column.render(row)}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              )
+            })}
       </TableBody>
     </Table>
   )

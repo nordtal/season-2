@@ -1403,12 +1403,17 @@ export type TextArgs = {
   "steward.journal.after-minutes": {
     minutes: Arg["number"]
   }
+  "steward.journal.all-clear": Record<string, never>
   "steward.journal.checked": {
     when: Arg["text"]
   }
   "steward.journal.days": {
     days: Arg["number"]
   }
+  "steward.journal.kind": {
+    kind: Arg["choice"]
+  }
+  "steward.journal.kind-filter": Record<string, never>
   "steward.journal.meter": {
     subject: Arg["text"]
     value: Arg["number"]
@@ -1418,6 +1423,9 @@ export type TextArgs = {
   "steward.journal.nothing-open": Record<string, never>
   "steward.journal.older": Record<string, never>
   "steward.journal.open-now": Record<string, never>
+  "steward.journal.open-target": {
+    target: Arg["text"]
+  }
   "steward.journal.quoted": {
     word: Arg["text"]
   }
@@ -1427,6 +1435,10 @@ export type TextArgs = {
   "steward.journal.title": Record<string, never>
   "steward.journal.today": Record<string, never>
   "steward.journal.unreadable": Record<string, never>
+  "steward.journal.window": {
+    window: Arg["choice"]
+  }
+  "steward.journal.window-filter": Record<string, never>
   "steward.journal.yesterday": Record<string, never>
   "steward.keys.aborted": Record<string, never>
   "steward.keys.add": Record<string, never>
@@ -1647,10 +1659,14 @@ export type TextArgs = {
     type: Arg["choice"]
   }
   "steward.notifications.unnamed": Record<string, never>
+  "steward.npcs.actions-of": {
+    name: Arg["text"]
+  }
   "steward.npcs.add-answer": Record<string, never>
   "steward.npcs.add-linked-step": Record<string, never>
   "steward.npcs.add-page": Record<string, never>
   "steward.npcs.add-step": Record<string, never>
+  "steward.npcs.all-worlds": Record<string, never>
   "steward.npcs.answer-count": {
     count: Arg["number"]
     most: Arg["number"]
@@ -1702,10 +1718,15 @@ export type TextArgs = {
   }
   "steward.npcs.draft-unpublished": Record<string, never>
   "steward.npcs.drag-start": Record<string, never>
+  "steward.npcs.duplicate": Record<string, never>
+  "steward.npcs.duplicated": {
+    name: Arg["text"]
+  }
   "steward.npcs.edge-label": {
     from: Arg["number"]
     to: Arg["number"]
   }
+  "steward.npcs.edit": Record<string, never>
   "steward.npcs.empty-slot": Record<string, never>
   "steward.npcs.end": Record<string, never>
   "steward.npcs.facing": Record<string, never>
@@ -1741,6 +1762,7 @@ export type TextArgs = {
   }
   "steward.npcs.next-page": Record<string, never>
   "steward.npcs.no-icon": Record<string, never>
+  "steward.npcs.no-match": Record<string, never>
   "steward.npcs.no-text": Record<string, never>
   "steward.npcs.node-hint": Record<string, never>
   "steward.npcs.none": Record<string, never>
@@ -1760,6 +1782,9 @@ export type TextArgs = {
   "steward.npcs.page-of": {
     current: Arg["number"]
     total: Arg["number"]
+  }
+  "steward.npcs.page-tab": {
+    tab: Arg["choice"]
   }
   "steward.npcs.pitch": Record<string, never>
   "steward.npcs.place": Record<string, never>
@@ -1848,11 +1873,16 @@ export type TextArgs = {
     index: Arg["number"]
   }
   "steward.npcs.removed": Record<string, never>
+  "steward.npcs.search": Record<string, never>
+  "steward.npcs.search-hint": Record<string, never>
   "steward.npcs.shortcut-cancel-drag": Record<string, never>
   "steward.npcs.shortcut-delete": Record<string, never>
   "steward.npcs.shortcut-deselect": Record<string, never>
   "steward.npcs.shortcut-edit-step": Record<string, never>
+  "steward.npcs.shortcut-list-nav": Record<string, never>
+  "steward.npcs.shortcut-list-open": Record<string, never>
   "steward.npcs.shortcut-redo": Record<string, never>
+  "steward.npcs.shortcut-search": Record<string, never>
   "steward.npcs.shortcut-undo": Record<string, never>
   "steward.npcs.skin": Record<string, never>
   "steward.npcs.skin-model": {
@@ -1933,6 +1963,7 @@ export type TextArgs = {
   }
   "steward.npcs.warnings-heading": Record<string, never>
   "steward.npcs.world": Record<string, never>
+  "steward.npcs.world-filter": Record<string, never>
   "steward.npcs.zoom-in": Record<string, never>
   "steward.npcs.zoom-out": Record<string, never>
   "steward.operations.a-run": Record<string, never>

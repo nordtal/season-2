@@ -78,6 +78,6 @@ describe("AlertAnnouncer", () => {
 
     alertsBody = { checkedAt: new Date().toISOString(), level: "ok", alerts: [] }
     await queryClient.invalidateQueries({ queryKey: ["alerts"] })
-    await waitFor(() => expect(region?.textContent).toBe(""))
+    await waitFor(() => expect(region?.textContent).toBe("All alerts cleared"))
   })
 })

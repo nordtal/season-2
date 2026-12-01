@@ -1,15 +1,24 @@
-import { PlusIcon } from "@/components/ui/icons"
+import { CopyIcon, DotsThreeIcon, PencilSimpleIcon, PlayIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
+import { useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useParams } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { toast } from "sonner"
 
-import type { Npc, NpcView } from "@/lib/api"
+import { api, errorMessage, type CommandAsked, type Npc, type NpcView } from "@/lib/api"
 import { blankNpc } from "@/lib/npc"
 import { npcPath } from "@/lib/npc-paths"
-import { setNpcDraft, useNpcDraft, useNpcDraftIds } from "@/lib/npc-drafts"
-import { useNpcs } from "@/lib/queries-npcs"
-import { t } from "@/lib/texts"
-import { DataTable, type Column } from "@/components/steward/data-table"
+import { readNpcDraft, setNpcDraft, useNpcDraft, useNpcDraftIds } from "@/lib/npc-drafts"
+import { finalRun } from "@/lib/queries-commands"
+import { useDuplicateNpc, useNpcs, useRemoveNpc } from "@/lib/queries-npcs"
+import { useConfigs, useDescriptors } from "@/lib/queries"
+import { onPendingJump, takePendingJump } from "@/lib/settings-search"
+import { useShortcut } from "@/lib/shortcuts"
+import { message, t } from "@/lib/texts"
+import { AskThenAct } from "@/components/steward/ask-then-act"
+import { DataTable, type Column, type Sort } from "@/components/steward/data-table"
+import { FilterBar, SearchField } from "@/components/steward/filter-bar"
 import { NpcEditor, npcTitle } from "@/components/steward/npc/editor"
+import { NpcHead } from "@/components/steward/npc/preview"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { QueryState, SkeletonText } from "@/components/steward/query-state"
@@ -17,21 +26,26 @@ import { SettingsService } from "@/components/steward/reference-picker"
 import { DIALOGUE_FILE, NETWORK, fileItemOf } from "@/components/steward/settings"
 import { ConfigFile } from "@/components/steward/settings-config"
 import type { Target } from "@/components/steward/settings-view"
-import { useConfigs, useDescriptors } from "@/lib/queries"
-import { onPendingJump, takePendingJump } from "@/lib/settings-search"
 import { StatusBadge } from "@/components/steward/status"
+import { TERM_ICON } from "@/components/steward/term-icons"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 /** A row of the list: a published NPC, or the draft of one that was never published. */
-type Row = { id: string; view?: NpcView }
+type Row = { id: string; npc: Npc; view?: NpcView; changed: boolean }
 
-/** What a row shows of its NPC: the draft where the browser holds one, the published NPC otherwise. */
-function Shown({ row, children }: { row: Row; children: (npc: Npc, changed: boolean) => React.ReactNode }) {
-  const draft = useNpcDraft(row.id)
-  const npc = draft?.npc ?? row.view?.npc
-  return npc === undefined ? null : <>{children(npc, draft !== undefined)}</>
-}
+type PageTab = "list" | "defaults"
+
+const ALL_WORLDS = "__all__"
 
 function Coordinate({ axis, value }: { axis: string; value: number }) {
   return (
@@ -42,79 +56,123 @@ function Coordinate({ axis, value }: { axis: string; value: number }) {
   )
 }
 
-const COLUMNS: Column<Row>[] = [
-  {
-    head: t("steward.npcs.name"),
-    grow: true,
-    phone: { line: 1, side: "start" },
-    waiting: <SkeletonText width="long" className="max-w-40" />,
-    render: (row) => (
-      <Shown row={row}>
-        {(npc) => (
-          <span className="flex min-w-0 flex-col">
-            <Link
-              {...npcPath(npc.id)}
-              className="truncate rounded-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {npcTitle(npc)}
-            </Link>
-            <span lang="de" className="truncate text-xs text-muted-foreground">
-              {npc.name.de}
-            </span>
-          </span>
-        )}
-      </Shown>
-    ),
-  },
-  {
-    head: t("steward.npcs.place"),
-    phone: { line: 2, side: "wide" },
-    render: (row) => (
-      <Shown row={row}>
-        {(npc) =>
-          npc.place.world.trim() === "" ? null : (
-            <span className="flex items-baseline gap-x-3 whitespace-nowrap">
-              <span>{npc.place.world}</span>
-              <Coordinate axis="X" value={npc.place.x} />
-              <Coordinate axis="Y" value={npc.place.y} />
-              <Coordinate axis="Z" value={npc.place.z} />
-            </span>
-          )
-        }
-      </Shown>
-    ),
-  },
-  {
-    head: t("steward.npcs.steps"),
-    end: true,
-    phone: { line: 3, side: "start", labelled: true },
-    className: "tnum",
-    render: (row) => (
-      <Shown row={row}>{(npc) => t("steward.npcs.step-count", { count: npc.dialogue.steps.length })}</Shown>
-    ),
-  },
-  {
-    head: t("steward.npcs.versions"),
-    end: true,
-    phone: { line: 1, side: "end" },
-    render: (row) => (
-      <Shown row={row}>
-        {(_, changed) => (
-          <span className="flex flex-wrap items-center justify-end gap-1.5">
-            {changed && row.view ? <StatusBadge tone="warn">{t("steward.npcs.changed")}</StatusBadge> : null}
-            <Badge variant="secondary">
-              {row.view ? t("steward.npcs.live", { version: row.view.version }) : t("steward.npcs.not-published")}
-            </Badge>
-          </span>
-        )}
-      </Shown>
-    ),
-  },
-]
+function haystackOf(npc: Npc): string {
+  const stepTexts = npc.dialogue.steps.flatMap((step) => [
+    ...step.pages.flatMap((page) => [page.en, page.de]),
+    ...step.answers.flatMap((answer) => [answer.text.en, answer.text.de]),
+  ])
+  return [npc.name.en, npc.name.de, npc.place.world, ...stepTexts].join(" ").toLowerCase()
+}
 
-/** The NPCs route (`/npcs`): PageHead with Create NPC, the NPC list, and shared dialogue defaults. */
+function compareRows(a: Row, b: Row, sort: Sort): number {
+  const direction = sort.descending ? -1 : 1
+  if (sort.key === "steps") {
+    return (a.npc.dialogue.steps.length - b.npc.dialogue.steps.length) * direction
+  }
+  if (sort.key === "version") {
+    return ((a.view?.version ?? 0) - (b.view?.version ?? 0)) * direction
+  }
+  return npcTitle(a.npc).localeCompare(npcTitle(b.npc)) * direction
+}
+
+/** Keeps one row live with any browser draft edited in another tab. */
+function NpcNameCell({ row }: { row: Row }) {
+  const draft = useNpcDraft(row.id)
+  const npc = draft?.npc ?? row.npc
+  const en = npc.name.en.trim()
+  const de = npc.name.de.trim()
+  const showGerman = de !== "" && de !== en
+  return (
+    <div className="flex min-w-0 items-center gap-2.5">
+      <NpcHead npc={npc} />
+      <span className="flex min-w-0 flex-col">
+        <Link
+          {...npcPath(npc.id)}
+          className="truncate rounded-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {npcTitle(npc)}
+        </Link>
+        {showGerman ? (
+          <span lang="de" className="truncate text-xs text-muted-foreground">
+            {de}
+          </span>
+        ) : null}
+      </span>
+    </div>
+  )
+}
+
+function RowActions({
+  row,
+  onEdit,
+  onPlay,
+  onDuplicate,
+  onDelete,
+  duplicating,
+}: {
+  row: Row
+  onEdit: (id: string) => void
+  onPlay: (npc: Npc) => void
+  onDuplicate: (id: string) => void
+  onDelete: (row: Row) => void
+  duplicating: boolean
+}) {
+  const title = npcTitle(row.npc)
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("steward.npcs.actions-of", { name: title })}>
+          <DotsThreeIcon aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => onEdit(row.id)}>
+          <PencilSimpleIcon aria-hidden />
+          {t("steward.npcs.edit")}
+        </DropdownMenuItem>
+        {row.view ? (
+          <>
+            <DropdownMenuItem onSelect={() => onPlay(row.npc)}>
+              <PlayIcon aria-hidden />
+              {t("steward.npcs.play")}
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={duplicating} onSelect={() => onDuplicate(row.id)}>
+              <CopyIcon aria-hidden />
+              {t("steward.npcs.duplicate")}
+            </DropdownMenuItem>
+          </>
+        ) : null}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={() => onDelete(row)}>
+          <TrashIcon aria-hidden />
+          {t("steward.npcs.delete")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** Counts the palette's jumps, so the same hit twice lands twice. */
+let jumps = 0
+
+/** The NPCs route (`/npcs`): PageHead with Create NPC, tabbed NPC list and shared dialogue defaults. */
 export function NpcsPage() {
   const navigate = useNavigate()
+  const [tab, setTab] = useState<PageTab>("list")
+  const [jumpTarget, setJumpTarget] = useState<Target | null>(null)
+
+  useEffect(() => {
+    const land = () => {
+      const jump = takePendingJump(DIALOGUE_FILE)
+      if (jump) {
+        setTab("defaults")
+        setJumpTarget({ file: jump.file, id: jump.path, seq: ++jumps })
+      }
+    }
+    land()
+    return onPendingJump(land)
+  }, [])
+
   const create = () => {
     const id = crypto.randomUUID()
     setNpcDraft(id, { npc: blankNpc(id), base: 0 })
@@ -122,7 +180,13 @@ export function NpcsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <Tabs
+      value={tab}
+      onValueChange={(next) => {
+        if (next === "list" || next === "defaults") setTab(next)
+      }}
+      className="flex flex-col gap-6"
+    >
       <PageHead
         title={t("steward.npcs.title")}
         actions={
@@ -131,12 +195,26 @@ export function NpcsPage() {
             {t("steward.npcs.create")}
           </Button>
         }
+        tabs={
+          <TabsList variant="line">
+            <TabsTrigger value="list" className="px-3">
+              <TERM_ICON.npc aria-hidden />
+              {t("steward.npcs.page-tab", { tab: "list" })}
+            </TabsTrigger>
+            <TabsTrigger value="defaults" className="px-3">
+              <TERM_ICON.settings aria-hidden />
+              {t("steward.npcs.page-tab", { tab: "defaults" })}
+            </TabsTrigger>
+          </TabsList>
+        }
       />
-      <div className="flex flex-col gap-10">
+      <TabsContent value="list" className="mt-0">
         <NpcList />
-        <DialogueSettings />
-      </div>
-    </div>
+      </TabsContent>
+      <TabsContent value="defaults" className="mt-0">
+        <DialogueSettings target={jumpTarget} />
+      </TabsContent>
+    </Tabs>
   )
 }
 
@@ -151,29 +229,223 @@ export function NpcsTab() {
   return (
     <div className="flex flex-col gap-10">
       <NpcList showCreate />
-      <DialogueSettings />
+      <DialogueSettings target={null} />
     </div>
   )
 }
 
-/** Every NPC of the game, and the drafts of those that were never published. A row opens its editor. */
+/** Every NPC of the game, and drafts of unpublished ones, with search, world filter, sorting and keyboard navigation. */
 function NpcList({ showCreate = false }: { showCreate?: boolean }) {
   const npcs = useNpcs()
   const drafts = useNpcDraftIds()
   const navigate = useNavigate()
-  const open = (id: string) => navigate(npcPath(id))
+  const client = useQueryClient()
+  const duplicate = useDuplicateNpc()
+  const remove = useRemoveNpc()
+  const searchRef = useRef<HTMLInputElement>(null)
+  const [query, setQuery] = useState("")
+  const [world, setWorld] = useState(ALL_WORLDS)
+  const [sort, setSort] = useState<Sort>({ key: "name", descending: false })
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<Row | null>(null)
+
+  const open = (id: string) => void navigate(npcPath(id))
   const create = () => {
     const id = crypto.randomUUID()
     setNpcDraft(id, { npc: blankNpc(id), base: 0 })
-    void open(id)
+    open(id)
   }
-  const rows = (views: NpcView[]): Row[] => {
+
+  const allRows = useMemo<Row[]>(() => {
+    const views = npcs.data ?? []
     const published = new Set(views.map((view) => view.npc.id))
-    return [
-      ...views.map((view) => ({ id: view.npc.id, view })),
-      ...drafts.filter((id) => !published.has(id)).map((id) => ({ id })),
-    ]
+    const listed: Row[] = views.map((view) => {
+      const draft = readNpcDraft(view.npc.id)
+      return { id: view.npc.id, npc: draft?.npc ?? view.npc, view, changed: draft !== undefined }
+    })
+    for (const id of drafts) {
+      if (published.has(id)) continue
+      const draft = readNpcDraft(id)
+      if (draft) listed.push({ id, npc: draft.npc, changed: true })
+    }
+    return listed
+  }, [npcs.data, drafts])
+
+  const worlds = useMemo(() => {
+    const unique = new Set<string>()
+    for (const row of allRows) {
+      const name = row.npc.place.world.trim()
+      if (name !== "") unique.add(name)
+    }
+    return [...unique].toSorted((a, b) => a.localeCompare(b))
+  }, [allRows])
+
+  const visibleRows = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return allRows
+      .filter((row) => {
+        if (world !== ALL_WORLDS && row.npc.place.world.trim() !== world) return false
+        if (needle !== "" && !haystackOf(row.npc).includes(needle)) return false
+        return true
+      })
+      .toSorted((a, b) => compareRows(a, b, sort))
+  }, [allRows, query, world, sort])
+
+  const activeId = useMemo(() => {
+    if (visibleRows.length === 0) return null
+    if (selectedId && visibleRows.some((row) => row.id === selectedId)) return selectedId
+    return null
+  }, [selectedId, visibleRows])
+
+  const moveSelection = (delta: number) => {
+    if (visibleRows.length === 0) return
+    const current = activeId ? visibleRows.findIndex((row) => row.id === activeId) : -1
+    const next =
+      current < 0
+        ? delta > 0
+          ? 0
+          : visibleRows.length - 1
+        : Math.max(0, Math.min(visibleRows.length - 1, current + delta))
+    setSelectedId(visibleRows[next].id)
   }
+
+  useShortcut({
+    id: "npcs.search",
+    keys: "/",
+    label: t("steward.npcs.shortcut-search"),
+    scope: "List",
+    run: () => searchRef.current?.focus(),
+  })
+  useShortcut({
+    id: "npcs.next",
+    keys: "ArrowDown",
+    label: t("steward.npcs.shortcut-list-nav"),
+    scope: "List",
+    run: () => moveSelection(1),
+  })
+  useShortcut({
+    id: "npcs.prev",
+    keys: "ArrowUp",
+    label: t("steward.npcs.shortcut-list-nav"),
+    scope: "List",
+    run: () => moveSelection(-1),
+  })
+  useShortcut({
+    id: "npcs.next-j",
+    keys: "j",
+    label: t("steward.npcs.shortcut-list-nav"),
+    scope: "List",
+    run: () => moveSelection(1),
+  })
+  useShortcut({
+    id: "npcs.prev-k",
+    keys: "k",
+    label: t("steward.npcs.shortcut-list-nav"),
+    scope: "List",
+    run: () => moveSelection(-1),
+  })
+  useShortcut({
+    id: "npcs.open",
+    keys: "Enter",
+    label: t("steward.npcs.shortcut-list-open"),
+    scope: "List",
+    when: () => activeId !== null,
+    run: () => {
+      if (activeId) open(activeId)
+    },
+  })
+
+  const playNpc = async (npc: Npc) => {
+    try {
+      const asked = await api<CommandAsked>("/api/npc-preview", { method: "POST", body: { npc, language: "en" } })
+      const run = await finalRun(client, asked.id)
+      if (run.status === "DONE" || run.status === "CANCELLED") return
+      if (run.status === "REFUSED" || run.status === "EXPIRED") toast.error(t("steward.answer.take-in-offline"))
+      else toast.error(t("steward.npcs.not-played"), { description: run.result ? message(run.result) : undefined })
+    } catch (error) {
+      toast.error(t("steward.npcs.not-played"), { description: errorMessage(error) })
+    }
+  }
+
+  const duplicateNpc = (id: string) => {
+    duplicate.mutate(id, {
+      onSuccess: (view) => toast.success(t("steward.npcs.duplicated", { name: npcTitle(view.npc) })),
+      onError: (error) => toast.error(errorMessage(error)),
+    })
+  }
+
+  const confirmDelete = async () => {
+    if (!deleting) return
+    const target = deleting
+    if (target.view) {
+      await remove.mutateAsync(target.id)
+    }
+    setNpcDraft(target.id, undefined)
+    setDeleting(null)
+    toast.success(t("steward.npcs.deleted", { name: npcTitle(target.npc) }))
+  }
+
+  const columns: Column<Row>[] = [
+    {
+      head: t("steward.npcs.name"),
+      grow: true,
+      sortKey: "name",
+      phone: { line: 1, side: "start" },
+      waiting: <SkeletonText width="long" className="max-w-40" />,
+      render: (row) => <NpcNameCell row={row} />,
+    },
+    {
+      head: t("steward.npcs.place"),
+      phone: { line: 2, side: "wide" },
+      render: (row) =>
+        row.npc.place.world.trim() === "" ? null : (
+          <span className="flex items-baseline gap-x-3 whitespace-nowrap">
+            <span>{row.npc.place.world}</span>
+            <Coordinate axis="X" value={row.npc.place.x} />
+            <Coordinate axis="Y" value={row.npc.place.y} />
+            <Coordinate axis="Z" value={row.npc.place.z} />
+          </span>
+        ),
+    },
+    {
+      head: t("steward.npcs.steps"),
+      end: true,
+      sortKey: "steps",
+      phone: { line: 3, side: "start", labelled: true },
+      className: "tnum",
+      render: (row) => t("steward.npcs.step-count", { count: row.npc.dialogue.steps.length }),
+    },
+    {
+      head: t("steward.npcs.versions"),
+      end: true,
+      sortKey: "version",
+      phone: { line: 1, side: "end" },
+      render: (row) => (
+        <span className="flex flex-wrap items-center justify-end gap-1.5">
+          {row.changed && row.view ? <StatusBadge tone="warn">{t("steward.npcs.changed")}</StatusBadge> : null}
+          <Badge variant="secondary">
+            {row.view ? t("steward.npcs.live", { version: row.view.version }) : t("steward.npcs.not-published")}
+          </Badge>
+        </span>
+      ),
+    },
+    {
+      head: "",
+      end: true,
+      phone: "action",
+      render: (row) => (
+        <RowActions
+          row={row}
+          onEdit={open}
+          onPlay={(npc) => void playNpc(npc)}
+          onDuplicate={duplicateNpc}
+          onDelete={setDeleting}
+          duplicating={duplicate.isPending}
+        />
+      ),
+    },
+  ]
+
   return (
     <section className="flex flex-col gap-4">
       {showCreate ? (
@@ -184,37 +456,84 @@ function NpcList({ showCreate = false }: { showCreate?: boolean }) {
           </Button>
         </div>
       ) : null}
-      <QueryState query={npcs} isEmpty={(views) => rows(views).length === 0} empty={{ title: t("steward.npcs.none") }}>
+
+      <FilterBar>
+        <SearchField
+          inputRef={searchRef}
+          value={query}
+          onValueChange={setQuery}
+          shortcut="/"
+          label={t("steward.npcs.search")}
+          placeholder={t("steward.npcs.search-hint")}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              if (query !== "") setQuery("")
+              else searchRef.current?.blur()
+            } else if (event.key === "ArrowDown" && visibleRows.length > 0) {
+              event.preventDefault()
+              setSelectedId(visibleRows[0].id)
+              searchRef.current?.blur()
+            } else if (event.key === "Enter" && visibleRows.length > 0) {
+              event.preventDefault()
+              open(visibleRows[0].id)
+            }
+          }}
+        />
+        {worlds.length > 0 ? (
+          <Select value={world} onValueChange={setWorld}>
+            <SelectTrigger aria-label={t("steward.npcs.world-filter")} className="w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_WORLDS}>{t("steward.npcs.all-worlds")}</SelectItem>
+              {worlds.map((name) => (
+                <SelectItem key={name} value={name}>
+                  {name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
+      </FilterBar>
+
+      <QueryState
+        query={npcs}
+        isEmpty={() => allRows.length === 0 || visibleRows.length === 0}
+        empty={{ title: allRows.length === 0 ? t("steward.npcs.none") : t("steward.npcs.no-match") }}
+      >
         {(views) => (
           <DataTable
-            columns={COLUMNS}
-            rows={views === undefined ? undefined : rows(views)}
+            columns={columns}
+            rows={views === undefined ? undefined : visibleRows}
             rowKey={(row) => row.id}
             waiting={4}
-            onRowClick={(row) => void open(row.id)}
+            selectedKey={activeId}
+            sort={sort}
+            onSortChange={setSort}
+            onRowClick={(row) => open(row.id)}
           />
         )}
       </QueryState>
+
+      <AskThenAct
+        open={deleting !== null}
+        onOpenChange={(openNow) => {
+          if (!openNow) setDeleting(null)
+        }}
+        title={deleting ? t("steward.npcs.delete-ask", { name: npcTitle(deleting.npc) }) : ""}
+        description={t("steward.npcs.delete-note")}
+        action={t("steward.npcs.delete")}
+        destructive
+        act={confirmDelete}
+      />
     </section>
   )
 }
 
-/** Counts the palette's jumps, so the same hit twice lands twice. */
-let jumps = 0
-
 /** How a dialogue types, zooms and ends, for every NPC on every server. A palette hit on one of them lands here. */
-function DialogueSettings() {
+function DialogueSettings({ target }: { target: Target | null }) {
   const configs = useConfigs()
   const descriptors = useDescriptors()
-  const [target, setTarget] = useState<Target | null>(null)
-  useEffect(() => {
-    const land = () => {
-      const jump = takePendingJump(DIALOGUE_FILE)
-      if (jump) setTarget({ file: jump.file, id: jump.path, seq: ++jumps })
-    }
-    land()
-    return onPendingJump(land)
-  }, [])
   const location = configs.data?.find((each) => each.path === DIALOGUE_FILE)
   if (configs.isSuccess && location === undefined) return null
   return (

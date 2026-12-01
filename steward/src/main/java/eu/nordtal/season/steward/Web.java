@@ -267,7 +267,7 @@ public final class Web {
         this.inventories = new Inventories(data, games, ctx -> account(ctx).orElseThrow(), Waiting.on(clock));
         this.announcements =
                 announcementsOf(data, stack, ctx -> account(ctx).orElseThrow(), () -> live.ring(Topic.ANNOUNCEMENTS));
-        this.npcs = npcsOf(data, commands, ctx -> account(ctx).orElseThrow());
+        this.npcs = npcsOf(data, commands, ctx -> account(ctx).orElseThrow(), texts.messages());
         this.access = new AccessApi(data, ctx -> account(ctx).orElseThrow());
         this.roster = new RosterRoutes(data, texts.messages());
         this.gameData = new GameDataRoutes(GameDataStore.using(data.dataSource()));
@@ -334,13 +334,17 @@ public final class Web {
 
     /** The NPC editor's routes, which preview a draft through the SMP's inbox. */
     private static NpcApi npcsOf(
-            final Data data, final CommandApi commands, final Function<Context, DiscordAuth.Account> accounts) {
+            final Data data,
+            final CommandApi commands,
+            final Function<Context, DiscordAuth.Account> accounts,
+            final Messages texts) {
         return new NpcApi(
                 NpcStore.using(data.dataSource()),
                 NpcMenuStore.using(data.dataSource()),
                 NpcSkins.mojang(),
                 accounts,
-                commands::previewNpc);
+                commands::previewNpc,
+                texts);
     }
 
     /** The announcement routes, which check a draft against the bot's announcement document. */

@@ -1,4 +1,5 @@
-import { GearIcon } from "@/components/ui/icons"
+import { GearIcon, SignOutIcon } from "@/components/ui/icons"
+import { useState } from "react"
 
 import { AuthenticatorAppDialogs, AuthenticatorAppRow, useAuthenticatorActions } from "@/app/authenticator-app"
 import { NotificationsDialog, useNotificationActions } from "@/app/notifications"
@@ -8,21 +9,41 @@ import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { QueryState } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
+import { api } from "@/lib/api"
 import { NO_VALUE } from "@/lib/format"
 import { useMe } from "@/lib/queries"
 import { t } from "@/lib/texts"
 
-/** Account settings: signed-in identity, security keys, authenticator app and notifications. */
+/** Account settings: signed-in identity, security keys, authenticator app, notifications and sign out. */
 export function AccountPage() {
   const meQuery = useMe()
   const me = meQuery.data
   const keys = useSecurityKeyActions(me)
   const app = useAuthenticatorActions(me)
   const notifications = useNotificationActions()
+  const [signingOut, setSigningOut] = useState(false)
+
+  const signOut = async () => {
+    setSigningOut(true)
+    try {
+      await api<void>("/auth/logout", { method: "POST" })
+      window.location.assign("/")
+    } finally {
+      setSigningOut(false)
+    }
+  }
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHead title={t("steward.shell.page", { page: "account" })} />
+      <PageHead
+        title={t("steward.shell.page", { page: "account" })}
+        actions={
+          <Button type="button" variant="outline" size="sm" disabled={signingOut} onClick={() => void signOut()}>
+            <SignOutIcon aria-hidden />
+            {t("steward.shell.sign-out")}
+          </Button>
+        }
+      />
 
       <QueryState query={meQuery} rows={4}>
         {() => (

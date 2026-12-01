@@ -114,13 +114,26 @@ export function useGrants(discordId: string | null) {
   })
 }
 
-/** The journal's stream under the query `q`, one page of `limit` items at a time, newest first. */
-export function useJournal(q: string, limit = 50, enabled = true) {
+/** Structured filters for `GET /api/journal` alongside free-text search `q`. */
+export type JournalFilter = {
+  kinds?: readonly ("ALERTS" | "RUNS" | "ACCESS" | "SETTINGS")[]
+  since?: string
+  until?: string
+}
+
+/** The journal's stream under the query `q` and structured filters, one page of `limit` items at a time, newest first. */
+export function useJournal(q: string, limit = 50, enabled = true, filter?: JournalFilter) {
+  const kinds = filter?.kinds ?? []
+  const since = filter?.since ?? ""
+  const until = filter?.until ?? ""
   return useInfiniteQuery({
-    queryKey: keys.journal(q, limit),
+    queryKey: keys.journal(q, limit, kinds, since),
     queryFn: ({ pageParam }) => {
       const query = new URLSearchParams({ limit: String(limit) })
       if (q.trim() !== "") query.set("q", q.trim())
+      for (const kind of kinds) query.append("kind", kind)
+      if (since !== "") query.set("since", since)
+      if (until !== "") query.set("until", until)
       if (pageParam) query.set("after", pageParam)
       return api<JournalPage>(`/api/journal?${query}`)
     },

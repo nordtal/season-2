@@ -1,4 +1,25 @@
-import type { Dialogue, Npc, NpcAnswer, NpcMenu, NpcStep, NpcTextMeasurement, Words } from "@/lib/api"
+import {
+  ApiError,
+  type Dialogue,
+  type Npc,
+  type NpcAnswer,
+  type NpcMenu,
+  type NpcStep,
+  type NpcTextMeasurement,
+  type Words,
+} from "@/lib/api"
+
+/** Extracts all structured problem messages from a 400 NPC_REFUSED error body, if present. */
+export function serverProblemsOf(error: unknown): string[] {
+  if (!(error instanceof ApiError) || !Array.isArray(error.body?.problems)) return []
+  return error.body.problems
+    .map((entry: unknown) =>
+      typeof entry === "object" && entry !== null && "message" in entry && typeof entry.message === "string"
+        ? entry.message
+        : "",
+    )
+    .filter((line) => line !== "")
+}
 import { measureKey } from "@/lib/queries-npcs"
 
 /**

@@ -108,6 +108,7 @@ class GateTest extends WebFixture {
             Map.entry("POST /api/smp/spawn-exceptions-editor", Gate.KEY_HELD),
             Map.entry("POST /api/smp/spawn-exceptions-draft", Gate.KEY_HELD),
             Map.entry("PUT /api/npcs/{id}", Gate.KEY_HELD),
+            Map.entry("POST /api/npcs/{id}/duplicate", Gate.KEY_HELD),
             Map.entry("DELETE /api/npcs/{id}", Gate.KEY_HELD),
             Map.entry("POST /api/npc-text/measure", Gate.KEY_HELD),
             Map.entry("POST /api/npc-preview", Gate.KEY_HELD),

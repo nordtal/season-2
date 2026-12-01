@@ -23,7 +23,7 @@ export function AlertAnnouncer() {
     nextText = t("steward.overview.alerts-unavailable-cause", { cause: unavailableCause })
   } else if (settled && openAlerts !== undefined) {
     const unique = deduplicateAlerts(openAlerts)
-    nextText = alertAccessibleSummary(unique)
+    nextText = unique.length > 0 ? alertAccessibleSummary(unique) : t("steward.journal.all-clear")
     stateKey = `open:${unique.map((item) => `${item.type}:${item.subject}:${item.title.key}:${item.level}`).join("|")}:${nextText}`
   }
 

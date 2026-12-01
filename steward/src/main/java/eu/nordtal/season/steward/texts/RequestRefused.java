@@ -18,7 +18,7 @@ public final class RequestRefused extends RuntimeException {
     private final @Nullable String code;
     private final boolean retryable;
     private final @Nullable Duration retryAfter;
-    private final @Nullable transient List<DocumentCheck.Problem> problems;
+    private final @Nullable transient List<?> problems;
 
     public RequestRefused(final int status, final MessageRef why) {
         this(status, why, null, false);
@@ -40,13 +40,19 @@ public final class RequestRefused extends RuntimeException {
         return new RequestRefused(status, why, null, false, null, List.copyOf(problems));
     }
 
+    /** Refuses a request with a code and a list of structured validation problems. */
+    public static RequestRefused withStructuredProblems(
+            final int status, final MessageRef why, final String code, final List<?> problems) {
+        return new RequestRefused(status, why, code, false, null, List.copyOf(problems));
+    }
+
     private RequestRefused(
             final int status,
             final MessageRef why,
             final @Nullable String code,
             final boolean retryable,
             final @Nullable Duration retryAfter,
-            final @Nullable List<DocumentCheck.Problem> problems) {
+            final @Nullable List<?> problems) {
         super(why.key(), null, false, false);
         this.status = status;
         this.why = Objects.requireNonNull(why, "why");
@@ -89,8 +95,8 @@ public final class RequestRefused extends RuntimeException {
         return retryAfter;
     }
 
-    /** Returns the structured document problems, or null when the refusal carries none. */
-    public @Nullable List<DocumentCheck.Problem> problems() {
+    /** Returns the structured validation problems, or null when the refusal carries none. */
+    public @Nullable List<?> problems() {
         return problems;
     }
 }

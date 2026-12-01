@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react"
+import { cn } from "@/lib/utils"
 import type { Npc, NpcStep, NpcTextMeasurement, NpcTextMeasureRequest, PlateColour, PlateIcon } from "@/lib/api"
 import { type Language, MOST_ANSWERS } from "@/lib/npc"
 import { artworkAddress, measureKey } from "@/lib/queries-npcs"
@@ -243,6 +244,20 @@ export function FigureCard({ npc, className }: { npc: Npc; className?: string })
   return (
     <svg viewBox="0 0 64 104" aria-hidden className={className}>
       <Figure skin={skinAddress(npc)} slim={npc.skinModel === "SLIM"} x={20} y={4} scale={3} />
+    </svg>
+  )
+}
+
+/** The NPC's face and hat layer from its skin, or a neutral placeholder when using the default skin. */
+export function NpcHead({ npc, className }: { npc: Npc; className?: string }) {
+  const skin = skinAddress(npc)
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden className={cn("size-6 shrink-0 rounded-sm bg-control", className)}>
+      {skin ? (
+        <Limb skin={skin} base={[8, 8, 8, 8]} over={[40, 8, 8, 8]} x={0} y={0} scale={3} />
+      ) : (
+        <rect x={4} y={4} width={16} height={16} rx={2} className="fill-muted-foreground/40" />
+      )}
     </svg>
   )
 }

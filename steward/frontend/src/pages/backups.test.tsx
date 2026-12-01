@@ -301,7 +301,7 @@ describe("BackupsPage - the numbers it opens with", () => {
     draw()
 
     expect(await screen.findByRole("link", { name: "Run #41" })).toBeTruthy()
-    expect(screen.getByText("Stop not verified")).toBeTruthy()
+    expect(screen.getByText("Server stop unverified")).toBeTruthy()
     expect(screen.getByText("Offsite")).toBeTruthy()
     expect(
       screen.getByRole("button", { name: "Archive actions for nordtal-s2_mc-smp-20260917T044500Z.tar.zst" }),

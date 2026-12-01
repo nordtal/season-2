@@ -397,7 +397,7 @@ describe("JournalPage - one search field", () => {
     fireEvent.click(await screen.findByRole("radio", { name: "Alerts" }))
     await waitFor(() => expect(asked.some((url) => url.includes("/api/journal?limit=50&kind=ALERTS"))).toBe(true))
 
-    fireEvent.click(screen.getByRole("radio", { name: "7d" }))
+    fireEvent.click(screen.getByRole("radio", { name: "7 d" }))
     await waitFor(() => expect(asked.some((url) => url.includes("kind=ALERTS") && url.includes("since="))).toBe(true))
   })
 

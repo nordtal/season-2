@@ -344,13 +344,13 @@ public interface SettingsKit {
     @Name("Milestones missing border")
     MessageRef milestonesMissingBorder();
 
-    @Name("Milestones add border region")
+    @Name("Milestones add border area")
     MessageRef milestonesAddBorderRegion();
 
-    @Name("Milestones no border polygons")
+    @Name("Milestones no border areas")
     MessageRef milestonesNoBorderPolygons();
 
-    @Name("Milestones all border polygons")
+    @Name("Milestones all border areas")
     MessageRef milestonesAllBorderPolygons();
 
     @Name("Milestones objective numbered")

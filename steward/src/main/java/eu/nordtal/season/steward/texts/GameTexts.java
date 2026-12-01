@@ -171,10 +171,10 @@ public interface GameTexts {
     @Name("World of the areas")
     MessageRef areaWorld();
 
-    @Name("Name of a new polygon")
+    @Name("Name of a new area")
     MessageRef polygonName();
 
-    @Name("New polygon")
+    @Name("New area")
     MessageRef newPolygon();
 
     @Name("Save the area draft")

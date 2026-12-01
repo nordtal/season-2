@@ -4,7 +4,7 @@ import type { ReactNode } from "react"
 import { vi } from "vitest"
 
 import { TooltipProvider } from "@/components/ui/tooltip"
-import type { GameData, PackStatus } from "@/lib/api"
+import type { GameData, GlyphInfo, PackStatus } from "@/lib/api"
 import { clearDraft } from "@/lib/drafts"
 import { configSaved } from "@/lib/query-fixtures"
 import { documentOf } from "@/lib/setting-fixtures"
@@ -27,6 +27,7 @@ export function backend({
   exceptionDraft,
   takeIn,
   pack,
+  glyphs,
 }: {
   held?: Partial<Record<GroupId, JsonObject>>
   /** The draft the admin's player has open in the game. */
@@ -41,6 +42,8 @@ export function backend({
   takeIn?: { item: string; data: string }
   /** The resource pack builds; a build asked for again is recorded as a put to its path. */
   pack?: PackStatus
+  /** The released glyphs of the resource pack. */
+  glyphs?: GlyphInfo[]
 } = {}) {
   const puts: { group: string; body: unknown }[] = []
   const runs = new Map<string, Record<string, unknown>>()
@@ -89,6 +92,7 @@ export function backend({
         if (!reads) return run({ status: "DONE" })
         return run(draft ? { status: "DONE", answer: draft } : { status: "REFUSED", reason: "NO_AREA_DRAFT" })
       }
+      if (url === "/glyphs/manifest.json" && glyphs) return json(glyphs)
       if (url === "/api/pack" && pack) return json(pack)
       if (url === "/api/pack/build" && method === "POST") {
         puts.push({ group: url, body: null })

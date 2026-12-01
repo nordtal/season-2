@@ -541,10 +541,7 @@ public final class ProxyPlugin {
                 clock,
                 updates.evacuation()::settled,
                 scheduler);
-        updates.restartWatch().whenZeroReached(() -> {
-            updates.evacuation().check();
-            swap.check();
-        });
+        updates.restartWatch().whenZeroReached(() -> atZero(updates.evacuation(), swap));
         updates.restartWatch().standbyProxyAnswers(swap::canPark);
         proxy.getEventManager()
                 .register(
@@ -738,6 +735,12 @@ public final class ProxyPlugin {
         } else {
             logger.warn("resource pack disabled");
         }
+    }
+
+    /** Runs the evacuation first and the proxy swap second. */
+    private void atZero(final Evacuation evacuation, final ProxySwap swap) {
+        evacuation.check();
+        swap.check();
     }
 
     private void startHeartbeat() {

@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useGameData } from "@/lib/queries"
 import { namesNothing } from "@/lib/references"
-import { fieldId } from "@/lib/setting-groups"
+import { fieldId, isJsonObject } from "@/lib/setting-groups"
 import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
 
@@ -111,13 +111,13 @@ function MilestonesList({
     const raw = milestones.document?.values?.milestones
     if (Array.isArray(raw)) {
       for (const entry of raw) {
-        if (typeof entry === "object" && entry !== null && !Array.isArray(entry)) {
-          const m = entry as Record<string, unknown>
+        if (isJsonObject(entry)) {
+          const m = entry
           if (typeof m.key === "string" && m.key.trim() !== "") mKeys.add(m.key)
           if (Array.isArray(m.objectives)) {
             for (const obj of m.objectives) {
-              if (typeof obj === "object" && obj !== null && !Array.isArray(obj)) {
-                const o = obj as Record<string, unknown>
+              if (isJsonObject(obj)) {
+                const o = obj
                 if (typeof o.key === "string" && o.key.trim() !== "") oKeys.add(o.key)
               }
             }
@@ -158,7 +158,9 @@ function MilestonesList({
         label={milestones.node("milestones").label}
         rows={rows}
         rowKey={(_, index) => String(index)}
-        rowLabel={(entry) => entry.key || `Milestone ${rows.indexOf(entry) + 1}`}
+        rowLabel={(entry) =>
+          entry.key || t("steward.settings-kit.milestones-numbered", { index: rows.indexOf(entry) + 1 })
+        }
         renderDetail={(entry) => {
           const unlockLabel = milestones.choiceLabels("milestones.unlocks")?.names?.[entry.unlocks] ?? entry.unlocks
           const sums = budgetSums(entry.objectives)
@@ -183,14 +185,14 @@ function MilestonesList({
         }}
         selected={selected}
         onSelect={choose}
-        empty="No milestones configured."
+        empty={t("steward.settings-kit.milestones-empty")}
         actions={
           <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={addMilestone}>
             <PlusIcon aria-hidden />
             {t("steward.settings.add")}
           </Button>
         }
-        inspectorTitle={current?.key || "Milestone"}
+        inspectorTitle={current?.key || t("steward.settings-kit.milestones-fallback")}
         inspectorActions={
           selected === null ? null : (
             <>
@@ -260,7 +262,7 @@ function MilestonesList({
             width="full"
             onWrite={(nextUnlocks) => {
               if (selected === null || current === undefined) return
-              const updated: MilestoneRow = {
+              const updated = {
                 ...current,
                 unlocks: nextUnlocks,
                 "border-regions": nextUnlocks === "BORDER" ? current["border-regions"] : [],
@@ -350,7 +352,9 @@ function BorderRegionsPicker({
                 className="inline-flex items-center gap-1.5 rounded-md border border-border bg-control py-0.5 pr-1 pl-2 text-xs"
               >
                 <span className="font-mono">{region}</span>
-                {missing ? <StatusBadge tone="warn">Missing in Border</StatusBadge> : null}
+                {missing ? (
+                  <StatusBadge tone="warn">{t("steward.settings-kit.milestones-missing-border")}</StatusBadge>
+                ) : null}
                 <button
                   type="button"
                   disabled={disabled}
@@ -378,7 +382,7 @@ function BorderRegionsPicker({
             }}
           >
             <SelectTrigger id={fieldId(milestones.id, path)} className="w-field-md">
-              <SelectValue placeholder="Add border region" />
+              <SelectValue placeholder={t("steward.settings-kit.milestones-add-border-region")} />
             </SelectTrigger>
             <SelectContent>
               {available.map((name) => (
@@ -391,8 +395,8 @@ function BorderRegionsPicker({
         ) : (
           <p className="text-caption text-muted-foreground">
             {polygonNames.length === 0
-              ? "No polygons defined in Border settings yet."
-              : "All border polygons selected."}
+              ? t("steward.settings-kit.milestones-no-border-polygons")
+              : t("steward.settings-kit.milestones-all-border-polygons")}
           </p>
         )}
       </div>
@@ -418,7 +422,7 @@ function ObjectivesEditor({
   const base = `milestones.${milestoneIndex}.objectives` as const
   const subjectsRef = milestones.node("milestones.objectives.subjects").refers
 
-  const replaceObjective = (index: number, next: ObjectiveRow) => {
+  const replaceObjective = (index: number, next: Omit<ObjectiveRow, "type"> & { type: string }) => {
     milestones.write(
       base,
       objectives.map((item, atIdx) => (atIdx === index ? next : item)),
@@ -463,7 +467,7 @@ function ObjectivesEditor({
           <div key={idx} className="flex flex-col gap-3 rounded-md border border-border p-3">
             <div className="flex items-center justify-between gap-2">
               <span className="truncate font-mono text-label font-medium">
-                {objective.key || `Objective ${idx + 1}`}
+                {objective.key || t("steward.settings-kit.milestones-objective-numbered", { index: idx + 1 })}
               </span>
               <Hint tip={t("steward.form.remove-named", { name: objective.key || String(idx + 1) })}>
                 <Button
@@ -574,7 +578,7 @@ function ObjectivesEditor({
                     onClick={() => milestones.write(`${prefix}.reward-item`, [])}
                   >
                     <TrashIcon aria-hidden />
-                    Remove reward
+                    {t("steward.settings-kit.milestones-remove-reward")}
                   </Button>
                 )}
               </div>

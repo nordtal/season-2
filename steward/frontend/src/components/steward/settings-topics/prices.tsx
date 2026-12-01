@@ -45,9 +45,9 @@ export function PricesFields({ prices }: { prices: SettingGroupState<"network/pr
             label={prices.node("tiers").label}
             rows={tiers}
             rowKey={(_, idx) => String(idx)}
-            rowName={(row) => `${row.days} days`}
+            rowName={(row) => `${row.days} ${t("steward.settings-kit.unit-days")}`}
             disabled={disabled}
-            empty="No price tiers configured."
+            empty={t("steward.settings-kit.prices-no-tiers")}
             columns={[
               {
                 key: "days",
@@ -98,8 +98,8 @@ export function PricesFields({ prices }: { prices: SettingGroupState<"network/pr
           />
         </div>
       </FormSection>
-      <FormSection title="Donations" columns={2}>
-        <NumberSetting group={prices} path="donation-cents" unit="cents" />
+      <FormSection title={t("steward.settings-kit.prices-donations")} columns={2}>
+        <NumberSetting group={prices} path="donation-cents" unit={t("steward.settings-kit.unit-cents")} />
       </FormSection>
     </>
   )

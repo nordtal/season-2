@@ -21,11 +21,12 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
   const disabled = !config.writable || config.environmentOverridden("loot-points")
   const refillsDisabled = !config.writable || config.environmentOverridden("refill-tiers")
   const blocks = t("steward.settings-kit.unit-blocks")
+  const seconds = t("steward.settings-kit.unit-seconds")
   return (
     <SettingsWorkspace title={title} groups={[config, distances]} focus={focus}>
-      <FormSection title="Round and border" columns={3}>
+      <FormSection title={t("steward.settings-kit.hg-round")} columns={3}>
         <TextSetting group={config} path="world-name" mono width="full" />
-        <NumberSetting group={config} path="countdown-seconds" unit="s" />
+        <NumberSetting group={config} path="countdown-seconds" unit={seconds} />
         <NumberSetting group={config} path="soft-minimum-participants" />
         <NumberSetting group={config} path="border-start-diameter" unit={blocks} />
         <NumberSetting group={config} path="border-end-diameter" unit={blocks} />
@@ -34,9 +35,9 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
           path="border-wall-speed-blocks-per-second"
           unit={t("steward.settings-kit.unit-blocks-per-second")}
         />
-        <NumberSetting group={config} path="border-quiet-period-seconds" unit="s" />
+        <NumberSetting group={config} path="border-quiet-period-seconds" unit={seconds} />
         <NumberSetting group={config} path="border-passive-shrink-blocks-per-hour" unit={blocks} />
-        <NumberSetting group={config} path="pvp-protection-seconds" unit="s" />
+        <NumberSetting group={config} path="pvp-protection-seconds" unit={seconds} />
         <NumberSetting group={config} path="spawn-tower-radius" unit={blocks} />
         <NumberSetting group={config} path="spawn-tower-height" unit={blocks} />
       </FormSection>
@@ -44,7 +45,7 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
         <NumberSetting group={config} path="lobby.x" width="full" />
         <NumberSetting group={config} path="lobby.y" width="full" />
         <NumberSetting group={config} path="lobby.z" width="full" />
-        <NumberSetting group={config} path="lobby.broadcast-interval-seconds" unit="s" />
+        <NumberSetting group={config} path="lobby.broadcast-interval-seconds" unit={seconds} />
         <NumberSetting group={config} path="lobby.map-grid-columns" />
         <NumberSetting group={config} path="lobby.map-grid-rows" />
         <NumberSetting group={config} path="lobby.map-frame-origin-x" width="full" />
@@ -69,9 +70,9 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
             label={config.node("loot-points").label}
             rows={loot}
             rowKey={(_, idx) => String(idx)}
-            rowName={(row) => row.label || "Loot point"}
+            rowName={(row) => row.label || t("steward.settings-kit.hg-loot-point")}
             disabled={disabled}
-            empty="No loot points."
+            empty={t("steward.settings-kit.hg-no-loot")}
             columns={[
               {
                 key: "label",
@@ -124,35 +125,42 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
             <PlusIcon aria-hidden />
             {t("steward.settings.add")}
           </Button>
-          {refills.map((_, idx) => (
-            <div key={idx} className="flex flex-col gap-3 rounded-md border border-border p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-label font-medium">Tier {idx + 1}</span>
-                <Hint tip={t("steward.form.remove-named", { name: `Tier ${idx + 1}` })}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    disabled={refillsDisabled}
-                    aria-label={t("steward.form.remove-named", { name: `Tier ${idx + 1}` })}
-                    onClick={() =>
-                      config.write(
-                        "refill-tiers",
-                        refills.filter((__, i) => i !== idx),
-                      )
-                    }
-                  >
-                    <TrashIcon aria-hidden />
-                  </Button>
-                </Hint>
+          {refills.map((_, idx) => {
+            const tierName = t("steward.settings-kit.hg-tier-numbered", { index: idx + 1 })
+            return (
+              <div key={idx} className="flex flex-col gap-3 rounded-md border border-border p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-label font-medium">{tierName}</span>
+                  <Hint tip={t("steward.form.remove-named", { name: tierName })}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      disabled={refillsDisabled}
+                      aria-label={t("steward.form.remove-named", { name: tierName })}
+                      onClick={() =>
+                        config.write(
+                          "refill-tiers",
+                          refills.filter((__, i) => i !== idx),
+                        )
+                      }
+                    >
+                      <TrashIcon aria-hidden />
+                    </Button>
+                  </Hint>
+                </div>
+                <NumberSetting
+                  group={config}
+                  path={`refill-tiers.${idx}.delay-minutes`}
+                  unit={t("steward.settings-kit.unit-minutes")}
+                />
+                <StringListSetting group={config} path={`refill-tiers.${idx}.items`} />
               </div>
-              <NumberSetting group={config} path={`refill-tiers.${idx}.delay-minutes`} unit="min" />
-              <StringListSetting group={config} path={`refill-tiers.${idx}.items`} />
-            </div>
-          ))}
+            )
+          })}
         </div>
       </FormSection>
-      <FormSection title={distances.group.schema.label || "Distances"} columns={2}>
+      <FormSection title={distances.group.schema.label || t("steward.settings-kit.hg-distances")} columns={2}>
         <NumberSetting group={distances} path="view-distance" />
         <NumberSetting group={distances} path="simulation-distance" />
       </FormSection>

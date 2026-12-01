@@ -8,6 +8,7 @@ import type { TopicViewProps } from "@/components/steward/settings-topics/topic-
 import { StatusBadge } from "@/components/steward/status"
 import { topicFile } from "@/lib/settings-registry"
 import { useSettingGroup } from "@/lib/use-setting-group"
+import { t } from "@/lib/texts"
 
 /** Canonical network language list and default time zone, with live Discord binding status. */
 export function LanguagesSettings({ title, focus }: TopicViewProps) {
@@ -19,7 +20,7 @@ export function LanguagesSettings({ title, focus }: TopicViewProps) {
 
   return (
     <SettingsWorkspace title={title} groups={[group]} focus={focus}>
-      <FormSection title="Languages and time" columns={2}>
+      <FormSection title={t("steward.settings-kit.languages-section")} columns={2}>
         <TextSetting group={group} path="default-language" mono width="sm" />
         <TextSetting group={group} path="default-time-zone" mono width="md" />
         <StringListSetting group={group} path="languages" className="sm:col-span-2" />
@@ -27,9 +28,9 @@ export function LanguagesSettings({ title, focus }: TopicViewProps) {
       {unbound.length > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 text-label">
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge tone="warn">Unbound in Discord</StatusBadge>
+            <StatusBadge tone="warn">{t("steward.settings-kit.languages-unbound")}</StatusBadge>
             <span className="text-muted-foreground">
-              {unbound.join(", ")} have no channel or role binding in Discord Access yet.
+              {t("steward.settings-kit.languages-unbound-note", { languages: unbound.join(", ") })}
             </span>
           </div>
           <Link
@@ -38,7 +39,7 @@ export function LanguagesSettings({ title, focus }: TopicViewProps) {
             search={{ tab: "settings", file: topicFile("discord-access") }}
             className="text-primary-text hover:underline"
           >
-            Open Discord Access
+            {t("steward.settings-kit.languages-open-access")}
           </Link>
         </div>
       ) : null}

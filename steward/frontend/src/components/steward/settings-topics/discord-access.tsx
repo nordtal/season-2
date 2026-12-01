@@ -8,9 +8,14 @@ import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { Hint, StatusBadge } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
+import { languageName } from "@/lib/language-names"
 import { fieldId } from "@/lib/setting-groups"
 import { useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
+
+function labelOf(tag: string, fallback: string) {
+  return tag ? languageName(tag) : fallback
+}
 
 /** Discord roles, channels, per-language bindings, payment and link timers, and Steward URL. */
 export function DiscordAccessSettings({ title, focus }: TopicViewProps) {
@@ -46,16 +51,20 @@ export function DiscordAccessSettings({ title, focus }: TopicViewProps) {
 
   return (
     <SettingsWorkspace title={title} groups={[access, bot]} focus={focus}>
-      <FormSection title="Roles and admin channel" columns={2}>
+      <FormSection title={t("steward.settings-kit.discord-roles")} columns={2}>
         <TextSetting group={access} path="role-names.access" width="full" />
         <TextSetting group={access} path="role-names.donor" width="full" />
         <TextSetting group={access} path="role-names.admin" width="full" />
         <ReferenceSetting group={access} path="channels.admin" width="full" />
       </FormSection>
-      <FormSection title="Timers and limits" columns={2}>
+      <FormSection title={t("steward.settings-kit.discord-timers")} columns={2}>
         <NumberSetting group={access} path="payment.request-ttl-hours" unit={t("steward.settings-kit.unit-hours")} />
-        <NumberSetting group={access} path="expiry-reminder-lead-days" unit="days" />
-        <NumberSetting group={access} path="role-reconcile-interval-minutes" unit="min" />
+        <NumberSetting group={access} path="expiry-reminder-lead-days" unit={t("steward.settings-kit.unit-days")} />
+        <NumberSetting
+          group={access}
+          path="role-reconcile-interval-minutes"
+          unit={t("steward.settings-kit.unit-minutes")}
+        />
         <NumberSetting group={access} path="link-code-attempts-per-hour" />
         <TextSetting group={bot} path="steward-url" mono width="full" className="sm:col-span-2" />
       </FormSection>
@@ -63,8 +72,8 @@ export function DiscordAccessSettings({ title, focus }: TopicViewProps) {
         {unbound.length > 0 ? (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 text-label">
             <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge tone="warn">Unbound languages</StatusBadge>
-              <span className="text-muted-foreground">{unbound.join(", ")}</span>
+              <StatusBadge tone="warn">{t("steward.settings-kit.discord-unbound")}</StatusBadge>
+              <span className="text-muted-foreground">{unbound.map(languageName).join(", ")}</span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               {unbound.map((tag) => (
@@ -77,7 +86,7 @@ export function DiscordAccessSettings({ title, focus }: TopicViewProps) {
                   onClick={() => addBinding(tag)}
                 >
                   <PlusIcon aria-hidden />
-                  Bind {tag}
+                  {t("steward.settings-kit.discord-bind", { language: languageName(tag) })}
                 </Button>
               ))}
             </div>
@@ -88,11 +97,13 @@ export function DiscordAccessSettings({ title, focus }: TopicViewProps) {
           label={access.node("languages").label}
           rows={rows}
           rowKey={(_, idx) => String(idx)}
-          rowLabel={(entry) => entry.tag || `Language ${rows.indexOf(entry) + 1}`}
+          rowLabel={(entry) =>
+            labelOf(entry.tag, t("steward.settings-kit.discord-language-numbered", { index: rows.indexOf(entry) + 1 }))
+          }
           renderDetail={(entry) => <span>{entry["role-name"] || entry.tag}</span>}
           selected={selected}
           onSelect={choose}
-          empty="No Discord language bindings configured."
+          empty={t("steward.settings-kit.discord-no-bindings")}
           actions={
             <Button
               type="button"
@@ -105,16 +116,26 @@ export function DiscordAccessSettings({ title, focus }: TopicViewProps) {
               {t("steward.settings.add")}
             </Button>
           }
-          inspectorTitle={selected === null ? "" : rows[selected]?.tag || "Language"}
+          inspectorTitle={
+            selected === null
+              ? ""
+              : labelOf(rows[selected]?.tag ?? "", t("steward.settings-kit.discord-language-fallback"))
+          }
           inspectorActions={
             selected === null ? null : (
-              <Hint tip={t("steward.form.remove-named", { name: rows[selected]?.tag || String(selected + 1) })}>
+              <Hint
+                tip={t("steward.form.remove-named", {
+                  name: labelOf(rows[selected]?.tag ?? "", String(selected + 1)),
+                })}
+              >
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon-sm"
                   disabled={disabled}
-                  aria-label={t("steward.form.remove-named", { name: rows[selected]?.tag || String(selected + 1) })}
+                  aria-label={t("steward.form.remove-named", {
+                    name: labelOf(rows[selected]?.tag ?? "", String(selected + 1)),
+                  })}
                   onClick={() =>
                     access.write(
                       "languages",

@@ -11,15 +11,15 @@ export function NametagsSettings({ title, focus }: TopicViewProps) {
   const blocks = t("steward.settings-kit.unit-blocks")
   return (
     <SettingsWorkspace title={title} groups={[group]} focus={focus}>
-      <FormSection title="Visibility" columns={3}>
+      <FormSection title={t("steward.settings-kit.nametags-visibility")} columns={3}>
         <SwitchSetting group={group} path="show-to-self" />
-        <NumberSetting group={group} path="update-interval" unit="ticks" />
+        <NumberSetting group={group} path="update-interval" unit={t("steward.settings-kit.unit-ticks")} />
         <NumberSetting group={group} path="visibility-distance" unit={blocks} />
         <SelectSetting group={group} path="see-through" width="full" />
         <NumberSetting group={group} path="sneak-text-opacity" />
         <SelectSetting group={group} path="billboard" width="full" />
       </FormSection>
-      <FormSection title="Appearance" columns={3}>
+      <FormSection title={t("steward.settings-kit.nametags-appearance")} columns={3}>
         <SwitchSetting group={group} path="text-shadow" />
         <SelectSetting group={group} path="text-alignment" width="full" />
         <TextSetting group={group} path="background" mono width="full" />

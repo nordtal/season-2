@@ -135,4 +135,10 @@ public interface SettingsEditor {
 
     @Name("Add")
     MessageRef add();
+
+    @Name("Add region")
+    MessageRef addCountry();
+
+    @Name("Choose an option")
+    MessageRef chooseOne();
 }

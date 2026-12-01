@@ -116,7 +116,8 @@ export function fieldPaths(schema: SettingNode, prefix = ""): string[] {
   return paths
 }
 
-function isJsonObject(value: unknown): value is JsonObject {
+/** Answers whether `value` is a JSON object, not an array or null. */
+export function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 

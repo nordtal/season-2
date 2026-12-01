@@ -3,6 +3,7 @@ import { ColourSetting, NumberSetting, ReferenceSetting } from "@/components/ste
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { useSettingGroup } from "@/lib/use-setting-group"
+import { t } from "@/lib/texts"
 
 const COLOURS = ["good", "bad", "warn", "neutral", "muted", "accent", "brand", "emphasis", "faint"] as const
 
@@ -30,12 +31,12 @@ export function AppearanceSettings({ title, focus }: TopicViewProps) {
   const sounds = useSettingGroup("network/sounds")
   return (
     <SettingsWorkspace title={title} groups={[colours, sounds]} focus={focus}>
-      <FormSection title="Colours" columns={3}>
+      <FormSection title={t("steward.settings-kit.appearance-colours")} columns={3}>
         {COLOURS.map((key) => (
           <ColourSetting key={key} group={colours} path={key} width="full" />
         ))}
       </FormSection>
-      <FormSection title="Sounds" columns={1}>
+      <FormSection title={t("steward.settings-kit.appearance-sounds")} columns={1}>
         <div className="flex flex-col gap-3">
           {SOUNDS.map(([sound, keyPath, volumePath, pitchPath]) => (
             <div key={sound} className="flex flex-col gap-2 rounded-md border border-border p-3">

@@ -1,3 +1,4 @@
+import type { AreaShape } from "@/components/steward/game-groups/border-editor"
 import type { ConfigEntry } from "@/lib/api"
 
 export type SectionValues = Record<string, string>
@@ -65,4 +66,62 @@ export function placeShape(keys: readonly string[]): PlaceShape | undefined {
   // A labelled point in the one world of its game, such as a loot point. A bare X, Y and Z is a vector, not a place.
   if (holdsAll(["x", "y", "z", LABEL]) && holdsOnly(["x", "y", "z", LABEL])) return "block"
   return undefined
+}
+
+/** One 3D polygon area record as stored in Spawn protected-areas and Duels negotiation-area/arena. */
+export type Area3dEntry = {
+  name: string
+  world: string
+  "min-y": number
+  "max-y": number
+  corners: { x: number; z: number }[]
+}
+
+/** Reads the 3D polygon entries of `world` into the shapes the in-game area editor starts with. */
+export function shapesFrom3d(entries: readonly Area3dEntry[], world: string): AreaShape[] {
+  return entries
+    .filter((entry) => entry.world === world)
+    .map((entry) => ({
+      name: entry.name,
+      corners: entry.corners,
+      bottom: entry["min-y"],
+      top: entry["max-y"],
+    }))
+}
+
+/** Replaces the 3D polygon entries of `world` with `shapes`, keeping entries of other worlds unchanged. */
+export function withShapes3d(
+  entries: readonly Area3dEntry[],
+  world: string,
+  shapes: readonly AreaShape[],
+): Area3dEntry[] {
+  const kept = entries.filter((entry) => entry.world !== world)
+  const replaced: Area3dEntry[] = shapes.map((shape) => ({
+    name: shape.name,
+    world,
+    "min-y": shape.bottom,
+    "max-y": shape.top,
+    corners: shape.corners,
+  }))
+  return [...kept, ...replaced]
+}
+
+/** Collects the selectable worlds from existing 3D area entries and configured SMP worlds. */
+export function availableWorlds3d(
+  entries: readonly Area3dEntry[],
+  configuredWorlds: Record<string, unknown>,
+  fallbackWorld?: string,
+): string[] {
+  const seen = new Set<string>()
+  for (const entry of entries) {
+    if (entry.world !== "") seen.add(entry.world)
+  }
+  for (const [key, value] of Object.entries(configuredWorlds)) {
+    if (key.startsWith("world-") && typeof value === "string" && value !== "") {
+      seen.add(value)
+    }
+  }
+  if (fallbackWorld && fallbackWorld !== "") seen.add(fallbackWorld)
+  if (seen.size === 0) seen.add("nordtal")
+  return [...seen]
 }

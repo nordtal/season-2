@@ -27,10 +27,10 @@ export function PrestigeSettings({ title, focus }: TopicViewProps) {
   const hours = t("steward.settings-kit.unit-hours")
   return (
     <SettingsWorkspace title={title} groups={[prestige]} focus={focus}>
-      <FormSection title="Admin badge" columns={2}>
+      <FormSection title={t("steward.settings-kit.prestige-admin-badge")} columns={2}>
         <ColourSetting group={prestige} path="admin" width="md" />
       </FormSection>
-      <FormSection title="Prestige tiers" columns={1}>
+      <FormSection title={t("steward.settings-kit.prestige-tiers")} columns={1}>
         <div className="flex flex-col gap-3">
           {TIERS.map(([hoursPath, colourPath]) => (
             <div

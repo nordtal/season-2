@@ -278,6 +278,82 @@ public interface GameTexts {
     @Name("More enchantments")
     MessageRef moreEnchantments(@Arg("count") @Example("2") int count);
 
+    @Name("Item")
+    MessageRef item();
+
+    @Name("Kit")
+    MessageRef kit();
+
+    @Name("Numbered kit")
+    MessageRef kitNumbered(@Arg("index") @Example("2") int index);
+
+    @Name("No kits")
+    MessageRef noKits();
+
+    @Name("Kits full")
+    MessageRef kitsFull(@Arg("most") @Example("4") int most);
+
+    @Name("No loadout")
+    MessageRef noLoadout();
+
+    @Name("Loadout line")
+    MessageRef loadoutLine(
+            @Arg("amount") @Example("16") int amount, @Arg("name") @Example("Golden Apple") String name);
+
+    @Name("Area")
+    MessageRef area();
+
+    @Name("Select spawn exceptions")
+    MessageRef selectSpawnExceptions();
+
+    @Name("Starting capture")
+    MessageRef startingCapture();
+
+    @Name("Selecting spawn exceptions")
+    MessageRef selectingSpawnExceptions();
+
+    @Name("Spawn exceptions capture failed")
+    MessageRef spawnExceptionsCaptureFailed();
+
+    @Name("Spawn exceptions capture timeout")
+    MessageRef spawnExceptionsCaptureTimeout();
+
+    @Name("No spawn exceptions")
+    MessageRef noSpawnExceptions();
+
+    @Name("Door")
+    MessageRef door();
+
+    @Name("Trapdoor")
+    MessageRef trapdoor();
+
+    @Name("Label placeholder")
+    MessageRef labelPlaceholder();
+
+    @Name("Side both")
+    MessageRef sideBoth();
+
+    @Name("Side none")
+    MessageRef sideNone();
+
+    @Name("Side north")
+    MessageRef sideNorth();
+
+    @Name("Side south")
+    MessageRef sideSouth();
+
+    @Name("Side east")
+    MessageRef sideEast();
+
+    @Name("Side west")
+    MessageRef sideWest();
+
+    @Name("Side top")
+    MessageRef sideTop();
+
+    @Name("Side bottom")
+    MessageRef sideBottom();
+
     /** The slots an item's attribute applies in, as the game names them. */
     enum ItemSlot {
         MAINHAND,

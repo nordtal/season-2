@@ -10,7 +10,7 @@ export function NpcDialogueSettings({ title, focus }: TopicViewProps) {
   const dialogue = useSettingGroup("network/npc-dialogue")
   return (
     <SettingsWorkspace title={title} groups={[dialogue]} focus={focus}>
-      <FormSection title="Dialogue defaults" columns={3}>
+      <FormSection title={t("steward.settings-kit.npc-dialogue-defaults")} columns={3}>
         <NumberSetting group={dialogue} path="typing-speed" />
         <NumberSetting group={dialogue} path="zoom" />
         <NumberSetting group={dialogue} path="end-distance" unit={t("steward.settings-kit.unit-blocks")} />

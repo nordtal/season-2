@@ -2,8 +2,7 @@ import { CopyIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { useState } from "react"
 
 import { FormSection } from "@/components/steward/form-section"
-import { GameIcon } from "@/components/steward/game-icon"
-import { EnchantmentBadges, ItemLines, itemTip, useItemDetails } from "@/components/steward/game-item"
+import { EnchantmentBadges, ItemIcon, ItemLines, itemTip, useItemDetails } from "@/components/steward/game-item"
 import { chance } from "@/components/steward/game-groups/model"
 import { PackState } from "@/components/steward/game-groups/pack-state"
 import { TakeInButton } from "@/components/steward/game-groups/take-in"
@@ -74,7 +73,7 @@ function WheelBlocks({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
         rowKey={(_, index) => String(index)}
         rowName={(row) => `${row.world} ${row.x} ${row.y} ${row.z}`}
         disabled={disabled}
-        empty="No wheel blocks configured."
+        empty={t("steward.settings-kit.wheel-no-blocks")}
         columns={[
           {
             key: "world",
@@ -133,11 +132,11 @@ function WheelBlocks({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
 
 function PrizeRowLabel({ prize }: { prize: PrizeRow }) {
   const details = useItemDetails(prize.data)
-  const label = details.name || (prize.item ? nameOfId(prize.item) : "New prize")
+  const label = details.name || (prize.item ? nameOfId(prize.item) : t("steward.settings-kit.wheel-new-prize"))
   const tip = itemTip(details, 1)
   const content = (
     <span className="flex min-w-0 items-center gap-2">
-      {prize.item ? <GameIcon id={prize.item} className="size-4 shrink-0" /> : null}
+      {prize.item ? <ItemIcon item={prize.item} size={16} className="shrink-0" /> : null}
       <span className="truncate">{label}</span>
       {details.enchantments.length > 0 ? <EnchantmentBadges enchantments={details.enchantments} most={1} /> : null}
     </span>
@@ -152,7 +151,7 @@ function PrizeItemPreview({ prize }: { prize: PrizeRow }) {
   return (
     <div className="flex flex-col gap-1.5 rounded-md border border-border bg-card p-2.5">
       <div className="flex items-center gap-2">
-        {prize.item ? <GameIcon id={prize.item} className="size-6 shrink-0" /> : null}
+        {prize.item ? <ItemIcon item={prize.item} size={24} className="shrink-0" /> : null}
         <span className="text-label font-medium">{label}</span>
       </div>
       <EnchantmentBadges enchantments={details.enchantments} className="justify-start" />
@@ -190,7 +189,7 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
       label={wheel.node("wheel-prizes").label}
       rows={rows}
       rowKey={(_, index) => String(index)}
-      rowLabel={(prize) => <PrizeRowLabel prize={prize} />}
+      renderLabel={(prize) => <PrizeRowLabel prize={prize} />}
       renderDetail={(prize) => (
         <span className="flex items-center gap-2 tnum">
           <span>{prize.amount}x</span>
@@ -199,7 +198,7 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
       )}
       selected={selected}
       onSelect={choose}
-      empty="No wheel prizes configured."
+      empty={t("steward.settings-kit.wheel-no-prizes")}
       actions={
         <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => add()}>
           <PlusIcon aria-hidden />
@@ -207,7 +206,10 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
         </Button>
       }
       inspectorTitle={
-        selected === null ? "" : currentDetails.name || (current?.item ? nameOfId(current.item) : "Prize")
+        selected === null
+          ? ""
+          : currentDetails.name ||
+            (current?.item ? nameOfId(current.item) : t("steward.settings-kit.wheel-prize-fallback"))
       }
       inspectorActions={
         selected === null ? null : (

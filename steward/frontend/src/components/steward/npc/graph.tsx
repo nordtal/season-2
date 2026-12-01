@@ -88,6 +88,7 @@ export type StepCanvasProps = {
   panSignal: number
   /** The measured size of each step's card, which the canvas keeps up to date for the editor's placement. */
   sizes: Map<string, NodeSize>
+  onSizesChange?: () => void
   onSelect: (id: string | null) => void
   onSelectEdge: (edgeId: string | null) => void
   onFocusSelectedText: (stepId: string) => void
@@ -193,6 +194,7 @@ function StepCanvasInner({
   fitSignal,
   panSignal,
   sizes,
+  onSizesChange,
   onSelect,
   onSelectEdge,
   onFocusSelectedText,
@@ -374,19 +376,25 @@ function StepCanvasInner({
 
   const handleNodesChange = useCallback(
     (changes: NodeChangeset<StepFlowNode>) => {
+      let dimensionsChanged = false
       for (const change of changes.getByType("dimensions")) {
         if (change.dimensions) {
-          sizes.set(change.id, {
-            width: change.dimensions.width,
-            height: change.dimensions.height,
-          })
+          const prev = sizes.get(change.id)
+          if (prev?.width !== change.dimensions.width || prev?.height !== change.dimensions.height) {
+            sizes.set(change.id, {
+              width: change.dimensions.width,
+              height: change.dimensions.height,
+            })
+            dimensionsChanged = true
+          }
         }
       }
+      if (dimensionsChanged) onSizesChange?.()
       const allowed = changes.toArray().filter((change) => change.type !== "remove")
       if (allowed.length === 0) return
       setFlowNodes((prev) => new NodeChangeset(allowed).applyTo(prev))
     },
-    [sizes],
+    [onSizesChange, sizes],
   )
 
   const edges = useMemo(

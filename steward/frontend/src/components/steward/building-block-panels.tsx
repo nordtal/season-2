@@ -181,7 +181,8 @@ export function BlockUsageInspector({
   onOpenId: (id: string) => void
 }) {
   const itemIds = [...uses.texts, ...uses.documents, ...uses.blocks]
-  if (itemIds.length === 0 && uses.announcements.length === 0) return null
+  const announcementTemplates = uses.announcementTemplates ?? []
+  if (itemIds.length === 0 && uses.announcements.length === 0 && announcementTemplates.length === 0) return null
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
       <span className="text-caption text-muted-foreground">{t("steward.texts.used-in")}</span>
@@ -201,6 +202,13 @@ export function BlockUsageInspector({
           <li key={`announcement-${id}`}>
             <Badge variant="outline" className="h-5 px-1.5 text-caption tabular-nums text-muted-foreground">
               {t("steward.texts.block-announcement", { id })}
+            </Badge>
+          </li>
+        ))}
+        {announcementTemplates.map((id) => (
+          <li key={`template-${id}`}>
+            <Badge variant="outline" className="h-5 px-1.5 text-caption tabular-nums text-muted-foreground">
+              {t("steward.texts.block-announcement-template", { id })}
             </Badge>
           </li>
         ))}

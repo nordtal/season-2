@@ -486,6 +486,10 @@ export function WhenField({
   const entries = conditionValuesOf(view, values, globals, currentKey)
   const first = entries[0]?.[0]
   if (first === undefined) return null
+  const hasLocalCondition = Object.values({ ...view.declaration.values, ...values }).some((candidate) =>
+    isConditionValue(candidate, false),
+  )
+  if (read.mode === "ALWAYS" && !hasLocalCondition) return null
   const value = read.mode === "ALWAYS" ? first : read.value
   const selected = entries.find(([name]) => name === value)?.[1]
   const canEqual = supportsEquals(selected)

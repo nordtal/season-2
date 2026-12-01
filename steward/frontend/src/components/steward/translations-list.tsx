@@ -640,10 +640,14 @@ export function ItemMarks({
     ? customBlock.uses.texts.length +
       customBlock.uses.documents.length +
       customBlock.uses.blocks.length +
-      customBlock.uses.announcements.length
+      customBlock.uses.announcements.length +
+      customBlock.uses.announcementTemplates.length
     : undefined
   const useTotal =
-    customUseTotal ?? (uses ? uses.texts.length + uses.documents.length + uses.announcements.length : undefined)
+    customUseTotal ??
+    (uses
+      ? uses.texts.length + uses.documents.length + uses.announcements.length + uses.announcementTemplates.length
+      : undefined)
   const docFor = (docCard: PageCard & { kind: "document" }): Document =>
     model.drafts[documentId(docCard.view.declaration)] ?? documentOf(docCard.view)
   const docLang: Language = card?.kind === "document" && card.view.declaration.englishOnly ? ENGLISH : language

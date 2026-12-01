@@ -1,9 +1,10 @@
-import type { MessageArg, MessageExamples, MessageTexts } from "@/lib/api"
+import type { MessageArg, MessageExamples, MessageTexts, TranslationBlock } from "@/lib/api"
 import { withGlobalArgs } from "@/lib/documents"
-import { type Language, wordsOf } from "@/lib/message-text"
-import { useMessageExamples, useMessageSyntax, useMessageTexts } from "@/lib/queries"
+import { ENGLISH, type Language, wordsOf } from "@/lib/message-text"
+import { readText } from "@/lib/message-tree"
+import { useMessageExamples, useMessageSyntax, useMessageTexts, useTranslationBlocks } from "@/lib/queries"
 import { branchesOf, type Format, parse, plainText } from "@/lib/rich-text"
-import { valueText, type Words } from "@/lib/texts"
+import { type TextNode, valueText, type Words } from "@/lib/texts"
 import { readable } from "@/lib/translation-items"
 
 export type Fill = (name: string, style?: string) => string
@@ -26,8 +27,9 @@ export function fillOf(args: MessageArg[], examples: MessageExamples | undefined
   return (name, style) => valueText(exampleOf(name, args, examples), style, words)
 }
 
-/** The words of each language and bundle, built once per texts query result when a preview first asks for them. */
-const wordsCache = new WeakMap<MessageTexts, Map<string, Words>>()
+/** The words of each language and bundle, built once per texts and blocks query result when a preview first asks for them. */
+const wordsCache = new WeakMap<MessageTexts, WeakMap<object, Map<string, Words>>>()
+const NO_BLOCKS: readonly TranslationBlock[] = []
 
 /**
  * Returns the words a preview writes values and nested messages in, by its language and the bundle of the text it previews,
@@ -35,10 +37,13 @@ const wordsCache = new WeakMap<MessageTexts, Map<string, Words>>()
  */
 export function useWords(): (language: Language, bundle?: string) => Words | undefined {
   const { data } = useMessageTexts()
+  const blocks = useTranslationBlocks().data?.blocks ?? NO_BLOCKS
   return (language, bundle) => {
     if (data === undefined) return undefined
-    const known = wordsCache.get(data) ?? new Map<string, Words>()
-    wordsCache.set(data, known)
+    const byBlocks = wordsCache.get(data) ?? new WeakMap<object, Map<string, Words>>()
+    wordsCache.set(data, byBlocks)
+    const known = byBlocks.get(blocks) ?? new Map<string, Words>()
+    byBlocks.set(blocks, known)
     const key = `${bundle ?? ""}/${language}`
     let words = known.get(key)
     if (words === undefined) {
@@ -48,7 +53,17 @@ export function useWords(): (language: Language, bundle?: string) => Words | und
       for (const entry of entries.toSorted((a, b) => Number(a.bundle === bundle) - Number(b.bundle === bundle))) {
         examples[entry.key] = valuesOf(withGlobalArgs(entry.args, data.globals), undefined)
       }
-      words = { ...wordsOf(entries, language, bundle), examples }
+      const base = wordsOf(entries, language, bundle)
+      const customTexts: Record<string, TextNode[][]> = {}
+      for (const block of blocks) {
+        if (!block.custom) continue
+        const own = block.texts[language]?.trim()
+        const source = own ? block.texts[language] : block.texts[ENGLISH]
+        if (!source) continue
+        const nodes = readText(source, false)
+        if (nodes !== null) customTexts[block.key] = [nodes]
+      }
+      words = { ...base, texts: { ...base.texts, ...customTexts }, examples }
       known.set(key, words)
     }
     return words

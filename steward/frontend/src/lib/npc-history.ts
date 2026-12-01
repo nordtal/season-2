@@ -7,8 +7,8 @@ import { readNpcDraft, setNpcDraft } from "@/lib/npc-drafts"
 import { keys } from "@/lib/query-keys"
 import { requestsOf } from "@/components/steward/npc/preview"
 
-/** Matches Tailwind's `md` breakpoint (768px) so the canvas stays a canvas beside the icon rail. */
-const DESKTOP_CANVAS_QUERY = "(min-width: 48rem)"
+/** Matches Tailwind's `lg` breakpoint (1024px) so tablets use the narrow step list instead of a cramped canvas. */
+const DESKTOP_CANVAS_QUERY = "(min-width: 64rem)"
 
 export function useIsDesktopCanvas(): boolean {
   const [desktop, setDesktop] = useState(() =>

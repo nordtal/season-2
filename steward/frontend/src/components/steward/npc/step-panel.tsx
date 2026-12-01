@@ -153,7 +153,7 @@ function StepPageText({
         value={text}
         maxLength={LONGEST_TEXT}
         className={cn(
-          "min-h-10 flex-1 resize-none py-1 text-sm max-md:text-base",
+          "min-h-10 max-h-36 flex-1 resize-none overflow-y-auto py-1 text-sm max-md:text-base",
           measurement && !measurement.fits && "border-warning",
         )}
         onFocus={onFocus}
@@ -307,7 +307,7 @@ function AnswerInput({
         aria-label={t("steward.npcs.answer-text", { index: index + 1, language })}
         value={answer.text[language]}
         maxLength={LONGEST_TEXT}
-        className={cn("min-h-8 min-w-0 resize-none py-1", wide && "border-warning")}
+        className={cn("min-h-8 max-h-24 min-w-0 resize-none overflow-y-auto py-1", wide && "border-warning")}
         onKeyDown={onKeyDown}
         onChange={(event) =>
           edit(

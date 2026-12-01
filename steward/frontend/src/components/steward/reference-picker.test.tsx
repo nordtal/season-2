@@ -131,11 +131,18 @@ describe("ReferencePicker", () => {
     expect(cleared).toHaveBeenLastCalledWith([])
   })
 
-  it("offers no none for a required value", async () => {
-    draw({ to: "DISCORD_CHANNEL", optional: false }, ["11"], false)
+  it("offers no none for a required value and hides raw Discord snowflake IDs inline", async () => {
+    channels = {
+      available: true,
+      entries: [{ id: "123456789012345678", name: "admin-log", type: 0 }],
+    }
+    draw({ to: "DISCORD_CHANNEL", optional: false }, ["123456789012345678"], false)
 
-    fireEvent.click(screen.getByRole("button", { name: /admin-log/ }))
-    await screen.findByRole("option", { name: /^admin-log/ })
+    const trigger = screen.getByRole("button", { name: /admin-log/ })
+    expect(trigger.textContent).not.toContain("123456789012345678")
+    fireEvent.click(trigger)
+    const option = await screen.findByRole("option", { name: /^admin-log/ })
+    expect(option.textContent).not.toContain("123456789012345678")
     expect(screen.queryByRole("option", { name: "none" })).toBeNull()
   })
 

@@ -46,6 +46,8 @@ export type ServiceSearch = {
   file?: string
   /** The control of an open settings topic that a link leads to. */
   field?: string
+  /** The announcement open on the Announcements tab. */
+  announcement?: number
 }
 
 export function serviceSearch(search: Record<string, unknown>): ServiceSearch {
@@ -59,6 +61,12 @@ export function serviceSearch(search: Record<string, unknown>): ServiceSearch {
     answer.tab = search.tab
   if (typeof search.file === "string" && search.file !== "") answer.file = search.file
   if (typeof search.field === "string" && search.field !== "") answer.field = search.field
+  if (typeof search.announcement === "number" && Number.isInteger(search.announcement) && search.announcement > 0) {
+    answer.announcement = search.announcement
+  } else if (typeof search.announcement === "string" && /^\d+$/.test(search.announcement)) {
+    const parsed = Number(search.announcement)
+    if (Number.isSafeInteger(parsed) && parsed > 0) answer.announcement = parsed
+  }
   return answer
 }
 
@@ -165,6 +173,7 @@ export function ServicePage() {
       tab={search.tab ?? "console"}
       file={search.file}
       field={search.field}
+      announcement={search.announcement}
       onTab={(next, previousFile) =>
         void navigate({
           search:
@@ -179,6 +188,12 @@ export function ServicePage() {
       onFile={(file, replace) =>
         void navigate({ search: file ? { tab: "settings", file } : { tab: "settings" }, replace })
       }
+      onAnnouncement={(announcement, replace) =>
+        void navigate({
+          search: announcement !== undefined ? { tab: "announcements", announcement } : { tab: "announcements" },
+          replace,
+        })
+      }
     />
   )
 }
@@ -191,8 +206,10 @@ function ServiceView({
   tab,
   file,
   field,
+  announcement,
   onTab,
   onFile,
+  onAnnouncement,
 }: {
   name: string
   heading: string
@@ -201,8 +218,10 @@ function ServiceView({
   tab: Tab
   file: string | undefined
   field: string | undefined
+  announcement?: number
   onTab: (next: Tab, previousFile: string | undefined) => void
   onFile: (file: string | undefined, replace?: boolean) => void
+  onAnnouncement?: (announcement: number | undefined, replace?: boolean) => void
 }) {
   const service = useService(name)
   const alerts = useAlerts()
@@ -320,7 +339,9 @@ function ServiceView({
       </TabsContent>
 
       <TabsContent value="announcements" className="flex flex-col gap-6">
-        {tabs?.includes("announcements") ? <Announcements /> : null}
+        {tabs?.includes("announcements") ? (
+          <Announcements selectedId={announcement} onSelectId={onAnnouncement} />
+        ) : null}
       </TabsContent>
 
       <TabsContent value="plugins" className="flex flex-col gap-6">

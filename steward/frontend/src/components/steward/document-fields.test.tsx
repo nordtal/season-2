@@ -97,6 +97,15 @@ describe("WhenField", () => {
     expect(constantSelect.textContent).toContain("smp")
     expect(screen.queryByRole("textbox", { name: "Constant" })).toBeNull()
   })
+
+  it("hides Add condition when no local condition values apply", () => {
+    const noLocals: DocumentView = {
+      ...SAMPLE_VIEW,
+      declaration: { ...SAMPLE_VIEW.declaration, values: {} },
+    }
+    render(<WhenField view={noLocals} globals={GLOBALS} when={undefined} onWhen={() => {}} />)
+    expect(screen.queryByRole("button", { name: "Add condition" })).toBeNull()
+  })
 })
 
 describe("TextField", () => {

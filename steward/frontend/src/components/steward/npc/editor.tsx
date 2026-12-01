@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, ClockCounterClockwiseIcon, SpinnerIcon, XIcon } from "@/components/ui/icons"
+import { ArrowLeftIcon } from "@/components/ui/icons"
 import { useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -48,15 +48,15 @@ import { registerKeyListener } from "@/lib/shortcuts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { PageHead } from "@/components/steward/page-head"
 import { type SourcePort, StepCanvas, type TooLong, parseEdgeId } from "@/components/steward/npc/graph"
+import { NpcHeaderActions } from "@/components/steward/npc/header-actions"
 import { requestsOf } from "@/components/steward/npc/preview"
-import { type IssueTarget, ProblemsPopover } from "@/components/steward/npc/problems"
+import type { IssueTarget } from "@/components/steward/npc/problems"
 import { NpcSettings } from "@/components/steward/npc/settings"
 import { NarrowDialogueView } from "@/components/steward/npc/step-list"
 import { InspectorEmpty, InspectorHeader, InspectorPreview, StepPanel } from "@/components/steward/npc/step-panel"
 import { NpcVersions } from "@/components/steward/npc/versions"
 import { QueryState, Skeleton } from "@/components/steward/query-state"
 import { StatusBadge } from "@/components/steward/status"
-import { TERM_ICON } from "@/components/steward/term-icons"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -151,15 +151,18 @@ function Editor({
   const [language, setLanguage] = useState<Language>("en")
   const [problemsOpen, setProblemsOpen] = useState(false)
   const [versions, setVersions] = useState(false)
+  const [discardOpen, setDiscardOpen] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [playing, setPlaying] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const [fitSignal, setFitSignal] = useState({ fitAll: false })
   const [panSignal, setPanSignal] = useState(0)
+  const [measuredSizes, setMeasuredSizes] = useState<ReadonlyMap<string, NodeSize>>(() => new Map())
   const play = useRef<string | null>(null)
   const sending = useRef(false)
   // The canvas writes each card's measured size here, so a new or moved step is placed clear of the real cards.
   const [sizes] = useState(() => new Map<string, NodeSize>())
+  const bumpSizes = useCallback(() => setMeasuredSizes(new Map(sizes)), [sizes])
 
   const { edit, applyEdit, undo, redo, clearHistory, canUndo, canRedo, npcRef } = useNpcHistory({
     npc,
@@ -497,7 +500,10 @@ function Editor({
     )
   }
 
-  const displayDialogue = useMemo(() => (overlapping(npc.dialogue) ? arranged(npc).dialogue : npc.dialogue), [npc])
+  const displayDialogue = useMemo(
+    () => (overlapping(npc.dialogue, measuredSizes) ? arranged(npc, measuredSizes).dialogue : npc.dialogue),
+    [npc, measuredSizes],
+  )
   const live = published?.version ?? 0
   const selectedNumber = selectedStep ? (stepNumbers(npc.dialogue).get(selectedStep.id) ?? 1) : 1
 
@@ -574,72 +580,24 @@ function Editor({
             </Button>
           }
           actions={
-            <>
-              {dirty ? (
-                <AskThenAct
-                  trigger={
-                    <Button type="button" variant="ghost" size="sm" className="shrink-0">
-                      {t("steward.npcs.discard")}
-                    </Button>
-                  }
-                  title={t("steward.npcs.discard-ask", { name: title })}
-                  description={live > 0 ? t("steward.npcs.discard-note", { version: base }) : undefined}
-                  action={t("steward.npcs.discard")}
-                  destructive
-                  act={() => {
-                    clearHistory()
-                    setNpcDraft(npc.id, undefined)
-                    if (live === 0) void navigate({ ...NPCS_PATH, replace: true })
-                  }}
-                />
-              ) : null}
-              {live > 0 ? (
-                <Button type="button" variant="ghost" size="sm" className="shrink-0" onClick={() => setVersions(true)}>
-                  <ClockCounterClockwiseIcon aria-hidden />
-                  {t("steward.npcs.versions")}
-                </Button>
-              ) : null}
-              {playing === null ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={starting}
-                  className="shrink-0"
-                  onClick={() => void startPlaying()}
-                >
-                  <TERM_ICON.start aria-hidden />
-                  {t("steward.npcs.play")}
-                </Button>
-              ) : (
-                <Button type="button" variant="destructive" size="sm" className="shrink-0" onClick={cancelPlaying}>
-                  <XIcon aria-hidden />
-                  {t("steward.npcs.cancel-play")}
-                </Button>
-              )}
-              <ProblemsPopover
-                npc={npc}
-                problems={problems}
-                warnings={warnings}
-                open={problemsOpen}
-                onOpenChange={setProblemsOpen}
-                onSelect={handleSelectIssue}
-              />
-              <Button
-                type="button"
-                variant={dirty && problems.length === 0 ? "default" : "secondary"}
-                size="sm"
-                className={cn(
-                  "shrink-0",
-                  !dirty && "border-border disabled:text-muted-foreground disabled:opacity-100",
-                )}
-                disabled={!dirty || publish.isPending}
-                onClick={() => send(base)}
-              >
-                {publish.isPending ? <SpinnerIcon aria-hidden className="animate-spin" /> : null}
-                {publish.isPending ? t("steward.npcs.publishing") : t("steward.npcs.publish")}
-              </Button>
-            </>
+            <NpcHeaderActions
+              npc={npc}
+              live={live}
+              dirty={dirty}
+              playing={playing}
+              starting={starting}
+              publishing={publish.isPending}
+              problems={problems}
+              warnings={warnings}
+              problemsOpen={problemsOpen}
+              onProblemsOpenChange={setProblemsOpen}
+              onSelectIssue={handleSelectIssue}
+              onDiscard={() => setDiscardOpen(true)}
+              onVersions={() => setVersions(true)}
+              onPlay={() => void startPlaying()}
+              onCancelPlay={cancelPlaying}
+              onPublish={() => send(base)}
+            />
           }
           tabs={
             <TabsList variant="line">
@@ -669,6 +627,7 @@ function Editor({
                   fitSignal={fitSignal}
                   panSignal={panSignal}
                   sizes={sizes}
+                  onSizesChange={bumpSizes}
                   onSelect={(id) => {
                     setPicked(id)
                     setPreviewPage(0)
@@ -771,6 +730,20 @@ function Editor({
           }}
         />
       ) : null}
+
+      <AskThenAct
+        open={discardOpen}
+        onOpenChange={setDiscardOpen}
+        title={t("steward.npcs.discard-ask", { name: title })}
+        description={live > 0 ? t("steward.npcs.discard-note", { version: base }) : undefined}
+        action={t("steward.npcs.discard")}
+        destructive
+        act={() => {
+          clearHistory()
+          setNpcDraft(npc.id, undefined)
+          if (live === 0) void navigate({ ...NPCS_PATH, replace: true })
+        }}
+      />
 
       <AskThenAct
         open={conflict}

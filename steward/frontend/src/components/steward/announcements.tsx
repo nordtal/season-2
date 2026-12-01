@@ -1,5 +1,5 @@
 import { LayoutIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
-import { useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 
 import type { AnnouncementList, AnnouncementTemplateView, AnnouncementView } from "@/lib/api"
@@ -16,6 +16,7 @@ import { SearchField } from "@/components/steward/filter-bar"
 import { Empty, Failure, QueryState } from "@/components/steward/query-state"
 import { StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
+import { useMaxWidth } from "@/components/steward/translations-list"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -34,25 +35,55 @@ import {
  * The bot's announcements: drafts, scheduled drafts, saved templates and searchable sent announcements beside the
  * bilingual editor. Never downloads `/api/documents`.
  */
-export function Announcements() {
+export function Announcements({
+  selectedId,
+  onSelectId,
+}: {
+  selectedId?: number
+  onSelectId?: (id: number | undefined, replace?: boolean) => void
+} = {}) {
   const announcements = useAnnouncements()
   return (
     <QueryState query={announcements} rows={4}>
-      {(list) => <AnnouncementsView list={list} />}
+      {(list) => <AnnouncementsView list={list} selectedId={selectedId} onSelectId={onSelectId} />}
     </QueryState>
   )
 }
 
-function AnnouncementsView({ list }: { list: AnnouncementList }) {
+function AnnouncementsView({
+  list,
+  selectedId,
+  onSelectId,
+}: {
+  list: AnnouncementList
+  selectedId?: number
+  onSelectId?: (id: number | undefined, replace?: boolean) => void
+}) {
   const { drafts, sent, templates, defaultChannels, template, globals } = list
   const languages = list.languages.length > 0 ? list.languages : FALLBACK_LANGUAGES
-  const [open, setOpen] = useState<number>()
+  const isNarrow = useMaxWidth(1023)
+  const [localOpen, setLocalOpen] = useState<number>()
+  const open = onSelectId ? selectedId : localOpen
+  const setOpen = useCallback(
+    (next: number | undefined, replace?: boolean) => {
+      if (onSelectId) onSelectId(next, replace)
+      else setLocalOpen(next)
+    },
+    [onSelectId],
+  )
   const [language, setLanguage] = useState<Language>(ENGLISH)
   const [query, setQuery] = useState("")
   const [deletingTemplate, setDeletingTemplate] = useState<AnnouncementTemplateView>()
   const create = useCreateAnnouncement()
   const deleteTemplate = useDeleteAnnouncementTemplate()
-  const item = [...drafts, ...sent].find((each) => each.id === open)
+  const exact = [...drafts, ...sent].find((each) => each.id === open)
+  const item = exact ?? (isNarrow ? undefined : (drafts[0] ?? sent[0]))
+  const activeId = item?.id
+
+  useEffect(() => {
+    if (!onSelectId || isNarrow || activeId === undefined || activeId === selectedId) return
+    onSelectId(activeId, true)
+  }, [onSelectId, isNarrow, activeId, selectedId])
   const found = sent.filter((each) => matches(each.document, query))
   const notEverywhere = sent.filter((each) => missing(each).length > 0).length
   const nothing = drafts.length === 0 && sent.length === 0
@@ -109,7 +140,7 @@ function AnnouncementsView({ list }: { list: AnnouncementList }) {
               <ul className="flex flex-col rounded-md border border-border">
                 {drafts.map((draft) => (
                   <li key={draft.id} className="border-b border-border last:border-b-0">
-                    <ListButton current={open === draft.id} onClick={() => setOpen(draft.id)}>
+                    <ListButton current={activeId === draft.id} onClick={() => setOpen(draft.id)}>
                       <TERM_ICON.announcement aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="truncate text-sm">{title(draft)}</span>
@@ -152,7 +183,7 @@ function AnnouncementsView({ list }: { list: AnnouncementList }) {
               <ul className="flex flex-col rounded-md border border-border">
                 {found.map((each) => (
                   <li key={each.id} className="border-b border-border last:border-b-0">
-                    <ListButton current={open === each.id} onClick={() => setOpen(each.id)}>
+                    <ListButton current={activeId === each.id} onClick={() => setOpen(each.id)}>
                       <span className="flex min-w-0 flex-1 flex-col gap-1">
                         <span className="truncate text-sm">
                           <Highlighted words={title(each)} query={query} />

@@ -324,6 +324,7 @@ export function ReferencePicker({
     onChange(at >= 0 ? values.filter((_, index) => index !== at) : [...values, choice.id])
   }
 
+  const isSnowflakeRef = reference.to === "DISCORD_CHANNEL" || reference.to === "DISCORD_USER"
   const sheet = (
     <ResponsiveDialog open={open} onOpenChange={setOpen}>
       <ResponsiveDialogContent className="sm:max-w-lg">
@@ -337,6 +338,7 @@ export function ReferencePicker({
           selected={new Set(values.map((value) => known(value)?.id ?? value))}
           multi={multi}
           clearable={!multi && reference.optional && values.some((value) => value !== "")}
+          hideInlineId={isSnowflakeRef}
           action={action === undefined ? undefined : <PickerClose value={() => setOpen(false)}>{action}</PickerClose>}
           onPick={pick}
           onAddAll={(ids) => onChange([...values, ...ids.filter((candidate) => !values.includes(candidate))])}
@@ -382,36 +384,39 @@ export function ReferencePicker({
 
   const value = values[0] ?? ""
   const choice = value === "" ? undefined : known(value)
+  const trigger = (
+    <Button
+      id={id}
+      type="button"
+      variant="outline"
+      disabled={disabled}
+      className={cn("h-auto min-h-9 w-full min-w-0 justify-start gap-2 py-1 font-normal", className)}
+      onClick={() => setOpen(true)}
+    >
+      {face ??
+        (value === "" ? (
+          <span className="text-muted-foreground">{t("steward.settings.none")}</span>
+        ) : choice ? (
+          <>
+            <Mark choice={choice} icons={icons} registry={choices.registry} />
+            <span className="truncate">{choice.name}</span>
+            {isSnowflakeRef || choice.id === choice.name ? null : (
+              <span className="ml-auto truncate font-mono text-xs text-muted-foreground max-sm:hidden">
+                {choice.id}
+              </span>
+            )}
+          </>
+        ) : (
+          <span className="flex min-w-0 items-center gap-1.5 text-warning">
+            <TERM_ICON.warning aria-hidden className="size-4 shrink-0" />
+            <span className="truncate font-mono text-xs">{value}</span>
+          </span>
+        ))}
+    </Button>
+  )
   return (
     <>
-      <Button
-        id={id}
-        type="button"
-        variant="outline"
-        disabled={disabled}
-        className={cn("h-auto min-h-9 w-full min-w-0 justify-start gap-2 py-1 font-normal", className)}
-        onClick={() => setOpen(true)}
-      >
-        {face ??
-          (value === "" ? (
-            <span className="text-muted-foreground">{t("steward.settings.none")}</span>
-          ) : choice ? (
-            <>
-              <Mark choice={choice} icons={icons} registry={choices.registry} />
-              <span className="truncate">{choice.name}</span>
-              {choice.id === choice.name ? null : (
-                <span className="ml-auto truncate font-mono text-xs text-muted-foreground max-sm:hidden">
-                  {choice.id}
-                </span>
-              )}
-            </>
-          ) : (
-            <span className="flex min-w-0 items-center gap-1.5 text-warning">
-              <TERM_ICON.warning aria-hidden className="size-4 shrink-0" />
-              <span className="truncate font-mono text-xs">{value}</span>
-            </span>
-          ))}
-      </Button>
+      {isSnowflakeRef && choice ? <Hint tip={choice.id}>{trigger}</Hint> : trigger}
       {sheet}
     </>
   )
@@ -424,6 +429,7 @@ function Options({
   selected,
   multi,
   clearable,
+  hideInlineId = false,
   action,
   onPick,
   onAddAll,
@@ -435,6 +441,7 @@ function Options({
   selected: ReadonlySet<string>
   multi: boolean
   clearable: boolean
+  hideInlineId?: boolean
   action?: ReactNode
   onPick: (choice: Choice) => void
   onAddAll: (ids: string[]) => void
@@ -529,7 +536,7 @@ function Options({
         ) : null}
         {filtered.slice(0, SHOWN).map((choice) => {
           const on = selected.has(choice.id)
-          return (
+          const option = (
             <button
               key={choice.id}
               type="button"
@@ -549,14 +556,21 @@ function Options({
                   <span className="truncate text-xs text-muted-foreground">{choice.description}</span>
                 ) : null}
               </span>
-              {/* A game value reads by its name and description; a world is its own name, so the id would only repeat it. */}
-              {choices.registry !== undefined || choice.id === choice.name ? null : (
+              {/* A game value reads by its name and description; a world or snowflake keeps its id off the row. */}
+              {hideInlineId || choices.registry !== undefined || choice.id === choice.name ? null : (
                 <span className="max-w-9/20 min-w-0 truncate font-mono text-xs text-muted-foreground max-sm:max-w-2/5">
                   {choice.id}
                 </span>
               )}
               <CheckIcon aria-hidden className={cn("size-4 shrink-0", on ? "opacity-100" : "opacity-0")} />
             </button>
+          )
+          return hideInlineId ? (
+            <Hint key={choice.id} tip={choice.id}>
+              {option}
+            </Hint>
+          ) : (
+            option
           )
         })}
         {filtered.length === 0 ? (

@@ -464,6 +464,7 @@ export function DialoguePreview({
     ),
   ]
   const shownName = nameMeasurement?.fitted[0] ?? name.text
+  const hasNameTab = shownName.trim() !== "" || npc.plate.icon !== undefined
   const nameWidth = Math.min(NAME_ROOM, nameMeasurement?.width ?? name.text.length * (ADVANCE + 1))
   const tab = TAB.padding + icon + nameWidth + TAB.padding
   return (
@@ -491,42 +492,44 @@ export function DialoguePreview({
           <Bust skin={skin} slim={npc.skinModel === "SLIM"} x={left + PANEL.portrait + 6} y={row(top + 10) + 6} />
         </>
       )}
-      <g>
-        <rect
-          x={left + PANEL.tab}
-          y={row(top + 7) + 1}
-          width={tab}
-          height={TAB.height - 2}
-          fill={shade(colour, 0.45)}
-        />
-        <rect
-          x={left + PANEL.tab + 1}
-          y={row(top + 7)}
-          width={tab - 2}
-          height={TAB.height}
-          fill={shade(colour, 0.45)}
-        />
-        <rect x={left + PANEL.tab + 1} y={row(top + 7) + 1} width={tab - 2} height={TAB.height - 2} fill={colour} />
-        <rect
-          x={left + PANEL.tab + 1}
-          y={row(top + 7) + 1}
-          width={tab - 2}
-          height={1}
-          fill={shade(colour, 0.25, true)}
-        />
-        {npc.plate.icon === undefined ? null : (
-          <PlateSymbol icon={npc.plate.icon} x={left + PANEL.tab + TAB.padding} y={row(top + 4)} colour="#ffffff" />
-        )}
-        <Line
-          x={left + PANEL.tab + TAB.padding + icon}
-          y={row(top + 4)}
-          room={Math.max(1, nameWidth)}
-          fill="#ffffff"
-          bold
-        >
-          {shownName}
-        </Line>
-      </g>
+      {hasNameTab ? (
+        <g>
+          <rect
+            x={left + PANEL.tab}
+            y={row(top + 7) + 1}
+            width={tab}
+            height={TAB.height - 2}
+            fill={shade(colour, 0.45)}
+          />
+          <rect
+            x={left + PANEL.tab + 1}
+            y={row(top + 7)}
+            width={tab - 2}
+            height={TAB.height}
+            fill={shade(colour, 0.45)}
+          />
+          <rect x={left + PANEL.tab + 1} y={row(top + 7) + 1} width={tab - 2} height={TAB.height - 2} fill={colour} />
+          <rect
+            x={left + PANEL.tab + 1}
+            y={row(top + 7) + 1}
+            width={tab - 2}
+            height={1}
+            fill={shade(colour, 0.25, true)}
+          />
+          {npc.plate.icon === undefined ? null : (
+            <PlateSymbol icon={npc.plate.icon} x={left + PANEL.tab + TAB.padding} y={row(top + 4)} colour="#ffffff" />
+          )}
+          <Line
+            x={left + PANEL.tab + TAB.padding + icon}
+            y={row(top + 4)}
+            room={Math.max(1, nameWidth)}
+            fill="#ffffff"
+            bold
+          >
+            {shownName}
+          </Line>
+        </g>
+      ) : null}
       {lines.map((line, index) => (
         <Line key={index} x={left + PANEL.text} y={row(firstLineBottom(height) - 10 * index)} room={226} fill={INK}>
           {line}
@@ -554,11 +557,11 @@ export function DialoguePreview({
         )
       })}
       {pageCount > 1 && rows === 0 ? (
-        <Line x={left + 284} y={row(27)} room={16} fill={FAINT} end small>
+        <Line x={left + 284} y={row(23)} room={16} fill={FAINT} end small>
           {`${shownIndex + 1}/${pageCount}`}
         </Line>
       ) : null}
-      {rows === 0 ? <Art name="more" x={left + PANEL.mark} y={row(26)} width={5} height={3} /> : null}
+      {rows === 0 ? <Art name="more" x={left + PANEL.mark} y={row(22)} width={5} height={3} /> : null}
       <HintMarks answers={rows > 0} right={left + 298} y={row(11)} />
     </svg>
   )

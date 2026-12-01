@@ -10,7 +10,7 @@ import { useState } from "react"
 import { toast } from "sonner"
 
 import type { AnnouncementView, Document, DocumentValue, DocumentView } from "@/lib/api"
-import { channelsOf, missing, same, viewFor } from "@/lib/announcements"
+import { channelsOf, missing, same, titleOf, viewFor } from "@/lib/announcements"
 import { dateTime } from "@/lib/format"
 import { languageName } from "@/lib/language-names"
 import type { Language } from "@/lib/message-text"
@@ -161,7 +161,7 @@ export function AnnouncementItem({
       <SaveTemplateDialog
         open={savingTemplate}
         onOpenChange={setSavingTemplate}
-        defaultName={heading}
+        defaultName={titleOf(templateDoc, language) || heading}
         document={templateDoc}
       />
     </article>
@@ -224,6 +224,12 @@ function DraftItem({
     schedule.reset()
     setScheduling(true)
   }
+  const cancelSchedule = () => {
+    void schedule
+      .mutateAsync({ id: announcement.id, schedule: { scheduledAt: undefined } })
+      .then(() => toast.success(t("steward.announcements.schedule-cleared")))
+      .catch(() => {})
+  }
 
   return (
     <>
@@ -262,6 +268,7 @@ function DraftItem({
               onDiscard={discard}
               onSave={() => void saved().then(() => toast.success(t("steward.announcements.saved")))}
               onSchedule={openSchedule}
+              onCancelSchedule={cancelSchedule}
               onSend={() => setAsking(true)}
             />
           </div>
@@ -292,6 +299,7 @@ function DraftItem({
               onDiscard={discard}
               onSave={() => void saved().then(() => toast.success(t("steward.announcements.saved")))}
               onSchedule={openSchedule}
+              onCancelSchedule={cancelSchedule}
               onSend={() => setAsking(true)}
             />
           )}
@@ -369,6 +377,7 @@ function DraftActions({
   onDiscard,
   onSave,
   onSchedule,
+  onCancelSchedule,
   onSend,
 }: {
   scheduled: boolean
@@ -384,6 +393,7 @@ function DraftActions({
   onDiscard: () => void
   onSave: () => void
   onSchedule: () => void
+  onCancelSchedule?: () => void
   onSend: () => void
 }) {
   const overflow: RowAction[] = [
@@ -494,6 +504,18 @@ function DraftActions({
             </Button>
           </>
         ) : null}
+        {scheduled && onCancelSchedule ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="max-sm:px-2"
+            disabled={busy}
+            onClick={onCancelSchedule}
+          >
+            {t("steward.announcements.unschedule")}
+          </Button>
+        ) : null}
         <Button
           type="button"
           variant="outline"
@@ -503,7 +525,7 @@ function DraftActions({
           onClick={onSchedule}
         >
           <TERM_ICON.schedule aria-hidden className="max-sm:hidden" />
-          {t("steward.announcements.schedule")}
+          {scheduled ? t("steward.announcements.reschedule") : t("steward.announcements.schedule")}
         </Button>
         <Button
           type="button"

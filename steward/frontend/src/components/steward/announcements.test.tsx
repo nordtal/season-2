@@ -222,16 +222,15 @@ describe("Announcements", () => {
     await waitFor(() => expect(calls).toEqual([{ method: "POST", url: "/api/announcements/2/send", body: undefined }]))
   })
 
-  it("demotes Write announcement to outline while a draft is open", async () => {
+  it("auto-selects the first announcement on desktop and demotes Write announcement to outline while open", async () => {
+    const onSelectId = vi.fn<(id: number | undefined, replace?: boolean) => void>()
     backend({ drafts: [draft(4, text("Tonight", "Tonight DE"), { de: "111", en: "222" })], sent: [] })
-    draw(<Announcements />)
+    draw(<Announcements selectedId={undefined} onSelectId={onSelectId} />)
 
-    const compose = await screen.findByRole("button", { name: "Write announcement" })
-    expect(compose.getAttribute("data-variant")).toBe("default")
-
-    fireEvent.click(screen.getByRole("button", { name: /Tonight/ }))
     await screen.findByRole("article", { name: "Tonight" })
+    const compose = screen.getByRole("button", { name: "Write announcement" })
     expect(compose.getAttribute("data-variant")).toBe("outline")
+    await waitFor(() => expect(onSelectId).toHaveBeenCalledWith(4, true))
   })
 
   it("validates past timestamps, shows timezone and Cancel, and renders server errors inside ScheduleDialog", async () => {
@@ -300,7 +299,7 @@ describe("Announcements", () => {
     expect(asButton(await within(article).findByRole("button", { name: "English channel" })).disabled).toBe(true)
     expect(within(article).queryByRole("button", { name: "Save" })).toBeNull()
 
-    fireEvent.click(within(article).getByRole("button", { name: "Schedule" }))
+    fireEvent.click(within(article).getByRole("button", { name: "Reschedule" }))
     const dialog = await screen.findByRole("dialog", { name: "Schedule announcement" })
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel schedule" }))
 

@@ -70,21 +70,21 @@ export type StepFlowEdge = Edge<StepEdgeData, "step">
 export function StepBadge({ missing, tooLong, linked }: { missing: number; tooLong: boolean; linked: boolean }) {
   if (missing > 0) {
     return (
-      <StatusBadge tone="down" className="text-sm">
+      <StatusBadge tone="down" className="shrink-0 whitespace-nowrap text-sm">
         {t("steward.npcs.missing-count", { count: missing })}
       </StatusBadge>
     )
   }
   if (tooLong) {
     return (
-      <StatusBadge tone="warn" className="text-sm">
+      <StatusBadge tone="warn" className="shrink-0 whitespace-nowrap text-sm">
         {t("steward.npcs.too-long-short")}
       </StatusBadge>
     )
   }
   if (!linked) {
     return (
-      <StatusBadge tone="idle" className="text-sm">
+      <StatusBadge tone="idle" className="shrink-0 whitespace-nowrap text-sm">
         {t("steward.npcs.unlinked")}
       </StatusBadge>
     )
@@ -104,7 +104,7 @@ function OutputPort({ id, open, onAdd }: { id: string; open: boolean; onAdd?: ()
           <button
             type="button"
             aria-label={t("steward.npcs.add-linked-step")}
-            className="flex size-8 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex size-6 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             onClick={(event) => {
               event.stopPropagation()
               onAdd()
@@ -155,7 +155,7 @@ function TruncatedLabel({
       <span
         ref={ref}
         lang={lang}
-        className={cn("min-w-0 flex-1", wrap ? "line-clamp-2 break-words" : "truncate", className)}
+        className={cn("min-w-0 flex-1", wrap ? "line-clamp-2" : "truncate", className)}
         onPointerEnter={check}
         onFocus={check}
       >
@@ -219,7 +219,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
           showTargetHandle ? "opacity-100" : "pointer-events-none opacity-0",
         )}
       />
-      <div className="flex items-center gap-1.5 px-3 pt-3 pb-1.5">
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 px-3 pt-3 pb-1.5">
         <span className="shrink-0 text-npc-body font-medium font-heading text-muted-foreground tnum">
           {t("steward.npcs.step-number", { number })}
         </span>
@@ -239,11 +239,11 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
           </Hint>
         ) : null}
         {step.pages.length > 1 ? (
-          <Badge variant="outline" className="px-1.5 text-sm tnum">
+          <Badge variant="outline" className="shrink-0 px-1.5 text-sm tnum">
             {t("steward.npcs.page-count", { count: step.pages.length })}
           </Badge>
         ) : null}
-        <span className="flex min-w-0 flex-1 justify-end">
+        <span className="ml-auto flex shrink-0 justify-end">
           <StepBadge missing={missing} tooLong={tooLong} linked={linked} />
         </span>
       </div>
@@ -266,9 +266,9 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
               <div
                 key={index}
                 data-row-kind="answer"
-                className="flex min-h-8 items-center justify-between gap-2 rounded-md bg-secondary py-1 pr-1 pl-2 text-npc-body leading-snug text-secondary-foreground"
+                className="flex min-h-8 items-center justify-between gap-1.5 rounded-md bg-secondary py-1 pr-1 pl-2 text-npc-body leading-snug text-secondary-foreground"
               >
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-sm border border-input bg-control text-sm font-medium text-muted-foreground tnum">
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-sm border border-input bg-control text-sm font-medium text-muted-foreground tnum">
                   {index + 1}
                 </span>
                 <TruncatedLabel

@@ -340,6 +340,7 @@ export function useSaveDocument() {
     onSuccess: (list, { declaration }) => {
       client.setQueryData(keys.documents, list)
       void client.invalidateQueries({ queryKey: keys.documentVersions(documentPath(declaration)) })
+      void client.invalidateQueries({ queryKey: keys.translationBlocks })
     },
   })
 }
@@ -377,6 +378,7 @@ export function useSaveMessageTexts() {
     onSuccess: (saved) => {
       client.setQueryData(keys.messageTexts, saved.texts)
       void client.invalidateQueries({ queryKey: keys.messageFallbacks })
+      void client.invalidateQueries({ queryKey: keys.translationBlocks })
     },
   })
 }

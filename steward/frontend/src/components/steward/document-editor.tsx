@@ -757,12 +757,17 @@ function AddPart({ parts, path, context }: { parts: DocumentPart[]; path: PartPa
           ? ADDED.filter((type) => type !== "CONTAINER")
           : ADDED
   if (kinds.length === 0 && missing.length === 0) return null
+  const addLabel = inside
+    ? t("steward.document-editor.add-inside-embed")
+    : parts.some((part) => part.type === "CONTAINER")
+      ? t("steward.document-editor.add-top-level")
+      : t("steward.document-editor.add")
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button type="button" variant="outline" size="sm" className="self-start">
           <PlusIcon aria-hidden />
-          {t("steward.document-editor.add")}
+          {addLabel}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-auto">

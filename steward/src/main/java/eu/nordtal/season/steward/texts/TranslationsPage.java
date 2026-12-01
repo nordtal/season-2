@@ -174,6 +174,9 @@ public interface TranslationsPage {
     @Name("Announcement reference")
     MessageRef blockAnnouncement(@Arg("id") @Example("4") long id);
 
+    @Name("Announcement template reference")
+    MessageRef blockAnnouncementTemplate(@Arg("id") @Example("4") long id);
+
     /** What kind of translation item a filter chip selects. */
     enum ItemKind {
         TEXT,

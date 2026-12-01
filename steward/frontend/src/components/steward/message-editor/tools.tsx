@@ -36,7 +36,7 @@ export function ToolButton({
         type="button"
         tabIndex={inToolbar ? -1 : undefined}
         data-toolbar-item={inToolbar ? "" : undefined}
-        size="icon-sm"
+        size={inToolbar ? "icon-xs" : "icon-sm"}
         variant={pressed ? "secondary" : "ghost"}
         aria-label={label}
         aria-pressed={pressed}
@@ -71,7 +71,7 @@ export function MenuTrigger({
         type="button"
         tabIndex={inToolbar ? -1 : undefined}
         data-toolbar-item={inToolbar ? "" : undefined}
-        size="icon-sm"
+        size={inToolbar ? "icon-xs" : "icon-sm"}
         variant={pressed ? "secondary" : "ghost"}
         aria-label={label}
         disabled={disabled}
@@ -176,12 +176,12 @@ export function Toolbar({
         onFocusCapture={handleFocusCapture}
         onKeyDown={handleKeyDown}
         className={cn(
-          "grid min-w-0 grid-cols-[repeat(auto-fill,minmax(var(--spacing-control),1fr))] items-center justify-items-center",
+          "flex min-w-0 flex-nowrap items-center gap-0.5 overflow-x-auto",
           !nested && "sticky top-(--content-top,0px) z-10 rounded-t-lg border-b border-input bg-background px-1 py-1",
         )}
       >
         {children}
-        {end ? <span className="col-span-2 flex">{end}</span> : null}
+        {end ? <span className="ml-auto flex shrink-0 pl-1">{end}</span> : null}
       </div>
     </InToolbar>
   )

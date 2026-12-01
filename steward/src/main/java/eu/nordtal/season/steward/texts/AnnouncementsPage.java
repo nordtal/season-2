@@ -102,6 +102,9 @@ public interface AnnouncementsPage {
     @Name("Schedule")
     MessageRef schedule();
 
+    @Name("Reschedule")
+    MessageRef reschedule();
+
     @Name("Scheduled at")
     MessageRef scheduledAt(@Arg("time") @Example("Nov 1, 18:00") String time);
 

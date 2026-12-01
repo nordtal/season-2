@@ -2,14 +2,13 @@ package eu.nordtal.season.steward;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import eu.nordtal.season.common.language.Languages;
 import eu.nordtal.season.common.time.TestScheduler;
-import eu.nordtal.season.database.payment.Tiers;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.settings.DatabaseSettings;
 import eu.nordtal.season.settings.DatabaseSpec;
 import eu.nordtal.season.settings.MemorySettingStore;
 import eu.nordtal.season.settings.Setting;
+import eu.nordtal.season.settings.SettingsException;
 import eu.nordtal.season.settings.network.LanguageAndTimeSpec;
 import eu.nordtal.season.settings.network.NetworkSettings;
 import eu.nordtal.season.settings.network.PricesSpec;
@@ -33,65 +32,7 @@ class StewardLiveReloadTest {
     @Test
     void savedSettingsReachStewardWithoutARestart() throws Exception {
         final MemorySettingStore store = new MemorySettingStore();
-        final DatabaseSettings settings = store.settings(StewardSettings.SERVICE);
-        final Setting<StewardSpec> handle = StewardSettings.steward(settings);
-        final Setting<AlertsSpec> alerts = StewardSettings.alerts(settings);
-        final Setting<PricesSpec> prices = settings.load(NetworkSettings.PRICES);
-        final Setting<LanguageAndTimeSpec> languageAndTime = settings.load(NetworkSettings.LANGUAGE_AND_TIME);
-        final AtomicReference<ZoneId> zone = new AtomicReference<>(NetworkSettings.zone(languageAndTime.get()));
-        final AtomicReference<Languages> languages =
-                new AtomicReference<>(NetworkSettings.languages(languageAndTime.get()));
-        final AtomicReference<Tiers> tiers = new AtomicReference<>(NetworkSettings.tiers(prices.get()));
-
-        final Steward.Configs configs = new Steward.Configs(
-                handle,
-                StewardSettings.web(settings).get(),
-                new WebEnvironmentSpec() {
-                    @Override
-                    public DiscordSecrets discord() {
-                        return new DiscordSecrets() {};
-                    }
-
-                    @Override
-                    public GoogleDriveSecrets googleDrive() {
-                        return new GoogleDriveSecrets() {};
-                    }
-
-                    @Override
-                    public WebPushSecrets webPush() {
-                        return new WebPushSecrets() {};
-                    }
-                },
-                new StewardEnvironmentSpec() {
-                    @Override
-                    public BunqSecrets bunq() {
-                        return new BunqSecrets() {};
-                    }
-
-                    @Override
-                    public AgentSecrets agent() {
-                        return new AgentSecrets() {};
-                    }
-                },
-                new ConnectionSpec() {
-                    @Override
-                    public String agentUrl() {
-                        return "http://steward-agent:8081";
-                    }
-
-                    @Override
-                    public String bunqUrl() {
-                        return "http://steward-bunq:8082";
-                    }
-                },
-                alerts,
-                prices,
-                languageAndTime,
-                new DatabaseSpec() {},
-                settings,
-                zone,
-                languages,
-                tiers);
+        final Steward.Configs configs = configsOf(store);
 
         store.set(StewardSettings.SERVICE, "alerts", "disk-percent", 77);
         store.set(StewardSettings.SERVICE, "steward", "bunq.recent-payment-count", 25);
@@ -102,14 +43,84 @@ class StewardLiveReloadTest {
                 "tiers",
                 List.of(Map.of("days", 14, "price-cents", 350), Map.of("days", 60, "price-cents", 900)));
 
-        try (Schedules schedules =
-                new Schedules(null, handle::get, Clock.systemUTC(), zone::get, TestScheduler.SHARED)) {
+        try (Schedules schedules = new Schedules(
+                null, configs.handle()::get, Clock.systemUTC(), configs::currentZone, TestScheduler.SHARED)) {
             Steward.reReadOwn(configs, schedules, null);
         }
 
-        assertEquals(77, alerts.get().diskPercent());
-        assertEquals(25, handle.get().bunq().recentPaymentCount());
-        assertEquals(ZoneId.of("UTC"), zone.get());
-        assertEquals(350, tiers.get().byDays(14).orElseThrow().priceCents());
+        assertEquals(77, configs.alerts().get().diskPercent());
+        assertEquals(25, configs.handle().get().bunq().recentPaymentCount());
+        assertEquals(ZoneId.of("UTC"), configs.currentZone());
+        assertEquals(350, configs.currentTiers().byDays(14).orElseThrow().priceCents());
+    }
+
+    private static Steward.Configs configsOf(final MemorySettingStore store) throws SettingsException {
+        final DatabaseSettings settings = store.settings(StewardSettings.SERVICE);
+        final Setting<StewardSpec> handle = StewardSettings.steward(settings);
+        final Setting<AlertsSpec> alerts = StewardSettings.alerts(settings);
+        final Setting<PricesSpec> prices = settings.load(NetworkSettings.PRICES);
+        final Setting<LanguageAndTimeSpec> languageAndTime = settings.load(NetworkSettings.LANGUAGE_AND_TIME);
+        final LanguageAndTimeSpec current = languageAndTime.get();
+        return new Steward.Configs(
+                handle,
+                StewardSettings.web(settings).get(),
+                emptyWebEnv(),
+                emptyStewardEnv(),
+                endpoints(),
+                alerts,
+                prices,
+                languageAndTime,
+                new DatabaseSpec() {},
+                settings,
+                new AtomicReference<>(NetworkSettings.zone(current)),
+                new AtomicReference<>(NetworkSettings.languages(current)),
+                new AtomicReference<>(NetworkSettings.tiers(prices.get())));
+    }
+
+    private static WebEnvironmentSpec emptyWebEnv() {
+        return new WebEnvironmentSpec() {
+            @Override
+            public DiscordSecrets discord() {
+                return new DiscordSecrets() {};
+            }
+
+            @Override
+            public GoogleDriveSecrets googleDrive() {
+                return new GoogleDriveSecrets() {};
+            }
+
+            @Override
+            public WebPushSecrets webPush() {
+                return new WebPushSecrets() {};
+            }
+        };
+    }
+
+    private static StewardEnvironmentSpec emptyStewardEnv() {
+        return new StewardEnvironmentSpec() {
+            @Override
+            public BunqSecrets bunq() {
+                return new BunqSecrets() {};
+            }
+
+            @Override
+            public AgentSecrets agent() {
+                return new AgentSecrets() {};
+            }
+        };
+    }
+
+    private static ConnectionSpec endpoints() {
+        return new ConnectionSpec() {
+            @Override
+            public String agentUrl() {
+                return "http://steward-agent:8081";
+            }
+
+            @Override
+            public String bunqUrl() {
+                return "http://steward-bunq:8082";
+            }
+        };
     }
 }

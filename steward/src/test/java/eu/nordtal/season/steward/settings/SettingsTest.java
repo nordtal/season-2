@@ -20,7 +20,41 @@ class SettingsTest {
 
     @Test
     void systemEnvironmentReportsConfiguredFlagsWithoutLeakingSecrets() throws Exception {
-        final WebEnvironmentSpec webEnv = new WebEnvironmentSpec() {
+        final Settings.SystemEnvironment env =
+                Settings.SystemEnvironment.of(webEnvironment(), stewardEnvironment(), connections());
+        final Settings settings = new Settings(webSpec(), env);
+
+        final Javalin app = Javalin.create(cfg -> {
+                    cfg.startup.showJavalinBanner = false;
+                    settings.register(cfg);
+                })
+                .start("127.0.0.1", 0);
+        try {
+            final HttpResponse<String> response = HttpClient.newHttpClient()
+                    .send(
+                            HttpRequest.newBuilder(
+                                            URI.create("http://127.0.0.1:" + app.port() + "/api/system/environment"))
+                                    .GET()
+                                    .build(),
+                            HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, response.statusCode());
+            final String body = response.body();
+            assertFalse(body.contains("super-secret-totp"), body);
+            assertFalse(body.contains("super-secret-discord"), body);
+            assertFalse(body.contains("super-secret-agent"), body);
+            assertTrue(body.contains("\"port\":8080"), body);
+            assertTrue(body.contains("\"discordClientSecretConfigured\":true"), body);
+            assertTrue(body.contains("\"totpKeyConfigured\":true"), body);
+            assertTrue(body.contains("\"backupKeyConfigured\":false"), body);
+            assertTrue(body.contains("\"agentTokenConfigured\":true"), body);
+            assertTrue(body.contains("\"bunqTokenConfigured\":false"), body);
+        } finally {
+            app.stop();
+        }
+    }
+
+    private static WebEnvironmentSpec webEnvironment() {
+        return new WebEnvironmentSpec() {
             @Override
             public int port() {
                 return 8080;
@@ -51,7 +85,10 @@ class SettingsTest {
                 return new WebPushSecrets() {};
             }
         };
-        final StewardEnvironmentSpec stewardEnv = new StewardEnvironmentSpec() {
+    }
+
+    private static StewardEnvironmentSpec stewardEnvironment() {
+        return new StewardEnvironmentSpec() {
             @Override
             public BunqSecrets bunq() {
                 return new BunqSecrets() {};
@@ -67,7 +104,10 @@ class SettingsTest {
                 };
             }
         };
-        final ConnectionSpec connections = new ConnectionSpec() {
+    }
+
+    private static ConnectionSpec connections() {
+        return new ConnectionSpec() {
             @Override
             public String agentUrl() {
                 return "http://steward-agent:8081";
@@ -78,62 +118,34 @@ class SettingsTest {
                 return "http://steward-bunq:8082";
             }
         };
-        final Settings.SystemEnvironment env = Settings.SystemEnvironment.of(webEnv, stewardEnv, connections);
-        final Settings settings = new Settings(
-                new WebSpec() {
-                    @Override
-                    public DiscordSpec discord() {
-                        return new DiscordSpec() {};
-                    }
+    }
 
-                    @Override
-                    public AvatarSpec avatars() {
-                        return new AvatarSpec() {};
-                    }
+    private static WebSpec webSpec() {
+        return new WebSpec() {
+            @Override
+            public DiscordSpec discord() {
+                return new DiscordSpec() {};
+            }
 
-                    @Override
-                    public WebAuthnSpec webauthn() {
-                        return new WebAuthnSpec() {};
-                    }
+            @Override
+            public AvatarSpec avatars() {
+                return new AvatarSpec() {};
+            }
 
-                    @Override
-                    public WebPushSpec webPush() {
-                        return new WebPushSpec() {};
-                    }
+            @Override
+            public WebAuthnSpec webauthn() {
+                return new WebAuthnSpec() {};
+            }
 
-                    @Override
-                    public GoogleDriveSpec googleDrive() {
-                        return new GoogleDriveSpec() {};
-                    }
-                },
-                env);
+            @Override
+            public WebPushSpec webPush() {
+                return new WebPushSpec() {};
+            }
 
-        final Javalin app = Javalin.create(cfg -> {
-                    cfg.startup.showJavalinBanner = false;
-                    settings.register(cfg);
-                })
-                .start("127.0.0.1", 0);
-        try {
-            final HttpResponse<String> response = HttpClient.newHttpClient()
-                    .send(
-                            HttpRequest.newBuilder(
-                                            URI.create("http://127.0.0.1:" + app.port() + "/api/system/environment"))
-                                    .GET()
-                                    .build(),
-                            HttpResponse.BodyHandlers.ofString());
-            assertEquals(200, response.statusCode());
-            final String body = response.body();
-            assertFalse(body.contains("super-secret-totp"), body);
-            assertFalse(body.contains("super-secret-discord"), body);
-            assertFalse(body.contains("super-secret-agent"), body);
-            assertTrue(body.contains("\"port\":8080"), body);
-            assertTrue(body.contains("\"discordClientSecretConfigured\":true"), body);
-            assertTrue(body.contains("\"totpKeyConfigured\":true"), body);
-            assertTrue(body.contains("\"backupKeyConfigured\":false"), body);
-            assertTrue(body.contains("\"agentTokenConfigured\":true"), body);
-            assertTrue(body.contains("\"bunqTokenConfigured\":false"), body);
-        } finally {
-            app.stop();
-        }
+            @Override
+            public GoogleDriveSpec googleDrive() {
+                return new GoogleDriveSpec() {};
+            }
+        };
     }
 }

@@ -36,6 +36,10 @@ import eu.nordtal.season.messagerendering.MessageRenderer;
 import eu.nordtal.season.messagerendering.Names;
 import eu.nordtal.season.messagerendering.ToneColours;
 import eu.nordtal.season.messages.Messages;
+import eu.nordtal.season.proxy.ProxyState.Loaded;
+import eu.nordtal.season.proxy.ProxyState.Reads;
+import eu.nordtal.season.proxy.ProxyState.Shared;
+import eu.nordtal.season.proxy.ProxyState.Updates;
 import eu.nordtal.season.proxy.command.CommandGate;
 import eu.nordtal.season.proxy.command.CommandTrees;
 import eu.nordtal.season.proxy.command.InfoTexts;
@@ -59,7 +63,6 @@ import eu.nordtal.season.proxy.gate.WaitingRooms;
 import eu.nordtal.season.proxy.launch.LaunchCountdown;
 import eu.nordtal.season.proxy.online.OnlineWriter;
 import eu.nordtal.season.proxy.pack.AccessQueue;
-import eu.nordtal.season.proxy.pack.PackKind;
 import eu.nordtal.season.proxy.pack.PackMessages;
 import eu.nordtal.season.proxy.pack.PackStation;
 import eu.nordtal.season.proxy.pack.WaitingBook;
@@ -152,52 +155,6 @@ public final class ProxyPlugin {
     private @Nullable SignalHub numberSignals;
     private @Nullable PlaytimeWriter playtime;
     private Scheduler.@Nullable Task heartbeat;
-
-    /** The settings groups and the pool. */
-    private record Loaded(
-            HikariDataSource pool,
-            DatabaseSpec database,
-            GateSpec gate,
-            GateServersSpec gateServers,
-            Setting<PackSpec> pack,
-            PublishedPackStore publishedPackStore,
-            AtomicReference<Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack>> publishedPacks,
-            NetworkSpec network,
-            Messages messages,
-            DatabaseSettings settings,
-            Setting<eu.nordtal.season.settings.ColoursSpec> coloursSetting,
-            AtomicReference<ToneColours> colours,
-            Setting<LanguageAndTimeSpec> languageAndTime,
-            Setting<PlayersSpec> players,
-            Setting<PrestigeSpec> prestigeSetting,
-            Setting<SeasonSpec> season,
-            Setting<QueueSpec> queue) {}
-
-    /** The objects that several features use. */
-    private record Shared(
-            Loaded loaded,
-            AccessDirectory access,
-            LoginRoster roster,
-            MessageRenderer renderer,
-            GateMessages gateMessages,
-            FallbackCache fallback,
-            NetworkServers servers,
-            ProxyRole role,
-            SeasonRouting routing,
-            SeasonWatch seasonWatch,
-            ParkedSeats parkedSeats,
-            SwapStore swaps,
-            @Nullable InetSocketAddress publicAddress,
-            @Nullable InetSocketAddress standbyAddress,
-            BackendHealth backendHealth,
-            Homecoming homecoming,
-            AtomicReference<PlayerRouter> routerRef) {}
-
-    /** The two update tasks that the signal hub triggers. */
-    private record Updates(RestartWatch restartWatch, Evacuation evacuation) {}
-
-    /** The two further checks that the signal hub triggers. */
-    private record Reads(ProxySwap swap, ExpiryWatch expiry) {}
 
     @Inject
     public ProxyPlugin(final ProxyServer proxy, final Logger logger, @DataDirectory final Path dataDirectory) {
@@ -745,54 +702,29 @@ public final class ProxyPlugin {
         }
     }
 
-    /** Reads the live groups again: pack, players, crests, season and queue. An invalid change keeps the old values. */
+    /** Reads the live groups again: pack, colours, language, players, crests, season and queue. */
     private void reloadNetwork(final Loaded loaded, final PackStation packs) {
-        if (reloadSetting("resource pack setting", loaded.pack())) {
-            logPack(
-                    loaded.pack().get(),
-                    java.util.Objects.requireNonNullElse(loaded.publishedPacks().get(), Map.of()),
-                    "resource pack changed");
-            final var _ = packs.packChanged();
-        }
-        if (reloadSetting("network colours", loaded.coloursSetting())) {
-            loaded.colours()
-                    .set(ToneColours.parse(
-                            Colours.declared(loaded.coloursSetting().get()), logger::warn));
-        }
-        if (reloadSetting("language and time", loaded.languageAndTime())) {
-            languages = NetworkSettings.languages(loaded.languageAndTime().get());
-        }
-        reloadSetting("network setting", loaded.players());
-        if (reloadSetting("prestige tiers", loaded.prestigeSetting())) {
-            prestige = NetworkSettings.prestige(loaded.prestigeSetting().get());
-        }
-        reloadSetting("season setting", loaded.season());
-        reloadSetting("queue interval", loaded.queue());
-    }
-
-    private boolean reloadSetting(final String label, final Setting<?> setting) {
-        try {
-            return setting.reload();
-        } catch (final SettingsException refused) {
-            logger.warn("{} refused, running value kept: cause={}", label, refused.getMessage());
-            return false;
-        }
+        ProxySettingsReload.reloadAll(
+                logger,
+                loaded.pack(),
+                loaded.publishedPacks(),
+                packs,
+                loaded.coloursSetting(),
+                loaded.colours(),
+                loaded.languageAndTime(),
+                updated -> languages = updated,
+                loaded.players(),
+                loaded.prestigeSetting(),
+                updated -> prestige = updated,
+                loaded.season(),
+                loaded.queue());
     }
 
     private void logPack(
             final PackSpec pack,
             final Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack> published,
             final String event) {
-        if (pack.enabled()) {
-            logger.info(
-                    "{}: sha1={} map_sha1={} force={}",
-                    event,
-                    PackKind.LANGUAGE.sha1(published),
-                    PackKind.MAP.sha1(published),
-                    pack.force());
-        } else {
-            logger.warn("resource pack disabled");
-        }
+        ProxySettingsReload.logPack(logger, pack, published, event);
     }
 
     /** Runs the evacuation first and the proxy swap second. */

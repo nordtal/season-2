@@ -13,6 +13,7 @@ import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.npc.Npc;
 import eu.nordtal.season.database.npc.NpcStore;
 import eu.nordtal.season.database.setting.SettingRule;
+import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.displaytags.DisplayTags;
 import eu.nordtal.season.displaytags.config.spec.NameTagConfigurationSpec;
 import eu.nordtal.season.messagerendering.Names;
@@ -432,44 +433,24 @@ public final class SmpPlugin extends NordtalPlugin {
         if (!(value instanceof final MilestonesSpec milestones)) {
             return null;
         }
+        final Milestones.Result result = Milestones.read(milestones);
+        final List<String> problems = new ArrayList<>();
+        final String refusal = milestonesRefusal(result, problems::add);
+        if (refusal != null) {
+            final String sentence = refusal + ": " + String.join("; ", problems);
+            final MilestoneTrack loadedTrack = result.track();
+            if (loadedTrack == null) {
+                return new SettingRefused(group.name(), SettingRule.TRACK, sentence);
+            }
+            final TrackValidation.Problem first = TrackNames.validate(loadedTrack, TrackNames.Server.running())
+                    .getFirst();
+            final String objective = first.objectiveKey() == null ? first.milestoneKey() : first.objectiveKey();
+            return new SettingRefused(group.name(), SettingRule.OBJECTIVE_NAMES, objective, sentence);
+        }
         final StoredProgress stored = trackRows == null
                 ? StoredProgress.none()
                 : new StoredProgress(trackRows.storedMilestones(), trackRows.storedObjectives());
-        return checkMilestones(group.name(), milestones, stored, TrackNames.Server.running());
-    }
-
-    /** Checks a candidate milestones group against parsing, stored progress and the server's registries. */
-    static @Nullable SettingRefused checkMilestones(
-            final String groupName,
-            final MilestonesSpec milestones,
-            final StoredProgress stored,
-            final TrackNames.Server server) {
-        final Milestones.Result result = Milestones.read(milestones);
-        final MilestoneTrack loadedTrack = result.track();
-        if (loadedTrack == null) {
-            final String sentence = "the milestones group could not be parsed into a track at all: "
-                    + String.join(
-                            "; ",
-                            result.problems().stream().map(Object::toString).toList());
-            return new SettingRefused(groupName, SettingRule.TRACK, sentence);
-        }
-        final List<TrackValidation.Problem> progressProblems = TrackValidation.validate(loadedTrack, stored);
-        if (!progressProblems.isEmpty()) {
-            final String sentence = "the milestones group conflicts with stored progress: "
-                    + String.join(
-                            "; ",
-                            progressProblems.stream().map(Object::toString).toList());
-            return new SettingRefused(groupName, SettingRule.TRACK, sentence);
-        }
-        final List<TrackValidation.Problem> unknown = TrackNames.validate(loadedTrack, server);
-        if (unknown.isEmpty()) {
-            return null;
-        }
-        final String sentence = "the milestones group names what this server does not have: "
-                + String.join("; ", unknown.stream().map(Object::toString).toList());
-        final TrackValidation.Problem first = unknown.getFirst();
-        final String objective = first.objectiveKey() == null ? first.milestoneKey() : first.objectiveKey();
-        return new SettingRefused(groupName, SettingRule.OBJECTIVE_NAMES, objective, sentence);
+        return MilestoneProgressCheck.check(group.name(), Objects.requireNonNull(result.track()), stored);
     }
 
     /** Returns why the server does not start with this track, or null, and hands each problem to {@code problems}. */
@@ -683,7 +664,6 @@ public final class SmpPlugin extends NordtalPlugin {
                 nameTagSettings,
                 () -> scheduler.onMain(() -> nameTags.reload(nameTagSettings.get())));
         reload(problems, "the border", borderSettings, () -> scheduler.onMain(worlds::applyFixedBorders));
-        // The boards draw themselves again on the next refresh.
         reload(problems, "the boards", boardSettings, () -> scheduler.onMain(Objects.requireNonNull(boards)::stop));
         reload(
                 problems,
@@ -694,7 +674,6 @@ public final class SmpPlugin extends NordtalPlugin {
                             .apply(customBorderSettings.get(), getServer().getOnlinePlayers());
                     applyCustomLimit();
                 }));
-        // A dialogue reads the settings as it starts, so a reload alone applies them.
         reload(problems, "the NPC dialogues", npcDialogueSettings, () -> {});
         reload(
                 problems,
@@ -707,7 +686,6 @@ public final class SmpPlugin extends NordtalPlugin {
                 spawnExceptionsSettings,
                 () -> scheduler.onMain(
                         () -> Objects.requireNonNull(spawnExceptions).apply(spawnExceptionsSettings.get())));
-        // These are read where they are used, so a reload alone applies them.
         reload(problems, "the wheel", wheelSettings, () -> {});
         reload(problems, "the advancement awards", awardSettings, () -> {});
         reload(
@@ -744,7 +722,6 @@ public final class SmpPlugin extends NordtalPlugin {
 
             final List<TrackValidation.Problem> problems;
             if (candidate == null) {
-                // The track could not be parsed.
                 problems = reloaded.problems();
             } else {
                 problems = new ArrayList<>(TrackValidation.validate(
@@ -756,12 +733,12 @@ public final class SmpPlugin extends NordtalPlugin {
                 problems.forEach(problem -> getLogger().severe("milestone track problem found: problem=" + problem));
                 trackProblems =
                         problems.stream().map(TrackValidation.Problem::toString).toList();
-                settingStore().problem(getName(), "milestones", String.join("; ", trackProblems));
+                SettingStore.using(pool()).problem(getName(), "milestones", String.join("; ", trackProblems));
             } else {
                 // ensureRows runs first, so the track stays unchanged if it throws.
                 ensureRows(candidate);
                 trackProblems = List.of();
-                settingStore().problem(getName(), "milestones", null);
+                SettingStore.using(pool()).problem(getName(), "milestones", null);
                 track = candidate;
                 completeWhateverTheNewTargetsAlreadyReach();
                 PaperScheduler.of(this).execute(this::loadSeasonState);
@@ -772,11 +749,7 @@ public final class SmpPlugin extends NordtalPlugin {
         }
     }
 
-    /**
-     * Writes one row per milestone and one per objective in one transaction.
-     * The transaction keeps the targets that {@code ObjectiveEngine#credit} reads from being half updated.
-     * A completed objective keeps the target it was paid at, and the log names each one the file declares otherwise.
-     */
+    /** Writes one row per milestone and objective in one transaction; completed objectives keep their paid target. */
     private void ensureRows(final MilestoneTrack definition) {
         jdbi().useTransaction(handle -> {
             for (final Milestone milestone : definition.milestones()) {
@@ -797,15 +770,11 @@ public final class SmpPlugin extends NordtalPlugin {
         });
     }
 
-    /**
-     * Reads the track progress and sets the border of Nordtal.
-     * It takes the size of the completed milestones, or the start border before any of them unlocks a border.
-     */
+    /** Reads the track progress and sets the border of Nordtal from the completed milestones. */
     void loadSeasonState() {
         final MilestoneTrack now = track;
         ensureRows(now);
         final List<String> completed = trackRows.completedMilestoneKeys();
-        // If a reset happens after the read, the count differs and the activation changes nothing.
         if (trackRows.activeMilestoneKey().isEmpty()) {
             now.next(completed).ifPresent(next -> {
                 if (trackRows.activateAfter(next.key(), completed.size()) > 0) {
@@ -814,7 +783,6 @@ public final class SmpPlugin extends NordtalPlugin {
             });
         }
         season.refresh(completed, now);
-
         PaperScheduler.of(this).onMain(() -> {
             Objects.requireNonNull(borderWall)
                     .regions(season.borderRegions(), getServer().getOnlinePlayers());

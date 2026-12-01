@@ -367,7 +367,6 @@ class MessagesApiIntegrationTest {
         assertTrue(refused.body().contains("greeting"), refused.body());
     }
 
-    /** Tests that a network language is offered before a bundle has it and that tones are per service. */
     @Test
     void theTextsNameTheNetworksLanguagesAndEachServicesColoursAndAPreviewNamesTheServiceAskedFor() throws Exception {
         PluginJars.smp(
@@ -385,15 +384,14 @@ class MessagesApiIntegrationTest {
                 "language-and-time",
                 java.util.Map.of("languages", "[\"de\", \"en\", \"nl\"]"),
                 Actor.STEWARD,
-                current -> true);
-        settings.change("smp", "colours", java.util.Map.of("bad", "\"#123456\""), Actor.STEWARD, current -> true);
-
+                c -> true);
+        settings.change(
+                SettingStore.NETWORK, "colours", java.util.Map.of("bad", "\"#123456\""), Actor.STEWARD, c -> true);
         final JsonObject texts = GSON.fromJson(get("/api/messages"), JsonObject.class);
         assertEquals(GSON.fromJson("[\"en\", \"de\", \"nl\"]", JsonArray.class), texts.getAsJsonArray("languages"));
         final JsonObject smp = texts.getAsJsonObject("colours").getAsJsonObject("smp");
         assertEquals("#123456", smp.get("bad").getAsString());
         assertEquals(Tone.GOOD.hex(), smp.get("good").getAsString());
-
         send("POST", "/api/message-preview", """
                 {"bundle": "smp/smp", "key": "greeting", "language": "nl", "text": "<bad>Hallo</bad>", "shown": "CHAT",
                  "service": "smp"}

@@ -300,13 +300,21 @@ public final class Web {
         this.alertMonitor = wiring.monitor();
         this.alertRouter = wiring.router();
         this.alerts = new AlertRoutes(this::requireSession, wiring.monitor(), wiring.preferences());
-        this.push = new PushEndpoints(
-                this::requireSession,
-                localPushSubscriptions,
-                wiring.router(),
-                WebPushSender.keysOf(config.webPush(), webEnvironment.webPush().privateKey()));
+        this.push = pushEndpointsOf(config, webEnvironment, localPushSubscriptions, wiring);
         watchLive(this.live, data, clock);
         this.overrides = MessageOverrideStore.using(data.dataSource());
+    }
+
+    private PushEndpoints pushEndpointsOf(
+            final WebSpec config,
+            final eu.nordtal.season.steward.config.WebEnvironmentSpec webEnvironment,
+            final PushSubscriptions subscriptions,
+            final AlertWiring wiring) {
+        return new PushEndpoints(
+                this::requireSession,
+                subscriptions,
+                wiring.router(),
+                WebPushSender.keysOf(config.webPush(), webEnvironment.webPush().privateKey()));
     }
 
     private Profile profileOf(

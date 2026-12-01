@@ -168,30 +168,14 @@ public final class StewardPreview {
             final Data data = new Data(database, Clock.systemUTC());
             final AgentClient client = new AgentClient(agent.client());
             final WebSpec config = config(options.port(), discord);
-            final eu.nordtal.season.steward.config.WebEnvironmentSpec webEnv = previewWebEnvironment(options.port());
+            final eu.nordtal.season.steward.config.WebEnvironmentSpec webEnv =
+                    StewardPreviewEnv.web(options.port(), PREVIEW_TOTP_KEY);
             final String discordBase = discord.start(0);
             final Web web = new Web(
                     config,
                     webEnv,
                     eu.nordtal.season.steward.settings.Settings.SystemEnvironment.of(
-                            webEnv,
-                            new eu.nordtal.season.steward.config.StewardEnvironmentSpec() {
-                                @Override
-                                public BunqSecrets bunq() {
-                                    return new BunqSecrets() {};
-                                }
-
-                                @Override
-                                public AgentSecrets agent() {
-                                    return new AgentSecrets() {
-                                        @Override
-                                        public String token() {
-                                            return "preview-agent-token";
-                                        }
-                                    };
-                                }
-                            },
-                            STAND_IN_ENDPOINTS),
+                            webEnv, StewardPreviewEnv.STEWARD, STAND_IN_ENDPOINTS),
                     () -> new Thresholds(85, 90, 36),
                     new DiscordAuth(config.discord(), webEnv.discord().clientSecret(), config.publicUrl(), discordBase),
                     stackOf(configs, client, database, data, scheduler),
@@ -716,50 +700,6 @@ public final class StewardPreview {
             @Override
             public GoogleDriveSpec googleDrive() {
                 return PREVIEW_DRIVE;
-            }
-        };
-    }
-
-    private static eu.nordtal.season.steward.config.WebEnvironmentSpec previewWebEnvironment(final int port) {
-        return new eu.nordtal.season.steward.config.WebEnvironmentSpec() {
-            @Override
-            public int port() {
-                return port;
-            }
-
-            @Override
-            public String totpKey() {
-                return PREVIEW_TOTP_KEY;
-            }
-
-            @Override
-            public String backupKey() {
-                return PREVIEW_TOTP_KEY;
-            }
-
-            @Override
-            public DiscordSecrets discord() {
-                return new DiscordSecrets() {
-                    @Override
-                    public String clientSecret() {
-                        return StandInDiscord.CLIENT_SECRET;
-                    }
-                };
-            }
-
-            @Override
-            public GoogleDriveSecrets googleDrive() {
-                return new GoogleDriveSecrets() {
-                    @Override
-                    public String clientSecret() {
-                        return "preview";
-                    }
-                };
-            }
-
-            @Override
-            public WebPushSecrets webPush() {
-                return new WebPushSecrets() {};
             }
         };
     }

@@ -72,7 +72,7 @@ const NORDTAL_SECTIONS: Record<string, string[]> = {
   World: ["Border", "Distances", "Spawn", "Spawn exceptions", "Worlds"],
   Play: ["Duels", "Gameplay"],
   Rewards: ["Awards", "Milestones", "Wheel"],
-  Appearance: ["Colours", "Nametags", "Sounds"],
+  Appearance: ["Nametags"],
 }
 
 /** Returns what leads a row: an image's address, else the markup of its icon. */

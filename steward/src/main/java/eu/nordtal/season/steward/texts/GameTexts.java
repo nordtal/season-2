@@ -297,8 +297,7 @@ public interface GameTexts {
     MessageRef noLoadout();
 
     @Name("Loadout line")
-    MessageRef loadoutLine(
-            @Arg("amount") @Example("16") int amount, @Arg("name") @Example("Golden Apple") String name);
+    MessageRef loadoutLine(@Arg("amount") @Example("16") int amount, @Arg("name") @Example("Golden Apple") String name);
 
     @Name("Area")
     MessageRef area();

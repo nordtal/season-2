@@ -43,6 +43,9 @@ export function StewardServiceSettings({ title, focus }: TopicViewProps) {
   )
 }
 
+/** Paths edited by `BunqFields`, used to scope partial `steward/steward` panels. */
+export const BUNQ_PATHS = ["bunq.poll-interval-seconds", "bunq.recent-payment-count"] as const
+
 /** Reusable bunq polling fields shared between System settings and the inline Payments panel. */
 export function BunqFields({ steward }: { steward: SettingGroupState<"steward/steward"> }) {
   return (

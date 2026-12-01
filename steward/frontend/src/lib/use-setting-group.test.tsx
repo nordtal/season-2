@@ -3,7 +3,7 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { clearDraft } from "@/lib/drafts"
+import { clearDraft, draftValue, setDraftValue } from "@/lib/drafts"
 import { configSaved } from "@/lib/query-fixtures"
 import { documentOf } from "@/lib/setting-fixtures"
 import type { GroupId } from "@/lib/setting-groups"
@@ -13,6 +13,7 @@ import { combined, useSettingGroup } from "@/lib/use-setting-group"
 const ID = "smp/deaths-and-graves"
 const BOARDS = "smp/boards"
 const WALLS = "smp/custom-border"
+const STEWARD = "steward/steward"
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
@@ -51,6 +52,7 @@ afterEach(() => {
   clearDraft(ID)
   clearDraft(BOARDS)
   clearDraft(WALLS)
+  clearDraft(STEWARD)
   vi.unstubAllGlobals()
 })
 
@@ -238,5 +240,40 @@ describe("useSettingGroup", () => {
 
     expect(result.current.environmentOverridden("death-penalty")).toBe(true)
     expect(result.current.environmentOverridden("grave-max-age-hours")).toBe(false)
+  })
+
+  it("scopes changes, errors, save, and discard to visible paths without touching hidden draft keys", async () => {
+    const puts = backend(
+      () => json(configSaved(documentOf(STEWARD, { update: { at: "03:30", days: ["SUNDAY"] } }, "r2"))),
+      STEWARD,
+      { "http-timeout-seconds": 15, update: { at: "", days: ["SUNDAY"] } },
+    )
+    setDraftValue(STEWARD, "http-timeout-seconds", -5)
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(() => useSettingGroup(STEWARD, { paths: ["update.at", "update.days"] }), { wrapper })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    expect(result.current.changes).toBe(0)
+    expect(result.current.errors).toEqual([])
+    expect(result.current.batchPayload()).toBeNull()
+
+    act(() => result.current.set("update.at", "03:30"))
+    expect(result.current.changes).toBe(1)
+    expect(result.current.batchPayload()?.request.changes).toEqual({ "update.at": "03:30" })
+
+    act(() => result.current.discard())
+    expect(result.current.changes).toBe(0)
+    expect(draftValue(STEWARD, "update.at")).toBeUndefined()
+    expect(draftValue(STEWARD, "http-timeout-seconds")).toBe(-5)
+
+    act(() => result.current.set("update.at", "03:30"))
+    act(() => result.current.save())
+    await waitFor(() => expect(result.current.changes).toBe(0))
+    expect(puts).toEqual([{ revision: "r1", changes: { "update.at": "03:30" } }])
+    expect(draftValue(STEWARD, "http-timeout-seconds")).toBe(-5)
   })
 })

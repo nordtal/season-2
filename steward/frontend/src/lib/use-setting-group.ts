@@ -99,12 +99,28 @@ export type SettingGroupState<G extends GroupId> = SavableGroup & {
   unread: (path: string, problem: string | null) => void
 }
 
-/** Reads and edits the group `service/name`. A value set back to the stored value leaves the draft. */
-export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> {
+/** Reads and edits the group `service/name`, optionally scoped to a subset of its setting paths. */
+export function useSettingGroup<G extends GroupId>(
+  id: G,
+  options?: { paths?: readonly SettingPath<G>[] },
+): SettingGroupState<G> {
   const group = settingGroup(id)
   const query = useConfig(id)
   const mutation = useSaveConfig(id)
-  const draft = useDraft<Json>(id, isJsonRecord)
+  const rawDraft = useDraft<Json>(id, isJsonRecord)
+  const scopeKey = options?.paths === undefined ? null : options.paths.join("\0")
+  const scope = useMemo(
+    () => (scopeKey === null ? null : new Set(scopeKey === "" ? [] : scopeKey.split("\0"))),
+    [scopeKey],
+  )
+  const draft = useMemo(() => {
+    if (scope === null) return rawDraft
+    const scoped: Record<string, Json> = {}
+    for (const [path, value] of Object.entries(rawDraft)) {
+      if (scope.has(path)) scoped[path] = value
+    }
+    return scoped
+  }, [rawDraft, scope])
   const [unreadTexts, setUnread] = useState<Unread>({})
   const [sent, setSent] = useState<string | null>(null)
   const [batchError, setBatchError] = useState<Error | null>(null)
@@ -130,8 +146,13 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
     const found = breaches(group.schema, values, skipped)
     const byId = breachesById(group.schema, refusal === null ? found : [...found, refusal])
     for (const [path, problem] of Object.entries(unreadTexts)) byId.set(path, problem)
+    if (scope !== null) {
+      for (const path of byId.keys()) {
+        if (!scope.has(leafOf(group.schema, path))) byId.delete(path)
+      }
+    }
     return byId
-  }, [group, values, skipped, refusal, unreadTexts])
+  }, [group, values, skipped, refusal, unreadTexts, scope])
 
   const set = useCallback(
     (path: string, value: Json) => {
@@ -229,7 +250,7 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
       )
     },
     discard: () => {
-      clearDraft(id)
+      clearDraft(id, scope ?? undefined)
       setUnread({})
       setSent(null)
       setBatchError(null)

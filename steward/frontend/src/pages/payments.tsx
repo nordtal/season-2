@@ -32,7 +32,7 @@ import { Button } from "@/components/ui/button"
 import { FormSection } from "@/components/steward/form-section"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import { PricesFields } from "@/components/steward/settings-topics/prices"
-import { BunqFields } from "@/components/steward/settings-topics/steward-service"
+import { BUNQ_PATHS, BunqFields } from "@/components/steward/settings-topics/steward-service"
 import { useSettingGroup } from "@/lib/use-setting-group"
 
 const PAYMENTS_PAGE_SIZE = 50
@@ -425,7 +425,7 @@ export function PaymentsPage() {
 
 function PaymentSettingsPanels() {
   const prices = useSettingGroup("network/prices")
-  const steward = useSettingGroup("steward/steward")
+  const steward = useSettingGroup("steward/steward", { paths: BUNQ_PATHS })
   return (
     <SettingsWorkspace title={t("steward.settings-kit.payment-settings")} groups={[prices, steward]} embedded>
       <PricesFields prices={prices} />

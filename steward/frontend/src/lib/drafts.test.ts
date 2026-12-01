@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest"
 
-import { clearSavedDraft, draftValue, resetDrafts, setDraftValue } from "@/lib/drafts"
+import { clearDraft, clearSavedDraft, draftValue, resetDrafts, setDraftValue } from "@/lib/drafts"
 
 afterEach(() => {
   resetDrafts()
@@ -31,5 +31,19 @@ describe("clearSavedDraft", () => {
     setDraftValue("texts", "bundle/key", { en: ["Hello", "Edited"] })
     clearSavedDraft("texts", { "bundle/key": saved })
     expect(draftValue("texts", "bundle/key")).toEqual({ en: ["Hello", "Edited"] })
+  })
+})
+
+describe("clearDraft", () => {
+  it("drops only scoped keys when a key set is given and keeps unrelated draft entries", () => {
+    setDraftValue("steward/steward", "http-timeout-seconds", 25)
+    setDraftValue("steward/steward", "update.at", "03:30")
+    setDraftValue("steward/steward", "update.days", ["SUNDAY"])
+
+    clearDraft("steward/steward", new Set(["update.at", "update.days"]))
+
+    expect(draftValue("steward/steward", "update.at")).toBeUndefined()
+    expect(draftValue("steward/steward", "update.days")).toBeUndefined()
+    expect(draftValue("steward/steward", "http-timeout-seconds")).toBe(25)
   })
 })

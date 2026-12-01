@@ -2,11 +2,17 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { PaymentsPage, PaymentsTable } from "@/pages/payments"
+import { clearDraft, draftValue, setDraftValue } from "@/lib/drafts"
+import { changesOf, configSaved } from "@/lib/query-fixtures"
+import { documentOf } from "@/lib/setting-fixtures"
+import { asInput } from "@/lib/test-elements"
 import { toast } from "sonner"
 import { assertElement, backend, draw, requestBody, rowFor } from "@/pages/access.fixtures"
 
 afterEach(() => {
   cleanup()
+  clearDraft("network/prices")
+  clearDraft("steward/steward")
   vi.unstubAllGlobals()
 })
 
@@ -256,5 +262,63 @@ describe("PaymentsPage - the figures wrap cleanly and skip /api/people", () => {
     expect(compactRow.querySelector('td[data-label="Person"]')).toBeNull()
     expect(compactRow.querySelector('td[data-label="Status"]')?.getAttribute("style")).toContain("--phone-line: 2")
     expect(compactRow.querySelector('td[data-label="Days"]')?.getAttribute("style")).toContain("--phone-line: 2")
+  })
+})
+
+describe("PaymentsPage - scoped payment settings panel", () => {
+  it("ignores unrelated steward/steward drafts on dirty state, save, and discard", async () => {
+    const base = backend({ payments: () => [] })
+    const stewardDoc = documentOf(
+      "steward/steward",
+      { "http-timeout-seconds": 15, bunq: { "poll-interval-seconds": 60, "recent-payment-count": 50 } },
+      "rev-1",
+    )
+    const pricesDoc = documentOf("network/prices", {}, "rev-1")
+    let sent: unknown
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) => {
+        if (url === "/api/setting-groups/network/prices") {
+          return new Response(JSON.stringify(pricesDoc), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+        }
+        if (url === "/api/setting-groups/steward/steward") {
+          if (init?.method === "PUT") {
+            sent = requestBody(init)
+            return new Response(JSON.stringify(configSaved(stewardDoc)), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            })
+          }
+          return new Response(JSON.stringify(stewardDoc), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+        }
+        return base(url, init)
+      }),
+    )
+
+    setDraftValue("steward/steward", "http-timeout-seconds", 45)
+    draw(<PaymentsPage />)
+
+    const panel = within(await screen.findByRole("region", { name: "Prices and bunq" }))
+    const pollInput = asInput(await panel.findByLabelText(/^Poll interval/))
+    expect(panel.queryByRole("button", { name: "Save" })).toBeNull()
+
+    fireEvent.change(pollInput, { target: { value: "90" } })
+    fireEvent.click(panel.getByRole("button", { name: "Discard" }))
+    expect(draftValue("steward/steward", "http-timeout-seconds")).toBe(45)
+    expect(draftValue("steward/steward", "bunq.poll-interval-seconds")).toBeUndefined()
+
+    fireEvent.change(pollInput, { target: { value: "90" } })
+    fireEvent.click(panel.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(sent).toBeTruthy())
+    expect(changesOf(sent)).toEqual({ "bunq.poll-interval-seconds": 90 })
+    expect(draftValue("steward/steward", "http-timeout-seconds")).toBe(45)
   })
 })

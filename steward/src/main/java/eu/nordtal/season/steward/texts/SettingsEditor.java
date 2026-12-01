@@ -40,6 +40,9 @@ public interface SettingsEditor {
     @Name("Changed")
     MessageRef changed();
 
+    @Name("Changed settings of a topic")
+    MessageRef changedCount(@Arg("count") @Example("3") int count);
+
     @Name("No match")
     MessageRef noMatch();
 

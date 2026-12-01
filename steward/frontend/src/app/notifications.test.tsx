@@ -110,7 +110,7 @@ function backend(
       }
       if (url === "/api/web-push/test") return new Response(null, { status: 204 })
       if (url === "/api/setting-groups") {
-        return json(200, over.noAlertsFile ? [] : [{ ...alertsFile(), writable: over.writable ?? true }])
+        return json(200, over.noAlertsFile ? [] : [{ ...alertsFile(), writable: over.writable ?? true, overrides: {} }])
       }
       if (url === `/api/setting-groups/${ALERTS}`) {
         if (method === "PUT") {

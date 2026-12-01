@@ -67,6 +67,23 @@ describe("the settings sidebar", () => {
     ])
   })
 
+  it("counts the changed settings of every group a topic edits, and shows nothing where none changed", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        "smp/worlds": documentOf("smp/worlds", { "world-nether": "underworld" }),
+        "smp/distances": documentOf("smp/distances", { "view-distance": 6, "simulation-distance": 4 }),
+        "smp/wheel": documentOf("smp/wheel"),
+      }),
+    )
+
+    draw(<Settings service="smp" />)
+
+    const worlds = await screen.findByRole("button", { name: "Worlds and distances 3 changed settings" })
+    expect(worlds.textContent).toContain("3")
+    expect(screen.getByRole("button", { name: "Wheel" }).textContent?.trim()).toBe("Wheel")
+  })
+
   it("opens a hand-crafted topic workspace when a topic is clicked", async () => {
     vi.stubGlobal("fetch", backend({ "smp/worlds": { ...documentOf("smp/worlds"), live: false } }))
 

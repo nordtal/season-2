@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest"
 
-import type { ConfigDocument, ConfigLocation } from "@/lib/api"
-import { documentOf } from "@/lib/setting-fixtures"
+import type { ConfigLocation } from "@/lib/api"
+import { locationOf } from "@/lib/setting-fixtures"
 import {
+  breadcrumb,
   rankValue,
   searchValue,
   matchesQuery,
@@ -22,12 +23,13 @@ function entry(over: Partial<SearchableSetting> & { path: string }): SearchableS
     label: over.path,
     explanation: "",
     valueText: "",
+    trail: [],
     ...over,
   }
 }
 
 function location(over: Partial<ConfigLocation> & { path: string; name: string }): ConfigLocation {
-  return { service: "steward", label: "", live: true, readable: true, writable: true, ...over }
+  return { service: "steward", label: "", live: true, readable: true, writable: true, overrides: {}, ...over }
 }
 
 describe("entryHaystack / matchesQuery", () => {
@@ -66,41 +68,59 @@ describe("entryHaystack / matchesQuery", () => {
 
   it("RED, then fixed: a secret or unknown value must never be findable by that value", () => {
     const token = "MTA1NzE4.super-secret-discord-token"
-    const doc = documentOf("steward/steward", {})
-    const leaked: ConfigDocument = { ...doc, values: { ...doc.values, "api-key": token } }
-    expect(searchAcross([{ location: leaked, document: leaked }], token)).toEqual([])
+    expect(searchAcross([locationOf("steward/steward", { "api-key": token })], token)).toEqual([])
   })
 
   it("still finds schema settings in the same group by label or path", () => {
-    const doc = documentOf("steward/steward", {})
-    const hits = searchAcross([{ location: doc, document: doc }], "bunq.poll-interval-seconds")
+    const hits = searchAcross([locationOf("steward/steward")], "bunq.poll-interval-seconds")
     expect(hits.length).toBe(1)
   })
 })
 
+describe("breadcrumb", () => {
+  it("leaves out a place that only repeats the one before it", () => {
+    expect(breadcrumb(["Hunger Games", "Hunger Games", "Lobby"])).toBe("Hunger Games › Lobby")
+    expect(breadcrumb(["SMP", undefined, "Border"])).toBe("SMP › Border")
+  })
+})
+
 describe("searchAcross", () => {
-  it("pairs a hit with the file it lives in, across several files", () => {
-    const steward: ConfigDocument = documentOf("steward/alerts", { "disk-percent": 8081 })
-    const proxy: ConfigDocument = documentOf("proxy/gate", { "link-code-ttl-minutes": 8081 })
+  it("pairs a hit with the group it lives in, across several groups", () => {
     const hits = searchAcross(
       [
-        { location: steward, document: steward },
-        { location: proxy, document: proxy },
+        locationOf("steward/alerts", { "disk-percent": 8081 }),
+        locationOf("proxy/gate", { "link-code-ttl-minutes": 8081 }),
       ],
       "8081",
     )
     expect(hits.map((hit) => hit.location.path).toSorted()).toEqual(["proxy/gate", "steward/alerts"])
   })
 
-  it("skips a file whose document has not loaded yet", () => {
-    const loc = location({ path: "steward/web", name: "web" })
-    const hits = searchAcross([{ location: loc, document: undefined }], "anything")
-    expect(hits).toEqual([])
+  it("finds a setting by its default while nobody changed it", () => {
+    const hits = searchAcross([locationOf("smp/worlds")], "nordtal_nether")
+    expect(hits.map((hit) => hit.entry.path)).toEqual(["world-nether"])
   })
 
-  it("returns nothing for an empty query without looking at any document", () => {
-    const steward = documentOf("steward/web", { "base-url": "https://steward.example:8081" })
-    expect(searchAcross([{ location: steward, document: steward }], "")).toEqual([])
+  it("finds a changed setting by its change and no longer by its default", () => {
+    const changed = [locationOf("smp/worlds", { "world-nether": "underworld" })]
+    expect(searchAcross(changed, "underworld").map((hit) => hit.entry.path)).toEqual(["world-nether"])
+    expect(searchAcross(changed, "nordtal_nether")).toEqual([])
+  })
+
+  it("names the groups above a nested setting and finds it by them", () => {
+    const hits = searchAcross([locationOf("smp/border")], "border centre")
+    expect(hits.map((hit) => [hit.entry.path, hit.entry.trail])).toEqual([
+      ["border-centre.x", ["Border centre"]],
+      ["border-centre.z", ["Border centre"]],
+    ])
+  })
+
+  it("skips a group the static index does not know", () => {
+    expect(searchAcross([location({ path: "steward/gone", name: "gone" })], "anything")).toEqual([])
+  })
+
+  it("returns nothing for an empty query", () => {
+    expect(searchAcross([locationOf("steward/web", { "public-url": "https://steward.example:8081" })], "")).toEqual([])
   })
 })
 

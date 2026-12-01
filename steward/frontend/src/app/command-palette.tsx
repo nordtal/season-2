@@ -18,17 +18,18 @@ import { RUN_KIND_SEARCH_TERMS } from "@/app/run-search-terms"
 import type { ConfigLocation, PluginFile, Run, Service } from "@/lib/api"
 import { runPath } from "@/lib/run-path"
 import { dateTime } from "@/lib/format"
-import {
-  useConfigDocuments,
-  useConfigs,
-  usePluginFilesOf,
-  useRuns,
-  useServices,
-  useTranslationSearch,
-} from "@/lib/queries"
+import { useConfigs, usePluginFilesOf, useRuns, useServices, useTranslationSearch } from "@/lib/queries"
 import { Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { topicLink, topicOfGroup } from "@/lib/settings-registry"
-import { entryHaystack, rankHits, rankValue, searchAcross, searchValue, setPendingJump } from "@/lib/settings-search"
+import {
+  breadcrumb,
+  entryHaystack,
+  rankHits,
+  rankValue,
+  searchAcross,
+  searchValue,
+  setPendingJump,
+} from "@/lib/settings-search"
 import { TranslationHits } from "@/app/translation-hits"
 import { DIALOGUE_FILE, NETWORK, NETWORK_PAGE } from "@/components/steward/settings"
 import { pluginFileId, pluginLabel } from "@/lib/settings-tree"
@@ -91,9 +92,8 @@ export function CommandPalette() {
   const groups = useNavigation()
   const runs = useRuns(20, open).data ?? []
 
-  const locations = useConfigs(open).data ?? NO_CONFIGS
-  const paths = React.useMemo(() => locations.map((location) => location.path), [locations])
-  const documents = useConfigDocuments(paths, open && search.trim().length > 0)
+  const configs = useConfigs(open)
+  const locations = configs.data ?? NO_CONFIGS
 
   const services = useServices(open && search.trim().length > 0).data?.services ?? NO_SERVICES
   const withPlugins = React.useMemo(
@@ -107,15 +107,12 @@ export function CommandPalette() {
   const reading =
     open &&
     search.trim().length > 0 &&
-    (documents.some((query) => query.isPending) ||
-      translations.isPending ||
-      pluginFiles.some((query) => query.isPending))
+    (configs.isPending || translations.isPending || pluginFiles.some((query) => query.isPending))
 
   const settingsHits = React.useMemo(() => {
     if (!search.trim()) return []
-    const configPairs = locations.map((location, index) => ({ location, document: documents[index]?.data }))
-    return rankHits(searchAcross(configPairs, search), search)
-  }, [locations, documents, search])
+    return rankHits(searchAcross(locations, search), search)
+  }, [locations, search])
 
   const pluginHits = React.useMemo(
     () =>
@@ -339,11 +336,16 @@ export function CommandPalette() {
                         search: { tab: "settings", file: hit.location.path },
                       })
                     }}
-                    className="min-h-control gap-2.5"
+                    className="min-h-control items-start gap-2.5 py-1.5"
                   >
-                    <TERM_ICON.settings aria-hidden className="text-muted-foreground" />
-                    <span className="min-w-0 flex-1 truncate">{hit.entry.label}</span>
-                    <HitDetail where={`${serviceTitle(service)}, ${group}`} text={hit.entry.valueText} />
+                    <TERM_ICON.settings aria-hidden className="mt-0.5 text-muted-foreground" />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate">{hit.entry.label}</span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {breadcrumb([serviceTitle(service), group, ...hit.entry.trail])}
+                      </span>
+                    </span>
+                    <HitDetail text={hit.entry.valueText} />
                   </CommandItem>
                 )
               })}
@@ -356,13 +358,12 @@ export function CommandPalette() {
   )
 }
 
-function HitDetail({ where, text }: { where: string; text: string | null | undefined }) {
+function HitDetail({ where, text }: { where?: string; text: string | null | undefined }) {
   const flat = (text ?? "").replace(/\s+/g, " ").trim()
   const short = flat.length > 40 ? `${flat.slice(0, 39)}…` : flat
   return (
     <CommandShortcut className="max-w-9/20 truncate text-xs tracking-normal text-muted-foreground max-sm:hidden">
-      {where}
-      {short ? ` ${short}` : null}
+      {[where, short].filter(Boolean).join(" ")}
     </CommandShortcut>
   )
 }

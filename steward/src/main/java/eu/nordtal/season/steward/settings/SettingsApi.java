@@ -15,6 +15,7 @@ import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.http.BadRequestResponse;
 import io.javalin.http.Context;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,15 +55,27 @@ public final class SettingsApi {
         this.trial = trial;
     }
 
+    /** Answers every group with its changed values, read in one query, so a search or an index asks nothing else. */
     public void list(final Context ctx) {
-        ctx.json(store.groups().stream().map(SettingsDocument::describe).toList());
+        ctx.json(summaries());
     }
 
-    public List<Object> read() {
+    /** Returns every group with its changed values. The live settings topic changes its version when this changes. */
+    public List<SettingsDocument.Location> summaries() {
         final List<SettingStore.Group> groups = store.groups();
-        final List<String> services =
-                groups.stream().map(SettingStore.Group::service).distinct().toList();
-        return List.of(groups.stream().map(SettingsDocument::describe).toList(), store.overrides(services));
+        final Map<String, List<SettingStore.Value>> stored = new HashMap<>();
+        for (final SettingStore.Value value : store.overrides(
+                groups.stream().map(SettingStore.Group::service).distinct().toList())) {
+            stored.computeIfAbsent(value.service() + "/" + value.group(), key -> new ArrayList<>())
+                    .add(value);
+        }
+        return groups.stream()
+                .map(group -> SettingsDocument.of(
+                                group,
+                                stored.getOrDefault(group.service() + "/" + group.name(), List.of()),
+                                key -> null)
+                        .location())
+                .toList();
     }
 
     public void one(final Context ctx) {

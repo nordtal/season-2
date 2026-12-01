@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
-import { ApiError, type PluginFile } from "@/lib/api"
+import { ApiError, type ConfigLocation, type PluginFile } from "@/lib/api"
 import { setOpened, useDirtyFiles, useOpened } from "@/lib/drafts"
 import { useConfigs, usePluginFiles, useService } from "@/lib/queries"
 import {
@@ -135,7 +135,7 @@ export function ServiceSettings({
         ) : (
           <>
             {SETTINGS_SECTIONS.map(({ id: sectionId, title: sectionTitle }) => {
-              const rows = sectionRows(sectionId, topics, dirtyIds)
+              const rows = sectionRows(sectionId, topics, dirtyIds, configs.data ?? [])
               if (rows.length === 0) return null
               const heading = sectionTitle()
               return (
@@ -147,6 +147,7 @@ export function ServiceSettings({
                       item={row.item}
                       selected={row.id === (topic ? topicFile(topic.id) : shown)}
                       dirty={row.dirty}
+                      changed={row.changed}
                       onSelect={() => onFile(row.id)}
                     />
                   ))}
@@ -296,13 +297,17 @@ function sectionRows(
   section: SettingsSection,
   topics: SettingsTopic[],
   dirtyIds: ReadonlySet<string>,
-): { id: string; item: { label: string; readable: boolean; writable: boolean }; dirty: boolean }[] {
+  locations: readonly ConfigLocation[],
+): { id: string; item: { label: string; readable: boolean; writable: boolean }; dirty: boolean; changed: number }[] {
   return topics
     .filter((entry) => entry.section === section)
     .map((entry) => ({
       id: topicFile(entry.id),
       item: { label: entry.title(), readable: true, writable: true },
       dirty: groupsOf(entry).some((group) => dirtyIds.has(group)),
+      changed: locations
+        .filter((location) => Object.hasOwn(entry.fields, location.path))
+        .reduce((sum, location) => sum + Object.keys(location.overrides).length, 0),
     }))
     .toSorted((a, b) => a.item.label.localeCompare(b.item.label))
 }
@@ -311,12 +316,15 @@ function FileRow({
   item,
   selected,
   dirty,
+  changed = 0,
   icon,
   onSelect,
 }: {
   item: { label: string; readable: boolean; writable: boolean }
   selected: boolean
   dirty: boolean
+  /** How many values of the row's groups an admin changed. */
+  changed?: number
   icon?: ReactNode
   onSelect: () => void
 }) {
@@ -347,6 +355,14 @@ function FileRow({
     >
       {icon}
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      {/* The space keeps the label and the spoken count apart, and a flex row draws none. */}
+      {changed > 0 ? " " : null}
+      {changed > 0 ? (
+        <span className="text-xs text-muted-foreground tnum">
+          <span aria-hidden>{changed}</span>
+          <span className="sr-only">{t("steward.settings.changed-count", { count: changed })}</span>
+        </span>
+      ) : null}
       {dirty ? <DraftDot /> : null}
       {!item.readable ? (
         <LockIcon className="size-3.5 shrink-0" aria-label={t("steward.settings.not-readable")} />

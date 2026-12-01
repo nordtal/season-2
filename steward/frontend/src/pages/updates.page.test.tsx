@@ -49,7 +49,16 @@ function backend(over: { schedule?: unknown; put?: (body: unknown) => Response; 
   return vi.fn<(url: string, init?: { method?: string; body?: string }) => Promise<Response>>(async (url, init) => {
     if (url === "/api/setting-groups") {
       return json(200, [
-        { service: "steward", name: "steward", path: FILE, label: "", live: true, readable: true, writable: true },
+        {
+          service: "steward",
+          name: "steward",
+          path: FILE,
+          label: "",
+          live: true,
+          readable: true,
+          writable: true,
+          overrides: {},
+        },
       ])
     }
     if (url === `/api/setting-groups/${FILE}`) {

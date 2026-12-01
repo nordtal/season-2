@@ -66,16 +66,26 @@ public final class SettingsDocument {
         return new SettingsDocument(group, stored, names);
     }
 
-    static Location describe(final SettingStore.Group group) {
+    /** Returns where the group lives and the values an admin changed, each at its path and without a secret. */
+    Location location() {
+        final JsonObject clean = cleanValues();
+        final Map<String, JsonElement> changed = new LinkedHashMap<>();
+        for (final String path : overriddenPaths) {
+            final JsonElement held = at(clean, path);
+            if (held != null) {
+                changed.put(path, held);
+            }
+        }
         return new Location(
                 group.service(),
                 group.name(),
                 group.service() + "/" + group.name(),
-                label(JsonParser.parseString(group.schema()).getAsJsonObject(), group.name()),
+                label(schema, group.name()),
                 group.live(),
                 group.problem(),
                 true,
-                true);
+                true,
+                changed);
     }
 
     /** Returns a fingerprint of the stored rows. A save sends it back, and a change in between is a conflict. */
@@ -91,26 +101,30 @@ public final class SettingsDocument {
     }
 
     Document document() {
-        final Location location = describe(group);
-        final JsonObject clean = values.deepCopy();
-        filled(schema, clean);
-        stripSecrets(schema, clean);
         final Map<String, ChoiceLabels> labels = new LinkedHashMap<>();
         collectChoiceLabels(schema, "", labels);
         return new Document(
-                location.service(),
-                location.name(),
-                location.path(),
-                location.label(),
-                location.live(),
-                location.problem(),
-                location.readable(),
-                location.writable(),
+                group.service(),
+                group.name(),
+                group.service() + "/" + group.name(),
+                label(schema, group.name()),
+                group.live(),
+                group.problem(),
+                true,
+                true,
                 revision,
-                clean,
+                cleanValues(),
                 overriddenPaths,
                 group.environment().stream().sorted().toList(),
                 labels.isEmpty() ? null : labels);
+    }
+
+    /** Returns the values with each list entry filled from its template and every secret removed. */
+    private JsonObject cleanValues() {
+        final JsonObject clean = values.deepCopy();
+        filled(schema, clean);
+        stripSecrets(schema, clean);
+        return clean;
     }
 
     private void stripSecrets(final JsonObject node, final JsonObject target) {
@@ -341,6 +355,7 @@ public final class SettingsDocument {
         SECTIONS
     }
 
+    /** @param overrides each value an admin changed by its dotted path, never a secret */
     public record Location(
             String service,
             String name,
@@ -349,7 +364,8 @@ public final class SettingsDocument {
             boolean live,
             @Nullable String problem,
             boolean readable,
-            boolean writable) {}
+            boolean writable,
+            Map<String, JsonElement> overrides) {}
 
     /** @param revision the fingerprint of the stored rows */
     public record Document(

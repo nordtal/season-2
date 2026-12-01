@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import eu.nordtal.season.common.id.Actor;
@@ -33,6 +34,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -149,6 +151,20 @@ class SettingsApiTest {
     }
 
     @Test
+    void theGroupListCarriesEachChangedValueByItsPathAndNoSecret() throws Exception {
+        store.settings("smp").load(EXAMPLE);
+        store.set("smp", "example", "motd", "Hi");
+        store.set("smp", "example", "token", "stored-token");
+        store.settings("steward").load(Group.of("web", WebSpec.class));
+
+        final Map<String, Map<String, JsonElement>> overrides = api().summaries().stream()
+                .collect(Collectors.toMap(SettingsDocument.Location::path, SettingsDocument.Location::overrides));
+
+        assertEquals(Map.of("motd", JsonParser.parseString("\"Hi\"")), overrides.get("smp/example"));
+        assertEquals(Map.of(), overrides.get("steward/web"));
+    }
+
+    @Test
     void batchSaveCommitsAtomicallyAndRollsBackOnRevisionConflict() throws Exception {
         store.settings("smp").load(EXAMPLE);
         store.settings("steward").load(Group.of("web", WebSpec.class));
@@ -201,8 +217,8 @@ class SettingsApiTest {
                 "session-days", body.getAsJsonObject("refusal").get("setting").getAsString());
     }
 
-    private void startServer() {
-        final SettingsApi api = new SettingsApi(
+    private SettingsApi api() {
+        return new SettingsApi(
                 store,
                 new AgentClient(new InternalClient(AgentWire.SERVICE, "http://127.0.0.1:1", "", Duration.ofSeconds(1))),
                 unread(),
@@ -210,6 +226,10 @@ class SettingsApiTest {
                     asked.add(service);
                     return verdict;
                 });
+    }
+
+    private void startServer() {
+        final SettingsApi api = api();
         web = Javalin.create(cfg -> {
                     cfg.jsonMapper(new JavalinGson(WireJson.gson(), true));
                     cfg.startup.showJavalinBanner = false;

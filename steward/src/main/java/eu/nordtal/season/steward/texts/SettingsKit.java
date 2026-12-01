@@ -361,4 +361,52 @@ public interface SettingsKit {
 
     @Name("Wheel prize fallback")
     MessageRef wheelPrizeFallback();
+
+    @Name("Payment settings")
+    MessageRef paymentSettings();
+
+    @Name("bunq polling")
+    MessageRef bunqPolling();
+
+    @Name("Environment")
+    MessageRef environment();
+
+    @Name("Environment port")
+    MessageRef environmentPort();
+
+    @Name("Environment agent")
+    MessageRef environmentAgent();
+
+    @Name("Environment bunq")
+    MessageRef environmentBunq();
+
+    @Name("Secret Discord client")
+    MessageRef secretDiscordClient();
+
+    @Name("Secret authenticator")
+    MessageRef secretAuthenticator();
+
+    @Name("Secret backup")
+    MessageRef secretBackup();
+
+    @Name("Secret Plane backup")
+    MessageRef secretPlaneBackup();
+
+    @Name("Secret Google Drive")
+    MessageRef secretGoogleDrive();
+
+    @Name("Secret Web Push")
+    MessageRef secretWebPush();
+
+    @Name("Secret agent")
+    MessageRef secretAgent();
+
+    @Name("Secret bunq")
+    MessageRef secretBunq();
+
+    @Name("Secret configured")
+    MessageRef secretConfigured();
+
+    @Name("Secret not set")
+    MessageRef secretNotSet();
 }

@@ -414,9 +414,9 @@ function PaymentSettingsPanels() {
   const prices = useSettingGroup("network/prices")
   const steward = useSettingGroup("steward/steward")
   return (
-    <SettingsWorkspace title="Prices and bunq" groups={[prices, steward]}>
+    <SettingsWorkspace title={t("steward.settings-kit.payment-settings")} groups={[prices, steward]}>
       <PricesFields prices={prices} />
-      <FormSection title="bunq polling" columns={2}>
+      <FormSection title={t("steward.settings-kit.bunq-polling")} columns={2}>
         <BunqFields steward={steward} />
       </FormSection>
     </SettingsWorkspace>

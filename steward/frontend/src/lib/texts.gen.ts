@@ -2835,6 +2835,7 @@ export type TextArgs = {
   "steward.settings-kit.border-wall": {
     world: Arg["text"]
   }
+  "steward.settings-kit.bunq-polling": Record<string, never>
   "steward.settings-kit.discord-bind": {
     language: Arg["text"]
   }
@@ -2867,6 +2868,10 @@ export type TextArgs = {
   "steward.settings-kit.duplicate": {
     name: Arg["text"]
   }
+  "steward.settings-kit.environment": Record<string, never>
+  "steward.settings-kit.environment-agent": Record<string, never>
+  "steward.settings-kit.environment-bunq": Record<string, never>
+  "steward.settings-kit.environment-port": Record<string, never>
   "steward.settings-kit.gameplay-add-board": Record<string, never>
   "steward.settings-kit.gameplay-board-at": {
     world: Arg["text"]
@@ -2912,6 +2917,7 @@ export type TextArgs = {
     service: Arg["text"]
   }
   "steward.settings-kit.npc-dialogue-defaults": Record<string, never>
+  "steward.settings-kit.payment-settings": Record<string, never>
   "steward.settings-kit.plan-corner": {
     index: Arg["number"]
     area: Arg["text"]
@@ -2939,6 +2945,16 @@ export type TextArgs = {
   "steward.settings-kit.row-actions": Record<string, never>
   "steward.settings-kit.season-players": Record<string, never>
   "steward.settings-kit.season-section": Record<string, never>
+  "steward.settings-kit.secret-agent": Record<string, never>
+  "steward.settings-kit.secret-authenticator": Record<string, never>
+  "steward.settings-kit.secret-backup": Record<string, never>
+  "steward.settings-kit.secret-bunq": Record<string, never>
+  "steward.settings-kit.secret-configured": Record<string, never>
+  "steward.settings-kit.secret-discord-client": Record<string, never>
+  "steward.settings-kit.secret-google-drive": Record<string, never>
+  "steward.settings-kit.secret-not-set": Record<string, never>
+  "steward.settings-kit.secret-plane-backup": Record<string, never>
+  "steward.settings-kit.secret-web-push": Record<string, never>
   "steward.settings-kit.section-appearance": Record<string, never>
   "steward.settings-kit.section-play": Record<string, never>
   "steward.settings-kit.section-rewards": Record<string, never>

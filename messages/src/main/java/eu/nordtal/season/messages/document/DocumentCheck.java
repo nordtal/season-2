@@ -45,7 +45,6 @@ public final class DocumentCheck {
     public static final int FIELD_PLACEHOLDER = 100;
     public static final int CHANNEL_NAME = 100;
 
-    private static final Pattern LANGUAGE = Pattern.compile("[a-z]{2,3}(-[A-Z]{2})?");
     private static final Pattern ACCENT = Pattern.compile("#[0-9a-f]{6}");
     /** A choice compares in kebab case, as {@link Kind#choiceOf} writes it. */
     private static final Pattern KEBAB = Pattern.compile("[a-z0-9][a-z0-9-]*");
@@ -488,12 +487,15 @@ public final class DocumentCheck {
         }
         for (final String language : languages) {
             if (!language.equals(Locales.DEFAULT_TAG) && !text.languages().containsKey(language)) {
-                error(place + " has no text in " + nameOf(language) + ", which the document's other texts have");
+                problems.add(new Problem(
+                        mode == MessageCheck.Mode.PACKAGED,
+                        place + " has no text in " + nameOf(language) + ", which the document's other texts have",
+                        at));
             }
         }
         final Declaration rules = declaration.text(item, limit, oneLine, markup);
         text.languages().forEach((language, versions) -> {
-            if (!LANGUAGE.matcher(language).matches()) {
+            if (!Locales.isValidTag(language)) {
                 error(place + " is in " + language + ", which is no language tag");
             }
             if (versions.isEmpty()) {

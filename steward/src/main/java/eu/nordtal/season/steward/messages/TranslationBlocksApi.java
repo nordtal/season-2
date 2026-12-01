@@ -35,7 +35,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -46,8 +45,6 @@ public final class TranslationBlocksApi {
 
     private static final StewardTexts.Steward.Answer ANSWER =
             StewardTexts.TEXTS.steward().answer();
-
-    private static final Pattern LANGUAGE = Pattern.compile("[a-z]{2,3}(-[a-z0-9]+)*");
 
     private final AdminBlockStore store;
     private final MessagesApi messages;
@@ -274,7 +271,7 @@ public final class TranslationBlocksApi {
 
     private void saveValidated(final AdminBlock block, final Actor actor) {
         final List<Locale> locales = documents.languages();
-        final List<AdminBlock> next = withReplaced(store.blocks(), block);
+        final List<AdminBlock> next = TextRevisions.withReplaced(store.blocks(), block);
         checkCycles(block.key(), next);
 
         final DocumentsApi.Renderer before = documents.renderer(locales);
@@ -290,23 +287,6 @@ public final class TranslationBlocksApi {
             }
         }
         store.save(block, actor);
-    }
-
-    private static List<AdminBlock> withReplaced(final List<AdminBlock> current, final AdminBlock block) {
-        final List<AdminBlock> next = new ArrayList<>();
-        boolean replaced = false;
-        for (final AdminBlock existing : current) {
-            if (existing.key().equals(block.key())) {
-                next.add(block);
-                replaced = true;
-            } else {
-                next.add(existing);
-            }
-        }
-        if (!replaced) {
-            next.add(block);
-        }
-        return next;
     }
 
     private static void checkOwnTexts(final AdminBlock block, final DocumentsApi.Renderer after) {
@@ -526,7 +506,7 @@ public final class TranslationBlocksApi {
         }
         final Map<String, String> texts = new LinkedHashMap<>();
         draft.texts().forEach((language, text) -> {
-            if (!LANGUAGE.matcher(language).matches()) {
+            if (!Locales.isValidTag(language)) {
                 throw new BadRequestResponse(language + " is not a valid language tag.");
             }
             if (text != null && !text.isBlank()) {

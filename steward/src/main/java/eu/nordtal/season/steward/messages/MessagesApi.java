@@ -11,6 +11,7 @@ import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.MessageArg;
 import eu.nordtal.season.internalapi.agent.MessageEntry;
+import eu.nordtal.season.messages.AdminBlock;
 import eu.nordtal.season.messages.MessageOverride;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.messages.Messages;
@@ -49,7 +50,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
@@ -61,9 +61,6 @@ public final class MessagesApi {
 
     /** Steward's own interface texts stay static resources in code and leave Translations. */
     private static final String STEWARD_BUNDLE = MessageSchema.bundle(StewardTexts.class);
-
-    /** A lowercase language tag. */
-    private static final Pattern LANGUAGE = Pattern.compile("[a-z]{2,3}(-[a-z0-9]+)*");
 
     private final PackagedCatalog catalog;
     private final MessageOverrideStore overrides;
@@ -108,7 +105,7 @@ public final class MessagesApi {
      */
     public List<String> save(final Context ctx, final Actor actor) {
         final JsonObject body = TextRevisions.jsonObject(ctx.body());
-        final List<Change> changes = TextRevisions.messageChanges(body, LANGUAGE);
+        final List<Change> changes = TextRevisions.messageChanges(body, Locales.LANGUAGE_TAG);
         final Map<String, String> expectedRevisions = TextRevisions.expectedBundleRevisions(
                 body,
                 ctx.header("If-Match"),
@@ -168,7 +165,7 @@ public final class MessagesApi {
         final String bundle = ctx.queryParamAsClass("bundle", String.class).get();
         final String key = ctx.queryParamAsClass("key", String.class).get();
         final String language = ctx.queryParamAsClass("language", String.class).get();
-        if (!LANGUAGE.matcher(language).matches()) {
+        if (!Locales.isValidTag(language)) {
             throw new BadRequestResponse("A language is a lowercase tag like \"en\", not " + language + ".");
         }
         ctx.json(overrides.versions(bundle, key, language).stream()
@@ -185,9 +182,22 @@ public final class MessagesApi {
      */
     public void blockChanges(final Context ctx) {
         final List<Found> union = union();
+        final JsonObject body = TextRevisions.jsonObject(ctx.body());
+        final @Nullable AdminBlock adminBlock = TextRevisions.adminBlockChange(body);
+        if (adminBlock != null) {
+            final List<Locale> languages = documents.languages();
+            final DocumentsApi.Renderer before = documents.renderer(languages);
+            final DocumentsApi.Renderer after = DocumentsApi.renderer(
+                    languages,
+                    before.blocks(),
+                    TextRevisions.withReplaced(before.adminBlocks(), adminBlock),
+                    before.environment());
+            ctx.json(affectedBetween(Set.of(adminBlock.key()), languages, before, after, union));
+            return;
+        }
         final Map<String, MessageEntry> entries = new HashMap<>();
         union.forEach(found -> entries.put(idOf(found.entry()), found.entry()));
-        final List<Change> changes = TextRevisions.messageChanges(TextRevisions.jsonObject(ctx.body()), LANGUAGE);
+        final List<Change> changes = TextRevisions.messageChanges(body, Locales.LANGUAGE_TAG);
         for (final Change change : changes) {
             if (!entries.containsKey(change.bundle() + "/" + change.key())) {
                 throw new RequestRefused(400, ANSWER.noMessage(change.bundle(), change.key()));
@@ -234,6 +244,15 @@ public final class MessagesApi {
         final List<MessageOverride> rows = rows(blocks, entries, before.blocks());
         final DocumentsApi.Renderer after =
                 DocumentsApi.renderer(languages, rows, before.adminBlocks(), before.environment());
+        return affectedBetween(changed, languages, before, after, union);
+    }
+
+    private BlockChanges affectedBetween(
+            final Set<String> changed,
+            final List<Locale> languages,
+            final DocumentsApi.Renderer before,
+            final DocumentsApi.Renderer after,
+            final List<Found> union) {
         final Set<String> keys = naming(changed, List.of(before, after));
         final List<BlockText> texts = new ArrayList<>();
         for (final Found found : layered(union)) {
@@ -369,7 +388,7 @@ public final class MessagesApi {
         final String key = TextRevisions.stringField(body, "key");
         final String language = TextRevisions.stringField(body, "language");
         final String text = TextRevisions.stringField(body, "text");
-        if (!LANGUAGE.matcher(language).matches()) {
+        if (!Locales.isValidTag(language)) {
             throw new BadRequestResponse("A language is a lowercase tag like \"en\", not " + language + ".");
         }
         final AgentWire.BundleRef location = locate(TextRevisions.stringField(body, "bundle"));
@@ -735,25 +754,8 @@ public final class MessagesApi {
                 colours,
                 places,
                 MessageCatalogMetadata.uses(entries, documents, announcements.get()),
-                revisionsByBundle(union, layered.storedRows()));
-    }
-
-    private static Map<String, String> revisionsByBundle(
-            final List<Found> union, final List<MessageOverride> storedRows) {
-        final Map<String, List<MessageOverride>> byBundle = new TreeMap<>();
-        for (final Found found : union) {
-            byBundle.computeIfAbsent(found.entry().bundle(), ignored -> new ArrayList<>());
-        }
-        // Hash every stored row of each bundle so orphaned keys match JdbiMessageOverrideStore.changeAll.
-        for (final MessageOverride row : storedRows) {
-            final List<MessageOverride> list = byBundle.get(row.bundle());
-            if (list != null) {
-                list.add(row);
-            }
-        }
-        final Map<String, String> revisions = new TreeMap<>();
-        byBundle.forEach((bundle, rows) -> revisions.put(bundle, TextRevisions.ofOverrides(rows)));
-        return Map.copyOf(revisions);
+                TextRevisions.revisionsByBundle(
+                        union.stream().map(found -> found.entry().bundle()).toList(), layered.storedRows()));
     }
 
     /** Returns the network's languages, the default first, and the defaults when the settings cannot be read. */

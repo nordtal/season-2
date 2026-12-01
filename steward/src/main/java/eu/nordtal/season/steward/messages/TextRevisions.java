@@ -4,7 +4,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonSyntaxException;
 import eu.nordtal.season.common.json.Json;
+import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.database.document.DocumentStore;
+import eu.nordtal.season.messages.AdminBlock;
 import eu.nordtal.season.messages.MessageOverride;
 import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.steward.texts.RequestRefused;
@@ -232,6 +234,77 @@ final class TextRevisions {
             variants.add(variant.getAsString());
         }
         return variants;
+    }
+
+    /** Parses an optional {@code adminBlock} payload from {@code POST /api/message-changes}. */
+    static @Nullable AdminBlock adminBlockChange(final JsonObject body) {
+        final JsonElement raw = body.get("adminBlock");
+        if (raw == null || raw.isJsonNull()) {
+            return null;
+        }
+        if (!raw.isJsonObject()) {
+            throw new BadRequestResponse("`adminBlock` has to be an object.");
+        }
+        final JsonObject obj = raw.getAsJsonObject();
+        final String key = stringField(obj, "key");
+        if (!AdminBlock.validKey(key)) {
+            throw new BadRequestResponse(
+                    key + " is not a valid building block key. Use snippets.<name> in lowercase kebab case.");
+        }
+        final TranslationBlocksApi.@Nullable AdminBlockDraft draft =
+                Json.decode(obj.toString(), TranslationBlocksApi.AdminBlockDraft.class);
+        if (draft == null || draft.name() == null || draft.texts() == null) {
+            throw new BadRequestResponse("`adminBlock` requires name and texts.");
+        }
+        final Map<String, String> texts = new LinkedHashMap<>();
+        draft.texts().forEach((language, text) -> {
+            if (!Locales.isValidTag(language)) {
+                throw new BadRequestResponse(language + " is not a valid language tag.");
+            }
+            if (text != null && !text.isBlank()) {
+                texts.put(language, text);
+            }
+        });
+        if (!texts.containsKey(Locales.DEFAULT_TAG)) {
+            throw new BadRequestResponse("Enter an English text for the building block.");
+        }
+        final List<AdminBlock.Parameter> params =
+                draft.parameters() == null ? List.of() : List.copyOf(draft.parameters());
+        return new AdminBlock(key, draft.name().strip(), params, texts);
+    }
+
+    /** Returns {@code current} with {@code block} replacing any existing entry of the same key, or appended. */
+    static List<AdminBlock> withReplaced(final List<AdminBlock> current, final AdminBlock block) {
+        final List<AdminBlock> next = new ArrayList<>();
+        boolean replaced = false;
+        for (final AdminBlock existing : current) {
+            if (existing.key().equals(block.key())) {
+                next.add(block);
+                replaced = true;
+            } else {
+                next.add(existing);
+            }
+        }
+        if (!replaced) {
+            next.add(block);
+        }
+        return next;
+    }
+
+    /** Computes per-bundle revision hashes across every known bundle in {@code bundles}. */
+    static Map<String, String> revisionsByBundle(final List<String> bundles, final List<MessageOverride> storedRows) {
+        final Map<String, List<MessageOverride>> byBundle = new java.util.TreeMap<>();
+        bundles.forEach(bundle -> byBundle.computeIfAbsent(bundle, ignored -> new ArrayList<>()));
+        // Hash every stored row of each bundle so orphaned keys match JdbiMessageOverrideStore.changeAll.
+        for (final MessageOverride row : storedRows) {
+            final List<MessageOverride> list = byBundle.get(row.bundle());
+            if (list != null) {
+                list.add(row);
+            }
+        }
+        final Map<String, String> revisions = new java.util.TreeMap<>();
+        byBundle.forEach((bundle, rows) -> revisions.put(bundle, ofOverrides(rows)));
+        return Map.copyOf(revisions);
     }
 
     private static String sha256(final String text) {

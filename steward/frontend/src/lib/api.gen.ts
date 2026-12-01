@@ -640,6 +640,11 @@ export type MessageVersion = {
   saved: string
 }
 
+export type BlockChanges = {
+  texts: BlockText[]
+  documents: BlockChange[]
+}
+
 export type MessageFallback = {
   bundle: string
   key: string
@@ -1328,6 +1333,23 @@ export type Warning = {
   key: string
   language: string
   text: MessageRef
+}
+
+export type BlockText = {
+  bundle: string
+  key: string
+  language: string
+  before: string
+  after: string
+  breaks: MessageRef[]
+}
+
+export type BlockChange = {
+  declaration: DocumentDeclaration
+  document: Document
+  language: string
+  before: DocumentDrawing
+  after: DocumentDrawing
 }
 
 export type MessageFallbackReason = "STALE" | "REFUSED"

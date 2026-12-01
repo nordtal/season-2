@@ -42,7 +42,6 @@ public final class Announcements {
     /** The name of that document. */
     public static final String TEMPLATE_NAME = "announcement";
 
-    private static final Pattern TAG = Pattern.compile("[a-z]{2,8}");
     private static final Pattern CHANNEL = Pattern.compile("[0-9]{1,32}");
 
     private final AnnouncementBook book;
@@ -202,7 +201,7 @@ public final class Announcements {
             throw new RequestRefused(400, ANSWER.empty());
         }
         for (final Map.Entry<String, String> channel : draft.channels().entrySet()) {
-            if (!TAG.matcher(channel.getKey()).matches()
+            if (!Locales.isValidTag(channel.getKey())
                     || channel.getValue() == null
                     || !CHANNEL.matcher(channel.getValue()).matches()) {
                 throw new RequestRefused(400, ANSWER.notJson());

@@ -25,15 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AskButton, RunPage, savedCount } from "@/pages/operations"
 import { DataTable } from "@/components/steward/data-table"
 import { BackupDestinationsPanel } from "@/pages/backup-destinations"
-import { ScheduleDialog, entryAt, useStewardConfig } from "@/components/steward/group-form"
-
-/** steward-agent's four `backup.retention` keys, in the order the schedule dialog draws them. */
-const RETENTION_KEYS = [
-  "backup.retention.daily",
-  "backup.retention.weekly",
-  "backup.retention.monthly",
-  "backup.retention.collapse-after-days",
-] as const
+import { ScheduleDialog, useBackupConfig } from "@/components/steward/group-form"
 
 /**
  * Everything about the backups. A secret is never drawn. A backup and a restore are runs like every other.
@@ -52,12 +44,6 @@ export function BackupsPage() {
               job="backup"
               empty={t("steward.backup-settings.no-at")}
               noDay={t("steward.backup-settings.no-night")}
-              also={{
-                service: "steward-agent",
-                name: "runs",
-                keys: RETENTION_KEYS,
-                saved: t("steward.backup-settings.retention-saved"),
-              }}
             />
             <RestoreDialog />
             <AskButton kind="BACKUP" variant="default" label={t("steward.backups.back-up-now")} size="sm" />
@@ -81,8 +67,8 @@ function Summary() {
   const backups = useBackups()
   const alerts = useAlerts()
   const schedule = useSchedule()
-  const { document } = useStewardConfig()
-  const at = entryAt(document, "backup.at")?.value
+  const { document } = useBackupConfig()
+  const at = typeof document?.values?.at === "string" ? document.values.at : undefined
 
   const newest = latestBackup(backups.data)
   const localAlerts = alertsForBackups(currentAlerts(alerts), "local")

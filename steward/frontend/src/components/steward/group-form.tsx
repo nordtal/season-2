@@ -1,13 +1,14 @@
-import { useMemo, useState } from "react"
+import { useState } from "react"
 
 import { TERM_ICON } from "@/components/steward/term-icons"
-import type { ConfigChanges, ConfigEntry, ConfigDocument } from "@/lib/api"
 import { announceSave } from "@/lib/announce-save"
 import { useConfig, useConfigs, useSaveConfig } from "@/lib/queries"
+import { settingGroup, valueAt, type GroupId } from "@/lib/setting-groups"
+import type { Json } from "@/lib/setting-rules"
 import { t } from "@/lib/texts"
-import { ScalarControl } from "@/components/steward/config-controls"
 import { Empty, Failure, Loading } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
   ResponsiveDialog,
@@ -21,51 +22,23 @@ import {
 
 /** A group that is not published yet gets no form. */
 export function useStewardConfig() {
-  return useGroupConfig("steward", "steward")
+  return useGroupConfig("steward/steward")
 }
 
-/** A group that is not published yet gets no form. */
-function useGroupConfig(service: string, name: string) {
+/** Reads `network/backup`, returning undefined while unpublished. */
+export function useBackupConfig() {
+  return useGroupConfig("network/backup")
+}
+
+function useGroupConfig(path: GroupId) {
   const configs = useConfigs()
-  const file = configs.data?.find((location) => location.service === service && location.name === name)
+  const file = configs.data?.find((location) => location.path === path)
   const document = useConfig(file?.path ?? "", Boolean(file))
-  /** A query that is not enabled stays pending, so an unpublished group would wait forever. */
   return {
     file: file?.path,
     document: document.data,
     pending: configs.isPending || (Boolean(file) && document.isPending),
   }
-}
-
-export function entryAt(document: ConfigDocument | undefined, path: string): ConfigEntry | undefined {
-  return document?.entries.find((entry) => entry.path === path)
-}
-
-/** `keys` must be a stable reference, or the memo is invalidated on every render. */
-function useConfigDraft(document: ConfigDocument | undefined, keys: readonly string[]) {
-  const [draft, setDraft] = useState<Record<string, string>>({})
-
-  /** The answer to a save is the group as stored, so a write resets the form to it. */
-  const [lastDocument, setLastDocument] = useState(document)
-  if (lastDocument !== document) {
-    setLastDocument(document)
-    setDraft({})
-  }
-
-  const entries = useMemo(
-    () => keys.map((path) => entryAt(document, path)).filter((entry): entry is ConfigEntry => entry !== undefined),
-    [document, keys],
-  )
-
-  const changes: ConfigChanges = {}
-  for (const entry of entries) {
-    const typed = draft[entry.path]
-    if (typed === undefined) continue
-    if (!entry.secret && typed !== (entry.value ?? "")) changes[entry.path] = typed
-  }
-  const changed = Object.keys(changes).length
-
-  return { entries, draft, setDraft, changes, changed }
 }
 
 const WEEKDAYS = [
@@ -78,10 +51,11 @@ const WEEKDAYS = [
   { label: () => t("steward.form.weekday", { day: "sunday" }), value: "SUNDAY" },
 ] as const
 
-/** It reads them by their first three letters, as `NightlyClock` does. */
-function chosenDays(items: string[] | undefined): string[] {
-  if (items === undefined) return []
-  const stems = new Set(items.map((item) => item.trim().slice(0, 3).toUpperCase()))
+function chosenDays(items: unknown): string[] {
+  if (!Array.isArray(items)) return []
+  const stems = new Set(
+    items.filter((item): item is string => typeof item === "string").map((item) => item.trim().slice(0, 3).toUpperCase()),
+  )
   return WEEKDAYS.filter((day) => stems.has(day.value.slice(0, 3))).map((day) => day.value)
 }
 
@@ -131,103 +105,88 @@ function DayPicker({
 export function ChangedCount({ count }: { count: number }) {
   if (count === 0) return null
   return (
-    // Last in the sheet's reversed column, so the count stands above Save as it stands beside it on a desktop.
     <span className="self-center text-sm text-muted-foreground tnum max-sm:order-last sm:mr-auto">
       {t("steward.form.changed", { count })}
     </span>
   )
 }
 
-const NO_KEYS: readonly string[] = []
+const BACKUP_EXTRA_KEYS = [
+  "retention.daily",
+  "retention.weekly",
+  "retention.monthly",
+  "retention.collapse-after-days",
+] as const
 
 /**
- * Edits a clock of Steward's group: its weekdays under `<job>.days` and its time under `<job>.at`, plus the keys of
- * one more group (`also`). Save writes each group that changed, and the dialog closes once every write is stored.
+ * Edits either the backup schedule and retention (`network/backup`) or the update schedule (`steward/steward`).
  */
 export function ScheduleDialog({
   job,
   empty,
   noDay,
-  also,
 }: {
   job: "backup" | "update"
-  /** Shown when Steward's group has no `<job>.at`. */
   empty: string
-  /** Shown while a time is set and no day is picked. */
   noDay: string
-  also?: { service: string; name: string; keys: readonly string[]; saved: string }
 }) {
-  const atKeys = useMemo(() => [`${job}.at`], [job])
-  const daysKey = `${job}.days`
+  const groupId: GroupId = job === "backup" ? "network/backup" : "steward/steward"
+  const atKey = job === "backup" ? "at" : "update.at"
+  const daysKey = job === "backup" ? "days" : "update.days"
+  const extraKeys = job === "backup" ? BACKUP_EXTRA_KEYS : ([] as const)
   const [open, setOpen] = useState(false)
 
-  const { file, document, pending } = useStewardConfig()
+  const { file, document, pending } = useGroupConfig(groupId)
   const save = useSaveConfig(file ?? "")
-  const own = useConfigDraft(document, atKeys)
-  const other = useGroupConfig(also?.service ?? "", also?.name ?? "")
-  const saveOther = useSaveConfig(other.file ?? "")
-  const otherDraft = useConfigDraft(other.document, also?.keys ?? NO_KEYS)
-
-  /** `undefined` until a badge is clicked, so the file's list is drawn. */
+  const schema = settingGroup(groupId).schema
+  const [draft, setDraft] = useState<Record<string, string>>({})
   const [pickedDays, setPickedDays] = useState<string[] | undefined>(undefined)
   const [lastDocument, setLastDocument] = useState(document)
   if (lastDocument !== document) {
     setLastDocument(document)
+    setDraft({})
     setPickedDays(undefined)
   }
 
-  const daysEntry = entryAt(document, daysKey)
-  const fileDays = chosenDays(daysEntry?.items)
+  const values = (document?.values ?? {}) as Json
+  const storedAt = typeof valueAt(values, atKey) === "string" ? (valueAt(values, atKey) as string) : ""
+  const fileDays = chosenDays(valueAt(values, daysKey))
   const days = pickedDays ?? fileDays
   const daysChanged = pickedDays !== undefined && pickedDays.join() !== fileDays.join()
-  const allChanges: ConfigChanges = daysChanged ? { ...own.changes, [daysKey]: days } : own.changes
-  const ownCount = own.changed + (daysChanged ? 1 : 0)
-  const count = ownCount + otherDraft.changed
-  const at = own.draft[`${job}.at`] ?? entryAt(document, `${job}.at`)?.value ?? ""
+  const at = draft[atKey] ?? storedAt
 
-  const saving = save.isPending || saveOther.isPending
-  const writable = Boolean(document?.writable) && (otherDraft.changed === 0 || Boolean(other.document?.writable))
+  const changes: Record<string, Json> = {}
+  if (draft[atKey] !== undefined && draft[atKey] !== storedAt) changes[atKey] = draft[atKey]
+  if (daysChanged) changes[daysKey] = days
+  for (const key of extraKeys) {
+    const raw = valueAt(values, key)
+    const stored = typeof raw === "number" ? String(raw) : ""
+    const typed = draft[key]
+    if (typed !== undefined && typed.trim() !== "" && typed !== stored) {
+      const parsed = Number(typed.trim())
+      if (!Number.isNaN(parsed)) changes[key] = parsed
+    }
+  }
+  const count = Object.keys(changes).length
+  const saving = save.isPending
+  const writable = Boolean(document?.writable)
 
   function toggle(next: boolean) {
     if (saving) return
-    if (next) {
-      save.reset()
-      saveOther.reset()
-    }
+    if (next) save.reset()
     setOpen(next)
   }
 
   async function submit() {
+    if (!document || count === 0) return
     try {
-      if (ownCount > 0 && document) {
-        const saved = await save.mutateAsync({ revision: document.revision, changes: allChanges })
-        announceSave(t("steward.form.schedule-saved"), saved.reload)
-      }
-      if (also && otherDraft.changed > 0 && other.document) {
-        const saved = await saveOther.mutateAsync({ revision: other.document.revision, changes: otherDraft.changes })
-        announceSave(also.saved, saved.reload)
-      }
+      const saved = await save.mutateAsync({ revision: document.revision, changes })
+      announceSave(t("steward.form.schedule-saved"), saved.reload)
       setOpen(false)
     } catch {
       /** The failed mutation's error is drawn in the dialog. */
     }
   }
-
-  const fields = (group: ReturnType<typeof useConfigDraft>, writableGroup: boolean) =>
-    group.entries.map((entry) => (
-      <div key={entry.path} className="flex flex-col gap-1.5">
-        <Label htmlFor={entry.path}>{entry.label || entry.key}</Label>
-        <ScalarControl
-          id={entry.path}
-          entry={entry}
-          value={group.draft[entry.path] ?? (entry.secret ? "" : (entry.value ?? ""))}
-          disabled={!writableGroup || saving}
-          onChange={(value) => group.setDraft((was) => ({ ...was, [entry.path]: value }))}
-        />
-      </div>
-    ))
-
-  const failure = save.error ?? saveOther.error
 
   return (
     <ResponsiveDialog open={open} onOpenChange={toggle}>
@@ -242,9 +201,9 @@ export function ScheduleDialog({
           <ResponsiveDialogTitle>{t("steward.form.schedule")}</ResponsiveDialogTitle>
         </ResponsiveDialogHeader>
 
-        {pending || (also && other.pending) ? (
-          <Loading rows={also ? 5 : 3} />
-        ) : !document || own.entries.length === 0 ? (
+        {pending ? (
+          <Loading rows={job === "backup" ? 5 : 3} />
+        ) : !document ? (
           <Empty title={empty} />
         ) : (
           <div className="flex flex-col gap-4">
@@ -253,14 +212,42 @@ export function ScheduleDialog({
               <DayPicker
                 days={days}
                 labelledBy={`${daysKey}-label`}
-                disabled={!daysEntry || !document.writable || saving}
+                disabled={!writable || saving}
                 onChange={setPickedDays}
               />
               {at.trim() !== "" && days.length === 0 ? <p className="text-xs text-destructive">{noDay}</p> : null}
             </div>
-            {fields(own, document.writable)}
-            {fields(otherDraft, Boolean(other.document?.writable))}
-            {failure ? <Failure error={failure} write /> : null}
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={atKey}>{schema.children?.[atKey]?.label ?? t("steward.form.schedule")}</Label>
+              <Input
+                id={atKey}
+                value={at}
+                disabled={!writable || saving}
+                autoComplete="off"
+                onChange={(event) => setDraft((was) => ({ ...was, [atKey]: event.target.value }))}
+              />
+            </div>
+            {extraKeys.map((key) => {
+              const raw = valueAt(values, key)
+              const stored = typeof raw === "number" ? String(raw) : ""
+              const leaf = key.split(".").at(-1) ?? key
+              const label = schema.children?.retention?.children?.[leaf]?.label ?? leaf
+              return (
+                <div key={key} className="flex flex-col gap-1.5">
+                  <Label htmlFor={key}>{label}</Label>
+                  <Input
+                    id={key}
+                    type="number"
+                    inputMode="numeric"
+                    className="tnum"
+                    value={draft[key] ?? stored}
+                    disabled={!writable || saving}
+                    onChange={(event) => setDraft((was) => ({ ...was, [key]: event.target.value }))}
+                  />
+                </div>
+              )
+            })}
+            {save.error ? <Failure error={save.error} write /> : null}
           </div>
         )}
 

@@ -1,39 +1,44 @@
-import type { ConfigDocument, ConfigEntry, ConfigLocation } from "@/lib/api"
+import type { ConfigDocument, ConfigLocation } from "@/lib/api"
 import type { Language } from "@/lib/message-text"
+import { isGroupId, leafPaths, nodeAt, settingGroup, valueAt } from "@/lib/setting-groups"
+import type { Json } from "@/lib/setting-rules"
 
 /**
- * Settings search for one service's files and for the command palette. Both paths go through these functions, so the rule that a secret is never searched lives in one place.
+ * Settings search for the command palette. Secrets are excluded by `leafPaths` and by `document.values`.
  */
 
-/** A `MAP` entry is a heading with no value of its own, so a hit on it would jump nowhere. */
-export function isSearchable(entry: ConfigEntry): boolean {
-  return entry.kind !== "MAP"
+export type SearchableSetting = {
+  path: string
+  label: string
+  explanation: string
+  valueText: string
 }
 
-/**
- * Returns what one entry is found by, lower-cased: label, path, explanation and, never for a secret, its value. The secret check is repeated, whatever the wire sent.
- */
-export function entryHaystack(entry: ConfigEntry): string {
+function flattenValue(value: Json | undefined): string {
+  if (value === undefined || value === null) return ""
+  if (typeof value === "string") return value
+  if (typeof value === "number" || typeof value === "boolean") return String(value)
+  if (Array.isArray(value)) return value.map(flattenValue).filter(Boolean).join(" ")
+  return Object.values(value).map(flattenValue).filter(Boolean).join(" ")
+}
+
+export function entryHaystack(entry: SearchableSetting): string {
   const parts = [entry.label, entry.path]
   if (entry.explanation) parts.push(entry.explanation)
-  if (!entry.secret) {
-    if (entry.value) parts.push(entry.value)
-    if (entry.items && entry.items.length > 0) parts.push(...entry.items)
-  }
+  if (entry.valueText) parts.push(entry.valueText)
   return parts.join("\n").toLowerCase()
 }
 
-export function matchesQuery(entry: ConfigEntry, query: string): boolean {
+export function matchesQuery(entry: SearchableSetting, query: string): boolean {
   const needle = query.trim().toLowerCase()
   if (!needle) return false
-  if (!isSearchable(entry)) return false
   return entryHaystack(entry).includes(needle)
 }
 
 export type ConfigSettingsHit = {
   kind: "config"
   location: ConfigLocation
-  entry: ConfigEntry
+  entry: SearchableSetting
 }
 
 export function searchAcross(
@@ -43,8 +48,19 @@ export function searchAcross(
   if (!query.trim()) return []
   const hits: ConfigSettingsHit[] = []
   for (const { location, document } of files) {
-    if (!document) continue
-    for (const entry of document.entries) {
+    if (!isGroupId(location.path)) continue
+    const group = settingGroup(location.path)
+    const values = document?.values
+    for (const path of leafPaths(group.schema)) {
+      const node = nodeAt(group.schema, path)
+      if (!node || node.secret) continue
+      const held = values !== undefined && typeof values === "object" && values !== null ? valueAt(values as Json, path) : undefined
+      const entry: SearchableSetting = {
+        path,
+        label: node.label,
+        explanation: node.explanation,
+        valueText: flattenValue(held),
+      }
       if (matchesQuery(entry, query)) hits.push({ kind: "config", location, entry })
     }
   }

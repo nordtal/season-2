@@ -96,16 +96,6 @@ export function Field({
           </Hint>
         ) : null}
       </div>
-      {explanation ? (
-        <p id={explanationId} className="text-caption text-muted-foreground">
-          {explanation}
-        </p>
-      ) : null}
-      {note ? (
-        <p id={noteId} className="text-caption text-muted-foreground">
-          {note}
-        </p>
-      ) : null}
       <div className="flex min-w-0 items-center gap-1">
         <div className={cn("relative min-w-0", WIDTH_CLASS[width])}>
           {control}
@@ -120,6 +110,16 @@ export function Field({
         </div>
         {action}
       </div>
+      {explanation ? (
+        <p id={explanationId} className="text-caption text-muted-foreground">
+          {explanation}
+        </p>
+      ) : null}
+      {note ? (
+        <p id={noteId} className="text-caption text-muted-foreground">
+          {note}
+        </p>
+      ) : null}
       {error ? (
         <p id={errorId} role="alert" className="text-caption text-destructive">
           {error}

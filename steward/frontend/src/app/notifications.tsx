@@ -257,18 +257,21 @@ function useThresholds(state: NotificationActions) {
   const [edited, setEdited] = useState<Record<string, string>>({})
 
   const parsed = document.data ?? null
-  const entries: ConfigEntry[] = parsed?.entries ?? []
-  const rows = THRESHOLDS.map((threshold) => ({
-    ...threshold,
-    entry: entries.find((entry) => entry.path === threshold.path),
-  })).filter((row) => row.entry)
+  const rows = THRESHOLDS.map((threshold) => {
+    const raw = parsed?.values?.[threshold.path]
+    const value = typeof raw === "number" || typeof raw === "string" ? String(raw) : undefined
+    return {
+      ...threshold,
+      entry: value !== undefined ? { value } : undefined,
+    }
+  }).filter((row) => row.entry)
 
   const writable = Boolean(file?.writable) && rows.length === THRESHOLDS.length
-  const changes: Record<string, string> = {}
+  const changes: Record<string, string | number> = {}
   for (const row of rows) {
     const typed = edited[row.path]
     if (typed !== undefined && typed.trim() !== "" && typed !== row.entry?.value) {
-      changes[row.path] = typed.trim()
+      changes[row.path] = Number(typed.trim())
     }
   }
   const count = Object.keys(changes).length

@@ -1,8 +1,14 @@
 import { useCallback, useMemo, useState } from "react"
 
-import { errorMessage, type ConfigDocument } from "@/lib/api"
+import {
+  errorMessage,
+  type ConfigChoiceLabels,
+  type ConfigDocument,
+  type ConfigGroupSaveRequest,
+  type ConfigSaved,
+} from "@/lib/api"
 import { announceSave } from "@/lib/announce-save"
-import { clearDraft, clearSavedDraft, setDraftValue, useDraft } from "@/lib/drafts"
+import { clearDraft, clearSavedDraft, pruneDraftMatches, setDraftValue, useDraft } from "@/lib/drafts"
 import { useConfig, useSaveConfig } from "@/lib/queries"
 import {
   fieldId,
@@ -57,6 +63,12 @@ export type SavableGroup = {
   restartDue: boolean
   save: () => void
   discard: () => void
+  /** Prepares this group's payload for an atomic batch save, or null when clean or unloaded. */
+  batchPayload: () => { request: ConfigGroupSaveRequest; snapshot: Record<string, Json> } | null
+  /** Marks a batch save attempt as completed or failed for this group. */
+  onBatchStarted: (snapshot: Record<string, Json>) => void
+  onBatchSuccess: (saved: ConfigSaved, snapshot: Record<string, Json>) => void
+  onBatchError: (error: Error) => void
 }
 
 /** One setting group as a dedicated UI edits it: typed values over a browser draft, with the server's errors by field. */
@@ -77,6 +89,10 @@ export type SettingGroupState<G extends GroupId> = SavableGroup & {
   reset: (path: string) => void
   /** Whether the value at a control's path differs from its default. */
   differs: (path: string) => boolean
+  /** Whether the host environment overrides the leaf at `path`. */
+  environmentOverridden: (path: string) => boolean
+  /** Plugin-provided labels and icons for the choices at `path`, if any. */
+  choiceLabels: (path: string) => ConfigChoiceLabels | undefined
   /** The broken rule the control at `path` shows, in words. */
   errorAt: (path: string) => string | undefined
   /** Marks a control whose typed text is no value, or clears the mark with `null`. */
@@ -91,6 +107,8 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
   const draft = useDraft<Json>(id, isJsonRecord)
   const [unreadTexts, setUnread] = useState<Unread>({})
   const [sent, setSent] = useState<string | null>(null)
+  const [batchError, setBatchError] = useState<Error | null>(null)
+  const [batchSaving, setBatchSaving] = useState(false)
   const [restartDue, setRestartDue] = useState(false)
   const document = query.data
 
@@ -104,14 +122,10 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
     return merged
   }, [stored, draft])
 
-  const skipped = useMemo(
-    () =>
-      new Set(
-        (document?.entries ?? []).filter((entry) => entry.secret || entry.environmentOverridden).map((e) => e.path),
-      ),
-    [document],
-  )
-  const refusal = sent === JSON.stringify(draft) ? refusalOf(mutation.error) : null
+  const skipped = useMemo(() => new Set(document?.environment ?? []), [document])
+  const savingNow = mutation.isPending || batchSaving
+  const activeError = mutation.error ?? batchError
+  const refusal = sent === JSON.stringify(draft) ? refusalOf(activeError) : null
   const errorsById = useMemo(() => {
     const found = breaches(group.schema, values, skipped)
     const byId = breachesById(group.schema, refusal === null ? found : [...found, refusal])
@@ -121,9 +135,9 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
 
   const set = useCallback(
     (path: string, value: Json) => {
-      setDraftValue(id, path, !mutation.isPending && sameJson(valueAt(stored, path), value) ? undefined : value)
+      setDraftValue(id, path, !savingNow && sameJson(valueAt(stored, path), value) ? undefined : value)
     },
-    [id, stored, mutation.isPending],
+    [id, stored, savingNow],
   )
   const unread = useCallback((path: string, problem: string | null) => {
     setUnread((before) => {
@@ -136,9 +150,8 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
   }, [])
 
   const changes = Object.keys(draft).length
-  const failure = mutation.error
   const saveError =
-    failure === null || refusal !== null || sent !== JSON.stringify(draft) ? null : errorMessage(failure)
+    activeError === null || refusal !== null || sent !== JSON.stringify(draft) ? null : errorMessage(activeError)
 
   const write = (path: string, value: Json) => {
     const leaf = leafOf(group.schema, path)
@@ -180,17 +193,26 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
       const fallback = valueAt(group.defaults, path)
       return fallback !== undefined && !sameJson(valueAt(values, path), fallback)
     },
+    environmentOverridden: (path) => skipped.has(leafOf(group.schema, path)),
+    choiceLabels: (path) => {
+      const schemaPath = path
+        .split(".")
+        .filter((segment) => !/^\d+$/.test(segment))
+        .join(".")
+      return document?.choiceLabels?.[schemaPath]
+    },
     errorAt: (path) => errorsById.get(path),
     unread,
     changes,
     errors: [...errorsById].map(([path, message]) => ({ id: fieldId(id, path), message })),
     saveError,
-    saving: mutation.isPending,
+    saving: savingNow,
     restartDue,
     save: () => {
       if (document === undefined || changes === 0) return
       const label = t("steward.settings.settings-saved", { count: changes })
       const saving = structuredClone(draft)
+      setBatchError(null)
       setSent(JSON.stringify(saving))
       mutation.mutate(
         { revision: document.revision, changes: saving },
@@ -200,6 +222,9 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
             setRestartDue(saved.reload.status === "RESTART_REQUIRED")
             announceSave(label, saved.reload)
           },
+          onError: () => {
+            pruneDraftMatches(id, (path) => valueAt(stored, path))
+          },
         },
       )
     },
@@ -207,6 +232,35 @@ export function useSettingGroup<G extends GroupId>(id: G): SettingGroupState<G> 
       clearDraft(id)
       setUnread({})
       setSent(null)
+      setBatchError(null)
+    },
+    batchPayload: () => {
+      if (document === undefined || changes === 0) return null
+      const snapshot = structuredClone(draft)
+      return {
+        snapshot,
+        request: {
+          service: document.service,
+          name: document.name,
+          revision: document.revision,
+          changes: snapshot,
+        },
+      }
+    },
+    onBatchStarted: (snapshot) => {
+      setBatchError(null)
+      setBatchSaving(true)
+      setSent(JSON.stringify(snapshot))
+    },
+    onBatchSuccess: (saved, snapshot) => {
+      setBatchSaving(false)
+      clearSavedDraft(id, snapshot)
+      setRestartDue(saved.reload.status === "RESTART_REQUIRED")
+    },
+    onBatchError: (error) => {
+      setBatchSaving(false)
+      setBatchError(error)
+      pruneDraftMatches(id, (path) => valueAt(stored, path))
     },
   }
 }

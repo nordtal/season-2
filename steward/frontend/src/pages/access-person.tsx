@@ -24,7 +24,6 @@ import { Entity } from "@/components/steward/entity"
 import { RowActions, type RowAction } from "@/components/steward/row-actions"
 import { AuraDialog, SpinsDialog } from "@/pages/person-smp"
 import { StatusBadge, type Tone } from "@/components/steward/status"
-import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -373,10 +372,10 @@ export function RevokeDialog({
         })
       }}
     >
-      <Alert variant="warning" role="note">
-        <TERM_ICON.warning aria-hidden />
-        <AlertTitle>{t("steward.people.thrown-out")}</AlertTitle>
-      </Alert>
+      <p className="flex items-center gap-2 text-sm text-warning">
+        <TERM_ICON.warning aria-hidden className="size-4 shrink-0" />
+        <span>{t("steward.people.thrown-out")}</span>
+      </p>
     </AskThenAct>
   )
 }
@@ -572,21 +571,21 @@ function rowActions(
   if (on.includeStats) {
     actions.push({
       key: "playtime",
-      label: t("steward.people.playtime"),
+      label: t("steward.people.edit-playtime"),
       icon: <TERM_ICON.playtime aria-hidden />,
       onSelect: on.onPlaytime,
     })
 
     actions.push({
       key: "aura",
-      label: t("steward.people.aura"),
+      label: t("steward.people.edit-aura"),
       icon: <TERM_ICON.aura aria-hidden />,
       onSelect: on.onAura,
     })
 
     actions.push({
       key: "spins",
-      label: t("steward.people.spins"),
+      label: t("steward.people.edit-spins"),
       icon: <TERM_ICON.spins aria-hidden />,
       onSelect: on.onSpins,
     })

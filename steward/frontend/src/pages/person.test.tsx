@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { PersonPage } from "@/pages/person"
-import { assertElement, backend, draw } from "@/pages/access.fixtures"
+import { backend, draw } from "@/pages/access.fixtures"
 
 afterEach(() => {
   cleanup()
@@ -81,7 +81,7 @@ describe("PersonPage - one person on an address of their own", () => {
     expect(await screen.findByText("AliceMC")).toBeTruthy()
     expect(screen.getByRole("button", { name: "Copy Discord ID" }).textContent).toContain(ALLY)
     expect(screen.getByText("Language")).toBeTruthy()
-    expect(screen.getByText("en")).toBeTruthy()
+    expect(screen.getByText("English")).toBeTruthy()
     expect(screen.getByText("Region")).toBeTruthy()
     expect(screen.getByText("us-east")).toBeTruthy()
     expect(screen.getByText("Time zone")).toBeTruthy()
@@ -234,9 +234,9 @@ describe("PersonPage - one person on an address of their own", () => {
 
     fireEvent.click(within(popover).getByRole("button", { name: "Remove stack" }))
     const confirm = await screen.findByRole("alertdialog")
-    expect(within(confirm).getByText("Remove 1 × Frostbite")).toBeTruthy()
+    expect(within(confirm).getByText("Remove 1 × Frostbite?")).toBeTruthy()
     expect(within(confirm).getByText("This permanently deletes the stack from the SMP inventory.")).toBeTruthy()
-    fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }))
+    fireEvent.click(within(confirm).getByRole("button", { name: "Remove stack" }))
 
     await vi.waitFor(() =>
       expect(removed).toEqual([
@@ -266,13 +266,14 @@ describe("PersonPage - one person on an address of their own", () => {
     await screen.findByRole("heading", { level: 1, name: "Ally" })
     openTab(/^inventories$/i)
 
-    const buttons = await screen.findAllByRole("button", { name: "Edit in game" })
-    expect(buttons).toHaveLength(2)
-    fireEvent.click(assertElement(buttons[1] ?? null, "the ender chest's button"))
+    const playerBtn = await screen.findByRole("button", { name: "Edit player inventory in game" })
+    const enderBtn = await screen.findByRole("button", { name: "Edit ender chest in game" })
+    expect(playerBtn).toBeTruthy()
+    fireEvent.click(enderBtn)
 
     await vi.waitFor(() => expect(opened).toEqual([{ server: "smp", container: "ENDER_CHEST" }]))
     fireEvent.mouseDown(screen.getByRole("tab", { name: /Creative/ }))
-    await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Edit in game" })).toBeNull())
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: /Edit .* in game/ })).toBeNull())
   })
 
   it("defaults offline inventories to the most recently saved server and renders fallback glyphs when sprites are missing", async () => {

@@ -5,7 +5,8 @@ import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 
 import type { Grant, Person, PersonDetail } from "@/lib/api"
-import { count, dateTime, NO_VALUE } from "@/lib/format"
+import { count, dateTime, NO_VALUE, regionName } from "@/lib/format"
+import { languageName } from "@/lib/language-names"
 import { choice, span, t } from "@/lib/texts"
 import { useNow } from "@/lib/use-now"
 import { useGrants, usePerson, usePersonPayments } from "@/lib/queries"
@@ -309,12 +310,12 @@ function PersonStats({ detail, tab = "periods" }: { detail?: PersonDetail; tab?:
         />
         <Stat
           label={t("steward.people.language")}
-          value={person?.locale}
+          value={person ? languageName(person.locale) : undefined}
           hint={person ? t("steward.people.last-changed", { at: person.updated }) : undefined}
         />
         <Stat
           label={t("steward.people.country")}
-          value={person ? (person.country ?? t("steward.people.not-chosen")) : undefined}
+          value={person ? (person.country ? regionName(person.country) : t("steward.people.not-chosen")) : undefined}
         />
         <Stat
           label={t("steward.people.time-zone")}
@@ -330,7 +331,7 @@ function PersonStats({ detail, tab = "periods" }: { detail?: PersonDetail; tab?:
 
 /** Returns where a period stands now, judged from the row and not from the roster. */
 function grantTone(grant: Grant, now: number): { label: string; tone: Tone } {
-  if (grant.revoked) return { label: t("steward.people.revoked", { at: grant.revoked }), tone: "down" }
+  if (grant.revoked) return { label: t("steward.people.revoked", { at: grant.revoked }), tone: "idle" }
   if (new Date(grant.validFrom).getTime() > now) {
     return { label: t("steward.people.begins", { at: grant.validFrom }), tone: "idle" }
   }

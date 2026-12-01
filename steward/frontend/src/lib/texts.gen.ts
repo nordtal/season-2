@@ -2111,6 +2111,7 @@ export type TextArgs = {
     total: Arg["text"]
   }
   "steward.payments.all": Record<string, never>
+  "steward.payments.all-statuses": Record<string, never>
   "steward.payments.amount": Record<string, never>
   "steward.payments.count": {
     count: Arg["number"]
@@ -2154,6 +2155,7 @@ export type TextArgs = {
   "steward.payments.reference": Record<string, never>
   "steward.payments.requested": Record<string, never>
   "steward.payments.requests": Record<string, never>
+  "steward.payments.search-hint": Record<string, never>
   "steward.payments.settle": Record<string, never>
   "steward.payments.settle-ask": Record<string, never>
   "steward.payments.settle-note": {
@@ -2208,7 +2210,9 @@ export type TextArgs = {
   "steward.people.details": Record<string, never>
   "steward.people.discord-id-copied": Record<string, never>
   "steward.people.edit-aura": Record<string, never>
-  "steward.people.edit-in-game": Record<string, never>
+  "steward.people.edit-in-game": {
+    container: Arg["choice"]
+  }
   "steward.people.edit-playtime": Record<string, never>
   "steward.people.edit-spins": Record<string, never>
   "steward.people.editor-not-opened": Record<string, never>

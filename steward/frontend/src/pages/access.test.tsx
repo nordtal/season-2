@@ -311,7 +311,7 @@ describe("AccessPage - aura and spins in the list, and settable", () => {
     )
     draw(<AccessPage />)
 
-    await clickRowAction(/^aura$/i)
+    await clickRowAction(/^edit aura$/i)
     const dialog = await screen.findByRole("alertdialog")
     fireEvent.change(within(dialog).getByLabelText(/^aura$/i), { target: { value: "-25" } })
     fireEvent.click(screen.getByRole("button", { name: /^save$/i }))
@@ -331,7 +331,7 @@ describe("AccessPage - aura and spins in the list, and settable", () => {
     )
     draw(<AccessPage />)
 
-    await clickRowAction(/^extra spins$/i)
+    await clickRowAction(/^edit extra spins$/i)
     const spins = within(await screen.findByRole("alertdialog")).getByLabelText(/^extra spins$/i)
     for (const refused of ["-1", "1.5", ""]) {
       fireEvent.change(spins, { target: { value: refused } })
@@ -667,24 +667,24 @@ describe("AccessPage - playing without the resource pack", () => {
     person({ discordId: "520000000000000003", discordUsername: "unlinked" }),
   ]
 
-  it("offers Skip resource pack last among non-destructive actions, and only for somebody with a Minecraft account", async () => {
+  it("offers Exempt from resource pack last among non-destructive actions, and only for somebody with a Minecraft account", async () => {
     vi.stubGlobal("fetch", backend({ people: () => ROSTER }))
     draw(<AccessPage />)
     const actions = await actionsOf("painter")
-    expect(actions.indexOf("Skip resource pack")).toBeGreaterThan(-1)
-    expect(actions.indexOf("Skip resource pack")).toBeLessThan(actions.indexOf("Unlink Minecraft account"))
+    expect(actions.indexOf("Exempt from resource pack")).toBeGreaterThan(-1)
+    expect(actions.indexOf("Exempt from resource pack")).toBeLessThan(actions.indexOf("Unlink Minecraft account"))
     cleanup()
     draw(<AccessPage />)
-    expect(await actionsOf("unlinked")).not.toContain("Skip resource pack")
+    expect(await actionsOf("unlinked")).not.toContain("Exempt from resource pack")
   })
 
-  it("marks an exempt player in the list and offers to enforce the pack again", async () => {
+  it("marks an exempt player in the list and offers to require the pack again", async () => {
     vi.stubGlobal("fetch", backend({ people: () => ROSTER }))
     draw(<AccessPage />)
     const row = await rowFor("exempt")
-    expect(within(row).getByText("No resource pack")).toBeTruthy()
-    expect(within(await rowFor("painter")).queryByText("No resource pack")).toBeNull()
-    expect(await actionsOf("exempt")).toContain("Enforce resource pack")
+    expect(within(row).getByText("Resource pack exempt")).toBeTruthy()
+    expect(within(await rowFor("painter")).queryByText("Resource pack exempt")).toBeNull()
+    expect(await actionsOf("exempt")).toContain("Require resource pack")
   })
 
   it("sends the row's own Discord id to the exemption", async () => {
@@ -693,9 +693,9 @@ describe("AccessPage - playing without the resource pack", () => {
     draw(<AccessPage />)
 
     const scope = await openActions("painter")
-    fireEvent.click(within(scope).getByRole("menuitem", { name: "Skip resource pack" }))
+    fireEvent.click(within(scope).getByRole("menuitem", { name: "Exempt from resource pack" }))
     const dialog = await screen.findByRole("alertdialog")
-    fireEvent.click(within(dialog).getByRole("button", { name: "Skip resource pack" }))
+    fireEvent.click(within(dialog).getByRole("button", { name: "Exempt from resource pack" }))
 
     await waitFor(() => {
       expect(fetched.mock.calls.find(([url]) => url === "/api/pack-exemptions/exempt")).toBeTruthy()

@@ -1,5 +1,5 @@
 import { SpinnerIcon } from "@/components/ui/icons"
-import { useId } from "react"
+import { useId, type ReactNode } from "react"
 
 import { ShortcutKeys } from "@/components/steward/kbd"
 import { Hint } from "@/components/steward/status"
@@ -23,6 +23,7 @@ export function SaveBar({
   saveLabel = t("steward.form.save"),
   savingLabel = t("steward.form.saving"),
   discardLabel = t("steward.form.discard"),
+  extraActions,
   shortcutId,
   className,
 }: {
@@ -37,6 +38,7 @@ export function SaveBar({
   saveLabel?: string
   savingLabel?: string
   discardLabel?: string
+  extraActions?: ReactNode
   shortcutId?: string
   className?: string
 }) {
@@ -71,8 +73,8 @@ export function SaveBar({
         className,
       )}
     >
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="text-label font-medium text-foreground tnum">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <span className="shrink-0 whitespace-nowrap text-label font-medium text-foreground tnum">
           {t("steward.form.changed", { count: changes })}
         </span>
         {error ? (
@@ -80,12 +82,12 @@ export function SaveBar({
             <button
               type="button"
               onClick={onJumpToError}
-              className="truncate rounded-sm text-label text-destructive underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="min-w-0 truncate rounded-sm text-left text-label text-destructive underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               {error}
             </button>
           ) : (
-            <span role="alert" className="truncate text-label text-destructive">
+            <span role="alert" className="min-w-0 truncate text-label text-destructive">
               {error}
             </span>
           )
@@ -99,6 +101,7 @@ export function SaveBar({
         <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={onDiscard}>
           {discardLabel}
         </Button>
+        {extraActions}
         <Hint
           tip={
             <span className="inline-flex items-center gap-1.5">

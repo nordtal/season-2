@@ -15,9 +15,6 @@ public interface TranslationsPage {
     @Name("Service filter")
     MessageRef service();
 
-    @Name("All services")
-    MessageRef allServices();
-
     @Name("Search")
     MessageRef search();
 
@@ -29,21 +26,6 @@ public interface TranslationsPage {
 
     @Name("No item open")
     MessageRef noneOpen();
-
-    @Name("No item open note")
-    MessageRef noneOpenNote();
-
-    @Name("Areas")
-    MessageRef areas();
-
-    @Name("Back")
-    MessageRef back();
-
-    @Name("Not translated")
-    MessageRef untranslated();
-
-    @Name("Not translated count")
-    MessageRef untranslatedCount(@Arg("count") @Example("4") int count);
 
     @Name("Uses count")
     MessageRef usesCount(@Arg("count") @Example("2") int count);
@@ -57,17 +39,77 @@ public interface TranslationsPage {
     @Name("Shared parts")
     MessageRef sharedParts();
 
-    @Name("Block filter")
-    MessageRef blockFilter(@Arg("filter") BlockFilter filter);
+    @Name("Steward scope")
+    MessageRef stewardScope();
 
-    @Name("Block filter label")
-    MessageRef blockFilterLabel();
+    @Name("Surface filter label")
+    MessageRef surfaceLabel();
 
-    /** Which building blocks the list shows, by how many texts and documents use each. */
-    enum BlockFilter {
-        ALL,
-        SHARED,
-        ONE
+    @Name("Kind filter")
+    MessageRef kind(@Arg("kind") ItemKind kind);
+
+    @Name("Kind filter label")
+    MessageRef kindLabel();
+
+    @Name("Status filter")
+    MessageRef status(@Arg("status") ItemStatus status);
+
+    @Name("Status filter label")
+    MessageRef statusLabel();
+
+    @Name("Clear filters")
+    MessageRef clearFilters();
+
+    @Name("Item count")
+    MessageRef count(@Arg("count") @Example("298") int count);
+
+    @Name("Open list")
+    MessageRef openList();
+
+    @Name("Preview")
+    MessageRef preview();
+
+    @Name("Editor")
+    MessageRef editor();
+
+    @Name("Live preview")
+    MessageRef livePreview();
+
+    @Name("Save and next")
+    MessageRef saveAndNext();
+
+    @Name("Shortcut search")
+    MessageRef shortcutSearch();
+
+    @Name("Shortcut next item")
+    MessageRef shortcutNext();
+
+    @Name("Shortcut previous item")
+    MessageRef shortcutPrevious();
+
+    @Name("Shortcut edit item")
+    MessageRef shortcutEdit();
+
+    @Name("Shortcut save and next")
+    MessageRef shortcutSaveNext();
+
+    @Name("Shortcut back to list")
+    MessageRef shortcutBack();
+
+    /** What kind of translation item a filter chip selects. */
+    enum ItemKind {
+        TEXT,
+        DOCUMENT,
+        BLOCK
+    }
+
+    /** Which translation status a filter chip selects. */
+    enum ItemStatus {
+        CHANGED,
+        MISSING,
+        IDENTICAL,
+        FALLEN_BACK,
+        DRAFT
     }
 
     /** The place where a text appears, or the building blocks. */

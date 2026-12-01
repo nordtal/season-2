@@ -51,6 +51,7 @@ import eu.nordtal.season.steward.game.Inventories;
 import eu.nordtal.season.steward.messages.DocumentsApi;
 import eu.nordtal.season.steward.messages.MessagesApi;
 import eu.nordtal.season.steward.messages.TranslationSearch;
+import eu.nordtal.season.steward.messages.TranslationStatus;
 import eu.nordtal.season.steward.metric.Metrics;
 import eu.nordtal.season.steward.npc.NpcApi;
 import eu.nordtal.season.steward.npc.NpcTextMeasure;
@@ -231,6 +232,7 @@ public final class StewardWire {
             Map.entry(Reloading.Status.class, "ReloadStatus"),
             Map.entry(MessagesApi.Texts.class, "MessageTexts"),
             Map.entry(MessagesApi.Text.class, "MessageText"),
+            Map.entry(TranslationStatus.LanguageStatus.class, "TranslationLanguageStatus"),
             Map.entry(MessagesApi.Saved.class, "MessageSaveResult"),
             Map.entry(MessagesApi.Fallback.class, "MessageFallback"),
             Map.entry(MessagesApi.FallbackReason.class, "MessageFallbackReason"),

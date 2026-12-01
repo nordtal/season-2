@@ -1224,6 +1224,7 @@ export type MessageText = {
   path: string
   services: string[]
   previews: Record<string, MessagePreviewTarget>
+  status: TranslationStatus
 }
 
 export type MessageSurface = "GAME" | "DISCORD" | "STEWARD"
@@ -1252,6 +1253,7 @@ export type DocumentView = {
   written?: Document
   outdated: boolean
   adapted: DocumentAdaptation[]
+  status: TranslationStatus
 }
 
 export type SharedPartView = {
@@ -1635,6 +1637,14 @@ export type MessageEntry = {
 
 export type MessagePreviewTarget = "GAME" | "DISCORD"
 
+export type TranslationStatus = {
+  changed: boolean
+  missing: boolean
+  identical: boolean
+  fallenBack: boolean
+  languages: Record<string, TranslationLanguageStatus>
+}
+
 export type DocumentValue = {
   kind: string
   example: string
@@ -1772,6 +1782,13 @@ export type MessageArg = {
   action: boolean
   takes?: string[]
   exampleValue?: unknown
+}
+
+export type TranslationLanguageStatus = {
+  changed: boolean
+  missing: boolean
+  identical: boolean
+  fallenBack: boolean
 }
 
 export type DocumentChange = "SLOT_ADDED" | "SLOT_REMOVED" | "SET_ASIDE"

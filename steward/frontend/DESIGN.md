@@ -36,7 +36,7 @@ every 4px up to 24px, every 8px up to 48px, then 64, 80, 96 and 128px. `SPACING_
 - One component keeps to few steps: one for its padding, one between its parts.
 - `row` and `control` are 32 px with a fine pointer, raised to 40 px for a coarse pointer. `cell` is the
   horizontal padding of a table cell.
-- `sidebar` is 15 rem wide. `rail` is 3.5 rem wide. `page-head` and `savebar` are 3 rem tall.
+- `sidebar` is 15 rem wide. `rail` is 3.5 rem wide. `page-head` and `savebar` are 3 rem tall. On Translations, the sidebar collapses to the icon rail below 1440 px (`app/frames.tsx`, `ui/sidebar.tsx`, `hooks/use-mobile.ts`) so the three panes keep room on 1280 px screens.
 - Field widths follow the value they hold: `field-xs` (6 rem), `field-sm` (10 rem), `field-md` (16 rem),
   `field-lg` (24 rem) or full width. A unit sits as a suffix inside the field. Labels sit above fields in
   one style, aligned on the section's grid.
@@ -45,6 +45,7 @@ every 4px up to 24px, every 8px up to 48px, then 64, 80, 96 and 128px. `SPACING_
 - `list` is the height of a scrolling list inside a page, dialog or drawer.
 - `npc-canvas`, `npc-inspector` and `npc-node` size the NPC dialogue workspace below its head.
 - `settings-workspace` is the height of a settings topic's frame below the page head and its tabs.
+- `translations-workspace`, `translations-list` and `translations-preview` size the Translations three-pane workspace.
 
 ## Surfaces
 
@@ -156,19 +157,22 @@ Every global shortcut is declared once in `src/lib/shortcuts.ts`, shown in its c
 the `?` shortcut sheet (`src/app/shortcuts-sheet.tsx`). Global `keydown` listeners outside the registry fail
 the build. _(checked in `shortcuts-are-listed.test.ts`)_
 
-| Key                                     | Effect                                           |
-| --------------------------------------- | ------------------------------------------------ |
-| `Ctrl/Cmd + K`                          | Open command palette                             |
-| `Ctrl/Cmd + B`                          | Toggle sidebar and icon rail                     |
-| `G` then a letter                       | Go to a sidebar page                             |
-| `Ctrl/Cmd + S`                          | Save the active draft (`SaveBar`)                |
-| `Ctrl/Cmd + Z`, `Shift`, `Ctrl/Cmd + Y` | Undo and redo in the NPC dialogue editor         |
-| `Delete`, `Backspace`, `Enter`          | Delete or edit the selected step in NPC dialogue |
-| `Escape`                                | Clear selection or cancel a drag in NPC dialogue |
-| Arrow keys, with `Shift` for ten blocks | Move the focused corner in a `PlanView`          |
-| `Insert`, `Delete`                      | Add or remove a corner in a `PlanView`           |
-| `Alt` + `Up` or `Down`, `Enter`         | Move a `ListEditor` row, or go down its column   |
-| `?`                                     | Open the keyboard shortcuts sheet                |
+| Key                                     | Effect                                                                                                       |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `Ctrl/Cmd + K`                          | Open command palette                                                                                         |
+| `Ctrl/Cmd + B`                          | Toggle sidebar and icon rail                                                                                 |
+| `G` then a letter                       | Go to a sidebar page                                                                                         |
+| `Ctrl/Cmd + S`                          | Save the active draft (`SaveBar`)                                                                            |
+| `Ctrl/Cmd + Enter`                      | Save and open the next filtered item on Translations                                                         |
+| `/`                                     | Focus the Translations search field                                                                          |
+| `ArrowDown`, `ArrowUp`, `J`, `K`        | Move selection in the Translations list                                                                      |
+| `Ctrl/Cmd + Z`, `Shift`, `Ctrl/Cmd + Y` | Undo and redo in the NPC dialogue editor                                                                     |
+| `Delete`, `Backspace`, `Enter`          | Delete or edit the selected step in NPC dialogue; `Enter` from the Translations list focuses the editor      |
+| `Escape`                                | Clear selection or cancel a drag in NPC dialogue; return to the search field or clear search on Translations |
+| Arrow keys, with `Shift` for ten blocks | Move the focused corner in a `PlanView`                                                                      |
+| `Insert`, `Delete`                      | Add or remove a corner in a `PlanView`                                                                       |
+| `Alt` + `Up` or `Down`, `Enter`         | Move a `ListEditor` row, or go down its column                                                               |
+| `?`                                     | Open the keyboard shortcuts sheet                                                                            |
 
 ## States
 

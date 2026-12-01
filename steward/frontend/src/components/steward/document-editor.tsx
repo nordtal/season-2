@@ -35,7 +35,7 @@ import { ENGLISH, type Language } from "@/lib/message-text"
 import { useDocumentDrawing, useDocuments, useGameAction, useSaveDocument } from "@/lib/queries"
 import { choice, t } from "@/lib/texts"
 import { useDebounced } from "@/lib/use-debounced"
-import { serviceTitle } from "@/lib/words"
+import { useShortcut } from "@/lib/shortcuts"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { RequestIcon } from "@/components/steward/game-actions"
@@ -95,6 +95,8 @@ export function DocumentEditor({
   onDraft,
   language,
   renderActions,
+  hideActions = false,
+  onSaved,
 }: {
   view: DocumentView
   draft: Document
@@ -106,6 +108,10 @@ export function DocumentEditor({
    * itself. Its versions are left out with them. `refused` says whether the draft has a problem a save is refused for.
    */
   renderActions?: (refused: boolean) => ReactNode
+  /** Omits the inline action bar and Mod+S shortcut when the workspace docks a `DocumentSaveBar` outside the scroll pane. */
+  hideActions?: boolean
+  /** Called after a save succeeds. */
+  onSaved?: () => void
 }) {
   const save = useSaveDocument()
   // The same debounced draft the preview draws, so both share one drawing.
@@ -135,10 +141,7 @@ export function DocumentEditor({
   // A modal and a channel's name are no direct message; a game text goes to the admin's player.
   const sendable = view.game || view.declaration.shape === "MESSAGE" || view.declaration.shape === "PLAIN"
   const sendLabel = view.game ? t("steward.message-editor.show-in-game") : t("steward.message-editor.send-in-discord")
-  // The draft as it stands goes to the admin alone: the bot's direct message, or their player in game.
   const send = useGameAction()
-
-  // A restore is a save of the version's document, or of none for the packaged one.
   function submit(document: Document | null = draft) {
     save.mutate(
       { declaration: view.declaration, document },
@@ -146,13 +149,71 @@ export function DocumentEditor({
         onSuccess: () => {
           onDraft(undefined)
           toast.success(t("steward.document-editor.saved", { document: name }))
+          onSaved?.()
         },
       },
     )
   }
 
-  return (
-    <section aria-label={name} className="flex min-w-0 flex-col gap-3">
+  useShortcut(
+    {
+      id: "document.save",
+      keys: "Mod+S",
+      label: t("steward.document-editor.save"),
+      scope: "Editor",
+      allowInInput: true,
+      run: () => {
+        if (changed && !refused && !save.isPending) submit()
+      },
+    },
+    !hideActions && !renderActions && changed,
+  )
+
+  const actionBar = hideActions ? null : (
+    <div className="pointer-events-auto flex min-w-0 flex-1 flex-wrap items-center gap-1 rounded-md border bg-card/95 p-1 backdrop-blur md:gap-2 md:p-2">
+      {sendable ? (
+        <Hint tip={sendLabel}>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label={sendLabel}
+            aria-invalid={send.isError || undefined}
+            disabled={refused || send.isPending}
+            onClick={() =>
+              send.mutate({
+                path: "/api/document-preview",
+                body: { declaration: view.declaration, document: draft, language },
+              })
+            }
+          >
+            <RequestIcon request={send} icon={PaperPlaneTiltIcon} />
+          </Button>
+        </Hint>
+      ) : null}
+      {renderActions ? (
+        renderActions(refused)
+      ) : (
+        <span className="ml-auto flex items-center gap-1 md:gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={!changed || save.isPending}
+            onClick={() => onDraft(undefined)}
+          >
+            {t("steward.document-editor.discard")}
+          </Button>
+          <Button type="button" size="sm" disabled={!changed || refused || save.isPending} onClick={() => submit()}>
+            {t("steward.document-editor.save")}
+          </Button>
+        </span>
+      )}
+    </div>
+  )
+
+  const body = (
+    <>
       {view.outdated ? <Outdated view={view} language={language} /> : null}
       {/* A problem in no part, or in a part the draft no longer has. */}
       <ProblemList problems={problems.filter((problem) => draft.parts[problem.part[0] ?? -1] === undefined)} />
@@ -161,48 +222,17 @@ export function DocumentEditor({
       {renderActions ? null : <DocumentVersions view={view} disabled={save.isPending} onRestore={submit} />}
       {save.error ? <Failure error={save.error} write /> : null}
       {send.error ? <Failure error={send.error} write /> : null}
-      {/* The send and the save stay in reach while a long document scrolls. */}
-      <PinnedRow>
-        <div className="pointer-events-auto flex min-w-0 flex-1 flex-wrap items-center gap-1 rounded-md border bg-card/95 p-1 backdrop-blur md:gap-2 md:p-2">
-          {sendable ? (
-            <Hint tip={sendLabel}>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                aria-label={sendLabel}
-                aria-invalid={send.isError || undefined}
-                disabled={refused || send.isPending}
-                onClick={() =>
-                  send.mutate({
-                    path: "/api/document-preview",
-                    body: { declaration: view.declaration, document: draft, language },
-                  })
-                }
-              >
-                <RequestIcon request={send} icon={PaperPlaneTiltIcon} />
-              </Button>
-            </Hint>
-          ) : null}
-          {renderActions ? (
-            renderActions(refused)
-          ) : (
-            <span className="ml-auto flex items-center gap-1 md:gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={!changed || save.isPending}
-                onClick={() => onDraft(undefined)}
-              >
-                {t("steward.document-editor.discard")}
-              </Button>
-              <Button type="button" disabled={!changed || refused || save.isPending} onClick={() => submit()}>
-                {t("steward.document-editor.save")}
-              </Button>
-            </span>
-          )}
-        </div>
-      </PinnedRow>
+      {actionBar ? <PinnedRow>{actionBar}</PinnedRow> : null}
+    </>
+  )
+
+  if (hideActions) {
+    return <div className="flex min-w-0 flex-col gap-3">{body}</div>
+  }
+
+  return (
+    <section aria-label={name} className="flex min-w-0 flex-col gap-3">
+      {body}
     </section>
   )
 }
@@ -743,37 +773,4 @@ function AddPart({ parts, path, context }: { parts: DocumentPart[]; path: PartPa
   )
 }
 
-/** Whether an admin changed the document, and whether a release changed the packaged one since. */
-export function DocumentMarks({ view }: { view: DocumentView }) {
-  return (
-    <>
-      {/* Several servers ship a game document, each one its own or all one shared. */}
-      {view.game ? (
-        <span className="flex flex-wrap gap-1">
-          {view.services.map((service) => (
-            <Badge key={service} variant="outline" className="h-4 px-1.5 text-badge text-muted-foreground">
-              {serviceTitle(service)}
-            </Badge>
-          ))}
-        </span>
-      ) : null}
-      {view.declaration.englishOnly ? (
-        <Hint tip={t("steward.document-editor.english-only-note")}>
-          <Badge variant="outline" className="shrink-0 text-muted-foreground">
-            {t("steward.document-editor.english-only")}
-          </Badge>
-        </Hint>
-      ) : null}
-      {view.written ? (
-        <Badge variant="outline" className="shrink-0">
-          {t("steward.document-editor.changed")}
-        </Badge>
-      ) : null}
-      {view.written && view.outdated ? (
-        <Badge variant="outline" className="shrink-0 text-warning">
-          {t("steward.document-editor.outdated")}
-        </Badge>
-      ) : null}
-    </>
-  )
-}
+export { DocumentMarks } from "@/components/steward/document-fields"

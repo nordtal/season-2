@@ -458,8 +458,8 @@ public final class MessagesApi {
         for (final AgentWire.BundleRef location : agent.bundles()) {
             for (final MessageEntry entry :
                     agent.bundle(location.service(), location.module()).entries()) {
-                final Found found =
-                        byId.computeIfAbsent(idOf(entry), id -> new Found(entry, location, new ArrayList<>()));
+                final Found found = byId.computeIfAbsent(
+                        idOf(entry), id -> new Found(entry, location, new ArrayList<>(), Map.of()));
                 if (!found.services().contains(location.service())) {
                     found.services().add(location.service());
                 }
@@ -471,19 +471,25 @@ public final class MessagesApi {
     private List<Found> layered(final List<Found> union) {
         final Set<String> bundles =
                 union.stream().map(found -> found.entry().bundle()).collect(Collectors.toSet());
-        // Maps bundle/key to language to variant number to text.
-        final Map<String, Map<String, TreeMap<Integer, String>>> stored = new HashMap<>();
-        for (final MessageOverride row : overrides.overrides(bundles)) {
+        final List<MessageOverride> storedRows = overrides.overrides(bundles);
+        final Map<String, Map<String, TreeMap<Integer, MessageOverride>>> stored = new HashMap<>();
+        for (final MessageOverride row : storedRows) {
             stored.computeIfAbsent(row.bundle() + "/" + row.key(), ignored -> new HashMap<>())
                     .computeIfAbsent(row.language(), ignored -> new TreeMap<>())
-                    .put(row.variant(), row.text());
+                    .put(row.variant(), row);
         }
         return union.stream()
                 .map(found -> {
                     final Map<String, List<String>> languages = new HashMap<>();
-                    stored.getOrDefault(idOf(found.entry()), Map.of())
-                            .forEach((language, variants) -> languages.put(language, List.copyOf(variants.values())));
-                    return new Found(found.entry().withOverrides(languages), found.location(), found.services());
+                    final Map<String, List<MessageOverride>> rows = new HashMap<>();
+                    stored.getOrDefault(idOf(found.entry()), Map.of()).forEach((language, variants) -> {
+                        final List<MessageOverride> ordered = List.copyOf(variants.values());
+                        rows.put(language, ordered);
+                        languages.put(
+                                language,
+                                ordered.stream().map(MessageOverride::text).toList());
+                    });
+                    return new Found(found.entry().withOverrides(languages), found.location(), found.services(), rows);
                 })
                 .toList();
     }
@@ -492,13 +498,12 @@ public final class MessagesApi {
         return entry.bundle() + "/" + entry.key();
     }
 
-    /**
-     * One key as {@link #union} finds it.
-     *
-     * @param location the first jar that has the key
-     * @param services every service whose jar has the key
-     */
-    private record Found(MessageEntry entry, AgentWire.BundleRef location, List<String> services) {}
+    /** One key as {@link #union} finds it, with its first jar, services and stored override rows. */
+    private record Found(
+            MessageEntry entry,
+            AgentWire.BundleRef location,
+            List<String> services,
+            Map<String, List<MessageOverride>> rows) {}
 
     private AgentWire.BundleRef locate(final String asked) {
         return agent.bundles().stream()
@@ -550,8 +555,14 @@ public final class MessagesApi {
      * @param services every service whose jar has the key and that draws one of its places, as {@link TextServices}
      *                 says
      * @param previews each place a preview reaches with its target, in schema order
+     * @param status   per-item and per-language status metadata
      */
-    public record Text(MessageEntry entry, String path, List<String> services, Map<String, PreviewTarget> previews) {}
+    public record Text(
+            MessageEntry entry,
+            String path,
+            List<String> services,
+            Map<String, PreviewTarget> previews,
+            TranslationStatus status) {}
 
     public enum PreviewTarget {
         /** The linked player of the admin, on the game server the roster has them on. */
@@ -614,6 +625,9 @@ public final class MessagesApi {
             List<MessageRef> problems) {}
 
     private Texts texts(final List<Found> union) {
+        final List<String> networkLanguages = languages(settings);
+        final Map<String, List<String>> expectedLanguages = TranslationStatus.bundleLanguages(
+                union.stream().map(Found::entry).toList(), networkLanguages);
         final Map<String, Map<String, String>> colours = new TreeMap<>();
         final List<Text> texts = new ArrayList<>(union.size());
         for (final Found found : union) {
@@ -621,14 +635,16 @@ public final class MessagesApi {
             previewable(found.entry()).forEach(place -> places.put(place.name(), PreviewTarget.of(place)));
             final List<String> services = TextServices.showing(
                     found.services(), found.entry().bundle(), found.entry().shown());
-            texts.add(new Text(found.entry(), identityOf(found.location()), services, places));
+            final TranslationStatus status = TranslationStatus.ofMessage(
+                    found.entry(), expectedLanguages.getOrDefault(found.entry().bundle(), List.of("en")), found.rows());
+            texts.add(new Text(found.entry(), identityOf(found.location()), services, places, status));
             services.forEach(service -> colours.computeIfAbsent(service, this::coloursOf));
         }
         final Map<String, Display.Surface> places = new LinkedHashMap<>();
         for (final Display place : Display.values()) {
             places.put(place.name(), place.surface());
         }
-        return new Texts(texts, languages(settings), colours, places, uses(union));
+        return new Texts(texts, networkLanguages, colours, places, uses(union));
     }
 
     /** Returns each building block with the texts and documents that name it themselves, as {@code Texts.uses}. */

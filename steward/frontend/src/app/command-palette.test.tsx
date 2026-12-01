@@ -162,7 +162,13 @@ function messageEntry(over: Partial<MessageEntry> & { key: string }): MessageEnt
 
 function oneBundle(entries: MessageEntry[]) {
   const texts: MessageTexts = {
-    texts: entries.map((entry) => ({ entry, path: "smp/smp", services: ["smp"], previews: {} })),
+    texts: entries.map((entry) => ({
+      entry,
+      path: "smp/smp",
+      services: ["smp"],
+      previews: {},
+      status: { changed: false, missing: false, identical: false, fallenBack: false, languages: {} },
+    })),
     languages: [],
     colours: {},
     places: {},

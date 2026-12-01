@@ -170,12 +170,12 @@ export function highlight(text: string, markup: boolean, tones: Tones): ReactNod
 }
 
 const MARK_CLASSES: Record<Mark["kind"], string> = {
-  value: "rounded-sm bg-primary/15 text-primary",
+  value: "rounded-sm bg-control text-primary-text",
   escape: "text-muted-foreground",
   tag: "text-chart-2",
   choice: "text-chart-4",
   pound: "text-chart-4",
-  block: "rounded-sm bg-chart-3/15 text-chart-3",
+  block: "rounded-sm bg-control text-chart-3",
 }
 
 function styleOf(mark: Mark, tones: Tones): CSSProperties | undefined {

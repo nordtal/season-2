@@ -2991,28 +2991,41 @@ export type TextArgs = {
   "steward.system.services": Record<string, never>
   "steward.system.settings": Record<string, never>
   "steward.system.settings-index": Record<string, never>
-  "steward.texts.all-services": Record<string, never>
-  "steward.texts.areas": Record<string, never>
-  "steward.texts.back": Record<string, never>
-  "steward.texts.block-filter": {
-    filter: Arg["choice"]
+  "steward.texts.clear-filters": Record<string, never>
+  "steward.texts.count": {
+    count: Arg["number"]
   }
-  "steward.texts.block-filter-label": Record<string, never>
+  "steward.texts.editor": Record<string, never>
   "steward.texts.group": {
     group: Arg["choice"]
   }
+  "steward.texts.kind": {
+    kind: Arg["choice"]
+  }
+  "steward.texts.kind-label": Record<string, never>
+  "steward.texts.live-preview": Record<string, never>
   "steward.texts.none": Record<string, never>
   "steward.texts.none-open": Record<string, never>
-  "steward.texts.none-open-note": Record<string, never>
   "steward.texts.open-block": Record<string, never>
+  "steward.texts.open-list": Record<string, never>
+  "steward.texts.preview": Record<string, never>
+  "steward.texts.save-and-next": Record<string, never>
   "steward.texts.search": Record<string, never>
   "steward.texts.service": Record<string, never>
   "steward.texts.shared-parts": Record<string, never>
+  "steward.texts.shortcut-back": Record<string, never>
+  "steward.texts.shortcut-edit": Record<string, never>
+  "steward.texts.shortcut-next": Record<string, never>
+  "steward.texts.shortcut-previous": Record<string, never>
+  "steward.texts.shortcut-save-next": Record<string, never>
+  "steward.texts.shortcut-search": Record<string, never>
   "steward.texts.shown-in": Record<string, never>
-  "steward.texts.untranslated": Record<string, never>
-  "steward.texts.untranslated-count": {
-    count: Arg["number"]
+  "steward.texts.status": {
+    status: Arg["choice"]
   }
+  "steward.texts.status-label": Record<string, never>
+  "steward.texts.steward-scope": Record<string, never>
+  "steward.texts.surface-label": Record<string, never>
   "steward.texts.used-in": Record<string, never>
   "steward.texts.uses-count": {
     count: Arg["number"]

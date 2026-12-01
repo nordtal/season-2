@@ -20,6 +20,7 @@ type SidebarContextProps = {
   compact: boolean
   compactExpanded: boolean
   setCompactExpanded: (open: boolean) => void
+  setCompactBelow: (breakpoint: number) => void
   shown: boolean
   toggleSidebar: () => void
 }
@@ -48,7 +49,8 @@ function SidebarProvider({
   onOpenChange?: (open: boolean) => void
 }) {
   const isMobile = useIsMobile()
-  const compact = useIsCompactDesktop()
+  const [compactBelow, setCompactBelow] = React.useState(1024)
+  const compact = useIsCompactDesktop(compactBelow)
   const [openMobile, setOpenMobile] = React.useState(false)
   const [compactExpanded, setCompactExpanded] = React.useState(false)
 
@@ -95,10 +97,11 @@ function SidebarProvider({
       compact,
       compactExpanded,
       setCompactExpanded,
+      setCompactBelow,
       shown,
       toggleSidebar,
     }),
-    [open, setOpen, isMobile, openMobile, compact, compactExpanded, shown, toggleSidebar],
+    [open, setOpen, isMobile, openMobile, compact, compactExpanded, setCompactBelow, shown, toggleSidebar],
   )
 
   return (

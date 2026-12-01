@@ -42,6 +42,7 @@ const TEMPLATE: DocumentView = {
   hash: "h",
   outdated: false,
   adapted: [],
+  status: { changed: false, missing: false, identical: false, fallenBack: false, languages: {} },
 }
 
 function field(key: string, value: string): ConfigEntry {

@@ -24,6 +24,7 @@ import { languageName } from "@/lib/language-names"
 import { ENGLISH, type Language } from "@/lib/message-text"
 import { useMessageSyntax, useUploadImage } from "@/lib/queries"
 import { choice, t } from "@/lib/texts"
+import { serviceTitle } from "@/lib/words"
 import { Failure } from "@/components/steward/query-state"
 import { ColourControl } from "@/components/steward/colour-control"
 import { Media } from "@/components/steward/message-editor/document-preview"
@@ -34,9 +35,9 @@ import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Segmented } from "@/components/steward/segmented"
 import { Textarea } from "@/components/ui/textarea"
-import { Hint, Tip } from "@/components/steward/status"
+import { Hint, StatusBadge, Tip } from "@/components/steward/status"
 
 /** What every field of the editor reads: the document's values and the language edited. */
 export type Context = {
@@ -434,7 +435,7 @@ export function Required() {
   )
 }
 
-/** The language edited and previewed, one at a time, as the text editor picks it. */
+/** The language edited and previewed, one at a time, with a clear selected state. */
 export function LanguageToggle({
   languages,
   language,
@@ -445,18 +446,21 @@ export function LanguageToggle({
   onLanguage: (language: Language) => void
 }) {
   if (languages.length < 2) return null
+  const ordered = [ENGLISH, ...languages.filter((each) => each !== ENGLISH)]
   return (
-    <Tabs value={language} onValueChange={onLanguage}>
-      <TabsList aria-label={t("steward.document-editor.language")} className="group-data-horizontal/tabs:h-8 p-0.5">
-        {[ENGLISH, ...languages.filter((each) => each !== ENGLISH)].map((each) => (
-          <Hint key={each} tip={languageName(each)}>
-            <TabsTrigger value={each} className="px-2.5 text-xs">
-              {each.toUpperCase()}
-            </TabsTrigger>
+    <Segmented
+      value={language}
+      onChange={onLanguage}
+      ariaLabel={t("steward.document-editor.language")}
+      options={ordered.map((each) => ({
+        value: each,
+        label: (
+          <Hint tip={languageName(each)}>
+            <span>{each.toUpperCase()}</span>
           </Hint>
-        ))}
-      </TabsList>
-    </Tabs>
+        ),
+      }))}
+    />
   )
 }
 
@@ -507,6 +511,34 @@ export function Move({ first, last, onMove }: { first: boolean; last: boolean; o
       <IconButton label={t("steward.document-editor.move-down")} disabled={last} onPress={() => onMove(1)}>
         <ArrowDownIcon aria-hidden />
       </IconButton>
+    </>
+  )
+}
+
+/** Whether an admin changed the document, and whether a release changed the packaged one since. */
+export function DocumentMarks({ view }: { view: DocumentView }) {
+  return (
+    <>
+      {view.game ? (
+        <span className="flex flex-wrap gap-1">
+          {view.services.map((service) => (
+            <Badge key={service} variant="outline" className="h-4 px-1.5 text-badge text-muted-foreground">
+              {serviceTitle(service)}
+            </Badge>
+          ))}
+        </span>
+      ) : null}
+      {view.declaration.englishOnly ? (
+        <Hint tip={t("steward.document-editor.english-only-note")}>
+          <Badge variant="outline" className="shrink-0 text-muted-foreground">
+            {t("steward.document-editor.english-only")}
+          </Badge>
+        </Hint>
+      ) : null}
+      {view.written ? <StatusBadge tone="idle">{t("steward.document-editor.changed")}</StatusBadge> : null}
+      {view.written && view.outdated ? (
+        <StatusBadge tone="warn">{t("steward.document-editor.outdated")}</StatusBadge>
+      ) : null}
     </>
   )
 }

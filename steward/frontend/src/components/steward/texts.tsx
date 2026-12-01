@@ -11,7 +11,7 @@ import type {
   Warning,
 } from "@/lib/api"
 import { announceSave } from "@/lib/announce-save"
-import { setDraftValue, useDraft } from "@/lib/drafts"
+import { draftValue, setDraftValue, useDraft } from "@/lib/drafts"
 import {
   currentOf,
   ENGLISH,
@@ -95,13 +95,9 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
   const [warnings, setWarnings] = useState<Warning[]>([])
   const drafts = useDraft<Document>(DOCUMENTS_FILE, isDocumentDraftRecord)
   const views = useMemo(() => documents?.documents ?? [], [documents])
-  const listed = useMemo(
-    () => (service === undefined ? texts.texts : texts.texts.filter((text) => text.services.includes(service))),
-    [texts.texts, service],
-  )
   const nodes = useMemo(
-    () => textsTree(listed, texts.places, views, service, documents?.sharedParts),
-    [listed, texts.places, views, service, documents],
+    () => textsTree(texts.texts, texts.places, views, undefined, documents?.sharedParts),
+    [texts.texts, texts.places, views, documents],
   )
   const byId = useMemo(() => new Map(texts.texts.map((text) => [textId(text.entry), text])), [texts.texts])
   const languages = useMemo(
@@ -150,18 +146,34 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
     setDraftValue(TEXTS_FILE, id, Object.keys(changed).length > 0 ? changed : undefined)
   }
 
-  /** Saves the draft of the text `id` alone. */
-  function submit(id: string) {
+  /** Saves the draft of the text `id` alone, keeping any edits typed while the save is in flight. */
+  function submit(id: string, onDone?: () => void) {
     const changed = draft[id]
-    if (!changed) return
+    if (!changed) {
+      onDone?.()
+      return
+    }
+    const snapshot = JSON.stringify(changed)
     const label = t("steward.settings.texts-saved", { count: Object.keys(changed).length })
     save.mutate(
       { changes: changesOf({ [id]: changed }, byId) },
       {
         onSuccess: (saved) => {
-          setDraftValue(TEXTS_FILE, id, undefined)
+          const latest = draftValue(TEXTS_FILE, id)
+          if (isMessageDraft(latest) && JSON.stringify(latest) !== snapshot) {
+            const remaining: MessageDraft = { ...latest }
+            for (const [lang, sent] of Object.entries(changed)) {
+              if (JSON.stringify(remaining[lang]) === JSON.stringify(sent)) {
+                delete remaining[lang]
+              }
+            }
+            setDraftValue(TEXTS_FILE, id, Object.keys(remaining).length > 0 ? remaining : undefined)
+          } else {
+            setDraftValue(TEXTS_FILE, id, undefined)
+          }
           setWarnings(saved.warnings)
           announceSave(label, saved.reload)
+          onDone?.()
         },
       },
     )
@@ -232,9 +244,20 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
 
   return {
     nodes,
+    draft,
     draftIds,
     drafts,
+    set,
+    colours: colours ?? NETWORK_COLOURS,
+    takeOverOf,
+    takingOver: takeOver.isPending,
     setDocumentDraft: (id: string, next: Document | undefined) => setDraftValue(DOCUMENTS_FILE, id, next),
+    clearDocumentDraftIfUnchanged: (id: string, sent: Document) => {
+      const latest = draftValue(DOCUMENTS_FILE, id)
+      if (latest === undefined || JSON.stringify(latest) === JSON.stringify(sent)) {
+        setDraftValue(DOCUMENTS_FILE, id, undefined)
+      }
+    },
     languagesOf: (bundle: string) => languages.get(bundle) ?? [ENGLISH],
     submit,
     save,

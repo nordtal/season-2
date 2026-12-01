@@ -71,14 +71,17 @@ function drawPage(around: Around = {}) {
 const rows = () => ["Access", "Network", "Spare"].filter((name) => screen.queryAllByRole("button", { name }).length > 0)
 
 describe("a building block", () => {
-  it("shows how often it is used in its row, and not the places every block is shown in", async () => {
+  it("shows how often it is used in its editor head, and not the places every block is shown in", async () => {
     drawPage()
-    await openItem("Access", /^Building blocks/)
-
-    expect(within(screen.getByRole("button", { name: "Access" })).getByText("Used 2 times")).toBeDefined()
-    expect(within(screen.getByRole("button", { name: "Network" })).getByText("Used once")).toBeDefined()
-    expect(within(screen.getByRole("button", { name: "Spare" })).getByText("Not used")).toBeDefined()
+    const access = await openItem("Access", /^Building blocks/)
+    expect(within(access).getByText("Used 2 times")).toBeDefined()
     expect(screen.queryByLabelText("Shown in")).toBeNull()
+
+    const network = await openItem("Network", /^Building blocks/)
+    expect(within(network).getByText("Used once")).toBeDefined()
+
+    const spare = await openItem("Spare", /^Building blocks/)
+    expect(within(spare).getByText("Not used")).toBeDefined()
   })
 
   it("lists each text and document that uses it, and opens one on a click", async () => {
@@ -95,15 +98,16 @@ describe("a building block", () => {
     expect(await screen.findByRole("article", { name: "Notice" })).toBeDefined()
   })
 
-  it("filters the blocks to those shared by several translations or used by one", async () => {
+  it("filters the list to building blocks with the kind chip", async () => {
     drawPage()
     await openItem("Access", /^Building blocks/)
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Shared by several" }))
-    expect(rows()).toEqual(["Access"])
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Used by one" }))
-    expect(rows()).toEqual(["Network"])
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "All" }))
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Kind" })).getByRole("button", { name: /^Building block/ }),
+    )
     expect(rows()).toEqual(["Access", "Network", "Spare"])
+    expect(
+      within(screen.getByRole("list", { name: "Translations" })).queryByRole("button", { name: "Welcome" }),
+    ).toBeNull()
   })
 })
 
@@ -112,7 +116,7 @@ describe("a shared part", () => {
     drawPage()
     const part = await openItem("rule-links", /^Building blocks/)
 
-    expect(within(screen.getByRole("button", { name: "rule-links" })).getByText("Used once")).toBeDefined()
+    expect(within(part).getByText("Used once")).toBeDefined()
     const uses = within(part).getByRole("list", { name: "Used in" })
     fireEvent.click(within(uses).getByRole("button", { name: "Notice" }))
     expect(await screen.findByRole("article", { name: "Notice" })).toBeDefined()

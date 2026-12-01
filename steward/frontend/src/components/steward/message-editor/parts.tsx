@@ -58,7 +58,7 @@ export function PlaceholderChip({
     <span
       className={cn(
         "mx-px inline-flex items-center rounded-full border px-1.5 align-baseline font-mono text-inline leading-normal whitespace-nowrap",
-        global ? "border-border bg-muted text-muted-foreground" : "border-primary/50 bg-primary/20 text-mark",
+        global ? "border-border bg-muted text-muted-foreground" : "border-input bg-control text-mark",
         className,
       )}
       style={{ textShadow: "none" }}

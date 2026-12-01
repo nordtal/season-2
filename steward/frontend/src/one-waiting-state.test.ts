@@ -82,6 +82,14 @@ const NO_WAITING_SHAPE = new Map<string, string>([
     "useSaveConfig is a mutation, and useConfig reads smp/worlds only to list world names beside the" +
       " areas already loaded with the group. The editor waited for its group.",
   ],
+  [
+    "components/steward/message-editor/short-text-editor.tsx",
+    "The syntax, examples, glyphs and live check enrich fields drawn from the start; the page waited for the texts.",
+  ],
+  [
+    "components/steward/translations-view.tsx",
+    "useTranslationSearch adds server hits to the local list already drawn from the start; the page waited for the texts.",
+  ],
 ])
 
 /** The views that still draw flat grey bars, each with its reason. */

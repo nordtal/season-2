@@ -261,7 +261,7 @@ public final class DestinationRoutes {
                         .filter(account -> account.id().equals(choice.accountId()))
                         .map(Destinations.BackupAccount::email)
                         .findFirst()
-                        .orElse(null);
+                        .orElse(choice.accountId().toString());
         Journaling.line(ctx, new JournalDetail.BackupAccountChosen(series, email));
         changed();
         ctx.status(204);

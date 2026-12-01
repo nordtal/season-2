@@ -66,17 +66,18 @@ public final class Schedules implements AutoCloseable {
     }
 
     private void arm(final boolean recover) {
-        close();
         final BackupSpec currentBackup = backupConfig.get();
         final StewardSpec current = config.get();
         final Clock wall = clock.withZone(zone.get());
-        backup = start(
+        backup = rearm(
+                backup,
                 NightlyClock.from(directory, NightlyClock.Job.BACKUP, currentBackup.at(), currentBackup.days(), wall),
                 recover);
         if (backup == null) {
             log.info("backup schedule empty: key=at");
         }
-        update = start(
+        update = rearm(
+                update,
                 NightlyClock.from(
                         directory,
                         NightlyClock.Job.UPDATE,
@@ -94,9 +95,26 @@ public final class Schedules implements AutoCloseable {
         return new boolean[] {backup != null, update != null};
     }
 
-    private @Nullable NightlyClock start(final Optional<NightlyClock> clock, final boolean recover) {
-        clock.ifPresent(armed -> armed.start(scheduler, recover));
-        return clock.orElse(null);
+    private @Nullable NightlyClock rearm(
+            final @Nullable NightlyClock existing, final Optional<NightlyClock> candidate, final boolean recover) {
+        if (candidate.isEmpty()) {
+            if (existing != null) {
+                existing.close();
+            }
+            return null;
+        }
+        final NightlyClock next = candidate.get();
+        if (!recover && existing != null && existing.sameSchedule(next)) {
+            return existing;
+        }
+        final boolean carried = !recover && existing != null && next.carryRetry(scheduler, existing);
+        if (existing != null) {
+            existing.close();
+        }
+        if (!carried) {
+            next.start(scheduler, recover);
+        }
+        return next;
     }
 
     @Override

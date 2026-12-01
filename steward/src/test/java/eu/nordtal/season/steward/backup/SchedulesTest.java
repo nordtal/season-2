@@ -73,6 +73,36 @@ class SchedulesTest {
         }
     }
 
+    @Test
+    void reloadingUnrelatedSettingsPreservesAnInFlightRecoveryTimer() {
+        final ManualScheduler scheduler = new ManualScheduler();
+        try (Schedules schedules = new Schedules(noRunYet(), backupConfig(), config(), HALF_AN_HOUR_LATE, scheduler)) {
+            schedules.boot();
+            assertEquals(Duration.ofSeconds(1), scheduler.pending().getFirst().delay());
+
+            updateAt = "03:30";
+            schedules.arm();
+            assertTrue(
+                    scheduler.pending().stream().anyMatch(task -> task.delay().equals(Duration.ofSeconds(1))),
+                    "saving an unrelated setting must not drop an in-flight backup recovery timer");
+        }
+    }
+
+    @Test
+    void changingOrDisablingTheScheduleCancelsAnInFlightRecoveryTimer() {
+        final ManualScheduler scheduler = new ManualScheduler();
+        try (Schedules schedules = new Schedules(noRunYet(), backupConfig(), config(), HALF_AN_HOUR_LATE, scheduler)) {
+            schedules.boot();
+            assertEquals(Duration.ofSeconds(1), scheduler.pending().getFirst().delay());
+
+            backupAt = "05:00";
+            schedules.arm();
+            assertTrue(
+                    scheduler.pending().stream().noneMatch(task -> task.delay().equals(Duration.ofSeconds(1))),
+                    "changing the schedule time cancels the old retry timer");
+        }
+    }
+
     private BackupSpec backupConfig() {
         return section(
                 BackupSpec.class,

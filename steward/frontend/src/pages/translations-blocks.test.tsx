@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import type { Catalog } from "@/lib/api"
 import { resetDrafts } from "@/lib/drafts"
 import {
   type Around,
@@ -142,7 +143,7 @@ describe("a preview", () => {
 describe("admin building blocks workspace", () => {
   it("creates a standalone custom block, shows announcement usage, impact diff and version history", async () => {
     const saved: Array<{ key: string; body: unknown }> = []
-    let catalog = {
+    let catalog: Catalog = {
       languages: ["en", "de"],
       blocks: [
         {

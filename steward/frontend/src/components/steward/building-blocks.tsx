@@ -110,26 +110,30 @@ export function BlockImpactDiff({ payload }: { payload: MessageChanges | { admin
       ) : null}
       {documents.length > 0 ? (
         <ul className="flex flex-col divide-y border-t">
-          {documents.map((item, index) => (
-            <li
-              key={`${item.declaration.namespace}/${item.declaration.name}/${item.language}/${index}`}
-              className="flex flex-col gap-1 py-2"
-            >
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-caption font-medium text-foreground">{item.declaration.title}</span>
-                <Badge variant="outline" className="h-4 px-1 text-badge text-muted-foreground">
-                  {item.language.toUpperCase()}
-                </Badge>
-              </div>
-              {item.breaks.length > 0 ? (
-                <ul className="flex flex-col gap-0.5 text-caption text-destructive">
-                  {item.breaks.map((problem, problemIndex) => (
-                    <li key={problemIndex}>{problem}</li>
-                  ))}
-                </ul>
-              ) : null}
-            </li>
-          ))}
+          {documents.map((item, index) => {
+            const beforeErrors = new Set(item.before.problems.filter((p) => p.error).map((p) => p.text))
+            const addedErrors = item.after.problems.filter((p) => p.error && !beforeErrors.has(p.text))
+            return (
+              <li
+                key={`${item.declaration.namespace}/${item.declaration.name}/${item.language}/${index}`}
+                className="flex flex-col gap-1 py-2"
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-caption font-medium text-foreground">{item.declaration.title}</span>
+                  <Badge variant="outline" className="h-4 px-1 text-badge text-muted-foreground">
+                    {item.language.toUpperCase()}
+                  </Badge>
+                </div>
+                {addedErrors.length > 0 ? (
+                  <ul className="flex flex-col gap-0.5 text-caption text-destructive">
+                    {addedErrors.map((problem, problemIndex) => (
+                      <li key={problemIndex}>{problem.text}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </li>
+            )
+          })}
         </ul>
       ) : null}
     </section>
@@ -638,8 +642,8 @@ export function AdminBlockEditor({
           description={t("steward.texts.block-delete-detail")}
           action={t("steward.texts.block-delete")}
           destructive
-          pending={remove.isPending}
-          onConfirm={() => {
+          acting={remove.isPending}
+          act={() => {
             remove.mutate(block.key, {
               onSuccess: () => {
                 setConfirmDelete(false)

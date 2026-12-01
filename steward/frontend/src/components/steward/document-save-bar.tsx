@@ -33,7 +33,7 @@ function problemsFromError(error: unknown): DocumentProblem[] {
       typeof item.error === "boolean" &&
       typeof item.text === "string" &&
       Array.isArray(item.part) &&
-      item.part.every((index) => typeof index === "number")
+      item.part.every((index: unknown) => typeof index === "number")
     ) {
       out.push({ error: item.error, text: item.text, part: item.part })
     }

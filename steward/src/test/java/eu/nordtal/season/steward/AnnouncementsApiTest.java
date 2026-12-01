@@ -175,4 +175,28 @@ class AnnouncementsApiTest extends WebTestSupport {
         assertEquals(204, delete(http, "/api/announcements/" + id).statusCode());
         assertEquals(404, delete(http, "/api/announcements/" + id).statusCode());
     }
+
+    @Test
+    void editingAScheduledDraftIsRefusedUntilUnscheduled() throws Exception {
+        final long id = book().create(HELLO, bothChannels());
+        final Instant future = Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.SECONDS);
+        assertEquals(
+                204,
+                put("/api/announcements/" + id + "/schedule", "{\"scheduledAt\": \"" + future + "\"}")
+                        .statusCode());
+
+        final HttpResponse<String> refused = put("/api/announcements/" + id, draftJson(UPDATED, bothChannels()));
+        assertEquals(409, refused.statusCode(), refused.body());
+        assertTrue(
+                refused.body().contains("This announcement is scheduled. Cancel the schedule before editing."),
+                refused.body());
+        assertEquals(HELLO, book().find(id).orElseThrow().document(), "a scheduled draft stays unchanged");
+
+        assertEquals(
+                204,
+                put("/api/announcements/" + id + "/schedule", "{\"scheduledAt\": null}")
+                        .statusCode());
+        assertTrue(book().change(id, UPDATED, bothChannels()), "an unscheduled draft can be updated");
+        assertEquals(UPDATED, book().find(id).orElseThrow().document());
+    }
 }

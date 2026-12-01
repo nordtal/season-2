@@ -165,13 +165,13 @@ public final class AnnouncementBook {
         });
     }
 
-    /** Replaces a draft's document and channels. Returns false when there is no such draft, or it was sent. */
+    /** Replaces an unscheduled draft's document and channels. Returns false when absent, sent or scheduled. */
     public boolean change(final long id, final Document document, final Map<String, String> channels) {
         Objects.requireNonNull(document, "document");
         return jdbi.inTransaction(handle -> {
             LayoutImages.requireStored(handle, document);
             final int changed = handle.createUpdate("UPDATE announcement SET document = CAST(:document AS jsonb),"
-                            + " changed = now() WHERE id = :id AND sent IS NULL")
+                            + " changed = now() WHERE id = :id AND sent IS NULL AND scheduled_at IS NULL")
                     .bind("document", document.json())
                     .bind("id", id)
                     .execute();

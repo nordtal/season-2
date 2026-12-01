@@ -137,6 +137,7 @@ class AnnouncementBookIntegrationTest {
         final Instant due = Instant.parse("2026-12-01T12:00:00Z");
 
         assertTrue(steward.schedule(draftId, due, ADMIN));
+        assertFalse(steward.change(draftId, BYE, channels("en", "222")), "a scheduled draft cannot change");
         final AnnouncementBook.Announcement scheduled = steward.find(draftId).orElseThrow();
         assertEquals(due, scheduled.scheduledAt());
         assertEquals(ADMIN, scheduled.scheduledBy());
@@ -145,6 +146,7 @@ class AnnouncementBookIntegrationTest {
 
         assertTrue(steward.unschedule(draftId));
         assertNull(steward.find(draftId).orElseThrow().scheduledAt());
+        assertTrue(steward.change(draftId, HELLO, channels("en", "222")), "an unscheduled draft can change again");
 
         final long copyId = steward.duplicate(draftId).orElseThrow();
         assertEquals(HELLO, steward.find(copyId).orElseThrow().document());

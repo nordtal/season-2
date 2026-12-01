@@ -720,6 +720,7 @@ export type TextArgs = {
   "steward.announcements.scheduled-at": {
     time: Arg["text"]
   }
+  "steward.announcements.scheduled-locked": Record<string, never>
   "steward.announcements.search": Record<string, never>
   "steward.announcements.send": Record<string, never>
   "steward.announcements.send-short": Record<string, never>
@@ -744,6 +745,7 @@ export type TextArgs = {
   "steward.answer.already-admin": Record<string, never>
   "steward.answer.announcement-not-editable": Record<string, never>
   "steward.answer.announcement-schedule-past": Record<string, never>
+  "steward.answer.announcement-scheduled": Record<string, never>
   "steward.answer.announcement-sent": Record<string, never>
   "steward.answer.answer-unreadable": Record<string, never>
   "steward.answer.artwork-refused": {

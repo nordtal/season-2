@@ -178,13 +178,16 @@ public final class Announcements {
         ctx.status(201).json(new AnnouncementCreated(id));
     }
 
-    /** {@code PUT /api/announcements/{id}} updates a draft. A sent announcement is a 409. */
+    /** {@code PUT /api/announcements/{id}} updates an unscheduled draft. Sent or scheduled drafts return 409. */
     public void change(final Context ctx) {
         final long id = idOf(ctx);
         final AnnouncementBook.Announcement found =
                 book.find(id).orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
         if (found.sent() != null) {
             throw new RequestRefused(409, ANSWER.announcementSent());
+        }
+        if (found.scheduledAt() != null) {
+            throw new RequestRefused(409, ANSWER.announcementScheduled());
         }
         final AnnouncementDraft draft = draftOf(ctx);
         final boolean changed;
@@ -373,9 +376,10 @@ public final class Announcements {
     }
 
     private RequestRefused refusal(final long id) {
-        return book.find(id).isPresent()
-                ? new RequestRefused(409, ANSWER.announcementSent())
-                : new RequestRefused(404, ANSWER.noAnnouncement(id));
+        return book.find(id)
+                .map(found -> new RequestRefused(
+                        409, found.sent() != null ? ANSWER.announcementSent() : ANSWER.announcementScheduled()))
+                .orElseGet(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
     }
 
     private static AnnouncementView view(final AnnouncementBook.Announcement announcement) {

@@ -91,9 +91,10 @@ public final class AnnouncementBook {
     }
 
     /** A draft whose scheduled send time has arrived. */
-    public record Due(long id, Actor scheduledBy) {
+    public record Due(long id, Instant scheduledAt, Actor scheduledBy) {
 
         public Due {
+            Objects.requireNonNull(scheduledAt, "scheduledAt");
             Objects.requireNonNull(scheduledBy, "scheduledBy");
         }
     }
@@ -225,16 +226,46 @@ public final class AnnouncementBook {
         });
     }
 
+    /**
+     * Clears a draft's scheduled send time only when it still matches the expected schedule.
+     * Returns false when the draft was sent, unscheduled or rescheduled.
+     */
+    public boolean unscheduleIf(final long id, final Instant expectedScheduledAt, final Actor expectedScheduledBy) {
+        Objects.requireNonNull(expectedScheduledAt, "expectedScheduledAt");
+        Objects.requireNonNull(expectedScheduledBy, "expectedScheduledBy");
+        return jdbi.inTransaction(handle -> {
+            final int updated = handle.createUpdate(
+                            "UPDATE announcement SET scheduled_at = NULL, scheduled_by_kind = NULL,"
+                                    + " scheduled_by_id = NULL, changed = now()"
+                                    + " WHERE id = :id AND sent IS NULL"
+                                    + " AND scheduled_at = :expectedAt"
+                                    + " AND scheduled_by_kind = :expectedKind"
+                                    + " AND scheduled_by_id IS NOT DISTINCT FROM :expectedBy")
+                    .bind("id", id)
+                    .bind("expectedAt", Timestamp.from(expectedScheduledAt))
+                    .bind("expectedKind", expectedScheduledBy.kind().name())
+                    .bind("expectedBy", expectedScheduledBy.id())
+                    .execute();
+            if (updated == 0) {
+                return false;
+            }
+            notifyChange(handle);
+            return true;
+        });
+    }
+
     /** Returns unsent drafts whose scheduled send time is at or before {@code now}. */
     public List<Due> dueScheduled(final Instant now) {
         Objects.requireNonNull(now, "now");
-        return jdbi.withHandle(handle -> handle.createQuery("SELECT id, scheduled_by_kind, scheduled_by_id"
-                        + " FROM announcement"
-                        + " WHERE sent IS NULL AND scheduled_at IS NOT NULL AND scheduled_at <= :now"
-                        + " ORDER BY scheduled_at, id")
+        return jdbi.withHandle(handle -> handle.createQuery(
+                        "SELECT id, scheduled_at, scheduled_by_kind, scheduled_by_id"
+                                + " FROM announcement"
+                                + " WHERE sent IS NULL AND scheduled_at IS NOT NULL AND scheduled_at <= :now"
+                                + " ORDER BY scheduled_at, id")
                 .bind("now", Timestamp.from(now))
                 .map((rows, context) -> new Due(
                         rows.getLong("id"),
+                        rows.getTimestamp("scheduled_at").toInstant(),
                         Actor.of(rows.getString("scheduled_by_kind"), rows.getString("scheduled_by_id"))))
                 .list());
     }

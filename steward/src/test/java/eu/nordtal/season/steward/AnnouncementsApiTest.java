@@ -6,17 +6,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import eu.nordtal.season.common.id.Actor;
+import eu.nordtal.season.common.id.DiscordId;
+import eu.nordtal.season.database.access.AdminTree;
 import eu.nordtal.season.database.announce.AnnouncementBook;
 import eu.nordtal.season.database.inbox.BotRequest;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.Outcome;
 import eu.nordtal.season.messages.document.Document;
+import eu.nordtal.season.steward.game.Announcements;
 import java.net.http.HttpResponse;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /** Sends, edits, duplicates, schedules and templates announcements through Steward's HTTP routes. */
@@ -198,5 +206,54 @@ class AnnouncementsApiTest extends WebTestSupport {
                         .statusCode());
         assertTrue(book().change(id, UPDATED, bothChannels()), "an unscheduled draft can be updated");
         assertEquals(UPDATED, book().find(id).orElseThrow().document());
+    }
+
+    @Test
+    void dispatchScheduledUnschedulesWhenSchedulerLostAdminAccess() throws Exception {
+        final String revokedId = "700000000000000201";
+        sql("INSERT INTO discord_user (discord_id, admin) VALUES ('" + revokedId + "', false)"
+                + " ON CONFLICT (discord_id) DO UPDATE SET admin = false");
+        final long revokedDraft = book().create(HELLO, bothChannels());
+        final long activeDraft = book().create(UPDATED, bothChannels());
+        final Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        final Instant due = now.minusSeconds(60);
+        try {
+            assertTrue(book().schedule(revokedDraft, due, Actor.person(DiscordId.of(revokedId))));
+            assertTrue(book().schedule(activeDraft, due, Actor.person(DiscordId.of("1"))));
+
+            final AtomicInteger notifications = new AtomicInteger();
+            final Announcements announcements = new Announcements(
+                    book(),
+                    ctx -> {
+                        throw new UnsupportedOperationException();
+                    },
+                    AdminTree.using(WebFixture.postgres.dataSource())::isAdmin,
+                    doc -> {},
+                    Optional::empty,
+                    Map::of,
+                    List::of,
+                    Map::of,
+                    Clock.fixed(now, ZoneOffset.UTC),
+                    notifications::incrementAndGet);
+
+            final long inboxBefore = count("SELECT count(*) FROM bot_inbox WHERE kind = 'POST_ANNOUNCEMENT'");
+            assertEquals(1, announcements.dispatchScheduled());
+            assertEquals(1, notifications.get());
+            assertEquals(inboxBefore + 1, count("SELECT count(*) FROM bot_inbox WHERE kind = 'POST_ANNOUNCEMENT'"));
+
+            final AnnouncementBook.Announcement revokedAfter =
+                    book().find(revokedDraft).orElseThrow();
+            assertEquals(null, revokedAfter.sent(), "revoked scheduler announcement must not be sent");
+            assertEquals(null, revokedAfter.scheduledAt(), "revoked scheduler announcement must be unscheduled");
+
+            final AnnouncementBook.Announcement activeAfter =
+                    book().find(activeDraft).orElseThrow();
+            assertTrue(activeAfter.sent() != null, "active admin announcement must be dispatched");
+        } finally {
+            sql("DELETE FROM bot_inbox WHERE id IN (SELECT request FROM bot_post_announcement"
+                    + " WHERE announcement IN (" + revokedDraft + ", " + activeDraft + "))");
+            sql("DELETE FROM announcement WHERE id IN (" + revokedDraft + ", " + activeDraft + ")");
+            sql("DELETE FROM discord_user WHERE discord_id = '" + revokedId + "'");
+        }
     }
 }

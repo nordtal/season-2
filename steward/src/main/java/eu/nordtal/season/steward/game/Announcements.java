@@ -1,6 +1,7 @@
 package eu.nordtal.season.steward.game;
 
 import eu.nordtal.season.common.id.Actor;
+import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.database.announce.AnnouncementBook;
@@ -26,6 +27,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -55,6 +57,7 @@ public final class Announcements {
 
     private final AnnouncementBook book;
     private final Function<Context, DiscordAuth.Account> accounts;
+    private final Predicate<DiscordId> isAdmin;
     private final Consumer<Document> check;
     private final Supplier<Optional<DocumentsApi.DocumentView>> template;
     private final Supplier<Map<String, Value>> globals;
@@ -64,6 +67,7 @@ public final class Announcements {
     private final Runnable onChange;
 
     /**
+     * @param isAdmin checks whether a Discord id still holds active admin status
      * @param check refuses a document that the bot's announcement document could not be saved as
      * @param template loads the {@code discord/announcement} document view inline for {@code GET /api/announcements}
      * @param globals returns the global document placeholder examples
@@ -74,6 +78,7 @@ public final class Announcements {
     public Announcements(
             final AnnouncementBook book,
             final Function<Context, DiscordAuth.Account> accounts,
+            final Predicate<DiscordId> isAdmin,
             final Consumer<Document> check,
             final Supplier<Optional<DocumentsApi.DocumentView>> template,
             final Supplier<Map<String, Value>> globals,
@@ -83,6 +88,7 @@ public final class Announcements {
             final Runnable onChange) {
         this.book = book;
         this.accounts = accounts;
+        this.isAdmin = isAdmin;
         this.check = check;
         this.template = template;
         this.globals = globals;
@@ -357,6 +363,18 @@ public final class Announcements {
         int dispatched = 0;
         boolean changed = false;
         for (final AnnouncementBook.Due due : book.dueScheduled(clock.instant())) {
+            final @Nullable DiscordId scheduler = due.scheduledBy().person();
+            if (scheduler == null || !isAdmin.test(scheduler)) {
+                if (book.unscheduleIf(due.id(), due.scheduledAt(), due.scheduledBy())) {
+                    changed = true;
+                    log.warn(
+                            "scheduled announcement unscheduled because scheduler is not an active admin:"
+                                    + " announcement={} actor={}",
+                            due.id(),
+                            due.scheduledBy());
+                }
+                continue;
+            }
             final Optional<AnnouncementBook.Sent> sent =
                     book.send(due.id(), due.scheduledBy(), Schedule.within(CommandApi.PATIENCE));
             if (sent.isPresent() && sent.get().request().isPresent()) {
@@ -364,9 +382,10 @@ public final class Announcements {
                 changed = true;
                 log.info("scheduled announcement dispatched: announcement={} actor={}", due.id(), due.scheduledBy());
             } else if (sent.isEmpty()) {
-                book.unschedule(due.id());
-                changed = true;
-                log.warn("scheduled announcement had no channels, schedule cleared: announcement={}", due.id());
+                if (book.unscheduleIf(due.id(), due.scheduledAt(), due.scheduledBy())) {
+                    changed = true;
+                    log.warn("scheduled announcement had no channels, schedule cleared: announcement={}", due.id());
+                }
             }
         }
         if (changed) {

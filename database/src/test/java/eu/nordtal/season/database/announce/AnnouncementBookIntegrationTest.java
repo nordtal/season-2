@@ -142,7 +142,7 @@ class AnnouncementBookIntegrationTest {
         assertEquals(due, scheduled.scheduledAt());
         assertEquals(ADMIN, scheduled.scheduledBy());
         assertEquals(List.of(), steward.dueScheduled(due.minusSeconds(1)));
-        assertEquals(List.of(new AnnouncementBook.Due(draftId, ADMIN)), steward.dueScheduled(due));
+        assertEquals(List.of(new AnnouncementBook.Due(draftId, due, ADMIN)), steward.dueScheduled(due));
 
         assertTrue(steward.unschedule(draftId));
         assertNull(steward.find(draftId).orElseThrow().scheduledAt());
@@ -160,6 +160,33 @@ class AnnouncementBookIntegrationTest {
         assertEquals(BYE, steward.findTemplate(templateId).orElseThrow().document());
         assertTrue(steward.deleteTemplate(templateId));
         assertTrue(steward.templates().isEmpty());
+    }
+
+    @Test
+    void unscheduleIfPreservesANewerScheduleFromAnotherAdmin() {
+        final TestDatabase database = TestDatabase.fresh();
+        final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final long draftId = steward.create(HELLO, channels("en", "222"));
+        final Instant firstDue = Instant.parse("2026-12-01T12:00:00Z");
+        final Instant secondDue = Instant.parse("2026-12-01T13:00:00Z");
+        final Actor otherAdmin = Actor.person(DiscordId.of("987654321098765432"));
+
+        assertTrue(steward.schedule(draftId, firstDue, ADMIN));
+        assertTrue(steward.schedule(draftId, secondDue, otherAdmin));
+
+        assertFalse(
+                steward.unscheduleIf(draftId, firstDue, ADMIN),
+                "stale schedule expectation must not clear a newer schedule");
+        assertFalse(
+                steward.unscheduleIf(draftId, secondDue, ADMIN),
+                "mismatched scheduler must not clear another admin's schedule");
+        final AnnouncementBook.Announcement preserved = steward.find(draftId).orElseThrow();
+        assertEquals(secondDue, preserved.scheduledAt());
+        assertEquals(otherAdmin, preserved.scheduledBy());
+
+        assertTrue(steward.unscheduleIf(draftId, secondDue, otherAdmin));
+        assertNull(steward.find(draftId).orElseThrow().scheduledAt());
+        assertNull(steward.find(draftId).orElseThrow().scheduledBy());
     }
 
     @Test

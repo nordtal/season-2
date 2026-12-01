@@ -9,6 +9,11 @@ import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.database.DatabaseRole;
 import eu.nordtal.season.database.TestDatabase;
+import eu.nordtal.season.database.notify.Channel;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +22,8 @@ import org.jdbi.v3.core.Jdbi;
 import org.jdbi.v3.core.statement.UnableToExecuteStatementException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.postgresql.PGConnection;
+import org.postgresql.PGNotification;
 
 /** Stores settings against PostgreSQL and the real migrations. */
 class SettingStoreIntegrationTest {
@@ -144,5 +151,46 @@ class SettingStoreIntegrationTest {
         assertEquals(
                 null,
                 steward.group(SettingStore.NETWORK, "season").orElseThrow().problem());
+    }
+
+    @Test
+    void metadataChangesSignalSettingMetaAndNotSettings() throws SQLException {
+        final TestDatabase database = TestDatabase.fresh();
+        final SettingStore steward = SettingStore.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final SettingStore smp = SettingStore.using(database.dataSourceAs(DatabaseRole.SMP));
+        final SettingStore proxy = SettingStore.using(database.dataSourceAs(DatabaseRole.PROXY));
+
+        try (Connection listener = database.dataSourceAs(DatabaseRole.STEWARD).getConnection();
+                Statement statement = listener.createStatement()) {
+            statement.execute("LISTEN " + Channel.SETTINGS.sqlName());
+            statement.execute("LISTEN " + Channel.SETTING_META.sqlName());
+            final PGConnection pg = listener.unwrap(PGConnection.class);
+
+            smp.publish("smp", "distances", SCHEMA, "{\"view-distance\":32}", List.of(), true);
+            assertChannel(pg, Channel.SETTING_META, "smp");
+
+            smp.problem("smp", "distances", "view-distance must be positive");
+            assertChannel(pg, Channel.SETTING_META, "smp");
+
+            proxy.reportConsumer("smp", "distances", "proxy", List.of("view-distance"));
+            assertChannel(pg, Channel.SETTING_META, "smp");
+
+            proxy.consumerProblem("smp", "distances", "proxy", "invalid view-distance");
+            assertChannel(pg, Channel.SETTING_META, "smp");
+
+            assertTrue(steward.change("smp", "distances", Map.of("view-distance", "16"), ADMIN, held -> true));
+            assertChannel(pg, Channel.SETTINGS, "smp");
+        }
+    }
+
+    private static void assertChannel(final PGConnection pg, final Channel expected, final String payload)
+            throws SQLException {
+        final PGNotification[] notes = pg.getNotifications(5000);
+        assertTrue(notes != null && notes.length > 0, "expected notification on " + expected.sqlName());
+        assertEquals(
+                List.of(expected.sqlName() + ":" + payload),
+                Arrays.stream(notes)
+                        .map(note -> note.getName() + ":" + note.getParameter())
+                        .toList());
     }
 }

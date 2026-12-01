@@ -41,8 +41,17 @@ public enum Channel {
     /** The SMP track, its progress or the aura board changed. smp emits and its surfaces listen. */
     SMP("nordtal_smp"),
 
-    /** A stored setting changed. The payload is its service. steward emits, every process with settings listens. */
+    /**
+     * A stored setting override changed. The payload is its service.
+     * steward emits, every process with settings listens.
+     */
     SETTINGS("nordtal_settings"),
+
+    /**
+     * A setting group's schema, defaults, problem or consumer environment locks changed. The payload is its service.
+     * Services emit, steward listens.
+     */
+    SETTING_META("nordtal_setting_meta"),
 
     /**
      * A message override or an admin's document changed. The payload is its bundle or namespace.

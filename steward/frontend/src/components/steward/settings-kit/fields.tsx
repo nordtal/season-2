@@ -358,7 +358,13 @@ export function DaysSetting<G extends GroupId>({ group, path, className }: Bound
   const chosen = WEEKDAYS.filter((day) => stems.has(day.value.slice(0, 3))).map((day) => day.value)
   return (
     <Shell group={group} path={path} {...field} width="full" className={className}>
-      <div id={field.id} role="group" aria-label={field.node.label} className="grid max-w-md grid-cols-7 gap-1.5">
+      <div
+        id={field.id}
+        role="group"
+        tabIndex={-1}
+        aria-label={field.node.label}
+        className="grid max-w-md grid-cols-7 gap-1.5"
+      >
         {WEEKDAYS.map((day) => {
           const on = chosen.includes(day.value)
           return (

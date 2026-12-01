@@ -636,7 +636,6 @@ export type SettingValues = {
     "public-url": string
     discord: {
       "client-id": string
-      "client-secret": string
       "guild-id": string
       "root-id": string
     }
@@ -661,7 +660,6 @@ export type SettingValues = {
     "prism-project": string
     "nbtapi-project": string
     "volumes-root": string
-    "github-token": string
     "http-timeout-seconds": number
     "download-timeout-seconds": number
     bootstrap: boolean

@@ -190,6 +190,7 @@ public interface WebSpec {
         @Order(2)
         @Name("Client secret")
         @Key("client-secret")
+        @Secret
         @Explain("An empty value disables sign-in.")
         default String clientSecret() {
             return "";

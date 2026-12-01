@@ -20,24 +20,24 @@ import org.slf4j.LoggerFactory;
  * {@code SettingTypes} writes the frontend's types from it and {@code StewardPreview} publishes it. A group's check
  * is left out where it needs a running server.
  */
-final class SettingRoots {
+public final class SettingRoots {
 
     private static final String SMP = "eu.nordtal.season.smp.config.";
     private static final String SOUNDS = "eu.nordtal.season.papercommon.sound.SoundsSpec";
 
     /** A group and the service that loads it. A network group is published under {@link SettingStore#NETWORK}. */
-    record Root(String service, Group<?> group) {
+    public record Root(String service, Group<?> group) {
 
-        String owner() {
+        public String owner() {
             return group.network() ? SettingStore.NETWORK : service;
         }
 
-        String id() {
+        public String id() {
             return owner() + "/" + group.name();
         }
     }
 
-    static final List<Root> ROOTS = List.of(
+    public static final List<Root> ROOTS = List.of(
             restart("smp", "worlds", SMP + "WorldsSpec"),
             new Root("smp", distances(32, 10)),
             live("smp", "border", SMP + "BorderSpec"),

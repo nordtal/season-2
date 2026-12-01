@@ -9,6 +9,7 @@ import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
 import eu.nordtal.season.spec.annotation.Order;
+import eu.nordtal.season.spec.annotation.Secret;
 
 /**
  * The {@code runs} group: where every version comes from, where the files it compares against live, and backups.
@@ -67,6 +68,7 @@ public interface RunSpec {
     @Order(9)
     @Name("GitHub token")
     @Key("github-token")
+    @Secret
     @NoExplanationNeeded
     default String githubToken() {
         return "";

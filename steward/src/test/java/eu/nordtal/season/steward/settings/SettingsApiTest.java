@@ -1,8 +1,10 @@
 package eu.nordtal.season.steward.settings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import eu.nordtal.season.common.id.Actor;
@@ -18,7 +20,9 @@ import eu.nordtal.season.settings.Group;
 import eu.nordtal.season.settings.MemorySettingStore;
 import eu.nordtal.season.steward.ErrorHandlers;
 import eu.nordtal.season.steward.WireJson;
+import eu.nordtal.season.steward.config.WebSpec;
 import eu.nordtal.season.steward.texts.WebTexts;
+import eu.nordtal.season.stewardagent.config.AgentSettings;
 import io.javalin.Javalin;
 import io.javalin.json.JavalinGson;
 import java.lang.reflect.Proxy;
@@ -125,9 +129,33 @@ class SettingsApiTest {
         assertTrue(body.get("error").getAsString().contains("stone_axes names something"), answer.body());
     }
 
-    private HttpResponse<String> save(final String changes) throws Exception {
-        final String revision = SettingsDocument.revisionOf(
-                store.overrides(List.of("smp")).stream().toList());
+    @Test
+    void theSettingsApiMasksTheDiscordSignInSecretAndTheGitHubToken() throws Exception {
+        store.settings("steward").load(Group.of("web", WebSpec.class));
+        store.set("steward", "web", "discord.client-secret", "stored-discord-secret");
+        store.settings("steward-agent").load(AgentSettings.runsGroup());
+        store.set("steward-agent", "runs", "github-token", "stored-github-token");
+
+        startServer();
+
+        final HttpResponse<String> webAnswer = read("steward", "web");
+        assertEquals(200, webAnswer.statusCode());
+        assertFalse(webAnswer.body().contains("stored-discord-secret"), webAnswer.body());
+        final JsonObject discordSecret = entryOf(webAnswer.body(), "discord.client-secret");
+        assertTrue(discordSecret.get("secret").getAsBoolean());
+        assertFalse(discordSecret.get("editable").getAsBoolean());
+        assertNoValue(discordSecret);
+
+        final HttpResponse<String> runsAnswer = read("steward-agent", "runs");
+        assertEquals(200, runsAnswer.statusCode());
+        assertFalse(runsAnswer.body().contains("stored-github-token"), runsAnswer.body());
+        final JsonObject githubToken = entryOf(runsAnswer.body(), "github-token");
+        assertTrue(githubToken.get("secret").getAsBoolean());
+        assertFalse(githubToken.get("editable").getAsBoolean());
+        assertNoValue(githubToken);
+    }
+
+    private void startServer() {
         final SettingsApi api = new SettingsApi(
                 store,
                 new AgentClient(new InternalClient(AgentWire.SERVICE, "http://127.0.0.1:1", "", Duration.ofSeconds(1))),
@@ -140,9 +168,42 @@ class SettingsApiTest {
                     cfg.jsonMapper(new JavalinGson(WireJson.gson(), true));
                     cfg.startup.showJavalinBanner = false;
                     ErrorHandlers.install(cfg, WebTexts.load().messages(), Messages.load("messages/database"));
+                    cfg.routes.get("/settings/{service}/{name}", api::one);
                     cfg.routes.post("/settings/{service}/{name}", ctx -> api.save(ctx, Actor.STEWARD));
                 })
                 .start("127.0.0.1", 0);
+    }
+
+    private HttpResponse<String> read(final String service, final String name) throws Exception {
+        return HttpClient.newHttpClient()
+                .send(
+                        HttpRequest.newBuilder(URI.create(
+                                        "http://127.0.0.1:" + web.port() + "/settings/" + service + "/" + name))
+                                .GET()
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static JsonObject entryOf(final String body, final String path) {
+        for (final JsonElement element :
+                JsonParser.parseString(body).getAsJsonObject().getAsJsonArray("entries")) {
+            final JsonObject entry = element.getAsJsonObject();
+            if (path.equals(entry.get("path").getAsString())) {
+                return entry;
+            }
+        }
+        throw new AssertionError("No entry for path " + path + " in " + body);
+    }
+
+    private static void assertNoValue(final JsonObject entry) {
+        final JsonElement value = entry.get("value");
+        assertTrue(value == null || value.isJsonNull(), "expected masked value, got " + value);
+    }
+
+    private HttpResponse<String> save(final String changes) throws Exception {
+        final String revision = SettingsDocument.revisionOf(
+                store.overrides(List.of("smp")).stream().toList());
+        startServer();
         final String body = "{\"revision\": \"" + revision + "\", \"changes\": " + changes + "}";
         return HttpClient.newHttpClient()
                 .send(

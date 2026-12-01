@@ -93,6 +93,66 @@ public interface TranslationsPage {
     @Name("Shortcut back to list")
     MessageRef shortcutBack();
 
+    @Name("New building block")
+    MessageRef newBlock();
+
+    @Name("Custom building block")
+    MessageRef customBlock();
+
+    @Name("Building block key")
+    MessageRef blockKey();
+
+    @Name("Building block name")
+    MessageRef blockName();
+
+    @Name("Building block placeholders")
+    MessageRef blockParameters();
+
+    @Name("Add building block placeholder")
+    MessageRef addParameter();
+
+    @Name("Placeholder name")
+    MessageRef parameterName();
+
+    @Name("Placeholder kind")
+    MessageRef parameterKind();
+
+    @Name("Placeholder example")
+    MessageRef parameterExample();
+
+    @Name("Building block impact")
+    MessageRef blockImpact();
+
+    @Name("No building block impact")
+    MessageRef blockImpactNone();
+
+    @Name("Before")
+    MessageRef blockImpactBefore();
+
+    @Name("After")
+    MessageRef blockImpactAfter();
+
+    @Name("Delete building block")
+    MessageRef blockDelete();
+
+    @Name("Delete building block title")
+    MessageRef blockDeleteConfirm(@Arg("block") @Example("snippets.notice") String block);
+
+    @Name("Delete building block detail")
+    MessageRef blockDeleteDetail();
+
+    @Name("Building block deleted")
+    MessageRef blockDeleted(@Arg("block") @Example("snippets.notice") String block);
+
+    @Name("Building block saved")
+    MessageRef blockSaved(@Arg("block") @Example("snippets.notice") String block);
+
+    @Name("Building block in use")
+    MessageRef blockInUse();
+
+    @Name("Announcement reference")
+    MessageRef blockAnnouncement(@Arg("id") @Example("4") long id);
+
     /** What kind of translation item a filter chip selects. */
     enum ItemKind {
         TEXT,

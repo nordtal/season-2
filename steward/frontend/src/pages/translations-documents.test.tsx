@@ -213,9 +213,8 @@ async function openContribution(): Promise<HTMLElement> {
 const after = (first: Node, second: Node) =>
   Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
 
-/** Opens the folded text block that holds the title, switches it to source mode and returns the title's field. */
+/** Switches the first text block (which starts open) to source mode and returns the English title's field. */
 function unfold(editor: HTMLElement): HTMLElement {
-  fireEvent.click(within(editor).getByRole("button", { name: /^Text block\s*Access$/ }))
   fireEvent.click(within(editor).getAllByRole("button", { name: "Source" })[0])
   return within(editor).getByDisplayValue("Access")
 }
@@ -241,22 +240,24 @@ describe("an open document", { timeout: 15_000 }, () => {
     expect(within(editor).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true)
   })
 
-  it("edits and previews one language at a time, picked with the language toggle", async () => {
+  it("edits both languages side by side and switches the docked preview with the language toggle", async () => {
     serve()
     draw(<Page />)
 
     const editor = await openContribution()
     const preview = previewPane()
-    unfold(editor)
+    const sources = within(editor).getAllByRole("button", { name: "Source" })
+    fireEvent.click(sources[0])
+    fireEvent.click(sources[1])
     expect(within(editor).queryByRole("radiogroup", { name: "Language" })).toBeNull()
+    expect(within(editor).getByDisplayValue("Access")).toBeTruthy()
+    expect(within(editor).getByDisplayValue("access-de")).toBeTruthy()
 
-    fireEvent.click(screen.getAllByRole("radio", { name: "DE" })[0])
-    expect(await within(editor).findByDisplayValue("access-de")).toBeTruthy()
-    expect(within(editor).queryByDisplayValue("Access")).toBeNull()
+    fireEvent.click(within(preview).getByRole("radio", { name: "DE" }))
     await waitFor(() => expect(within(preview).queryAllByText("access-de")).toHaveLength(1))
     expect(within(preview).queryAllByText("Access")).toHaveLength(0)
 
-    fireEvent.click(screen.getAllByRole("radio", { name: "EN" })[0])
+    fireEvent.click(within(preview).getByRole("radio", { name: "EN" }))
     await waitFor(() => expect(within(preview).queryAllByText("Access")).toHaveLength(1))
     expect(within(preview).queryAllByText("access-de")).toHaveLength(0)
   })
@@ -288,7 +289,7 @@ describe("an open document", { timeout: 15_000 }, () => {
     draw(<Page />)
 
     const card = await openItem("Donation", /^Discord/)
-    expect(within(card).getByText("Missing language")).toBeTruthy()
+    expect(within(card).getAllByText("Missing language").length).toBeGreaterThan(0)
     const row = screen.getByRole("button", { name: "Donation" })
     expect(within(row).getByLabelText("Missing language")).toBeTruthy()
   })
@@ -465,7 +466,7 @@ describe("an open document", { timeout: 15_000 }, () => {
       const editor = await screen.findByRole("region", { name: "Duel result title" })
       // The field draws the text as it looks, not its markup, and offers the game's glyphs; Discord's line styles are gone.
       expect(within(editor).queryByDisplayValue("<good>Won</good>")).toBeNull()
-      expect(within(editor).getAllByRole("button", { name: "Insert a glyph" })).toHaveLength(2)
+      expect(within(editor).getAllByRole("button", { name: "Insert a glyph" })).toHaveLength(4)
       expect(within(editor).queryByText("Plain")).toBeNull()
       fireEvent.click(within(editor).getAllByRole("button", { name: "Source" })[0])
       expect(within(editor).getByDisplayValue("<good>Won</good>")).toBeTruthy()
@@ -516,7 +517,7 @@ describe("an open document", { timeout: 15_000 }, () => {
     const editor = await screen.findByRole("region", { name: "Duel result title" })
     expect(within(editor).getByText("Part shown when")).toBeTruthy()
     expect(within(editor).getByText("Line shown when")).toBeTruthy()
-    const toolbar = within(editor).getByRole("toolbar")
+    const toolbar = within(editor).getAllByRole("toolbar")[0]
     expect(within(toolbar).getByRole("button", { name: "Source" })).toBeTruthy()
     expect(within(toolbar).getByRole("button", { name: "Preview" })).toBeTruthy()
   })
@@ -694,7 +695,6 @@ describe("a document's draft", { timeout: 15_000 }, () => {
     expect(within(row).getByLabelText("Unsaved")).toBeDefined()
     fireEvent.click(row)
     const editor = await screen.findByRole("region", { name: "Contribution" })
-    fireEvent.click(within(editor).getByRole("button", { name: /^Text block\s*Support$/ }))
     expect(within(editor).getAllByRole("textbox", { name: "English" })[0].textContent).toContain("Support")
 
     const leaving = new Event("beforeunload", { cancelable: true })

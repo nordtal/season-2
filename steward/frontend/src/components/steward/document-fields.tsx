@@ -29,11 +29,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Segmented } from "@/components/steward/segmented"
 import { Hint, StatusBadge, Tip } from "@/components/steward/status"
 
-/** What every field of the editor reads: the document's values and the language edited. */
+/** What every field of the editor reads: the document's values and the languages edited. */
 export type Context = {
   view: DocumentView
-  /** The one language edited and previewed. */
+  /** The language currently previewed and focused. */
   language: Language
+  /** The languages edited simultaneously (clamped to `[en]` for English-only documents). */
+  editLanguages?: readonly Language[]
+  /** Called when an admin focuses a language field, syncing the docked preview language. */
+  onActiveLanguage?: (language: Language) => void
   /** The global context placeholders sent once at the top of `/api/documents`. */
   globals: Record<string, DocumentValue>
   /** What the check found in the draft, each at the part it is in. */
@@ -47,6 +51,10 @@ export type Context = {
   onAdd: (path: PartPath, part: DocumentPart) => void
   /** Where the part added last sits, which starts open with every part it holds. */
   added: PartPath | undefined
+  /** Path to the first text-bearing part, opened by default so Enter and Save and next land on text. */
+  firstTextPath?: PartPath
+  /** Part requested by jumping from a blocking error in the save bar. */
+  focusPart?: { path: PartPath; seq: number } | null
 }
 
 /** An image's address, `attachment://` for a packaged one, with an upload that replaces it by a stored one. */
@@ -88,7 +96,80 @@ export function ImageField({ address, onAddress }: { address: string; onAddress:
   )
 }
 
-/** A text in the language edited, each version a unified rich field of its own. */
+/** Whether a non-English language is blank or absent while English has text. */
+export function isLanguageMissing(text: DocumentText | undefined, language: Language): boolean {
+  if (language === ENGLISH) return false
+  const english = versionsOf(text, ENGLISH)
+  if (!english.some((line) => line.trim() !== "")) return false
+  const own = versionsOf(text, language)
+  return !own.some((line) => line.trim() !== "")
+}
+
+/** Finds the path to the first text-bearing part inside `parts`, so Enter and Save and next land on text. */
+export function findFirstTextPath(parts: readonly DocumentPart[], prefix: PartPath = []): PartPath | undefined {
+  for (let index = 0; index < parts.length; index++) {
+    const part = parts[index]
+    const path = [...prefix, index]
+    if (part.type === "TEXT" || part.type === "ITEM" || part.type === "LABEL") return path
+    if (part.parts && part.parts.length > 0) {
+      const nested = findFirstTextPath(part.parts, path)
+      if (nested) return nested
+    }
+    if (part.items && part.items.some((item) => item.label || item.placeholder || item.option)) return path
+  }
+  return undefined
+}
+
+/** Returns any non-English language in `editLanguages` missing a translation inside `part`. */
+export function partMissingLanguages(part: DocumentPart, editLanguages: readonly Language[]): Language[] {
+  const nonEnglish = editLanguages.filter((lang) => lang !== ENGLISH)
+  if (nonEnglish.length === 0) return []
+  const missing = new Set<Language>()
+  const check = (current: DocumentPart) => {
+    for (const line of current.lines ?? []) {
+      for (const lang of nonEnglish) {
+        if (isLanguageMissing(line.text, lang)) missing.add(lang)
+      }
+    }
+    for (const item of current.items ?? []) {
+      for (const field of [item.label, item.placeholder, item.option]) {
+        for (const lang of nonEnglish) {
+          if (isLanguageMissing(field, lang)) missing.add(lang)
+        }
+      }
+    }
+    if (current.button) {
+      for (const field of [current.button.label, current.button.placeholder, current.button.option]) {
+        for (const lang of nonEnglish) {
+          if (isLanguageMissing(field, lang)) missing.add(lang)
+        }
+      }
+    }
+    for (const child of current.parts ?? []) check(child)
+  }
+  check(part)
+  return nonEnglish.filter((lang) => missing.has(lang))
+}
+
+/** Merges live preview problems with structured 400 save-refusal problems without duplicates. */
+export function mergeProblems(
+  live: readonly DocumentProblem[],
+  external: readonly DocumentProblem[] | undefined,
+): readonly DocumentProblem[] {
+  if (!external || external.length === 0) return live
+  const seen = new Set(live.map((p) => `${p.error}:${p.part.join(".")}:${p.text}`))
+  const merged = [...live]
+  for (const problem of external) {
+    const key = `${problem.error}:${problem.part.join(".")}:${problem.text}`
+    if (!seen.has(key)) {
+      seen.add(key)
+      merged.push(problem)
+    }
+  }
+  return merged
+}
+
+/** A text in all edited languages simultaneously (side by side on wide screens), each version a unified rich field. */
 export function TextField({
   text,
   context,
@@ -103,7 +184,8 @@ export function TextField({
   onText: (text: DocumentText) => void
   multiline?: boolean
 }) {
-  const { language, globals } = context
+  const { globals, onActiveLanguage } = context
+  const editLanguages = context.editLanguages ?? [context.language]
   const local = useMemo(
     () => ({ ...context.view.declaration.values, ...values }),
     [context.view.declaration.values, values],
@@ -113,16 +195,55 @@ export function TextField({
     : multiline && context.view.declaration.shape !== "CHANNEL_NAME"
       ? "DISCORD_MARKDOWN"
       : "PLAIN"
+  if (editLanguages.length <= 1) {
+    const single = editLanguages[0] ?? context.language
+    return (
+      <div data-language={single} onFocusCapture={() => onActiveLanguage?.(single)}>
+        <Versions
+          language={single}
+          format={format}
+          versions={versionsOf(text, single)}
+          values={local}
+          slotLabels={context.view.slotLabels}
+          globals={globals}
+          onVersions={(versions) => onText(withVersions(text, single, versions))}
+        />
+      </div>
+    )
+  }
   return (
-    <Versions
-      language={language}
-      format={format}
-      versions={versionsOf(text, language)}
-      values={local}
-      slotLabels={context.view.slotLabels}
-      globals={globals}
-      onVersions={(versions) => onText(withVersions(text, language, versions))}
-    />
+    <div className="grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-2">
+      {editLanguages.map((lang) => {
+        const missing = isLanguageMissing(text, lang)
+        return (
+          <div
+            key={lang}
+            data-language={lang}
+            onFocusCapture={() => onActiveLanguage?.(lang)}
+            className="flex min-w-0 flex-col gap-1"
+          >
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="text-caption font-medium text-foreground">{languageName(lang)}</span>
+              <Badge variant="outline" className="h-4 px-1.5 text-badge text-muted-foreground">
+                {lang.toUpperCase()}
+              </Badge>
+              {missing ? (
+                <StatusBadge tone="warn">{t("steward.texts.status", { status: choice("MISSING") })}</StatusBadge>
+              ) : null}
+            </div>
+            <Versions
+              language={lang}
+              format={format}
+              versions={versionsOf(text, lang)}
+              values={local}
+              slotLabels={context.view.slotLabels}
+              globals={globals}
+              onVersions={(versions) => onText(withVersions(text, lang, versions))}
+            />
+          </div>
+        )
+      })}
+    </div>
   )
 }
 
@@ -196,7 +317,7 @@ function DocumentVersion({
     [args, slotArgs, examples.data, words, language],
   )
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div data-document-text-field="true" className="flex min-w-0 flex-col gap-1">
       <RichField
         text={source}
         stored={source}

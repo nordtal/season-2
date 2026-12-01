@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react"
+import { ListIcon } from "@/components/ui/icons"
+import type { DocumentProblem } from "@/lib/api"
+import type { PartPath } from "@/lib/document-edit"
 import { setDraftValue } from "@/lib/drafts"
 import { documentOf } from "@/lib/documents"
 import { ENGLISH, type Language } from "@/lib/message-text"
+import { useShortcut } from "@/lib/shortcuts"
 import { t } from "@/lib/texts"
 import { isBuildingBlock } from "@/lib/text-places"
 import type { Item } from "@/lib/translation-items"
+import { AdminBlockEditor, AdminBlockPreview } from "@/components/steward/building-blocks"
 import { DocumentSaveBar, type DocumentSaveHandle } from "@/components/steward/document-save-bar"
 import { LanguageToggle } from "@/components/steward/document-fields"
 import { ShortcutKeys } from "@/components/steward/kbd"
@@ -19,24 +24,28 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
 /** The key of a building block item, or undefined for other items. */
-export function blockKey(item: Item): string | undefined {
-  return item.card.kind === "text" && isBuildingBlock(item.card.text.entry) ? item.card.text.entry.key : undefined
+export function blockKey(item: {
+  card?: Item["card"]
+  customBlock?: WorkspaceItem["customBlock"]
+}): string | undefined {
+  if (item.customBlock) return item.customBlock.key
+  return item.card?.kind === "text" && isBuildingBlock(item.card.text.entry) ? item.card.text.entry.key : undefined
 }
 
 /** Route search state that opens `item`. */
 export function openState(item: WorkspaceItem): { area?: string; document?: string; text?: string } {
-  return item.card.kind !== "text"
+  return item.card?.kind === "document"
     ? { area: item.area.id, document: item.id, text: undefined }
     : { area: item.area.id, document: undefined, text: item.id }
 }
 
 /** Whether the open item is a document limited to English. */
-export function inEnglishOnly(item: Item): boolean {
-  return item.card.kind === "document" && item.card.view.declaration.englishOnly
+export function inEnglishOnly(item: { card?: Item["card"] }): boolean {
+  return item.card?.kind === "document" && item.card.view.declaration.englishOnly
 }
 
 /** The language edited for `item`, clamped to English for English-only documents. */
-export function editedIn(item: Item, language: Language): Language {
+export function editedIn(item: { card?: Item["card"] }, language: Language): Language {
   return inEnglishOnly(item) ? ENGLISH : language
 }
 
@@ -115,7 +124,6 @@ export function TranslationsPreviewPane({
   previewLanguage,
   onLanguage,
   openBlock,
-  isPhone,
 }: {
   open: WorkspaceItem
   model: TextsModel
@@ -125,27 +133,28 @@ export function TranslationsPreviewPane({
   previewLanguage: Language
   onLanguage: (next: Language) => void
   openBlock: (key: string) => (() => void) | undefined
-  isPhone: boolean
 }) {
   return (
     <div data-slot="translations-preview-pane" className="flex h-full min-h-0 flex-col bg-background">
       <div className="flex h-page-head shrink-0 items-center justify-between gap-2 border-b border-border px-4">
         <span className="text-label font-medium text-foreground">{t("steward.texts.live-preview")}</span>
-        {open.card.kind === "document" && inEnglishOnly(open) ? (
+        {open.card?.kind === "document" && inEnglishOnly(open) ? (
           <Badge variant="outline" className="text-badge text-muted-foreground">
             EN
           </Badge>
-        ) : open.card.kind === "text" || isPhone ? (
+        ) : (
           <LanguageToggle
-            languages={open.card.kind === "text" ? openTextLanguages : languages}
+            languages={open.card?.kind === "text" ? openTextLanguages : languages}
             language={previewLanguage}
             onLanguage={onLanguage}
           />
-        ) : null}
+        )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         <OpenBlock value={openBlock}>
-          {open.card.kind === "text" ? (
+          {open.customBlock ? (
+            <AdminBlockPreview block={open.customBlock} language={previewLanguage} />
+          ) : open.card?.kind === "text" ? (
             <ShortTextPreview
               entry={open.card.text.entry}
               path={open.card.text.path}
@@ -156,14 +165,14 @@ export function TranslationsPreviewPane({
               previews={open.card.text.previews}
               language={previewLanguage}
             />
-          ) : (
+          ) : open.card ? (
             <DocumentPreview
               declaration={open.card.view.declaration}
               game={open.card.view.game}
               document={documentFor(model, open.card)}
               language={previewLanguage}
             />
-          )}
+          ) : null}
         </OpenBlock>
       </div>
     </div>
@@ -179,6 +188,8 @@ export function TranslationsSaveBar({
   shortTextError,
   onJumpToError,
   onSaveAndNext,
+  onDocSaveProblems,
+  onJumpToDocPart,
   docSaveRef,
 }: {
   open: WorkspaceItem
@@ -188,8 +199,11 @@ export function TranslationsSaveBar({
   shortTextError: { language: Language; message: string } | null
   onJumpToError: () => void
   onSaveAndNext: () => void
+  onDocSaveProblems?: (problems: readonly DocumentProblem[]) => void
+  onJumpToDocPart?: (path: PartPath) => void
   docSaveRef: RefObject<DocumentSaveHandle | null>
 }) {
+  if (open.customBlock || !open.card) return null
   if (open.card.kind === "text") {
     return (
       <SaveBar
@@ -240,9 +254,163 @@ export function TranslationsSaveBar({
         }
         onSaved={(sent) => model.clearDocumentDraftIfUnchanged(open.id, sent)}
         onSaveAndNext={onSaveAndNext}
+        onSaveProblems={onDocSaveProblems}
+        onJumpToPart={onJumpToDocPart}
         saveHandleRef={docSaveRef}
       />
     )
   }
   return null
+}
+
+/** Registers the Translations workspace keyboard shortcuts (`/` search, arrows/J/K, Enter, Mod+Enter, Escape). */
+export function useTranslationsShortcuts({
+  hasOpen,
+  openId,
+  searchInputRef,
+  listContainerRef,
+  editorPaneRef,
+  onSearch,
+  onMove,
+  onFocusEditor,
+  onSaveAndNext,
+  onReturnToList,
+}: {
+  hasOpen: boolean
+  openId: string | undefined
+  searchInputRef: RefObject<HTMLInputElement | null>
+  listContainerRef: RefObject<HTMLDivElement | null>
+  editorPaneRef: RefObject<HTMLDivElement | null>
+  onSearch: () => void
+  onMove: (delta: -1 | 1) => void
+  onFocusEditor: () => void
+  onSaveAndNext: () => void
+  onReturnToList: () => void
+}) {
+  useShortcut({
+    id: "translations.search",
+    keys: "/",
+    label: t("steward.texts.shortcut-search"),
+    scope: "List",
+    when: (event) => !hasOpenMenuOrListbox(event.target),
+    run: onSearch,
+  })
+  useShortcut({
+    id: "translations.next",
+    keys: "ArrowDown",
+    label: t("steward.texts.shortcut-next"),
+    scope: "List",
+    when: (event) => !hasOpenMenuOrListbox(event.target),
+    run: () => onMove(1),
+  })
+  useShortcut({
+    id: "translations.next-j",
+    keys: "j",
+    label: t("steward.texts.shortcut-next"),
+    scope: "List",
+    when: (event) => !hasOpenMenuOrListbox(event.target),
+    run: () => onMove(1),
+  })
+  useShortcut({
+    id: "translations.previous",
+    keys: "ArrowUp",
+    label: t("steward.texts.shortcut-previous"),
+    scope: "List",
+    when: (event) => !hasOpenMenuOrListbox(event.target),
+    run: () => onMove(-1),
+  })
+  useShortcut({
+    id: "translations.previous-k",
+    keys: "k",
+    label: t("steward.texts.shortcut-previous"),
+    scope: "List",
+    when: (event) => !hasOpenMenuOrListbox(event.target),
+    run: () => onMove(-1),
+  })
+  useShortcut({
+    id: "translations.edit",
+    keys: "Enter",
+    label: t("steward.texts.shortcut-edit"),
+    scope: "List",
+    when: (event) => hasOpen && isListEnterTarget(event.target, listContainerRef.current, openId),
+    run: onFocusEditor,
+  })
+  useShortcut({
+    id: "translations.save-and-next",
+    keys: "Mod+Enter",
+    label: t("steward.texts.shortcut-save-next"),
+    scope: "Editor",
+    allowInInput: true,
+    when: () => hasOpen,
+    run: onSaveAndNext,
+  })
+  useShortcut({
+    id: "translations.back",
+    keys: "Escape",
+    label: t("steward.texts.shortcut-back"),
+    scope: "Editor",
+    allowInInput: true,
+    when: () => {
+      const active = document.activeElement
+      return (
+        active === searchInputRef.current ||
+        (active instanceof HTMLElement && Boolean(editorPaneRef.current?.contains(active)))
+      )
+    },
+    run: onReturnToList,
+  })
+}
+
+/** Standalone editor pane for creating a new custom building block (`snippets.*`). */
+export function NewBlockPane({
+  editorPaneRef,
+  showListButton,
+  onOpenList,
+  languages,
+  onActiveLanguage,
+  onSaved,
+  onCancelCreate,
+  resolveLabel,
+  onOpenId,
+}: {
+  editorPaneRef: RefObject<HTMLDivElement | null>
+  showListButton: boolean
+  onOpenList: () => void
+  languages: Language[]
+  onActiveLanguage: (language: Language) => void
+  onSaved: (savedKey: string) => void
+  onCancelCreate: () => void
+  resolveLabel: (id: string) => string
+  onOpenId: (id: string) => void
+}) {
+  return (
+    <article
+      ref={editorPaneRef}
+      aria-label={t("steward.texts.new-block")}
+      className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background"
+    >
+      <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-4 py-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          {showListButton ? (
+            <Button type="button" variant="outline" size="xs" onClick={onOpenList}>
+              <ListIcon aria-hidden />
+              {t("steward.texts.open-list")}
+            </Button>
+          ) : null}
+          <h2 className="min-w-0 flex-1 truncate text-heading font-semibold text-foreground">
+            {t("steward.texts.new-block")}
+          </h2>
+        </div>
+      </div>
+      <AdminBlockEditor
+        block={undefined}
+        languages={languages}
+        onActiveLanguage={onActiveLanguage}
+        onSaved={onSaved}
+        onCancelCreate={onCancelCreate}
+        resolveLabel={resolveLabel}
+        onOpenId={onOpenId}
+      />
+    </article>
+  )
 }

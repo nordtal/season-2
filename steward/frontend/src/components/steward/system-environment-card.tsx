@@ -38,7 +38,7 @@ export function SystemEnvironmentCard() {
                   <dd className="truncate font-mono text-label text-foreground">{env.bunqUrl}</dd>
                 </div>
               </dl>
-              <div className="grid grid-cols-1 gap-2 border-t border-border pt-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-border pt-3 sm:grid-cols-2">
                 {SECRET_ROWS.map((row) => {
                   const configured = env[row.key] === true
                   return (

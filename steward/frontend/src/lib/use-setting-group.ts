@@ -68,7 +68,7 @@ export type SavableGroup = {
   /** Marks a batch save attempt as completed or failed for this group. */
   onBatchStarted: (snapshot: Record<string, Json>) => void
   onBatchSuccess: (saved: ConfigSaved, snapshot: Record<string, Json>) => void
-  onBatchError: (error: Error) => void
+  onBatchError: (error: Error | null) => void
 }
 
 /** One setting group as a dedicated UI edits it: typed values over a browser draft, with the server's errors by field. */

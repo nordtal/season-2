@@ -75,7 +75,19 @@ export function SettingsWorkspace({
         },
         onError: (error) => {
           const err = error instanceof Error ? error : new Error(String(error))
-          entries.forEach((entry) => entry.group.onBatchError(err))
+          const refusalGroup =
+            typeof error === "object" &&
+            error !== null &&
+            "refusal" in error &&
+            typeof error.refusal === "object" &&
+            error.refusal !== null &&
+            "group" in error.refusal &&
+            typeof error.refusal.group === "string"
+              ? error.refusal.group
+              : null
+          const matching = refusalGroup ? entries.filter((entry) => entry.group.id === refusalGroup) : []
+          const target = matching.length > 0 ? new Set(matching) : new Set([entries[0]])
+          entries.forEach((entry) => entry.group.onBatchError(target.has(entry) ? err : null))
         },
       },
     )

@@ -75,12 +75,15 @@ function MilestonesList({
       rows={rows}
       rowKey={(_, index) => String(index)}
       rowLabel={(entry) => entry.key || `Milestone ${rows.indexOf(entry) + 1}`}
-      renderDetail={(entry) => (
-        <span className="flex items-center gap-2 tnum">
-          <span>{entry.unlocks}</span>
-          <span>{entry.objectives.length}</span>
-        </span>
-      )}
+      renderDetail={(entry) => {
+        const unlockLabel = milestones.choiceLabels("milestones.unlocks")?.[entry.unlocks] ?? entry.unlocks
+        return (
+          <span className="flex items-center gap-2 tnum">
+            <span>{unlockLabel}</span>
+            <span>{entry.objectives.length}</span>
+          </span>
+        )
+      }}
       selected={selected}
       onSelect={choose}
       empty="No milestones configured."

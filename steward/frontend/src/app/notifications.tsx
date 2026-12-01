@@ -262,6 +262,7 @@ function useThresholds(state: NotificationActions) {
     const value = typeof raw === "number" || typeof raw === "string" ? String(raw) : undefined
     return {
       ...threshold,
+      value,
       entry: value !== undefined ? { value } : undefined,
     }
   }).filter((row) => row.entry)

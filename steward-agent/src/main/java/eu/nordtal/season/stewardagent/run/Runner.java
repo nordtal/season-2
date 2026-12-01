@@ -157,7 +157,7 @@ public final class Runner implements RequestRunner {
                 removal);
     }
 
-    public Runner(
+    Runner(
             final RunSpec config,
             final AgentEnvironmentSpec environment,
             final Database database,

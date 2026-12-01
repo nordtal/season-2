@@ -431,7 +431,7 @@ public final class SmpPlugin extends NordtalPlugin {
     @Override
     protected <T> @Nullable SettingRefused refusesAtStart(final Group<T> group, final T value) {
         if (value instanceof final CustomBorderSpec customBorder) {
-            return milestoneRegionsRefusal(group.name(), milestoneSettings.get(), customBorder);
+            return MilestoneProgressCheck.regionsRefusal(group.name(), milestoneSettings.get(), customBorder);
         }
         if (!(value instanceof final MilestonesSpec milestones)) {
             return null;
@@ -451,7 +451,7 @@ public final class SmpPlugin extends NordtalPlugin {
             return new SettingRefused(group.name(), SettingRule.OBJECTIVE_NAMES, objective, sentence);
         }
         final SettingRefused regionRefusal =
-                milestoneRegionsRefusal(group.name(), milestones, customBorderSettings.get());
+                MilestoneProgressCheck.regionsRefusal(group.name(), milestones, customBorderSettings.get());
         if (regionRefusal != null) {
             return regionRefusal;
         }
@@ -459,37 +459,6 @@ public final class SmpPlugin extends NordtalPlugin {
                 ? StoredProgress.none()
                 : new StoredProgress(trackRows.storedMilestones(), trackRows.storedObjectives());
         return MilestoneProgressCheck.check(group.name(), Objects.requireNonNull(result.track()), stored);
-    }
-
-    /** Refuses milestones referencing a border polygon absent from {@code customBorder}. */
-    static @Nullable SettingRefused milestoneRegionsRefusal(
-            final String groupName, final MilestonesSpec milestones, final CustomBorderSpec customBorder) {
-        final java.util.Set<String> polygons = new java.util.HashSet<>();
-        for (final CustomBorderSpec.World world : customBorder.worlds()) {
-            for (final CustomBorderSpec.Polygon polygon : world.polygons()) {
-                final String name = polygon.name().strip();
-                if (!name.isEmpty()) {
-                    polygons.add(name);
-                }
-            }
-        }
-        for (final MilestonesSpec.MilestoneEntry entry : milestones.milestones()) {
-            if (!"BORDER".equals(entry.unlocks())) {
-                continue;
-            }
-            for (final String raw : entry.borderRegions()) {
-                final String region = raw.strip();
-                if (!region.isEmpty() && !polygons.contains(region)) {
-                    return new SettingRefused(
-                            groupName,
-                            SettingRule.TRACK,
-                            entry.key(),
-                            "milestone '" + entry.key() + "' references border region '" + region
-                                    + "', which is not a polygon in smp/custom-border");
-                }
-            }
-        }
-        return null;
     }
 
     /** Returns why the server does not start with this track, or null, and hands each problem to {@code problems}. */

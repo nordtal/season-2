@@ -167,6 +167,8 @@ public final class StewardWire {
             PluginsForward.PluginFileEdit.class,
             SettingsDocument.Location.class,
             SettingsDocument.Document.class,
+            // The schema nodes in settings.gen.json and the place fields of the settings kit use its shape.
+            SettingsDocument.Entry.class,
             SettingsApi.Saved.class,
             SettingsApi.BatchSaveRequest.class,
             SettingsApi.BatchSaved.class,

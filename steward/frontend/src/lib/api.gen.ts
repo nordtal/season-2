@@ -671,6 +671,29 @@ export type ConfigDocument = {
   choiceLabels?: Record<string, ConfigChoiceLabels>
 }
 
+export type ConfigEntry = {
+  path: string
+  key: string
+  label: string
+  explanation: string
+  noExplanationNeeded: boolean
+  kind: ConfigShape
+  type: SettingType
+  editable: boolean
+  secret: boolean
+  environmentOverridden: boolean
+  filled: boolean
+  value?: string
+  items?: string[]
+  template?: ConfigEntry[]
+  sections?: ConfigEntry[][]
+  choices?: ConfigChoices
+  refers?: ConfigReference
+  appliesWhen?: ConfigCondition
+  rules?: ConfigRule[]
+  position?: Shape
+}
+
 export type ConfigSaved = {
   document: ConfigDocument
   reload: ReloadOutcome
@@ -1411,38 +1434,41 @@ export type ReloadOutcome = {
   message: MessageRef
 }
 
-export type ConfigEntry = {
-  path: string
-  key: string
-  label: string
-  explanation: string
-  noExplanationNeeded: boolean
-  kind: ConfigShape
-  type: SettingType
-  editable: boolean
-  secret: boolean
-  environmentOverridden: boolean
-  filled: boolean
-  value?: string
-  items?: string[]
-  template?: ConfigEntry[]
-  sections?: ConfigEntry[][]
-  choices?: ConfigChoices
-  refers?: ConfigReference
-  appliesWhen?: ConfigCondition
-  rules?: ConfigRule[]
-  position?: Shape
-}
-
-export type ReloadOutcome = {
-  status: ReloadStatus
-  message: MessageRef
-}
-
 export type ConfigChoiceLabels = {
   names?: Record<string, string>
   icons?: Record<string, string>
 }
+
+export type ConfigShape = "SCALAR" | "LIST" | "MAP" | "SECTIONS"
+
+export type SettingType = "STRING" | "INTEGER" | "DECIMAL" | "BOOLEAN"
+
+export type ConfigChoices = {
+  values: string[]
+  strict: boolean
+  names?: Record<string, string>
+  icons?: Record<string, string>
+}
+
+export type ConfigReference = {
+  to: ReferenceKind
+  dependsOn?: string
+  optional: boolean
+  except?: string[]
+}
+
+export type ConfigCondition = {
+  key: string
+  values: string[]
+}
+
+export type ConfigRule = {
+  rule: SettingRule
+  limit?: number
+  field?: string
+}
+
+export type Shape = "SPOT" | "BLOCK" | "AREA" | "CENTRE"
 
 export type ConfigGroupSaveRequest = {
   service: string
@@ -1450,6 +1476,7 @@ export type ConfigGroupSaveRequest = {
   revision: string
   changes: Record<string, unknown>
 }
+
 export type ConfigBreach = {
   setting: string
   entries: number[]
@@ -1868,36 +1895,22 @@ export type PluginGroup = "nordtal" | "preinstalled" | "added"
 
 export type ReloadStatus = "APPLIED" | "RESTART_REQUIRED"
 
-export type ConfigShape = "SCALAR" | "LIST" | "MAP" | "SECTIONS"
-
-export type SettingType = "STRING" | "INTEGER" | "DECIMAL" | "BOOLEAN"
-
-export type ConfigChoices = {
-  values: string[]
-  strict: boolean
-  names?: Record<string, string>
-  icons?: Record<string, string>
-}
-
-export type ConfigReference = {
-  to: ReferenceKind
-  dependsOn?: string
-  optional: boolean
-  except?: string[]
-}
-
-export type ConfigCondition = {
-  key: string
-  values: string[]
-}
-
-export type ConfigRule = {
-  rule: SettingRule
-  limit?: number
-  field?: string
-}
-
-export type Shape = "SPOT" | "BLOCK" | "AREA" | "CENTRE"
+export type ReferenceKind =
+  | "ITEM"
+  | "BLOCK"
+  | "ENTITY_TYPE"
+  | "ADVANCEMENT"
+  | "STATISTIC"
+  | "SUBJECT"
+  | "ENCHANTMENT"
+  | "BIOME"
+  | "MOB_EFFECT"
+  | "SOUND_EVENT"
+  | "DAMAGE_TYPE"
+  | "COLOUR"
+  | "DISCORD_CHANNEL"
+  | "DISCORD_USER"
+  | "WORLD"
 
 export type SettingRule =
   | "REQUIRED"
@@ -2080,23 +2093,6 @@ export type DocumentItem = {
   option?: Record<string, string | string[]>
   when?: string
 }
-
-export type ReferenceKind =
-  | "ITEM"
-  | "BLOCK"
-  | "ENTITY_TYPE"
-  | "ADVANCEMENT"
-  | "STATISTIC"
-  | "SUBJECT"
-  | "ENCHANTMENT"
-  | "BIOME"
-  | "MOB_EFFECT"
-  | "SOUND_EVENT"
-  | "DAMAGE_TYPE"
-  | "COLOUR"
-  | "DISCORD_CHANNEL"
-  | "DISCORD_USER"
-  | "WORLD"
 
 export type DocumentSlotType = "BUTTON" | "SELECT" | "LIST" | "LANGUAGES" | "INPUT" | "ITEM" | "LABEL"
 

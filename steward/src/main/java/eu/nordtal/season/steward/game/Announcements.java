@@ -100,7 +100,13 @@ public final class Announcements {
     /** {@code POST /api/announcements} writes a new draft. */
     public void create(final Context ctx) {
         final AnnouncementDraft draft = draftOf(ctx);
-        final long id = book.create(draft.document(), draft.channels());
+        final long id;
+        try {
+            id = book.create(draft.document(), draft.channels());
+        } catch (final IllegalArgumentException missing) {
+            throw new RequestRefused(
+                    400, ANSWER.documentRefused("discord/announcement", String.valueOf(missing.getMessage())));
+        }
         onChange.run();
         ctx.status(201).json(new AnnouncementCreated(id));
     }
@@ -114,7 +120,14 @@ public final class Announcements {
             throw new RequestRefused(409, ANSWER.announcementSent());
         }
         final AnnouncementDraft draft = draftOf(ctx);
-        if (!book.change(id, draft.document(), draft.channels())) {
+        final boolean changed;
+        try {
+            changed = book.change(id, draft.document(), draft.channels());
+        } catch (final IllegalArgumentException missing) {
+            throw new RequestRefused(
+                    400, ANSWER.documentRefused("discord/announcement", String.valueOf(missing.getMessage())));
+        }
+        if (!changed) {
             throw refusal(id);
         }
         onChange.run();

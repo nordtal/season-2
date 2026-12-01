@@ -1306,6 +1306,7 @@ export type MessageSurface = "GAME" | "DISCORD" | "STEWARD"
 export type BlockUses = {
   texts: string[]
   documents: string[]
+  announcements: number[]
 }
 
 export type Warning = {

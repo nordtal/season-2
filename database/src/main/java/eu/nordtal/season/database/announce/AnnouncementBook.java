@@ -119,6 +119,7 @@ public final class AnnouncementBook {
     public long create(final Document document, final Map<String, String> channels) {
         Objects.requireNonNull(document, "document");
         return jdbi.inTransaction(handle -> {
+            requireStoredImages(handle, document);
             final long id = handle.createQuery(
                             "INSERT INTO announcement (document, changed) VALUES (CAST(:document AS jsonb), now())"
                                     + " RETURNING id")
@@ -134,6 +135,7 @@ public final class AnnouncementBook {
     public boolean change(final long id, final Document document, final Map<String, String> channels) {
         Objects.requireNonNull(document, "document");
         return jdbi.inTransaction(handle -> {
+            requireStoredImages(handle, document);
             final int changed = handle.createUpdate("UPDATE announcement SET document = CAST(:document AS jsonb),"
                             + " changed = now() WHERE id = :id AND sent IS NULL")
                     .bind("document", document.json())
@@ -148,6 +150,24 @@ public final class AnnouncementBook {
             channels(handle, id, channels);
             return true;
         });
+    }
+
+    private static void requireStoredImages(final Handle handle, final Document document) {
+        final List<String> uploads = document.allParts().stream()
+                .flatMap(part -> java.util.stream.Stream.concat(
+                        part.allMedia().stream(), java.util.stream.Stream.ofNullable(part.thumbnail())))
+                .filter(address -> address.startsWith("upload://"))
+                .toList();
+        for (final String address : uploads) {
+            final long imageId = Long.parseLong(address.substring("upload://".length()));
+            if (handle.createQuery("SELECT count(*) FROM layout_image WHERE id = :id")
+                            .bind("id", imageId)
+                            .mapTo(Integer.class)
+                            .one()
+                    == 0) {
+                throw new IllegalArgumentException("no image is stored as " + address);
+            }
+        }
     }
 
     /** Deletes a draft. Returns false when there is no such draft, or it was sent. */

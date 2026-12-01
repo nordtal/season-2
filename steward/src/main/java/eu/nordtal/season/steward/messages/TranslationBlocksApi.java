@@ -438,6 +438,9 @@ public final class TranslationBlocksApi {
             }
         }
         for (final AnnouncementBook.Announcement announcement : announcements.get()) {
+            if (announcement.sent() != null) {
+                continue;
+            }
             for (final String ref : DocumentsApi.blocksOf(announcement.document())) {
                 announcementUsers
                         .computeIfAbsent(ref, ignored -> new TreeSet<>())

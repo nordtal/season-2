@@ -663,7 +663,7 @@ export function ItemMarks({
   uses: BlockUses | undefined
 }) {
   const card = item.card
-  const useTotal = uses ? uses.texts.length + uses.documents.length : undefined
+  const useTotal = uses ? uses.texts.length + uses.documents.length + uses.announcements.length : undefined
   const docFor = (docCard: PageCard & { kind: "document" }): Document =>
     model.drafts[documentId(docCard.view.declaration)] ?? documentOf(docCard.view)
   const docLang: Language = card.kind === "document" && card.view.declaration.englishOnly ? ENGLISH : language

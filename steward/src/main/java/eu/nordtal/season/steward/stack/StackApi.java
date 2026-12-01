@@ -172,7 +172,7 @@ public final class StackApi implements AutoCloseable {
         this.agent = agent;
         this.nightly = nightly;
         this.documents = new DocumentsApi(catalog, documentStore, settings, messageOverrides, adminBlocks);
-        this.messages = new MessagesApi(catalog, messageOverrides, settings, documents);
+        this.messages = new MessagesApi(catalog, messageOverrides, settings, documents, announcements);
         this.translationBlocks = new TranslationBlocksApi(adminBlocks, messages, documents, announcements);
         this.translationSearch = new TranslationSearch(messages, documents);
         this.disk = new DiskUsage(agent, scheduler, clock::instant);

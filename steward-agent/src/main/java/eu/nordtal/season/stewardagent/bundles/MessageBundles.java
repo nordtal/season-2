@@ -58,6 +58,8 @@ public final class MessageBundles {
     /** The declarations a module's documents write into the jar at build time, one file per namespace. */
     private static final Pattern DOCUMENTS_ENTRY = Pattern.compile("documents/([^/]+)/declarations\\.json");
 
+    private static final String STEWARD_BUNDLE = "steward";
+
     private static final Map<Path, Stamped<Boolean>> DISCOVERY_CACHE = new ConcurrentHashMap<>();
     private static final Map<String, Stamped<MessageBundle>> BUNDLE_CACHE = new ConcurrentHashMap<>();
 
@@ -109,9 +111,13 @@ public final class MessageBundles {
             }
         }
         try (ZipFile zip = new ZipFile(jar.toFile())) {
-            final boolean hasBundles = zip.stream()
-                    .anyMatch(entry -> BUNDLE_ENTRY.matcher(entry.getName()).matches()
-                            || DOCUMENTS_ENTRY.matcher(entry.getName()).matches());
+            final boolean hasBundles = zip.stream().anyMatch(entry -> {
+                final Matcher bundle = BUNDLE_ENTRY.matcher(entry.getName());
+                if (bundle.matches()) {
+                    return !STEWARD_BUNDLE.equals(bundle.group(1));
+                }
+                return DOCUMENTS_ENTRY.matcher(entry.getName()).matches();
+            });
             if (stamp != null) {
                 DISCOVERY_CACHE.put(stamp.path(), new Stamped<>(stamp, hasBundles));
             }
@@ -238,13 +244,13 @@ public final class MessageBundles {
                 final Matcher schema = SCHEMA_ENTRY.matcher(entry.getName());
                 final Matcher documents = DOCUMENTS_ENTRY.matcher(entry.getName());
                 final Matcher bundle = BUNDLE_ENTRY.matcher(entry.getName());
-                if (schema.matches()) {
+                if (schema.matches() && !STEWARD_BUNDLE.equals(schema.group(1))) {
                     try (InputStream in = jar.getInputStream(entry)) {
                         schemas.put(schema.group(1), readSchema(location, entry.getName(), in));
                     }
                 } else if (documents.matches()) {
                     namespaces.add(documents.group(1));
-                } else if (bundle.matches()) {
+                } else if (bundle.matches() && !STEWARD_BUNDLE.equals(bundle.group(1))) {
                     try (InputStream in = jar.getInputStream(entry)) {
                         texts.computeIfAbsent(bundle.group(1), ignored -> new HashMap<>())
                                 .put(bundle.group(2), PackagedTexts.read(in, entry.getName()));

@@ -1,5 +1,6 @@
 package eu.nordtal.season.steward.messages;
 
+import eu.nordtal.season.database.announce.AnnouncementBook;
 import eu.nordtal.season.internalapi.agent.MessageArg;
 import eu.nordtal.season.internalapi.agent.MessageEntry;
 import eu.nordtal.season.messages.MessageJson;
@@ -42,14 +43,19 @@ final class MessageCatalogMetadata {
         return List.copyOf(globals);
     }
 
-    /** Returns each building block with the texts and documents that name it themselves, as {@code Texts.uses}. */
-    static Map<String, MessagesApi.BlockUses> uses(final List<MessageEntry> entries, final DocumentsApi documents) {
+    /** Returns each building block with the texts, documents and unsent announcements that name it themselves. */
+    static Map<String, MessagesApi.BlockUses> uses(
+            final List<MessageEntry> entries,
+            final DocumentsApi documents,
+            final List<AnnouncementBook.Announcement> announcements) {
         final Map<String, Set<String>> texts = new TreeMap<>();
         final Map<String, Set<String>> named = new TreeMap<>();
+        final Map<String, Set<Long>> drafts = new TreeMap<>();
         for (final MessageEntry entry : entries) {
             if (Messages.BLOCKS.contains(entry.bundle())) {
                 texts.putIfAbsent(entry.key(), new TreeSet<>());
                 named.putIfAbsent(entry.key(), new TreeSet<>());
+                drafts.putIfAbsent(entry.key(), new TreeSet<>());
             }
         }
         for (final MessageEntry entry : entries) {
@@ -82,9 +88,22 @@ final class MessageCatalogMetadata {
                 }
             }
         }
+        for (final AnnouncementBook.Announcement announcement : announcements) {
+            if (announcement.sent() != null) {
+                continue;
+            }
+            for (final String block : DocumentsApi.blocksOf(announcement.document())) {
+                final Set<Long> uses = drafts.get(block);
+                if (uses != null) {
+                    uses.add(announcement.id());
+                }
+            }
+        }
         final Map<String, MessagesApi.BlockUses> uses = new TreeMap<>();
-        texts.forEach((key, users) ->
-                uses.put(key, new MessagesApi.BlockUses(List.copyOf(users), List.copyOf(named.get(key)))));
+        texts.forEach((key, users) -> uses.put(
+                key,
+                new MessagesApi.BlockUses(
+                        List.copyOf(users), List.copyOf(named.get(key)), List.copyOf(drafts.get(key)))));
         return uses;
     }
 }

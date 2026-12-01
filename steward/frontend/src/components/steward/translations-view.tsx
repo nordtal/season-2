@@ -58,7 +58,7 @@ export type TranslationsState = { area?: string; document?: string; text?: strin
 
 type MobileScreen = "LIST" | "EDITOR" | "PREVIEW"
 
-const NO_USES: BlockUses = { texts: [], documents: [] }
+const NO_USES: BlockUses = { texts: [], documents: [], announcements: [] }
 
 /**
  * Viewport-filling three-pane Translations workspace: virtualised 32 px list with filters and instant search,

@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.language.Locales;
+import eu.nordtal.season.database.announce.AnnouncementBook;
 import eu.nordtal.season.database.inbox.MessagePreview;
 import eu.nordtal.season.database.message.MessageOverrideStore;
 import eu.nordtal.season.database.setting.SettingStore;
@@ -48,6 +49,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -68,6 +70,7 @@ public final class MessagesApi {
     private final MessageOverrideStore overrides;
     private final SettingStore settings;
     private final DocumentsApi documents;
+    private final Supplier<List<AnnouncementBook.Announcement>> announcements;
 
     /**
      * @param settings  the store of the network's languages and each service's colours
@@ -78,23 +81,26 @@ public final class MessagesApi {
             final MessageOverrideStore overrides,
             final SettingStore settings,
             final DocumentsApi documents) {
-        this(PackagedCatalog.uncached(agent), overrides, settings, documents);
+        this(PackagedCatalog.uncached(agent), overrides, settings, documents, List::of);
     }
 
     /**
-     * @param catalog   the shared packaged-bundle catalog
-     * @param settings  the store of the network's languages and each service's colours
-     * @param documents the documents that a change of a building block draws anew
+     * @param catalog       the shared packaged-bundle catalog
+     * @param settings      the store of the network's languages and each service's colours
+     * @param documents     the documents that a change of a building block draws anew
+     * @param announcements unsent announcement drafts checked for building-block usage
      */
     public MessagesApi(
             final PackagedCatalog catalog,
             final MessageOverrideStore overrides,
             final SettingStore settings,
-            final DocumentsApi documents) {
+            final DocumentsApi documents,
+            final Supplier<List<AnnouncementBook.Announcement>> announcements) {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.overrides = overrides;
         this.settings = settings;
         this.documents = documents;
+        this.announcements = Objects.requireNonNull(announcements, "announcements");
     }
 
     /** {@code GET /api/messages} answers every text of every bundle with its packaged text and its override. */
@@ -620,10 +626,11 @@ public final class MessagesApi {
     /**
      * What names one building block itself.
      *
-     * @param texts     each text as {@code <bundle>/<key>}
-     * @param documents each document's id
+     * @param texts         each text as {@code <bundle>/<key>}
+     * @param documents     each document's id
+     * @param announcements each unsent announcement draft's id
      */
-    public record BlockUses(List<String> texts, List<String> documents) {}
+    public record BlockUses(List<String> texts, List<String> documents, List<Long> announcements) {}
 
     /**
      * One key of one bundle.
@@ -732,7 +739,7 @@ public final class MessagesApi {
                 networkLanguages,
                 colours,
                 places,
-                MessageCatalogMetadata.uses(entries, documents),
+                MessageCatalogMetadata.uses(entries, documents, announcements.get()),
                 revisionsByBundle(union));
     }
 

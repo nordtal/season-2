@@ -38,9 +38,9 @@ const fixture = listing(
   ],
   {
     uses: {
-      "terms.access": { texts: ["smp/welcome"], documents: ["discord/notice"] },
-      "terms.network": { texts: ["smp/welcome"], documents: [] },
-      "terms.spare": { texts: [], documents: [] },
+      "terms.access": { texts: ["smp/welcome"], documents: ["discord/notice"], announcements: [] },
+      "terms.network": { texts: ["smp/welcome"], documents: [], announcements: [] },
+      "terms.spare": { texts: [], documents: [], announcements: [] },
     },
   },
 )

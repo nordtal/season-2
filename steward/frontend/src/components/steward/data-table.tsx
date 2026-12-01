@@ -47,8 +47,14 @@ function placement(placed: Placement): Record<string, string | number | CSSPrope
   }
 }
 
-function lines<T>(columns: Column<T>[]): number {
-  return Math.max(1, ...columns.map((column) => (typeof column.phone === "object" ? (column.phone?.line ?? 1) : 1)))
+function lines<T>(columns: Column<T>[], row?: T): number {
+  return Math.max(
+    1,
+    ...columns.map((column) => {
+      const placed = typeof column.phone === "function" ? (row !== undefined ? column.phone(row) : null) : column.phone
+      return typeof placed === "object" ? (placed?.line ?? 1) : 1
+    }),
+  )
 }
 
 /**
@@ -148,11 +154,14 @@ export function DataTable<T>({
             : rows.map((row) => {
                 const key = rowKey(row)
                 const selected = selectedKey !== undefined && selectedKey !== null && key === selectedKey
+                const rowCardLines: CSSProperties & { "--phone-lines": number } = {
+                  "--phone-lines": lines(columns, row),
+                }
                 return (
                   <TableRow
                     key={key}
                     ref={selected ? selectedRowRef : undefined}
-                    style={cardLines}
+                    style={rowCardLines}
                     aria-selected={selected || undefined}
                     data-selected={selected ? "" : undefined}
                     className={cn(onRowClick && "cursor-pointer", selected && "bg-control")}

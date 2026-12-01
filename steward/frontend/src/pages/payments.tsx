@@ -10,6 +10,7 @@ import type { Icon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { useState } from "react"
 import { toast } from "sonner"
+import { cn } from "@/lib/utils"
 
 import type { Payment, PaymentSummary } from "@/lib/api"
 import { count, date, euros, time, NO_VALUE } from "@/lib/format"
@@ -112,7 +113,7 @@ function SettleAction({ reference }: { reference: string }) {
 function Moment({ at }: { at?: string }) {
   if (!at) return <>{NO_VALUE}</>
   return (
-    <time dateTime={at} className="flex flex-col">
+    <time dateTime={at} className="flex flex-col py-1.5">
       <span>{date(at)}</span>
       <span className="text-xs">{time(at)}</span>
     </time>
@@ -174,7 +175,7 @@ export function PaymentsTable({
       phone: { line: 1, side: "end" },
       className: "tnum",
       render: (payment) => (
-        <div className="flex flex-col items-end">
+        <div className={cn("flex flex-col items-end", payment.donationCents > 0 && "py-1.5")}>
           <span>{euros(payment.amountCents)}</span>
           {payment.donationCents > 0 ? (
             <Tip content={t("steward.payments.donation")} className="text-xs text-muted-foreground">

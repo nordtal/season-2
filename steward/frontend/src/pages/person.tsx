@@ -207,20 +207,23 @@ function PersonStats({ detail, tab = "periods" }: { detail?: PersonDetail; tab?:
   return (
     <div className="flex flex-col gap-2">
       {detail ? (
-        <button
+        <Button
           type="button"
+          variant="outline"
           aria-expanded={phoneExpanded}
+          aria-controls="person-stats-grid"
           onClick={() => setPhoneOverride({ tab, open: !phoneExpanded })}
-          className="flex min-h-control w-full items-center justify-between rounded-md border border-border px-3 py-2 text-label font-medium text-foreground outline-none hover:bg-control focus-visible:ring-2 focus-visible:ring-ring sm:hidden"
+          className="w-full justify-between sm:hidden"
         >
           <span>{t("steward.people.details")}</span>
           <CaretDownIcon
             aria-hidden
             className={cn("size-4 text-muted-foreground transition-transform", phoneExpanded && "rotate-180")}
           />
-        </button>
+        </Button>
       ) : null}
       <div
+        id="person-stats-grid"
         className={cn(
           "grid grid-cols-2 gap-x-4 gap-y-5 rounded-md border border-border p-4 sm:grid sm:grid-cols-3",
           detail && !phoneExpanded && "hidden",

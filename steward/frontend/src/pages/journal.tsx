@@ -600,7 +600,13 @@ export function JournalPage() {
         <Terms q={q} filter={filter} />
       </div>
       {showOpenNow ? <OpenNow /> : null}
-      <JournalStream q={q} days filter={filter} suppressOpen={openKeys} empty={t("steward.journal.no-entry")} />
+      <JournalStream
+        q={q}
+        days
+        filter={filter}
+        suppressOpen={openKeys}
+        empty={openKeys && openKeys.size > 0 ? t("steward.journal.no-earlier-entry") : t("steward.journal.no-entry")}
+      />
     </div>
   )
 }

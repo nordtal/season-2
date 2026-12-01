@@ -98,7 +98,8 @@ function backend(
       const body = init?.body ? JSON.parse(init.body) : undefined
       calls.push({ url, method, body })
 
-      if (url === "/api/web-push/public-key") return json(200, over.noPublicKey ? {} : { publicKey: "AQIDBA" })
+      if (url === "/api/web-push/public-key")
+        return json(200, over.noPublicKey ? { configured: false } : { configured: true, publicKey: "AQIDBA" })
       if (url === "/api/web-push/devices") {
         return json(
           200,
@@ -451,7 +452,7 @@ describe("this browser's own switch, which used to be the settings page's", () =
     expect(enable.className).not.toContain("bg-primary")
     await waitFor(() => {
       expect(enable.disabled).toBe(true)
-      expect(tipOf(enable)).toBe("Push notifications are not configured on this server.")
+      expect(screen.getByText("Push notifications are not configured on this server.")).toBeTruthy()
     })
 
     const sendTest = await screen.findByRole("button", { name: "Send test notification to iPhone, Safari" })

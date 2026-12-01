@@ -428,5 +428,7 @@ describe("JournalPage - one search field", () => {
     expect(openLinks).toHaveLength(1)
     expect(openLinks[0].getAttribute("href")).toBe("/services/smp")
     expect(document.querySelectorAll("[data-key='e1']")).toHaveLength(0)
+    expect(screen.getByText("No earlier entries")).toBeTruthy()
+    expect(screen.queryByText("No entries")).toBeNull()
   })
 })

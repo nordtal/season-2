@@ -15,6 +15,9 @@ public interface JournalPage {
     @Name("Nothing matches")
     MessageRef noEntry();
 
+    @Name("No earlier entries")
+    MessageRef noEarlierEntry();
+
     @Name("Open now")
     MessageRef openNow();
 

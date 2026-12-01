@@ -55,7 +55,7 @@ export function UpdatesPage() {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <ScheduleDialog job="update" empty={t("steward.updates.no-section")} noDay={t("steward.updates.no-day")} />
+            <ScheduleDialog empty={t("steward.updates.no-section")} noDay={t("steward.updates.no-day")} />
             <Button
               type="button"
               variant={hasUpdates ? "outline" : "default"}

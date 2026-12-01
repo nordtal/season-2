@@ -995,8 +995,6 @@ export type TextArgs = {
   "steward.artifact.status": {
     status: Arg["choice"]
   }
-  "steward.backup-settings.no-at": Record<string, never>
-  "steward.backup-settings.no-night": Record<string, never>
   "steward.backups.account-disconnected": Record<string, never>
   "steward.backups.account-folder": {
     folder: Arg["text"]
@@ -2871,6 +2869,7 @@ export type TextArgs = {
   "steward.settings-kit.appearance-sounds": Record<string, never>
   "steward.settings-kit.backup-retention": Record<string, never>
   "steward.settings-kit.backup-schedule": Record<string, never>
+  "steward.settings-kit.backup-settings": Record<string, never>
   "steward.settings-kit.backup-storage": Record<string, never>
   "steward.settings-kit.border-add-area": Record<string, never>
   "steward.settings-kit.border-add-corners": Record<string, never>

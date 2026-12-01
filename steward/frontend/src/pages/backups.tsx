@@ -27,7 +27,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AskButton, RunPage, savedCount } from "@/pages/operations"
 import { DataTable } from "@/components/steward/data-table"
 import { BackupDestinationsPanel } from "@/pages/backup-destinations"
-import { ScheduleDialog, useBackupConfig } from "@/components/steward/group-form"
+import { useBackupConfig } from "@/components/steward/group-form"
+import { BackupPolicySettings } from "@/components/steward/settings-topics/backup-policy"
 
 const BACKUP_KINDS = ["BACKUP"] as const
 const RUNS_PAGE_SIZE = 8
@@ -54,11 +55,6 @@ export function BackupsPage() {
         state={alertsUnavailable ? <AlertsUnavailableBadge cause={alertsUnavailable} /> : undefined}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <ScheduleDialog
-              job="backup"
-              empty={t("steward.backup-settings.no-at")}
-              noDay={t("steward.backup-settings.no-night")}
-            />
             <RestoreDialog
               open={restoreOpen}
               chosen={restoreTarget}
@@ -78,6 +74,8 @@ export function BackupsPage() {
       <DiskArchives onRestore={openRestore} />
 
       <BackupDestinationsPanel />
+
+      <BackupPolicySettings title={t("steward.settings-kit.backup-settings")} />
 
       <Runs />
     </div>

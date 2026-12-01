@@ -215,16 +215,15 @@ afterEach(() => {
 /** The table row that names a file. */
 const rowOf = async (file: string) => asElement((await screen.findByText(file)).closest("tr"))
 
-describe("BackupsPage - the schedule dialog carries the retention numbers now (item 9)", () => {
+describe("BackupsPage - the backup settings panel", () => {
   it("reads schedule and retention out of network/backup", async () => {
     vi.stubGlobal("fetch", backend({}))
     draw()
 
-    fireEvent.click(await screen.findByRole("button", { name: "Schedule" }))
-
-    const daily = asInput(await screen.findByLabelText("Daily"))
-    expect(daily.value).toBe("14")
-    expect(screen.getByDisplayValue("04:45")).toBeTruthy()
+    const panel = within(await screen.findByRole("region", { name: "Backup settings" }))
+    expect(asInput(await panel.findByLabelText(/^Daily/)).value).toBe("14")
+    expect(panel.getByDisplayValue("04:45")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Schedule" })).toBeNull()
   })
 
   it("saves a retention change into network/backup", async () => {
@@ -240,56 +239,12 @@ describe("BackupsPage - the schedule dialog carries the retention numbers now (i
     )
     draw()
 
-    fireEvent.click(await screen.findByRole("button", { name: "Schedule" }))
-    fireEvent.change(asInput(await screen.findByLabelText("Daily")), { target: { value: "7" } })
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    const panel = within(await screen.findByRole("region", { name: "Backup settings" }))
+    fireEvent.change(asInput(await panel.findByLabelText(/^Daily/)), { target: { value: "7" } })
+    fireEvent.click(panel.getByRole("button", { name: "Save" }))
 
     await waitFor(() => expect(sent).toBeTruthy())
-    expect(sent).toEqual({ revision: "rev-1", changes: { "retention.daily": 7 } })
-  })
-
-  it("draws the weekdays the file actually chose, not seven decorative ones", async () => {
-    vi.stubGlobal("fetch", backend({}))
-    draw()
-
-    fireEvent.click(await screen.findByRole("button", { name: "Schedule" }))
-
-    expect((await screen.findByRole("button", { name: "Mon" })).getAttribute("aria-pressed")).toBe("true")
-    expect(screen.getByRole("button", { name: "Thu" }).getAttribute("aria-pressed")).toBe("true")
-    expect(screen.getByRole("button", { name: "Tue" }).getAttribute("aria-pressed")).toBe("false")
-  })
-
-  it("saves a picked weekday as a list, in the week's own order", async () => {
-    let sent: unknown
-    vi.stubGlobal(
-      "fetch",
-      backend({
-        put: (body) => {
-          sent = body
-          return json(200, configSaved(backupConfig()))
-        },
-      }),
-    )
-    draw()
-
-    fireEvent.click(await screen.findByRole("button", { name: "Schedule" }))
-    fireEvent.click(await screen.findByRole("button", { name: "Tue" }))
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
-
-    await waitFor(() => expect(sent).toBeTruthy())
-    /** In week order and as a list, because a list of one flattens to a scalar. */
-    expect(changesOf(sent).days).toEqual(["MONDAY", "TUESDAY", "THURSDAY"])
-  })
-
-  it("says so when every day has been turned off, because that is no backup at all", async () => {
-    vi.stubGlobal("fetch", backend({}))
-    draw()
-
-    fireEvent.click(await screen.findByRole("button", { name: "Schedule" }))
-    fireEvent.click(await screen.findByRole("button", { name: "Mon" }))
-    fireEvent.click(screen.getByRole("button", { name: "Thu" }))
-
-    expect(await screen.findByText(/Select a night to schedule automatic backups/i)).toBeTruthy()
+    expect(changesOf(sent)).toEqual({ "retention.daily": 7 })
   })
 })
 

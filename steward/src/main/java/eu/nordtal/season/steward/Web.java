@@ -286,24 +286,28 @@ public final class Web {
         this.backupDestinations = backupDestinationsOf(
                 config, agentToken, data, clock, () -> live.ring(Topic.BACKUP_DESTINATIONS, Topic.JOURNAL));
         final PushSubscriptions localPushSubscriptions = new PushSubscriptions(data.dataSource());
-        this.profile = new Profile(
-                this::requireSession,
-                this::session,
-                localCredentials,
-                localApps,
-                data,
-                authFlow::whatIsMissing,
-                localWebauthn,
-                new ExampleValues(data.dataSource()));
-        final com.interaso.webpush.@Nullable VapidKeys localVapidKeys = WebPushSender.keysOf(config.webPush());
-        final AlertWiring wiring =
-                wireAlerts(config, thresholds, stack, data, localPushSubscriptions, localVapidKeys, clock);
+        this.profile = profileOf(localCredentials, localApps, data, localWebauthn);
+        final AlertWiring wiring = wireAlerts(config, thresholds, stack, data, localPushSubscriptions, clock);
         this.alertMonitor = wiring.monitor();
         this.alertRouter = wiring.router();
         this.alerts = new AlertRoutes(this::requireSession, wiring.monitor(), wiring.preferences());
-        this.push = new PushEndpoints(this::requireSession, localPushSubscriptions, wiring.router(), localVapidKeys);
+        this.push = new PushEndpoints(
+                this::requireSession, localPushSubscriptions, wiring.router(), WebPushSender.keysOf(config.webPush()));
         watchLive(this.live, data, clock);
         this.overrides = MessageOverrideStore.using(data.dataSource());
+    }
+
+    private Profile profileOf(
+            final Credentials credentials, final Authenticators apps, final Data data, final WebAuthn webauthn) {
+        return new Profile(
+                this::requireSession,
+                this::session,
+                credentials,
+                apps,
+                data,
+                authFlow::whatIsMissing,
+                webauthn,
+                new ExampleValues(data.dataSource()));
     }
 
     /** The routes that connect Google accounts for remote backup copies. Without a backup key they offer nothing. */
@@ -399,8 +403,8 @@ public final class Web {
             final StackApi stack,
             final Data data,
             final PushSubscriptions localPushSubscriptions,
-            final com.interaso.webpush.@Nullable VapidKeys localVapidKeys,
             final Clock clock) {
+        final com.interaso.webpush.@Nullable VapidKeys localVapidKeys = WebPushSender.keysOf(config.webPush());
         final AlertBook book = AlertBook.using(data.dataSource());
         final AdminTree tree = admins;
         final AlertPreferences preferences = new AlertPreferences(data.dataSource());

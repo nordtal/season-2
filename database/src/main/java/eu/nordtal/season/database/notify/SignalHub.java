@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
 /**
- * The {@code LISTEN} connection of a process. A refresh runs on connect, on signals for its channel and every quiet minute.
+ * The {@code LISTEN} connection of a process. A refresh runs on connect, on its channel's signals and every minute.
  * A refresh runs on the hub's thread and must be quick. A long one rings a {@link Doorbell} or uses its own executor.
  */
 public final class SignalHub implements AutoCloseable {

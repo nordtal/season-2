@@ -411,13 +411,12 @@ public final class StewardAgent {
         });
         final Scheduler.Task dailyPurge = scheduleRequestPurge(scheduler, () -> clearOldRequests(database));
         try (api) {
+            final SettingStore settingStore = SettingStore.using(database.dataSource());
             // Before the bootstrap, so a fresh stack's proxy starts with a pack to offer.
-            final Optional<PackBuilds> pack =
-                    packBuilds(server, database, SettingStore.using(database.dataSource()), scheduler, clock);
+            final Optional<PackBuilds> pack = packBuilds(server, database, settingStore, scheduler, clock);
             final DocumentStore documents = DocumentStore.using(database.dataSource());
             pack.ifPresent(builds -> builds.start(documents));
-            mapPacks(server, SettingStore.using(database.dataSource()), scheduler, clock)
-                    .ifPresent(MapPacks::start);
+            mapPacks(server, settingStore, scheduler, clock).ifPresent(MapPacks::start);
             if (runs.get().bootstrap()) {
                 Bootstrap.installMissing(
                         runs.get(), database, api.topology()::read, clock, services -> handOver(compose, services));
@@ -430,30 +429,44 @@ public final class StewardAgent {
                     .buildingPack(packBefore(pack, documents));
             // Before the first run, so no run starts from two game servers.
             runner.restInactive();
-            try (SignalHub signals = SignalHub.open(
-                            databaseConfig.jdbcUrl(),
-                            databaseConfig.username(),
-                            databaseConfig.password(),
-                            databaseConfig.queryTimeoutSeconds(),
-                            "steward-agent-signals",
-                            log);
-                    UpdateServer loop = new UpdateServer(updates, runner, docker::isRunning, clock);
-                    GameAssets icons = gameAssets(database, runs, clock)) {
-                loop.listen(signals);
-                icons.listen(signals);
-                settings.listen(signals, () -> reload(runs));
-                pack.ifPresent(builds -> builds.listen(signals, documents));
-                signals.start();
-                pack.ifPresent(PackBuilds::catchUp);
-                icons.start();
-                Runtime.getRuntime().addShutdownHook(new Thread(loop::close, "steward-agent-shutdown"));
-                loop.serve();
-            }
+            serveLoop(database, databaseConfig, docker, settings, runs, updates, runner, pack, documents, clock);
         } finally {
             dailyPurge.cancel();
             app.stop();
         }
         return 0;
+    }
+
+    private static void serveLoop(
+            final Database database,
+            final DatabaseSpec databaseConfig,
+            final Docker docker,
+            final DatabaseSettings settings,
+            final Setting<RunSpec> runs,
+            final UpdateDirectory updates,
+            final Runner runner,
+            final Optional<PackBuilds> pack,
+            final DocumentStore documents,
+            final Clock clock) {
+        try (SignalHub signals = SignalHub.open(
+                        databaseConfig.jdbcUrl(),
+                        databaseConfig.username(),
+                        databaseConfig.password(),
+                        databaseConfig.queryTimeoutSeconds(),
+                        "steward-agent-signals",
+                        log);
+                UpdateServer loop = new UpdateServer(updates, runner, docker::isRunning, clock);
+                GameAssets icons = gameAssets(database, runs, clock)) {
+            loop.listen(signals);
+            icons.listen(signals);
+            settings.listen(signals, () -> reload(runs));
+            pack.ifPresent(builds -> builds.listen(signals, documents));
+            signals.start();
+            pack.ifPresent(PackBuilds::catchUp);
+            icons.start();
+            Runtime.getRuntime().addShutdownHook(new Thread(loop::close, "steward-agent-shutdown"));
+            loop.serve();
+        }
     }
 
     /** The pack build an update runs before its countdown, none without pack builds. */

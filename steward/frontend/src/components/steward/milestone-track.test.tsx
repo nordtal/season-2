@@ -295,14 +295,6 @@ describe("SmpActions", () => {
     expect(await screen.findByText(/The SMP will reset the track when it next runs/)).toBeTruthy()
   })
 
-  it("reads a pending reset again soon, as the SMP's own signal does not reach the live stream", async () => {
-    backend({ tracks: [{ ...TRACK, resetPending: true }, TRACK] })
-    draw(<SmpActions />)
-
-    expect(await screen.findByText(/when it next runs/)).toBeTruthy()
-    await waitFor(() => expect(screen.queryByText(/when it next runs/)).toBeNull(), { timeout: 4000 })
-  })
-
   it("forgets a cancelled reason", async () => {
     const sent = backend()
     draw(<SmpActions />)

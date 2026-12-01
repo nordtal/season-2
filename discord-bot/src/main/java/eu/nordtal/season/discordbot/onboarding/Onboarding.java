@@ -28,6 +28,7 @@ import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.JDA;
@@ -56,7 +57,7 @@ public final class Onboarding extends ListenerAdapter implements Withholding {
 
     private final JDA jda;
     private final String guildId;
-    private final GuildLanguages languages;
+    private final Supplier<GuildLanguages> languages;
     private final List<GuildRoles.Wanted> fixed;
     private final Setting<OnboardingSpec> setting;
     private final GuildRoles roles;
@@ -99,6 +100,22 @@ public final class Onboarding extends ListenerAdapter implements Withholding {
             final DiscordRenderer messages,
             final StoredDocuments documents,
             final Executor lane) {
+        this(jda, guildId, () -> languages, fixed, setting, roles, access, jdbi, alerts, messages, documents, lane);
+    }
+
+    public Onboarding(
+            final JDA jda,
+            final String guildId,
+            final Supplier<GuildLanguages> languages,
+            final List<GuildRoles.Wanted> fixed,
+            final Setting<OnboardingSpec> setting,
+            final GuildRoles roles,
+            final AccessDirectory access,
+            final Jdbi jdbi,
+            final Consumer<Alert> alerts,
+            final DiscordRenderer messages,
+            final StoredDocuments documents,
+            final Executor lane) {
         this.jda = jda;
         this.guildId = guildId;
         this.languages = languages;
@@ -114,7 +131,7 @@ public final class Onboarding extends ListenerAdapter implements Withholding {
         this.message = new OnboardingMessage(messages, documents);
         this.managed = new ManagedMessage(jda, jdbi);
         this.lane = lane;
-        this.choices = Choices.of(languages, setting.get());
+        this.choices = Choices.of(languages.get(), setting.get());
     }
 
     Choices choices() {
@@ -157,7 +174,7 @@ public final class Onboarding extends ListenerAdapter implements Withholding {
                 log.warn("onboarding settings rejected, current values kept: cause={}", refused.getMessage());
                 return;
             }
-            choices = Choices.of(languages, setting.get());
+            choices = Choices.of(languages.get(), setting.get());
             if (!chosenBefore.equals(setting.get().channel())) {
                 reopen(chosenBefore);
             }
@@ -254,7 +271,7 @@ public final class Onboarding extends ListenerAdapter implements Withholding {
                 && guild.getGuildChannelById(onboardingChannel) != null) {
             channels.keep(guild, lockRole, onboardingChannel);
         }
-        languageChannels.keep(guild, languages, roles);
+        languageChannels.keep(guild, languages.get(), roles);
         final Map<String, Records.Recorded> recorded = records.all();
         int settled = 0;
         for (final Member member : guild.getMemberCache().asList()) {
@@ -270,7 +287,7 @@ public final class Onboarding extends ListenerAdapter implements Withholding {
             }
         }
         visibility.sweep(
-                guild, languages, roles, onboardingChannel, setting.get().lock());
+                guild, languages.get(), roles, onboardingChannel, setting.get().lock());
         if (settled > 0) {
             log.info("member onboarding reconciled: count={}", settled);
         }
@@ -285,7 +302,7 @@ public final class Onboarding extends ListenerAdapter implements Withholding {
         final Role lockRole = lock.role();
         if (lockRole != null && guild.getGuildChannelById(channelId) instanceof IPermissionContainer channel) {
             channels.keepNew(channel, lockRole, setting.get().channel());
-            languageChannels.keep(guild, languages, roles);
+            languageChannels.keep(guild, languages.get(), roles);
         }
     }
 

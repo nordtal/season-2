@@ -453,6 +453,9 @@ class MigrationsAreImmutableTest {
         FROZEN.put(
                 "V158__the_agent_publishes_built_packs_in_their_own_table.sql",
                 "3e1d0db67fb3e3d16ceeb1028e2c4aa9081324ab78332490f15ae07510fc2502");
+        FROZEN.put(
+                "V159__network_colours_and_sounds_seed_from_service_overrides.sql",
+                "6aa06f4559cd54c1d235039bf33b802dabfcba9f2ef53ee80bbd64208a6ecbc2");
     }
 
     @Test

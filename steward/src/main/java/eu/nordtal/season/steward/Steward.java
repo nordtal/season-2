@@ -218,7 +218,7 @@ public final class Steward {
 
     private static int serveWithAgent(
             final Configs configs, final Database database, final AgentClient agent, final Scheduler scheduler) {
-        final Clock zoned = NetworkTime.clock(configs.currentZone());
+        final Clock zoned = NetworkTime.dynamicClock(configs::currentZone);
         final Data data = new Data(database, zoned);
 
         try (Schedules schedules =
@@ -266,7 +266,7 @@ public final class Steward {
                 agent,
                 stewardEnv.agent().token(),
                 data,
-                configs.currentLanguages(),
+                configs::currentLanguages,
                 CLOCK,
                 scheduler);
         web.start(webEnv.port());

@@ -657,15 +657,14 @@ public final class SmpPlugin extends NordtalPlugin {
         // Each group fails on its own.
         final List<String> problems = new ArrayList<>();
         final PaperScheduler scheduler = PaperScheduler.of(this);
-        reload(problems, "the sounds", soundSettings, () -> sounds.reload(soundSettings.get()));
-        reload(
-                problems,
-                "the name tags",
-                nameTagSettings,
-                () -> scheduler.onMain(() -> nameTags.reload(nameTagSettings.get())));
-        reload(problems, "the border", borderSettings, () -> scheduler.onMain(worlds::applyFixedBorders));
-        reload(problems, "the boards", boardSettings, () -> scheduler.onMain(Objects.requireNonNull(boards)::stop));
-        reload(
+        SmpSettingsReload.reload(problems, "the sounds", soundSettings, () -> sounds.reload(soundSettings.get()));
+        SmpSettingsReload.reloadNameTags(problems, nameTagSettings, scheduler.mainThread(), nameTags::reload);
+        SmpSettingsReload.reload(
+                problems, "the border", borderSettings, () -> scheduler.onMain(worlds::applyFixedBorders));
+        // The boards draw themselves again on the next refresh.
+        SmpSettingsReload.reload(
+                problems, "the boards", boardSettings, () -> scheduler.onMain(Objects.requireNonNull(boards)::stop));
+        SmpSettingsReload.reload(
                 problems,
                 "the custom border",
                 customBorderSettings,
@@ -674,44 +673,32 @@ public final class SmpPlugin extends NordtalPlugin {
                             .apply(customBorderSettings.get(), getServer().getOnlinePlayers());
                     applyCustomLimit();
                 }));
-        reload(problems, "the NPC dialogues", npcDialogueSettings, () -> {});
-        reload(
+        SmpSettingsReload.reload(problems, "the NPC dialogues", npcDialogueSettings, () -> {});
+        SmpSettingsReload.reload(
                 problems,
                 "the spawn",
                 spawnSettings,
                 () -> protectedAreas = ConfigAreas.ofSpawn(spawnSettings.get().protectedAreas()));
-        reload(
+        SmpSettingsReload.reload(
                 problems,
                 "the spawn exceptions",
                 spawnExceptionsSettings,
                 () -> scheduler.onMain(
                         () -> Objects.requireNonNull(spawnExceptions).apply(spawnExceptionsSettings.get())));
-        reload(problems, "the wheel", wheelSettings, () -> {});
-        reload(problems, "the advancement awards", awardSettings, () -> {});
-        reload(
+        SmpSettingsReload.reload(problems, "the wheel", wheelSettings, () -> {});
+        SmpSettingsReload.reload(problems, "the advancement awards", awardSettings, () -> {});
+        SmpSettingsReload.reload(
                 problems,
                 "the duels",
                 duelSettings,
                 () -> Objects.requireNonNull(duels).reload());
-        reload(problems, "the deaths and graves", deathSettings, () -> {});
-        reload(problems, "the rails", railSettings, () -> {});
-        reload(problems, "the tunnel miner", tunnelMinerSettings, () -> {});
+        SmpSettingsReload.reload(problems, "the deaths and graves", deathSettings, () -> {});
+        SmpSettingsReload.reload(problems, "the rails", railSettings, () -> {});
+        SmpSettingsReload.reload(problems, "the tunnel miner", tunnelMinerSettings, () -> {});
         prestigeColours = prestigeColours();
         reloadMilestoneTrack();
         problems.addAll(trackProblems);
         return problems;
-    }
-
-    /** Reloads one group and runs {@code applied} if its values changed. A failure lands in {@code problems}. */
-    private static void reload(
-            final List<String> problems, final String label, final Setting<?> setting, final Runnable applied) {
-        try {
-            if (setting.reload()) {
-                applied.run();
-            }
-        } catch (final SettingsException | RuntimeException failure) {
-            problems.add(label + ": " + failure.getMessage());
-        }
     }
 
     private void reloadMilestoneTrack() {
@@ -749,7 +736,10 @@ public final class SmpPlugin extends NordtalPlugin {
         }
     }
 
-    /** Writes one row per milestone and objective in one transaction; completed objectives keep their paid target. */
+    /**
+     * Writes one row per milestone and objective in one transaction so targets are never half updated.
+     * Completed objectives keep the target they were paid at.
+     */
     private void ensureRows(final MilestoneTrack definition) {
         jdbi().useTransaction(handle -> {
             for (final Milestone milestone : definition.milestones()) {

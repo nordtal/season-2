@@ -130,7 +130,7 @@ public final class ProxyPlugin {
     private final Clock clock = NetworkTime.clock();
 
     /** The languages of the network, the defaults until the settings are read. */
-    private Languages languages = NetworkSettings.defaultLanguages();
+    private volatile Languages languages = NetworkSettings.defaultLanguages();
 
     /** The message bundle, set after the settings. */
     private @Nullable Messages messages;

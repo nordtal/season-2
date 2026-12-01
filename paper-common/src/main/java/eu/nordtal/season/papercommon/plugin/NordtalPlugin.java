@@ -139,7 +139,7 @@ public abstract class NordtalPlugin extends JavaPlugin {
     private Setting<PrestigeSpec> prestigeSettings;
     private volatile Prestige prestige;
     private Setting<SeasonSpec> season;
-    private LanguageAndTimeSpec languageAndTime;
+    private Setting<LanguageAndTimeSpec> languageAndTime;
     private WorldDistances worldDistances;
     private volatile ToneColours colours;
     private Messages messages;
@@ -307,8 +307,8 @@ public abstract class NordtalPlugin extends JavaPlugin {
         prestigeSettings = setting(NetworkSettings.PRESTIGE);
         prestige = NetworkSettings.prestige(prestigeSettings.get());
         season = setting(NetworkSettings.SEASON);
-        languageAndTime = setting(NetworkSettings.LANGUAGE_AND_TIME).get();
-        clock = NetworkTime.clock(NetworkSettings.zone(languageAndTime));
+        languageAndTime = setting(NetworkSettings.LANGUAGE_AND_TIME);
+        clock = NetworkTime.dynamicClock(() -> NetworkSettings.zone(languageAndTime.get()));
         prepare();
     }
 
@@ -362,11 +362,11 @@ public abstract class NordtalPlugin extends JavaPlugin {
         return Messages.load(
                         getClass().getClassLoader(),
                         roots,
-                        NetworkSettings.languages(languageAndTime).locales())
+                        NetworkSettings.languages(languageAndTime.get()).locales())
                 .within(() -> NetworkSettings.environment(
                         getName(),
                         season.get(),
-                        languageAndTime,
+                        languageAndTime.get(),
                         tone -> colours().hex(tone)));
     }
 
@@ -415,10 +415,7 @@ public abstract class NordtalPlugin extends JavaPlugin {
         getLogger().info("plugin disabled: plugin=" + getName());
     }
 
-    /**
-     * Re-reads the colours, the distances, the network's players and this plugin's settings, each alone.
-     * Returns what it could not read.
-     */
+    /** Re-reads the network and plugin settings, each alone, returning what it could not read. */
     public final List<String> reload() {
         final List<String> problems = new ArrayList<>();
         if (reloadSetting(problems, "the colours", colourSettings)) {
@@ -434,6 +431,7 @@ public abstract class NordtalPlugin extends JavaPlugin {
             prestige = NetworkSettings.prestige(prestigeSettings.get());
         }
         reloadSetting(problems, "the season", season);
+        reloadSetting(problems, "the network's language and time", languageAndTime);
         problems.addAll(reloadOwn());
         problems.forEach(
                 problem -> getLogger().severe("settings reload failed, current values kept: cause=" + problem));

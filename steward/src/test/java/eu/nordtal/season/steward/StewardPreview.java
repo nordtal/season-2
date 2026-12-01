@@ -182,7 +182,7 @@ public final class StewardPreview {
                     client,
                     "preview-agent-token",
                     data,
-                    configs.languages().get(),
+                    configs.languages()::get,
                     Clock.systemUTC(),
                     scheduler);
             web.start(options.port());

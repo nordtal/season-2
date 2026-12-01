@@ -17,37 +17,35 @@ import eu.nordtal.season.settings.network.NetworkSettings;
 import eu.nordtal.season.settings.network.PricesSpec;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
-/** Proves that saved access, prices and language settings reach the Discord bot without a restart. */
+/** Proves that saved access, prices and language settings flow through {@link AccessBot#reloadCore} without restart. */
 class BotLiveReloadTest {
 
     @Test
-    void savedSettingsReachDiscordBotWithoutARestart() throws Exception {
+    void savedSettingsFlowThroughAccessBotReloadWiringWithoutARestart() throws Exception {
         final MemorySettingStore store = new MemorySettingStore();
         final DatabaseSettings settings = store.settings(BotSettings.SERVICE);
         final Setting<LanguageAndTimeSpec> languageAndTime = settings.load(NetworkSettings.LANGUAGE_AND_TIME);
-        final AtomicReference<Languages> network =
-                new AtomicReference<>(NetworkSettings.languages(languageAndTime.get()));
+        final AccessBot.Live<Languages> network =
+                new AccessBot.Live<>(NetworkSettings.languages(languageAndTime.get()));
         final Setting<AccessSpec> accessSetting = BotSettings.access(settings, network::get);
+        final AccessBot.Live<GuildLanguages> languages =
+                new AccessBot.Live<>(GuildLanguages.of(accessSetting.get(), network.get()));
         final Setting<PricesSpec> pricesSetting = settings.load(NetworkSettings.PRICES);
+        final AccessBot.Live<Tiers> tiers = new AccessBot.Live<>(NetworkSettings.tiers(pricesSetting.get()));
 
         store.set(BotSettings.SERVICE, "access", "channels.admin", "987654321");
         store.set(SettingStore.NETWORK, "prices", "tiers", List.of(Map.of("days", 21, "price-cents", 420)));
         store.set(SettingStore.NETWORK, "language-and-time", "default-time-zone", "UTC");
 
-        assertTrue(languageAndTime.reload());
-        final Languages updatedLanguages = NetworkSettings.languages(languageAndTime.get());
-        network.set(updatedLanguages);
-        assertTrue(accessSetting.reload());
-        final GuildLanguages guildLanguages = GuildLanguages.of(accessSetting.get(), updatedLanguages);
-        assertTrue(pricesSetting.reload());
-        final Tiers tiers = NetworkSettings.tiers(pricesSetting.get());
+        final boolean changed =
+                AccessBot.reloadCore(languageAndTime, network, accessSetting, languages, pricesSetting, tiers);
 
+        assertTrue(changed);
         assertEquals("987654321", accessSetting.get().channels().admin());
-        assertEquals(420, tiers.byDays(21).orElseThrow().priceCents());
+        assertEquals(420, tiers.get().byDays(21).orElseThrow().priceCents());
         assertEquals("UTC", languageAndTime.get().defaultTimeZone());
-        assertEquals(2, guildLanguages.all().size());
+        assertEquals(2, languages.get().all().size());
     }
 }

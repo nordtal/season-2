@@ -2,6 +2,7 @@ package eu.nordtal.season.steward;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import eu.nordtal.season.common.time.NetworkTime;
 import eu.nordtal.season.common.time.TestScheduler;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.settings.DatabaseSettings;
@@ -33,10 +34,12 @@ class StewardLiveReloadTest {
     void savedSettingsReachStewardWithoutARestart() throws Exception {
         final MemorySettingStore store = new MemorySettingStore();
         final Steward.Configs configs = configsOf(store);
+        final Clock zoned = NetworkTime.dynamicClock(configs::currentZone);
 
         store.set(StewardSettings.SERVICE, "alerts", "disk-percent", 77);
         store.set(StewardSettings.SERVICE, "steward", "bunq.recent-payment-count", 25);
         store.set(SettingStore.NETWORK, "language-and-time", "default-time-zone", "UTC");
+        store.set(SettingStore.NETWORK, "language-and-time", "languages", List.of("en", "de", "nl"));
         store.set(
                 SettingStore.NETWORK,
                 "prices",
@@ -51,6 +54,8 @@ class StewardLiveReloadTest {
         assertEquals(77, configs.alerts().get().diskPercent());
         assertEquals(25, configs.handle().get().bunq().recentPaymentCount());
         assertEquals(ZoneId.of("UTC"), configs.currentZone());
+        assertEquals(ZoneId.of("UTC"), zoned.getZone());
+        assertEquals(List.of("en", "de", "nl"), configs.currentLanguages().tags());
         assertEquals(350, configs.currentTiers().byDays(14).orElseThrow().priceCents());
     }
 

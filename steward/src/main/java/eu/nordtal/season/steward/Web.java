@@ -192,7 +192,10 @@ public final class Web {
     private final WebTexts texts = WebTexts.load();
 
     /** The database bundle in the network's languages. It words a refused write and a server's refusal. */
-    private final Messages database;
+    private final Supplier<Languages> languages;
+
+    private volatile Languages databaseLanguages;
+    private volatile Messages database;
 
     private final MessageOverrideStore overrides;
 
@@ -241,20 +244,21 @@ public final class Web {
             final AgentClient agent,
             final String agentToken,
             final Data data,
-            final Languages languages,
+            final Supplier<Languages> languages,
             final Clock clock,
             final Scheduler scheduler) {
         this.config = config;
         this.scheduler = scheduler;
         this.alertLane = scheduler.serial();
-        this.database = databaseMessages(languages);
+        this.languages = languages;
+        this.databaseLanguages = languages.get();
+        this.database = databaseMessages(this.databaseLanguages);
         this.stack = stack;
         this.data = data;
         this.live = new LiveFeed(Waiting.on(clock), scheduler);
         this.sessions = new Sessions(data.dataSource(), Duration.ofDays(config.sessionDays()));
         final Credentials localCredentials = new Credentials(data.dataSource());
-        final WebAuthn localWebauthn =
-                new WebAuthn(config.webauthn().relyingPartyId(), config.publicUrl(), localCredentials);
+        final WebAuthn localWebauthn = webAuthnOf(config, localCredentials);
         final Authenticators localApps = authenticatorsOf(webEnvironment.totpKey(), data, clock);
         this.secondFactor = new SecondFactor(
                 this::requireSession, localCredentials, this.sessions, localWebauthn, localApps, clock);
@@ -263,7 +267,7 @@ public final class Web {
         this.journal = new Journaling(data.audit(), ctx -> account(ctx).map(DiscordAuth.Account::actor));
         this.metrics = new Metrics(data, clock);
         this.guild = new DiscordApi(config.discord(), GuildChannels.using(data.dataSource()));
-        this.commands = new CommandApi(data, ctx -> account(ctx).orElseThrow(), database);
+        this.commands = new CommandApi(data, ctx -> account(ctx).orElseThrow(), this::database);
         this.games = new GameActions(data.dataSource(), commands, trackNames(stack, clock));
         this.inventories = new Inventories(data, games, ctx -> account(ctx).orElseThrow(), Waiting.on(clock));
         this.announcements =
@@ -286,13 +290,7 @@ public final class Web {
         this.season = new SeasonRoutes(
                 data, ctx -> account(ctx).orElseThrow(), stack::online, secondFactor::requireStepUp, clock);
         this.deployments = new AgentApi(agent, !agentToken.isBlank());
-        this.backupDestinations = backupDestinationsOf(
-                config,
-                webEnvironment,
-                agentToken,
-                data,
-                clock,
-                () -> live.ring(Topic.BACKUP_DESTINATIONS, Topic.JOURNAL));
+        this.backupDestinations = backupDestinationsOf(config, webEnvironment, agentToken, data, clock);
         final PushSubscriptions localPushSubscriptions = new PushSubscriptions(data.dataSource());
         this.profile = profileOf(localCredentials, localApps, data, localWebauthn);
         final AlertWiring wiring =
@@ -303,6 +301,25 @@ public final class Web {
         this.push = pushEndpointsOf(config, webEnvironment, localPushSubscriptions, wiring);
         watchLive(this.live, data, clock);
         this.overrides = MessageOverrideStore.using(data.dataSource());
+    }
+
+    private static WebAuthn webAuthnOf(final WebSpec config, final Credentials credentials) {
+        return new WebAuthn(config.webauthn().relyingPartyId(), config.publicUrl(), credentials);
+    }
+
+    private DestinationRoutes backupDestinationsOf(
+            final WebSpec config,
+            final eu.nordtal.season.steward.config.WebEnvironmentSpec webEnvironment,
+            final String agentToken,
+            final Data data,
+            final Clock clock) {
+        return backupDestinationsOf(
+                config,
+                webEnvironment,
+                agentToken,
+                data,
+                clock,
+                () -> live.ring(Topic.BACKUP_DESTINATIONS, Topic.JOURNAL));
     }
 
     private PushEndpoints pushEndpointsOf(
@@ -460,7 +477,7 @@ public final class Web {
      */
     public void listen(final SignalHub hub) {
         overrides.follow(texts.messages(), hub);
-        overrides.follow(database, hub);
+        overrides.follow(database(), hub);
         hub.on(Channel.ALERT, "alert routing", () -> alertLane.execute(alertRouter::route));
         hub.on(Channel.UPDATE, "failed runs", () -> alertLane.execute(alertMonitor::runs));
         hub.on(Channel.UPDATE, "agent topology cache", stack::invalidateTopology);
@@ -498,7 +515,7 @@ public final class Web {
             AccessRoutes.register(cfg, roster, access, packExemptionApi);
             season.register(cfg);
             registerFallbackRoutes(cfg);
-            ErrorHandlers.install(cfg, texts.messages(), database);
+            ErrorHandlers.install(cfg, texts.messages(), this::database);
         });
         app = host == null ? created.start(port) : created.start(host, port);
 
@@ -528,6 +545,22 @@ public final class Web {
 
         // This hook sees both static files and the single-page fallback.
         cfg.routes.after(Gatekeeper::cacheHeaders);
+    }
+
+    /** Returns the database bundle in the network's current languages, reloading it when they change. */
+    private Messages database() {
+        final Languages current = languages.get();
+        if (!current.equals(databaseLanguages)) {
+            synchronized (this) {
+                if (!current.equals(databaseLanguages)) {
+                    final Messages reloaded = databaseMessages(current);
+                    reloaded.override(overrides.overrides(reloaded.bundles()));
+                    database = reloaded;
+                    databaseLanguages = current;
+                }
+            }
+        }
+        return database;
     }
 
     /** Loads the database's message bundle in every language the network offers. */

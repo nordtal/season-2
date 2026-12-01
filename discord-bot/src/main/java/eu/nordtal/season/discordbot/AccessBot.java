@@ -69,6 +69,7 @@ import eu.nordtal.season.settings.Setting;
 import eu.nordtal.season.settings.SettingsException;
 import eu.nordtal.season.settings.network.LanguageAndTimeSpec;
 import eu.nordtal.season.settings.network.NetworkSettings;
+import eu.nordtal.season.settings.network.PricesSpec;
 import eu.nordtal.season.settings.network.SeasonSpec;
 import java.time.Clock;
 import java.time.Duration;
@@ -110,7 +111,7 @@ public class AccessBot implements AutoCloseable {
     private final Executor statusLane = scheduler.serial();
 
     /** Non-null volatile holder for live-reloaded derived settings. */
-    private static final class Live<T> {
+    static final class Live<T> {
         private volatile T value;
 
         Live(final T initial) {
@@ -404,7 +405,7 @@ public class AccessBot implements AutoCloseable {
         final GuildState guildState = new GuildState(jda, guildId, access, adminTree, database.jdbi());
         final AdminRole adminRole = new AdminRole(jda, guildId, guildRoles, adminTree, admin);
         final OnboardingFlow onboardingFlow = new OnboardingFlow(
-                onboarding, core.languages().get(), guildRoles, core.renderer(), replies, onboardingLane);
+                onboarding, core.languages()::get, guildRoles, core.renderer(), replies, onboardingLane);
 
         final PurchaseFlow purchaseFlow = new PurchaseFlow(
                 core.tiers()::get,
@@ -445,7 +446,7 @@ public class AccessBot implements AutoCloseable {
         return new Onboarding(
                 jda,
                 guildId,
-                core.languages().get(),
+                core.languages()::get,
                 fixedRoles(accessConfig),
                 core.onboarding(),
                 guildRoles,
@@ -610,35 +611,8 @@ public class AccessBot implements AutoCloseable {
             final AccessRoles roles,
             final Onboarding onboarding,
             final StatusChannels status) {
-        boolean languageChanged = false;
-        try {
-            if (core.languageAndTime().reload()) {
-                core.network()
-                        .set(NetworkSettings.languages(core.languageAndTime().get()));
-                languageChanged = true;
-            }
-        } catch (final SettingsException refused) {
-            log.warn("language-and-time refused, running value kept: cause={}", refused.getMessage());
-        }
-        boolean accessChanged = false;
-        try {
-            accessChanged = core.access().reload();
-        } catch (final SettingsException refused) {
-            log.warn("access setting refused, running value kept: cause={}", refused.getMessage());
-        }
-        if (languageChanged || accessChanged) {
-            core.languages()
-                    .set(GuildLanguages.of(core.access().get(), core.network().get()));
-        }
-        boolean pricesChanged = false;
-        try {
-            if (core.prices().reload()) {
-                core.tiers().set(NetworkSettings.tiers(core.prices().get()));
-                pricesChanged = true;
-            }
-        } catch (final SettingsException refused) {
-            log.warn("prices setting refused, running value kept: cause={}", refused.getMessage());
-        }
+        final boolean changed = reloadCore(
+                core.languageAndTime(), core.network(), core.access(), core.languages(), core.prices(), core.tiers());
         onboarding.settingsChanged();
         try {
             if (season.reload()) {
@@ -647,13 +621,51 @@ public class AccessBot implements AutoCloseable {
         } catch (final SettingsException refused) {
             log.warn("season setting refused, running value kept: cause={}", refused.getMessage());
         }
-        if (languageChanged || accessChanged || pricesChanged) {
+        if (changed) {
             scheduler.execute(() -> {
                 publishManaged(jda, core.languages().get(), core.tiers().get(), core.messages(), core.documents());
                 roles.reconcile();
             });
             statusLane.execute(status::tick);
         }
+    }
+
+    /** Reloads the bot's live language, access and price groups into their live holders. */
+    static boolean reloadCore(
+            final Setting<LanguageAndTimeSpec> languageAndTime,
+            final Live<Languages> network,
+            final Setting<AccessSpec> accessSetting,
+            final Live<GuildLanguages> languages,
+            final Setting<PricesSpec> pricesSetting,
+            final Live<Tiers> tiers) {
+        boolean languageChanged = false;
+        try {
+            if (languageAndTime.reload()) {
+                network.set(NetworkSettings.languages(languageAndTime.get()));
+                languageChanged = true;
+            }
+        } catch (final SettingsException refused) {
+            log.warn("language-and-time refused, running value kept: cause={}", refused.getMessage());
+        }
+        boolean accessChanged = false;
+        try {
+            accessChanged = accessSetting.reload();
+        } catch (final SettingsException refused) {
+            log.warn("access setting refused, running value kept: cause={}", refused.getMessage());
+        }
+        if (languageChanged || accessChanged) {
+            languages.set(GuildLanguages.of(accessSetting.get(), network.get()));
+        }
+        boolean pricesChanged = false;
+        try {
+            if (pricesSetting.reload()) {
+                tiers.set(NetworkSettings.tiers(pricesSetting.get()));
+                pricesChanged = true;
+            }
+        } catch (final SettingsException refused) {
+            log.warn("prices setting refused, running value kept: cause={}", refused.getMessage());
+        }
+        return languageChanged || accessChanged || pricesChanged;
     }
 
     /** Leaves the readiness marker to go stale, which signals the shutdown. */

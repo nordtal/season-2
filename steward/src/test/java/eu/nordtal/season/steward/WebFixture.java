@@ -257,7 +257,7 @@ abstract class WebFixture {
                 client,
                 AGENT_TOKEN,
                 over,
-                NetworkSettings.defaultLanguages(),
+                NetworkSettings::defaultLanguages,
                 Clock.systemUTC(),
                 TestScheduler.SHARED);
     }

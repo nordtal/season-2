@@ -59,11 +59,6 @@ const NO_WAITING_SHAPE = new Map<string, string>([
     "The tones and glyphs only colour a line of text drawn from the start; until they arrive it is drawn plain.",
   ],
   [
-    "components/steward/game-item.tsx",
-    "The catalogue only names an item's enchantments and translated text, which show by their id until it arrives;" +
-      " the tile or dialog that draws the item waited for its group.",
-  ],
-  [
     "app/step-up.tsx",
     "useMe is read for one number in a sentence, behind a default of five minutes. There is no" +
       " surface to reserve.",

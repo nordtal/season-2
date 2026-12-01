@@ -92,6 +92,7 @@ class GateTest extends WebFixture {
             // These changes are easily undone or touch only the admin's session, notifications or preview.
             Map.entry("POST /api/updates", Gate.KEY_HELD),
             Map.entry("POST /api/updates/cancel", Gate.KEY_HELD),
+            Map.entry("PUT /api/setting-groups", Gate.KEY_HELD),
             Map.entry("PUT /api/setting-groups/{service}/{name}", Gate.KEY_HELD),
             Map.entry("PUT /api/messages", Gate.KEY_HELD),
             Map.entry("PUT /api/translation-blocks/{key}", Gate.KEY_HELD),

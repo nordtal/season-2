@@ -52,6 +52,7 @@ class ColumnsAreAtomicIntegrationTest {
             "smp_preview_document.document",
             "hunger_games_preview_document.document",
             "announcement.document",
+            "announcement_template.document",
             "pack_build.prizes",
             "pack_build.label",
             "pack_build.npcs",

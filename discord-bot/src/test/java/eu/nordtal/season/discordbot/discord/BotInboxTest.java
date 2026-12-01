@@ -17,7 +17,6 @@ import eu.nordtal.season.database.inbox.ServerRefusal;
 import eu.nordtal.season.messages.spec.Display;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -58,14 +57,16 @@ class BotInboxTest {
 
     private final BotInbox subject = new BotInbox(
             effects,
-            (announcement, line) -> {
-                carriedOut.add("announce " + line.language() + " " + announcement.message());
-                return !line.language().equals("fr");
-            },
             announcement -> {
                 carriedOut.add("post announcement " + announcement.announcement());
                 return new BotRequest.PostAnnouncement.Answer(announcement.targets().stream()
-                        .map(target -> new BotRequest.Announce.Posted(target.language(), true))
+                        .map(target -> new BotRequest.PostAnnouncement.Posted(target.language(), true, "777", null))
+                        .toList());
+            },
+            announcement -> {
+                carriedOut.add("edit announcement " + announcement.announcement());
+                return new BotRequest.EditAnnouncement.Answer(announcement.targets().stream()
+                        .map(target -> new BotRequest.EditAnnouncement.Edited(target.language(), true, null))
                         .toList());
             },
             alert -> {
@@ -171,29 +172,21 @@ class BotInboxTest {
     }
 
     @Test
-    void anAnnouncementPostsEveryLanguageAndSaysWhichWentOut() {
-        final Map<String, String> words = new LinkedHashMap<>();
-        words.put("de", "Hallo");
-        words.put("fr", "Bonjour");
+    void postAndEditAnnouncementsDispatchToTheirHandlers() {
+        final Object posted =
+                done(new BotRequest.PostAnnouncement(5, List.of(new BotRequest.PostAnnouncement.Target("de", "111"))));
+        final Object edited = done(new BotRequest.EditAnnouncement(
+                5, List.of(new BotRequest.EditAnnouncement.Target("de", "111", "777"))));
 
-        final Object answer = done(BotRequest.Announce.words(words));
-
-        assertEquals(List.of("announce de WORDS", "announce fr WORDS"), carriedOut);
+        assertEquals(List.of("post announcement 5", "edit announcement 5"), carriedOut);
         assertEquals(
-                new BotRequest.Announce.Answer(List.of(
-                        new BotRequest.Announce.Posted("de", true), new BotRequest.Announce.Posted("fr", false))),
-                answer);
-    }
-
-    @Test
-    void aMilestoneIsRenderedInEachLanguageFromItsName() {
-        final Map<String, String> names = new LinkedHashMap<>();
-        names.put("de", "Standbein");
-        names.put("en", "Foothold");
-
-        done(BotRequest.Announce.milestone(BotRequest.Announce.Message.MILESTONE_BORDER, "border.1", names));
-
-        assertEquals(List.of("announce de MILESTONE_BORDER", "announce en MILESTONE_BORDER"), carriedOut);
+                new BotRequest.PostAnnouncement.Answer(
+                        List.of(new BotRequest.PostAnnouncement.Posted("de", true, "777", null))),
+                posted);
+        assertEquals(
+                new BotRequest.EditAnnouncement.Answer(
+                        List.of(new BotRequest.EditAnnouncement.Edited("de", true, null))),
+                edited);
     }
 
     @Test

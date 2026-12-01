@@ -1,6 +1,10 @@
 package eu.nordtal.season.discordbot.announce;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.language.Languages;
 import eu.nordtal.season.database.inbox.BotRequest;
@@ -13,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import net.dv8tion.jda.api.utils.messages.MessageCreateData;
+import net.dv8tion.jda.api.utils.messages.MessageEditData;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 
@@ -21,7 +26,7 @@ class AdminAnnouncementsTest {
     private static final Document HELLO = Document.decode("""
             {"parts": [{"type": "TEXT", "lines": [{"text": {"en": "Hello", "de": "Hallo"}}]}]}""");
 
-    /** The channels of the guild the bot can see, and the one Discord refuses a post in. */
+    /** The channels of the guild the bot can see, and the one Discord refuses a post or edit in. */
     private static final Map<String, String> GUILD = Map.of("111", "ankuendigungen", "222", "news", "444", "closed");
 
     private static final Logger LOG = (Logger) Proxy.newProxyInstance(
@@ -30,7 +35,10 @@ class AdminAnnouncementsTest {
             (proxy, method, arguments) -> method.getName().startsWith("is") ? false : null);
 
     private final List<String> sent = new ArrayList<>();
-    private final List<String> noted = new ArrayList<>();
+    private final List<String> editedMessages = new ArrayList<>();
+    private final List<BotRequest.PostAnnouncement.Posted> notedPosted = new ArrayList<>();
+    private final List<BotRequest.EditAnnouncement.Edited> notedEdited = new ArrayList<>();
+    private long nextId = 1000L;
 
     private final Announcements channels = new Announcements(
             new Announcements.Channels() {
@@ -40,11 +48,21 @@ class AdminAnnouncementsTest {
                 }
 
                 @Override
-                public void send(final String channelId, final MessageCreateData message) throws ExecutionException {
+                public String send(final String channelId, final MessageCreateData message) throws ExecutionException {
                     if (channelId.equals("444")) {
                         throw new ExecutionException(new IllegalStateException("missing access"));
                     }
                     sent.add(channelId + ": " + message.getContent());
+                    return String.valueOf(++nextId);
+                }
+
+                @Override
+                public void edit(final String channelId, final String messageId, final MessageEditData message)
+                        throws ExecutionException {
+                    if (channelId.equals("444")) {
+                        throw new ExecutionException(new IllegalStateException("missing access"));
+                    }
+                    editedMessages.add(channelId + "/" + messageId + ": " + message.getContent());
                 }
             },
             GuildLanguages.of(
@@ -57,12 +75,13 @@ class AdminAnnouncementsTest {
                 (drawn, language) -> MessageCreateData.fromContent(
                         language + " " + drawn.parts().size()),
                 channels,
-                (id, languages) -> noted.add(id + " " + languages),
+                (id, results) -> notedPosted.addAll(results),
+                (id, results) -> notedEdited.addAll(results),
                 LOG);
     }
 
     @Test
-    void eachLanguageGoesIntoTheChannelTheDraftChoseAndOnlyThePostedOnesAreNoted() {
+    void eachLanguageGoesIntoTheChannelTheDraftChoseAndRecordsMessageIdOrError() {
         final BotRequest.PostAnnouncement.Answer answer = subject(Optional.of(HELLO))
                 .post(new BotRequest.PostAnnouncement(
                         7,
@@ -71,26 +90,30 @@ class AdminAnnouncementsTest {
                                 new BotRequest.PostAnnouncement.Target("en", "333"))));
 
         assertEquals(List.of("111: de 1"), sent, "the bot cannot see 333");
-        assertEquals(List.of("7 [de]"), noted);
-        assertEquals(
-                new BotRequest.PostAnnouncement.Answer(List.of(
-                        new BotRequest.Announce.Posted("de", true), new BotRequest.Announce.Posted("en", false))),
-                answer);
+        assertEquals(2, notedPosted.size());
+        assertTrue(answer.targets().get(0).posted());
+        assertEquals("1001", answer.targets().get(0).messageId());
+        assertNull(answer.targets().get(0).error());
+        assertFalse(answer.targets().get(1).posted());
+        assertNull(answer.targets().get(1).messageId());
+        assertNotNull(answer.targets().get(1).error());
     }
 
     @Test
-    void aChannelThatRefusesThePostFailsThatLanguageAlone() {
-        final BotRequest.PostAnnouncement.Answer answer = subject(Optional.of(HELLO))
-                .post(new BotRequest.PostAnnouncement(
+    void editingASentAnnouncementCallsEditMessageByIdAndRecordsOutcome() {
+        final BotRequest.EditAnnouncement.Answer answer = subject(Optional.of(HELLO))
+                .edit(new BotRequest.EditAnnouncement(
                         7,
                         List.of(
-                                new BotRequest.PostAnnouncement.Target("de", "444"),
-                                new BotRequest.PostAnnouncement.Target("en", "222"))));
+                                new BotRequest.EditAnnouncement.Target("de", "444", "9001"),
+                                new BotRequest.EditAnnouncement.Target("en", "222", "9002"))));
 
-        assertEquals(List.of("222: en 1"), sent);
-        assertEquals(
-                List.of(new BotRequest.Announce.Posted("de", false), new BotRequest.Announce.Posted("en", true)),
-                answer.targets());
+        assertEquals(List.of("222/9002: en 1"), editedMessages);
+        assertEquals(2, notedEdited.size());
+        assertFalse(answer.targets().get(0).edited());
+        assertEquals("missing access", answer.targets().get(0).error());
+        assertTrue(answer.targets().get(1).edited());
+        assertNull(answer.targets().get(1).error());
     }
 
     @Test
@@ -99,7 +122,8 @@ class AdminAnnouncementsTest {
                 .post(new BotRequest.PostAnnouncement(7, List.of(new BotRequest.PostAnnouncement.Target("en", "222"))));
 
         assertEquals(List.of(), sent);
-        assertEquals(List.of(), noted);
-        assertEquals(List.of(new BotRequest.Announce.Posted("en", false)), answer.targets());
+        assertEquals(List.of(), notedPosted);
+        assertFalse(answer.targets().getFirst().posted());
+        assertEquals("Announcement deleted", answer.targets().getFirst().error());
     }
 }

@@ -2,9 +2,10 @@ package eu.nordtal.season.discordbot.announce;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import eu.nordtal.season.database.inbox.BotRequest;
 import eu.nordtal.season.discordbot.StoredDocuments;
 import eu.nordtal.season.discordbot.config.GuildLanguages;
 import eu.nordtal.season.messages.document.Documents;
@@ -14,20 +15,22 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
 import net.dv8tion.jda.api.utils.messages.MessageCreateData;
+import net.dv8tion.jda.api.utils.messages.MessageEditData;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.helpers.MessageFormatter;
 
 class AnnouncementsTest {
 
-    private static final Map<String, String> GUILD = Map.of("111", "news", "222", "neuigkeiten");
+    private static final Map<String, String> GUILD = Map.of("111", "news", "222", "neuigkeiten", "444", "closed");
 
     record Line(String level, String text) {}
 
     private final List<Line> logged = new ArrayList<>();
-    private final List<MessageCreateData> messages = new ArrayList<>();
     private final List<String> sent = new ArrayList<>();
+    private final List<String> edited = new ArrayList<>();
 
     private final Logger log = (Logger) Proxy.newProxyInstance(
             Logger.class.getClassLoader(), new Class<?>[] {Logger.class}, (proxy, method, arguments) -> {
@@ -52,9 +55,21 @@ class AnnouncementsTest {
         }
 
         @Override
-        public void send(final String channelId, final MessageCreateData message) {
-            messages.add(message);
+        public String send(final String channelId, final MessageCreateData message) throws ExecutionException {
+            if (channelId.equals("444")) {
+                throw new ExecutionException(new IllegalStateException("Missing Permissions"));
+            }
             sent.add(channelId + ": " + message.getContent());
+            return "555001";
+        }
+
+        @Override
+        public void edit(final String channelId, final String messageId, final MessageEditData message)
+                throws ExecutionException {
+            if (channelId.equals("444")) {
+                throw new ExecutionException(new IllegalStateException("Unknown Message"));
+            }
+            edited.add(channelId + "/" + messageId + ": " + message.getContent());
         }
     };
 
@@ -67,68 +82,41 @@ class AnnouncementsTest {
     private final Announcements subject = new Announcements(channels, languages, log);
 
     @Test
-    void everyPostedLineIsLoggedAtInfoWithItsLanguageAndChannel() {
-        assertTrue(post("en", BotRequest.Announce.words(Map.of("en", "Season starts today."))));
-        assertTrue(post("de", BotRequest.Announce.words(Map.of("de", "Die Saison startet heute."))));
-
-        assertEquals(List.of("111: Season starts today.", "222: Die Saison startet heute."), sent);
-        final List<String> info = logged.stream()
-                .filter(line -> line.level().equals("info"))
-                .map(Line::text)
-                .toList();
-        assertEquals(2, info.size(), () -> "logged: " + logged);
-        assertTrue(info.get(0).contains("language=en channel=111 channel_name=\"news\""), info.get(0));
-        assertTrue(info.get(1).contains("language=de channel=222 channel_name=\"neuigkeiten\""), info.get(1));
+    void postingReturnsMessageIdAndLogsAtInfo() {
+        final Announcements.Delivery result =
+                subject.post("111", "en", MessageCreateData.fromContent("Season starts."));
+        assertTrue(result.ok());
+        assertEquals("555001", result.messageId());
+        assertNull(result.error());
+        assertEquals(List.of("111: Season starts."), sent);
+        assertTrue(logged.stream()
+                .anyMatch(line -> line.level().equals("info") && line.text().contains("message=555001")));
     }
 
     @Test
-    void announcementsFromTheInboxSuppressAllMentions() {
-        assertTrue(post("en", BotRequest.Announce.words(Map.of("en", "Server announcement"))));
-        assertEquals(1, messages.size());
-        assertTrue(messages.getFirst().getAllowedMentions().isEmpty());
+    void editingUpdatesMessageInPlaceAndReturnsErrorOnFailure() {
+        final Announcements.Delivery ok =
+                subject.edit("111", "555001", "en", MessageCreateData.fromContent("Season updated."));
+        assertTrue(ok.ok());
+        assertEquals(List.of("111/555001: Season updated."), edited);
+
+        final Announcements.Delivery failed =
+                subject.edit("444", "555001", "en", MessageCreateData.fromContent("Season updated."));
+        assertFalse(failed.ok());
+        assertEquals("Unknown Message", failed.error());
+
+        final Announcements.Delivery missing =
+                subject.edit("999", "555001", "en", MessageCreateData.fromContent("Season updated."));
+        assertFalse(missing.ok());
+        assertNotNull(missing.error());
     }
 
     @Test
-    void anAdminsWordsKeepTheirMarkdown() {
-        assertTrue(post("en", BotRequest.Announce.words(Map.of("en", "The **End** opens at 8_pm."))));
-
-        assertEquals(List.of("111: The **End** opens at 8_pm."), sent);
-    }
-
-    @Test
-    void anAdminsWordsLongerThanAMessageAreCutToFitOne() {
-        assertTrue(post("en", BotRequest.Announce.words(Map.of("en", "a".repeat(2001)))));
-
-        assertEquals(List.of("111: " + "a".repeat(1999) + "…"), sent);
-    }
-
-    @Test
-    void retiredMilestoneAnnouncementsAreNotPostedAndHaveNoDocuments() {
-        for (final BotRequest.Announce.Message message : List.of(
-                BotRequest.Announce.Message.MILESTONE,
-                BotRequest.Announce.Message.MILESTONE_BORDER,
-                BotRequest.Announce.Message.MILESTONE_NETHER,
-                BotRequest.Announce.Message.MILESTONE_END)) {
-            assertFalse(post("en", BotRequest.Announce.milestone(message, "a.milestone", Map.of("en", "Deep"))));
-        }
-        assertEquals(List.of(), sent);
+    void retiredMilestoneDocumentsAreAbsent() {
         final var packaged = Documents.packaged(Announcements.class.getClassLoader(), StoredDocuments.NAMESPACE);
         for (final String name :
                 List.of("announce-milestone", "announce-border", "announce-nether", "announce-end", "announce-words")) {
             assertFalse(packaged.containsKey(name), name);
         }
-    }
-
-    @Test
-    void aLanguageWithoutAChannelIsNotPosted() {
-        assertFalse(
-                post("fr", BotRequest.Announce.words(Map.of("fr", "Bonjour"))), "nothing is posted where nobody reads");
-        assertEquals(List.of(), sent);
-    }
-
-    private boolean post(final String languageTag, final BotRequest.Announce announcement) {
-        return Announcements.text(announcement, announcement.lines().getFirst())
-                .map(text -> subject.post(languageTag, text))
-                .orElse(false);
     }
 }

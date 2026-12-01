@@ -5,9 +5,7 @@ import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.messages.spec.Display;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -23,8 +21,8 @@ public sealed interface BotRequest {
                     PaymentBooked.class,
                     Unlink.class,
                     SetPlaytime.class,
-                    Announce.class,
                     PostAnnouncement.class,
+                    EditAnnouncement.class,
                     PreviewMessage.class,
                     PreviewDocument.class)
             .withOutcome();
@@ -104,105 +102,22 @@ public sealed interface BotRequest {
     }
 
     /**
-     * Posts an announcement into the announcement channel of each of its languages. A language without one is skipped.
-     * The bot renders the text of each line when it posts, so an override reaches a request already written.
-     *
-     * @param milestone the milestone that a milestone message names, null for an admin's words
-     */
-    record Announce(Message message, @Nullable String milestone, List<Line> lines) implements BotRequest {
-
-        public Announce {
-            Objects.requireNonNull(message, "message");
-            lines = List.copyOf(lines);
-            if (lines.isEmpty()) {
-                throw new IllegalArgumentException("an announcement carries at least one language");
-            }
-            if ((message == Message.WORDS) == (milestone != null)) {
-                throw new IllegalArgumentException(message + " names a milestone only if it announces one");
-            }
-            if (lines.stream().map(Line::language).distinct().count() < lines.size()) {
-                throw new IllegalArgumentException("an announcement has one line per language: " + lines);
-            }
-            for (final Line line : lines) {
-                if ((line.words() != null) != (message == Message.WORDS)) {
-                    throw new IllegalArgumentException(message + " is not posted from " + line);
-                }
-            }
-        }
-
-        /** Returns an admin's announcement with the words of each language, by language tag. */
-        public static Announce words(final Map<String, String> words) {
-            final List<Line> lines = new ArrayList<>();
-            words.forEach((language, text) -> lines.add(new Line(language, text, null)));
-            return new Announce(Message.WORDS, null, lines);
-        }
-
-        /** Returns the announcement of a milestone with its name in each language, by language tag. */
-        public static Announce milestone(
-                final Message message, final String milestone, final Map<String, String> names) {
-            final List<Line> lines = new ArrayList<>();
-            names.forEach((language, name) -> lines.add(new Line(language, null, name)));
-            return new Announce(message, Objects.requireNonNull(milestone, "milestone"), lines);
-        }
-
-        /** What a request posts: an admin's words as written, or the bot's document of a milestone. */
-        public enum Message {
-            WORDS,
-            MILESTONE,
-            MILESTONE_BORDER,
-            MILESTONE_NETHER,
-            MILESTONE_END
-        }
-
-        /**
-         * One language of an announcement.
-         *
-         * @param words the admin's words in that language, for {@link Message#WORDS} only
-         * @param milestoneName the milestone's name in that language, for every other message
-         */
-        public record Line(
-                String language,
-                @Nullable String words,
-                @Nullable String milestoneName) {
-
-            public Line {
-                Objects.requireNonNull(language, "language");
-                if ((words == null) == (milestoneName == null)) {
-                    throw new IllegalArgumentException("a line holds words or a milestone's name: " + language);
-                }
-            }
-        }
-
-        /** @param lines whether the text of each language was posted */
-        public record Answer(List<Posted> lines) {
-
-            public Answer {
-                lines = List.copyOf(lines);
-            }
-        }
-
-        /** @param posted false for a language without a channel that the bot can write to */
-        public record Posted(String language, boolean posted) {
-
-            public Posted {
-                Objects.requireNonNull(language, "language");
-            }
-        }
-    }
-
-    /**
      * Posts an admin's announcement into the channel of each of its targets. The bot draws the document when it posts.
      *
      * @param announcement the announcement whose document is posted
      */
-    record PostAnnouncement(long announcement, List<Target> targets) implements BotRequest {
+    record PostAnnouncement(long announcement, List<PostAnnouncement.Target> targets) implements BotRequest {
 
         public PostAnnouncement {
             targets = List.copyOf(targets);
             if (targets.isEmpty()) {
                 throw new IllegalArgumentException("an announcement is posted in at least one language");
             }
-            if (targets.stream().map(Target::language).distinct().count() < targets.size()) {
+            if (targets.stream()
+                            .map(PostAnnouncement.Target::language)
+                            .distinct()
+                            .count()
+                    < targets.size()) {
                 throw new IllegalArgumentException("an announcement has one channel per language: " + targets);
             }
         }
@@ -216,11 +131,77 @@ public sealed interface BotRequest {
             }
         }
 
-        /** @param targets whether each language was posted */
-        public record Answer(List<Announce.Posted> targets) {
+        /** @param targets whether each language was posted, its Discord message id and any error reason */
+        public record Answer(List<Posted> targets) {
 
             public Answer {
                 targets = List.copyOf(targets);
+            }
+        }
+
+        /**
+         * Outcome of posting one language of an announcement.
+         *
+         * @param messageId Discord message id when posted, otherwise null
+         * @param error reason when posting failed, otherwise null
+         */
+        public record Posted(
+                String language,
+                boolean posted,
+                @Nullable String messageId,
+                @Nullable String error) {
+
+            public Posted {
+                Objects.requireNonNull(language, "language");
+            }
+        }
+    }
+
+    /**
+     * Edits a sent admin announcement in place in each Discord channel that has a stored message id.
+     *
+     * @param announcement the announcement whose updated document is drawn
+     */
+    record EditAnnouncement(long announcement, List<EditAnnouncement.Target> targets) implements BotRequest {
+
+        public EditAnnouncement {
+            targets = List.copyOf(targets);
+            if (targets.isEmpty()) {
+                throw new IllegalArgumentException("an announcement edit names at least one language");
+            }
+            if (targets.stream()
+                            .map(EditAnnouncement.Target::language)
+                            .distinct()
+                            .count()
+                    < targets.size()) {
+                throw new IllegalArgumentException("an announcement edit has one target per language: " + targets);
+            }
+        }
+
+        /** @param messageId the Discord message id previously posted in {@code channel} */
+        public record Target(String language, String channel, String messageId) {
+
+            public Target {
+                Objects.requireNonNull(language, "language");
+                Objects.requireNonNull(channel, "channel");
+                Objects.requireNonNull(messageId, "messageId");
+            }
+        }
+
+        /** @param targets whether each language was edited in Discord and any error reason */
+        public record Answer(List<Edited> targets) {
+
+            public Answer {
+                targets = List.copyOf(targets);
+            }
+        }
+
+        /** Outcome of editing one language of a sent announcement in place. */
+        public record Edited(
+                String language, boolean edited, @Nullable String error) {
+
+            public Edited {
+                Objects.requireNonNull(language, "language");
             }
         }
     }

@@ -316,38 +316,44 @@ class InboxIntegrationTest {
     }
 
     @Test
-    void anAnnouncementIsARowPerLanguageAndEachLanguageKeepsWhetherItWasPosted() throws SQLException {
-        execute("INSERT INTO smp_milestone (key) VALUES ('border.1') ON CONFLICT DO NOTHING");
-        final Map<String, String> names = new java.util.LinkedHashMap<>();
-        names.put("en", "Foothold");
-        names.put("de", "Standbein");
-        final BotRequest.Announce milestone =
-                BotRequest.Announce.milestone(BotRequest.Announce.Message.MILESTONE_BORDER, "border.1", names);
-        final Inbox<BotRequest> smp =
-                Inbox.over(database.dataSourceAs(eu.nordtal.season.database.DatabaseRole.SMP), BotRequest.TABLE);
+    void anEditAnnouncementIsARowPerLanguageAndEachLanguageKeepsWhetherItWasEdited() throws SQLException {
+        final long announcementId = org.jdbi.v3.core.Jdbi.create(database.dataSource())
+                .withHandle(handle -> handle.createQuery(
+                                "INSERT INTO announcement (document, changed) VALUES ('{\"parts\":[]}'::jsonb, now()) RETURNING id")
+                        .mapTo(Long.class)
+                        .one());
+        final BotRequest.EditAnnouncement edit = new BotRequest.EditAnnouncement(
+                announcementId,
+                List.of(
+                        new BotRequest.EditAnnouncement.Target("de", "111", "9001"),
+                        new BotRequest.EditAnnouncement.Target("en", "222", "9002")));
+        final Inbox<BotRequest> steward =
+                Inbox.over(database.dataSourceAs(eu.nordtal.season.database.DatabaseRole.STEWARD), BotRequest.TABLE);
         final Inbox<BotRequest> bot = Inbox.over(
                 database.dataSourceAs(eu.nordtal.season.database.DatabaseRole.DISCORD_BOT), BotRequest.TABLE);
 
-        final long asked = smp.submit(milestone, Actor.STEWARD).id();
+        final long asked = steward.submit(edit, Actor.STEWARD).id();
         assertEquals(
                 1,
-                count("SELECT count(*) FROM bot_announce WHERE request = " + asked
-                        + " AND message = 'MILESTONE_BORDER' AND milestone = 'border.1'"));
+                count("SELECT count(*) FROM bot_edit_announcement WHERE request = " + asked + " AND announcement = "
+                        + announcementId));
         assertEquals(
                 1,
-                count("SELECT count(*) FROM bot_announce_line WHERE request = " + asked
-                        + " AND language = 'de' AND milestone_name = 'Standbein' AND posted IS NULL"));
+                count("SELECT count(*) FROM bot_edit_announcement_target WHERE request = " + asked
+                        + " AND language = 'de' AND message_id = '9001' AND edited IS NULL"));
         assertEquals(0, count("SELECT count(*) FROM bot_inbox WHERE payload IS NOT NULL"), "the request is no text");
 
         final Request<BotRequest> claimed = bot.claim().orElseThrow();
-        assertEquals(milestone.message(), ((BotRequest.Announce) claimed.payload()).message());
-        assertEquals(Set.copyOf(milestone.lines()), Set.copyOf(((BotRequest.Announce) claimed.payload()).lines()));
+        assertEquals(edit, claimed.payload());
 
-        final BotRequest.Announce.Answer posted = new BotRequest.Announce.Answer(
-                List.of(new BotRequest.Announce.Posted("de", false), new BotRequest.Announce.Posted("en", true)));
-        bot.settle(asked, Outcome.done(posted));
-        assertEquals(Optional.of(posted), smp.find(asked).orElseThrow().answer(BotRequest.Announce.Answer.class));
-        assertEquals(1, count("SELECT count(*) FROM bot_announce_line WHERE language = 'en' AND posted"));
+        final BotRequest.EditAnnouncement.Answer answered = new BotRequest.EditAnnouncement.Answer(List.of(
+                new BotRequest.EditAnnouncement.Edited("de", false, "Missing access"),
+                new BotRequest.EditAnnouncement.Edited("en", true, null)));
+        bot.settle(asked, Outcome.done(answered));
+        assertEquals(
+                Optional.of(answered),
+                steward.find(asked).orElseThrow().answer(BotRequest.EditAnnouncement.Answer.class));
+        assertEquals(1, count("SELECT count(*) FROM bot_edit_announcement_target WHERE language = 'en' AND edited"));
         assertEquals(0, count("SELECT count(*) FROM bot_inbox WHERE outcome IS NOT NULL"), "the answer is no text");
     }
 

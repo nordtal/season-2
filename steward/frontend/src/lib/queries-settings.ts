@@ -22,6 +22,7 @@ import {
   type MessageSyntax,
   type MessageFallback,
   type MessageProblem,
+  type Catalog,
   type TranslationHit,
   type PluginDescriptor,
   type PluginFiles,
@@ -149,6 +150,16 @@ export function useMessageTexts(enabled = true) {
   return useQuery({
     queryKey: keys.messageTexts,
     queryFn: () => api<MessageTexts>("/api/messages"),
+    enabled,
+  })
+}
+
+/** Every packaged and admin building block with its parameters and rendered examples. */
+export function useTranslationBlocks(enabled = true) {
+  return useQuery({
+    queryKey: keys.translationBlocks,
+    queryFn: () => api<Catalog>("/api/translation-blocks"),
+    staleTime: 60 * SECOND,
     enabled,
   })
 }

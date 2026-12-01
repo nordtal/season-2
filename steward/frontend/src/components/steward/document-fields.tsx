@@ -1,7 +1,6 @@
 import {
   ArrowDownIcon,
   ArrowUpIcon,
-  BracketsCurlyIcon,
   LockSimpleIcon,
   PlusIcon,
   TrashIcon,
@@ -10,19 +9,12 @@ import {
 import { useId, useMemo, useRef, type ReactNode } from "react"
 
 import type { DocumentPart, DocumentProblem, DocumentValue, DocumentView, MessageArg } from "@/lib/api"
-import {
-  insertValue,
-  readWhen,
-  versionsOf,
-  withVersions,
-  writeWhen,
-  type PartPath,
-  type When,
-} from "@/lib/document-edit"
-import { documentNamed, type DocumentText } from "@/lib/documents"
+import { readWhen, versionsOf, withVersions, writeWhen, type PartPath, type When } from "@/lib/document-edit"
+import type { DocumentText } from "@/lib/documents"
 import { languageName } from "@/lib/language-names"
 import { ENGLISH, type Language } from "@/lib/message-text"
-import { useMessageSyntax, useUploadImage } from "@/lib/queries"
+import { useMessageExamples, useMessageSyntax, useUploadImage } from "@/lib/queries"
+import type { Format } from "@/lib/rich-text"
 import { choice, t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 import { Failure } from "@/components/steward/query-state"
@@ -32,11 +24,9 @@ import { fillOf, useWords } from "@/components/steward/message-editor/examples"
 import { RichField } from "@/components/steward/message-editor/rich-field"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Segmented } from "@/components/steward/segmented"
-import { Textarea } from "@/components/ui/textarea"
 import { Hint, StatusBadge, Tip } from "@/components/steward/status"
 
 /** What every field of the editor reads: the document's values and the language edited. */
@@ -98,7 +88,7 @@ export function ImageField({ address, onAddress }: { address: string; onAddress:
   )
 }
 
-/** A text in the language edited, each version a field of its own. */
+/** A text in the language edited, each version a unified rich field of its own. */
 export function TextField({
   text,
   context,
@@ -114,16 +104,23 @@ export function TextField({
   multiline?: boolean
 }) {
   const { language, globals } = context
-  const local = { ...context.view.declaration.values, ...context.view.slotLabels, ...values }
-  const named = { ...documentNamed(context.view, globals), ...values }
+  const local = useMemo(
+    () => ({ ...context.view.declaration.values, ...values }),
+    [context.view.declaration.values, values],
+  )
+  const format: Format = context.view.game
+    ? "MINIMESSAGE"
+    : multiline && context.view.declaration.shape !== "CHANNEL_NAME"
+      ? "DISCORD_MARKDOWN"
+      : "PLAIN"
   return (
     <Versions
       language={language}
+      format={format}
       versions={versionsOf(text, language)}
-      names={Object.keys(named)}
-      game={context.view.game ? local : undefined}
+      values={local}
+      slotLabels={context.view.slotLabels}
       globals={globals}
-      multiline={multiline}
       onVersions={(versions) => onText(withVersions(text, language, versions))}
     />
   )
@@ -131,83 +128,83 @@ export function TextField({
 
 function Versions({
   language,
+  format,
   versions,
-  names,
-  game,
+  values,
+  slotLabels,
   globals,
-  multiline,
   onVersions,
 }: {
   language: Language
+  format: Format
   versions: string[]
-  names: string[]
-  /** A game text's local values, which it is written with in tones, glyphs and values as the game draws it. */
-  game?: Record<string, DocumentValue>
+  values: Record<string, DocumentValue>
+  slotLabels: Record<string, DocumentValue>
   globals: Record<string, DocumentValue>
-  multiline?: boolean
   onVersions: (versions: string[]) => void
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      {versions.map((version, index) =>
-        game ? (
-          <GameVersion
-            key={index}
-            language={language}
-            revision={`${language}/${index}`}
-            source={version}
-            values={game}
-            globals={globals}
-            onSource={(source) => onVersions(versions.map((each, at) => (at === index ? source : each)))}
-            onRemove={versions.length > 1 ? () => onVersions(versions.filter((_, at) => at !== index)) : undefined}
-          />
-        ) : (
-          <Version
-            key={index}
-            label={languageName(language)}
-            source={version}
-            names={names}
-            multiline={multiline}
-            onSource={(source) => onVersions(versions.map((each, at) => (at === index ? source : each)))}
-            onRemove={versions.length > 1 ? () => onVersions(versions.filter((_, at) => at !== index)) : undefined}
-          />
-        ),
-      )}
+      {versions.map((version, index) => (
+        <DocumentVersion
+          key={index}
+          language={language}
+          format={format}
+          revision={`${language}/${index}`}
+          source={version}
+          values={values}
+          slotLabels={slotLabels}
+          globals={globals}
+          onSource={(source) => onVersions(versions.map((each, at) => (at === index ? source : each)))}
+          onRemove={versions.length > 1 ? () => onVersions(versions.filter((_, at) => at !== index)) : undefined}
+        />
+      ))}
       <AddButton label={t("steward.message-editor.add-variant")} onPress={() => onVersions([...versions, ""])} />
     </div>
   )
 }
 
-/** A game text's version in the key editor's field, with the game's tones and glyphs and the document's values. */
-function GameVersion({
+/** One document text version in the unified `RichField`, supporting MiniMessage, Discord Markdown and plain text. */
+function DocumentVersion({
   language,
+  format,
   revision,
   source,
   values,
+  slotLabels,
   globals,
   onSource,
   onRemove,
 }: {
   language: Language
+  format: Format
   revision: string
   source: string
   values: Record<string, DocumentValue>
+  slotLabels: Record<string, DocumentValue>
   globals: Record<string, DocumentValue>
   onSource: (source: string) => void
   onRemove: (() => void) | undefined
 }) {
   const syntax = useMessageSyntax()
+  const examples = useMessageExamples()
   const words = useWords()
-  const args = useMemo(() => argsOf(values, globals), [values, globals])
+  const args = useMemo(() => argsOf(values, globals, slotLabels), [values, globals, slotLabels])
+  const slotArgs = useMemo(() => slotLabelArgs(slotLabels), [slotLabels])
+  const fill = useMemo(
+    () => fillOf([...args, ...slotArgs], examples.data, words(language)),
+    [args, slotArgs, examples.data, words, language],
+  )
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <RichField
         text={source}
         stored={source}
         onText={onSource}
-        format="MINIMESSAGE"
+        format={format}
         args={args}
-        fill={fillOf(args, undefined, words(language))}
+        slotLabels={slotArgs}
+        fill={fill}
         tones={syntax.data?.tones ?? {}}
         kinds={syntax.data?.kinds ?? {}}
         label={languageName(language)}
@@ -238,82 +235,81 @@ function toDocumentArg(name: string, value: DocumentValue, global: boolean): Mes
   }
 }
 
-/** A document's local values and top-level globals as the key editor's field names them. */
+/** Converts a document's button/slot label map into `MessageArg` entries for the Insert popover's Slot labels section. */
+export function slotLabelArgs(slotLabels: Record<string, DocumentValue> = {}): MessageArg[] {
+  return Object.entries(slotLabels).map(([name, value]) => toDocumentArg(name, value, false))
+}
+
+/**
+ * A document's local values and top-level globals as the rich field names them.
+ * Matches `DocumentDeclaration.named()` on the server: any global whose role prefix matches a local value or slot label
+ * is omitted so the picker never offers a placeholder `DocumentCheck` would reject.
+ */
 export function argsOf(
   values: Record<string, DocumentValue>,
   globals: Record<string, DocumentValue> = {},
+  slotLabels: Record<string, DocumentValue> = {},
 ): MessageArg[] {
-  const localRoles = new Set(
-    Object.keys(values).map((name) => (name.includes(".") ? name.slice(0, name.indexOf(".")) : name)),
-  )
+  const localRoles = new Set<string>()
+  for (const name of [...Object.keys(values), ...Object.keys(slotLabels)]) {
+    const dot = name.indexOf(".")
+    localRoles.add(dot < 0 ? name : name.slice(0, dot))
+  }
   const args = Object.entries(values).map(([name, value]) => toDocumentArg(name, value, false))
   for (const [name, value] of Object.entries(globals)) {
-    const role = name.includes(".") ? name.slice(0, name.indexOf(".")) : name
-    if (!(name in values) && !localRoles.has(role)) {
+    const dot = name.indexOf(".")
+    const role = dot < 0 ? name : name.slice(0, dot)
+    if (!(name in values) && !(name in slotLabels) && !localRoles.has(role)) {
       args.push(toDocumentArg(name, value, true))
     }
   }
   return args
 }
 
-function Version({
-  label,
-  source,
-  names,
-  multiline,
-  onSource,
-  onRemove,
-}: {
-  label: string
-  source: string
-  names: string[]
-  multiline?: boolean
-  onSource: (source: string) => void
-  onRemove: (() => void) | undefined
-}) {
-  const field = useRef<HTMLTextAreaElement & HTMLInputElement>(null)
-  const props = {
-    ref: field,
-    "aria-label": label,
-    value: source,
-    className: "min-w-0 flex-1",
-    onChange: (event: { target: { value: string } }) => onSource(event.target.value),
-  }
-  return (
-    <div className="flex min-w-0 items-start gap-1">
-      {multiline ? <Textarea rows={2} {...props} /> : <Input {...props} />}
-      {names.length > 0 ? (
-        <DropdownMenu>
-          <Hint tip={t("steward.message-editor.placeholder")}>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" variant="ghost" size="icon-sm" aria-label={t("steward.message-editor.placeholder")}>
-                <BracketsCurlyIcon aria-hidden />
-              </Button>
-            </DropdownMenuTrigger>
-          </Hint>
-          <DropdownMenuContent align="end" className="w-auto">
-            {names.map((name) => (
-              <DropdownMenuItem
-                key={name}
-                className="font-mono text-xs"
-                onSelect={() => onSource(insertValue(source, name, field.current?.selectionStart ?? null))}
-              >
-                {name}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : null}
-      {onRemove ? (
-        <IconButton label={t("steward.message-editor.remove-variant")} onPress={onRemove}>
-          <TrashIcon aria-hidden />
-        </IconButton>
-      ) : null}
-    </div>
-  )
+/** Whether a document value is a valid condition key: boolean, choice, or an optional non-context local value. */
+export function isConditionValue(value: DocumentValue, global: boolean): boolean {
+  if (value.kind === "choice") return true
+  if (global) return false
+  return value.type === undefined
 }
 
-/** When a part, a line or a button shows: always, or by one of the document's values. */
+/** Returns the filtered condition entries available to `WhenField`, preserving any already-selected key. */
+export function conditionValuesOf(
+  view: DocumentView,
+  values?: Record<string, DocumentValue>,
+  globals?: Record<string, DocumentValue>,
+  currentKey?: string,
+): Array<[string, DocumentValue]> {
+  const local: Record<string, DocumentValue> = { ...view.declaration.values, ...values }
+  const entries: Array<[string, DocumentValue]> = []
+  const seen = new Set<string>()
+
+  for (const [name, value] of Object.entries(local)) {
+    if (isConditionValue(value, false) || name === currentKey) {
+      entries.push([name, value])
+      seen.add(name)
+    }
+  }
+  for (const [name, value] of Object.entries(globals ?? {})) {
+    if (seen.has(name)) continue
+    if (isConditionValue(value, true) || name === currentKey) {
+      entries.push([name, value])
+      seen.add(name)
+    }
+  }
+  if (currentKey && !seen.has(currentKey)) {
+    const fallback = view.slotLabels[currentKey]
+    if (fallback) entries.push([currentKey, fallback])
+  }
+  return entries
+}
+
+/** Whether `DocumentCheck` allows `value=constant` on a value of this kind. */
+function supportsEquals(value: DocumentValue | undefined): boolean {
+  return value?.kind === "choice" || value?.kind === "text"
+}
+
+/** When a part, a line or a button shows: always, or by a boolean, optional or choice value. */
 export function WhenField({
   view,
   of = "ITEM",
@@ -332,12 +328,36 @@ export function WhenField({
   onWhen: (when: string | undefined) => void
 }) {
   const read = readWhen(when)
-  const names = Object.keys({ ...documentNamed(view, globals), ...values })
-  const first = names[0]
+  const currentKey = read.mode === "ALWAYS" ? undefined : read.value
+  const entries = conditionValuesOf(view, values, globals, currentKey)
+  const first = entries[0]?.[0]
   if (first === undefined) return null
   const value = read.mode === "ALWAYS" ? first : read.value
+  const selected = entries.find(([name]) => name === value)?.[1]
+  const canEqual = supportsEquals(selected)
+  const choices = selected?.choices ?? []
+  const modes: When["mode"][] =
+    canEqual || read.mode === "EQUALS" ? ["ALWAYS", "SET", "UNSET", "EQUALS"] : ["ALWAYS", "SET", "UNSET"]
   const choose = (next: When) => onWhen(writeWhen(next))
   const label = t("steward.document-editor.when", { of: choice(of) })
+
+  const handleKeyChange = (nextKey: string) => {
+    if (read.mode === "ALWAYS") return
+    const nextMeta = entries.find(([name]) => name === nextKey)?.[1]
+    if (read.mode === "EQUALS") {
+      if (!supportsEquals(nextMeta)) {
+        choose({ mode: "SET", value: nextKey })
+        return
+      }
+      const nextChoices = nextMeta?.choices ?? []
+      const nextConstant =
+        nextChoices.length > 0 && !nextChoices.includes(read.constant) ? nextChoices[0] : read.constant
+      choose({ mode: "EQUALS", value: nextKey, constant: nextConstant })
+      return
+    }
+    choose({ ...read, value: nextKey })
+  }
+
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-1" aria-label={label}>
       <span className="text-xs text-muted-foreground">{label}</span>
@@ -348,7 +368,11 @@ export function WhenField({
             mode === "ALWAYS"
               ? { mode }
               : mode === "EQUALS"
-                ? { mode, value, constant: read.mode === "EQUALS" ? read.constant : "" }
+                ? {
+                    mode,
+                    value,
+                    constant: read.mode === "EQUALS" ? read.constant : choices.length > 0 ? choices[0] : "",
+                  }
                 : { mode: mode === "UNSET" ? "UNSET" : "SET", value },
           )
         }
@@ -357,7 +381,7 @@ export function WhenField({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {(["ALWAYS", "SET", "UNSET", "EQUALS"] as const).map((mode) => (
+          {modes.map((mode) => (
             <SelectItem key={mode} value={mode}>
               {t("steward.document-editor.condition", { condition: choice(mode) })}
             </SelectItem>
@@ -365,12 +389,12 @@ export function WhenField({
         </SelectContent>
       </Select>
       {read.mode === "ALWAYS" ? null : (
-        <Select value={read.value} onValueChange={(next) => choose({ ...read, value: next })}>
+        <Select value={read.value} onValueChange={handleKeyChange}>
           <SelectTrigger size="sm" aria-label={label} className="w-36 font-mono text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {names.map((name) => (
+            {entries.map(([name]) => (
               <SelectItem key={name} value={name} className="font-mono text-xs">
                 {name}
               </SelectItem>
@@ -379,12 +403,33 @@ export function WhenField({
         </Select>
       )}
       {read.mode === "EQUALS" ? (
-        <Input
-          aria-label={t("steward.document-editor.constant")}
-          value={read.constant}
-          className="h-7 w-24 font-mono text-xs max-md:text-base"
-          onChange={(event) => choose({ ...read, constant: event.target.value })}
-        />
+        choices.length > 0 ? (
+          <Select value={read.constant} onValueChange={(constant) => choose({ ...read, constant })}>
+            <SelectTrigger
+              size="sm"
+              aria-label={t("steward.document-editor.constant")}
+              className="w-32 font-mono text-xs"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(read.constant && !choices.includes(read.constant) ? [read.constant, ...choices] : choices).map(
+                (option) => (
+                  <SelectItem key={option} value={option} className="font-mono text-xs">
+                    {option}
+                  </SelectItem>
+                ),
+              )}
+            </SelectContent>
+          </Select>
+        ) : (
+          <Input
+            aria-label={t("steward.document-editor.constant")}
+            value={read.constant}
+            className="h-7 w-24 font-mono text-xs max-md:text-base"
+            onChange={(event) => choose({ ...read, constant: event.target.value })}
+          />
+        )
       ) : null}
     </span>
   )

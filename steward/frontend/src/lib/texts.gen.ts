@@ -1545,15 +1545,19 @@ export type TextArgs = {
   "steward.message-editor.add-variant": Record<string, never>
   "steward.message-editor.apply": Record<string, never>
   "steward.message-editor.as-it-looks": Record<string, never>
+  "steward.message-editor.back": Record<string, never>
   "steward.message-editor.bold": Record<string, never>
   "steward.message-editor.by-number": Record<string, never>
   "steward.message-editor.by-value": Record<string, never>
+  "steward.message-editor.capital-first": Record<string, never>
   "steward.message-editor.clear-formatting": Record<string, never>
   "steward.message-editor.click": Record<string, never>
   "steward.message-editor.click-value": Record<string, never>
   "steward.message-editor.code": Record<string, never>
   "steward.message-editor.colour": Record<string, never>
+  "steward.message-editor.configure-block": Record<string, never>
   "steward.message-editor.copy-to-clipboard": Record<string, never>
+  "steward.message-editor.custom-value": Record<string, never>
   "steward.message-editor.default-style": Record<string, never>
   "steward.message-editor.empty": Record<string, never>
   "steward.message-editor.exact-number": Record<string, never>
@@ -1562,12 +1566,15 @@ export type TextArgs = {
   "steward.message-editor.gradient": Record<string, never>
   "steward.message-editor.hex-colour": Record<string, never>
   "steward.message-editor.hover": Record<string, never>
+  "steward.message-editor.insert": Record<string, never>
+  "steward.message-editor.insert-block": Record<string, never>
   "steward.message-editor.italic": Record<string, never>
   "steward.message-editor.line-break": Record<string, never>
   "steward.message-editor.link": Record<string, never>
   "steward.message-editor.member": Record<string, never>
   "steward.message-editor.new-case": Record<string, never>
   "steward.message-editor.no-colour": Record<string, never>
+  "steward.message-editor.no-matches": Record<string, never>
   "steward.message-editor.obfuscated": Record<string, never>
   "steward.message-editor.open-url": Record<string, never>
   "steward.message-editor.override": Record<string, never>
@@ -1576,12 +1583,18 @@ export type TextArgs = {
   "steward.message-editor.place": {
     place: Arg["choice"]
   }
+  "steward.message-editor.placed": Record<string, never>
   "steward.message-editor.placeholder": Record<string, never>
   "steward.message-editor.remove": Record<string, never>
   "steward.message-editor.remove-case": Record<string, never>
   "steward.message-editor.remove-colour": Record<string, never>
   "steward.message-editor.remove-variant": Record<string, never>
   "steward.message-editor.run-command": Record<string, never>
+  "steward.message-editor.search-insert": Record<string, never>
+  "steward.message-editor.section-blocks": Record<string, never>
+  "steward.message-editor.section-globals": Record<string, never>
+  "steward.message-editor.section-local": Record<string, never>
+  "steward.message-editor.section-slots": Record<string, never>
   "steward.message-editor.send-in-discord": Record<string, never>
   "steward.message-editor.show-in-game": Record<string, never>
   "steward.message-editor.source": Record<string, never>
@@ -1591,6 +1604,7 @@ export type TextArgs = {
   "steward.message-editor.the-number": Record<string, never>
   "steward.message-editor.tone": Record<string, never>
   "steward.message-editor.underlined": Record<string, never>
+  "steward.message-editor.unused": Record<string, never>
   "steward.message-editor.value-style": Record<string, never>
   "steward.message-editor.variant": Record<string, never>
   "steward.network.more": {

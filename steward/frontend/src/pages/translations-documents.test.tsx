@@ -213,9 +213,10 @@ async function openContribution(): Promise<HTMLElement> {
 const after = (first: Node, second: Node) =>
   Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
 
-/** Opens the folded text block that holds the title and returns the title's field. */
+/** Opens the folded text block that holds the title, switches it to source mode and returns the title's field. */
 function unfold(editor: HTMLElement): HTMLElement {
   fireEvent.click(within(editor).getByRole("button", { name: /^Text block\s*Access$/ }))
+  fireEvent.click(within(editor).getAllByRole("button", { name: "Source" })[0])
   return within(editor).getByDisplayValue("Access")
 }
 
@@ -694,7 +695,7 @@ describe("a document's draft", { timeout: 15_000 }, () => {
     fireEvent.click(row)
     const editor = await screen.findByRole("region", { name: "Contribution" })
     fireEvent.click(within(editor).getByRole("button", { name: /^Text block\s*Support$/ }))
-    expect(within(editor).getByDisplayValue("Support")).toBeDefined()
+    expect(within(editor).getAllByRole("textbox", { name: "English" })[0].textContent).toContain("Support")
 
     const leaving = new Event("beforeunload", { cancelable: true })
     window.dispatchEvent(leaving)

@@ -4,7 +4,7 @@ import { CodeIcon, EyeIcon } from "@/components/ui/icons"
 import { cn } from "@/lib/utils"
 
 import type { MessageArg } from "@/lib/api"
-import { useGlyphs } from "@/lib/queries"
+import { useGlyphs, useTranslationBlocks } from "@/lib/queries"
 import { normalize, parse, same, serialize } from "@/lib/rich-text"
 import type { Format, Run } from "@/lib/rich-text"
 import { t } from "@/lib/texts"
@@ -25,6 +25,7 @@ export function RichField({
   onText,
   format,
   args,
+  slotLabels = [],
   fill,
   tones,
   kinds,
@@ -42,6 +43,8 @@ export function RichField({
   onText: (text: string) => void
   format: Format
   args: MessageArg[]
+  /** Button and slot label placeholders, shown in their own Insert section. */
+  slotLabels?: MessageArg[]
   fill: Fill
   tones: Tones
   kinds: Record<string, string[]>
@@ -58,11 +61,25 @@ export function RichField({
 }) {
   const [source, setSource] = useState(false)
   const glyphs = useGlyphs()
+  const blocksQuery = useTranslationBlocks()
+  const blocks = blocksQuery.data?.blocks ?? []
   const toneTags = useMemo(() => Object.keys(tones), [tones])
   const [runs, setRuns] = useRuns(text, format, toneTags, stored, onText)
   const readable = runs !== null
   const visual = readable && !source
-  const common = { format, args, glyphs: glyphs.data ?? [], fill, tones, label, disabled }
+  const common = {
+    format,
+    args,
+    slotLabels,
+    blocks,
+    glyphs: glyphs.data ?? [],
+    fill,
+    tones,
+    kinds,
+    label,
+    language,
+    disabled,
+  }
   // The switch between as it looks and as written ends the tool row, so the bottom row exists only for `start` and `end`.
   const looks = (
     <span role="group" className="flex rounded-md bg-muted p-0.5">
@@ -97,7 +114,7 @@ export function RichField({
     <>
       <InputGroup className={cn("h-auto flex-col items-stretch", invalid && "border-destructive")}>
         {visual ? (
-          <VisualEditor key={revision} {...common} runs={runs} onChange={setRuns} kinds={kinds} trailing={looks} />
+          <VisualEditor key={revision} {...common} runs={runs} onChange={setRuns} trailing={looks} />
         ) : (
           <SourceEditor {...common} text={text} onChange={onText} trailing={looks} />
         )}
@@ -108,9 +125,7 @@ export function RichField({
           </InputGroupAddon>
         ) : null}
       </InputGroup>
-      {visual ? (
-        <ChoiceFields key={revision} {...common} runs={runs} onChange={setRuns} kinds={kinds} language={language} />
-      ) : null}
+      {visual ? <ChoiceFields key={revision} {...common} runs={runs} onChange={setRuns} /> : null}
     </>
   )
 }

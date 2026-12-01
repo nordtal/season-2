@@ -2,7 +2,7 @@ import { Hint } from "@/components/steward/status"
 import { useMemo, useState } from "react"
 import { PlusIcon, XIcon } from "@/components/ui/icons"
 
-import type { GlyphInfo, MessageArg } from "@/lib/api"
+import type { GlyphInfo, MessageArg, TranslationBlock } from "@/lib/api"
 import { choiceOf, choiceSource, inside, type Choice, type Format, type Run, type Style } from "@/lib/rich-text"
 import { t } from "@/lib/texts"
 import { Button } from "@/components/ui/button"
@@ -18,6 +18,8 @@ import { VisualEditor } from "@/components/steward/message-editor/visual-editor"
 export type CaseContext = {
   format: Format
   args: MessageArg[]
+  slotLabels?: MessageArg[]
+  blocks?: TranslationBlock[]
   glyphs: GlyphInfo[]
   fill: Fill
   tones: Tones

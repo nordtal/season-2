@@ -502,7 +502,7 @@ describe("placeholders", () => {
     const field = await source("Greeting")
     field.setSelectionRange(0, 0)
 
-    fireEvent.click(screen.getByRole("button", { name: "Insert a value" }))
+    fireEvent.click(screen.getByRole("button", { name: "Insert value or building block" }))
     fireEvent.click(await screen.findByRole("button", { name: /^player/ }))
 
     expect(await screen.findByDisplayValue("{player}Hello {player}")).toBeTruthy()
@@ -710,6 +710,7 @@ describe("Ctrl+Enter on a dirty Discord document", () => {
     draw(<Page />)
     await openItem("Welcome guide")
 
+    fireEvent.click(screen.getAllByRole("button", { name: "Source" })[0])
     const field = await screen.findByDisplayValue("Hello")
     fireEvent.change(field, { target: { value: "Updated guide" } })
     fireEvent.keyDown(field, { key: "Enter", ctrlKey: true })

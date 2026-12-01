@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.RepositoryRoot;
 import eu.nordtal.season.database.payment.Tier;
+import eu.nordtal.season.messages.Palette;
+import eu.nordtal.season.messages.context.MessageEnvironment;
+import eu.nordtal.season.messages.context.NetworkContext;
 import eu.nordtal.season.messages.context.SeasonContext;
 import eu.nordtal.season.settings.Group;
 import eu.nordtal.season.settings.MemorySettingStore;
@@ -241,14 +244,41 @@ class NetworkSettingsTest {
 
         assertEquals(2, season.number());
         assertEquals("Season 2", season.name());
+        assertEquals("play.nordtal.eu", season.serverAddress());
+        assertEquals("https://nordtal.eu", season.discordInvite());
     }
 
     @Test
     void everyMessageNamesTheSeasonAnAdminSet() throws Exception {
         values.put("number", 3);
         values.put("name", "Staffel Drei");
+        values.put("server-address", "mc.nordtal.eu");
+        values.put("discord-invite", "https://discord.gg/nordtal");
 
-        assertEquals(new SeasonContext(3, "Staffel Drei"), NetworkSettings.season(checked(NetworkSettings.SEASON)));
+        final SeasonSpec season = checked(NetworkSettings.SEASON);
+        assertEquals(new SeasonContext(3, "Staffel Drei"), NetworkSettings.season(season));
+        assertEquals(
+                new NetworkContext("Nordtal", "mc.nordtal.eu", "https://discord.gg/nordtal"),
+                NetworkSettings.network(season));
+        final MessageEnvironment environment = NetworkSettings.environment(
+                "smp", season, store.checked("smp", NetworkSettings.LANGUAGE_AND_TIME, Map.of()), Palette.DEFAULTS);
+        assertEquals(
+                new NetworkContext("Nordtal", "mc.nordtal.eu", "https://discord.gg/nordtal"),
+                environment.globals().get("network"));
+    }
+
+    @Test
+    void aBlankServerAddressIsRefused() {
+        values.put("server-address", " ");
+
+        assertRefused(NetworkSettings.SEASON, "server-address");
+    }
+
+    @Test
+    void aBlankDiscordInviteIsRefused() {
+        values.put("discord-invite", " ");
+
+        assertRefused(NetworkSettings.SEASON, "discord-invite");
     }
 
     @Test

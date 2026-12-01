@@ -472,6 +472,8 @@ export type SettingValues = {
   "network/season": {
     number: number
     name: string
+    "server-address": string
+    "discord-invite": string
   }
   "network/language-and-time": {
     "default-language": string

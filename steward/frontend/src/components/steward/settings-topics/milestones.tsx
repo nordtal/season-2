@@ -76,7 +76,7 @@ function MilestonesList({
       rowKey={(_, index) => String(index)}
       rowLabel={(entry) => entry.key || `Milestone ${rows.indexOf(entry) + 1}`}
       renderDetail={(entry) => {
-        const unlockLabel = milestones.choiceLabels("milestones.unlocks")?.[entry.unlocks] ?? entry.unlocks
+        const unlockLabel = milestones.choiceLabels("milestones.unlocks")?.names?.[entry.unlocks] ?? entry.unlocks
         return (
           <span className="flex items-center gap-2 tnum">
             <span>{unlockLabel}</span>

@@ -3,17 +3,23 @@ package eu.nordtal.season.steward;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.yubico.webauthn.data.ByteArray;
+import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.database.DatabaseRole;
 import eu.nordtal.season.database.command.CommandTree;
 import eu.nordtal.season.database.command.CommandTreeStore;
 import eu.nordtal.season.database.notify.SignalHub;
+import eu.nordtal.season.steward.auth.Credentials;
+import eu.nordtal.season.steward.auth.Sessions;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.CookieManager;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -106,12 +112,65 @@ class LiveStreamTest extends WebTestSupport {
         }
     }
 
+    @Test
+    void aRevokedAdminIsDroppedFromTheLiveStream() throws Exception {
+        final String junior = "900201";
+        sql("INSERT INTO discord_user (discord_id, member_state) VALUES ('" + junior + "', 'MEMBER') "
+                + "ON CONFLICT (discord_id) DO NOTHING");
+        assertEquals(
+                200,
+                post("/api/admins/grant", "{\"discordId\":\"" + junior + "\"}").statusCode());
+        final Credentials keys = new Credentials(postgres.dataSource());
+        keys.add(
+                DiscordId.of(junior),
+                new ByteArray(new byte[] {9, 0, 0, 2, 0, 1}),
+                new ByteArray(new byte[] {1, 2, 3, 4}),
+                0L,
+                "Junior key",
+                Set.of(),
+                false,
+                false);
+        final Sessions store = new Sessions(postgres.dataSource(), Duration.ofDays(1));
+        final String sessionId = store.signIn(DiscordId.of(junior), "Junior");
+        store.markVerified(sessionId, Duration.ofMinutes(15));
+        try (Socket tab = openTheStream(Sessions.COOKIE + "=" + sessionId)) {
+            final BufferedReader lines =
+                    new BufferedReader(new InputStreamReader(tab.getInputStream(), StandardCharsets.UTF_8));
+            assertTrue(readUntil(lines, "text/event-stream"), "the junior admin stream did not open");
+            Thread.sleep(2_500);
+
+            assertEquals(
+                    200,
+                    post("/api/admins/revoke", "{\"discordId\":\"" + junior + "\"}")
+                            .statusCode());
+            assertEquals(
+                    0,
+                    count("SELECT count(*) FROM steward_session WHERE discord_id = '" + junior + "'"),
+                    "revoking an admin must end all of their sessions immediately");
+
+            // Trigger a live event so the stream's signedIn check runs without waiting for a full heartbeat.
+            post("/api/updates", "{\"kind\":\"RECREATE\",\"services\":[\"smp\"]}");
+            assertTrue(
+                    readUntil(lines, "Live updates stopped because your session ended"),
+                    "the revoked admin was not dropped from the live stream");
+        } finally {
+            settleOpenRuns();
+            sql("DELETE FROM steward_credential WHERE discord_id = '" + junior + "'");
+            sql("DELETE FROM steward_session WHERE discord_id = '" + junior + "'");
+            sql("DELETE FROM discord_user WHERE discord_id = '" + junior + "'");
+        }
+    }
+
     private static Socket openTheStream() throws Exception {
         final String cookies = ((CookieManager) http.cookieHandler().orElseThrow())
                 .getCookieStore().getCookies().stream()
                         .map(cookie -> cookie.getName() + "=" + cookie.getValue())
                         .reduce((left, right) -> left + "; " + right)
                         .orElseThrow(() -> new AssertionError("this browser has no session cookie"));
+        return openTheStream(cookies);
+    }
+
+    private static Socket openTheStream(final String cookies) throws Exception {
         final Socket tab = new Socket(InetAddress.getLoopbackAddress(), webPort);
         tab.getOutputStream()
                 .write(("GET /api/live HTTP/1.1\r\n"

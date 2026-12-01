@@ -27,6 +27,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -78,11 +79,14 @@ public final class DestinationRoutes {
     private final AuditDirectory audit;
     private final Function<Context, DiscordAuth.Account> accounts;
     private final Clock clock;
+    private final Runnable onChange;
+    private final AtomicLong version = new AtomicLong();
     private final Map<String, Pending> pending = new ConcurrentHashMap<>();
 
     /**
      * @param destinations the store, or {@code null} without a backup key
      * @param tokens the Bearer token of each series, a blank one refusing every call of that series
+     * @param onChange runs after any destination mutation or copy report
      */
     public DestinationRoutes(
             final @Nullable Destinations destinations,
@@ -91,7 +95,8 @@ public final class DestinationRoutes {
             final Map<String, String> tokens,
             final AuditDirectory audit,
             final Function<Context, DiscordAuth.Account> accounts,
-            final Clock clock) {
+            final Clock clock,
+            final Runnable onChange) {
         this.destinations = destinations;
         this.drive = drive;
         this.redirectUri = publicUrl + CALLBACK;
@@ -99,6 +104,17 @@ public final class DestinationRoutes {
         this.audit = audit;
         this.accounts = accounts;
         this.clock = clock;
+        this.onChange = onChange;
+    }
+
+    /** Returns a revision number that increments on every destination mutation or agent report. */
+    public long version() {
+        return version.get();
+    }
+
+    private void changed() {
+        version.incrementAndGet();
+        onChange.run();
     }
 
     public void register(final JavalinConfig cfg) {
@@ -188,6 +204,7 @@ public final class DestinationRoutes {
             return;
         }
         journal(JournalAction.CONNECT_BACKUP_ACCOUNT, admin);
+        changed();
         ctx.redirect(PAGE + "?google=connected");
     }
 
@@ -215,6 +232,7 @@ public final class DestinationRoutes {
         }
         store.disconnect(id);
         Journaling.line(ctx, null, null);
+        changed();
         ctx.status(204);
     }
 
@@ -226,6 +244,7 @@ public final class DestinationRoutes {
             throw new RequestRefused(404, ANSWER.noBackupAccount());
         }
         Journaling.line(ctx, null, null);
+        changed();
         ctx.status(204);
     }
 
@@ -236,6 +255,7 @@ public final class DestinationRoutes {
         final Destinations.Recovery recovery =
                 store.takeRecovery(id, series).orElseThrow(() -> new RequestRefused(410, ANSWER.recoveryTaken()));
         Journaling.line(ctx, null, null);
+        changed();
         ctx.header("Cache-Control", "no-store");
         ctx.json(new RecoveryDownload(RecoveryFile.name(series), RecoveryFile.text(recovery)));
     }
@@ -266,6 +286,8 @@ public final class DestinationRoutes {
             final boolean kept = destinations.report(series, accountId(report.accountId()), report, clock.instant());
             if (!kept) {
                 log.info("backup copy report ignored, account no longer active: series={}", series);
+            } else {
+                changed();
             }
         }
         ctx.status(204);

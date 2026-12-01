@@ -213,11 +213,21 @@ public final class WebClient {
         return send(request(uri, timeout).DELETE(), uri);
     }
 
+    /** A streaming HTTP response with its body and optional upstream {@code Content-Length}. */
+    public record Stream(InputStream body, @Nullable Long contentLength) {}
+
     /**
      * Opens a GET whose body is read as it arrives and answers within {@code within}.
      * A failure status is drained and refused.
      */
     public InputStream stream(final URI uri, final Duration within, final String accept) throws IOException {
+        return openStream(uri, within, accept).body();
+    }
+
+    /**
+     * Opens a GET whose body is read as it arrives, preserving the upstream {@code Content-Length} header if present.
+     */
+    public Stream openStream(final URI uri, final Duration within, final String accept) throws IOException {
         final HttpResponse<InputStream> response = exchange(
                 request(uri, within).header("Accept", accept).GET(), HttpResponse.BodyHandlers.ofInputStream());
         if (response.statusCode() / 100 != 2) {
@@ -226,7 +236,11 @@ public final class WebClient {
             }
             throw new HttpFailure(uri, response.statusCode(), "");
         }
-        return response.body();
+        final @Nullable Long length = response.headers().firstValueAsLong("Content-Length").stream()
+                .boxed()
+                .findFirst()
+                .orElse(null);
+        return new Stream(response.body(), length);
     }
 
     /**

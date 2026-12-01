@@ -1,6 +1,12 @@
 package eu.nordtal.season.steward.live;
 
-/** The topics the browser is told about. A timed topic is read on every pass, and any other topic on a signal. */
+import eu.nordtal.season.database.notify.Channel;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.Map;
+import java.util.Set;
+
+/** The topics the browser is told about. A timed topic is read on every timer tick; others on matching signals. */
 public enum Topic {
 
     /** The run inbox with the list, the open run and every report. */
@@ -37,7 +43,7 @@ public enum Topic {
     ALERTS(true),
 
     /** The labels of compose.yml. */
-    TOPOLOGY(true),
+    TOPOLOGY(false),
 
     /** The game exports of the servers and their icons. */
     GAME_DATA(false),
@@ -46,7 +52,16 @@ public enum Topic {
     COMMANDS(false),
 
     /** The newest build of the resource pack and the active one. */
-    PACK(false);
+    PACK(false),
+
+    /** The dialogue NPCs. */
+    NPCS(false),
+
+    /** The announcements and their delivery state. */
+    ANNOUNCEMENTS(false),
+
+    /** The remote backup accounts, series choices and repositories. */
+    BACKUP_DESTINATIONS(false);
 
     private final boolean timed;
 
@@ -56,5 +71,49 @@ public enum Topic {
 
     boolean timed() {
         return timed;
+    }
+
+    /** Returns the channels whose notifications mark this topic dirty. */
+    public Set<Channel> channels() {
+        return switch (this) {
+            case RUNS -> Set.of(Channel.UPDATE);
+            case REQUESTS -> Set.of(Channel.SERVER, Channel.BOT);
+            case JOURNAL ->
+                Set.of(
+                        Channel.UPDATE,
+                        Channel.SERVER,
+                        Channel.BOT,
+                        Channel.PAYMENT,
+                        Channel.ADMIN,
+                        Channel.SEASON,
+                        Channel.SETTINGS,
+                        Channel.ALERT,
+                        Channel.NPC,
+                        Channel.IDENTITY);
+            case PEOPLE -> Set.of(Channel.ADMIN, Channel.PAYMENT, Channel.IDENTITY, Channel.BOT);
+            case SEASON, SERVICES -> Set.of(Channel.SEASON, Channel.UPDATE);
+            case GAMES -> Set.of(Channel.SMP, Channel.HUNGER_GAMES, Channel.SERVER);
+            case SETTINGS -> Set.of(Channel.SETTINGS);
+            case HOST, METRICS, BACKUP_DESTINATIONS -> Set.of();
+            case ALERTS -> Set.of(Channel.ALERT, Channel.UPDATE);
+            case TOPOLOGY -> Set.of(Channel.UPDATE);
+            case GAME_DATA -> Set.of(Channel.GAME_DATA);
+            case COMMANDS -> Set.of(Channel.COMMAND_TREE);
+            case PACK -> Set.of(Channel.PACK);
+            case NPCS -> Set.of(Channel.NPC);
+            case ANNOUNCEMENTS -> Set.of(Channel.BOT);
+        };
+    }
+
+    /** Returns the topics triggered by each listened channel. */
+    public static Map<Channel, Set<Topic>> byChannel() {
+        final Map<Channel, Set<Topic>> grouped = new EnumMap<>(Channel.class);
+        for (final Topic topic : values()) {
+            for (final Channel channel : topic.channels()) {
+                grouped.computeIfAbsent(channel, ignored -> EnumSet.noneOf(Topic.class))
+                        .add(topic);
+            }
+        }
+        return grouped;
     }
 }

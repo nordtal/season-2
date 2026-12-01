@@ -37,7 +37,7 @@ import {
 } from "@/lib/api"
 import { browserHasSecurityKeys, createSecurityKey, whyTheKeyFailed } from "@/lib/webauthn"
 import { holdTheKey } from "@/lib/hold-key"
-import { live, RECONCILE } from "@/lib/live"
+import { live } from "@/lib/live"
 import type { CreationOptionsJson } from "@/lib/webauthn"
 import { SECOND, keys } from "@/lib/query-keys"
 import { t } from "@/lib/texts"
@@ -324,8 +324,6 @@ export function useSmpTrack() {
     queryKey: keys.smpTrack,
     queryFn: () => api<SmpTrack>("/api/smp/track"),
     ...live("GAMES"),
-    // The SMP's signal that it applied a reset does not reach the live stream, so a pending reset is read again soon.
-    refetchInterval: (query) => (query.state.data?.resetPending ? 2 * SECOND : RECONCILE),
   })
 }
 

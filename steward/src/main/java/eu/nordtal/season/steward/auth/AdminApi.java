@@ -24,10 +24,13 @@ public final class AdminApi {
     private static final Logger log = LoggerFactory.getLogger(AdminApi.class);
 
     private final AdminTree tree;
+    private final Sessions sessions;
     private final Function<Context, DiscordAuth.Account> accounts;
 
-    public AdminApi(final AdminTree tree, final Function<Context, DiscordAuth.Account> accounts) {
+    public AdminApi(
+            final AdminTree tree, final Sessions sessions, final Function<Context, DiscordAuth.Account> accounts) {
         this.tree = tree;
+        this.sessions = sessions;
         this.accounts = accounts;
     }
 
@@ -55,6 +58,9 @@ public final class AdminApi {
         final AdminTree.Revocation revocation = tree.revoke(who.id(), target);
         switch (revocation.outcome()) {
             case REVOKED -> {
+                for (final String removed : revocation.removed()) {
+                    sessions.endAllOf(DiscordId.of(removed));
+                }
                 final List<String> below =
                         revocation.removed().subList(1, revocation.removed().size());
                 Journaling.line(ctx, DiscordId.of(target), new JournalDetail.AdminRevoked(below));

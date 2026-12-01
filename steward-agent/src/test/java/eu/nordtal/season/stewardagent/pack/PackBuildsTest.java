@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.time.ManualScheduler;
+import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.notify.Notifications;
 import eu.nordtal.season.database.notify.SignalHub;
 import eu.nordtal.season.database.pack.PackBuildStore;
@@ -24,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.Semaphore;
@@ -350,12 +352,12 @@ class PackBuildsTest {
         final PackBuilds builds = builds();
         // An ask from before the start, which the start settled.
         record.asked = Optional.of(Instant.EPOCH);
-        final BlockingQueue<Boolean> wakes = new LinkedBlockingQueue<>();
+        final BlockingQueue<Set<Channel>> wakes = new LinkedBlockingQueue<>();
         final Semaphore waiting = new Semaphore(0);
         final SignalHub hub = new SignalHub(
                 channels -> new Notifications() {
                     @Override
-                    public boolean awaitNotification(final Duration timeout) throws SQLException {
+                    public Set<Channel> awaitNotification(final Duration timeout) throws SQLException {
                         waiting.release();
                         try {
                             return wakes.take();
@@ -367,7 +369,7 @@ class PackBuildsTest {
 
                     @Override
                     public void close() {
-                        wakes.add(Boolean.TRUE);
+                        wakes.add(Set.of());
                     }
                 },
                 "pack-builds-test",
@@ -377,15 +379,15 @@ class PackBuildsTest {
         try {
             waitForRound(waiting);
             for (int wake = 0; wake < 3; wake++) {
-                wakes.add(Boolean.TRUE);
+                wakes.add(Set.of(Channel.PACK_BUILD));
                 waitForRound(waiting);
             }
             assertEquals(0, zips.get(), "the hub's wakes alone build nothing");
 
             record.asked = Optional.of(Instant.EPOCH.plusSeconds(1));
-            wakes.add(Boolean.TRUE);
+            wakes.add(Set.of(Channel.PACK_BUILD));
             waitForRound(waiting);
-            wakes.add(Boolean.TRUE);
+            wakes.add(Set.of(Channel.PACK_BUILD));
             waitForRound(waiting);
 
             assertEquals(1, zips.get(), "one ask builds once");

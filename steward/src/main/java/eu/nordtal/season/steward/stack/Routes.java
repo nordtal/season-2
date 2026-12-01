@@ -11,8 +11,8 @@ import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.config.JavalinConfig;
 import io.javalin.http.BadRequestResponse;
-import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Registers every route of {@link StackApi} with its {@link Gate}.
@@ -74,13 +74,16 @@ public final class Routes {
                 "/api/services/{name}/console",
                 ctx -> {
                     final StackApi.ConsoleLine body = ctx.bodyAsClass(StackApi.ConsoleLine.class);
-                    if (body == null || body.command == null || body.command.isBlank()) {
+                    if (body == null || body.command() == null || body.command().isBlank()) {
                         throw new BadRequestResponse("command is the line to type");
                     }
-                    api.console(ctx.pathParam("name"), body.command.strip(), caller.actor(ctx));
-                    Journaling.line(ctx, new JournalDetail.ConsoleTyped(ctx.pathParam("name"), body.command.strip()));
+                    api.console(ctx.pathParam("name"), body.command().strip(), caller.actor(ctx));
+                    Journaling.line(
+                            ctx,
+                            new JournalDetail.ConsoleTyped(
+                                    ctx.pathParam("name"), body.command().strip()));
                     ctx.status(202)
-                            .json(new ConsoleSent(body.command.strip(), "the answer appears in this service's log"));
+                            .json(new ConsoleSent(body.command().strip(), "the answer appears in this service's log"));
                 },
                 Gate.KEY_FRESH,
                 Journaled.as(JournalAction.CONSOLE));
@@ -188,11 +191,8 @@ public final class Routes {
                 ctx -> {
                     final String name = ctx.pathParam("name");
                     ctx.header("Cache-Control", "no-store");
-                    final Optional<AgentWire.Archive> listed = api.download(ctx, name);
-                    Journaling.line(
-                            ctx,
-                            new JournalDetail.BackupDownloaded(
-                                    name, listed.map(AgentWire.Archive::bytes).orElse(null)));
+                    final @Nullable Long bytes = api.download(ctx, name);
+                    Journaling.line(ctx, new JournalDetail.BackupDownloaded(name, bytes));
                 },
                 Gate.KEY_FRESH,
                 Journaled.as(JournalAction.DOWNLOAD_BACKUP));

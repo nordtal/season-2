@@ -16,7 +16,7 @@ export function useAnnouncements(enabled = true) {
   return useQuery({
     queryKey: keys.announcements,
     queryFn: () => api<AnnouncementList>("/api/announcements"),
-    ...live("REQUESTS"),
+    ...live("ANNOUNCEMENTS", "REQUESTS"),
     enabled,
   })
 }

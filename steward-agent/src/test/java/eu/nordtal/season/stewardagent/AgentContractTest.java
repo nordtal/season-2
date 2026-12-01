@@ -169,11 +169,14 @@ class AgentContractTest {
 
         assertTrue(client.archives().stream()
                 .anyMatch(archive -> archive.name().equals("smp-data-20261001T120000Z.tar.zst") && !archive.partial()));
-        try (InputStream body = client.archive("smp-data-20261001T120000Z.tar.zst")) {
+        final eu.nordtal.season.common.http.WebClient.Stream archive =
+                client.openArchive("smp-data-20261001T120000Z.tar.zst");
+        assertEquals((long) bytes.length, archive.contentLength());
+        try (InputStream body = archive.body()) {
             assertArrayEquals(bytes, body.readAllBytes());
         }
         final InternalClient.Failure outside =
-                assertThrows(InternalClient.Failure.class, () -> client.archive("../sources"));
+                assertThrows(InternalClient.Failure.class, () -> client.openArchive("../sources"));
         assertEquals(400, outside.status());
     }
 

@@ -66,6 +66,7 @@ import eu.nordtal.season.steward.journal.Journaling;
 import eu.nordtal.season.steward.journal.Unjournaled;
 import eu.nordtal.season.steward.live.LaunchBell;
 import eu.nordtal.season.steward.live.LiveFeed;
+import eu.nordtal.season.steward.live.LiveVersions;
 import eu.nordtal.season.steward.live.Topic;
 import eu.nordtal.season.steward.messages.DocumentsApi;
 import eu.nordtal.season.steward.metric.Metrics;
@@ -84,14 +85,12 @@ import eu.nordtal.season.steward.update.Updates;
 import io.javalin.Javalin;
 import io.javalin.config.JavalinConfig;
 import io.javalin.http.Context;
-import io.javalin.http.NotFoundResponse;
 import io.javalin.http.UnauthorizedResponse;
 import io.javalin.http.staticfiles.Location;
 import io.javalin.json.JavalinGson;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -197,20 +196,6 @@ public final class Web {
 
     private final MessageOverrideStore overrides;
 
-    /** The channels whose signals can change what a page shows. See {@link #listen}. */
-    private static final List<Channel> LIVE_CHANNELS = List.of(
-            Channel.UPDATE,
-            Channel.SERVER,
-            Channel.BOT,
-            Channel.PAYMENT,
-            Channel.ADMIN,
-            Channel.SEASON,
-            Channel.SETTINGS,
-            Channel.ALERT,
-            Channel.GAME_DATA,
-            Channel.COMMAND_TREE,
-            Channel.PACK);
-
     /** How often {@link AlertMonitor#poll} reads the stack. */
     private static final Duration ALERT_POLL = Duration.ofSeconds(30);
 
@@ -264,6 +249,7 @@ public final class Web {
         this.database = databaseMessages(languages);
         this.stack = stack;
         this.data = data;
+        this.live = new LiveFeed(Waiting.on(clock), scheduler);
         this.sessions = new Sessions(data.dataSource(), Duration.ofDays(config.sessionDays()));
         final Credentials localCredentials = new Credentials(data.dataSource());
         final WebAuthn localWebauthn =
@@ -279,7 +265,8 @@ public final class Web {
         this.commands = new CommandApi(data, ctx -> account(ctx).orElseThrow(), database);
         this.games = new GameActions(data.dataSource(), commands, trackNames(stack, clock));
         this.inventories = new Inventories(data, games, ctx -> account(ctx).orElseThrow(), Waiting.on(clock));
-        this.announcements = announcementsOf(data, stack, ctx -> account(ctx).orElseThrow());
+        this.announcements =
+                announcementsOf(data, stack, ctx -> account(ctx).orElseThrow(), () -> live.ring(Topic.ANNOUNCEMENTS));
         this.npcs = npcsOf(data, commands, ctx -> account(ctx).orElseThrow());
         this.access = new AccessApi(data, ctx -> account(ctx).orElseThrow());
         this.roster = new RosterRoutes(data, texts.messages());
@@ -287,39 +274,49 @@ public final class Web {
         this.consoleCommands = new ConsoleCommands(CommandTreeStore.using(data.dataSource()));
         this.settings = new Settings(config);
         this.admins = AdminTree.using(data.dataSource());
-        this.adminApi = new AdminApi(admins, ctx -> account(ctx).orElseThrow());
+        this.adminApi = new AdminApi(admins, this.sessions, ctx -> account(ctx).orElseThrow());
         this.packExemptionApi = new PackExemptionApi(
                 PackExemptions.using(data.dataSource()), ctx -> account(ctx).orElseThrow());
         this.authFlow = new AuthFlow(config, discord, data, this.sessions, admins, clock);
         this.updates = new Updates(data, ctx -> account(ctx).orElseThrow(), secondFactor::requireStepUp);
         this.pack = new PackApi(PackBuildStore.using(data.dataSource()));
-        this.season = new SeasonRoutes(data, ctx -> account(ctx).orElseThrow(), stack::online, clock);
+        this.season = new SeasonRoutes(
+                data, ctx -> account(ctx).orElseThrow(), stack::online, secondFactor::requireStepUp, clock);
         this.deployments = new AgentApi(agent, !agentToken.isBlank());
-        this.backupDestinations = backupDestinationsOf(config, agentToken, data, clock);
+        this.backupDestinations = backupDestinationsOf(
+                config, agentToken, data, clock, () -> live.ring(Topic.BACKUP_DESTINATIONS, Topic.JOURNAL));
         final PushSubscriptions localPushSubscriptions = new PushSubscriptions(data.dataSource());
-        this.profile = new Profile(
-                this::requireSession,
-                this::session,
-                localCredentials,
-                localApps,
-                data,
-                authFlow::whatIsMissing,
-                localWebauthn,
-                new ExampleValues(data.dataSource()));
-        final com.interaso.webpush.@Nullable VapidKeys localVapidKeys = WebPushSender.keysOf(config.webPush());
-        final AlertWiring wiring =
-                wireAlerts(config, thresholds, stack, data, localPushSubscriptions, localVapidKeys, clock);
+        this.profile = profileOf(localCredentials, localApps, data, localWebauthn);
+        final AlertWiring wiring = wireAlerts(config, thresholds, stack, data, localPushSubscriptions, clock);
         this.alertMonitor = wiring.monitor();
         this.alertRouter = wiring.router();
         this.alerts = new AlertRoutes(this::requireSession, wiring.monitor(), wiring.preferences());
-        this.push = new PushEndpoints(this::requireSession, localPushSubscriptions, wiring.router(), localVapidKeys);
-        this.live = watchLive(data, clock);
+        this.push = new PushEndpoints(
+                this::requireSession, localPushSubscriptions, wiring.router(), WebPushSender.keysOf(config.webPush()));
+        watchLive(this.live, data, clock);
         this.overrides = MessageOverrideStore.using(data.dataSource());
+    }
+
+    private Profile profileOf(
+            final Credentials credentials, final Authenticators apps, final Data data, final WebAuthn webauthn) {
+        return new Profile(
+                this::requireSession,
+                this::session,
+                credentials,
+                apps,
+                data,
+                authFlow::whatIsMissing,
+                webauthn,
+                new ExampleValues(data.dataSource()));
     }
 
     /** The routes that connect Google accounts for remote backup copies. Without a backup key they offer nothing. */
     private DestinationRoutes backupDestinationsOf(
-            final WebSpec config, final String agentToken, final Data data, final Clock clock) {
+            final WebSpec config,
+            final String agentToken,
+            final Data data,
+            final Clock clock,
+            final Runnable onChange) {
         final @Nullable SecretBox box = SecretBox.of(config.backupKey()).orElse(null);
         return new DestinationRoutes(
                 box == null ? null : new Destinations(data.dataSource(), box),
@@ -331,7 +328,8 @@ public final class Web {
                 Map.of(BackupDestinationWire.STACK, agentToken, BackupDestinationWire.PLANE, config.planeBackupToken()),
                 data.audit(),
                 ctx -> account(ctx).orElseThrow(),
-                clock);
+                clock,
+                onChange);
     }
 
     /** The NPC editor's routes, which preview a draft through the SMP's inbox. */
@@ -347,22 +345,23 @@ public final class Web {
 
     /** The announcement routes, which check a draft against the bot's announcement document. */
     private static Announcements announcementsOf(
-            final Data data, final StackApi stack, final Function<Context, DiscordAuth.Account> accounts) {
+            final Data data,
+            final StackApi stack,
+            final Function<Context, DiscordAuth.Account> accounts,
+            final Runnable onChange) {
         return new Announcements(
                 AnnouncementBook.using(data.dataSource()),
                 accounts,
                 document -> stack.documents()
-                        .check(Announcements.TEMPLATE_NAMESPACE, Announcements.TEMPLATE_NAME, document));
+                        .check(Announcements.TEMPLATE_NAMESPACE, Announcements.TEMPLATE_NAME, document),
+                onChange);
     }
 
-    /** Maps each topic of the live stream to the reads that its routes answer with. */
-    private LiveFeed watchLive(final Data data, final Clock clock) {
-        final LiveFeed live = new LiveFeed(Waiting.on(clock), scheduler);
+    /** Maps each topic of the live stream to the lightweight version or read that backs it. */
+    private void watchLive(final LiveFeed live, final Data data, final Clock clock) {
+        final LiveVersions versions = new LiveVersions(data.dataSource());
         stack.watch(live);
-        live.watch(
-                Topic.RUNS,
-                () -> Arrays.asList(
-                        data.updates().recent(20), data.updates().open().orElse(null)));
+        live.watch(Topic.RUNS, versions::runs);
         live.watch(
                 Topic.REQUESTS,
                 () -> List.of(
@@ -370,13 +369,8 @@ public final class Web {
                         data.hungerGames().version(),
                         data.bot().version()));
         live.watch(Topic.JOURNAL, () -> data.journal().page(List.of(), null, 1));
-        live.watch(
-                Topic.PEOPLE,
-                () -> List.of(
-                        data.access().people(500),
-                        data.payments().recent(200),
-                        data.payments().allOpen()));
-        final LaunchBell launch = new LaunchBell(scheduler, clock, live::ring);
+        live.watch(Topic.PEOPLE, versions::people);
+        final LaunchBell launch = new LaunchBell(scheduler, clock, () -> live.ring(Topic.SEASON));
         live.watch(Topic.SEASON, () -> {
             final SeasonRoutes.Router router = season.read();
             launch.arm(router.launch());
@@ -395,7 +389,9 @@ public final class Web {
         live.watch(Topic.GAME_DATA, gameData::changes);
         live.watch(Topic.COMMANDS, consoleCommands::published);
         live.watch(Topic.PACK, pack::read);
-        return live;
+        live.watch(Topic.NPCS, versions::npcs);
+        live.watch(Topic.ANNOUNCEMENTS, versions::announcements);
+        live.watch(Topic.BACKUP_DESTINATIONS, backupDestinations::version);
     }
 
     private record AlertWiring(AlertMonitor monitor, AlertRouter router, AlertPreferences preferences) {}
@@ -407,8 +403,8 @@ public final class Web {
             final StackApi stack,
             final Data data,
             final PushSubscriptions localPushSubscriptions,
-            final com.interaso.webpush.@Nullable VapidKeys localVapidKeys,
             final Clock clock) {
+        final com.interaso.webpush.@Nullable VapidKeys localVapidKeys = WebPushSender.keysOf(config.webPush());
         final AlertBook book = AlertBook.using(data.dataSource());
         final AdminTree tree = admins;
         final AlertPreferences preferences = new AlertPreferences(data.dataSource());
@@ -436,9 +432,10 @@ public final class Web {
         overrides.follow(database, hub);
         hub.on(Channel.ALERT, "alert routing", () -> alertLane.execute(alertRouter::route));
         hub.on(Channel.UPDATE, "failed runs", () -> alertLane.execute(alertMonitor::runs));
-        for (final Channel channel : LIVE_CHANNELS) {
-            hub.on(channel, "the live stream", live::ring);
-        }
+        hub.on(Channel.UPDATE, "agent topology cache", stack::invalidateTopology);
+        Topic.byChannel()
+                .forEach((channel, topics) ->
+                        hub.on(channel, "live topics for " + channel.sqlName(), () -> live.ring(topics)));
     }
 
     public Javalin start(final int port) {
@@ -554,19 +551,19 @@ public final class Web {
     }
 
     private void registerFallbackRoutes(final JavalinConfig cfg) {
-        // These routes register last. Without them an unmatched call returns 500 instead of 404.
-        cfg.routes.get(
-                "/api/<path>",
-                ctx -> {
-                    throw new NotFoundResponse("no such endpoint: " + ctx.path());
-                },
-                Gate.ANYONE);
-        cfg.routes.get(
-                "/auth/<path>",
-                ctx -> {
-                    throw new NotFoundResponse("no such endpoint: " + ctx.path());
-                },
-                Gate.ANYONE);
+        // These routes register last. Without them an unmatched call returns 500 or HTML instead of JSON 404.
+        for (final String path : List.of("/api/<path>", "/auth/<path>")) {
+            cfg.routes.get(path, Web::notFoundJson, Gate.ANYONE);
+            cfg.routes.head(path, Web::notFoundJson, Gate.ANYONE);
+            cfg.routes.post(path, Web::notFoundJson, Gate.ANYONE, Unjournaled.FALLBACK);
+            cfg.routes.put(path, Web::notFoundJson, Gate.ANYONE, Unjournaled.FALLBACK);
+            cfg.routes.patch(path, Web::notFoundJson, Gate.ANYONE, Unjournaled.FALLBACK);
+            cfg.routes.delete(path, Web::notFoundJson, Gate.ANYONE, Unjournaled.FALLBACK);
+        }
+    }
+
+    private static void notFoundJson(final Context ctx) {
+        ctx.status(404).json(Map.of("error", "no such endpoint: " + ctx.path()));
     }
 
     /** Answers 200 when the database and steward-agent answer and 503 otherwise. Anyone may call it. */
@@ -595,7 +592,7 @@ public final class Web {
 
             @Override
             public boolean stillSignedIn(final Context ctx) {
-                return sessions.find(ctx.cookie(Sessions.COOKIE)).isPresent();
+                return readSession(ctx).isPresent();
             }
         };
     }
@@ -615,8 +612,15 @@ public final class Web {
         if (parked.isPresent()) {
             return parked;
         }
+        final Optional<Sessions.Session> found = readSession(ctx);
+        found.ifPresent(session -> ctx.attribute(PARKED, session));
+        return found;
+    }
+
+    /** Reads the current session from PostgreSQL and ends it when the account is no longer an admin. */
+    private Optional<Sessions.Session> readSession(final Context ctx) {
         Optional<Sessions.Session> found = sessions.find(ctx.cookie(Sessions.COOKIE));
-        // The admin check runs on every request, so a revocation ends the session at its next request.
+        // The admin check runs on every request and SSE check, so a revocation ends the session immediately.
         if (found.isPresent()
                 && found.get().signedIn()
                 && !admins.isAdmin(found.get().signedInDiscordId())) {
@@ -627,7 +631,6 @@ public final class Web {
                     found.get().signedInDiscordId());
             found = Optional.empty();
         }
-        found.ifPresent(session -> ctx.attribute(PARKED, session));
         return found;
     }
 

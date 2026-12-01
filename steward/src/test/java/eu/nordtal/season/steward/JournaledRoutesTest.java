@@ -68,7 +68,15 @@ class JournaledRoutesTest extends WebFixture {
             Map.entry("POST /api/smp/area-draft", Unjournaled.SHOWN_ONCE_SAVED),
             Map.entry("POST /api/smp/spawn-exceptions-editor", Unjournaled.SHOWN_ONCE_SAVED),
             Map.entry("POST /api/smp/spawn-exceptions-draft", Unjournaled.SHOWN_ONCE_SAVED),
-            Map.entry("DELETE /api/commands/{id}", Unjournaled.SHOWN_ONCE_SAVED));
+            Map.entry("DELETE /api/commands/{id}", Unjournaled.SHOWN_ONCE_SAVED),
+            Map.entry("POST /api/<path>", Unjournaled.FALLBACK),
+            Map.entry("PUT /api/<path>", Unjournaled.FALLBACK),
+            Map.entry("PATCH /api/<path>", Unjournaled.FALLBACK),
+            Map.entry("DELETE /api/<path>", Unjournaled.FALLBACK),
+            Map.entry("POST /auth/<path>", Unjournaled.FALLBACK),
+            Map.entry("PUT /auth/<path>", Unjournaled.FALLBACK),
+            Map.entry("PATCH /auth/<path>", Unjournaled.FALLBACK),
+            Map.entry("DELETE /auth/<path>", Unjournaled.FALLBACK));
 
     @Test
     void everyChangingRouteIsJournaledOrNamedAsLeftOut() {

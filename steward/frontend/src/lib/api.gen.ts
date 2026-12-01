@@ -60,6 +60,12 @@ export type AlertPreference = {
   enabled: boolean
 }
 
+export type AlertPreferenceRequest = {
+  type?: string
+  channel?: string
+  enabled?: boolean
+}
+
 export type Metrics = {
   subject: string
   metric: string
@@ -94,6 +100,13 @@ export type ActiveRun = {
   run?: Run
 }
 
+export type RunAsk = {
+  kind?: string
+  delaySeconds?: number
+  services?: string[]
+  replaceLocal?: boolean
+}
+
 export type PackStatus = {
   latest?: PackBuild
   active?: PackBuild
@@ -120,6 +133,13 @@ export type Switch = {
   target: SeasonMode
   reason?: string
   run: Run
+}
+
+export type SeasonChangeRequest = {
+  at?: string
+  on?: boolean
+  target?: string
+  reason?: string
 }
 
 export type SeasonChange = {
@@ -280,6 +300,13 @@ export type AnnouncementCreated = {
   id: number
 }
 
+export type AccessRequest = {
+  discordId?: string
+  days?: number
+  seconds?: number
+  reference?: string
+}
+
 export type Settled = {
   outcome: SettleOutcome
   days?: number
@@ -365,6 +392,12 @@ export type JournalPage = {
   items: JournalItem[]
   next?: string
   terms: JournalTerm[]
+}
+
+export type SecondFactorAnswer = {
+  label?: string
+  credential?: string
+  hold?: string
 }
 
 export type KeyRegistered = {
@@ -493,6 +526,14 @@ export type RestoreAsked = {
   id: number
   kind: UpdateKind
   archive: string
+}
+
+export type RestoreConfirmation = {
+  confirm?: string
+}
+
+export type ConsoleLine = {
+  command?: string
 }
 
 export type RemovalAsked = {
@@ -709,6 +750,9 @@ export type Topic =
   | "GAME_DATA"
   | "COMMANDS"
   | "PACK"
+  | "NPCS"
+  | "ANNOUNCEMENTS"
+  | "BACKUP_DESTINATIONS"
 
 export type GuildEntry = {
   id: string

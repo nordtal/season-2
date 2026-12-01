@@ -141,7 +141,7 @@ public record TranslationStatus(
                     && !ENGLISH.equals(language)
                     && hasEnglishTexts
                     && texts.stream()
-                            .anyMatch(text -> hasLanguageText(text, ENGLISH) && !hasLanguageText(text, language));
+                            .anyMatch(text -> hasTranslatableEnglish(text) && !hasLanguageText(text, language));
             final boolean identical = !declaration.englishOnly()
                     && !ENGLISH.equals(language)
                     && hasEnglishTexts
@@ -159,6 +159,20 @@ public record TranslationStatus(
     private static List<String> effectiveOf(final MessageEntry entry, final String language) {
         final @Nullable List<String> override = entry.overrides().get(language);
         return override != null ? override : entry.packaged(language);
+    }
+
+    private static boolean hasTranslatableEnglish(final Text text) {
+        final @Nullable List<String> lines = text.languages().get(ENGLISH);
+        if (lines == null) {
+            return false;
+        }
+        for (final String line : lines) {
+            final String plain = line.replaceAll("<[^>]+>|\\{[^{}]+\\}", "");
+            if (plain.codePoints().anyMatch(Character::isLetter)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isBlankList(final List<String> values) {

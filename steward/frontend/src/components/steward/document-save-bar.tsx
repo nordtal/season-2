@@ -62,15 +62,22 @@ export function DocumentSendButton({
       <Button
         type="button"
         variant="outline"
-        size="xs"
+        size="icon-xs"
         aria-label={sendLabel}
         aria-invalid={send.isError || undefined}
         disabled={refused || send.isPending}
         onClick={() =>
-          send.mutate({
-            path: "/api/document-preview",
-            body: { declaration: view.declaration, document: draft, language },
-          })
+          send.mutate(
+            {
+              path: "/api/document-preview",
+              body: { declaration: view.declaration, document: draft, language },
+            },
+            {
+              onError: (error) => {
+                toast.error(error instanceof Error ? error.message : String(error))
+              },
+            },
+          )
         }
       >
         <RequestIcon request={send} icon={PaperPlaneTiltIcon} />

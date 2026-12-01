@@ -516,8 +516,7 @@ describe("an open document", { timeout: 15_000 }, () => {
 
     await openItem("Duel result title")
     const editor = await screen.findByRole("region", { name: "Duel result title" })
-    expect(within(editor).getByRole("button", { name: "Part shown when" })).toBeTruthy()
-    expect(within(editor).getByRole("button", { name: "Line shown when" })).toBeTruthy()
+    expect(within(editor).getAllByRole("button", { name: "Add condition" })).toHaveLength(2)
     const toolbar = within(editor).getAllByRole("toolbar")[0]
     expect(within(toolbar).getByRole("button", { name: "Source" })).toBeTruthy()
     expect(within(toolbar).getByRole("button", { name: "Preview" })).toBeTruthy()

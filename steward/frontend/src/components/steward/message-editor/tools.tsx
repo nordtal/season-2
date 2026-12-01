@@ -119,20 +119,26 @@ export function Toolbar({
 }) {
   const ref = useRef<HTMLDivElement>(null)
 
-  const syncRovingTabStop = () => {
-    const root = ref.current
-    if (!root) return
-    const items = [...root.querySelectorAll<HTMLButtonElement>("button[data-toolbar-item]")]
-    const enabled = items.filter((item) => !item.disabled)
-    if (enabled.length === 0) return
-    const current = enabled.find((item) => item.tabIndex === 0)
-    const active = current ?? enabled[0]
-    for (const item of items) {
-      item.tabIndex = item === active ? 0 : -1
+  useLayoutEffect(() => {
+    const syncRovingTabStop = () => {
+      const root = ref.current
+      if (!root) return
+      const items = [...root.querySelectorAll<HTMLButtonElement>("button[data-toolbar-item]")]
+      const enabled = items.filter((item) => !item.disabled)
+      if (enabled.length === 0) return
+      const current = enabled.find((item) => item.tabIndex === 0)
+      const active = current ?? enabled[0]
+      for (const item of items) {
+        item.tabIndex = item === active ? 0 : -1
+      }
     }
-  }
-
-  useLayoutEffect(syncRovingTabStop)
+    syncRovingTabStop()
+    const root = ref.current
+    if (!root || typeof MutationObserver === "undefined") return undefined
+    const observer = new MutationObserver(syncRovingTabStop)
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] })
+    return () => observer.disconnect()
+  }, [])
 
   const handleFocusCapture = (event: FocusEvent<HTMLDivElement>) => {
     const target = event.target

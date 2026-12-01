@@ -105,8 +105,8 @@ export function AdminBlockEditor({
   block: TranslationBlock | undefined
   languages: readonly Language[]
   onActiveLanguage?: (language: Language) => void
-  /** Reports unsaved edits for the docked live preview. */
-  onDraftChange?: (draft: AdminBlockDraft) => void
+  /** Reports unsaved edits for the docked live preview, or null when clean. */
+  onDraftChange?: (draft: AdminBlockDraft | null) => void
   onSaved: (savedKey: string) => void
   onDeleted?: () => void
   onCancelCreate?: () => void
@@ -135,9 +135,6 @@ export function AdminBlockEditor({
   useEffect(() => {
     onDraftChangeRef.current = onDraftChange
   })
-  useEffect(() => {
-    onDraftChangeRef.current?.(draft)
-  }, [draft])
 
   const syntax = useMessageSyntax()
   const examples = useMessageExamples()
@@ -153,6 +150,10 @@ export function AdminBlockEditor({
   const changed = isNew
     ? slug.trim() !== "" || draft.name.trim() !== "" || Object.values(draft.texts).some((value) => value.trim() !== "")
     : JSON.stringify(draft) !== JSON.stringify(baseline)
+
+  useEffect(() => {
+    onDraftChangeRef.current?.(changed ? draft : null)
+  }, [changed, draft])
   const validKey = fullKey.length <= ADMIN_BLOCK_MAX_KEY && ADMIN_BLOCK_KEY.test(fullKey)
   const hasEnglish = (draft.texts[ENGLISH] ?? "").trim() !== ""
   const hasName = draft.name.trim() !== ""
@@ -545,7 +546,7 @@ export function customBlockItemsOf(
   })
 }
 
-const LIVE_TOKEN = /\{([^{}]+)\}/g
+const LIVE_TOKEN = /\{(?:[^{}]|\{[^{}]*\})+\}/g
 
 function renderBlockDraft(
   source: string,
@@ -554,13 +555,14 @@ function renderBlockDraft(
   language: Language,
 ): string {
   const examples = new Map(parameters.filter((p) => p.name.trim() !== "").map((p) => [p.name.trim(), p.example]))
-  return source.replace(LIVE_TOKEN, (raw, inner: string) => {
+  return source.replace(LIVE_TOKEN, (raw) => {
     const ref = parseBlockRef(raw)
     if (ref) {
       const target = blocks.find((candidate) => candidate.key === ref.key)
       if (target) return resolveBlockPreview(target, ref.bindings, language)
       return raw
     }
+    const inner = raw.slice(1, -1)
     const name = inner.split(",")[0]?.trim() ?? ""
     const example = examples.get(name)
     return example && example.trim() !== "" ? example : raw
@@ -580,7 +582,8 @@ export function AdminBlockPreview({
   const catalog = useTranslationBlocks()
   const rendered = useMemo(() => {
     if (draft) {
-      const raw = draft.texts[language] ?? draft.texts[ENGLISH] ?? ""
+      const own = draft.texts[language]
+      const raw = (own && own.trim() !== "" ? own : draft.texts[ENGLISH]) ?? ""
       return renderBlockDraft(raw, draft.parameters ?? [], catalog.data?.blocks ?? [], language)
     }
     return block.examples[language] ?? block.examples[ENGLISH] ?? block.texts[language] ?? block.texts[ENGLISH] ?? ""

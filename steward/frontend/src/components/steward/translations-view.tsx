@@ -626,7 +626,7 @@ export function TranslationsView({
           block={open.customBlock}
           languages={languages}
           onActiveLanguage={setLanguage}
-          onDraftChange={(next) => setAdminBlockDraft({ key: open.id, draft: next })}
+          onDraftChange={(next) => setAdminBlockDraft(next ? { key: open.id, draft: next } : null)}
           onSaved={(savedKey) => onState({ area: "VALUES", document: undefined, text: savedKey })}
           onDeleted={() => onState({ area: undefined, document: undefined, text: undefined }, { replace: true })}
           onSaveAndNext={saveAndNext}

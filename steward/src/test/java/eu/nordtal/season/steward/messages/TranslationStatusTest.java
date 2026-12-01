@@ -135,4 +135,17 @@ class TranslationStatusTest {
         assertFalse(sEnglishOnly.identical());
         assertFalse(sEnglishOnly.fallenBack());
     }
+
+    @Test
+    void formatOnlyDocumentIsNotFlaggedAsMissingGerman() {
+        final DocumentDeclaration chatLine = new DocumentDeclaration(
+                "smp", "chat.line", "Chat line", false, "Chat", DocumentSpec.Shape.MESSAGE, 0, Map.of(), List.of());
+        final Document packaged = new Document(List.of(Part.text(List.of(new Line(
+                new Text(Map.of("en", List.of("{sender.name} <glyph:separator> {message}"))), null, null, null)))));
+        final TranslationStatus status =
+                TranslationStatus.ofDocument(chatLine, packaged, null, List.of(), List.of("en", "de"));
+        assertFalse(status.missing());
+        assertFalse(status.languages().get("de").missing());
+        assertFalse(status.identical());
+    }
 }

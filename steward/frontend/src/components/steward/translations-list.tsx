@@ -375,7 +375,7 @@ export function TranslationsList({
     flatRows.length === 0 && !filters.includeSteward && stewardCount > 0 && query.trim() === "" && !hasActiveFilter
   const clearAllFilters = () => {
     onService(undefined)
-    onFilters({ includeSteward: false, surface: undefined, kind: undefined, status: undefined })
+    onFilters({ ...filters, surface: undefined, kind: undefined, status: undefined })
   }
 
   const scopeValue: "ALL" | "TEXTS" | "BLOCK" =
@@ -488,7 +488,12 @@ export function TranslationsList({
               hasActiveFilter={hasActiveFilter}
               onClearAll={clearAllFilters}
             />
-            <span className="text-caption tabular-nums text-muted-foreground">{filteredItems.length}</span>
+            <span
+              aria-label={t("steward.texts.count", { count: filteredItems.length })}
+              className="text-caption tabular-nums text-muted-foreground"
+            >
+              {filteredItems.length}
+            </span>
           </div>
         </div>
 

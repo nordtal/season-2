@@ -6,7 +6,7 @@ import {
   TrashIcon,
   UploadSimpleIcon,
 } from "@/components/ui/icons"
-import { useId, useMemo, useRef, type ReactNode } from "react"
+import { useEffect, useId, useMemo, useRef, type ReactNode } from "react"
 
 import type { DocumentPart, DocumentProblem, DocumentValue, DocumentView, MessageArg } from "@/lib/api"
 import { readWhen, versionsOf, withVersions, writeWhen, type PartPath, type When } from "@/lib/document-edit"
@@ -96,11 +96,13 @@ export function ImageField({ address, onAddress }: { address: string; onAddress:
   )
 }
 
-/** Whether a non-English language is blank or absent while English has text. */
+const FORMAT_TOKENS = /<[^>]+>|\{[^{}]+\}/g
+
+/** Whether a non-English language is blank or absent while English has translatable prose. */
 export function isLanguageMissing(text: DocumentText | undefined, language: Language): boolean {
   if (language === ENGLISH) return false
   const english = versionsOf(text, ENGLISH)
-  if (!english.some((line) => line.trim() !== "")) return false
+  if (!english.some((line) => /\p{L}/u.test(line.replace(FORMAT_TOKENS, "")))) return false
   const own = versionsOf(text, language)
   return !own.some((line) => line.trim() !== "")
 }
@@ -470,7 +472,16 @@ export function WhenField({
   when: string | undefined
   onWhen: (when: string | undefined) => void
 }) {
+  const modeTriggerRef = useRef<HTMLButtonElement>(null)
+  const focusModeRef = useRef(false)
   const read = readWhen(when)
+  useEffect(() => {
+    if (read.mode !== "ALWAYS" && focusModeRef.current) {
+      focusModeRef.current = false
+      modeTriggerRef.current?.focus()
+    }
+  }, [read.mode])
+
   const currentKey = read.mode === "ALWAYS" ? undefined : read.value
   const entries = conditionValuesOf(view, values, globals, currentKey)
   const first = entries[0]?.[0]
@@ -484,8 +495,27 @@ export function WhenField({
   const choose = (next: When) => onWhen(writeWhen(next))
   const label = t("steward.document-editor.when", { of: choice(of) })
 
+  if (read.mode === "ALWAYS") {
+    return (
+      <Hint tip={label}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="self-start text-muted-foreground"
+          onClick={() => {
+            focusModeRef.current = true
+            choose({ mode: "SET", value: first })
+          }}
+        >
+          <PlusIcon aria-hidden />
+          {t("steward.document-editor.add-condition")}
+        </Button>
+      </Hint>
+    )
+  }
+
   const handleKeyChange = (nextKey: string) => {
-    if (read.mode === "ALWAYS") return
     const nextMeta = entries.find(([name]) => name === nextKey)?.[1]
     if (read.mode === "EQUALS") {
       if (!supportsEquals(nextMeta)) {
@@ -499,24 +529,6 @@ export function WhenField({
       return
     }
     choose({ ...read, value: nextKey })
-  }
-
-  if (read.mode === "ALWAYS") {
-    return (
-      <Hint tip={label}>
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          aria-label={label}
-          className="self-start text-muted-foreground"
-          onClick={() => choose({ mode: "SET", value: first })}
-        >
-          <PlusIcon aria-hidden />
-          {t("steward.document-editor.add-condition")}
-        </Button>
-      </Hint>
-    )
   }
 
   return (
@@ -538,7 +550,7 @@ export function WhenField({
           )
         }
       >
-        <SelectTrigger size="sm" aria-label={label}>
+        <SelectTrigger ref={modeTriggerRef} size="sm" aria-label={label}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

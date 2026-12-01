@@ -53,7 +53,8 @@
   --success-foreground: #080807;
   --warning: #d9a13b;
   --warning-foreground: #080807;
-  --destructive: #d8534a;
+  --destructive: #c63d35;
+  --destructive-hover: #b0322b;
   --destructive-foreground: #fffcf6;
 
   /* An enchantment's badge: the purple of the game's enchanted glint, lifted so it reads on the dark tones. */
@@ -138,6 +139,7 @@
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-hover: var(--destructive-hover);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-enchantment: var(--enchantment);
   --color-overlay: var(--overlay);

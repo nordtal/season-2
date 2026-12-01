@@ -2,7 +2,7 @@
 -- Existing per-service rows stay in place so standing releases keep reading them until upgraded.
 
 INSERT INTO setting_group (service, name, schema, defaults, environment, live, problem, published)
-SELECT 'network', 'backup', '{}'::jsonb, '{}'::jsonb, '[]'::jsonb, true, NULL, now()
+SELECT 'network', 'backup', '{}'::jsonb, '{}'::jsonb, ARRAY[]::text[], true, NULL, now()
 WHERE EXISTS (
     SELECT 1
     FROM setting_override

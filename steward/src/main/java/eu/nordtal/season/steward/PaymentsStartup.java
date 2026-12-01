@@ -79,7 +79,7 @@ final class PaymentsStartup {
         }
         log.info("payments on: account={} poll={}", account.get().id(), poll);
 
-        final Instant watermark = Watermark.resolve(database.jdbi(), settings.watermark(), waiting.now());
+        final Instant watermark = Watermark.resolve(database.jdbi(), "", waiting.now());
 
         return PaymentLoop.start(
                 new Payments(

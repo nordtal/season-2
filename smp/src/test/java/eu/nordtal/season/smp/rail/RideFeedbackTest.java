@@ -10,7 +10,7 @@ import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.packrendering.ui.Pill;
 import eu.nordtal.season.packrendering.ui.Symbol;
 import eu.nordtal.season.papercommon.player.Identities;
-import eu.nordtal.season.papercommon.sound.SoundsSpec;
+import eu.nordtal.season.settings.network.SoundsSpec;
 import eu.nordtal.season.smp.feedback.SmpSounds;
 import eu.nordtal.season.spec.Specs;
 import java.lang.reflect.Proxy;

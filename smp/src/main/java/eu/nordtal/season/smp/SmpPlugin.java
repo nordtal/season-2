@@ -22,7 +22,6 @@ import eu.nordtal.season.papercommon.command.PaperUser;
 import eu.nordtal.season.papercommon.command.Replies;
 import eu.nordtal.season.papercommon.npc.NpcDialogues;
 import eu.nordtal.season.papercommon.plugin.NordtalPlugin;
-import eu.nordtal.season.papercommon.sound.SoundsSpec;
 import eu.nordtal.season.papercommon.time.PaperScheduler;
 import eu.nordtal.season.papercommon.world.Distances;
 import eu.nordtal.season.settings.Group;
@@ -31,6 +30,7 @@ import eu.nordtal.season.settings.SettingRefused;
 import eu.nordtal.season.settings.SettingsException;
 import eu.nordtal.season.settings.network.NetworkSettings;
 import eu.nordtal.season.settings.network.NpcDialogueSpec;
+import eu.nordtal.season.settings.network.SoundsSpec;
 import eu.nordtal.season.smp.area.AreaEditor;
 import eu.nordtal.season.smp.aura.AuraDao;
 import eu.nordtal.season.smp.board.Boards;
@@ -294,7 +294,7 @@ public final class SmpPlugin extends NordtalPlugin {
                     return stack != null && !stack.isEmpty();
                 }))
                 .whileRunning());
-        soundSettings = setting(Group.of("sounds", SoundsSpec.class).whileRunning());
+        soundSettings = setting(eu.nordtal.season.settings.network.NetworkSettings.SOUNDS);
         nameTagSettings = setting(Group.of("nametags", NameTagConfigurationSpec.class)
                 .checkedBy(DisplayTags::check)
                 .whileRunning());

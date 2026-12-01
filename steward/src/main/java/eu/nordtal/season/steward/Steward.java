@@ -144,6 +144,8 @@ public final class Steward {
             settings.load(NetworkSettings.SEASON);
             settings.load(NetworkSettings.PRESTIGE);
             settings.load(NetworkSettings.NPC_DIALOGUE);
+            settings.load(eu.nordtal.season.settings.Colours.GROUP);
+            settings.load(NetworkSettings.SOUNDS);
             final Tiers tiers =
                     NetworkSettings.tiers(settings.load(NetworkSettings.PRICES).get());
             final LanguageAndTimeSpec languageAndTime =

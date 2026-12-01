@@ -23,7 +23,6 @@ import org.slf4j.LoggerFactory;
 public final class SettingRoots {
 
     private static final String SMP = "eu.nordtal.season.smp.config.";
-    private static final String SOUNDS = "eu.nordtal.season.papercommon.sound.SoundsSpec";
 
     /** A group and the service that loads it. A network group is published under {@link SettingStore#NETWORK}. */
     public record Root(String service, Group<?> group) {
@@ -52,25 +51,21 @@ public final class SettingRoots {
             live("smp", "rails", SMP + "RailsSpec"),
             live("smp", "tunnel-miner", SMP + "TunnelMinerSpec"),
             live("smp", "boards", SMP + "BoardsSpec"),
-            new Root("smp", Colours.GROUP.whileRunning()),
-            live("smp", "sounds", SOUNDS),
             live("smp", "nametags", "eu.nordtal.season.displaytags.config.spec.NameTagConfigurationSpec"),
             restart("hunger-games", "config", "eu.nordtal.season.hungergames.config.HungerGamesSpec"),
             new Root("hunger-games", distances(0, 0)),
-            new Root("hunger-games", Colours.GROUP.whileRunning()),
-            live("hunger-games", "sounds", SOUNDS),
             restart("limbo", "config", "eu.nordtal.season.limbo.config.LimboSpec"),
             new Root("limbo", distances(0, 0)),
-            new Root("limbo", Colours.GROUP.whileRunning()),
             live("proxy", "queue", "eu.nordtal.season.proxy.config.QueueSpec"),
             new Root("steward", NetworkSettings.PLAYERS),
             new Root("steward", NetworkSettings.SEASON),
             new Root("steward", NetworkSettings.LANGUAGE_AND_TIME),
             new Root("steward", NetworkSettings.PRESTIGE),
+            new Root("steward", Colours.GROUP),
+            new Root("steward", NetworkSettings.SOUNDS),
             restart("proxy", "gate", "eu.nordtal.season.proxy.config.GateSpec"),
             live("proxy", "network", "eu.nordtal.season.proxy.config.NetworkSpec"),
             live("proxy", "pack", "eu.nordtal.season.proxy.config.PackSpec"),
-            new Root("proxy", Colours.GROUP),
             new Root("steward", NetworkSettings.NPC_DIALOGUE),
             new Root("steward", NetworkSettings.PRICES),
             restart("discord-bot", "access", "eu.nordtal.season.discordbot.config.AccessSpec"),

@@ -5,10 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.messages.feedback.Feedback;
-import eu.nordtal.season.papercommon.sound.SoundsSpec;
 import eu.nordtal.season.settings.Group;
 import eu.nordtal.season.settings.MemorySettingStore;
 import eu.nordtal.season.settings.Setting;
+import eu.nordtal.season.settings.network.SoundsSpec;
 import eu.nordtal.season.spec.Specs;
 import java.util.ArrayList;
 import java.util.List;

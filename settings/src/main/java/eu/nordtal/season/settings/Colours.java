@@ -7,8 +7,9 @@ import java.util.Map;
 
 public final class Colours {
 
-    /** The tone colours of every Paper and proxy service. */
-    public static final Group<ColoursSpec> GROUP = Group.of("colours", ColoursSpec.class);
+    /** The unified tone colours shared across Paper servers and the proxy. */
+    public static final Group<ColoursSpec> GROUP =
+            Group.of("colours", ColoursSpec.class).whileRunning().networkWide();
 
     private Colours() {}
 

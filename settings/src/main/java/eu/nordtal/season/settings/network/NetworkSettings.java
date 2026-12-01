@@ -57,6 +57,10 @@ public final class NetworkSettings {
             .whileRunning()
             .networkWide();
 
+    /** Feedback sounds shared across every Paper server. */
+    public static final Group<SoundsSpec> SOUNDS =
+            Group.of("sounds", SoundsSpec.class).whileRunning().networkWide();
+
     /** The widest zoom: above it the view would widen instead of narrow. */
     public static final double MOST_ZOOM = 1.0;
 

@@ -75,16 +75,7 @@ public interface StewardSpec {
             return 30;
         }
 
-        /** The first start sets it. */
         @Order(4)
-        @Name("Watermark")
-        @Key("watermark")
-        @Explain("Leave empty. Setting this manually can book earlier payments.")
-        default String watermark() {
-            return "";
-        }
-
-        @Order(5)
         @Name("Recent payment count")
         @Key("recent-payment-count")
         @Positive

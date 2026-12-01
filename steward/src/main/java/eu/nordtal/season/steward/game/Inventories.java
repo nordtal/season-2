@@ -132,29 +132,42 @@ public final class Inventories {
 
     /** {@code GET /api/people/{id}/inventories} reads every stored state directly from PostgreSQL. */
     public void read(final Context ctx) {
-        ctx.json(readStored(ctx, false));
+        final Optional<UUID> linked = data.access().linkedMinecraftAccount(games.person(ctx));
+        if (linked.isEmpty()) {
+            ctx.json(new PlayerInventories(false, null, List.of()));
+            return;
+        }
+        final PlayerId player = PlayerId.of(linked.get());
+        final @Nullable String online = server(linked.get());
+        ctx.json(new PlayerInventories(
+                true,
+                online,
+                store().states(player).stream().map(Inventories::state).toList()));
     }
 
     /** {@code POST /api/people/{id}/inventories/refresh} asks the player's server to flush its held state first. */
     public void refresh(final Context ctx) {
-        ctx.json(readStored(ctx, true));
-    }
-
-    private PlayerInventories readStored(final Context ctx, final boolean flushOnline) {
-        final Optional<UUID> linked = data.access().linkedMinecraftAccount(games.person(ctx));
-        if (linked.isEmpty()) {
-            return new PlayerInventories(false, null, List.of());
+        final UUID linked = data.access()
+                .linkedMinecraftAccount(games.person(ctx))
+                .orElseThrow(() -> new RequestRefused(409, ANSWER.inventoryUnlinked()));
+        final PlayerId player = PlayerId.of(linked);
+        final @Nullable String online = server(linked);
+        if (online == null || !isAsked(online)) {
+            throw new RequestRefused(409, ANSWER.serverSilent(online != null ? online : Topology.SMP));
         }
-        final PlayerId player = PlayerId.of(linked.get());
-        final @Nullable String online = server(linked.get());
-        if (flushOnline) {
-            // A server that does not answer leaves its copy as of saved, which the page shows.
-            ask(ctx, online, new SmpRequest.StoreModeState(player), new HungerGamesRequest.StoreModeState(player));
-        }
-        return new PlayerInventories(
+        final Request<?> answer = ask(
+                        ctx,
+                        online,
+                        new SmpRequest.StoreModeState(player),
+                        new HungerGamesRequest.StoreModeState(player))
+                .orElseThrow(() -> new RequestRefused(409, ANSWER.serverSilent(online)));
+        answer.refusal().ifPresent(refusal -> {
+            throw refused(refusal);
+        });
+        ctx.json(new PlayerInventories(
                 true,
                 online,
-                store().states(player).stream().map(Inventories::state).toList());
+                store().states(player).stream().map(Inventories::state).toList()));
     }
 
     /**

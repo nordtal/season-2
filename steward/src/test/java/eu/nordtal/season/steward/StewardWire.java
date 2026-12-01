@@ -4,7 +4,6 @@ import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.access.AccessGrant;
 import eu.nordtal.season.database.access.AdminTree;
 import eu.nordtal.season.database.access.PackExemptions;
-import eu.nordtal.season.database.access.PeoplePage;
 import eu.nordtal.season.database.access.Person;
 import eu.nordtal.season.database.audit.AuditEntry;
 import eu.nordtal.season.database.command.CommandTree;
@@ -13,7 +12,7 @@ import eu.nordtal.season.database.npc.Npc;
 import eu.nordtal.season.database.npc.NpcMenu;
 import eu.nordtal.season.database.npc.NpcSkin;
 import eu.nordtal.season.database.payment.PaymentRequest;
-import eu.nordtal.season.database.payment.PaymentsPage;
+import eu.nordtal.season.database.payment.PaymentsSlice;
 import eu.nordtal.season.database.season.SeasonChange;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.ImageResult;
@@ -126,11 +125,11 @@ public final class StewardWire {
             AccessApi.Body.class,
             AccessApi.Settled.class,
             Person.class,
-            PeoplePage.class,
+            RosterRoutes.PeopleView.class,
             RosterRoutes.PersonDetail.class,
             AccessGrant.class,
             PaymentRequest.class,
-            PaymentsPage.class,
+            PaymentsSlice.class,
             AuditEntry.class,
             JournalPage.class,
             eu.nordtal.season.database.journal.JournalKind.class,

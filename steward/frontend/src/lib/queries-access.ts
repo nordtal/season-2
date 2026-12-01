@@ -1,4 +1,11 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query"
 
 import {
   api,
@@ -11,8 +18,8 @@ import {
   type InventoryOpening,
   type JournalPage,
   type Payment,
-  type PaymentsPage,
-  type PeoplePage,
+  type PaymentsSlice,
+  type PeopleView,
   type PersonDetail,
   type PlayerInventories,
   type StackRemoval,
@@ -56,7 +63,7 @@ export type PaymentsPageParams = {
 export function usePeople(enabled = true) {
   return useQuery({
     queryKey: keys.people,
-    queryFn: () => api<PeoplePage>("/api/people?limit=500"),
+    queryFn: () => api<PeopleView>("/api/people?limit=500"),
     select: (page) => page.items,
     ...live("PEOPLE"),
     enabled,
@@ -76,8 +83,9 @@ export function usePeoplePage(params: PeoplePageParams, enabled = true) {
       if (params.after) query.set("after", params.after)
       if (params.limit !== undefined) query.set("limit", String(params.limit))
       const qs = query.toString()
-      return api<PeoplePage>(qs ? `/api/people?${qs}` : "/api/people")
+      return api<PeopleView>(qs ? `/api/people?${qs}` : "/api/people")
     },
+    placeholderData: keepPreviousData,
     ...live("PEOPLE"),
     enabled,
   })
@@ -112,8 +120,9 @@ export function usePaymentsPage(params: PaymentsPageParams, enabled = true) {
       if (params.after) query.set("after", params.after)
       if (params.limit !== undefined) query.set("limit", String(params.limit))
       const qs = query.toString()
-      return api<PaymentsPage>(qs ? `/api/payments?${qs}` : "/api/payments")
+      return api<PaymentsSlice>(qs ? `/api/payments?${qs}` : "/api/payments")
     },
+    placeholderData: keepPreviousData,
     ...live("PEOPLE"),
     enabled,
   })

@@ -198,7 +198,7 @@ describe("PersonPage - one person on an address of their own", () => {
     const popover = await screen.findByRole("dialog")
     expect(within(popover).getByText("Frostbite")).toBeTruthy()
     expect(within(popover).getByText("minecraft:netherite_sword")).toBeTruthy()
-    expect(within(popover).getByText("Sharpness V")).toBeTruthy()
+    expect(within(popover).getByText("minecraft:sharpness V")).toBeTruthy()
     expect(within(popover).getByText("Arena Champion")).toBeTruthy()
     expect(within(popover).getByText("Durability 1,611 / 2,031")).toBeTruthy()
 

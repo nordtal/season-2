@@ -6,6 +6,7 @@ import type { Person } from "@/lib/api"
 import { count, dateTime } from "@/lib/format"
 import { Hint, Tip } from "@/components/steward/status"
 import { span, t } from "@/lib/texts"
+import { useDebounced } from "@/lib/use-debounced"
 import { useNow } from "@/lib/use-now"
 import { cutOff } from "@/lib/utils"
 import { usePeoplePage } from "@/lib/queries"
@@ -17,9 +18,8 @@ import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/
 import { Button } from "@/components/ui/button"
 import { AccessBadge, LinkBadge, MemberBadge, PersonActions, RoleBadges, hasRole } from "@/pages/access-person"
 
-/** The Users page: server-filtered, sorted and cursor-paged roster. */
-
 const PEOPLE_PAGE_SIZE = 20
+const SEARCH_DELAY_MS = 150
 
 type LinkFilter = "" | "linked" | "unlinked"
 
@@ -52,7 +52,11 @@ function PlainFigure({ term, children }: { term: "playtime" | "aura" | "spins"; 
  * The roster's columns. A phone's card holds the person on its first line, access on its second and the three
  * figures on its third.
  */
-function peopleColumns(list: Person[], now: number): Column<Person>[] {
+function peopleColumns(
+  adminNames: Record<string, string>,
+  revocableBranchSizes: Record<string, number>,
+  now: number,
+): Column<Person>[] {
   return [
     {
       head: t("steward.people.person"),
@@ -69,7 +73,13 @@ function peopleColumns(list: Person[], now: number): Column<Person>[] {
           <span className="flex shrink-0 items-center gap-2 empty:hidden">
             {person.memberState !== "MEMBER" ? <MemberBadge state={person.memberState} /> : null}
             {!person.minecraftUuid && person.accessActive ? <LinkBadge person={person} /> : null}
-            {hasRole(person) ? <RoleBadges person={person} people={list} /> : null}
+            {hasRole(person) ? (
+              <RoleBadges
+                person={person}
+                granterName={person.adminGrantedBy ? adminNames[person.adminGrantedBy] : undefined}
+                packExemptByName={person.packExemptBy ? adminNames[person.packExemptBy] : undefined}
+              />
+            ) : null}
           </span>
           <span className="shrink-0 text-xs text-muted-foreground @rows:hidden">{lastSeen(person)}</span>
         </div>
@@ -120,7 +130,20 @@ function peopleColumns(list: Person[], now: number): Column<Person>[] {
         <span className={person.online ? "font-medium text-foreground" : undefined}>{lastSeen(person)}</span>
       ),
     },
-    { head: "", phone: "action", render: (person) => <PersonActions person={person} menu /> },
+    {
+      head: "",
+      phone: "action",
+      render: (person) => (
+        <PersonActions
+          person={person}
+          menu
+          detail={{
+            canRevokeAdmin: Object.hasOwn(revocableBranchSizes, person.discordId),
+            adminBranchSize: revocableBranchSizes[person.discordId] ?? 0,
+          }}
+        />
+      ),
+    },
   ]
 }
 
@@ -166,6 +189,7 @@ export function AccessPage() {
   const [cursors, setCursors] = useState<string[]>([""])
   const now = useNow()
 
+  const debouncedNeedle = useDebounced(needle, SEARCH_DELAY_MS)
   const pageIndex = cursors.length - 1
   const after = cursors[pageIndex] || undefined
   const filters: string[] = []
@@ -175,7 +199,7 @@ export function AccessPage() {
   if (link !== "") filters.push(link)
 
   const people = usePeoplePage({
-    q: needle,
+    q: debouncedNeedle,
     filters,
     sort: sort.key,
     dir: sort.descending ? "desc" : "asc",
@@ -257,7 +281,7 @@ export function AccessPage() {
             if (page === undefined) {
               return (
                 <>
-                  <DataTable columns={peopleColumns([], now)} rows={undefined} rowKey={() => ""} />
+                  <DataTable columns={peopleColumns({}, {}, now)} rows={undefined} rowKey={() => ""} />
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <SkeletonText className="w-40 text-xs" />
                   </div>
@@ -273,7 +297,7 @@ export function AccessPage() {
             return (
               <>
                 <DataTable
-                  columns={peopleColumns(page.items, now)}
+                  columns={peopleColumns(page.adminNames, page.revocableBranchSizes, now)}
                   rows={page.items}
                   rowKey={(person) => person.discordId}
                   onRowClick={(person) => navigate({ to: "/users/$id", params: { id: person.discordId } })}

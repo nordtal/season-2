@@ -248,7 +248,39 @@ export function backend(
       const offset = Number.parseInt(parsed.searchParams.get("after") ?? "0", 10) || 0
       const items = sorted.slice(offset, offset + limit)
       const next = offset + limit < sorted.length ? String(offset + limit) : undefined
-      return json(200, { items, total: sorted.length, ...(next ? { next } : {}) })
+      const adminNames: Record<string, string> = {}
+      for (const entry of items) {
+        for (const ref of [entry.adminGrantedBy, entry.packExemptBy]) {
+          if (typeof ref === "string" && !adminNames[ref]) {
+            const found = all.find((candidate) => candidate.discordId === ref)
+            adminNames[ref] = textOf(found?.discordDisplayName ?? found?.discordUsername ?? found?.mcName ?? ref)
+          }
+        }
+      }
+      const belowOf = (rootId: string) => {
+        const below = new Set<string>()
+        const queue = all
+          .filter((candidate) => candidate.admin && candidate.adminGrantedBy === rootId)
+          .map((candidate) => textOf(candidate.discordId))
+        while (queue.length > 0) {
+          const id = queue.shift()!
+          if (below.has(id)) continue
+          below.add(id)
+          for (const child of all) {
+            if (child.admin && child.adminGrantedBy === id) queue.push(textOf(child.discordId))
+          }
+        }
+        return below
+      }
+      const callerBelow = belowOf(ME)
+      const revocableBranchSizes: Record<string, number> = {}
+      for (const entry of items) {
+        const id = textOf(entry.discordId)
+        if (entry.admin && callerBelow.has(id)) {
+          revocableBranchSizes[id] = belowOf(id).size
+        }
+      }
+      return json(200, { items, total: sorted.length, ...(next ? { next } : {}), adminNames, revocableBranchSizes })
     }
     const singlePerson = /^\/api\/people\/(\d+)$/.exec(path)
     if (singlePerson) {

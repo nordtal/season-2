@@ -103,6 +103,17 @@ class RosterApiTest extends WebTestSupport {
             assertTrue(totals.get("overdueCount").getAsInt() >= 1);
             assertTrue(totals.get("paidCents").getAsLong() >= 700);
             assertTrue(totals.get("donationCents").getAsLong() >= 200);
+
+            assertEquals(400, get("/api/people?after=not-a-cursor").statusCode());
+            assertEquals(400, get("/api/payments?after=not-a-cursor").statusCode());
+            assertEquals(400, get("/api/payments?status=BOGUS").statusCode());
+            final HttpResponse<String> overdueRes = get("/api/payments?overdue=true");
+            assertEquals(200, overdueRes.statusCode(), overdueRes.body());
+            assertTrue(GSON.fromJson(overdueRes.body(), JsonObject.class).getAsJsonArray("items").asList().stream()
+                    .anyMatch(item -> item.getAsJsonObject()
+                            .get("reference")
+                            .getAsString()
+                            .equals(overdue.reference())));
         } finally {
             sql("DELETE FROM payment_request WHERE discord_id IN ('" + u1 + "', '" + u2 + "', '" + u3 + "')");
             sql("DELETE FROM smp_player WHERE discord_id IN ('" + u1 + "', '" + u2 + "', '" + u3 + "')");

@@ -1,4 +1,12 @@
-import { ArrowSquareOutIcon } from "@/components/ui/icons"
+import {
+  ArrowSquareOutIcon,
+  CalendarXIcon,
+  CheckCircleIcon,
+  ClockCountdownIcon,
+  ProhibitIcon,
+  SwapIcon,
+} from "@/components/ui/icons"
+import type { Icon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { useState } from "react"
 import { toast } from "sonner"
@@ -6,6 +14,7 @@ import { toast } from "sonner"
 import type { Payment, PaymentSummary } from "@/lib/api"
 import { count, date, euros, time, NO_VALUE } from "@/lib/format"
 import { choice, t } from "@/lib/texts"
+import { useDebounced } from "@/lib/use-debounced"
 import { useNow } from "@/lib/use-now"
 import { usePaymentsPage, useSettle } from "@/lib/queries"
 import { AskThenAct } from "@/components/steward/ask-then-act"
@@ -20,8 +29,21 @@ import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/
 import { Button } from "@/components/ui/button"
 
 const PAYMENTS_PAGE_SIZE = 50
+const SEARCH_DELAY_MS = 150
 
 const STATUS_CHIPS: readonly Payment["status"][] = ["OPEN", "PAID", "EXPIRED", "CANCELLED", "SUPERSEDED"]
+
+const STATUS_ICON: Record<Payment["status"], Icon> = {
+  OPEN: ClockCountdownIcon,
+  PAID: CheckCircleIcon,
+  EXPIRED: CalendarXIcon,
+  CANCELLED: ProhibitIcon,
+  SUPERSEDED: SwapIcon,
+}
+
+function capitalize(word: string): string {
+  return word.length > 0 ? word[0].toUpperCase() + word.slice(1) : word
+}
 
 type PaymentRow = Payment & Partial<Omit<PaymentSummary, keyof Payment>>
 
@@ -226,13 +248,14 @@ export function PaymentsPage() {
   const [cursors, setCursors] = useState<string[]>([""])
   const now = useNow()
 
+  const debouncedNeedle = useDebounced(needle, SEARCH_DELAY_MS)
   const pageIndex = cursors.length - 1
   const after = cursors[pageIndex] || undefined
   const status = chip !== "" && chip !== "OVERDUE" ? chip : undefined
   const overdue = chip === "OVERDUE"
 
   const payments = usePaymentsPage({
-    q: needle,
+    q: debouncedNeedle,
     status,
     overdue,
     after,
@@ -286,7 +309,7 @@ export function PaymentsPage() {
                   value={waiting ? undefined : euros(totals!.requestedCents)}
                   hint={
                     !waiting && totals!.donationCents > 0
-                      ? `${t("steward.payments.donation")} ${euros(totals!.donationCents)}`
+                      ? t("steward.payments.donation-total", { amount: euros(totals!.donationCents) })
                       : undefined
                   }
                 />
@@ -313,20 +336,25 @@ export function PaymentsPage() {
                         aria-pressed={chip === "OVERDUE"}
                         onClick={() => selectChip(chip === "OVERDUE" ? "" : "OVERDUE")}
                       >
+                        <TERM_ICON.warning aria-hidden />
                         {t("steward.payments.only-overdue")}
                       </Button>
-                      {STATUS_CHIPS.map((value) => (
-                        <Button
-                          key={value}
-                          type="button"
-                          size="sm"
-                          variant={chip === value ? "secondary" : "ghost"}
-                          aria-pressed={chip === value}
-                          onClick={() => selectChip(chip === value ? "" : value)}
-                        >
-                          {t("steward.payments.state", { status: choice(value) })}
-                        </Button>
-                      ))}
+                      {STATUS_CHIPS.map((value) => {
+                        const StatusIcon = STATUS_ICON[value]
+                        return (
+                          <Button
+                            key={value}
+                            type="button"
+                            size="sm"
+                            variant={chip === value ? "secondary" : "ghost"}
+                            aria-pressed={chip === value}
+                            onClick={() => selectChip(chip === value ? "" : value)}
+                          >
+                            <StatusIcon aria-hidden />
+                            {capitalize(t("steward.payments.state", { status: choice(value) }))}
+                          </Button>
+                        )
+                      })}
                     </div>
                   </FilterBar>
 

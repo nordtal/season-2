@@ -5,8 +5,8 @@ import static eu.nordtal.season.database.AdminTexts.TEXTS;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.database.access.AdminTree;
-import eu.nordtal.season.database.access.PeoplePage;
 import eu.nordtal.season.database.access.PeopleQuery;
+import eu.nordtal.season.database.access.PeopleSlice;
 import eu.nordtal.season.database.access.Person;
 import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.database.journal.JournalKind;
@@ -14,8 +14,8 @@ import eu.nordtal.season.database.journal.JournalSearch;
 import eu.nordtal.season.database.journal.JournalSearch.Term;
 import eu.nordtal.season.database.journal.JournalStream;
 import eu.nordtal.season.database.payment.PaymentRequestStatus;
-import eu.nordtal.season.database.payment.PaymentsPage;
 import eu.nordtal.season.database.payment.PaymentsQuery;
+import eu.nordtal.season.database.payment.PaymentsSlice;
 import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.steward.QueryLimit;
 import eu.nordtal.season.steward.auth.DiscordAuth;
@@ -59,6 +59,16 @@ public final class RosterRoutes {
     }
 
     /**
+     * One page of the roster together with admin granter names and revocable branch sizes for the signed-in admin.
+     */
+    public record PeopleView(
+            List<Person> items,
+            int total,
+            @Nullable String next,
+            Map<String, String> adminNames,
+            Map<String, Integer> revocableBranchSizes) {}
+
+    /**
      * One person together with the admin metadata that the detail view needs without loading the whole roster.
      *
      * @param adminGrantedByName display name of the admin who granted admin status, null when root or non-admin
@@ -77,10 +87,36 @@ public final class RosterRoutes {
     public void people(final Context ctx) {
         final PeopleQuery query = parsePeopleQuery(ctx);
         try {
-            final PeoplePage page = data.access().peoplePage(query);
-            ctx.json(page);
+            final PeopleSlice page = data.access().peoplePage(query);
+            final Map<String, String> adminNames = new HashMap<>();
+            for (final Person person : page.items()) {
+                addResolvedName(adminNames, person.adminGrantedBy());
+                addResolvedName(adminNames, person.packExemptBy());
+            }
+            final List<AdminTree.Admin> tree = admins.admins();
+            final Set<String> callerBelow =
+                    adminsBelow(tree, accounts.apply(ctx).id());
+            final Map<String, Integer> revocable = new HashMap<>();
+            for (final Person person : page.items()) {
+                final String id = person.discordId().value();
+                if (person.admin() && callerBelow.contains(id)) {
+                    revocable.put(id, adminsBelow(tree, id).size());
+                }
+            }
+            ctx.json(new PeopleView(
+                    page.items(), page.total(), page.next(), Map.copyOf(adminNames), Map.copyOf(revocable)));
         } catch (final IllegalArgumentException | DateTimeParseException refused) {
             throw new BadRequestResponse("invalid people query parameters");
+        }
+    }
+
+    private void addResolvedName(final Map<String, String> names, final @Nullable String discordId) {
+        if (discordId == null || discordId.isBlank() || names.containsKey(discordId)) {
+            return;
+        }
+        final @Nullable String resolved = resolveDisplayName(discordId);
+        if (resolved != null) {
+            names.put(discordId, resolved);
         }
     }
 
@@ -112,7 +148,7 @@ public final class RosterRoutes {
     public void payments(final Context ctx) {
         final PaymentsQuery query = parsePaymentsQuery(ctx);
         try {
-            final PaymentsPage page = data.payments().page(query);
+            final PaymentsSlice page = data.payments().page(query);
             ctx.json(page);
         } catch (final IllegalArgumentException | DateTimeParseException refused) {
             throw new BadRequestResponse("invalid payments query parameters");

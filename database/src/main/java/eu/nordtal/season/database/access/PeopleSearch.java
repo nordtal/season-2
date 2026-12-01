@@ -68,7 +68,7 @@ final class PeopleSearch {
 
     private PeopleSearch() {}
 
-    static PeoplePage page(final Handle handle, final PeopleQuery query, final OffsetDateTime onlineCutoff) {
+    static PeopleSlice page(final Handle handle, final PeopleQuery query, final OffsetDateTime onlineCutoff) {
         final List<String> filters = filterClauses(query);
         final String where = filters.isEmpty() ? "" : "WHERE " + String.join(" AND ", filters);
         final int total = bindFilters(
@@ -96,7 +96,7 @@ final class PeopleSearch {
         final boolean hasMore = rows.size() > query.limit();
         final List<Person> items = hasMore ? rows.subList(0, query.limit()) : rows;
         final @Nullable String next = hasMore ? encodeCursor(items.getLast(), query.sort()) : null;
-        return new PeoplePage(items, total, next);
+        return new PeopleSlice(items, total, next);
     }
 
     private static List<String> filterClauses(final PeopleQuery query) {

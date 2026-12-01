@@ -58,7 +58,7 @@ final class PaymentSearch {
 
     private PaymentSearch() {}
 
-    static PaymentsPage page(final Handle handle, final PaymentsQuery query) {
+    static PaymentsSlice page(final Handle handle, final PaymentsQuery query) {
         final PaymentTotals totals = handle.createQuery(TOTALS_SQL)
                 .map((rs, ctx) -> new PaymentTotals(
                         rs.getInt("open_count"),
@@ -95,7 +95,7 @@ final class PaymentSearch {
         final List<PaymentSummary> items = hasMore ? rows.subList(0, query.limit()) : rows;
         final @Nullable String next =
                 hasMore ? items.getLast().created() + "_" + items.getLast().id() : null;
-        return new PaymentsPage(items, next, totals);
+        return new PaymentsSlice(items, next, totals);
     }
 
     private static List<String> filterClauses(final PaymentsQuery query) {

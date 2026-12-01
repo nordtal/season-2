@@ -70,7 +70,7 @@ public final class PaymentRequests {
     }
 
     /** Returns one filtered and cursor-paginated slice of payment requests with full-table totals. */
-    public PaymentsPage page(final PaymentsQuery query) {
+    public PaymentsSlice page(final PaymentsQuery query) {
         return jdbi.withHandle(handle -> PaymentSearch.page(handle, query));
     }
 

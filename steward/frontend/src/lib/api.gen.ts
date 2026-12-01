@@ -352,10 +352,12 @@ export type Person = {
   lastSeen?: string
 }
 
-export type PeoplePage = {
+export type PeopleView = {
   items: Person[]
   total: number
   next?: string
+  adminNames: Record<string, string>
+  revocableBranchSizes: Record<string, number>
 }
 
 export type PersonDetail = {
@@ -398,7 +400,7 @@ export type Payment = {
   matchedBy?: PaymentMatch
 }
 
-export type PaymentsPage = {
+export type PaymentsSlice = {
   items: PaymentSummary[]
   next?: string
   totals: PaymentTotals

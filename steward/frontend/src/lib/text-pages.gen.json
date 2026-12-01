@@ -885,6 +885,7 @@
     "steward.payments.days": ["users","payments"],
     "steward.payments.deadline": ["users","payments"],
     "steward.payments.donation": ["users","payments"],
+    "steward.payments.donation-total": ["payments"],
     "steward.payments.filter": ["payments"],
     "steward.payments.no-match": ["payments"],
     "steward.payments.no-payment": ["users","payments"],

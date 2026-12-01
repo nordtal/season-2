@@ -2127,6 +2127,9 @@ export type TextArgs = {
   "steward.payments.days": Record<string, never>
   "steward.payments.deadline": Record<string, never>
   "steward.payments.donation": Record<string, never>
+  "steward.payments.donation-total": {
+    amount: Arg["text"]
+  }
   "steward.payments.filter": Record<string, never>
   "steward.payments.no-match": Record<string, never>
   "steward.payments.no-payment": {

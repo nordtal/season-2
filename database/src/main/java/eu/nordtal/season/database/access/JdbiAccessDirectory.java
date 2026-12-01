@@ -126,7 +126,7 @@ final class JdbiAccessDirectory implements AccessDirectory {
     }
 
     @Override
-    public PeoplePage peoplePage(final PeopleQuery query) {
+    public PeopleSlice peoplePage(final PeopleQuery query) {
         Objects.requireNonNull(query, "query");
         return jdbi.withHandle(handle -> PeopleSearch.page(handle, query, onlineCutoff()));
     }

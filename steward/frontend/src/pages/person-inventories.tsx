@@ -30,14 +30,10 @@ const TONE: Record<InventoryState["status"], Tone> = { HELD: "ok", AWAY: "idle",
 
 const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
 
-function formatEnchantment(id: string, level: number): string {
-  const bare = id.includes(":") ? id.slice(id.indexOf(":") + 1) : id
-  const name = bare
-    .split("_")
-    .map((word) => (word.length > 0 ? word[0].toUpperCase() + word.slice(1) : word))
-    .join(" ")
+function formatEnchantment(id: string, level: number, names: ReadonlyMap<string, string>): string {
+  const label = names.get(id) ?? id
   const numeral = level >= 1 && level < ROMAN.length ? ROMAN[level] : String(level)
-  return `${name} ${numeral}`
+  return `${label} ${numeral}`
 }
 
 /** The Survival and Creative states of a person's player on each server. */
@@ -68,6 +64,10 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
     () => new Map((game.data?.registries.item ?? []).map((entry) => [entry.id, entry.text ?? entry.id])),
     [game.data],
   )
+  const enchantmentNames = useMemo(
+    () => new Map((game.data?.registries.enchantment ?? []).map((entry) => [entry.id, entry.text ?? entry.id])),
+    [game.data],
+  )
   const [removing, setRemoving] = useState<InventoryStack>()
   const remove = useRemoveStack(person.discordId)
   const opening = useOpenInventory(person.discordId)
@@ -81,6 +81,7 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
       stacks={state.stacks.filter((stack) => stack.container === container)}
       icons={game.data?.icons}
       nameOf={nameOf}
+      enchantmentNames={enchantmentNames}
       onRemove={setRemoving}
     />
   )
@@ -148,7 +149,7 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
           {t("steward.people.inventory-status", { status: choice(state.status), server: state.server })}
         </StatusBadge>
         <span className="text-sm text-muted-foreground tnum">{t("steward.people.level", { level: state.level })}</span>
-        {answer.online ? (
+        {answer.online && answer.online === state.server && state.editable ? (
           <Button
             type="button"
             variant="outline"
@@ -219,11 +220,13 @@ function StackSlot({
   stack,
   icons,
   nameOf,
+  enchantmentNames,
   onRemove,
 }: {
   stack: InventoryStack
   icons: GameIcons | undefined
   nameOf: (item: string) => string
+  enchantmentNames: ReadonlyMap<string, string>
   onRemove: (stack: InventoryStack) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -280,7 +283,7 @@ function StackSlot({
           <ul className="flex flex-col gap-0.5">
             {stack.enchantments.map((ench) => (
               <li key={ench.id} className="text-caption text-enchantment">
-                {formatEnchantment(ench.id, ench.level)}
+                {formatEnchantment(ench.id, ench.level, enchantmentNames)}
               </li>
             ))}
           </ul>
@@ -341,6 +344,7 @@ function SlotGrid({
   stacks,
   icons,
   nameOf,
+  enchantmentNames,
   onRemove,
 }: {
   label: string
@@ -348,6 +352,7 @@ function SlotGrid({
   stacks: InventoryStack[]
   icons: GameIcons | undefined
   nameOf: (item: string) => string
+  enchantmentNames: ReadonlyMap<string, string>
   onRemove: (stack: InventoryStack) => void
 }) {
   const bySlot = new Map(stacks.map((stack) => [stack.slot, stack]))
@@ -360,7 +365,16 @@ function SlotGrid({
           if (!stack) {
             return <div key={slot} aria-hidden className="aspect-square rounded-sm border border-border bg-card" />
           }
-          return <StackSlot key={slot} stack={stack} icons={icons} nameOf={nameOf} onRemove={onRemove} />
+          return (
+            <StackSlot
+              key={slot}
+              stack={stack}
+              icons={icons}
+              nameOf={nameOf}
+              enchantmentNames={enchantmentNames}
+              onRemove={onRemove}
+            />
+          )
         })}
       </div>
     </section>

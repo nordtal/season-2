@@ -4,10 +4,10 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /** One server-filtered, sorted and cursor-paged slice of the roster with its matching total. */
-public record PeoplePage(
+public record PeopleSlice(
         List<Person> items, int total, @Nullable String next) {
 
-    public PeoplePage {
+    public PeopleSlice {
         items = List.copyOf(items);
     }
 }

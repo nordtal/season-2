@@ -4,10 +4,10 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /** One cursor-paginated slice of payment requests together with full-table totals. */
-public record PaymentsPage(
+public record PaymentsSlice(
         List<PaymentSummary> items, @Nullable String next, PaymentTotals totals) {
 
-    public PaymentsPage {
+    public PaymentsSlice {
         items = List.copyOf(items);
     }
 }

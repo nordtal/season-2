@@ -75,27 +75,28 @@ public final class SettingsApi {
         if (group == null) {
             return Map.of();
         }
+        final var languages = documentOf(group).document().values().get("languages");
+        if (languages == null || !languages.isJsonArray()) {
+            return Map.of();
+        }
         final Map<String, String> result = new LinkedHashMap<>();
-        for (final SettingsDocument.Entry entry : documentOf(group).document().entries()) {
-            if (!"languages".equals(entry.path()) || entry.sections() == null) {
+        for (final var element : languages.getAsJsonArray()) {
+            if (!element.isJsonObject()) {
                 continue;
             }
-            for (final List<SettingsDocument.Entry> section : entry.sections()) {
-                String tag = "";
-                String channel = "";
-                for (final SettingsDocument.Entry field : section) {
-                    if ("tag".equals(field.key()) && field.value() != null) {
-                        tag = field.value().trim();
-                    } else if ("announcement-channel".equals(field.key()) && field.value() != null) {
-                        channel = field.value().trim();
-                    }
-                }
-                if (!tag.isEmpty() && !channel.isEmpty()) {
-                    result.put(tag, channel);
-                }
+            final JsonObject entry = element.getAsJsonObject();
+            final String tag = textField(entry, "tag");
+            final String channel = textField(entry, "announcement-channel");
+            if (!tag.isEmpty() && !channel.isEmpty()) {
+                result.put(tag, channel);
             }
         }
         return Map.copyOf(result);
+    }
+
+    private static String textField(final JsonObject object, final String key) {
+        final var value = object.get(key);
+        return value != null && value.isJsonPrimitive() ? value.getAsString().trim() : "";
     }
 
     /** The answer of a save: the group as stored now, and whether the change applies at once. */

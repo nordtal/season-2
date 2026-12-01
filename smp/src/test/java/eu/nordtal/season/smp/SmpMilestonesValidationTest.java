@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
-/** Verifies that {@link MilestoneProgressCheck} validates candidate tracks against stored progress and border polygons. */
+/** Verifies {@link MilestoneProgressCheck} against stored progress and border polygons. */
 class SmpMilestonesValidationTest {
 
     @Test

@@ -103,7 +103,7 @@ public final class AdminLog {
             JournalAction.LINK_CODES_EXHAUSTED, Mark.LOCKED);
 
     private final JDA jda;
-    private final AccessSpec config;
+    private final java.util.function.Supplier<AccessSpec> config;
     private final AuditDirectory journal;
     private final Function<UUID, Optional<String>> names;
     private final AlertBook alerts;
@@ -117,6 +117,17 @@ public final class AdminLog {
     public AdminLog(
             final JDA jda,
             final AccessSpec config,
+            final AuditDirectory journal,
+            final Function<UUID, Optional<String>> names,
+            final AlertBook alerts,
+            final DocumentRenderer documents,
+            final String stewardUrl) {
+        this(jda, () -> config, journal, names, alerts, documents, stewardUrl);
+    }
+
+    public AdminLog(
+            final JDA jda,
+            final java.util.function.Supplier<AccessSpec> config,
             final AuditDirectory journal,
             final Function<UUID, Optional<String>> names,
             final AlertBook alerts,
@@ -330,13 +341,13 @@ public final class AdminLog {
     }
 
     private @Nullable MessageChannel channel() {
-        if (!Configured.isSet(config.channels().admin())) {
+        final String adminChannel = config.get().channels().admin();
+        if (!Configured.isSet(adminChannel)) {
             return null;
         }
-        final MessageChannel channel =
-                jda.getChannelById(MessageChannel.class, config.channels().admin());
+        final MessageChannel channel = jda.getChannelById(MessageChannel.class, adminChannel);
         if (channel == null) {
-            log.error("admin channel not found: channel={}", config.channels().admin());
+            log.error("admin channel not found: channel={}", adminChannel);
         }
         return channel;
     }

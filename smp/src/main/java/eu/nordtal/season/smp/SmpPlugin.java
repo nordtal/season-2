@@ -675,9 +675,13 @@ public final class SmpPlugin extends NordtalPlugin {
     protected List<String> reloadOwn() {
         // Each group fails on its own.
         final List<String> problems = new ArrayList<>();
-        reload(problems, "the sounds", soundSettings, () -> sounds.reload(soundSettings.get()));
-        reload(problems, "the name tags", nameTagSettings, () -> nameTags.reload(nameTagSettings.get()));
         final PaperScheduler scheduler = PaperScheduler.of(this);
+        reload(problems, "the sounds", soundSettings, () -> sounds.reload(soundSettings.get()));
+        reload(
+                problems,
+                "the name tags",
+                nameTagSettings,
+                () -> scheduler.onMain(() -> nameTags.reload(nameTagSettings.get())));
         reload(problems, "the border", borderSettings, () -> scheduler.onMain(worlds::applyFixedBorders));
         // The boards draw themselves again on the next refresh.
         reload(problems, "the boards", boardSettings, () -> scheduler.onMain(Objects.requireNonNull(boards)::stop));

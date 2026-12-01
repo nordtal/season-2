@@ -34,8 +34,12 @@ public final class BotSettings {
     static final Environment ENVIRONMENT = Environment.of("NORDTAL");
 
     static Group<OnboardingSpec> onboardingGroup(final Languages network) {
+        return onboardingGroup(() -> network);
+    }
+
+    static Group<OnboardingSpec> onboardingGroup(final java.util.function.Supplier<Languages> network) {
         return Group.of("onboarding", OnboardingSpec.class)
-                .checkedBy(config -> validateOnboarding(config, network))
+                .checkedBy(config -> validateOnboarding(config, network.get()))
                 .whileRunning();
     }
 
@@ -90,8 +94,12 @@ public final class BotSettings {
     }
 
     static Group<AccessSpec> accessGroup(final Languages network) {
+        return accessGroup(() -> network);
+    }
+
+    static Group<AccessSpec> accessGroup(final java.util.function.Supplier<Languages> network) {
         return Group.of("access", AccessSpec.class)
-                .checkedBy(config -> validateAccess(config, network))
+                .checkedBy(config -> validateAccess(config, network.get()))
                 .whileRunning();
     }
 
@@ -100,8 +108,18 @@ public final class BotSettings {
         return settings.load(accessGroup(network));
     }
 
+    public static Setting<AccessSpec> access(
+            final Settings settings, final java.util.function.Supplier<Languages> network) throws SettingsException {
+        return settings.load(accessGroup(network));
+    }
+
     public static Setting<OnboardingSpec> onboarding(final Settings settings, final Languages network)
             throws SettingsException {
+        return settings.load(onboardingGroup(network));
+    }
+
+    public static Setting<OnboardingSpec> onboarding(
+            final Settings settings, final java.util.function.Supplier<Languages> network) throws SettingsException {
         return settings.load(onboardingGroup(network));
     }
 

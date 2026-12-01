@@ -198,7 +198,7 @@ public final class StewardPreview {
                     client,
                     "preview-agent-token",
                     data,
-                    configs.languages(),
+                    configs.languages().get(),
                     Clock.systemUTC(),
                     scheduler);
             web.start(options.port());
@@ -570,7 +570,7 @@ public final class StewardPreview {
             final Database database,
             final Data data,
             final ProcessScheduler scheduler) {
-        return Steward.buildStack(configs.config(), client, database, data, configs.zone(), scheduler);
+        return Steward.buildStack(configs.handle(), client, database, data, configs.zone()::get, scheduler);
     }
 
     /** Makes the invented admin a member of the stand-in and an admin, the root of an empty tree or else below it. */

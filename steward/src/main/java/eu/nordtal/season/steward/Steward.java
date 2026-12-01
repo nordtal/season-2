@@ -24,6 +24,7 @@ import eu.nordtal.season.settings.Setting;
 import eu.nordtal.season.settings.SettingsException;
 import eu.nordtal.season.settings.network.LanguageAndTimeSpec;
 import eu.nordtal.season.settings.network.NetworkSettings;
+import eu.nordtal.season.settings.network.PricesSpec;
 import eu.nordtal.season.steward.alert.Thresholds;
 import eu.nordtal.season.steward.auth.DiscordAuth;
 import eu.nordtal.season.steward.backup.Schedules;
@@ -47,6 +48,7 @@ import java.time.ZoneId;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
@@ -117,24 +119,41 @@ public final class Steward {
      * The settings {@code serve} runs on.
      *
      * @param handle the steward group, which rearms the two clocks when it changes
-     * @param config the values of {@code handle}, read again on every reload
      * @param settings the source of both groups, listened to for changes
-     * @param languages the network's languages at start, which list the announcements
-     * @param tiers the network's price list at start, which payments are booked by
+     * @param languages the live network languages holder
+     * @param tiers the live network price list holder
      */
     record Configs(
             Setting<StewardSpec> handle,
-            StewardSpec config,
             WebSpec web,
             WebEnvironmentSpec webEnvironment,
             StewardEnvironmentSpec stewardEnvironment,
             ConnectionSpec connections,
             Setting<AlertsSpec> alerts,
+            Setting<PricesSpec> prices,
+            Setting<LanguageAndTimeSpec> languageAndTime,
             DatabaseSpec database,
             DatabaseSettings settings,
-            ZoneId zone,
-            Languages languages,
-            Tiers tiers) {}
+            AtomicReference<ZoneId> zone,
+            AtomicReference<Languages> languages,
+            AtomicReference<Tiers> tiers) {
+
+        StewardSpec config() {
+            return handle.get();
+        }
+
+        ZoneId currentZone() {
+            return java.util.Objects.requireNonNull(zone.get());
+        }
+
+        Languages currentLanguages() {
+            return java.util.Objects.requireNonNull(languages.get());
+        }
+
+        Tiers currentTiers() {
+            return java.util.Objects.requireNonNull(tiers.get());
+        }
+    }
 
     /** Loads Steward's stored settings beside the deployment's endpoints, or returns {@code null}. */
     static @Nullable Configs configsOf(
@@ -153,23 +172,23 @@ public final class Steward {
             settings.load(NetworkSettings.NPC_DIALOGUE);
             settings.load(eu.nordtal.season.settings.Colours.GROUP);
             settings.load(NetworkSettings.SOUNDS);
-            final Tiers tiers =
-                    NetworkSettings.tiers(settings.load(NetworkSettings.PRICES).get());
-            final LanguageAndTimeSpec languageAndTime =
-                    settings.load(NetworkSettings.LANGUAGE_AND_TIME).get();
+            final Setting<PricesSpec> prices = settings.load(NetworkSettings.PRICES);
+            final Setting<LanguageAndTimeSpec> languageAndTime = settings.load(NetworkSettings.LANGUAGE_AND_TIME);
+            final LanguageAndTimeSpec currentLanguageAndTime = languageAndTime.get();
             return new Configs(
                     handle,
-                    handle.get(),
                     web,
                     webEnvironment,
                     stewardEnvironment,
                     connections,
                     alerts,
+                    prices,
+                    languageAndTime,
                     databaseConfig,
                     settings,
-                    NetworkSettings.zone(languageAndTime),
-                    NetworkSettings.languages(languageAndTime),
-                    tiers);
+                    new AtomicReference<>(NetworkSettings.zone(currentLanguageAndTime)),
+                    new AtomicReference<>(NetworkSettings.languages(currentLanguageAndTime)),
+                    new AtomicReference<>(NetworkSettings.tiers(prices.get())));
         } catch (final SettingsException broken) {
             log.error("settings unreadable, steward not started: cause={}", broken.getMessage());
             return null;
@@ -199,17 +218,17 @@ public final class Steward {
 
     private static int serveWithAgent(
             final Configs configs, final Database database, final AgentClient agent, final Scheduler scheduler) {
-        final StewardSpec config = configs.config();
-        final Clock zoned = NetworkTime.clock(configs.zone());
+        final Clock zoned = NetworkTime.clock(configs.currentZone());
         final Data data = new Data(database, zoned);
 
-        try (Schedules schedules = new Schedules(data.updates(), config, zoned, scheduler);
-                StackApi stack = buildStack(config, agent, database, data, configs.zone(), scheduler)) {
+        try (Schedules schedules =
+                        new Schedules(data.updates(), configs.handle()::get, CLOCK, configs::currentZone, scheduler);
+                StackApi stack = buildStack(configs.handle(), agent, database, data, configs::currentZone, scheduler)) {
             // Starts after the readiness marker, so an interface failure cannot keep the servers down.
             final Web web = startWeb(configs, stack, agent, data, scheduler);
             try {
                 schedules.arm();
-                return serveWithApi(configs, database, scheduler, () -> reReadOwn(configs, schedules), web::listen);
+                return serveWithApi(configs, database, scheduler, schedules, web::listen);
             } finally {
                 web.stop();
             }
@@ -229,12 +248,14 @@ public final class Steward {
         if (webConfig.webPush().publicKey().isBlank()) {
             log.warn("vapid keypair missing: group=web");
         }
-        final AlertsSpec alerts = configs.alerts().get();
         final Web web = new Web(
                 webConfig,
                 webEnv,
                 Settings.SystemEnvironment.of(webEnv, stewardEnv, configs.connections()),
-                () -> new Thresholds(alerts.diskPercent(), alerts.memoryPercent(), alerts.backupAgeHours()),
+                () -> {
+                    final AlertsSpec alerts = configs.alerts().get();
+                    return new Thresholds(alerts.diskPercent(), alerts.memoryPercent(), alerts.backupAgeHours());
+                },
                 new DiscordAuth(
                         webConfig.discord(),
                         webEnv.discord().clientSecret(),
@@ -245,7 +266,7 @@ public final class Steward {
                 agent,
                 stewardEnv.agent().token(),
                 data,
-                configs.languages(),
+                configs.currentLanguages(),
                 CLOCK,
                 scheduler);
         web.start(webEnv.port());
@@ -255,22 +276,25 @@ public final class Steward {
 
     /** Builds the stack routes the web serves. */
     static StackApi buildStack(
-            final StewardSpec config,
+            final Setting<StewardSpec> handle,
             final AgentClient agent,
             final Database database,
             final Data data,
-            final ZoneId zone,
+            final java.util.function.Supplier<ZoneId> zone,
             final Scheduler scheduler) {
         final SettingStore settings = SettingStore.using(database.dataSource());
         return new StackApi(
                 agent,
                 data.updates(),
-                () -> new StackApi.Nightly(
-                        config.backup().at(),
-                        config.backup().days(),
-                        config.update().at(),
-                        config.update().days(),
-                        zone),
+                () -> {
+                    final StewardSpec current = handle.get();
+                    return new StackApi.Nightly(
+                            current.backup().at(),
+                            current.backup().days(),
+                            current.update().at(),
+                            current.update().days(),
+                            zone.get());
+                },
                 new eu.nordtal.season.steward.stack.ServicesApi(
                         OnlineDirectory.using(database.dataSource(), CLOCK), data.roster(), CLOCK),
                 agent::plan,
@@ -298,20 +322,44 @@ public final class Steward {
         }
     }
 
-    /** Reloads the live groups after a change in Steward and rearms both clocks from the {@code steward} group. */
-    private static void reReadOwn(final Configs configs, final Schedules schedules) {
+    /** Reloads every live group after a change in Steward, rearming schedules and payment polling when needed. */
+    static void reReadOwn(final Configs configs, final Schedules schedules, final @Nullable PaymentLoop paymentLoop) {
         try {
             configs.alerts().reload();
         } catch (final SettingsException broken) {
             log.warn("alert thresholds rejected, current values kept: cause={}", broken.getMessage());
         }
         try {
-            configs.handle().reload();
+            if (configs.prices().reload()) {
+                configs.tiers().set(NetworkSettings.tiers(configs.prices().get()));
+            }
+        } catch (final SettingsException broken) {
+            log.warn("prices rejected, current values kept: cause={}", broken.getMessage());
+        }
+        boolean zoneChanged = false;
+        try {
+            if (configs.languageAndTime().reload()) {
+                final LanguageAndTimeSpec updated = configs.languageAndTime().get();
+                configs.zone().set(NetworkSettings.zone(updated));
+                configs.languages().set(NetworkSettings.languages(updated));
+                zoneChanged = true;
+            }
+        } catch (final SettingsException broken) {
+            log.warn("language-and-time rejected, current values kept: cause={}", broken.getMessage());
+        }
+        boolean stewardChanged = false;
+        try {
+            stewardChanged = configs.handle().reload();
         } catch (final SettingsException broken) {
             log.warn("steward settings rejected, current values kept: cause={}", broken.getMessage());
-            return;
         }
-        schedules.arm();
+        if (stewardChanged || zoneChanged) {
+            schedules.arm();
+        }
+        if (stewardChanged && paymentLoop != null) {
+            paymentLoop.reschedule(
+                    Duration.ofSeconds(configs.handle().get().bunq().pollIntervalSeconds()));
+        }
     }
 
     /** Runs the payment loop over steward-bunq and the signals the web and the settings listen on until SIGTERM. */
@@ -319,15 +367,15 @@ public final class Steward {
             final Configs configs,
             final Database database,
             final Scheduler scheduler,
-            final Runnable onSettings,
+            final Schedules schedules,
             final java.util.function.Consumer<SignalHub> alerts) {
         final StewardSpec config = configs.config();
         final DatabaseSpec databaseConfig = configs.database();
         try (PaymentLoop paymentLoop = PaymentsStartup.start(
-                        config,
+                        configs.handle()::get,
                         configs.stewardEnvironment().bunq().token(),
                         configs.connections().bunqUrl(),
-                        configs.tiers(),
+                        configs::currentTiers,
                         database,
                         Waiting.on(CLOCK),
                         Duration.ofSeconds(config.httpTimeoutSeconds()),
@@ -339,7 +387,7 @@ public final class Steward {
                         databaseConfig.queryTimeoutSeconds(),
                         "steward-signals",
                         log)) {
-            configs.settings().listen(signals, onSettings);
+            configs.settings().listen(signals, () -> reReadOwn(configs, schedules, paymentLoop));
             if (paymentLoop != null) {
                 paymentLoop.listen(signals);
             }

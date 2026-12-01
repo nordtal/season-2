@@ -4,7 +4,9 @@ import eu.nordtal.season.common.time.Scheduler;
 import eu.nordtal.season.database.update.UpdateDirectory;
 import eu.nordtal.season.steward.config.StewardSpec;
 import java.time.Clock;
+import java.time.ZoneId;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,30 +18,43 @@ public final class Schedules implements AutoCloseable {
     private static final Logger log = LoggerFactory.getLogger(Schedules.class);
 
     private final UpdateDirectory directory;
-    private final StewardSpec config;
-    private final Clock wall;
+    private final Supplier<StewardSpec> config;
+    private final Clock clock;
+    private final Supplier<ZoneId> zone;
     private final Scheduler scheduler;
     private @Nullable NightlyClock backup;
     private @Nullable NightlyClock update;
 
     public Schedules(
             final UpdateDirectory directory, final StewardSpec config, final Clock wall, final Scheduler scheduler) {
+        this(directory, () -> config, wall, wall::getZone, scheduler);
+    }
+
+    public Schedules(
+            final UpdateDirectory directory,
+            final Supplier<StewardSpec> config,
+            final Clock clock,
+            final Supplier<ZoneId> zone,
+            final Scheduler scheduler) {
         this.directory = directory;
         this.config = config;
-        this.wall = wall;
+        this.clock = clock;
+        this.zone = zone;
         this.scheduler = scheduler;
         this.backup = null;
         this.update = null;
     }
 
-    /** Closes both clocks and starts them from the current config. */
+    /** Closes both clocks and starts them from the current config and time zone. */
     public synchronized void arm() {
         close();
+        final StewardSpec current = config.get();
+        final Clock wall = clock.withZone(zone.get());
         backup = start(NightlyClock.from(
                 directory,
                 NightlyClock.Job.BACKUP,
-                config.backup().at(),
-                config.backup().days(),
+                current.backup().at(),
+                current.backup().days(),
                 wall));
         if (backup == null) {
             log.info("backup schedule empty: key=backup.at");
@@ -47,8 +62,8 @@ public final class Schedules implements AutoCloseable {
         update = start(NightlyClock.from(
                 directory,
                 NightlyClock.Job.UPDATE,
-                config.update().at(),
-                config.update().days(),
+                current.update().at(),
+                current.update().days(),
                 wall));
         if (update == null) {
             log.info("update schedule empty: key=update.at");

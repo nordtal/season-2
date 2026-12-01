@@ -45,7 +45,7 @@ public final class StatusChannels {
     static final Set<Channel> CHANNELS = EnumSet.of(Channel.SEASON, Channel.HUNGER_GAMES);
 
     private final JDA jda;
-    private final GuildLanguages languages;
+    private final java.util.function.Supplier<GuildLanguages> languages;
     private final DocumentRenderer documents;
     private final SeasonDirectory season;
     private final SnapshotDirectory snapshots;
@@ -67,6 +67,16 @@ public final class StatusChannels {
             final SeasonDirectory season,
             final SnapshotDirectory snapshots,
             final Clock clock) {
+        this(jda, () -> languages, documents, season, snapshots, clock);
+    }
+
+    public StatusChannels(
+            final JDA jda,
+            final java.util.function.Supplier<GuildLanguages> languages,
+            final DocumentRenderer documents,
+            final SeasonDirectory season,
+            final SnapshotDirectory snapshots,
+            final Clock clock) {
         this.jda = jda;
         this.languages = languages;
         this.documents = documents;
@@ -76,7 +86,7 @@ public final class StatusChannels {
     }
 
     public boolean configured() {
-        return languages.all().stream().anyMatch(GuildLanguages.Language::hasStatusChannel);
+        return languages.get().all().stream().anyMatch(GuildLanguages.Language::hasStatusChannel);
     }
 
     /**
@@ -100,7 +110,7 @@ public final class StatusChannels {
 
     /** Reads the state, renders a name per language and renames the channels whose name changed. */
     public void tick() {
-        final List<GuildLanguages.Language> configured = languages.all().stream()
+        final List<GuildLanguages.Language> configured = languages.get().all().stream()
                 .filter(GuildLanguages.Language::hasStatusChannel)
                 .toList();
         if (configured.isEmpty()) {

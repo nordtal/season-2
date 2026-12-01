@@ -109,13 +109,34 @@ public class AccessBot implements AutoCloseable {
 
     private final Executor statusLane = scheduler.serial();
 
+    /** Non-null volatile holder for live-reloaded derived settings. */
+    private static final class Live<T> {
+        private volatile T value;
+
+        Live(final T initial) {
+            this.value = java.util.Objects.requireNonNull(initial);
+        }
+
+        T get() {
+            return value;
+        }
+
+        void set(final T updated) {
+            this.value = java.util.Objects.requireNonNull(updated);
+        }
+    }
+
     private record CoreServices(
-            GuildLanguages languages,
+            Live<Languages> network,
+            Live<GuildLanguages> languages,
             DiscordRenderer messages,
             StoredDocuments documents,
-            Tiers tiers,
+            Live<Tiers> tiers,
             PaymentRequests requests,
             Purchases purchases,
+            Setting<AccessSpec> access,
+            Setting<eu.nordtal.season.settings.network.PricesSpec> prices,
+            Setting<LanguageAndTimeSpec> languageAndTime,
             Setting<OnboardingSpec> onboarding) {
 
         DocumentRenderer renderer() {
@@ -147,31 +168,30 @@ public class AccessBot implements AutoCloseable {
             final eu.nordtal.season.discordbot.config.BotEnvironmentSpec botEnv = BotSettings.botEnvironment();
             final String guildId = BotSettings.accessEnvironment().guildId();
             final BotSpec botConfig = BotSettings.bot(settings).get();
-            final LanguageAndTimeSpec languageAndTime =
-                    settings.load(NetworkSettings.LANGUAGE_AND_TIME).get();
-            final Languages network = NetworkSettings.languages(languageAndTime);
-            final AccessSpec accessConfig =
-                    BotSettings.access(settings, network).get();
+            final Setting<LanguageAndTimeSpec> languageAndTime = settings.load(NetworkSettings.LANGUAGE_AND_TIME);
+            final Live<Languages> network = new Live<>(NetworkSettings.languages(languageAndTime.get()));
+            final Setting<AccessSpec> accessSetting = BotSettings.access(settings, network::get);
             final Setting<SeasonSpec> season = settings.load(NetworkSettings.SEASON);
-            final Tiers tiers =
-                    NetworkSettings.tiers(settings.load(NetworkSettings.PRICES).get());
-            final Setting<OnboardingSpec> onboarding = BotSettings.onboarding(settings, network);
+            final Setting<eu.nordtal.season.settings.network.PricesSpec> pricesSetting =
+                    settings.load(NetworkSettings.PRICES);
+            final Setting<OnboardingSpec> onboarding = BotSettings.onboarding(settings, network::get);
 
             this.access = AccessDirectory.using(database.dataSource(), clock);
             final SeasonDirectory seasons = SeasonDirectory.using(database.dataSource(), clock);
             final UpdateDirectory updates = UpdateDirectory.using(database.dataSource());
 
             final CoreServices core =
-                    loadCoreServices(accessConfig, network, season, languageAndTime, tiers, onboarding);
+                    loadCoreServices(accessSetting, network, season, languageAndTime, pricesSetting, onboarding);
             this.jda = connectJda(botEnv.token(), season.get());
 
-            final DiscordWiring wiring = wireDiscord(jda, guildId, accessConfig, core, botConfig.stewardUrl());
-            publishAndReconcile(jda, core.languages(), core.tiers(), core.messages(), core.documents(), wiring);
+            final DiscordWiring wiring = wireDiscord(jda, guildId, accessSetting, core, botConfig.stewardUrl());
+            publishAndReconcile(
+                    jda, core.languages().get(), core.tiers().get(), core.messages(), core.documents(), wiring);
 
             this.signals = finishStartup(
                     databaseConfig,
                     settings,
-                    accessConfig,
+                    accessSetting.get(),
                     season,
                     core,
                     wiring,
@@ -200,7 +220,12 @@ public class AccessBot implements AutoCloseable {
             final String stewardUrl) {
         // After the discord server state reconcile, so the first tick renames against the reconciled state.
         final StatusChannels status = new StatusChannels(
-                jda, core.languages(), core.renderer(), seasons, SnapshotDirectory.using(database.dataSource()), clock);
+                jda,
+                core.languages()::get,
+                core.renderer(),
+                seasons,
+                SnapshotDirectory.using(database.dataSource()),
+                clock);
 
         final UpdateFeed updateFeed = new UpdateFeed(
                 updates,
@@ -219,6 +244,8 @@ public class AccessBot implements AutoCloseable {
                 databaseConfig,
                 settings,
                 season,
+                core,
+                wiring.roles(),
                 wiring.onboarding(),
                 updateFeed,
                 status,
@@ -239,8 +266,8 @@ public class AccessBot implements AutoCloseable {
                 core.messages(),
                 core.documents(),
                 // An admin's save edits the managed messages at once.
-                () -> scheduler.execute(
-                        () -> publishManaged(jda, core.languages(), core.tiers(), core.messages(), core.documents())));
+                () -> scheduler.execute(() -> publishManaged(
+                        jda, core.languages().get(), core.tiers().get(), core.messages(), core.documents())));
 
         // Last, so the marker file exists only after the constructor has finished.
         final var _ = Readiness.onDefaultPath(clock, log::warn).keepBeating(scheduler);
@@ -273,7 +300,7 @@ public class AccessBot implements AutoCloseable {
                                                 language,
                                                 Display.DISCORD_MESSAGE,
                                                 document)),
-                                List.of(core.languages().locales()),
+                                List.of(core.languages().get().locales()),
                                 Locales.parse(language)),
                 channels,
                 book::posted,
@@ -286,33 +313,41 @@ public class AccessBot implements AutoCloseable {
         return core.renderer()
                 .message(
                         core.documents().drafted(preview),
-                        List.of(core.languages().locales()),
+                        List.of(core.languages().get().locales()),
                         Locales.parse(preview.language()));
     }
 
     private CoreServices loadCoreServices(
-            final AccessSpec accessConfig,
-            final Languages network,
+            final Setting<AccessSpec> accessSetting,
+            final Live<Languages> network,
             final Setting<SeasonSpec> season,
-            final LanguageAndTimeSpec languageAndTime,
-            final Tiers tiers,
+            final Setting<LanguageAndTimeSpec> languageAndTime,
+            final Setting<eu.nordtal.season.settings.network.PricesSpec> pricesSetting,
             final Setting<OnboardingSpec> onboarding) {
-        final GuildLanguages languages = GuildLanguages.of(accessConfig, network);
+        final Live<GuildLanguages> languages = new Live<>(GuildLanguages.of(accessSetting.get(), network.get()));
+        final Live<Tiers> tiers = new Live<>(NetworkSettings.tiers(pricesSetting.get()));
         final DiscordRenderer messages = DiscordRenderer.of(Messages.load(
-                        AccessBot.class.getClassLoader(), DocumentRenderer.BUNDLES, languages.locales())
-                .within(() -> NetworkSettings.environment(SERVICE, season.get(), languageAndTime, Palette.DEFAULTS)));
-        Configured.report(accessConfig, tiers, PaymentGateway.state(database.jdbi()));
+                        AccessBot.class.getClassLoader(),
+                        DocumentRenderer.BUNDLES,
+                        languages.get().locales())
+                .within(() ->
+                        NetworkSettings.environment(SERVICE, season.get(), languageAndTime.get(), Palette.DEFAULTS)));
+        Configured.report(accessSetting.get(), tiers.get(), PaymentGateway.state(database.jdbi()));
         final PaymentRequests requests = new PaymentRequests(database.dataSource());
-        final Purchases purchases =
-                new Purchases(requests, tiers, accessConfig, SeasonDirectory.using(database.dataSource(), clock));
+        final Purchases purchases = new Purchases(
+                requests, tiers::get, accessSetting::get, SeasonDirectory.using(database.dataSource(), clock));
 
         return new CoreServices(
+                network,
                 languages,
                 messages,
                 new StoredDocuments(DocumentStore.using(database.dataSource())),
                 tiers,
                 requests,
                 purchases,
+                accessSetting,
+                pricesSetting,
+                languageAndTime,
                 onboarding);
     }
 
@@ -337,12 +372,13 @@ public class AccessBot implements AutoCloseable {
     private DiscordWiring wireDiscord(
             final JDA jda,
             final String guildId,
-            final AccessSpec accessConfig,
+            final Setting<AccessSpec> accessSetting,
             final CoreServices core,
             final String stewardUrl) {
+        final AccessSpec accessConfig = accessSetting.get();
         final AdminLog admin = new AdminLog(
                 jda,
-                accessConfig,
+                accessSetting::get,
                 AuditDirectory.using(database.dataSource()),
                 access::minecraftName,
                 AlertBook.using(database.dataSource()),
@@ -354,8 +390,8 @@ public class AccessBot implements AutoCloseable {
         final AccessRoles roles = new AccessRoles(
                 jda,
                 guildId,
-                accessConfig,
-                core.languages(),
+                accessSetting::get,
+                core.languages()::get,
                 guildRoles,
                 onboarding,
                 access,
@@ -367,11 +403,11 @@ public class AccessBot implements AutoCloseable {
         final AdminTree adminTree = AdminTree.using(database.dataSource());
         final GuildState guildState = new GuildState(jda, guildId, access, adminTree, database.jdbi());
         final AdminRole adminRole = new AdminRole(jda, guildId, guildRoles, adminTree, admin);
-        final OnboardingFlow onboardingFlow =
-                new OnboardingFlow(onboarding, core.languages(), guildRoles, core.renderer(), replies, onboardingLane);
+        final OnboardingFlow onboardingFlow = new OnboardingFlow(
+                onboarding, core.languages().get(), guildRoles, core.renderer(), replies, onboardingLane);
 
         final PurchaseFlow purchaseFlow = new PurchaseFlow(
-                core.tiers(),
+                core.tiers()::get,
                 core.purchases(),
                 core.requests(),
                 core.renderer(),
@@ -409,7 +445,7 @@ public class AccessBot implements AutoCloseable {
         return new Onboarding(
                 jda,
                 guildId,
-                core.languages(),
+                core.languages().get(),
                 fixedRoles(accessConfig),
                 core.onboarding(),
                 guildRoles,
@@ -467,7 +503,7 @@ public class AccessBot implements AutoCloseable {
 
         final BotAccessEffects inboxEffects = new BotAccessEffects(access, roles, admin);
         final eu.nordtal.season.discordbot.announce.Announcements announcements =
-                new eu.nordtal.season.discordbot.announce.Announcements(jda, core.languages(), log);
+                new eu.nordtal.season.discordbot.announce.Announcements(jda, core.languages()::get, log);
 
         final List<CommandData> commands = new ArrayList<>();
         commands.addAll(LinkFlow.commands());
@@ -534,6 +570,8 @@ public class AccessBot implements AutoCloseable {
             final DatabaseSpec databaseConfig,
             final DatabaseSettings settings,
             final Setting<SeasonSpec> season,
+            final CoreServices core,
+            final AccessRoles roles,
             final Onboarding onboarding,
             final UpdateFeed updateFeed,
             final StatusChannels status,
@@ -554,25 +592,68 @@ public class AccessBot implements AutoCloseable {
         hub.on(Channel.BOT, "the bot inbox", () -> scheduler.execute(drainInbox));
         hub.on(Channel.ADMIN, "admin role", () -> scheduler.execute(adminRole::reconcile));
         hub.on(Channel.UPDATE, "the update feed", updateFeed::submit);
-        if (status.configured()) {
-            status.follow(hub, scheduler, statusLane);
-        } else {
-            log.info("status channels not set, sidebar status off");
+        status.follow(hub, scheduler, statusLane);
+        if (!status.configured()) {
+            log.info("status channels not set, sidebar status idle until configured");
         }
         MessageOverrideStore.using(database.dataSource()).follow(messages.raw(), hub);
         documents.follow(messages.raw(), hub, documentsChanged);
-        settings.listen(hub, () -> {
-            onboarding.settingsChanged();
-            try {
-                if (season.reload()) {
-                    setPresence(jda, season.get());
-                }
-            } catch (final SettingsException refused) {
-                log.warn("season setting refused, running value kept: cause={}", refused.getMessage());
-            }
-        });
+        settings.listen(hub, () -> reloadSettings(core, season, roles, onboarding, status));
         hub.start();
         return hub;
+    }
+
+    /** Reloads every live group and reconciles managed panels, roles and status channels when values change. */
+    private void reloadSettings(
+            final CoreServices core,
+            final Setting<SeasonSpec> season,
+            final AccessRoles roles,
+            final Onboarding onboarding,
+            final StatusChannels status) {
+        boolean languageChanged = false;
+        try {
+            if (core.languageAndTime().reload()) {
+                core.network()
+                        .set(NetworkSettings.languages(core.languageAndTime().get()));
+                languageChanged = true;
+            }
+        } catch (final SettingsException refused) {
+            log.warn("language-and-time refused, running value kept: cause={}", refused.getMessage());
+        }
+        boolean accessChanged = false;
+        try {
+            accessChanged = core.access().reload();
+        } catch (final SettingsException refused) {
+            log.warn("access setting refused, running value kept: cause={}", refused.getMessage());
+        }
+        if (languageChanged || accessChanged) {
+            core.languages()
+                    .set(GuildLanguages.of(core.access().get(), core.network().get()));
+        }
+        boolean pricesChanged = false;
+        try {
+            if (core.prices().reload()) {
+                core.tiers().set(NetworkSettings.tiers(core.prices().get()));
+                pricesChanged = true;
+            }
+        } catch (final SettingsException refused) {
+            log.warn("prices setting refused, running value kept: cause={}", refused.getMessage());
+        }
+        onboarding.settingsChanged();
+        try {
+            if (season.reload()) {
+                setPresence(jda, season.get());
+            }
+        } catch (final SettingsException refused) {
+            log.warn("season setting refused, running value kept: cause={}", refused.getMessage());
+        }
+        if (languageChanged || accessChanged || pricesChanged) {
+            scheduler.execute(() -> {
+                publishManaged(jda, core.languages().get(), core.tiers().get(), core.messages(), core.documents());
+                roles.reconcile();
+            });
+            statusLane.execute(status::tick);
+        }
     }
 
     /** Leaves the readiness marker to go stale, which signals the shutdown. */

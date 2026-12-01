@@ -39,6 +39,7 @@ public final class NetworkSettings {
     public static final Group<LanguageAndTimeSpec> LANGUAGE_AND_TIME = Group.of(
                     "language-and-time", LanguageAndTimeSpec.class)
             .checkedBy(NetworkSettings::checkLanguageAndTime)
+            .whileRunning()
             .networkWide();
 
     /**
@@ -49,6 +50,7 @@ public final class NetworkSettings {
 
     public static final Group<PricesSpec> PRICES = Group.of("prices", PricesSpec.class)
             .checkedBy(NetworkSettings::checkPrices)
+            .whileRunning()
             .networkWide();
 
     /** How an NPC's dialogue types, zooms and ends. Every Paper server reads it. */

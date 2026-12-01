@@ -86,7 +86,7 @@ public final class PurchaseFlow extends ListenerAdapter {
                     StoredDocuments.NAMESPACE, "purchase-link", "Purchase", Link.class, Slot.link("pay"))
             .titled("Payment link");
 
-    private final Tiers tiers;
+    private final java.util.function.Supplier<Tiers> tiers;
     private final Purchases purchases;
     private final PaymentRequests requests;
     private final DocumentRenderer documents;
@@ -107,6 +107,19 @@ public final class PurchaseFlow extends ListenerAdapter {
 
     public PurchaseFlow(
             final Tiers tiers,
+            final Purchases purchases,
+            final PaymentRequests requests,
+            final DocumentRenderer documents,
+            final AccessRoles roles,
+            final AdminLog admin,
+            final Executor executor,
+            final PrivateReplies replies,
+            final Clock clock) {
+        this(() -> tiers, purchases, requests, documents, roles, admin, executor, replies, clock);
+    }
+
+    public PurchaseFlow(
+            final java.util.function.Supplier<Tiers> tiers,
             final Purchases purchases,
             final PaymentRequests requests,
             final DocumentRenderer documents,
@@ -194,7 +207,7 @@ public final class PurchaseFlow extends ListenerAdapter {
         }
         final int days = Integer.parseInt(event.getValues().getFirst());
 
-        final Optional<Tier> tier = tiers.byDays(days);
+        final Optional<Tier> tier = tiers.get().byDays(days);
         if (tier.isEmpty()) {
             reply(event, locale, Replies.PURCHASE_TIER_GONE);
             return;
@@ -217,7 +230,7 @@ public final class PurchaseFlow extends ListenerAdapter {
     }
 
     private void chooseDays(final ButtonInteractionEvent event, final Locale locale) {
-        final DocumentRenderer.Drawn drawn = choose(documents, tiers, locale);
+        final DocumentRenderer.Drawn drawn = choose(documents, tiers.get(), locale);
         if (Ids.CHANGE.equals(event.getComponentId())) {
             replies.deferEdit(event);
             event.getHook().editOriginal(drawn.edit()).queue();
@@ -247,7 +260,7 @@ public final class PurchaseFlow extends ListenerAdapter {
         }
 
         final PaymentRequest request = open.get();
-        final Optional<Tier> tier = tiers.byDays(request.days());
+        final Optional<Tier> tier = tiers.get().byDays(request.days());
         if (tier.isEmpty()) {
             reply(event, locale, Replies.PURCHASE_TIER_GONE);
             return;
@@ -386,7 +399,7 @@ public final class PurchaseFlow extends ListenerAdapter {
 
     private void showSummary(final IDeferrableCallback event, final Locale locale, final PaymentRequest request) {
         event.getHook()
-                .editOriginal(summary(documents, tiers, request, locale).edit())
+                .editOriginal(summary(documents, tiers.get(), request, locale).edit())
                 .queue();
     }
 

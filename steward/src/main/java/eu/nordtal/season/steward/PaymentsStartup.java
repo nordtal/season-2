@@ -21,6 +21,7 @@ import eu.nordtal.season.steward.config.StewardSpec;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 
@@ -40,15 +41,15 @@ final class PaymentsStartup {
      * @return the running loop, or {@code null} when there is no bank to poll
      */
     static @Nullable PaymentLoop start(
-            final StewardSpec config,
+            final Supplier<StewardSpec> config,
             final String bunqToken,
             final String url,
-            final Tiers tiers,
+            final Supplier<Tiers> tiers,
             final Database database,
             final Waiting waiting,
             final Duration timeout,
             final Scheduler scheduler) {
-        final StewardSpec.BunqSpec settings = config.bunq();
+        final StewardSpec.BunqSpec settings = config.get().bunq();
         final Duration poll = Duration.ofSeconds(settings.pollIntervalSeconds());
         if (bunqToken.isBlank()) {
             announce(database, false);
@@ -91,7 +92,7 @@ final class PaymentsStartup {
                         AlertBook.using(database.dataSource()),
                         Inbox.over(database.dataSource(), BankRequest.TABLE),
                         watermark,
-                        settings.recentPaymentCount(),
+                        () -> config.get().bunq().recentPaymentCount(),
                         waiting),
                 poll,
                 scheduler);

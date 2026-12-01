@@ -45,8 +45,8 @@ public final class AccessRoles {
 
     private final JDA jda;
     private final String guildId;
-    private final AccessSpec config;
-    private final GuildLanguages languages;
+    private final java.util.function.Supplier<AccessSpec> config;
+    private final java.util.function.Supplier<GuildLanguages> languages;
     private final GuildRoles roles;
     private final Withholding withholding;
     private final AccessDirectory access;
@@ -62,6 +62,21 @@ public final class AccessRoles {
             final String guildId,
             final AccessSpec config,
             final GuildLanguages languages,
+            final GuildRoles roles,
+            final Withholding withholding,
+            final AccessDirectory access,
+            final DocumentRenderer documents,
+            final AdminLog admin,
+            final Jdbi jdbi,
+            final Clock clock) {
+        this(jda, guildId, () -> config, () -> languages, roles, withholding, access, documents, admin, jdbi, clock);
+    }
+
+    public AccessRoles(
+            final JDA jda,
+            final String guildId,
+            final java.util.function.Supplier<AccessSpec> config,
+            final java.util.function.Supplier<GuildLanguages> languages,
             final GuildRoles roles,
             final Withholding withholding,
             final AccessDirectory access,
@@ -225,7 +240,7 @@ public final class AccessRoles {
      * The {@code expiry_notice} row is written first, so a crash loses one message instead of repeating all.
      */
     public void sweepExpiryNotices() {
-        final int leadHours = config.expiryReminderLeadDays() * 24;
+        final int leadHours = config.get().expiryReminderLeadDays() * 24;
 
         for (final AccessDeadline deadline : dao.endingWithin(leadHours)) {
             if (!claim(deadline, "SOON")) {
@@ -354,7 +369,7 @@ public final class AccessRoles {
 
     /** Returns the language's join channel as a mention, or an empty text where it has none. */
     private String joinChannel(final Locale locale) {
-        final String id = languages.forLocale(locale).linkChannelId();
+        final String id = languages.get().forLocale(locale).linkChannelId();
         return Configured.isSet(id) ? "<#" + id + ">" : "";
     }
 

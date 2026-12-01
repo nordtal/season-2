@@ -165,6 +165,9 @@ public final class ProxyPlugin {
             NetworkSpec network,
             Messages messages,
             DatabaseSettings settings,
+            Setting<eu.nordtal.season.settings.ColoursSpec> coloursSetting,
+            AtomicReference<ToneColours> colours,
+            Setting<LanguageAndTimeSpec> languageAndTime,
             Setting<PlayersSpec> players,
             Setting<PrestigeSpec> prestigeSetting,
             Setting<SeasonSpec> season,
@@ -239,18 +242,22 @@ public final class ProxyPlugin {
                 new AtomicReference<>(publishedPackStore.readAll());
         final Setting<QueueSpec> queue =
                 settings.load(Group.of("queue", QueueSpec.class).whileRunning());
-        final ToneColours colours =
-                ToneColours.parse(Colours.declared(settings.load(Colours.GROUP).get()), logger::warn);
+        final Setting<eu.nordtal.season.settings.ColoursSpec> coloursSetting = settings.load(Colours.GROUP);
+        final ToneColours initialColours = ToneColours.parse(Colours.declared(coloursSetting.get()), logger::warn);
+        final AtomicReference<ToneColours> colours = new AtomicReference<>(initialColours);
         final Setting<PlayersSpec> players = settings.load(NetworkSettings.PLAYERS);
         final Setting<PrestigeSpec> prestigeSetting = settings.load(NetworkSettings.PRESTIGE);
         prestige = NetworkSettings.prestige(prestigeSetting.get());
         final Setting<SeasonSpec> season = settings.load(NetworkSettings.SEASON);
-        final LanguageAndTimeSpec languageAndTime =
-                settings.load(NetworkSettings.LANGUAGE_AND_TIME).get();
-        languages = NetworkSettings.languages(languageAndTime);
+        final Setting<LanguageAndTimeSpec> languageAndTime = settings.load(NetworkSettings.LANGUAGE_AND_TIME);
+        languages = NetworkSettings.languages(languageAndTime.get());
         final Messages loadedMessages = Messages.load(
                         getClass().getClassLoader(), List.of("messages/database"), languages.locales())
-                .within(() -> NetworkSettings.environment("proxy", season.get(), languageAndTime, colours));
+                .within(() -> NetworkSettings.environment(
+                        "proxy",
+                        season.get(),
+                        languageAndTime.get(),
+                        java.util.Objects.requireNonNullElse(colours.get(), initialColours)));
         this.messages = loadedMessages;
         return new Loaded(
                 opened,
@@ -263,6 +270,9 @@ public final class ProxyPlugin {
                 network,
                 loadedMessages,
                 settings,
+                coloursSetting,
+                colours,
+                languageAndTime,
                 players,
                 prestigeSetting,
                 season,
@@ -743,6 +753,14 @@ public final class ProxyPlugin {
                     java.util.Objects.requireNonNullElse(loaded.publishedPacks().get(), Map.of()),
                     "resource pack changed");
             final var _ = packs.packChanged();
+        }
+        if (reloadSetting("network colours", loaded.coloursSetting())) {
+            loaded.colours()
+                    .set(ToneColours.parse(
+                            Colours.declared(loaded.coloursSetting().get()), logger::warn));
+        }
+        if (reloadSetting("language and time", loaded.languageAndTime())) {
+            languages = NetworkSettings.languages(loaded.languageAndTime().get());
         }
         reloadSetting("network setting", loaded.players());
         if (reloadSetting("prestige tiers", loaded.prestigeSetting())) {

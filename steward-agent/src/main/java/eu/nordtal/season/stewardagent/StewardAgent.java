@@ -66,6 +66,8 @@ public final class StewardAgent {
 
     private static final Duration REQUEST_RETENTION = Duration.ofDays(30);
 
+    static final Duration REQUEST_PURGE_INTERVAL = Duration.ofDays(1);
+
     private static final Duration MIGRATION_QUERY_BOUND = Duration.ofMinutes(30);
 
     private StewardAgent() {}
@@ -326,7 +328,7 @@ public final class StewardAgent {
     /**
      * Deletes the settled requests older than {@link #REQUEST_RETENTION} from every inbox except the run inbox.
      *
-     * It runs once at startup as the owner, because no other role may delete from the inboxes.
+     * It runs at startup and daily as the owner, because no other role may delete from the inboxes.
      */
     private static void clearOldRequests(final Database database) {
         for (final InboxTable<?> table : Inboxes.ALL) {
@@ -343,6 +345,11 @@ public final class StewardAgent {
                 log.warn("old requests not removed: table={}", table, failure);
             }
         }
+    }
+
+    /** Schedules daily pruning of settled ephemeral inbox requests. */
+    static Scheduler.Task scheduleRequestPurge(final Scheduler scheduler, final Runnable purge) {
+        return scheduler.every(REQUEST_PURGE_INTERVAL, REQUEST_PURGE_INTERVAL, purge);
     }
 
     /**
@@ -402,6 +409,7 @@ public final class StewardAgent {
             api.register(config);
             runRoutes.register(config);
         });
+        final Scheduler.Task dailyPurge = scheduleRequestPurge(scheduler, () -> clearOldRequests(database));
         try (api) {
             // Before the bootstrap, so a fresh stack's proxy starts with a pack to offer.
             final Optional<PackBuilds> pack =
@@ -442,6 +450,7 @@ public final class StewardAgent {
                 loop.serve();
             }
         } finally {
+            dailyPurge.cancel();
             app.stop();
         }
         return 0;

@@ -13,6 +13,19 @@ plugins {
 
 val libs = the<LibrariesForLibs>()
 
+val nettyVersion = libs.versions.netty.get()
+
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "io.netty" &&
+            (requested.version?.startsWith("4.1.") == true || requested.version?.startsWith("4.2.") == true)
+        ) {
+            useVersion(nettyVersion)
+            because("lifts transitive Netty 4.1 and 4.2 modules to a patched release")
+        }
+    }
+}
+
 group = "eu.nordtal"
 
 repositories {

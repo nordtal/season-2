@@ -38,6 +38,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -57,6 +58,7 @@ public final class SeasonRoutes {
     private final Data data;
     private final Function<Context, DiscordAuth.Account> accounts;
     private final Supplier<ServicesApi.Online> online;
+    private final Consumer<Context> stepUp;
     private final Clock clock;
 
     /** @param online the players online by service, read fresh */
@@ -64,10 +66,12 @@ public final class SeasonRoutes {
             final Data data,
             final Function<Context, DiscordAuth.Account> accounts,
             final Supplier<ServicesApi.Online> online,
+            final Consumer<Context> stepUp,
             final Clock clock) {
         this.data = data;
         this.accounts = accounts;
         this.online = online;
+        this.stepUp = stepUp;
         this.clock = clock;
     }
 
@@ -214,6 +218,9 @@ public final class SeasonRoutes {
         final Change ask = body(ctx);
         if (ask.on == null) {
             throw new BadRequestResponse("on is true to start maintenance and false to end it");
+        }
+        if (ask.on) {
+            stepUp.accept(ctx);
         }
         answer(ctx, data.season().setMaintenance(ask.on, actor(ctx), reason(ask)));
     }

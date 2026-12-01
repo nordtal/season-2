@@ -87,7 +87,7 @@ public final class Updates {
         if (kind == UpdateKind.SWITCH_MODE) {
             throw new BadRequestResponse("a mode switch is asked for at /api/season/switch");
         }
-        if (needsStepUp(kind)) {
+        if (needsStepUp(kind, ask.services)) {
             stepUp.accept(ctx);
         }
         if ((kind == UpdateKind.DOWN || kind == UpdateKind.RECREATE)
@@ -121,11 +121,12 @@ public final class Updates {
         ctx.status(202).json(describe(written, scope, RunRecord.EMPTY));
     }
 
-    /** Returns whether a run of this kind replaces, stops or destroys something without undo. */
-    static boolean needsStepUp(final UpdateKind kind) {
+    /** Returns whether a run replaces, stops or destroys something without undo, or restarts the whole network. */
+    static boolean needsStepUp(final UpdateKind kind, final @Nullable List<String> services) {
         return switch (kind) {
             case UPDATE, DOWN, RECREATE, DEPLOY, RESTORE, REMOVE_PLUGIN, INSTALL, SWITCH_MODE -> true;
-            case RESTART, START, BACKUP, LIVE_SWAP -> false;
+            case RESTART -> services == null || services.isEmpty();
+            case START, BACKUP, LIVE_SWAP -> false;
         };
     }
 

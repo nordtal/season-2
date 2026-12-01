@@ -281,7 +281,8 @@ public final class Web {
         this.authFlow = new AuthFlow(config, discord, data, this.sessions, admins, clock);
         this.updates = new Updates(data, ctx -> account(ctx).orElseThrow(), secondFactor::requireStepUp);
         this.pack = new PackApi(PackBuildStore.using(data.dataSource()));
-        this.season = new SeasonRoutes(data, ctx -> account(ctx).orElseThrow(), stack::online, clock);
+        this.season = new SeasonRoutes(
+                data, ctx -> account(ctx).orElseThrow(), stack::online, secondFactor::requireStepUp, clock);
         this.deployments = new AgentApi(agent, !agentToken.isBlank());
         this.backupDestinations = backupDestinationsOf(
                 config, agentToken, data, clock, () -> live.ring(Topic.BACKUP_DESTINATIONS, Topic.JOURNAL));

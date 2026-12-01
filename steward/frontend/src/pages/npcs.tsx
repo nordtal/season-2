@@ -1,4 +1,4 @@
-import { CopyIcon, DotsThreeIcon, PencilSimpleIcon, PlayIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
+import { CopyIcon, DotsThreeIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useParams } from "@tanstack/react-router"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -134,7 +134,7 @@ function RowActions({
         {row.view ? (
           <>
             <DropdownMenuItem onSelect={() => onPlay(row.npc)}>
-              <PlayIcon aria-hidden />
+              <TERM_ICON.start aria-hidden />
               {t("steward.npcs.play")}
             </DropdownMenuItem>
             <DropdownMenuItem disabled={duplicating} onSelect={() => onDuplicate(row.id)}>

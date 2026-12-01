@@ -22,7 +22,7 @@ const NPCS: NpcView[] = [
       equipment: {},
       dialogue: {
         start: "step-1",
-        steps: [{ id: "step-1", x: 24, y: 24, pages: [{ en: "Welcome.", de: "Willkommen." }], answers: [] }],
+        steps: [{ id: "step-1", x: 24, y: 24, pages: [{ en: "Welcome.", de: "Hello." }], answers: [] }],
       },
       skinModel: "CLASSIC",
       plate: { colour: "BLUE" },
@@ -32,7 +32,7 @@ const NPCS: NpcView[] = [
     version: 1,
     npc: {
       id: "00000000-0000-0000-0000-000000000002",
-      name: { en: "Merchant", de: "Händler" },
+      name: { en: "Merchant", de: "Trader" },
       place: { world: "world_nether", x: 5, y: 40, z: 12, yaw: 0 },
       pose: "STAND",
       pitch: 1,
@@ -40,8 +40,8 @@ const NPCS: NpcView[] = [
       dialogue: {
         start: "step-1",
         steps: [
-          { id: "step-1", x: 24, y: 24, pages: [{ en: "Trade?", de: "Handeln?" }], answers: [] },
-          { id: "step-2", x: 24, y: 120, pages: [{ en: "Farewell.", de: "Leb wohl." }], answers: [] },
+          { id: "step-1", x: 24, y: 24, pages: [{ en: "Trade?", de: "Deal?" }], answers: [] },
+          { id: "step-2", x: 24, y: 120, pages: [{ en: "Farewell.", de: "Bye." }], answers: [] },
         ],
       },
       skinModel: "SLIM",
@@ -67,7 +67,7 @@ describe("NpcsPage", () => {
 
     expect(await screen.findAllByText("Warden Runa")).toHaveLength(1)
     expect(screen.getByText("Merchant")).toBeTruthy()
-    expect(screen.getByText("Händler")).toBeTruthy()
+    expect(screen.getByText("Trader")).toBeTruthy()
     expect(screen.queryByText("Dialogue settings for every NPC")).toBeNull()
 
     const search = screen.getByRole<HTMLInputElement>("searchbox", { name: "Search NPCs" })

@@ -265,6 +265,7 @@ class AuditDirectoryIntegrationTest {
         written.put(new JournalDetail.RunCancelled(update, UpdateKind.UPDATE), JournalAction.CANCEL_RUN);
         written.put(new JournalDetail.BackupDownloaded("nordtal-1.dump", 3_500_000L), JournalAction.DOWNLOAD_BACKUP);
         written.put(new JournalDetail.BackupDownloaded("nordtal-2.dump", null), JournalAction.DOWNLOAD_BACKUP);
+        backupAccountDetails(written);
         written.put(new JournalDetail.Announced(List.of("en", "de")), JournalAction.ANNOUNCE);
         written.put(new JournalDetail.ObjectiveCompleted("first-diamond"), JournalAction.COMPLETE_OBJECTIVE);
         written.put(new JournalDetail.MilestoneUnlocked("nether"), JournalAction.UNLOCK_MILESTONE);
@@ -276,6 +277,23 @@ class AuditDirectoryIntegrationTest {
         written.put(new JournalDetail.TrackReset(null), JournalAction.RESET_TRACK);
 
         return written;
+    }
+
+    /** One detail of every backup account action, with and without a chosen account. */
+    private static void backupAccountDetails(final Map<JournalDetail, JournalAction> written) {
+        written.put(
+                new JournalDetail.BackupAccountConnected("backups@example.com", "Nordtal backups"),
+                JournalAction.CONNECT_BACKUP_ACCOUNT);
+        written.put(
+                new JournalDetail.BackupAccountDisconnected("backups@example.com"),
+                JournalAction.DISCONNECT_BACKUP_ACCOUNT);
+        written.put(
+                new JournalDetail.BackupAccountChosen("stack", "backups@example.com"),
+                JournalAction.CHOOSE_BACKUP_ACCOUNT);
+        written.put(new JournalDetail.BackupAccountChosen("plane", null), JournalAction.CHOOSE_BACKUP_ACCOUNT);
+        written.put(
+                new JournalDetail.RecoveryFileDownloaded("stack", "backups@example.com"),
+                JournalAction.DOWNLOAD_RECOVERY_FILE);
     }
 
     /** One detail of every season action. */

@@ -26,7 +26,11 @@ import io.javalin.http.BadRequestResponse;
 import io.javalin.http.Context;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -54,10 +58,59 @@ public final class Updates {
     }
 
     public void list(final Context ctx) {
-        // shortcut: one query set per run, up to 200 runs; read each fact table once per page when the list gets slow.
-        ctx.json(data.updates().recent(QueryLimit.of(ctx, 20, 200)).stream()
-                .map(this::describe)
+        final int limit = QueryLimit.of(ctx, 20, 200);
+        final Set<UpdateKind> kinds = parseKinds(ctx.queryParams("kind"));
+        final @Nullable Long before = parseBefore(ctx.queryParam("before"));
+        final List<UpdateRequest> fetched = data.updates().recent(kinds, before, limit + 1);
+        final boolean hasMore = fetched.size() > limit;
+        final List<UpdateRequest> page = hasMore ? fetched.subList(0, limit) : fetched;
+        if (hasMore && !page.isEmpty()) {
+            ctx.header("X-Next-Cursor", String.valueOf(page.getLast().id()));
+        }
+        if (page.isEmpty()) {
+            ctx.json(List.of());
+            return;
+        }
+        final List<Long> ids = page.stream().map(UpdateRequest::id).toList();
+        final Map<Long, List<String>> scopes = data.updates().scopesOf(ids);
+        final Map<Long, List<RunStep.Row>> steps = data.updates().stepSummariesOf(ids);
+        ctx.json(page.stream()
+                .map(run -> describeSummary(
+                        run, scopes.getOrDefault(run.id(), List.of()), steps.getOrDefault(run.id(), List.of())))
                 .toList());
+    }
+
+    private static Set<UpdateKind> parseKinds(final List<String> raw) {
+        final Set<UpdateKind> parsed = EnumSet.noneOf(UpdateKind.class);
+        for (final String param : raw) {
+            for (final String token : param.split(",", -1)) {
+                final String trimmed = token.trim();
+                if (trimmed.isEmpty()) {
+                    continue;
+                }
+                try {
+                    parsed.add(UpdateKind.valueOf(trimmed.toUpperCase(Locale.ROOT)));
+                } catch (final IllegalArgumentException unknown) {
+                    throw new BadRequestResponse(trimmed + " is not a kind of run");
+                }
+            }
+        }
+        return parsed;
+    }
+
+    private static @Nullable Long parseBefore(final @Nullable String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            final long value = Long.parseLong(raw.trim());
+            if (value <= 0) {
+                throw new BadRequestResponse("before must be a positive run id");
+            }
+            return value;
+        } catch (final NumberFormatException malformed) {
+            throw new BadRequestResponse(raw + " is not a run id");
+        }
     }
 
     public void active(final Context ctx) {
@@ -201,6 +254,14 @@ public final class Updates {
             List<RunStep.Archive> pruned) {
 
         static Step of(final RunStep.Row row) {
+            return build(row, true);
+        }
+
+        static Step summaryOf(final RunStep.Row row) {
+            return build(row, false);
+        }
+
+        private static Step build(final RunStep.Row row, final boolean detailed) {
             return new Step(
                     row.seq(),
                     row.step(),
@@ -209,19 +270,28 @@ public final class Updates {
                     row.finished(),
                     row.outcome(),
                     row.reason(),
-                    RunLines.of(row),
+                    detailed ? RunLines.of(row) : List.of(),
                     row.changes(),
-                    row.players(),
-                    row.imagesRemoved(),
-                    row.cacheFreed(),
-                    row.offsite(),
-                    row.saved(),
-                    row.pruned());
+                    detailed ? row.players() : List.of(),
+                    detailed ? row.imagesRemoved() : List.of(),
+                    detailed ? row.cacheFreed() : null,
+                    detailed ? row.offsite() : null,
+                    detailed ? row.saved() : List.of(),
+                    detailed ? row.pruned() : List.of());
         }
     }
 
     /** The answer of {@code GET /api/updates/active}, with {@code null} when no run is open. */
     public record ActiveRun(@Nullable Run run) {}
+
+    private static Run describeSummary(
+            final UpdateRequest request, final List<String> scope, final List<RunStep.Row> steps) {
+        return describeRun(
+                request,
+                scope,
+                request.stage(),
+                steps.stream().map(Step::summaryOf).toList());
+    }
 
     Run describe(final UpdateRequest request) {
         return describe(data.updates(), request);
@@ -234,6 +304,18 @@ public final class Updates {
 
     /** Returns the run for {@code scope}, and an empty scope means the whole network. */
     public static Run describe(final UpdateRequest request, final List<String> scope, final RunRecord record) {
+        return describeRun(
+                request,
+                scope,
+                record.stage(),
+                record.steps().stream().map(Step::of).toList());
+    }
+
+    private static Run describeRun(
+            final UpdateRequest request,
+            final List<String> scope,
+            final @Nullable RunStage stage,
+            final List<Step> steps) {
         return new Run(
                 request.id(),
                 request.kind(),
@@ -247,8 +329,8 @@ public final class Updates {
                 request.moving(),
                 request.started(),
                 request.finished(),
-                record.stage(),
-                record.steps().stream().map(Step::of).toList());
+                stage,
+                steps);
     }
 
     /**

@@ -66,6 +66,13 @@ interface UpdateDao {
     @SqlQuery("SELECT service FROM run_service WHERE run = :id AND named ORDER BY service")
     List<String> scope(@Bind("id") long id);
 
+    /** Returns the named services for every run in {@code runs}. */
+    @SqlQuery("SELECT run, service FROM run_service WHERE run = ANY(:runs) AND named ORDER BY run, service")
+    @RegisterConstructorMapper(ScopeRow.class)
+    List<ScopeRow> scopes(@Bind("runs") Long[] runs);
+
+    record ScopeRow(long run, String service) {}
+
     /** Names the services a new request is for. Steward may insert them, but not update them. */
     @SqlUpdate("""
             INSERT INTO run_service (run, service, moving, named)
@@ -86,6 +93,20 @@ interface UpdateDao {
 
     @SqlQuery(RUN + "ORDER BY id DESC LIMIT :limit")
     java.util.List<UpdateRequest> recent(@Bind("limit") int limit);
+
+    /** Returns newest runs filtered by optional kinds and exclusive upper id cursor. */
+    @SqlQuery(RUN + """
+            WHERE (cast(:kinds AS text[]) IS NULL OR r.kind = ANY(cast(:kinds AS text[])))
+              AND (cast(:before AS bigint) IS NULL OR r.id < cast(:before AS bigint))
+            ORDER BY r.id DESC
+            LIMIT :limit
+            """)
+    java.util.List<UpdateRequest> recentFiltered(
+            @Bind("kinds") String @Nullable [] kinds, @Bind("before") @Nullable Long before, @Bind("limit") int limit);
+
+    /** Returns whether any run of {@code kind} was requested at or after {@code since}. */
+    @SqlQuery("SELECT EXISTS (SELECT 1 FROM steward_inbox WHERE kind = :kind AND requested >= :since)")
+    boolean hasRunSince(@Bind("kind") String kind, @Bind("since") Instant since);
 
     @SqlQuery("SELECT coalesce(max(id), 0) FROM steward_inbox")
     long latestId();

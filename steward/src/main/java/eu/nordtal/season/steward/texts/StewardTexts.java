@@ -86,8 +86,6 @@ public interface StewardTexts {
 
         NpcsPage npcs();
 
-        BackupDialogs backupSettings();
-
         ShortcutsTexts shortcuts();
 
         SystemPage system();

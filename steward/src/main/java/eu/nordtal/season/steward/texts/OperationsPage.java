@@ -149,6 +149,7 @@ public interface OperationsPage {
     /** A stage on the run page's rail, which gathers the step kinds of one part of a run. */
     enum Stage {
         RESOLVE,
+        PREPARE,
         STANDBY,
         COUNTDOWN,
         PLAYERS,

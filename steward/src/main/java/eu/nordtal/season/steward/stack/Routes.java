@@ -212,7 +212,7 @@ public final class Routes {
 
         config.routes.get("/api/schedule", ctx -> ctx.json(api.schedule()), Gate.KEY_HELD);
 
-        config.routes.get("/api/backups", ctx -> ctx.json(api.archives()), Gate.KEY_HELD);
+        config.routes.get("/api/backups", ctx -> ctx.json(api.backupCatalogue()), Gate.KEY_HELD);
         config.routes.get("/api/backups/summary", ctx -> ctx.json(api.backupSummary()), Gate.KEY_HELD);
 
         config.routes.get(

@@ -90,4 +90,10 @@ public interface UpdatesPage {
 
     @Name("No day")
     MessageRef noDay();
+
+    @Name("More actions")
+    MessageRef moreActions();
+
+    @Name("Load older runs")
+    MessageRef loadMore();
 }

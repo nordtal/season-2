@@ -566,6 +566,10 @@ export type Backup = {
   restoresInto?: string
   offsite: boolean
   inBackup: boolean
+  runId?: number
+  volume?: string
+  stopVerified?: boolean
+  tookMillis?: number
 }
 
 export type BackupSummary = {

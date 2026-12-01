@@ -236,7 +236,7 @@ public final class Steward {
             // Starts after the readiness marker, so an interface failure cannot keep the servers down.
             final Web web = startWeb(configs, stack, agent, data, scheduler);
             try {
-                schedules.arm();
+                schedules.boot();
                 return serveWithApi(configs, database, scheduler, schedules, web::listen);
             } finally {
                 web.stop();

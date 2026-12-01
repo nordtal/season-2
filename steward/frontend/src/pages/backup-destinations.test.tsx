@@ -115,6 +115,36 @@ describe("BackupDestinationsPanel", () => {
     expect(screen.queryByRole("button", { name: "Connect Google account" })).toBeNull()
   })
 
+  it("hides the series destination selects when no Google account is connected", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend(destinations({ accounts: [], repositories: [], series: [{ series: "stack" }, { series: "plane" }] }), []),
+    )
+    draw()
+
+    expect(await screen.findByText("No Google account connected")).toBeTruthy()
+    expect(screen.queryByRole("combobox", { name: "Stack backups copy to" })).toBeNull()
+    expect(screen.queryByRole("combobox", { name: "Plane backups copy to" })).toBeNull()
+  })
+
+  it("keeps series pickers visible when no account is connected if a series still has an error or assignment", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend(
+        destinations({
+          accounts: [],
+          repositories: [],
+          series: [{ series: "stack", accountId: "acc-1", lastError: "Token expired" }, { series: "plane" }],
+        }),
+        [],
+      ),
+    )
+    draw()
+
+    expect(await screen.findByRole("combobox", { name: "Stack backups copy to" })).toBeTruthy()
+    expect(screen.getByText(/Token expired/)).toBeTruthy()
+  })
+
   it("shows where each series copies, how it copied last and which recovery files are left", async () => {
     vi.stubGlobal("fetch", backend(destinations(), []))
     draw()

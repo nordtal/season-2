@@ -591,6 +591,27 @@ class UpdateDirectoryIntegrationTest {
     }
 
     @Test
+    void hasRunSinceFiltersByKindAndRequestedBoundary() {
+        assertFalse(updates.hasRunSince(UpdateKind.BACKUP, Instant.EPOCH));
+
+        final UpdateRequest backup = queued(UpdateKind.BACKUP, Actor.HOST, Duration.ZERO);
+        final Instant requested = backup.requested();
+
+        assertTrue(updates.hasRunSince(UpdateKind.BACKUP, requested), "requested >= since is inclusive");
+        assertTrue(updates.hasRunSince(UpdateKind.BACKUP, requested.minusSeconds(1)));
+        assertFalse(updates.hasRunSince(UpdateKind.BACKUP, requested.plusMillis(1)));
+        assertFalse(
+                updates.hasRunSince(UpdateKind.UPDATE, requested.minusSeconds(60)),
+                "a backup row must not match an update query");
+
+        final UpdateRequest update = queued(UpdateKind.UPDATE, Actor.HOST, Duration.ZERO);
+        assertTrue(updates.hasRunSince(UpdateKind.UPDATE, update.requested()));
+        assertFalse(
+                updates.hasRunSince(UpdateKind.BACKUP, requested.plusMillis(1)),
+                "a newer run of another kind must not satisfy the backup check");
+    }
+
+    @Test
     void latestIdOfAnEmptyTableIsZero() {
         assertEquals(
                 0L,

@@ -123,21 +123,11 @@ export function ChangedCount({ count }: { count: number }) {
   )
 }
 
-const BACKUP_EXTRA_KEYS = [
-  "retention.daily",
-  "retention.weekly",
-  "retention.monthly",
-  "retention.collapse-after-days",
-] as const
-
-/**
- * Edits either the backup schedule and retention (`network/backup`) or the update schedule (`steward/steward`).
- */
-export function ScheduleDialog({ job, empty, noDay }: { job: "backup" | "update"; empty: string; noDay: string }) {
-  const groupId: GroupId = job === "backup" ? "network/backup" : "steward/steward"
-  const atKey = job === "backup" ? "at" : "update.at"
-  const daysKey = job === "backup" ? "days" : "update.days"
-  const extraKeys = job === "backup" ? BACKUP_EXTRA_KEYS : ([] as const)
+/** Edits the update schedule of `steward/steward`. */
+export function ScheduleDialog({ empty, noDay }: { empty: string; noDay: string }) {
+  const groupId: GroupId = "steward/steward"
+  const atKey = "update.at"
+  const daysKey = "update.days"
   const [open, setOpen] = useState(false)
 
   const { file, document, pending } = useGroupConfig(groupId)
@@ -163,15 +153,6 @@ export function ScheduleDialog({ job, empty, noDay }: { job: "backup" | "update"
   const changes: Record<string, Json> = {}
   if (draft[atKey] !== undefined && draft[atKey] !== storedAt) changes[atKey] = draft[atKey]
   if (daysChanged) changes[daysKey] = days
-  for (const key of extraKeys) {
-    const raw = readPath(values, key)
-    const stored = typeof raw === "number" ? String(raw) : ""
-    const typed = draft[key]
-    if (typed !== undefined && typed.trim() !== "" && typed !== stored) {
-      const parsed = Number(typed.trim())
-      if (!Number.isNaN(parsed)) changes[key] = parsed
-    }
-  }
   const count = Object.keys(changes).length
   const saving = save.isPending
   const writable = Boolean(document?.writable)
@@ -207,7 +188,7 @@ export function ScheduleDialog({ job, empty, noDay }: { job: "backup" | "update"
         </ResponsiveDialogHeader>
 
         {pending ? (
-          <Loading rows={job === "backup" ? 5 : 3} />
+          <Loading rows={3} />
         ) : !document ? (
           <Empty title={empty} />
         ) : (
@@ -232,26 +213,6 @@ export function ScheduleDialog({ job, empty, noDay }: { job: "backup" | "update"
                 onChange={(event) => setDraft((was) => ({ ...was, [atKey]: event.target.value }))}
               />
             </div>
-            {extraKeys.map((key) => {
-              const raw = readPath(values, key)
-              const stored = typeof raw === "number" ? String(raw) : ""
-              const leaf = key.split(".").at(-1) ?? key
-              const label = schema.children?.retention?.children?.[leaf]?.label ?? leaf
-              return (
-                <div key={key} className="flex flex-col gap-1.5">
-                  <Label htmlFor={key}>{label}</Label>
-                  <Input
-                    id={key}
-                    type="number"
-                    inputMode="numeric"
-                    className="tnum"
-                    value={draft[key] ?? stored}
-                    disabled={!writable || saving}
-                    onChange={(event) => setDraft((was) => ({ ...was, [key]: event.target.value }))}
-                  />
-                </div>
-              )
-            })}
             {save.error ? <Failure error={save.error} write /> : null}
           </div>
         )}

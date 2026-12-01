@@ -184,6 +184,49 @@ class WebRoutesTest extends WebTestSupport {
         assertEquals(400, refused.statusCode(), refused.body());
     }
 
+    @Test
+    void updatesListFiltersByKindsAndPaginatesByCursor() throws Exception {
+        settleOpenRuns();
+        final HttpResponse<String> first = post("/api/updates", "{\"kind\":\"BACKUP\"}");
+        assertEquals(202, first.statusCode(), first.body());
+        final long firstId =
+                GSON.fromJson(first.body(), JsonObject.class).get("id").getAsLong();
+        settleOpenRuns();
+
+        final HttpResponse<String> second = post("/api/updates", "{\"kind\":\"START\",\"services\":[\"smp\"]}");
+        assertEquals(202, second.statusCode(), second.body());
+        final long secondId =
+                GSON.fromJson(second.body(), JsonObject.class).get("id").getAsLong();
+        settleOpenRuns();
+
+        final JsonArray backupsOnly =
+                GSON.fromJson(get("/api/updates?kind=BACKUP").body(), JsonArray.class);
+        assertTrue(backupsOnly.size() >= 1);
+        for (final var item : backupsOnly) {
+            assertEquals("BACKUP", item.getAsJsonObject().get("kind").getAsString());
+        }
+
+        final JsonArray combined =
+                GSON.fromJson(get("/api/updates?kind=BACKUP&kind=START&limit=2").body(), JsonArray.class);
+        assertEquals(2, combined.size());
+        assertEquals(secondId, combined.get(0).getAsJsonObject().get("id").getAsLong());
+        assertEquals(firstId, combined.get(1).getAsJsonObject().get("id").getAsLong());
+
+        final HttpResponse<String> pageOne = get("/api/updates?kind=BACKUP,START&limit=1");
+        assertEquals(200, pageOne.statusCode());
+        assertEquals(
+                java.util.Optional.of(String.valueOf(secondId)),
+                pageOne.headers().firstValue("X-Next-Cursor"));
+
+        final JsonArray pageTwo = GSON.fromJson(
+                get("/api/updates?kind=BACKUP,START&limit=1&before=" + secondId).body(), JsonArray.class);
+        assertEquals(1, pageTwo.size());
+        assertEquals(firstId, pageTwo.get(0).getAsJsonObject().get("id").getAsLong());
+
+        assertEquals(400, get("/api/updates?kind=NO_SUCH_KIND").statusCode());
+        assertEquals(400, get("/api/updates?before=not-a-number").statusCode());
+    }
+
     /** A grant of six million years is refused as a slip of the keyboard, and the cap is a decade. */
     @Test
     void anAbsurdGrantIsRefused() throws Exception {

@@ -179,6 +179,9 @@ public interface SettingsKit {
     @Name("Appearance sounds")
     MessageRef appearanceSounds();
 
+    @Name("Backup settings")
+    MessageRef backupSettings();
+
     @Name("Backup schedule")
     MessageRef backupSchedule();
 

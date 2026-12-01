@@ -95,6 +95,8 @@ type Options = {
   body?: unknown
   headers?: Record<string, string>
   signal?: AbortSignal
+  /** Called with the response headers on a successful answer. */
+  onHeaders?: (headers: Headers) => void
 }
 
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
@@ -136,6 +138,7 @@ async function send<T>(path: string, options: Options = {}): Promise<T> {
   }
 
   if (response.status === 204) {
+    options.onHeaders?.(response.headers)
     return shapedAs(undefined, (value): value is T => value === undefined, path)
   }
 
@@ -151,6 +154,7 @@ async function send<T>(path: string, options: Options = {}): Promise<T> {
     throw new ApiError(response.status, message, where, detail, code, body)
   }
 
+  options.onHeaders?.(response.headers)
   return shapedAs(parsed, (value): value is T => value !== undefined, path)
 }
 

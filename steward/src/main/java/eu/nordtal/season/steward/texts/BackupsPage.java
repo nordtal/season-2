@@ -40,11 +40,64 @@ public interface BackupsPage {
     @Name("None finished")
     MessageRef noneFinished();
 
+    /** How much of a backup run has been copied offsite. */
+    enum OffsiteState {
+        ALL,
+        PARTIAL,
+        NONE
+    }
+
     @Name("Storage available")
     MessageRef storage();
 
-    @Name("Not tracked")
-    MessageRef notTracked();
+    @Name("Free disk space")
+    MessageRef storageFree(@Arg("free") @Example("42.5 GiB") String free);
+
+    @Name("Disk space used of total")
+    MessageRef storageOf(
+            @Arg("used") @Example("18.2 GiB") String used, @Arg("total") @Example("60.7 GiB") String total);
+
+    @Name("Disk space unavailable")
+    MessageRef storageUnavailable();
+
+    @Name("Archives count and total size")
+    MessageRef archivesSummary(@Arg("count") @Example("4") int count, @Arg("size") @Example("2.4 GiB") String size);
+
+    @Name("Offsite copy state")
+    MessageRef offsiteState(@Arg("offsite") OffsiteState offsite);
+
+    @Name("Stop not verified")
+    MessageRef stopUnverified();
+
+    @Name("Archive group for a run")
+    MessageRef archiveGroupRun(@Arg("id") @Example("42") long id);
+
+    @Name("Archive group without a run")
+    MessageRef archiveGroupUncatalogued();
+
+    @Name("Archive group still being written")
+    MessageRef archiveGroupPartial();
+
+    @Name("Archive actions")
+    MessageRef archiveActions(@Arg("file") @Example("nordtal-s2_mc-smp-20260917T044500Z.tar.zst") String file);
+
+    @Name("No archives on disk")
+    MessageRef noArchivesOnDisk();
+
+    @Name("Offsite copy present")
+    MessageRef offsite();
+
+    @Name("Local copy only")
+    MessageRef localOnly();
+
+    @Name("Load older runs")
+    MessageRef loadMore();
+
+    @Name("Show all backup runs")
+    MessageRef showAllRuns(@Arg("count") @Example("12") int count);
+
+    @Name("Show fewer backup runs")
+    MessageRef showFewerRuns();
 
     @Name("Next")
     MessageRef next();

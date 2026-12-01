@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { UseQueryOptions } from "@tanstack/react-query"
 
 import {
@@ -249,7 +249,7 @@ export function useBackups(enabled = true) {
   return useQuery({
     queryKey: keys.backups,
     queryFn: () => api<Backup[]>("/api/backups"),
-    ...live("RUNS"),
+    ...live("RUNS", "BACKUP_DESTINATIONS"),
     enabled,
   })
 }
@@ -258,7 +258,7 @@ export function useBackupSummary(enabled = true) {
   return useQuery({
     queryKey: keys.backupSummary,
     queryFn: () => api<BackupSummary>("/api/backups/summary"),
-    ...live("RUNS"),
+    ...live("RUNS", "BACKUP_DESTINATIONS"),
     enabled,
   })
 }
@@ -290,6 +290,31 @@ export function useRuns(limit = 20, enabled = true) {
   return useQuery({
     queryKey: keys.runs(limit),
     queryFn: () => api<Run[]>(`/api/updates?limit=${limit}`),
+    ...live("RUNS"),
+    enabled,
+  })
+}
+
+/** Cursor-paginated runs query filtered by kinds on the server and paged by `X-Next-Cursor`. */
+export function usePagedRuns(kinds: readonly string[], pageSize: number, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: keys.pagedRuns(pageSize, kinds),
+    initialPageParam: undefined as number | undefined,
+    queryFn: async ({ pageParam }) => {
+      const params = new URLSearchParams({ limit: String(pageSize) })
+      for (const kind of kinds) params.append("kind", kind)
+      if (pageParam !== undefined) params.set("before", String(pageParam))
+      let rawCursor: string | null = null
+      const data = await api<Run[]>(`/api/updates?${params.toString()}`, {
+        onHeaders: (headers) => {
+          rawCursor = headers.get("X-Next-Cursor")
+        },
+      })
+      const parsed = rawCursor ? Number(rawCursor) : Number.NaN
+      const nextCursor = Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
+      return { items: data, nextCursor }
+    },
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
     ...live("RUNS"),
     enabled,
   })

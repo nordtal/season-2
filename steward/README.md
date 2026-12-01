@@ -47,7 +47,9 @@ a statement without a grant fails in `check`.
 ## What it does
 
 - **Runs:** The agent writes the stage of a run into its `steward_inbox` row and each step into
-  `run_step`, and the interface follows the run on `nordtal_update`.
+  `run_step`. Run lifecycle changes and ended `VERIFY` steps notify `nordtal_update`, where
+  steward, steward-agent, the proxy and the bot's update feed listen. Every step start and end
+  notifies `nordtal_run_step`, where Steward's live run view listens.
 - **Containers and images:** The agent supplies state, health and the last sample. A console suggests
   commands from the `command_tree` of its server. An image whose registry did not answer shows as
   unchecked.

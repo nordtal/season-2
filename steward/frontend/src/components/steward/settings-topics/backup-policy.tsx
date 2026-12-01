@@ -2,7 +2,7 @@ import { FormSection } from "@/components/steward/form-section"
 import { DaysSetting, NumberSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
-import { useSettingGroup } from "@/lib/use-setting-group"
+import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
 
 /** Consolidated backup schedule, retention windows, disk budget, and database dump settings. */
@@ -10,6 +10,25 @@ export function BackupPolicySettings({ title, focus }: TopicViewProps) {
   const backup = useSettingGroup("network/backup")
   return (
     <SettingsWorkspace title={title} groups={[backup]} focus={focus}>
+      <BackupPolicyFields backup={backup} />
+    </SettingsWorkspace>
+  )
+}
+
+/** Embedded backup settings panel for the scrolling Backups page, without fixed-height nested scrolling. */
+export function BackupPolicyPanel({ title }: { title: string }) {
+  const backup = useSettingGroup("network/backup")
+  return (
+    <SettingsWorkspace title={title} groups={[backup]} embedded>
+      <BackupPolicyFields backup={backup} />
+    </SettingsWorkspace>
+  )
+}
+
+/** Reusable backup policy fields shared between Network settings and the inline Backups panel. */
+export function BackupPolicyFields({ backup }: { backup: SettingGroupState<"network/backup"> }) {
+  return (
+    <>
       <FormSection title={t("steward.settings-kit.backup-schedule")} columns={2}>
         <TextSetting group={backup} path="at" mono width="sm" placeholder="04:45" />
         <DaysSetting group={backup} path="days" className="sm:col-span-2" />
@@ -26,6 +45,6 @@ export function BackupPolicySettings({ title, focus }: TopicViewProps) {
         <NumberSetting group={backup} path="budget-percent" unit={t("steward.settings-kit.unit-percent")} />
         <NumberSetting group={backup} path="keep-free-percent" unit={t("steward.settings-kit.unit-percent")} />
       </FormSection>
-    </SettingsWorkspace>
+    </>
   )
 }

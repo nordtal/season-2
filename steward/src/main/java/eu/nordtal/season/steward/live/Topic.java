@@ -76,7 +76,7 @@ public enum Topic {
     /** Returns the channels whose notifications mark this topic dirty. */
     public Set<Channel> channels() {
         return switch (this) {
-            case RUNS -> Set.of(Channel.UPDATE);
+            case RUNS -> Set.of(Channel.UPDATE, Channel.RUN_STEP);
             case REQUESTS -> Set.of(Channel.SERVER, Channel.BOT);
             case JOURNAL ->
                 Set.of(

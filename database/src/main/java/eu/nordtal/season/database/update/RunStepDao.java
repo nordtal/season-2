@@ -17,7 +17,7 @@ import org.jdbi.v3.sqlobject.statement.UseRowMapper;
 import org.jspecify.annotations.Nullable;
 
 /** The SQL of the steps and facts of a run. {@link UpdateDirectory} is its API. */
-@Notifies(Channel.UPDATE)
+@Notifies(Channel.RUN_STEP)
 interface RunStepDao {
 
     /** Returns the steps of the run in the order they began. */
@@ -38,28 +38,39 @@ interface RunStepDao {
         }
     }
 
-    /** Writes a step that begins now, numbered after the last step of the run. */
+    /** Writes a step that begins now, numbered after the last step of the run, and announces the change. */
     @SqlQuery("""
-            INSERT INTO run_step (run, seq, step, service)
-            SELECT :run, coalesce(max(seq), 0) + 1, :step, :service FROM run_step WHERE run = :run
-            RETURNING id
+            WITH inserted AS (
+                INSERT INTO run_step (run, seq, step, service)
+                SELECT :run, coalesce(max(seq), 0) + 1, :step, :service FROM run_step WHERE run = :run
+                RETURNING id
+            ), announced AS (
+                SELECT pg_notify(:channel, '') FROM inserted
+            )
+            -- announced runs only because it is referenced here
+            SELECT (SELECT id FROM inserted) + 0 * (SELECT count(*) FROM announced)
             """)
     long begin(@Bind("run") long run, @Bind("step") String step, @Bind("service") @Nullable String service);
 
     /**
-     * Ends a step of that run that is open. A step that ended gives zero.
-     * An ended {@code VERIFY} is announced, because a proxy routes to a service again once it passed.
+     * Ends a step of that run that is open and announces the transition on {@link Channel#RUN_STEP}.
+     * An ended {@code VERIFY} also announces on {@link Channel#UPDATE}, because a proxy routes to a
+     * service again once it passed. A step that already ended gives zero.
      */
     @SqlQuery("""
             WITH ended AS (
                 UPDATE run_step SET finished = now(), outcome = :outcome, reason = :reason, exit_code = :exitCode
                 WHERE id = :step AND run = :run AND finished IS NULL
                 RETURNING step
-            ), announced AS (
-                SELECT pg_notify(:channel, '') FROM ended WHERE step = 'VERIFY'
+            ), announced_step AS (
+                SELECT pg_notify(:channel, '') FROM ended
+            ), announced_verify AS (
+                SELECT pg_notify('nordtal_update', '') FROM ended WHERE step = 'VERIFY'
             )
-            -- announced runs only because it is referenced here
-            SELECT (SELECT count(*) FROM ended)::int + 0 * (SELECT count(*) FROM announced)::int
+            -- announced_step and announced_verify run only because they are referenced here
+            SELECT (SELECT count(*) FROM ended)::int
+                    + 0 * (SELECT count(*) FROM announced_step)::int
+                    + 0 * (SELECT count(*) FROM announced_verify)::int
             """)
     int end(
             @Bind("run") long run,
@@ -72,9 +83,24 @@ interface RunStepDao {
     @SqlUpdate("UPDATE run_step SET refusal = :answer WHERE id = :step AND reason = 'REFUSED'")
     void refusal(@Bind("step") long step, @Bind("answer") String answer);
 
-    @SqlUpdate("""
-            UPDATE run_step SET finished = now(), outcome = :outcome, reason = :reason
-            WHERE run = :run AND finished IS NULL
+    /**
+     * Ends every open step of that run and announces each transition on {@link Channel#RUN_STEP}.
+     * Any ended {@code VERIFY} also announces on {@link Channel#UPDATE}.
+     */
+    @SqlQuery("""
+            WITH ended AS (
+                UPDATE run_step SET finished = now(), outcome = :outcome, reason = :reason
+                WHERE run = :run AND finished IS NULL
+                RETURNING step
+            ), announced_step AS (
+                SELECT pg_notify(:channel, '') FROM ended
+            ), announced_verify AS (
+                SELECT pg_notify('nordtal_update', '') FROM ended WHERE step = 'VERIFY'
+            )
+            -- announced_step and announced_verify run only because they are referenced here
+            SELECT (SELECT count(*) FROM ended)::int
+                    + 0 * (SELECT count(*) FROM announced_step)::int
+                    + 0 * (SELECT count(*) FROM announced_verify)::int
             """)
     int endOpen(@Bind("run") long run, @Bind("outcome") String outcome, @Bind("reason") @Nullable String reason);
 
@@ -221,6 +247,47 @@ interface RunStepDao {
             long tookMillis,
             boolean stopVerified,
             RunStep.@Nullable PruneRule pruneRule) {}
+
+    @SqlQuery("""
+            SELECT run, id, seq, step, service, started, finished, outcome, reason, exit_code, refusal
+            FROM run_step WHERE run = ANY(:runs) ORDER BY run, seq
+            """)
+    @RegisterConstructorMapper(BatchStepRow.class)
+    List<BatchStepRow> rowsByRuns(@Bind("runs") Long[] runs);
+
+    /** A row of {@code run_step} with its owning run id for batched reads. */
+    record BatchStepRow(
+            long run,
+            long id,
+            int seq,
+            RunStep.Kind step,
+            @Nullable String service,
+            Instant started,
+            @Nullable Instant finished,
+            RunStep.@Nullable Outcome outcome,
+            RunStep.@Nullable Reason reason,
+            @Nullable Integer exitCode,
+            @Nullable String refusal) {}
+
+    @SqlQuery("""
+            SELECT c.step, c.artefact, c.version_from, c.version_to, c.image
+            FROM run_change c JOIN run_step s ON s.id = c.step WHERE s.run = ANY(:runs) ORDER BY c.step, c.artefact
+            """)
+    @RegisterConstructorMapper(ChangeRow.class)
+    List<ChangeRow> changesByRuns(@Bind("runs") Long[] runs);
+
+    /** Returns the catalogue metadata for the named archive files, joined with their saving run. */
+    @SqlQuery("""
+            SELECT s.run AS run_id, a.volume, a.file, a.bytes,
+                   cast(extract(epoch FROM a.took) * 1000 AS bigint) AS took_millis, a.stop_verified
+            FROM backup_archive a
+            JOIN run_step s ON s.id = a.saved_by
+            WHERE a.file = ANY(:files)
+            """)
+    @RegisterConstructorMapper(CataloguedRow.class)
+    List<CataloguedRow> cataloguedArchives(@Bind("files") String[] files);
+
+    record CataloguedRow(long runId, String volume, String file, long bytes, long tookMillis, boolean stopVerified) {}
 
     /** Sets the stage of every failed run to {@code FAILED}, where no statement wrote it. */
     @SqlUpdate("UPDATE steward_inbox SET stage = 'FAILED' WHERE status = 'FAILED' AND stage IS DISTINCT FROM 'FAILED'")

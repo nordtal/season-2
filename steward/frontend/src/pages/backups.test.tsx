@@ -8,6 +8,7 @@ import { BackupRunDetailPage, BackupsPage } from "@/pages/backups"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { asButton, asElement, asInput } from "@/lib/test-elements"
 import { changesOf, configSaved } from "@/lib/query-fixtures"
+import { t } from "@/lib/texts"
 import { documentOf } from "@/lib/setting-fixtures"
 
 function json(status: number, body: unknown): Response {
@@ -127,6 +128,16 @@ function backend(
       if (over.backupsDown) return json(500, { error: "The catalogue is not readable." })
       return json(200, over.backups ?? [backup()])
     }
+    if (url === "/api/backups/summary") {
+      return json(200, {
+        latestAt: "2026-09-17T04:45:00Z",
+        totalBytes: 1_500_000_000,
+        archiveCount: 1,
+        offsite: "all",
+        diskUsableBytes: 40_000_000_000,
+        diskTotalBytes: 100_000_000_000,
+      })
+    }
     if (url.startsWith("/api/backups/") && init?.method === "POST") {
       return json(202, { id: 7, kind: "RESTORE", archive: url })
     }
@@ -205,16 +216,18 @@ afterEach(() => {
 /** The table row that names a file. */
 const rowOf = async (file: string) => asElement((await screen.findByText(file)).closest("tr"))
 
-describe("BackupsPage - the schedule dialog carries the retention numbers now (item 9)", () => {
+describe("BackupsPage - the backup settings panel", () => {
   it("reads schedule and retention out of network/backup", async () => {
     vi.stubGlobal("fetch", backend({}))
     draw()
 
-    fireEvent.click(await screen.findByRole("button", { name: "Schedule" }))
-
-    const daily = asInput(await screen.findByLabelText("Daily"))
-    expect(daily.value).toBe("14")
-    expect(screen.getByDisplayValue("04:45")).toBeTruthy()
+    const panel = within(await screen.findByRole("region", { name: "Backup settings" }))
+    expect(asInput(await panel.findByLabelText(/^Daily/)).value).toBe("14")
+    expect(panel.getByDisplayValue("04:45")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Schedule" })).toBeNull()
+    const workspace = document.querySelector('[data-slot="settings-workspace"]')
+    expect(workspace).not.toBeNull()
+    expect(workspace?.className).not.toContain("lg:h-settings-workspace")
   })
 
   it("saves a retention change into network/backup", async () => {
@@ -230,66 +243,23 @@ describe("BackupsPage - the schedule dialog carries the retention numbers now (i
     )
     draw()
 
-    fireEvent.click(await screen.findByRole("button", { name: "Schedule" }))
-    fireEvent.change(asInput(await screen.findByLabelText("Daily")), { target: { value: "7" } })
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    const panel = within(await screen.findByRole("region", { name: "Backup settings" }))
+    fireEvent.change(asInput(await panel.findByLabelText(/^Daily/)), { target: { value: "7" } })
+    fireEvent.click(panel.getByRole("button", { name: "Save" }))
 
     await waitFor(() => expect(sent).toBeTruthy())
-    expect(sent).toEqual({ revision: "rev-1", changes: { "retention.daily": 7 } })
-  })
-
-  it("draws the weekdays the file actually chose, not seven decorative ones", async () => {
-    vi.stubGlobal("fetch", backend({}))
-    draw()
-
-    fireEvent.click(await screen.findByRole("button", { name: "Schedule" }))
-
-    expect((await screen.findByRole("button", { name: "Mon" })).getAttribute("aria-pressed")).toBe("true")
-    expect(screen.getByRole("button", { name: "Thu" }).getAttribute("aria-pressed")).toBe("true")
-    expect(screen.getByRole("button", { name: "Tue" }).getAttribute("aria-pressed")).toBe("false")
-  })
-
-  it("saves a picked weekday as a list, in the week's own order", async () => {
-    let sent: unknown
-    vi.stubGlobal(
-      "fetch",
-      backend({
-        put: (body) => {
-          sent = body
-          return json(200, configSaved(backupConfig()))
-        },
-      }),
-    )
-    draw()
-
-    fireEvent.click(await screen.findByRole("button", { name: "Schedule" }))
-    fireEvent.click(await screen.findByRole("button", { name: "Tue" }))
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
-
-    await waitFor(() => expect(sent).toBeTruthy())
-    /** In week order and as a list, because a list of one flattens to a scalar. */
-    expect(changesOf(sent).days).toEqual(["MONDAY", "TUESDAY", "THURSDAY"])
-  })
-
-  it("says so when every day has been turned off, because that is no backup at all", async () => {
-    vi.stubGlobal("fetch", backend({}))
-    draw()
-
-    fireEvent.click(await screen.findByRole("button", { name: "Schedule" }))
-    fireEvent.click(await screen.findByRole("button", { name: "Mon" }))
-    fireEvent.click(screen.getByRole("button", { name: "Thu" }))
-
-    expect(await screen.findByText(/Select a night to schedule automatic backups/i)).toBeTruthy()
+    expect(changesOf(sent)).toEqual({ "retention.daily": 7 })
   })
 })
 
 describe("BackupsPage - the numbers it opens with", () => {
-  it("says storage is not tracked rather than inventing a number for it", async () => {
+  it("shows real local backup disk capacity instead of not tracked", async () => {
     vi.stubGlobal("fetch", backend({}))
     draw()
 
     expect(await screen.findByText("Storage available")).toBeTruthy()
-    expect(screen.getByText("not tracked")).toBeTruthy()
+    expect(await screen.findByText(/free$/)).toBeTruthy()
+    expect(screen.queryByText("not tracked")).toBeNull()
   })
 
   it("says there is no nightly clock rather than drawing a next run there is none of", async () => {
@@ -298,6 +268,30 @@ describe("BackupsPage - the numbers it opens with", () => {
 
     expect(await screen.findByText("No nightly backup scheduled")).toBeTruthy()
   })
+
+  it("renders the disk archives catalogue directly on the backups page", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        backups: [
+          backup({
+            runId: 41,
+            volume: "nordtal-s2_mc-smp",
+            stopVerified: false,
+            offsite: true,
+          }),
+        ],
+      }),
+    )
+    draw()
+
+    expect(await screen.findByRole("link", { name: "Run #41" })).toBeTruthy()
+    expect(screen.getByText("Stop not verified")).toBeTruthy()
+    expect(screen.getByText("Offsite")).toBeTruthy()
+    expect(
+      screen.getByRole("button", { name: "Archive actions for nordtal-s2_mc-smp-20260917T044500Z.tar.zst" }),
+    ).toBeTruthy()
+  })
 })
 
 describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
@@ -305,7 +299,7 @@ describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
     vi.stubGlobal("fetch", backend({}))
     draw()
 
-    expect(await screen.findByText("Archives")).toBeTruthy()
+    expect((await screen.findAllByText("Archives")).length).toBeGreaterThanOrEqual(2)
     expect(screen.queryByText("Volumes")).toBeNull()
     expect(screen.queryByText("0 of 12")).toBeNull()
   })
@@ -374,7 +368,18 @@ describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
   })
 })
 
-describe("BackupsPage - the volumes panel and the archive listing are gone (items 5 & 6)", () => {
+describe("BackupsPage - the volumes panel is gone and archives read by volume", () => {
+  it("heads a group of only partial files as incomplete, not as an earlier backup", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({ backups: [backup({ name: "nordtal-s2_mc-smp-20260917T044500Z.tar.zst.partial", partial: true })] }),
+    )
+    draw()
+
+    expect(await screen.findByText(t("steward.backups.archive-group-partial"))).toBeTruthy()
+    expect(screen.queryByText(t("steward.backups.archive-group-uncatalogued"))).toBeNull()
+  })
+
   it("draws no separate volumes panel - the run's own steps already carry that", async () => {
     vi.stubGlobal("fetch", backend({}))
     draw()
@@ -383,11 +388,11 @@ describe("BackupsPage - the volumes panel and the archive listing are gone (item
     expect(screen.queryByRole("heading", { name: "Volumes" })).toBeNull()
   })
 
-  it("lists no archive files on the page itself any more", async () => {
+  it("names an archive by its volume, not by its file name", async () => {
     vi.stubGlobal("fetch", backend({}))
     draw()
-    await screen.findByText("Runs")
 
+    expect(await screen.findByText("nordtal-s2_mc-smp")).toBeTruthy()
     expect(screen.queryByText("nordtal-s2_mc-smp-20260917T044500Z.tar.zst")).toBeNull()
   })
 })

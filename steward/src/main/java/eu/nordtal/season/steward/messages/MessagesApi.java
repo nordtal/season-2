@@ -275,10 +275,13 @@ public final class MessagesApi {
     /** Returns {@code changed} with every building block that names one of them, in any language of any renderer. */
     private static Set<String> naming(final Set<String> changed, final List<DocumentsApi.Renderer> renderers) {
         final Set<String> keys = new TreeSet<>(changed);
+        final Set<String> allBlocks = new TreeSet<>(Messages.blocks().keySet());
+        renderers.forEach(
+                renderer -> allBlocks.addAll(renderer.messages().blockCatalog().keys()));
         boolean grew = true;
         while (grew) {
             grew = false;
-            for (final String key : Messages.blocks().keySet()) {
+            for (final String key : allBlocks) {
                 if (!keys.contains(key) && renderers.stream().anyMatch(renderer -> names(renderer, key, keys))) {
                     keys.add(key);
                     grew = true;

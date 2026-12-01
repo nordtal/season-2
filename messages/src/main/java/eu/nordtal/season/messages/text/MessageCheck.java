@@ -96,7 +96,13 @@ public final class MessageCheck {
     }
 
     public static List<String> errors(final String text, final Declaration declaration, final Mode mode) {
-        return check(text, declaration, mode).stream()
+        return errors(text, declaration, mode, PACKAGED_BLOCKS);
+    }
+
+    /** Returns the English error lines of {@code text} checked against {@code blocks}. */
+    public static List<String> errors(
+            final String text, final Declaration declaration, final Mode mode, final Filling.Blocks blocks) {
+        return check(text, declaration, mode, blocks).stream()
                 .filter(Problem::error)
                 .map(problem -> english(problem.text()))
                 .toList();

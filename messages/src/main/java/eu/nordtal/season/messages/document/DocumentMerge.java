@@ -1,5 +1,6 @@
 package eu.nordtal.season.messages.document;
 
+import eu.nordtal.season.messages.text.Filling;
 import eu.nordtal.season.messages.text.MessageCheck;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -7,6 +8,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
 /** Adapts an admin's document to a release that changed the packaged document it was written over.
@@ -38,6 +40,18 @@ public final class DocumentMerge {
 
     /** Returns the admin's document adapted to {@code packaged}, unless {@code replaced} is the packaged hash. */
     public static Merged merge(final Documents.Packaged packaged, final Document written, final String replaced) {
+        return merge(packaged, written, replaced, language -> MessageCheck.PACKAGED_BLOCKS);
+    }
+
+    /**
+     * Returns the admin's document adapted to {@code packaged}, validated against {@code blocks}.
+     * Returns {@code written} unchanged when {@code replaced} already equals {@code packaged.hash()}.
+     */
+    public static Merged merge(
+            final Documents.Packaged packaged,
+            final Document written,
+            final String replaced,
+            final Function<String, Filling.Blocks> blocks) {
         if (replaced.equals(packaged.hash())) {
             return new Merged(written, List.of());
         }
@@ -68,7 +82,7 @@ public final class DocumentMerge {
         }
         final Document document = new Document(merged);
         final List<String> problems =
-                DocumentCheck.errors(packaged.declaration(), document, MessageCheck.Mode.OVERRIDE);
+                DocumentCheck.errors(packaged.declaration(), document, MessageCheck.Mode.OVERRIDE, blocks);
         return problems.isEmpty()
                 ? new Merged(document, walk.adaptations)
                 : new Merged(packaged.document(), List.of(new Adaptation(Change.SET_ASIDE, problems.getFirst())));

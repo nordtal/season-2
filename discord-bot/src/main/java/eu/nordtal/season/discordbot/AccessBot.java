@@ -534,7 +534,7 @@ public class AccessBot implements AutoCloseable {
             log.info("status channels not set, sidebar status off");
         }
         MessageOverrideStore.using(database.dataSource()).follow(messages.raw(), hub);
-        documents.follow(hub, documentsChanged);
+        documents.follow(messages.raw(), hub, documentsChanged);
         settings.listen(hub, onboarding::settingsChanged);
         hub.start();
         return hub;

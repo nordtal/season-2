@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.messages.document.DocumentCheck;
 import eu.nordtal.season.messages.document.DocumentDeclaration;
+import eu.nordtal.season.messages.document.DocumentMerge;
 import eu.nordtal.season.messages.document.DocumentSpec;
+import eu.nordtal.season.messages.document.Documents;
 import eu.nordtal.season.messages.document.Line;
 import eu.nordtal.season.messages.document.Part;
 import eu.nordtal.season.messages.document.Text;
@@ -83,5 +85,30 @@ class AdminBlockTest {
                         MessageCheck.Mode.OVERRIDE,
                         language -> messages.blocks(Locale.forLanguageTag(language)))
                 .isEmpty());
+    }
+
+    @Test
+    void overrideReferencingAdminBlockAppliesAfterAdminBlocksLoadAndSurvivesDocumentMerge() {
+        final Messages messages = Messages.load("messages/terms", Locale.ENGLISH, Locale.GERMAN);
+        final List<String> packaged = messages.packaged("terms", "terms.access", Locale.ENGLISH);
+        messages.override(List.of(new MessageOverride(
+                "terms", "terms.access", "en", 0, "{@snippets.badge}", PackagedTexts.hash(packaged))));
+        final AdminBlock badge = new AdminBlock("snippets.badge", "Badge", List.of(), Map.of("en", "Access+"));
+        messages.adminBlocks(List.of(badge));
+        assertEquals("Access+", messages.format(Locale.ENGLISH, new MessageRef("terms.access", Map.of())));
+
+        final DocumentDeclaration docDecl = new DocumentDeclaration(
+                "discord", "badge-doc", "Badge doc", false, "Test", DocumentSpec.Shape.PLAIN, 0, Map.of(), List.of());
+        final Document packagedDoc = new Document(List.of(Part.text(
+                List.of(new Line(new Text(Map.of("en", List.of("Plain"))), null, null, null)))));
+        final Document adminDoc = new Document(List.of(Part.text(
+                List.of(new Line(new Text(Map.of("en", List.of("{@snippets.badge}"))), null, null, null)))));
+        final DocumentMerge.Merged merged = DocumentMerge.merge(
+                new Documents.Packaged(docDecl, packagedDoc),
+                adminDoc,
+                "previous-hash",
+                messages.blockCatalog().forDocumentCheck());
+        assertEquals(adminDoc, merged.document());
+        assertTrue(merged.adaptations().isEmpty());
     }
 }

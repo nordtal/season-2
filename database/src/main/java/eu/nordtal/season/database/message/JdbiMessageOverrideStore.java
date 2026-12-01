@@ -29,8 +29,8 @@ final class JdbiMessageOverrideStore implements MessageOverrideStore {
 
     @Override
     public void follow(final Messages messages, final SignalHub hub) {
-        MessageOverrideStore.super.follow(messages, hub);
         adminBlocks.follow(messages, hub);
+        MessageOverrideStore.super.follow(messages, hub);
     }
 
     @Override

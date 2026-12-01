@@ -77,7 +77,7 @@ public final class Messages {
 
     private volatile List<MessageOverride> overrides = List.of();
 
-    private volatile Map<String, ParsedAdminBlock> adminBlocks = Map.of();
+    private final BlockCatalog blockCatalog;
 
     private volatile Map<String, Map<String, List<MessageText>>> byLanguage;
 
@@ -90,7 +90,8 @@ public final class Messages {
             final MessageEnvironment environment,
             final Map<String, Map<String, Map<String, List<String>>>> packaged,
             final Map<String, MessageSchema.Bundle> schemas,
-            final List<MessageOverride> overrides) {
+            final List<MessageOverride> overrides,
+            final BlockCatalog blockCatalog) {
         this.bundles = bundles;
         this.locales = locales;
         this.environment = environment;
@@ -98,6 +99,7 @@ public final class Messages {
         this.schemas = schemas;
         this.declarations = declarations(bundles, schemas);
         this.formats = formats(bundles, schemas);
+        this.blockCatalog = blockCatalog;
         this.byLanguage = compose(overrides);
         this.overrides = overrides;
     }
@@ -174,7 +176,8 @@ public final class Messages {
                 MessageEnvironment.NONE,
                 Map.copyOf(packaged),
                 Map.copyOf(schemas),
-                List.of());
+                List.of(),
+                new BlockCatalog());
     }
 
     /** Maps {@code messages/smp} and {@code messages/smp/} to the bundle {@code smp}. */
@@ -229,64 +232,24 @@ public final class Messages {
         }
     }
 
+    /** Returns the live building-block catalog held by this instance. */
+    public BlockCatalog blockCatalog() {
+        return blockCatalog;
+    }
+
     /** Returns the building blocks as a reader of {@code language} sees them, overrides and admin blocks included. */
     public Filling.Blocks blocks(final Locale language) {
-        final String tag = Locales.tag(language);
-        final Map<String, ParsedAdminBlock> custom = adminBlocks;
-        return new Filling.Blocks() {
-            @Override
-            public Filling.@Nullable Block block(final String key) {
-                final @Nullable ParsedAdminBlock admin = custom.get(key);
-                if (admin != null) {
-                    final @Nullable MessageText text = admin.text(tag);
-                    return text == null
-                            ? null
-                            : new Filling.Block(text, admin.declaration().values(), language);
-                }
-                final Declaration declaration = Blocks.DECLARED.get(key);
-                return declaration == null
-                        ? null
-                        : new Filling.Block(text(language, key), declaration.values(), language);
-            }
-
-            @Override
-            public @Nullable Declaration declaration(final String key) {
-                final @Nullable ParsedAdminBlock admin = custom.get(key);
-                return admin != null ? admin.declaration() : Blocks.DECLARED.get(key);
-            }
-        };
+        return blockCatalog.blocks(language, key -> {
+            final Declaration declaration = Blocks.DECLARED.get(key);
+            return declaration == null ? null : new Filling.Block(text(language, key), declaration.values(), language);
+        });
     }
 
-    /** Layers admin-defined plain-text building blocks over the packaged blocks. */
+    /** Layers admin-defined plain-text building blocks over the packaged blocks and re-checks overrides. */
     public void adminBlocks(final List<AdminBlock> blocks) {
-        final Map<String, ParsedAdminBlock> parsed = new LinkedHashMap<>();
-        for (final AdminBlock block : blocks) {
-            final Map<String, MessageText> texts = new LinkedHashMap<>();
-            block.texts().forEach((language, source) -> {
-                try {
-                    texts.put(language, MessageText.parse(source, false));
-                } catch (final MessageSyntaxException unreadable) {
-                    LOGGER.warn(
-                            "admin block text unreadable, shown as written: key={} language={} cause={}",
-                            block.key(),
-                            language,
-                            unreadable.getMessage());
-                    texts.put(language, MessageText.verbatim(source, false));
-                }
-            });
-            parsed.put(block.key(), new ParsedAdminBlock(block.declaration(), Map.copyOf(texts)));
-        }
-        this.adminBlocks = Map.copyOf(parsed);
+        blockCatalog.update(blocks);
+        byLanguage = compose(overrides);
         reported.clear();
-    }
-
-    private record ParsedAdminBlock(Declaration declaration, Map<String, MessageText> texts) {
-
-        @Nullable
-        MessageText text(final String language) {
-            final @Nullable MessageText direct = texts.get(language);
-            return direct != null ? direct : texts.get(Locales.DEFAULT_TAG);
-        }
     }
 
     private static Map<String, TextFormat> formats(
@@ -306,10 +269,14 @@ public final class Messages {
      * A process calls it once at startup.
      */
     public Messages within(final MessageEnvironment environment) {
-        final Messages copy = new Messages(
-                bundles, locales, Objects.requireNonNull(environment, "environment"), packaged, schemas, overrides);
-        copy.adminBlocks = this.adminBlocks;
-        return copy;
+        return new Messages(
+                bundles,
+                locales,
+                Objects.requireNonNull(environment, "environment"),
+                packaged,
+                schemas,
+                overrides,
+                blockCatalog);
     }
 
     public MessageEnvironment environment() {
@@ -415,8 +382,9 @@ public final class Messages {
         if (declaration == null) {
             return true;
         }
+        final Filling.Blocks checkBlocks = blockCatalog.forCheck(language);
         for (final String text : texts) {
-            final List<String> errors = MessageCheck.errors(text, declaration, MessageCheck.Mode.OVERRIDE);
+            final List<String> errors = MessageCheck.errors(text, declaration, MessageCheck.Mode.OVERRIDE, checkBlocks);
             if (!errors.isEmpty()) {
                 LOGGER.warn(
                         "override refused, packaged text used: bundle={} key={} language={} cause={}",

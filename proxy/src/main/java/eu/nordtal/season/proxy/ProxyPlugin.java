@@ -624,7 +624,7 @@ public final class ProxyPlugin {
         hub.on(Channel.SEASON, "the season state", shared.seasonWatch()::refresh);
         loaded.settings().listen(hub, () -> reloadNetwork(loaded, packs));
         MessageOverrideStore.using(loaded.pool()).follow(loaded.messages(), hub);
-        documents.follow(DocumentStore.using(loaded.pool()), hub, () -> {});
+        documents.follow(DocumentStore.using(loaded.pool()), loaded.messages(), hub, () -> {});
         hub.on(Channel.ADMIN, "the admin roster", () -> refreshAdmins(shared, router));
         hub.on(
                 Channel.IDENTITY,

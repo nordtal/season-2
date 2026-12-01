@@ -460,6 +460,7 @@ public final class DocumentsApi {
     public void versions(final Context ctx) {
         final Documents.Packaged packaged = packagedOf(ctx);
         final DocumentDeclaration declaration = packaged.declaration();
+        final Renderer activeRenderer = renderer(languages());
         ctx.json(store.versions(declaration.namespace(), declaration.name()).stream()
                 .map(version -> {
                     final DocumentStore.StoredDocument saved = version.document();
@@ -467,7 +468,11 @@ public final class DocumentsApi {
                             version.id(),
                             saved == null
                                     ? null
-                                    : DocumentMerge.merge(packaged, saved.document(), saved.replaced())
+                                    : DocumentMerge.merge(
+                                                    packaged,
+                                                    saved.document(),
+                                                    saved.replaced(),
+                                                    activeRenderer::blocks)
                                             .document(),
                             version.actor(),
                             version.saved());
@@ -526,7 +531,7 @@ public final class DocumentsApi {
         final Document document = store.documents(List.of(namespace)).stream()
                 .filter(stored -> stored.name().equals(name))
                 .findFirst()
-                .map(stored -> DocumentMerge.merge(own, stored.document(), stored.replaced())
+                .map(stored -> DocumentMerge.merge(own, stored.document(), stored.replaced(), drawing::blocks)
                         .document())
                 .orElse(own.document());
         final Documents.Packaged applied = new Documents.Packaged(own.declaration(), document);
@@ -634,13 +639,15 @@ public final class DocumentsApi {
                         .toList())
                 .forEach(document -> written.put(document.namespace() + "/" + document.name(), document));
         final List<String> networkLanguages = MessagesApi.languages(settings);
+        final Renderer activeRenderer =
+                renderer(networkLanguages.stream().map(Locales::parse).toList());
         final List<DocumentView> views = new ArrayList<>();
         shipped.forEach((id, each) -> {
             final Documents.Packaged own = each.packaged();
             final DocumentStore.StoredDocument admin = written.get(id);
             final DocumentMerge.Merged merged = admin == null
                     ? new DocumentMerge.Merged(own.document(), List.of())
-                    : DocumentMerge.merge(own, admin.document(), admin.replaced());
+                    : DocumentMerge.merge(own, admin.document(), admin.replaced(), activeRenderer::blocks);
             final @Nullable Document writtenDocument = admin == null ? null : merged.document();
             final boolean outdated = admin != null && !admin.replaced().equals(own.hash());
             final TranslationStatus status = TranslationStatus.ofDocument(

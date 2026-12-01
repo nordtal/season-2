@@ -224,7 +224,7 @@ public abstract class NordtalPlugin extends JavaPlugin {
         worldDistances.apply(getServer().getWorlds());
         listen(worldDistances);
         messages = loadMessages();
-        documents = new AppliedDocuments(getClass().getClassLoader(), namespaces());
+        documents = new AppliedDocuments(getClass().getClassLoader(), namespaces(), messages);
         jdbi = Jdbis.over(pool);
         access = AccessReader.using(pool, clock);
         identities = new Identities(access::identities);

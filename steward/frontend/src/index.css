@@ -506,6 +506,11 @@
     grid-template-columns: auto minmax(0, 1fr);
   }
 
+  .steward-table td[data-phone="end"][data-labelled] {
+    grid-template-columns: auto auto;
+    justify-content: end;
+  }
+
   .steward-table td[data-labelled] > * {
     grid-column: 2;
   }

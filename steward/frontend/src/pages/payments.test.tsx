@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { PaymentsPage } from "@/pages/payments"
+import { PaymentsPage, PaymentsTable } from "@/pages/payments"
 import { toast } from "sonner"
 import { assertElement, backend, draw, requestBody, rowFor } from "@/pages/access.fixtures"
 
@@ -227,5 +227,34 @@ describe("PaymentsPage - the figures wrap cleanly and skip /api/people", () => {
     const row = await rowFor("NT-CLOSED")
     const actionsCell = assertElement(row.querySelector("td:last-child"), "the actions cell")
     expect(actionsCell.getAttribute("data-phone")).toBe("off")
+  })
+
+  it("places Person wide on Payments cards and pairs Days with Status when person is omitted", async () => {
+    const paid = {
+      id: "p-paid",
+      reference: "QX7Z2M",
+      discordId: "214906139328839681",
+      days: 90,
+      amountCents: 1300,
+      donationCents: 0,
+      status: "PAID" as const,
+      created: "2026-09-20T17:45:00Z",
+      expires: "2026-10-04T17:45:00Z",
+      settled: "2026-09-21T09:03:00Z",
+    }
+    vi.stubGlobal("fetch", backend({ payments: () => [paid] }))
+    draw(<PaymentsPage />)
+
+    const row = await rowFor("QX7Z2M")
+    expect(row.querySelector('td[data-label="Person"]')?.getAttribute("data-phone")).toBe("wide")
+    expect(row.querySelector('td[data-label="Days"]')?.getAttribute("style")).toContain("--phone-line: 3")
+    expect(row.querySelector('td[data-label="Status"]')?.getAttribute("style")).toContain("--phone-line: 3")
+
+    cleanup()
+    draw(<PaymentsTable payments={[paid]} now={Date.parse("2026-09-25T00:00:00Z")} person={false} />)
+    const compactRow = await rowFor("QX7Z2M")
+    expect(compactRow.querySelector('td[data-label="Person"]')).toBeNull()
+    expect(compactRow.querySelector('td[data-label="Status"]')?.getAttribute("style")).toContain("--phone-line: 2")
+    expect(compactRow.querySelector('td[data-label="Days"]')?.getAttribute("style")).toContain("--phone-line: 2")
   })
 })

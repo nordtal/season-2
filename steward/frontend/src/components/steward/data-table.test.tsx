@@ -63,3 +63,27 @@ describe("DataTable card-mode sorting", () => {
     expect(document.querySelector('[data-slot="table-card-sort"]')).toBeNull()
   })
 })
+
+describe("DataTable card-mode grid and row focus clearance", () => {
+  it("applies vertical focus clearance on body cells and marks labelled end cells for card-mode right-packing", () => {
+    render(
+      <DataTable
+        columns={[
+          { head: "Name", phone: { line: 1, side: "wide" }, render: (item) => item.name },
+          { head: "Count", end: true, phone: { line: 2, side: "end", labelled: true }, render: (item) => item.count },
+        ]}
+        rows={ROWS}
+        rowKey={(item) => item.id}
+      />,
+    )
+
+    const nameCell = document.querySelector('td[data-label="Name"]')
+    expect(nameCell?.className).toContain("py-1")
+    expect(nameCell?.className).not.toContain("py-0")
+
+    const countCell = document.querySelector('td[data-label="Count"]')
+    expect(countCell?.className).toContain("py-1")
+    expect(countCell?.getAttribute("data-phone")).toBe("end")
+    expect(countCell?.hasAttribute("data-labelled")).toBe(true)
+  })
+})

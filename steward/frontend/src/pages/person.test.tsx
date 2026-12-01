@@ -77,6 +77,7 @@ describe("PersonPage - one person on an address of their own", () => {
     draw(<PersonPage />, `/users/${ALLY}`)
 
     expect(await screen.findByRole("heading", { level: 1, name: "Ally" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Back to users" }).getAttribute("href")).toBe("/users")
     expect(await screen.findByText("AliceMC")).toBeTruthy()
     expect(screen.getByRole("button", { name: "Copy Discord ID" }).textContent).toContain(ALLY)
     expect(screen.getByText("Language")).toBeTruthy()
@@ -144,6 +145,33 @@ describe("PersonPage - one person on an address of their own", () => {
 
     expect(await screen.findByText("No user with this ID")).toBeTruthy()
     expect(screen.queryByText("Periods")).toBeNull()
+  })
+
+  it("renders paymentReference in the Periods Request column and falls back to truncated UUID when absent", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        grants: () => [
+          {
+            ...ALLYS_PERIOD,
+            id: "g-ref",
+            source: "PAYMENT",
+            paymentRequestId: "17e019df-1111-2222-3333-444444444444",
+            paymentReference: "NT-8001",
+          },
+          {
+            ...ALLYS_PERIOD,
+            id: "g-fallback",
+            source: "PAYMENT",
+            paymentRequestId: "99aabbcc-1111-2222-3333-444444444444",
+          },
+        ],
+      }),
+    )
+    draw(<PersonPage />, `/users/${ALLY}`)
+
+    expect(await screen.findByText("NT-8001")).toBeTruthy()
+    expect(screen.getByText("99aabbcc…")).toBeTruthy()
   })
 
   it("shows item metadata in a detail popover before removing a stack and supports on-demand refresh", async () => {

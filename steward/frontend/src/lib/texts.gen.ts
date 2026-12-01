@@ -1466,6 +1466,7 @@ export type TextArgs = {
     value: Arg["number"]
     limit: Arg["number"]
   }
+  "steward.journal.no-earlier-entry": Record<string, never>
   "steward.journal.no-entry": Record<string, never>
   "steward.journal.nothing-open": Record<string, never>
   "steward.journal.older": Record<string, never>
@@ -2245,6 +2246,7 @@ export type TextArgs = {
     aura: Arg["number"]
   }
   "steward.people.aura-title": Record<string, never>
+  "steward.people.back": Record<string, never>
   "steward.people.begins": {
     at: Arg["instant"]
   }

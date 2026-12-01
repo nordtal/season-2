@@ -14,6 +14,7 @@ import { useConfigs, useDescriptors } from "@/lib/queries"
 import { onPendingJump, takePendingJump } from "@/lib/settings-search"
 import { useShortcut } from "@/lib/shortcuts"
 import { message, t } from "@/lib/texts"
+import { cutOff } from "@/lib/utils"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { DataTable, type Column, type Sort } from "@/components/steward/data-table"
 import { FilterBar, SearchField } from "@/components/steward/filter-bar"
@@ -27,7 +28,7 @@ import { SettingsService } from "@/components/steward/reference-picker"
 import { DIALOGUE_FILE, NETWORK, fileItemOf } from "@/components/steward/settings"
 import { ConfigFile } from "@/components/steward/settings-config"
 import type { Target } from "@/components/steward/settings-view"
-import { StatusBadge } from "@/components/steward/status"
+import { Hint, StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { hasOpenMenuOrListbox } from "@/components/steward/translations-preview-pane"
 import { Badge } from "@/components/ui/badge"
@@ -87,21 +88,46 @@ function NpcNameCell({
 }) {
   const draft = useNpcDraft(row.id)
   const npc = draft?.npc ?? row.npc
+  const title = npcTitle(npc)
   const en = npc.name.en.trim()
   const de = npc.name.de.trim()
   const showGerman = de !== "" && de !== en
+  const [cut, setCut] = useState(false)
+  const containerRef = useRef<HTMLSpanElement>(null)
+  const checkCut = () => {
+    if (containerRef.current) setCut(cutOff(containerRef.current))
+  }
   return (
-    <div className="flex min-w-0 items-center gap-2.5">
+    <div className="flex min-w-0 items-center gap-2.5 py-1">
       <NpcHead npc={npc} />
-      <span className="flex min-w-0 flex-col">
-        <Link
-          ref={linkRef}
-          {...npcPath(npc.id)}
-          onFocus={onFocus}
-          className="truncate rounded-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      <span ref={containerRef} className="flex min-w-0 flex-col gap-1" onPointerEnter={checkCut}>
+        <Hint
+          tip={
+            cut ? (
+              <span className="flex flex-col">
+                <span>{title}</span>
+                {showGerman ? (
+                  <span lang="de" className="text-muted-foreground">
+                    {de}
+                  </span>
+                ) : null}
+              </span>
+            ) : undefined
+          }
         >
-          {npcTitle(npc)}
-        </Link>
+          <Link
+            ref={linkRef}
+            {...npcPath(npc.id)}
+            onPointerEnter={checkCut}
+            onFocus={() => {
+              checkCut()
+              onFocus?.()
+            }}
+            className="truncate rounded-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {title}
+          </Link>
+        </Hint>
         {showGerman ? (
           <span lang="de" className="truncate text-xs text-muted-foreground">
             {de}
@@ -416,7 +442,7 @@ function NpcList() {
       head: t("steward.npcs.name"),
       grow: true,
       sortKey: "name",
-      phone: { line: 1, side: "start" },
+      phone: { line: 1, side: "wide" },
       waiting: <SkeletonText width="long" className="max-w-40" />,
       render: (row) => (
         <NpcNameCell
@@ -431,7 +457,7 @@ function NpcList() {
     },
     {
       head: t("steward.npcs.place"),
-      phone: { line: 2, side: "wide" },
+      phone: (row) => (row.npc.place.world.trim() === "" ? null : { line: 3, side: "wide" }),
       render: (row) =>
         row.npc.place.world.trim() === "" ? null : (
           <span className="flex items-baseline gap-x-3 whitespace-nowrap">
@@ -446,7 +472,7 @@ function NpcList() {
       head: t("steward.npcs.steps"),
       end: true,
       sortKey: "steps",
-      phone: { line: 3, side: "start", labelled: true },
+      phone: (row) => ({ line: row.npc.place.world.trim() === "" ? 3 : 4, side: "start", labelled: true }),
       className: "tnum",
       render: (row) => t("steward.npcs.step-count", { count: row.npc.dialogue.steps.length }),
     },
@@ -454,9 +480,9 @@ function NpcList() {
       head: t("steward.npcs.versions"),
       end: true,
       sortKey: "version",
-      phone: { line: 1, side: "end" },
+      phone: { line: 2, side: "wide" },
       render: (row) => (
-        <span className="flex flex-wrap items-center justify-end gap-1.5">
+        <span className="flex flex-wrap items-center gap-1.5 @rows:flex-nowrap @rows:justify-end @rows:whitespace-nowrap">
           {row.changed && row.view ? <StatusBadge tone="warn">{t("steward.npcs.changed")}</StatusBadge> : null}
           <Badge variant="secondary">
             {row.view ? t("steward.npcs.live", { version: row.view.version }) : t("steward.npcs.not-published")}

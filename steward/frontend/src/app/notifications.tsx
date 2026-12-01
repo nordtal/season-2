@@ -161,7 +161,7 @@ export function NotificationsDialog({ state }: { state: NotificationActions }) {
 function ThisDevice({ state }: { state: NotificationActions }) {
   const subscribed = Boolean(state.subscription.data)
   const busy = state.subscribe.isPending || state.unsubscribe.isPending
-  const unavailable = !subscribed && !state.publicKey.isPending && !state.publicKey.data?.publicKey
+  const unavailable = !subscribed && !state.publicKey.isPending && state.publicKey.data?.configured === false
   const failure = state.subscribe.error ?? state.unsubscribe.error
 
   return (
@@ -170,28 +170,30 @@ function ThisDevice({ state }: { state: NotificationActions }) {
         <div className="flex min-w-0 flex-col">
           <span className="text-sm font-medium">{t("steward.notifications.this-device")}</span>
           <span className="text-xs text-muted-foreground">
-            {subscribed ? t("steward.notifications.on") : t("steward.notifications.off")}
+            {subscribed
+              ? t("steward.notifications.on")
+              : unavailable
+                ? t("steward.notifications.not-configured")
+                : t("steward.notifications.off")}
           </span>
         </div>
-        <Hint tip={unavailable ? t("steward.notifications.not-configured") : undefined}>
-          <Button
-            type="button"
-            variant={subscribed ? "outline" : "secondary"}
-            size="sm"
-            className="shrink-0"
-            disabled={busy || (!subscribed && !state.publicKey.data?.publicKey)}
-            onClick={() => {
-              if (subscribed) {
-                state.unsubscribe.mutate()
-              } else if (state.publicKey.data?.publicKey) {
-                state.subscribe.mutate(state.publicKey.data.publicKey)
-              }
-            }}
-          >
-            {subscribed ? <BellSlashIcon aria-hidden /> : <TERM_ICON.alert aria-hidden />}
-            {subscribed ? t("steward.notifications.turn-off") : t("steward.notifications.turn-on")}
-          </Button>
-        </Hint>
+        <Button
+          type="button"
+          variant={subscribed ? "outline" : "secondary"}
+          size="sm"
+          className="shrink-0"
+          disabled={busy || (!subscribed && !state.publicKey.data?.publicKey)}
+          onClick={() => {
+            if (subscribed) {
+              state.unsubscribe.mutate()
+            } else if (state.publicKey.data?.publicKey) {
+              state.subscribe.mutate(state.publicKey.data.publicKey)
+            }
+          }}
+        >
+          {subscribed ? <BellSlashIcon aria-hidden /> : <TERM_ICON.alert aria-hidden />}
+          {subscribed ? t("steward.notifications.turn-off") : t("steward.notifications.turn-on")}
+        </Button>
       </div>
       {failure ? (
         <p role="alert" className="text-xs break-words text-destructive">

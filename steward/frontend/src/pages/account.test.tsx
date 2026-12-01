@@ -40,7 +40,7 @@ describe("AccountPage", () => {
 
     draw(<AccountPage />)
 
-    await screen.findByRole("button", { name: "Manage devices" })
+    await screen.findByRole("button", { name: "Configure notifications" })
     expect(screen.queryByText("No subscribed devices")).toBeNull()
   })
 })

@@ -36,7 +36,8 @@ export type Me = {
 }
 
 export type WebPushPublicKey = {
-  publicKey: string
+  configured: boolean
+  publicKey?: string
 }
 
 export type PushDevice = {
@@ -400,6 +401,7 @@ export type Grant = {
   validUntil: string
   source: AccessSource
   paymentRequestId?: string
+  paymentReference?: string
   revoked?: string
   created: string
 }

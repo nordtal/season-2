@@ -21,7 +21,15 @@ import { dateTime } from "@/lib/format"
 import { useConfigs, usePluginFilesOf, useRuns, useServices, useTranslationSearch } from "@/lib/queries"
 import { Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { topicLink, topicOfGroup } from "@/lib/settings-registry"
-import { entryHaystack, rankHits, rankValue, searchAcross, searchValue, setPendingJump } from "@/lib/settings-search"
+import {
+  breadcrumb,
+  entryHaystack,
+  rankHits,
+  rankValue,
+  searchAcross,
+  searchValue,
+  setPendingJump,
+} from "@/lib/settings-search"
 import { TranslationHits } from "@/app/translation-hits"
 import { DIALOGUE_FILE, NETWORK, NETWORK_PAGE } from "@/components/steward/settings"
 import { pluginFileId, pluginLabel } from "@/lib/settings-tree"
@@ -334,7 +342,7 @@ export function CommandPalette() {
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate">{hit.entry.label}</span>
                       <span className="truncate text-xs text-muted-foreground">
-                        {[serviceTitle(service), group, ...hit.entry.trail].join(" › ")}
+                        {breadcrumb([serviceTitle(service), group, ...hit.entry.trail])}
                       </span>
                     </span>
                     <HitDetail text={hit.entry.valueText} />

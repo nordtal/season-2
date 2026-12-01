@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import type { ConfigLocation } from "@/lib/api"
 import { locationOf } from "@/lib/setting-fixtures"
 import {
+  breadcrumb,
   rankValue,
   searchValue,
   matchesQuery,
@@ -73,6 +74,13 @@ describe("entryHaystack / matchesQuery", () => {
   it("still finds schema settings in the same group by label or path", () => {
     const hits = searchAcross([locationOf("steward/steward")], "bunq.poll-interval-seconds")
     expect(hits.length).toBe(1)
+  })
+})
+
+describe("breadcrumb", () => {
+  it("leaves out a place that only repeats the one before it", () => {
+    expect(breadcrumb(["Hunger Games", "Hunger Games", "Lobby"])).toBe("Hunger Games › Lobby")
+    expect(breadcrumb(["SMP", undefined, "Border"])).toBe("SMP › Border")
   })
 })
 

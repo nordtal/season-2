@@ -102,7 +102,6 @@ export function nonNull<T>(value: T | null, what: string): T {
 
 export const GUILD_UNAVAILABLE = { available: false, reason: words("no bot token in this test"), entries: [] }
 
-/** One `/api/setting-groups/<path>` answer per fixture file, keyed the way the route is called. */
 /** The changed values a group's document holds, as the group list carries them. */
 function overridesOf(document: Record<string, unknown>): Record<string, unknown> {
   const paths = Array.isArray(document.overriddenPaths) ? document.overriddenPaths : []
@@ -118,6 +117,7 @@ function overridesOf(document: Record<string, unknown>): Record<string, unknown>
   return overrides
 }
 
+/** One `/api/setting-groups/<path>` answer per fixture file, keyed the way the route is called. */
 export function backend(
   documents: Record<string, Omit<ConfigLocation, "overrides"> & Record<string, unknown>>,
   descriptors: PluginDescriptor[] = [],

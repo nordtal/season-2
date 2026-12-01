@@ -76,6 +76,8 @@ export function useSaveConfig(file: string) {
       }),
     onSuccess: (saved) => {
       client.setQueryData(keys.config(file), saved.document)
+      // The group list carries each group's changed values, which the save just changed.
+      void client.invalidateQueries({ queryKey: keys.configs })
       void client.invalidateQueries({ queryKey: keys.schedule })
     },
     onError: (failure) => {
@@ -100,6 +102,7 @@ export function useSaveConfigBatch() {
       for (const item of saved.groups) {
         client.setQueryData(keys.config(item.document.path), item.document)
       }
+      void client.invalidateQueries({ queryKey: keys.configs })
       void client.invalidateQueries({ queryKey: keys.schedule })
     },
     onError: (failure, groups) => {

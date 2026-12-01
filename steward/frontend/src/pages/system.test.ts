@@ -79,6 +79,11 @@ describe("indexRows", () => {
     expect(indexRows(groups, "steward", false).map((row) => row.path)).toEqual(["steward/web"])
   })
 
+  it("finds a group by a nested group it holds and by a setting's path", () => {
+    expect(indexRows([location("smp", "border")], "border centre", false)).toHaveLength(1)
+    expect(indexRows(groups, "world-nether", false).map((row) => row.path)).toEqual(["smp/worlds"])
+  })
+
   it("applies both at once", () => {
     expect(indexRows(groups, "border", true)).toEqual([])
   })

@@ -78,6 +78,14 @@ function trailOf(schema: SettingNode, path: string): string[] {
   return trail
 }
 
+/** Joins the places above a setting with `›`, leaving out a place that only repeats the one before it. */
+export function breadcrumb(parts: ReadonlyArray<string | undefined>): string {
+  return parts
+    .filter((part): part is string => Boolean(part))
+    .filter((part, index, all) => index === 0 || part !== all[index - 1])
+    .join(" › ")
+}
+
 /**
  * Returns a row written down as its name on the first line and its context after it. {@link rankValue} ranks a match in the name above every match in the context.
  */

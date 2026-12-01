@@ -10,15 +10,15 @@ import { SystemEnvironmentCard } from "@/components/steward/system-environment-c
 import { AlertCue, AlertsUnavailableBadge, DriftBadge, ServiceState } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Button } from "@/components/ui/button"
+import { CheckIcon } from "@/components/ui/icons"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { alertsForService, alertsUnavailableCause, currentAlerts, partitionServiceAlerts } from "@/lib/alerts"
 import type { Alert, ConfigLocation, Service } from "@/lib/api"
 import { bytes, percent, NO_VALUE } from "@/lib/format"
 import { useAlerts, useConfigs, useServices } from "@/lib/queries"
 import { isInfrastructureService, servicePlace } from "@/lib/services"
-import { isGroupId, leafPaths, nodeAt, settingGroup } from "@/lib/setting-groups"
 import { topicFile, topicOfGroup } from "@/lib/settings-registry"
-import { rankValue, searchValue } from "@/lib/settings-search"
+import { breadcrumb, rankValue, searchAcross, searchValue } from "@/lib/settings-search"
 import { since, t } from "@/lib/texts"
 import { fileTitle, serviceTitle } from "@/lib/words"
 
@@ -192,24 +192,24 @@ export function changedCount(location: ConfigLocation): number {
 /** The page and topic that open a group, as the index names them. */
 function homeTitle(location: ConfigLocation): string {
   const topic = location.path === DIALOGUE_FILE ? undefined : topicOfGroup(location.path)
-  return [settingHome(location).label, topic?.title()].filter(Boolean).join(" › ")
+  return breadcrumb([settingHome(location).label, topic?.title()])
 }
 
-/** Returns the groups of the index that `query` and `changedOnly` leave, found by name, service, home and setting. */
+/**
+ * Returns the groups of the index that `query` and `changedOnly` leave. A group is found by its name, service and home,
+ * and by any setting it holds as the command palette finds one.
+ */
 export function indexRows(locations: readonly ConfigLocation[], query: string, changedOnly: boolean): ConfigLocation[] {
   return locations.filter((location) => {
     if (changedOnly && changedCount(location) === 0) return false
     if (!query.trim()) return true
-    const schema = isGroupId(location.path) ? settingGroup(location.path).schema : undefined
-    const settings = schema ? leafPaths(schema).map((path) => nodeAt(schema, path)?.label) : []
     const value = searchValue(
       groupTitle(location),
       serviceTitle(location.service || "steward"),
       homeTitle(location),
       location.path,
-      ...settings,
     )
-    return rankValue(value, query) > 0
+    return rankValue(value, query) > 0 || searchAcross([location], query).length > 0
   })
 }
 
@@ -344,7 +344,6 @@ export function SystemPage() {
                       void navigate({ search: (previous) => ({ ...previous, q: q || undefined }), replace: true })
                     }
                     label={t("steward.system.search")}
-                    placeholder={t("steward.system.search")}
                   />
                   <Button
                     type="button"
@@ -357,8 +356,8 @@ export function SystemPage() {
                       })
                     }
                   >
-                    {t("steward.system.changed-only")}
-                    <span className="text-muted-foreground tnum">{changed}</span>
+                    {search.changed ? <CheckIcon aria-hidden data-icon="inline-start" /> : null}
+                    {t("steward.system.changed-only")} <span className="text-muted-foreground tnum">{changed}</span>
                   </Button>
                 </FilterBar>
                 {rows?.length === 0 ? (

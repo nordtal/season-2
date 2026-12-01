@@ -33,6 +33,7 @@ final class GroupChecks {
             "network/language-and-time", NetworkSettings.LANGUAGE_AND_TIME,
             "network/prices", NetworkSettings.PRICES,
             "network/npc-dialogue", NetworkSettings.NPC_DIALOGUE,
+            "network/backup", NetworkSettings.BACKUP,
             "steward/web", StewardSettings.webGroup(),
             "steward/steward", StewardSettings.stewardGroup(),
             "steward/alerts", StewardSettings.alertsGroup());
@@ -41,6 +42,18 @@ final class GroupChecks {
 
     /** Runs the custom validator for {@code group} on {@code merged}, throwing 422 on refusal. */
     static void check(final SettingStore.Group group, final JsonObject merged, final SettingStore store) {
+        check(group, merged, store, Map.of());
+    }
+
+    /**
+     * Runs the custom and cross-group validators for {@code group} on {@code merged}, consulting {@code pending}
+     * before {@code store} so atomic batch saves validate against candidate values of sibling groups.
+     */
+    static void check(
+            final SettingStore.Group group,
+            final JsonObject merged,
+            final SettingStore store,
+            final Map<String, JsonObject> pending) {
         final String id = group.service() + "/" + group.name();
         try {
             final Group<?> pure = PURE_GROUPS.get(id);
@@ -49,9 +62,13 @@ final class GroupChecks {
                 return;
             }
             if ("discord-bot/access".equals(id)) {
-                validateAccess(merged, currentLanguages(store));
+                validateAccess(merged, currentLanguages(store, pending));
             } else if ("discord-bot/onboarding".equals(id)) {
-                validateOnboarding(merged, currentLanguages(store));
+                validateOnboarding(merged, currentLanguages(store, pending));
+            } else if ("smp/milestones".equals(id)) {
+                validateMilestoneRegions(merged, mergedOf("smp", "custom-border", store, pending));
+            } else if ("smp/custom-border".equals(id)) {
+                validateMilestoneRegions(mergedOf("smp", "milestones", store, pending), merged);
             }
         } catch (final IllegalArgumentException refused) {
             final String detail = refused.getMessage() == null ? "invalid setting" : refused.getMessage();
@@ -59,19 +76,69 @@ final class GroupChecks {
         }
     }
 
-    private static Languages currentLanguages(final SettingStore store) {
-        final JsonObject tree = store.group(SettingStore.NETWORK, NetworkSettings.LANGUAGE_AND_TIME.name())
+    private static @Nullable JsonObject mergedOf(
+            final String service, final String name, final SettingStore store, final Map<String, JsonObject> pending) {
+        final JsonObject candidate = pending.get(service + "/" + name);
+        if (candidate != null) {
+            return candidate;
+        }
+        return store.group(service, name)
                 .map(group -> {
-                    final JsonObject merged =
+                    final JsonObject tree =
                             JsonParser.parseString(group.defaults()).getAsJsonObject();
-                    for (final SettingStore.Value value : store.overrides(List.of(SettingStore.NETWORK))) {
-                        if (NetworkSettings.LANGUAGE_AND_TIME.name().equals(value.group())) {
-                            merged.add(value.path(), JsonParser.parseString(value.value()));
+                    for (final SettingStore.Value value : store.overrides(List.of(service))) {
+                        if (name.equals(value.group())) {
+                            tree.add(value.path(), JsonParser.parseString(value.value()));
                         }
                     }
-                    return merged;
+                    return tree;
                 })
                 .orElse(null);
+    }
+
+    private static void validateMilestoneRegions(
+            final @Nullable JsonObject milestones, final @Nullable JsonObject customBorder) {
+        if (milestones == null || customBorder == null) {
+            return;
+        }
+        final java.util.Set<String> polygons = new java.util.HashSet<>();
+        for (final JsonElement worldEl : arrayOf(customBorder, "worlds")) {
+            if (!(worldEl instanceof final JsonObject world)) {
+                continue;
+            }
+            for (final JsonElement polyEl : arrayOf(world, "polygons")) {
+                if (polyEl instanceof final JsonObject poly) {
+                    final String name = stringOf(poly, "name").strip();
+                    if (!name.isEmpty()) {
+                        polygons.add(name);
+                    }
+                }
+            }
+        }
+        for (final JsonElement entryEl : arrayOf(milestones, "milestones")) {
+            if (!(entryEl instanceof final JsonObject entry)) {
+                continue;
+            }
+            if (!"BORDER".equals(stringOf(entry, "unlocks"))) {
+                continue;
+            }
+            final String milestoneKey = stringOf(entry, "key");
+            for (final JsonElement regionEl : arrayOf(entry, "border-regions")) {
+                if (!regionEl.isJsonPrimitive()) {
+                    continue;
+                }
+                final String region = regionEl.getAsString().strip();
+                if (!region.isEmpty() && !polygons.contains(region)) {
+                    throw new IllegalArgumentException("milestone '" + milestoneKey + "' references border region '"
+                            + region + "', which is not a polygon in smp/custom-border");
+                }
+            }
+        }
+    }
+
+    private static Languages currentLanguages(final SettingStore store, final Map<String, JsonObject> pending) {
+        final JsonObject tree =
+                mergedOf(SettingStore.NETWORK, NetworkSettings.LANGUAGE_AND_TIME.name(), store, pending);
         if (tree == null) {
             return NetworkSettings.defaultLanguages();
         }

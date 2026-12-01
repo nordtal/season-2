@@ -30,12 +30,6 @@ public interface StewardSpec {
     @NoExplanationNeeded
     BunqSpec bunq();
 
-    @Order(14)
-    @Name("Backup")
-    @Key("backup")
-    @NoExplanationNeeded
-    BackupSpec backup();
-
     /**
      * Stays off until a time is set.
      * Then it asks for a whole-network update on the chosen days, with the countdown of a manual update.

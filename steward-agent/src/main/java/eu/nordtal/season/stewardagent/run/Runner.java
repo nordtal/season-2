@@ -38,6 +38,7 @@ public final class Runner implements RequestRunner {
     private static final Duration COUNTDOWN_TICK = Duration.ofSeconds(1);
 
     final RunSpec config;
+    final java.util.function.Supplier<eu.nordtal.season.settings.network.BackupSpec> backupConfig;
     final AgentEnvironmentSpec environment;
     final Database database;
     final ContainerOps containers;
@@ -168,6 +169,31 @@ public final class Runner implements RequestRunner {
             final PluginRemoval removal) {
         this(
                 config,
+                () -> eu.nordtal.season.spec.Specs.createDefault(eu.nordtal.season.settings.network.BackupSpec.class),
+                environment,
+                database,
+                containers,
+                backups,
+                directory,
+                waiting,
+                plugins,
+                removal);
+    }
+
+    public Runner(
+            final RunSpec config,
+            final java.util.function.Supplier<eu.nordtal.season.settings.network.BackupSpec> backupConfig,
+            final AgentEnvironmentSpec environment,
+            final Database database,
+            final ContainerOps containers,
+            final Snapshots backups,
+            final UpdateDirectory directory,
+            final Waiting waiting,
+            final eu.nordtal.season.stewardagent.plugin.PluginDirectory plugins,
+            final PluginRemoval removal) {
+        this(
+                config,
+                backupConfig,
                 environment,
                 database,
                 containers,
@@ -182,6 +208,7 @@ public final class Runner implements RequestRunner {
 
     private Runner(
             final RunSpec config,
+            final java.util.function.Supplier<eu.nordtal.season.settings.network.BackupSpec> backupConfig,
             final AgentEnvironmentSpec environment,
             final Database database,
             final ContainerOps containers,
@@ -197,6 +224,7 @@ public final class Runner implements RequestRunner {
         this.plugins = plugins;
         this.removal = removal;
         this.config = config;
+        this.backupConfig = backupConfig;
         this.environment = environment;
         this.database = database;
         this.containers = containers;
@@ -207,13 +235,25 @@ public final class Runner implements RequestRunner {
 
     public Runner asOneShot() {
         return new Runner(
-                config, environment, database, containers, backups, directory, waiting, plugins, removal, true, pack);
+                config,
+                backupConfig,
+                environment,
+                database,
+                containers,
+                backups,
+                directory,
+                waiting,
+                plugins,
+                removal,
+                true,
+                pack);
     }
 
     /** Returns this runner building the pack with {@code builds} before an update's countdown. */
     public Runner buildingPack(final PackBuild builds) {
         return new Runner(
                 config,
+                backupConfig,
                 environment,
                 database,
                 containers,

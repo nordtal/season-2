@@ -47,7 +47,12 @@ class StewardLiveReloadTest {
                 List.of(Map.of("days", 14, "price-cents", 350), Map.of("days", 60, "price-cents", 900)));
 
         try (Schedules schedules = new Schedules(
-                null, configs.handle()::get, Clock.systemUTC(), configs::currentZone, TestScheduler.SHARED)) {
+                null,
+                configs.backup()::get,
+                configs.handle()::get,
+                Clock.systemUTC(),
+                configs::currentZone,
+                TestScheduler.SHARED)) {
             Steward.reReadOwn(configs, schedules, null);
         }
 
@@ -62,12 +67,14 @@ class StewardLiveReloadTest {
     private static Steward.Configs configsOf(final MemorySettingStore store) throws SettingsException {
         final DatabaseSettings settings = store.settings(StewardSettings.SERVICE);
         final Setting<StewardSpec> handle = StewardSettings.steward(settings);
+        final Setting<eu.nordtal.season.settings.network.BackupSpec> backup = settings.load(NetworkSettings.BACKUP);
         final Setting<AlertsSpec> alerts = StewardSettings.alerts(settings);
         final Setting<PricesSpec> prices = settings.load(NetworkSettings.PRICES);
         final Setting<LanguageAndTimeSpec> languageAndTime = settings.load(NetworkSettings.LANGUAGE_AND_TIME);
         final LanguageAndTimeSpec current = languageAndTime.get();
         return new Steward.Configs(
                 handle,
+                backup,
                 StewardSettings.web(settings).get(),
                 emptyWebEnv(),
                 emptyStewardEnv(),

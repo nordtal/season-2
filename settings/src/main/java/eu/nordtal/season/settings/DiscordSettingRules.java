@@ -49,9 +49,9 @@ public final class DiscordSettingRules {
     }
 
     /**
-     * Requires the tags to be exactly the network's languages.
+     * Requires every listed tag to be unique and spoken by the network. Unbound network languages are allowed.
      *
-     * @throws IllegalArgumentException naming the first tag that is listed twice, missing or not spoken
+     * @throws IllegalArgumentException naming the first tag that is listed twice or not spoken
      */
     public static void requireTagsOf(final Languages network, final List<String> tags) {
         final Set<String> seen = new HashSet<>();
@@ -64,13 +64,6 @@ public final class DiscordSettingRules {
                 throw new IllegalArgumentException(
                         "languages has an entry for '" + tag
                                 + "', which the network does not speak. Add it to the network's languages or remove the entry.");
-            }
-        }
-        for (final String tag : network.tags()) {
-            if (!seen.contains(tag)) {
-                throw new IllegalArgumentException(
-                        "languages has no entry for '" + tag
-                                + "', which the network speaks. Every network language needs the role and channels of its entry.");
             }
         }
     }

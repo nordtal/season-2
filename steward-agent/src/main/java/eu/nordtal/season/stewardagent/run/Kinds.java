@@ -11,8 +11,8 @@ import eu.nordtal.season.internalapi.agent.Retention;
 import eu.nordtal.season.internalapi.agent.SnapshotResult;
 import eu.nordtal.season.internalapi.agent.Topology;
 import eu.nordtal.season.settings.PackState;
+import eu.nordtal.season.settings.network.BackupSpec;
 import eu.nordtal.season.stewardagent.apply.ApplyResult;
-import eu.nordtal.season.stewardagent.config.RunSpec.BackupSpec;
 import eu.nordtal.season.stewardagent.plan.UpdatePlan;
 import eu.nordtal.season.stewardagent.plan.Work;
 import eu.nordtal.season.stewardagent.schema.Schema;
@@ -388,7 +388,7 @@ final class Kinds {
     }
 
     private static Retention policyOf(final Runner runner) {
-        final BackupSpec.RetentionSpec keep = runner.config.backup().retention();
+        final BackupSpec.RetentionSpec keep = runner.backupConfig.get().retention();
         return new Retention(keep.daily(), keep.weekly(), keep.monthly(), keep.collapseAfterDays());
     }
 

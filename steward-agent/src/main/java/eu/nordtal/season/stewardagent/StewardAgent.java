@@ -244,9 +244,12 @@ public final class StewardAgent {
             return 1;
         }
         try (Database database = opened) {
+            final DatabaseSettings settings = AgentSettings.stored(database.dataSource(), log);
             final Setting<RunSpec> runs;
+            final Setting<eu.nordtal.season.settings.network.BackupSpec> backup;
             try {
-                runs = AgentSettings.runs(AgentSettings.stored(database.dataSource(), log));
+                runs = AgentSettings.runs(settings);
+                backup = settings.load(NetworkSettings.BACKUP);
             } catch (final SettingsException broken) {
                 log.error("settings unreadable, run skipped: cause={}", broken.getMessage());
                 return 1;
@@ -256,7 +259,16 @@ public final class StewardAgent {
             final Optional<PackBuilds> pack =
                     packBuilds(server, database, SettingStore.using(database.dataSource()), scheduler, clock);
             final Runner runner = runner(
-                            server, compose, docker, clock, database, runs, environment, updates, PluginRemoval.NONE)
+                            server,
+                            compose,
+                            docker,
+                            clock,
+                            database,
+                            runs,
+                            backup,
+                            environment,
+                            updates,
+                            PluginRemoval.NONE)
                     .asOneShot()
                     .buildingPack(packBefore(pack, DocumentStore.using(database.dataSource())));
             final UpdateServer handed = new UpdateServer(updates, runner, docker::isRunning, clock);
@@ -271,6 +283,7 @@ public final class StewardAgent {
             final Clock clock,
             final Database database,
             final Setting<RunSpec> runs,
+            final Setting<eu.nordtal.season.settings.network.BackupSpec> backup,
             final AgentEnvironmentSpec environment,
             final UpdateDirectory updates,
             final PluginRemoval removal) {
@@ -284,10 +297,11 @@ public final class StewardAgent {
                 compose);
         return new Runner(
                 runs.get(),
+                backup::get,
                 environment,
                 database,
                 stack,
-                snapshotsOf(server, docker, compose, paths, clock, runs, database),
+                snapshotsOf(server, docker, compose, paths, clock, backup, database),
                 updates,
                 Waiting.on(clock),
                 PluginDirectory.using(database.dataSource()),
@@ -322,14 +336,26 @@ public final class StewardAgent {
             clearOldRequests(database);
             final DatabaseSettings settings = AgentSettings.stored(database.dataSource(), log);
             final Setting<RunSpec> runs;
+            final Setting<eu.nordtal.season.settings.network.BackupSpec> backup;
             try {
                 runs = AgentSettings.runs(settings);
+                backup = settings.load(NetworkSettings.BACKUP);
             } catch (final SettingsException broken) {
                 log.error("settings unreadable, runs skipped: cause={}", broken.getMessage());
                 return 1;
             }
             return serveWithDatabase(
-                    server, compose, docker, scheduler, clock, database, databaseConfig, settings, runs, environment);
+                    server,
+                    compose,
+                    docker,
+                    scheduler,
+                    clock,
+                    database,
+                    databaseConfig,
+                    settings,
+                    runs,
+                    backup,
+                    environment);
         }
     }
 
@@ -402,6 +428,7 @@ public final class StewardAgent {
             final DatabaseSpec databaseConfig,
             final DatabaseSettings settings,
             final Setting<RunSpec> runs,
+            final Setting<eu.nordtal.season.settings.network.BackupSpec> backup,
             final AgentEnvironmentSpec environment) {
         final String project = compose.projectName();
         final AgentApi.Paths paths = pathsOf(server, environment);
@@ -440,11 +467,21 @@ public final class StewardAgent {
             }
             final UpdateDirectory updates = Schema.updates(database);
             final Runner runner = runner(
-                            server, compose, docker, clock, database, runs, environment, updates, runRoutes.removal())
+                            server,
+                            compose,
+                            docker,
+                            clock,
+                            database,
+                            runs,
+                            backup,
+                            environment,
+                            updates,
+                            runRoutes.removal())
                     .buildingPack(packBefore(pack, documents));
             // Before the first run, so no run starts from two game servers.
             runner.restInactive();
-            serveLoop(database, databaseConfig, docker, settings, runs, updates, runner, pack, documents, clock);
+            serveLoop(
+                    database, databaseConfig, docker, settings, runs, backup, updates, runner, pack, documents, clock);
         } finally {
             dailyPurge.cancel();
             app.stop();
@@ -458,6 +495,7 @@ public final class StewardAgent {
             final Docker docker,
             final DatabaseSettings settings,
             final Setting<RunSpec> runs,
+            final Setting<eu.nordtal.season.settings.network.BackupSpec> backup,
             final UpdateDirectory updates,
             final Runner runner,
             final Optional<PackBuilds> pack,
@@ -474,7 +512,7 @@ public final class StewardAgent {
                 GameAssets icons = gameAssets(database, runs, clock)) {
             loop.listen(signals);
             icons.listen(signals);
-            settings.listen(signals, () -> reload(runs));
+            settings.listen(signals, () -> reload(runs, backup));
             pack.ifPresent(builds -> builds.listen(signals, documents));
             signals.start();
             pack.ifPresent(PackBuilds::catchUp);
@@ -563,7 +601,7 @@ public final class StewardAgent {
             final Compose compose,
             final AgentApi.Paths paths,
             final Clock clock,
-            final Setting<RunSpec> runs,
+            final Setting<eu.nordtal.season.settings.network.BackupSpec> backup,
             final Database database) {
         return new LocalSnapshots(
                 docker,
@@ -571,7 +609,7 @@ public final class StewardAgent {
                 paths.backupSources(),
                 paths.backups(),
                 clock,
-                runs::get,
+                backup::get,
                 () -> afterDatabaseRestore(database, compose),
                 offsiteDestination(server));
     }
@@ -584,11 +622,17 @@ public final class StewardAgent {
                 server.setting("TOKEN", ""));
     }
 
-    private static void reload(final Setting<RunSpec> runs) {
+    private static void reload(
+            final Setting<RunSpec> runs, final Setting<eu.nordtal.season.settings.network.BackupSpec> backup) {
         try {
             runs.reload();
         } catch (final SettingsException broken) {
             log.warn("run settings rejected, current values kept: cause={}", broken.getMessage());
+        }
+        try {
+            backup.reload();
+        } catch (final SettingsException broken) {
+            log.warn("backup settings rejected, current values kept: cause={}", broken.getMessage());
         }
     }
 

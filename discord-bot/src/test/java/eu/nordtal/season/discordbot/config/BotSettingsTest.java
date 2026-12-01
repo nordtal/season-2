@@ -209,21 +209,12 @@ class BotSettingsTest {
     }
 
     @Test
-    void aLanguageListWithoutTheDefaultLanguageStopsTheBotNamingIt() {
-        final String message = refused(access(List.of(language("de", 33, 40))));
-
-        assertTrue(message.contains("no entry for 'en'"), message);
-    }
-
-    @Test
-    void aNetworkLanguageWithoutAnEntryStopsTheBotNamingIt() {
-        final String message = refused(
+    void aNetworkLanguageWithoutAnEntryStillStartsTheBot() throws Exception {
+        final AccessSpec config = taken(
                 access(List.of(language("en", 30, 39), language("de", 33, 40))),
                 new Languages(List.of("en", "de", "fr")));
 
-        assertAll(
-                () -> assertTrue(message.contains("no entry for 'fr'"), message),
-                () -> assertTrue(message.contains("the network speaks"), message));
+        assertEquals(2, config.languages().size());
     }
 
     @Test
@@ -237,10 +228,10 @@ class BotSettingsTest {
     }
 
     @Test
-    void anEmptyLanguageListStopsTheBot() {
-        final String message = refused(access(List.of()));
+    void anEmptyLanguageListStillStartsTheBot() throws Exception {
+        final AccessSpec config = taken(access(List.of()));
 
-        assertTrue(message.contains("no entry for 'en'"), message);
+        assertEquals(0, config.languages().size());
     }
 
     @Test

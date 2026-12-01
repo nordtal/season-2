@@ -28,8 +28,15 @@ public final class Routes {
      * The setting groups, as service/name, whose save needs a step-up.
      * They decide what the stack runs, Steward's sign-in, and the pack every player's client downloads.
      */
-    private static final Set<String> FRESH_KEY_GROUPS =
-            Set.of("steward/steward", "steward/web", "steward-agent/runs", "proxy/pack");
+    private static final Set<String> FRESH_KEY_GROUPS = Set.of(
+            "steward/steward",
+            "steward/web",
+            "steward-agent/runs",
+            "proxy/pack",
+            "network/prices",
+            "discord-bot/access",
+            "network/players",
+            "network/backup");
 
     private Routes() {}
 

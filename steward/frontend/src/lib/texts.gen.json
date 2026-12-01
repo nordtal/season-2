@@ -2028,7 +2028,6 @@
     "steward.service-page.send": [["Send"]],
     "steward.service-page.send-line": [["Send a command to the server console"]],
     "steward.service-page.settings": [["Settings"]],
-    "steward.service-page.stats": [["Stats"]],
     "steward.service-page.stopped-log": [["Container stopped. Showing recorded log lines."]],
     "steward.service-page.the-jar": [["The jar"]],
     "steward.service-page.uncheckable": [["Could not check for updates: ",{"v":"error"}]],

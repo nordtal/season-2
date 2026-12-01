@@ -2732,7 +2732,6 @@ export type TextArgs = {
   "steward.service-page.send": Record<string, never>
   "steward.service-page.send-line": Record<string, never>
   "steward.service-page.settings": Record<string, never>
-  "steward.service-page.stats": Record<string, never>
   "steward.service-page.stopped-log": Record<string, never>
   "steward.service-page.the-jar": Record<string, never>
   "steward.service-page.uncheckable": {

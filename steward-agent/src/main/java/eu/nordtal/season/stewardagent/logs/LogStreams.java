@@ -46,7 +46,9 @@ public final class LogStreams implements AutoCloseable {
         this.follows = new Follows(AgentWire.SERVICE, scheduler);
     }
 
-    /** {@link AgentWire#LOGS}: the backlog first, then the live log, until steward hangs up or an exited container ends. */
+    /**
+     * {@link AgentWire#LOGS}: the backlog first, then the live log, until steward hangs up or an exited container ends.
+     */
     public void follow(final SseClient client) {
         final String service = client.ctx().pathParam("service");
         final Docker.Container container = docker.latest(project, service).orElse(null);

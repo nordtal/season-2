@@ -58,7 +58,7 @@ function PluginText({ id, label, view }: { id: string; label: string; view: Plug
           <span className="text-muted-foreground" aria-hidden>
             /
           </span>
-          <span className="min-w-0 truncate font-mono text-label font-normal text-muted-foreground">{file.path}</span>
+          <span className="min-w-0 truncate text-label font-normal text-muted-foreground">{file.path}</span>
         </h2>
         <span className="shrink-0 text-caption text-muted-foreground">
           {t("steward.settings.applies-after-restart")}

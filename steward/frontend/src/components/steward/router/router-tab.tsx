@@ -26,7 +26,7 @@ export function RouterTab() {
           <GateBar router={router} services={services} waiting={waiting} now={now} />
           <div className={cn("grid grid-cols-1 items-start gap-4", switchState(router) !== "none" && "lg:grid-cols-2")}>
             <ModeCard router={router} services={services} alerts={openAlerts} />
-            <RunCard router={router} />
+            <RunCard router={router} services={services} />
           </div>
         </div>
       )}

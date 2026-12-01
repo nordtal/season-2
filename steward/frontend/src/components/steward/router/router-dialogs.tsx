@@ -2,9 +2,8 @@ import { useState } from "react"
 import { toast } from "sonner"
 import { CalendarPlusIcon, PencilSimpleIcon } from "@/components/ui/icons"
 
-import type { Router, SeasonMode } from "@/lib/api"
+import type { Router, SeasonMode, Service } from "@/lib/api"
 import { NO_VALUE, dateTime, relative } from "@/lib/format"
-import { useServices } from "@/lib/queries"
 import {
   useCloseSeason,
   useLaunchNow,
@@ -141,11 +140,16 @@ export function CloseDialog({ router, open, onOpenChange }: DialogProps) {
 /**
  * The switch to `target`. A switch to the active mode is the try again after a failed switch, which stops nothing.
  */
-export function SwitchDialog({ router, target, open, onOpenChange }: DialogProps & { target: SeasonMode }) {
+export function SwitchDialog({
+  router,
+  target,
+  services = [],
+  open,
+  onOpenChange,
+}: DialogProps & { target: SeasonMode; services?: readonly Service[] }) {
   const ask = useSwitchMode()
   const [reason, setReason] = useReason(open)
   const { players } = usePlayers(open)
-  const services = useServices(open).data?.services ?? []
   const again = target === router.mode
   const leaving = again ? null : router.mode
   const hgRunning = services.find((row) => row.service === serverOf("HUNGER_GAMES"))?.state === "running"

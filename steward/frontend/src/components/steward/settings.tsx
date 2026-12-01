@@ -387,7 +387,12 @@ function FileRow({
 }) {
   const ref = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    if (selected) ref.current?.scrollIntoView?.({ block: "nearest" })
+    const el = ref.current
+    if (!selected || !el) return
+    const nav = el.closest("nav")
+    if (nav && nav.scrollHeight > nav.clientHeight) {
+      el.scrollIntoView?.({ block: "nearest" })
+    }
   }, [selected])
   return (
     <button

@@ -14,14 +14,23 @@ plugins {
 val libs = the<LibrariesForLibs>()
 
 val nettyVersion = libs.versions.netty.get()
+val jacksonVersion = libs.versions.jackson.get()
 
 configurations.configureEach {
     resolutionStrategy.eachDependency {
-        if (requested.group == "io.netty" &&
-            (requested.version?.startsWith("4.1.") == true || requested.version?.startsWith("4.2.") == true)
-        ) {
-            useVersion(nettyVersion)
-            because("lifts transitive Netty 4.1 and 4.2 modules to a patched release")
+        val id = "${requested.group}:${requested.name}"
+        when {
+            requested.group == "io.netty" &&
+                (requested.version?.startsWith("4.1.") == true || requested.version?.startsWith("4.2.") == true) -> {
+                useVersion(nettyVersion)
+                because("lifts transitive Netty 4.1 and 4.2 modules to a patched release")
+            }
+
+            id == "com.fasterxml.jackson.core:jackson-core" ||
+                id == "com.fasterxml.jackson.core:jackson-databind" -> {
+                useVersion(jacksonVersion)
+                because("lifts transitive Jackson to a patched release")
+            }
         }
     }
 }

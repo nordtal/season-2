@@ -4,6 +4,16 @@ import com.github.gradle.node.task.NodeTask
 import eu.nordtal.season.build.CheckCommentShape
 import net.ltgt.gradle.errorprone.errorprone
 
+// Lifts Jackson pulled by the node-gradle plugin classpath to the catalog's patched 2.23 release.
+buildscript {
+    dependencies {
+        constraints {
+            classpath(libs.jackson.core)
+            classpath(libs.jackson.databind)
+        }
+    }
+}
+
 plugins {
     id("nordtal.jvm-app")
     alias(libs.plugins.node)

@@ -288,4 +288,56 @@ describe("ServicePlugins", () => {
       expect(call[1]?.method ?? "GET").toBe("GET")
     }
   })
+
+  it("gives both single-file and multi-file config buttons accessible names, tooltips and multi-file affordance", async () => {
+    const withConfigs = {
+      ...PLUGINS,
+      plugins: [
+        {
+          name: "Chunky",
+          running: true,
+          removable: false,
+          fileName: "Chunky-Bukkit-1.5.3.jar",
+          dataFolder: "Chunky",
+          configFiles: ["config.yml"],
+          group: "preinstalled",
+        },
+        {
+          name: "LuckPerms",
+          running: true,
+          removable: false,
+          fileName: "LuckPerms-5.4.jar",
+          dataFolder: "LuckPerms",
+          configFiles: ["config.yml", "storage.json"],
+          group: "preinstalled",
+        },
+      ],
+    }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<(url: string) => Promise<Response>>(async (url) => {
+        if (url === "/api/services/smp/plugins") return json(200, withConfigs)
+        if (url.startsWith("/api/updates/available")) return json(200, AVAILABLE)
+        return json(404, {})
+      }),
+    )
+    const opened: string[] = []
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <ServicePlugins service="smp" onOpenFile={(id) => opened.push(id)} />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    )
+
+    const chunkyBtn = await screen.findByRole("button", { name: "Config files for Chunky" })
+    expect(tipOf(chunkyBtn)).toBe("Config files for Chunky: config.yml")
+    fireEvent.click(chunkyBtn)
+    expect(opened).toEqual(["plugin:Chunky/config.yml"])
+
+    const lpBtn = screen.getByRole("button", { name: "Config files for LuckPerms" })
+    expect(tipOf(lpBtn)).toBe("Config files for LuckPerms")
+    expect(lpBtn.textContent).toContain("2")
+  })
 })

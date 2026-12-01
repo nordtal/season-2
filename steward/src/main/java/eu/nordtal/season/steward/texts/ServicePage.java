@@ -129,6 +129,9 @@ public interface ServicePage {
     @Name("Config files")
     MessageRef configFiles();
 
+    @Name("Config files for a plugin")
+    MessageRef configFilesFor(@Arg("plugin") @Example("LuckPerms") String plugin);
+
     @Name("Check for updates")
     MessageRef checkUpdates();
 

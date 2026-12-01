@@ -385,8 +385,13 @@ function FileRow({
   icon?: ReactNode
   onSelect: () => void
 }) {
+  const ref = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (selected) ref.current?.scrollIntoView?.({ block: "nearest" })
+  }, [selected])
   return (
     <button
+      ref={ref}
       type="button"
       onClick={onSelect}
       disabled={!item.readable}

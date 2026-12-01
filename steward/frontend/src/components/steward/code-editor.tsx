@@ -5,7 +5,7 @@ import { yaml } from "@codemirror/lang-yaml"
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language"
 import { linter, lintGutter, type Diagnostic } from "@codemirror/lint"
 import { EditorState, type Extension } from "@codemirror/state"
-import { EditorView, keymap } from "@codemirror/view"
+import { EditorView, keymap, lineNumbers } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
 
 import { t } from "@/lib/texts"
@@ -46,7 +46,8 @@ const theme = EditorView.theme({
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { fontFamily: "inherit", lineHeight: "1.5rem" },
   ".cm-content": { caretColor: "var(--foreground)", padding: "0.5rem 0" },
-  ".cm-gutters": { backgroundColor: "transparent", border: "none" },
+  ".cm-gutters": { backgroundColor: "transparent", border: "none", color: "var(--muted-foreground)" },
+  ".cm-lineNumbers .cm-gutterElement": { paddingLeft: "0.5rem", paddingRight: "0.5rem" },
   ".cm-lintRange-error": { backgroundImage: "none", textDecoration: "underline wavy var(--destructive)" },
   ".cm-tooltip": {
     backgroundColor: "var(--popover)",
@@ -90,6 +91,7 @@ export function CodeEditor({
           history(),
           keymap.of([...defaultKeymap, ...historyKeymap]),
           language(path),
+          lineNumbers(),
           lintGutter(),
           syntaxHighlighting(highlight),
           theme,

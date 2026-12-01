@@ -421,8 +421,7 @@ describe("useSettingGroup", () => {
     act(() => result.current.save())
     await waitFor(() => expect(result.current.saving).toBe(true))
 
-    // Another refresh updates the cached stored value to 9 before the slow 409 returns.
-    // The user edits the draft to 5 (matching the old stored value, not the new cached 9).
+    // Cache moves to 9 before the slow 409 returns, while the user edits the draft to 5.
     client.setQueryData(keys.config(ID), documentOf(ID, { "death-penalty": 9 }, "r2"))
     act(() => result.current.set("death-penalty", 5))
     act(() => finish?.(json({ error: "Conflict." }, 409)))

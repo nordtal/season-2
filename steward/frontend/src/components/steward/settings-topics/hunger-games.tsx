@@ -9,6 +9,7 @@ import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { fieldId } from "@/lib/setting-groups"
+import { mostEntries } from "@/lib/setting-rules"
 import { useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
 
@@ -19,6 +20,8 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
   const loot = config.get("loot-points")
   const refills = config.get("refill-tiers")
   const disabled = !config.writable || config.environmentOverridden("loot-points")
+  const mostLoot = mostEntries(config.node("loot-points").rules)
+  const lootFull = mostLoot !== undefined && loot.length >= mostLoot
   const refillsDisabled = !config.writable || config.environmentOverridden("refill-tiers")
   const blocks = t("steward.settings-kit.unit-blocks")
   const seconds = t("steward.settings-kit.unit-seconds")
@@ -59,7 +62,7 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
             variant="outline"
             size="sm"
             className="self-start"
-            disabled={disabled}
+            disabled={disabled || lootFull}
             onClick={() => config.write("loot-points", [...loot, { label: "", x: 0, y: 64, z: 0 }])}
           >
             <PlusIcon aria-hidden />

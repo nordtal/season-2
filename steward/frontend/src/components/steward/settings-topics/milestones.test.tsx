@@ -81,6 +81,26 @@ describe("the Milestones topic", { timeout: 15_000 }, () => {
     expect(screen.getByLabelText("ID")).toHaveProperty("disabled", false)
   })
 
+  it("keeps a new ID editable while the admin types through a stored one, and fixes it once they leave", async () => {
+    backend({ held: { "smp/milestones": track } })
+    draw(<MilestonesSettings title="Milestones" />)
+
+    const [addMilestone] = await screen.findAllByRole("button", { name: "Add" })
+    fireEvent.click(addMilestone ?? document.body)
+    const id = await waitFor(() => {
+      const field = screen.getByLabelText("ID")
+      if (field.hasAttribute("disabled")) throw new Error("the new milestone's ID is fixed")
+      return field
+    })
+    fireEvent.focus(id)
+    fireEvent.change(id, { target: { value: "iron" } })
+    expect(id).toHaveProperty("disabled", false)
+    fireEvent.change(id, { target: { value: "iron-2" } })
+    fireEvent.change(id, { target: { value: "iron" } })
+    fireEvent.blur(id)
+    expect(id).toHaveProperty("disabled", true)
+  })
+
   it("sums aura and spin budgets per milestone and for the season", async () => {
     backend({ held: { "smp/milestones": track } })
     draw(<MilestonesSettings title="Milestones" />)

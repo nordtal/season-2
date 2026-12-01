@@ -11,6 +11,7 @@ import {
   SelectSetting,
   SwitchSetting,
   TextSetting,
+  type RecordPath,
 } from "@/components/steward/settings-kit/fields"
 import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
@@ -27,6 +28,28 @@ import { t } from "@/lib/texts"
 
 type MilestoneRow = SettingGroupState<"smp/milestones">["values"]["milestones"][number]
 type ObjectiveRow = MilestoneRow["objectives"][number]
+
+/**
+ * Shows the ID of a milestone or objective, fixed once the stored track holds it, since progress and names hang on it.
+ * The field the admin types in stays editable until they leave it, so a new ID that passes through a stored one does
+ * not lock mid-word.
+ */
+function IdSetting({
+  milestones,
+  path,
+  stored,
+}: {
+  milestones: SettingGroupState<"smp/milestones">
+  path: RecordPath
+  stored: boolean
+}) {
+  const [typing, setTyping] = useState(false)
+  return (
+    <div className="contents" onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}>
+      <TextSetting group={milestones} path={path} mono width="full" disabled={stored && !typing} />
+    </div>
+  )
+}
 
 function budgetSums(objectives: ObjectiveRow[]) {
   let aura = 0
@@ -249,12 +272,10 @@ function MilestonesList({
           </div>
         ) : null}
         <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-          <TextSetting
-            group={milestones}
+          <IdSetting
+            milestones={milestones}
             path={at("key")}
-            mono
-            width="full"
-            disabled={current !== undefined && storedMilestoneKeys.has(current.key)}
+            stored={current !== undefined && storedMilestoneKeys.has(current.key)}
           />
           <SelectSetting
             group={milestones}
@@ -483,12 +504,10 @@ function ObjectivesEditor({
               </Hint>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <TextSetting
-                group={milestones}
+              <IdSetting
+                milestones={milestones}
                 path={`${prefix}.key`}
-                mono
-                width="full"
-                disabled={storedObjectiveKeys.has(objective.key)}
+                stored={storedObjectiveKeys.has(objective.key)}
               />
               <SelectSetting
                 group={milestones}

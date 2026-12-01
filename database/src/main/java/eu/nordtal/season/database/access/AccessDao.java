@@ -253,7 +253,9 @@ interface AccessDao {
     @RegisterRowMapper(AccessGrantMapper.class)
     java.util.List<AccessGrant> grantsOf(@Bind("discordId") DiscordId discordId);
 
-    /** Returns the whole login state of each requested account in one statement. Unlinked accounts are rows of nulls. */
+    /**
+     * Returns the whole login state of each requested account in one statement. Unlinked accounts are rows of nulls.
+     */
     @SqlQuery("""
             SELECT requested.mc_uuid,
                    link.discord_id,

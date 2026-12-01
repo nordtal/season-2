@@ -15,6 +15,22 @@ val libs = the<LibrariesForLibs>()
 
 val nettyVersion = libs.versions.netty.get()
 val jacksonVersion = libs.versions.jackson.get()
+val guavaVersion = libs.versions.guava.get()
+val lz4JavaVersion =
+    libs.versions.lz4.java
+        .get()
+val commonsCompressVersion =
+    libs.versions.commons.compress
+        .get()
+val commonsLang3Version =
+    libs.versions.commons.lang3
+        .get()
+val log4jApiVersion =
+    libs.versions.log4j.api
+        .get()
+val plexusUtilsVersion =
+    libs.versions.plexus.utils
+        .get()
 
 configurations.configureEach {
     resolutionStrategy.eachDependency {
@@ -30,6 +46,36 @@ configurations.configureEach {
                 id == "com.fasterxml.jackson.core:jackson-databind" -> {
                 useVersion(jacksonVersion)
                 because("lifts transitive Jackson to a patched release")
+            }
+
+            id == "com.google.guava:guava" -> {
+                useVersion(guavaVersion)
+                because("lifts transitive Guava to a patched release")
+            }
+
+            id == "at.yawk.lz4:lz4-java" -> {
+                useVersion(lz4JavaVersion)
+                because("lifts transitive lz4-java to a patched release")
+            }
+
+            id == "org.apache.commons:commons-compress" -> {
+                useVersion(commonsCompressVersion)
+                because("lifts transitive commons-compress to a patched release")
+            }
+
+            id == "org.apache.commons:commons-lang3" -> {
+                useVersion(commonsLang3Version)
+                because("lifts transitive commons-lang3 to a patched release")
+            }
+
+            id == "org.apache.logging.log4j:log4j-api" && requested.version?.startsWith("2.") == true -> {
+                useVersion(log4jApiVersion)
+                because("lifts transitive Log4j 2 API to a patched release")
+            }
+
+            id == "org.codehaus.plexus:plexus-utils" && requested.version?.startsWith("3.") == true -> {
+                useVersion(plexusUtilsVersion)
+                because("lifts transitive Plexus Utils 3 to a patched release")
             }
         }
     }

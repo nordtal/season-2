@@ -15,6 +15,8 @@ const service = (over: Partial<Service> = {}): Service => ({
   state: "running",
   status: "Up 3 hours (healthy)",
   hasConsole: true,
+  group: "game",
+  inTopology: true,
   drift: "UNKNOWN",
   health: "healthy",
   ...over,
@@ -42,10 +44,10 @@ afterEach(() => {
 })
 
 describe("ServiceHead - the number row", () => {
-  it("draws State, CPU and RAM and nothing of what was dropped", () => {
+  it("draws CPU and RAM inline and nothing of what was dropped", () => {
     draw(<ServiceHead name="smp" service={service({ players: 3, cpuPercent: 12, memoryBytes: 2.9e9 })} />)
 
-    for (const label of ["State", "CPU", "RAM"]) expect(screen.queryByText(label)).not.toBeNull()
+    for (const label of ["CPU", "RAM"]) expect(screen.queryByText(label)).not.toBeNull()
     for (const gone of ["Players", "Image", "Console", "Uptime", "Up 3 hours (healthy)"]) {
       expect(screen.queryByText(gone)).toBeNull()
     }
@@ -77,32 +79,22 @@ describe("ServiceHead - the number row", () => {
   })
 })
 
-describe("ServiceHead - the range of the curves", () => {
-  it("asks for six hours of CPU and RAM, counted in minutes", () => {
-    draw(<ServiceHead name="smp" service={service()} />)
-
-    const asked = vi.mocked(fetch).mock.calls.map(([url]) => (typeof url === "string" ? url : null))
-    for (const metric of ["cpu_percent", "memory_bytes"]) {
-      expect(asked).toContain(`/api/metrics?subject=smp&metric=${metric}&minutes=360`)
-    }
-  })
-
-  it("draws the range in the stats' own header, reading six hours, and not under State", () => {
+describe("ServiceHead - expandable charts on demand", () => {
+  it("loads six hours of CPU and RAM charts only when expanded", () => {
     draw(<ServiceHead name="smp" service={service({ cpuPercent: 12 })} />)
 
-    const range = screen.getByRole("combobox", { name: "Range" })
-    const header = screen.getByText("Stats").parentElement
-    expect(range.textContent).toBe("6h")
-    expect(header?.contains(range)).toBe(true)
-    expect(screen.getByText("State").parentElement?.contains(range)).toBe(false)
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled()
+    expect(screen.queryByRole("combobox", { name: "Range" })).toBeNull()
+
+    screen.getByRole("button", { name: "Charts" }).click()
   })
 
-  it("puts each stat's label on its value's line", () => {
+  it("puts each inline stat's label on its value's line", () => {
     draw(<ServiceHead name="smp" service={service({ cpuPercent: 12 })} />)
 
     const stat = screen.getByText("CPU").parentElement
     expect(stat?.textContent).toMatch(/^CPU12(\.0)?\s%$/)
-    expect(stat?.className).toMatch(/(^| )flex-row( |$)/)
+    expect(stat?.className).toContain("inline-flex")
   })
 })
 

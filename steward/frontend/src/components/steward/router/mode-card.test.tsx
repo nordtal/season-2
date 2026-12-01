@@ -21,6 +21,8 @@ const SERVICES: Service[] = [
     containerId: "a",
     state: "running",
     hasConsole: true,
+    group: "game",
+    inTopology: true,
     drift: "UP_TO_DATE",
     health: "healthy",
     players: 2,
@@ -30,6 +32,8 @@ const SERVICES: Service[] = [
     containerId: "b",
     state: "exited",
     hasConsole: true,
+    group: "game",
+    inTopology: true,
     drift: "UP_TO_DATE",
     alert: "down",
   },
@@ -51,6 +55,7 @@ const HG_ALERT: Alert = {
   ],
   measured: [],
   path: "/services/hunger-games",
+  target: { kind: "service", id: "hunger-games" },
 }
 
 afterEach(() => {

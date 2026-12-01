@@ -253,9 +253,11 @@ interface AccessDao {
     @RegisterRowMapper(AccessGrantMapper.class)
     java.util.List<AccessGrant> grantsOf(@Bind("discordId") DiscordId discordId);
 
-    /** Returns the whole login state of the proxy in one statement. An unlinked account is a row of nulls. */
+    /**
+     * Returns the whole login state of each requested account in one statement. Unlinked accounts are rows of nulls.
+     */
     @SqlQuery("""
-            SELECT cast(:mcUuid AS uuid)                                    AS mc_uuid,
+            SELECT requested.mc_uuid,
                    link.discord_id,
                    usr.member_state,
                    usr.locale,
@@ -278,14 +280,14 @@ interface AccessDao {
                    season.launch,
                    season.maintenance,
                    season.mode
-            FROM (VALUES (1)) AS anchor (one)
+            FROM unnest(cast(:mcUuids AS uuid[])) AS requested (mc_uuid)
                      LEFT JOIN season_state season ON season.id
-                     LEFT JOIN account_link link ON link.mc_uuid = cast(:mcUuid AS uuid)
+                     LEFT JOIN account_link link ON link.mc_uuid = requested.mc_uuid
                      LEFT JOIN discord_user usr ON usr.discord_id = link.discord_id
                      LEFT JOIN player_playtime playtime ON playtime.discord_id = link.discord_id
             """)
     @RegisterRowMapper(AccessStateMapper.class)
-    Optional<AccessState> accessState(@Bind("mcUuid") UUID mcUuid);
+    List<AccessState> accessStates(@Bind("mcUuids") UUID[] mcUuids);
 
     @SqlQuery("""
             SELECT link.mc_uuid, link.discord_id, link.mc_name, usr.locale, usr.flag, usr.time_zone,

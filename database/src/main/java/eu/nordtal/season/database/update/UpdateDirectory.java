@@ -196,6 +196,11 @@ public interface UpdateDirectory {
         return Optional.empty();
     }
 
+    /** Returns the newest finished start of {@code service} alone, at or after {@code since} when given. */
+    default Optional<UpdateRequest> lastHandStart(final String service, final @Nullable Instant since) {
+        return Optional.empty();
+    }
+
     /** Returns the open run, {@code PENDING} or {@code RUNNING}, or empty. */
     default Optional<UpdateRequest> open() {
         return Optional.empty();

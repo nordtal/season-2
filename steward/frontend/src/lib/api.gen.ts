@@ -496,6 +496,15 @@ export type Backup = {
   inBackup: boolean
 }
 
+export type BackupSummary = {
+  latestAt?: string
+  totalBytes: number
+  archiveCount: number
+  offsite: OffsiteStatus
+  diskUsableBytes?: number
+  diskTotalBytes?: number
+}
+
 export type ServicePlugins = {
   service: string
   loader: string
@@ -808,6 +817,7 @@ export type Alert = {
   detail: MessageRef[]
   measured: Measure[]
   path: string
+  target: AlertTarget
 }
 
 export type MetricPoint = {
@@ -1153,6 +1163,8 @@ export type Service = {
   state: string
   status?: string
   hasConsole: boolean
+  group: ServiceGroup
+  inTopology: boolean
   drift: ImageState
   localBuild?: LocalBuild
   players?: number
@@ -1182,6 +1194,8 @@ export type DriftReading = {
   unverifiable: string[]
   message?: string
 }
+
+export type OffsiteStatus = "all" | "partial" | "none"
 
 export type ServicePlugin = {
   name: string
@@ -1439,6 +1453,11 @@ export type Measure = {
   state?: string
 }
 
+export type AlertTarget = {
+  kind: AlertTargetKind
+  id?: string
+}
+
 export type Resolution = "RAW" | "HOUR"
 
 export type StepKind =
@@ -1643,6 +1662,8 @@ export type TermKind =
   | "ACTION"
   | "NAME"
 
+export type ServiceGroup = "game" | "network" | "infrastructure"
+
 export type ImageState = "OUTDATED" | "UP_TO_DATE" | "LOCAL" | "UNKNOWN"
 
 export type LocalBuild = {
@@ -1807,6 +1828,16 @@ export type Gauge =
   | "OLDER_IMAGE"
   | "REGISTRY"
   | "PACK"
+
+export type AlertTargetKind =
+  | "service"
+  | "system"
+  | "backups"
+  | "updates"
+  | "network"
+  | "payments"
+  | "users"
+  | "overview"
 
 export type ChangeImage = "PULLED" | "KEPT"
 

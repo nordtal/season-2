@@ -122,6 +122,7 @@ const ALERT: Omit<Alert, "level"> = {
   detail: [],
   measured: [{ gauge: "CONTAINER_STATE", subject: "smp", state: "exited" }],
   path: "/services/smp",
+  target: { kind: "service", id: "smp" },
 }
 const STEWARD: Actor = { kind: "STEWARD" }
 

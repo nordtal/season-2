@@ -23,9 +23,6 @@ public interface ServicePage {
     @Name("More actions")
     MessageRef moreActions();
 
-    @Name("Stats")
-    MessageRef stats();
-
     @Name("CPU")
     MessageRef cpu();
 
@@ -80,6 +77,18 @@ public interface ServicePage {
 
     @Name("Newest")
     MessageRef newest();
+
+    @Name("Nothing older")
+    MessageRef nothingOlder();
+
+    @Name("Stopped log")
+    MessageRef stoppedLog();
+
+    @Name("Show charts")
+    MessageRef charts();
+
+    @Name("Hide charts")
+    MessageRef hideCharts();
 
     @Name("Send a line")
     MessageRef sendLine();

@@ -6,13 +6,13 @@ import eu.nordtal.season.common.season.SeasonOpening;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.database.JournalDetail;
 import eu.nordtal.season.database.access.AccessReader;
+import eu.nordtal.season.database.access.AccessState;
 import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.database.inbox.StewardRequest;
 import eu.nordtal.season.database.online.OnlinePlayer;
 import eu.nordtal.season.database.season.MaintenanceSpan;
 import eu.nordtal.season.database.season.SeasonChange;
 import eu.nordtal.season.database.update.RunRecord;
-import eu.nordtal.season.database.update.UpdateKind;
 import eu.nordtal.season.database.update.UpdateRequest;
 import eu.nordtal.season.database.update.UpdateStatus;
 import eu.nordtal.season.steward.auth.DiscordAuth;
@@ -32,8 +32,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -48,9 +50,6 @@ public final class SeasonRoutes {
 
     private static final StewardTexts.Steward.Answer ANSWER =
             StewardTexts.TEXTS.steward().answer();
-
-    /** How many recent runs are searched for the start by hand of the resting server. */
-    private static final int HAND_START_RUNS = 50;
 
     /** The subject of the whole player list. */
     private static final String NETWORK = "proxy";
@@ -149,23 +148,14 @@ public final class SeasonRoutes {
     /** Returns the newest finished start of {@code server} alone, if it came after {@code last} finished. */
     private @Nullable HandStart handStart(final String server, final @Nullable UpdateRequest last) {
         final @Nullable Instant since = last == null ? null : last.finished();
-        for (final UpdateRequest run : data.updates().recent(HAND_START_RUNS)) {
-            final Instant finished = run.finished();
-            if (run.kind() != UpdateKind.START || run.status() != UpdateStatus.DONE || finished == null) {
-                continue;
-            }
-            if (since != null && finished.isBefore(since)) {
-                return null;
-            }
-            if (data.updates().scopeOf(run.id()).equals(List.of(server))) {
-                return new HandStart(
+        return data.updates()
+                .lastHandStart(server, since)
+                .map(run -> new HandStart(
                         server,
                         run.actor().kind(),
                         Objects.requireNonNullElse(run.actor().id(), ""),
-                        finished);
-            }
-        }
-        return null;
+                        Objects.requireNonNull(run.finished())))
+                .orElse(null);
     }
 
     /** Counts the players a change moves. It reads each player's access, so only dialogs ask for it. */
@@ -178,15 +168,23 @@ public final class SeasonRoutes {
         final AccessReader access = data.access();
         final Set<UUID> admins = access.adminMinecraftAccounts();
         int adminCount = 0;
-        int withoutAccess = 0;
+        final List<UUID> members = new ArrayList<>();
         for (final OnlinePlayer player : everyone) {
             if (admins.contains(player.uuid())) {
                 adminCount++;
-            } else if (!access.accessState(player.uuid()).accessActive()) {
+            } else {
+                members.add(player.uuid());
+            }
+        }
+        final Map<UUID, AccessState> states = access.accessStates(members);
+        int withoutAccess = 0;
+        for (final UUID member : members) {
+            final AccessState state = states.get(member);
+            if (state == null || !state.accessActive()) {
                 withoutAccess++;
             }
         }
-        return new Players(everyone.size() - adminCount, adminCount, withoutAccess);
+        return new Players(members.size(), adminCount, withoutAccess);
     }
 
     /** Sets the launch date to a future instant. {@code SeasonDirectory} writes the journal entry. */

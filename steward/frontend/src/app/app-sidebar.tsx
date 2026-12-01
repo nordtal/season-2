@@ -55,7 +55,7 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
               const service = entry.service
                 ? services.data?.services.find((row) => row.service === entry.service)
                 : undefined
-              const entryAlerts = alertsForNavEntry(entry.id, openAlerts, groups)
+              const entryAlerts = alertsForNavEntry(entry.id, openAlerts, groups, services.data?.services)
               const hasAlerts = entryAlerts.length > 0
               const alertSummary = hasAlerts ? alertAccessibleSummary(entryAlerts) : undefined
 

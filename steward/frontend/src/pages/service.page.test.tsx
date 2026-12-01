@@ -191,16 +191,17 @@ describe("ServicePage - the head and the tabs", () => {
     expect(console.getAttribute("aria-selected")).toBe("true")
   })
 
-  it("draws Update, Take down and Recreate, each with a symbol of its own", async () => {
+  it("draws Update as the visible header action and folds Take down and Recreate into the overflow menu", async () => {
     vi.stubGlobal("EventSource", SilentEventSource)
     vi.stubGlobal("fetch", backend(row("smp", { hasPlugins: true })))
     draw("/services/smp")
 
     const update = await screen.findByRole("button", { name: "Update" })
-    const down = await screen.findByRole("button", { name: "Take down" })
-    const recreate = screen.getByRole("button", { name: "Recreate" })
-    const icons = [update, down, recreate].map((button) => button.querySelector("svg")?.innerHTML)
-    expect(new Set(icons).size).toBe(3)
+    const more = screen.getByRole("button", { name: "More actions" })
+    expect(update.querySelector("svg")).not.toBeNull()
+    expect(more.querySelector("svg")).not.toBeNull()
+    expect(screen.queryByRole("button", { name: "Take down" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Recreate" })).toBeNull()
     expect(screen.queryByText("Put down")).toBeNull()
   })
 
@@ -251,20 +252,16 @@ describe("ServicePage - a run that is open", () => {
     expect(screen.getByText("smp, limbo")).toBeTruthy()
     expect(screen.getByRole("button", { name: "Cancel run" })).toBeTruthy()
     await waitFor(() => {
-      for (const name of ["Update", "Take down", "Recreate"]) {
-        expect(asButton(screen.getByRole("button", { name })).disabled).toBe(true)
-      }
+      expect(asButton(screen.getByRole("button", { name: "Update" })).disabled).toBe(true)
     })
   })
 
-  it("is not shown on a page outside its scope, which may still recreate but not start a run", async () => {
+  it("is not shown on a page outside its scope, which still locks Update while a run is open", async () => {
     vi.stubGlobal("EventSource", SilentEventSource)
     vi.stubGlobal("fetch", backend(row("limbo"), { run: openRun() }))
     draw("/services/limbo")
 
     await waitFor(() => expect(asButton(screen.getByRole("button", { name: "Update" })).disabled).toBe(true))
-    expect(asButton(screen.getByRole("button", { name: "Take down" })).disabled).toBe(true)
-    expect(asButton(screen.getByRole("button", { name: "Recreate" })).disabled).toBe(false)
     expect(screen.queryByRole("link", { name: /#41/ })).toBeNull()
     expect(screen.queryByRole("button", { name: "Cancel run" })).toBeNull()
   })
@@ -275,7 +272,7 @@ describe("ServicePage - a run that is open", () => {
     draw("/services/limbo")
 
     expect(await screen.findByRole("link", { name: "Update #41" })).toBeTruthy()
-    await waitFor(() => expect(asButton(screen.getByRole("button", { name: "Recreate" })).disabled).toBe(true))
+    await waitFor(() => expect(asButton(screen.getByRole("button", { name: "Update" })).disabled).toBe(true))
   })
 
   it("shows the stage once the countdown is over, and no Cancel", async () => {
@@ -339,14 +336,13 @@ describe("ServicePage - the actions arrive together", () => {
     draw("/services/smp")
 
     const slots = await screen.findAllByTestId("action-skeleton")
-    expect(slots.length).toBeGreaterThanOrEqual(3)
+    expect(slots.length).toBeGreaterThanOrEqual(2)
     expect(screen.queryByRole("button", { name: "Update" })).toBeNull()
-    expect(screen.queryByRole("button", { name: "Recreate" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull()
 
     answer(json(200, row("smp", { hasPlugins: true })))
     expect(await screen.findByRole("button", { name: "Update" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Take down" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Recreate" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "More actions" })).toBeTruthy()
     expect(screen.queryAllByTestId("action-skeleton")).toHaveLength(0)
   })
 })

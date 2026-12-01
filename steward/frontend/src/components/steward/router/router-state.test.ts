@@ -57,7 +57,16 @@ const switching = (over: Partial<Run>, target: Router["mode"] = "HUNGER_GAMES") 
   season({ lastSwitch: { target, run: run(over) } })
 
 function service(name: string, state: string, over: Partial<Service> = {}): Service {
-  return { service: name, containerId: name, state, hasConsole: true, drift: "UP_TO_DATE", ...over }
+  return {
+    service: name,
+    containerId: name,
+    state,
+    hasConsole: true,
+    group: "game",
+    inTopology: true,
+    drift: "UP_TO_DATE",
+    ...over,
+  }
 }
 
 describe("switchState", () => {

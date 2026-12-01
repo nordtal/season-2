@@ -7,13 +7,18 @@ import io.javalin.http.Context;
 import io.javalin.http.NotFoundResponse;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
+import java.nio.file.FileStore;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,7 +27,89 @@ final class ArchiveFiles {
 
     private static final Logger log = LoggerFactory.getLogger(ArchiveFiles.class);
 
+    /** Maximum gap between consecutive archives that belong to the same backup run. */
+    private static final Duration CONSECUTIVE_GAP = Duration.ofMinutes(20);
+
     private ArchiveFiles() {}
+
+    /**
+     * Summarizes the latest complete backup run and local backup filesystem space.
+     * Skips an in-progress run with an active {@code .partial} file when an earlier complete run exists.
+     */
+    static AgentWire.BackupSummary summary(final Path backups, final Predicate<String> inBackup) {
+        final List<AgentWire.Archive> all = list(backups, inBackup);
+        final List<AgentWire.Archive> complete =
+                all.stream().filter(a -> !a.partial()).toList();
+        final Optional<Instant> activePartial = all.stream()
+                .filter(AgentWire.Archive::partial)
+                .map(AgentWire.Archive::modified)
+                .findFirst();
+        Long usableBytes = null;
+        Long totalBytes = null;
+        if (Files.isDirectory(backups)) {
+            try {
+                final FileStore store = Files.getFileStore(backups);
+                usableBytes = store.getUsableSpace();
+                totalBytes = store.getTotalSpace();
+            } catch (final IOException unreadable) {
+                log.warn("backup disk space unreadable: dir={}", backups, unreadable);
+            }
+        }
+        if (complete.isEmpty()) {
+            return new AgentWire.BackupSummary(null, 0L, 0, AgentWire.OffsiteStatus.NONE, usableBytes, totalBytes);
+        }
+        final List<List<AgentWire.Archive>> runs = groupRuns(complete);
+        List<AgentWire.Archive> chosen = runs.getFirst();
+        if (runs.size() > 1 && activePartial.isPresent()) {
+            final Instant newestInRun = chosen.getFirst().modified();
+            final Duration gap =
+                    Duration.between(newestInRun, activePartial.get()).abs();
+            if (!gap.minus(CONSECUTIVE_GAP).isPositive()) {
+                chosen = runs.get(1);
+            }
+        }
+        final Instant latestAt = chosen.getFirst().modified();
+        long runBytes = 0L;
+        int offsiteCount = 0;
+        for (final AgentWire.Archive archive : chosen) {
+            runBytes += archive.bytes();
+            if (archive.offsite()) {
+                offsiteCount++;
+            }
+        }
+        final AgentWire.OffsiteStatus offsite = offsiteCount == 0
+                ? AgentWire.OffsiteStatus.NONE
+                : offsiteCount == chosen.size() ? AgentWire.OffsiteStatus.ALL : AgentWire.OffsiteStatus.PARTIAL;
+        return new AgentWire.BackupSummary(latestAt, runBytes, chosen.size(), offsite, usableBytes, totalBytes);
+    }
+
+    /** Splits newest-first finished archives into runs by consecutive gap and distinct series. */
+    private static List<List<AgentWire.Archive>> groupRuns(final List<AgentWire.Archive> complete) {
+        final List<List<AgentWire.Archive>> runs = new ArrayList<>();
+        List<AgentWire.Archive> current = new ArrayList<>();
+        Set<String> seenSeries = new HashSet<>();
+        Instant previous = null;
+        for (final AgentWire.Archive archive : complete) {
+            final String series = archive.restoresInto();
+            final boolean gapExceeded = previous != null
+                    && Duration.between(archive.modified(), previous).compareTo(CONSECUTIVE_GAP) > 0;
+            final boolean duplicateSeries = series != null && seenSeries.contains(series);
+            if (!current.isEmpty() && (gapExceeded || duplicateSeries)) {
+                runs.add(current);
+                current = new ArrayList<>();
+                seenSeries = new HashSet<>();
+            }
+            current.add(archive);
+            if (series != null) {
+                seenSeries.add(series);
+            }
+            previous = archive.modified();
+        }
+        if (!current.isEmpty()) {
+            runs.add(current);
+        }
+        return runs;
+    }
 
     /**
      * Every file in {@code backups}, newest first.

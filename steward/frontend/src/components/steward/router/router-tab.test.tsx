@@ -7,7 +7,7 @@ import type { Router, Run, RunStep, StepKind } from "@/lib/api"
 import { asButton, asInput } from "@/lib/test-elements"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { RouterTab } from "@/components/steward/router/router-tab"
-import { localInput } from "@/components/steward/router/launch-card"
+import { localInput } from "@/components/steward/router/gate-bar"
 
 /**
  * The Router tab in each state of its cards, and that each dialog sends its change only from its last step.

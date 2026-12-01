@@ -175,19 +175,25 @@ describe("NavList - health dots and open alert cues", () => {
     expect(backupsDot.className).toContain("bg-warning")
     expect(backupsDot.getAttribute("aria-label")).toBe("No offsite copy yet")
 
-    const networkDot = await waitFor(() => within(row("Network")).getByRole("img"))
-    expect(networkDot.getAttribute("data-alert-dot")).toBe("down")
-    expect(networkDot.className).toContain("bg-destructive")
-    expect(networkDot.getAttribute("aria-label")).toContain("Hunger Games is not running")
+    const overviewDot = await waitFor(() => within(row("Overview")).getByRole("img"))
+    expect(overviewDot.getAttribute("data-alert-dot")).toBe("down")
+    expect(overviewDot.className).toContain("bg-destructive")
+    expect(overviewDot.getAttribute("aria-label")).toContain("Hunger Games is not running")
+    expect(within(row("Network")).queryByRole("img")).toBeNull()
     expect(within(row("System")).queryByRole("img")).toBeNull()
   })
 
-  it("routes infrastructure service outages to System and keeps game service outages on Network", async () => {
+  it("routes infrastructure service outages to System and non-sidebar game outages to Overview without flagging Network", async () => {
     const fetchImpl = vi.fn<(url: string) => Promise<Response>>(async (url: string) => {
       if (url === "/api/topology") return json(NETWORK_MAP)
       if (url === "/api/services") {
         return json({
-          services: [service({ service: "proxy" }), service({ service: "smp" }), service({ service: "limbo" })],
+          services: [
+            service({ service: "proxy", group: "network" }),
+            service({ service: "smp", group: "game" }),
+            service({ service: "limbo", group: "game" }),
+            service({ service: "postgres", group: "infrastructure" }),
+          ],
           drift: { checkedAt: new Date().toISOString(), reached: true, unverifiable: [] },
         })
       }
@@ -212,6 +218,7 @@ describe("NavList - health dots and open alert cues", () => {
               ],
               measured: [],
               path: "/services/postgres",
+              target: { kind: "service", id: "postgres" },
             },
           ],
         })
@@ -227,6 +234,14 @@ describe("NavList - health dots and open alert cues", () => {
     await waitFor(() => expect(within(row("Network")).queryByRole("img")).toBeNull())
 
     const groups = navigation()
+    const serviceRows = [
+      { service: "caddy", group: "infrastructure" as const },
+      { service: "steward", group: "infrastructure" as const },
+      { service: "steward-agent", group: "infrastructure" as const },
+      { service: "steward-bunq", group: "infrastructure" as const },
+      { service: "postgres", group: "infrastructure" as const },
+      { service: "hunger-games", group: "game" as const },
+    ]
     for (const infra of ["caddy", "steward", "steward-agent", "steward-bunq", "postgres"]) {
       const alert: Alert = {
         type: "service",
@@ -236,8 +251,9 @@ describe("NavList - health dots and open alert cues", () => {
         detail: [],
         measured: [],
         path: `/services/${infra}`,
+        target: { kind: "service", id: infra },
       }
-      expect(navEntryIdForAlert(alert, groups)).toBe("system")
+      expect(navEntryIdForAlert(alert, groups, serviceRows)).toBe("system")
     }
     expect(
       navEntryIdForAlert(
@@ -249,10 +265,12 @@ describe("NavList - health dots and open alert cues", () => {
           detail: [],
           measured: [],
           path: "/services/hunger-games",
+          target: { kind: "service", id: "hunger-games" },
         },
         groups,
+        serviceRows,
       ),
-    ).toBe("network")
+    ).toBe("overview")
   })
 
   it("hides stale alert dots when the latest alerts reading is unreadable", async () => {

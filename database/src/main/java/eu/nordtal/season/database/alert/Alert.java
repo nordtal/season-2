@@ -46,6 +46,25 @@ public record Alert(
         }
     }
 
+    /** The structured Steward destination of an alert, shared by deep links and sidebar cues. */
+    public record Target(Kind kind, @Nullable String id) {
+
+        public enum Kind {
+            SERVICE,
+            SYSTEM,
+            BACKUPS,
+            UPDATES,
+            NETWORK,
+            PAYMENTS,
+            USERS,
+            OVERVIEW;
+
+            public String key() {
+                return name().toLowerCase(Locale.ROOT);
+            }
+        }
+    }
+
     public Alert {
         Objects.requireNonNull(action, "action");
         Objects.requireNonNull(level, "level");
@@ -149,25 +168,63 @@ public record Alert(
 
     /** Returns the Steward page that can act on it. */
     public String path() {
+        final Target destination = target();
+        return switch (destination.kind()) {
+            case SERVICE -> "proxy".equals(destination.id()) ? "/network" : "/services/" + destination.id();
+            case SYSTEM -> "/system";
+            case BACKUPS ->
+                action == JournalAction.RUN_FAILED
+                        ? ((JournalDetail.RunFailed) Objects.requireNonNull(detail))
+                                .kind()
+                                .page(((JournalDetail.RunFailed) detail).run())
+                        : "/backups";
+            case UPDATES ->
+                action == JournalAction.RUN_FAILED
+                        ? ((JournalDetail.RunFailed) Objects.requireNonNull(detail))
+                                .kind()
+                                .page(((JournalDetail.RunFailed) detail).run())
+                        : "/updates";
+            case NETWORK -> "/network";
+            case PAYMENTS -> "/payments";
+            case USERS -> "/users";
+            case OVERVIEW -> "/";
+        };
+    }
+
+    /** Returns the structured target for sidebar attribution and deep links. */
+    public Target target() {
         return switch (action) {
-            case SERVICE_DOWN ->
-                measured.isEmpty()
-                        ? "/updates"
-                        : (measured.getFirst().subject().equals("proxy")
-                                ? "/network"
-                                : "/services/" + measured.getFirst().subject());
-            case BACKUP_STALE -> "/backups";
-            case IMAGE_DRIFT -> "/updates";
-            case PACK_DEAD -> "/network";
+            case SERVICE_DOWN -> {
+                final List<String> subjects = subjects();
+                if (subjects.isEmpty()) {
+                    yield new Target(Target.Kind.UPDATES, null);
+                }
+                if (subjects.size() > 1) {
+                    yield new Target(Target.Kind.OVERVIEW, null);
+                }
+                yield new Target(Target.Kind.SERVICE, subjects.getFirst());
+            }
+            case DISK_FULL -> new Target(Target.Kind.SYSTEM, "disk");
+            case MEMORY_FULL -> new Target(Target.Kind.SYSTEM, "memory");
+            case BACKUP_STALE -> {
+                final List<String> subjects = subjects();
+                yield new Target(Target.Kind.BACKUPS, subjects.size() == 1 ? subjects.getFirst() : null);
+            }
+            case IMAGE_DRIFT -> new Target(Target.Kind.UPDATES, null);
+            case PACK_DEAD -> new Target(Target.Kind.NETWORK, "pack");
             case RUN_FAILED -> {
                 final JournalDetail.RunFailed failed = (JournalDetail.RunFailed) Objects.requireNonNull(detail);
-                yield failed.kind().page(failed.run());
+                final Target.Kind kind = failed.kind().page(failed.run()).startsWith("/backups")
+                        ? Target.Kind.BACKUPS
+                        : Target.Kind.UPDATES;
+                yield new Target(kind, String.valueOf(failed.run()));
             }
-            case PAYMENT_NEEDS_LOOK, LINK_REFUSED, PURCHASE_FAILED -> "/payments";
-            case LINK_FAILED, DM_NOT_DELIVERED, ROLE_NOT_CHANGED, ROLE_AMBIGUOUS, ROLE_NOT_CREATED -> "/users";
+            case PAYMENT_NEEDS_LOOK, LINK_REFUSED, PURCHASE_FAILED -> new Target(Target.Kind.PAYMENTS, null);
+            case LINK_FAILED, DM_NOT_DELIVERED, ROLE_NOT_CHANGED, ROLE_AMBIGUOUS, ROLE_NOT_CREATED ->
+                new Target(Target.Kind.USERS, null);
             case LOCK_NOT_KEPT, LOCK_WITHOUT_CHANNEL, START_CHANNEL_HIDDEN, LANGUAGE_NOT_KEPT, CHANNEL_SEEN ->
-                "/services/discord-bot";
-            default -> "/";
+                new Target(Target.Kind.SERVICE, "discord-bot");
+            default -> new Target(Target.Kind.OVERVIEW, null);
         };
     }
 

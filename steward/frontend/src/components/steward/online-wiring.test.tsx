@@ -28,6 +28,8 @@ function row(over: Partial<Service> & { service: string }): Service {
     state: "running",
     status: "Up 3 hours (healthy)",
     hasConsole: true,
+    group: "game",
+    inTopology: true,
     drift: "UP_TO_DATE",
     ...over,
   }

@@ -68,6 +68,8 @@ public final class ServiceRows {
             String state,
             @Nullable String status,
             boolean hasConsole,
+            AgentWire.ServiceGroup group,
+            boolean inTopology,
             ImageResult.State drift,
             ImageResult.@Nullable LocalBuild localBuild,
             @Nullable Integer players,
@@ -117,6 +119,8 @@ public final class ServiceRows {
                     state,
                     status,
                     hasConsole,
+                    group,
+                    inTopology,
                     drift,
                     localBuild,
                     players,
@@ -295,6 +299,13 @@ public final class ServiceRows {
                 false,
                 0,
                 null));
+        final AgentWire.@Nullable Service declared = topology.services().stream()
+                .filter(entry -> entry.name().equals(service))
+                .findFirst()
+                .orElse(null);
+        final AgentWire.ServiceGroup group =
+                declared != null && declared.group() != null ? declared.group() : AgentWire.ServiceGroup.INFRASTRUCTURE;
+        final boolean inTopology = declared != null && declared.wiring() != null;
         return new Service(
                 service,
                 container.id(),
@@ -302,6 +313,8 @@ public final class ServiceRows {
                 container.state(),
                 container.status(),
                 consoles(topology).contains(service),
+                group,
+                inTopology,
                 drift.state(service),
                 drift.localBuilds().get(service),
                 counts.counts().get(service),

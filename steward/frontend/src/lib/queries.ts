@@ -9,6 +9,7 @@ import {
   type AuthenticatorEnrolment,
   type StepUpLength,
   type Backup,
+  type BackupSummary,
   type SmpTrack,
   type HungerGamesRound,
   type KeyRegistered,
@@ -248,6 +249,15 @@ export function useBackups(enabled = true) {
   return useQuery({
     queryKey: keys.backups,
     queryFn: () => api<Backup[]>("/api/backups"),
+    ...live("RUNS"),
+    enabled,
+  })
+}
+
+export function useBackupSummary(enabled = true) {
+  return useQuery({
+    queryKey: keys.backupSummary,
+    queryFn: () => api<BackupSummary>("/api/backups/summary"),
     ...live("RUNS"),
     enabled,
   })

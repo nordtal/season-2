@@ -228,6 +228,11 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
     }
 
     @Override
+    public Optional<UpdateRequest> lastHandStart(final String service, final @Nullable Instant since) {
+        return dao.lastHandStart(Objects.requireNonNull(service, "service"), since);
+    }
+
+    @Override
     public Optional<UpdateRequest> open() {
         return dao.open();
     }

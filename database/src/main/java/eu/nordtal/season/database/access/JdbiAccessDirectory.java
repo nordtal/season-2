@@ -9,8 +9,10 @@ import java.time.Duration;
 import java.time.InstantSource;
 import java.time.ZoneId;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -58,7 +60,23 @@ final class JdbiAccessDirectory implements AccessDirectory {
     @Override
     public AccessState accessState(final UUID mcUuid) {
         Objects.requireNonNull(mcUuid, "mcUuid");
-        return dao.accessState(mcUuid).orElseGet(() -> AccessState.unlinked(mcUuid));
+        return accessStates(List.of(mcUuid)).getOrDefault(mcUuid, AccessState.unlinked(mcUuid));
+    }
+
+    @Override
+    public Map<UUID, AccessState> accessStates(final Collection<UUID> mcUuids) {
+        if (mcUuids.isEmpty()) {
+            return Map.of();
+        }
+        final UUID[] array = mcUuids.stream().distinct().toArray(UUID[]::new);
+        final Map<UUID, AccessState> found = new LinkedHashMap<>();
+        for (final AccessState state : dao.accessStates(array)) {
+            found.put(state.minecraftAccount(), state);
+        }
+        for (final UUID uuid : array) {
+            found.putIfAbsent(uuid, AccessState.unlinked(uuid));
+        }
+        return Map.copyOf(found);
     }
 
     @Override

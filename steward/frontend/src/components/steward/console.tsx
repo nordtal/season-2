@@ -1,5 +1,5 @@
 import {
-  ArrowUpIcon,
+  ArrowDownIcon,
   CaretRightIcon,
   DownloadSimpleIcon,
   ListMagnifyingGlassIcon,
@@ -7,6 +7,7 @@ import {
   XIcon,
 } from "@/components/ui/icons"
 import { Hint } from "@/components/steward/status"
+import { ShortcutKeys } from "@/components/steward/kbd"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { useLayoutEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
@@ -17,6 +18,7 @@ import type { Level, ParsedLine } from "@/lib/log-line"
 import { complete, suggest } from "@/lib/command-tree"
 import type { Word } from "@/lib/command-tree"
 import { useCommandTree, useConsole } from "@/lib/queries"
+import { useShortcut } from "@/lib/shortcuts"
 import { DEFAULT_LIMIT, STEPS, useLogStream } from "@/lib/use-log-stream"
 import type { LogEntry } from "@/lib/use-log-stream"
 import { Button } from "@/components/ui/button"
@@ -32,18 +34,34 @@ export function ServiceConsole({
   hasConsole,
   capacity,
   offline,
+  active = true,
 }: {
   name: string
   hasConsole: boolean
   offline?: "going" | "gone"
   capacity: number | undefined
+  /** Reconnects when a stopped container starts again. */
+  active?: boolean
 }) {
   const [limit, setLimit] = useState<number>(DEFAULT_LIMIT)
-  const stream = useLogStream(name, limit)
+  const stream = useLogStream(name, limit, active)
   const [finding, setFinding] = useState(false)
   const [query, setQuery] = useState("")
+  const findInput = useRef<HTMLInputElement>(null)
 
   const steps = offeredSteps(capacity)
+
+  useShortcut({
+    id: "console-find",
+    keys: "Mod+F",
+    label: t("steward.service-page.find-in"),
+    scope: "Editor",
+    allowInInput: true,
+    run: () => {
+      setFinding(true)
+      findInput.current?.focus()
+    },
+  })
 
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -59,90 +77,93 @@ export function ServiceConsole({
   return (
     <section
       aria-label={t("steward.service-page.console")}
-      className="relative flex h-list flex-col overflow-hidden rounded-xl border border-border bg-card font-mono text-caption leading-5 text-card-foreground sm:text-xs lg:h-144"
+      className="relative flex min-h-80 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card font-mono text-caption leading-5 text-card-foreground sm:text-xs"
     >
-      <div data-slot="console-controls" className="flex shrink-0 flex-col border-b border-border lg:flex-row">
-        <div
-          className={cn(
-            "flex min-w-0 items-center gap-1 p-1",
-            hasConsole && "max-lg:border-b max-lg:border-border lg:border-l lg:border-border",
-            hasConsole && finding && "lg:w-80",
-            !hasConsole && "flex-1",
-          )}
-        >
-          {finding ? (
-            <div className="flex min-w-0 flex-1 items-center gap-1.5">
-              <ListMagnifyingGlassIcon className="ml-2 size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <input
-                autoFocus
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") closeFind()
-                }}
-                placeholder={t("steward.service-page.find")}
-                aria-label={t("steward.service-page.find-in")}
-                className="min-w-0 flex-1 self-stretch bg-transparent font-sans text-sm text-foreground outline-none placeholder:text-muted-foreground max-md:text-base"
-                spellCheck={false}
-              />
-              {query.trim() ? (
-                <span className="shrink-0 font-sans text-sm text-muted-foreground tabular-nums">{shown.length}</span>
-              ) : null}
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={closeFind}
-                aria-label={t("steward.service-page.close-find")}
-              >
-                <XIcon aria-hidden />
-              </Button>
-            </div>
-          ) : (
-            <>
-              <Hint tip={t("steward.service-page.find")}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setFinding(true)}
-                  aria-label={t("steward.service-page.find")}
-                >
-                  <ListMagnifyingGlassIcon aria-hidden />
-                </Button>
-              </Hint>
-              <div className="flex-1" />
-            </>
-          )}
-          <Select value={String(limit)} onValueChange={(value) => setLimit(Number(value))}>
-            <SelectTrigger
-              aria-label={t("steward.service-page.lines")}
-              className="border-0 bg-transparent font-sans text-foreground shadow-none hover:bg-control dark:bg-transparent dark:hover:bg-control [&_svg]:text-foreground"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper" align="end">
-              {steps.map((step) => (
-                <SelectItem key={step} value={String(step)}>
-                  {t("steward.service-page.line-count", { lines: step })}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Hint tip={t("steward.service-page.download")}>
+      <div data-slot="console-controls" className="flex shrink-0 items-center gap-1 border-b border-border p-1">
+        {finding ? (
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            <ListMagnifyingGlassIcon className="ml-2 size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <input
+              ref={findInput}
+              autoFocus
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") closeFind()
+              }}
+              placeholder={t("steward.service-page.find")}
+              aria-label={t("steward.service-page.find-in")}
+              className="min-w-0 flex-1 self-stretch bg-transparent font-sans text-sm text-foreground outline-none placeholder:text-muted-foreground max-md:text-base"
+              spellCheck={false}
+            />
+            {query.trim() ? (
+              <span className="shrink-0 font-sans text-sm text-muted-foreground tabular-nums">{shown.length}</span>
+            ) : null}
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              onClick={() => download(name, shown)}
-              disabled={!shown.some((entry) => entry.kind === "line")}
-              aria-label={t("steward.service-page.download")}
+              onClick={closeFind}
+              aria-label={t("steward.service-page.close-find")}
             >
-              <DownloadSimpleIcon aria-hidden />
+              <XIcon aria-hidden />
             </Button>
-          </Hint>
-        </div>
-        {hasConsole ? <ConsoleLine name={name} /> : null}
+          </div>
+        ) : (
+          <>
+            <Hint
+              tip={
+                <span className="inline-flex items-center gap-1.5">
+                  {t("steward.service-page.find")}
+                  <ShortcutKeys keys="Mod+F" />
+                </span>
+              }
+            >
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => setFinding(true)}
+                aria-label={t("steward.service-page.find")}
+              >
+                <ListMagnifyingGlassIcon aria-hidden />
+              </Button>
+            </Hint>
+            {stream.stopped ? (
+              <span className="truncate font-sans text-caption text-muted-foreground">
+                {t("steward.service-page.stopped-log")}
+              </span>
+            ) : null}
+            <div className="flex-1" />
+          </>
+        )}
+        <Select value={String(limit)} onValueChange={(value) => setLimit(Number(value))}>
+          <SelectTrigger
+            aria-label={t("steward.service-page.lines")}
+            className="border-0 bg-transparent font-sans text-foreground shadow-none hover:bg-control dark:bg-transparent dark:hover:bg-control [&_svg]:text-foreground"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper" align="end">
+            {steps.map((step) => (
+              <SelectItem key={step} value={String(step)}>
+                {t("steward.service-page.line-count", { lines: step })}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Hint tip={t("steward.service-page.download")}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => download(name, shown)}
+            disabled={!shown.some((entry) => entry.kind === "line")}
+            aria-label={t("steward.service-page.download")}
+          >
+            <DownloadSimpleIcon aria-hidden />
+          </Button>
+        </Hint>
       </div>
 
       {stream.failure && offline ? (
@@ -173,6 +194,12 @@ export function ServiceConsole({
       ) : (
         <LogLines entries={shown} />
       )}
+
+      {hasConsole ? (
+        <div data-slot="console-input" className="shrink-0 border-t border-border">
+          <ConsoleLine name={name} />
+        </div>
+      ) : null}
     </section>
   )
 }
@@ -230,13 +257,10 @@ const AWAY = 48
 
 function LogLines({ entries }: { entries: LogEntry[] }) {
   const box = useRef<HTMLDivElement>(null)
-  const grid = useRef<HTMLDivElement>(null)
-  const newest = useRef<number | null>(null)
+  const pinned = useRef(true)
   const [away, setAway] = useState(false)
 
-  /**
-   * A stack trace takes the colour of the line before it in time. So the loop walks oldest first, then turns round.
-   */
+  /** Chronological order: oldest at the top, newest at the bottom, with stack traces inheriting their error's colour. */
   const rows = useMemo(() => {
     const out: Row[] = []
     let carried: Level | null = null
@@ -254,38 +278,15 @@ function LogLines({ entries }: { entries: LogEntry[] }) {
         out.push({ entry, line, level: continuesPrevious(line.text) ? carried : null })
       }
     }
-    return out.toReversed()
+    return out
   }, [entries])
 
-  /**
-   * A new block slides in at the top. When the reader has scrolled away, the reading position stays.
-   */
+  /** Keep the viewport pinned to the newest line at the bottom unless the reader has scrolled up. */
   useLayoutEffect(() => {
     const pane = box.current
-    const content = grid.current
-    const top = rows[0]?.entry.seq ?? null
-    const previous = newest.current
-    newest.current = top
-    if (!pane || !content || top === null || previous === null || top === previous) return
-    const added = rows.findIndex((row) => row.entry.seq <= previous)
-    // No new lines were found. This is a refill from a new connection and not an arrival.
-    if (added <= 0) return
-    const first = content.children[0]
-    const kept = content.children[added]
-    if (!(first instanceof HTMLElement) || !(kept instanceof HTMLElement)) return
-    const height = kept.offsetTop - first.offsetTop
-    if (height <= 0) return
-    if (pane.scrollTop > FOLLOWING) {
-      pane.scrollTop += height
-      return
-    }
-    if (typeof content.animate !== "function") return
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return
-    content.animate([{ transform: `translateY(-${height}px)` }, { transform: "translateY(0)" }], {
-      duration: 250,
-      easing: "ease-out",
-    })
-  }, [rows])
+    if (rows.length === 0 || !pane || !pinned.current) return
+    pane.scrollTop = pane.scrollHeight
+  }, [rows.length])
 
   if (rows.length === 0) {
     return (
@@ -299,14 +300,19 @@ function LogLines({ entries }: { entries: LogEntry[] }) {
     <div className="relative min-h-0 flex-1">
       <div
         ref={box}
-        onScroll={(event) => setAway(event.currentTarget.scrollTop > AWAY)}
-        className="h-full overflow-auto px-2 pt-1.5 pb-16 [overflow-anchor:none] sm:px-3"
+        onScroll={(event) => {
+          const el = event.currentTarget
+          const distance = el.scrollHeight - el.scrollTop - el.clientHeight
+          pinned.current = distance <= FOLLOWING
+          setAway(distance > AWAY)
+        }}
+        className="h-full overflow-auto px-2 py-2 sm:px-3"
       >
-        <div ref={grid} className="grid grid-cols-1 gap-x-3 sm:grid-cols-[auto_auto_1fr]">
+        <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-[auto_auto_1fr]">
           {rows.map(({ entry, line, level }) =>
             line === null ? (
               <div key={entry.seq} className="col-span-full py-1 font-sans text-muted-foreground">
-                {entry.text}
+                {entry.kind === "end" ? entry.text || t("steward.service-page.nothing-older") : entry.text}
               </div>
             ) : line.kind === "parsed" ? (
               <div
@@ -342,18 +348,23 @@ function LogLines({ entries }: { entries: LogEntry[] }) {
           )}
         </div>
       </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-b from-transparent to-card" />
       {away ? (
         <Hint tip={t("steward.service-page.newest")}>
           <Button
             type="button"
             variant="secondary"
             size="icon"
-            onClick={() => box.current?.scrollTo({ top: 0, behavior: "smooth" })}
+            onClick={() => {
+              const pane = box.current
+              if (!pane) return
+              pinned.current = true
+              setAway(false)
+              pane.scrollTo({ top: pane.scrollHeight, behavior: "smooth" })
+            }}
             aria-label={t("steward.service-page.newest")}
-            className="absolute top-2 right-3 rounded-full shadow-sm"
+            className="absolute right-3 bottom-2 rounded-full shadow-sm"
           >
-            <ArrowUpIcon aria-hidden />
+            <ArrowDownIcon aria-hidden />
           </Button>
         </Hint>
       ) : null}
@@ -392,7 +403,7 @@ function ConsoleLine({ name }: { name: string }) {
   return (
     <form
       id="console"
-      className="relative flex min-w-0 shrink-0 items-center gap-2 bg-muted/50 py-1 pr-1 pl-3 lg:order-first lg:flex-1 lg:bg-transparent"
+      className="relative flex min-w-0 shrink-0 items-center gap-2 py-1 pr-1 pl-3"
       onSubmit={(event) => {
         event.preventDefault()
         const line = command.trim()
@@ -496,7 +507,7 @@ function ConsoleSuggestions({
       id="console-suggestions"
       role="listbox"
       aria-label={t("steward.service-page.commands")}
-      className="absolute inset-x-0 top-full z-20 max-h-60 overflow-y-auto border-y border-border bg-popover py-1 text-popover-foreground shadow-lg sm:right-auto sm:left-4 sm:w-72 sm:rounded-b-md sm:border-x"
+      className="absolute inset-x-0 bottom-full z-20 max-h-60 overflow-y-auto border-y border-border bg-popover py-1 text-popover-foreground shadow-lg sm:right-auto sm:left-4 sm:w-72 sm:rounded-t-md sm:border-x"
     >
       {words.map((word, index) => (
         <li

@@ -13,6 +13,7 @@ const source = path.resolve(path.dirname(fileURLToPath(import.meta.url)))
 const OWN_TITLE = new Map<string, string>([
   ["AlertsSettings", "the topic's heading"],
   ["AskThenAct", "the dialog's heading"],
+  ["BackupPolicySettings", "the topic's heading"],
   ["CommandDialog", "the dialog's hidden heading"],
   ["CountDialog", "the dialog's heading"],
   ["Empty", "the empty state's line"],

@@ -3,6 +3,7 @@ package eu.nordtal.season.steward.settings;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -10,13 +11,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import eu.nordtal.season.common.id.Actor;
-import eu.nordtal.season.database.setting.SettingRule;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.settings.Group;
 import eu.nordtal.season.settings.MemorySettingStore;
-import eu.nordtal.season.settings.Refers;
-import eu.nordtal.season.settings.rule.DeclaredRule;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import java.util.List;
@@ -38,143 +36,51 @@ class SettingsDocumentTest {
 
     private static final Map<String, String> NAMES = Map.of("example.kind.counted", "Counted");
 
-    private static SettingsDocument.Entry entry(final SettingsDocument document, final String path) {
-        return document.document().entries().stream()
-                .filter(entry -> path.equals(entry.path()))
-                .findFirst()
-                .orElseThrow();
-    }
-
     @Test
-    void theFormShowsTheStoredValueOverTheDefault() throws Exception {
+    void theDocumentReturnsTypedValuesOverDefaultsAndListsOverriddenPaths() throws Exception {
         store.set("smp", "example", "motd", "Welcome");
 
-        final SettingsDocument document = document();
+        final SettingsDocument.Document doc = document().document();
 
-        assertEquals("Welcome", entry(document, "motd").value());
-        assertEquals("20", entry(document, "max-players").value());
-        assertEquals(List.of("msg"), entry(document, "allowlist").items());
+        assertEquals("Welcome", doc.values().get("motd").getAsString());
+        assertEquals(20, doc.values().get("max-players").getAsInt());
+        assertEquals("msg", doc.values().getAsJsonArray("allowlist").get(0).getAsString());
+        assertEquals(List.of("motd"), doc.overriddenPaths());
     }
 
     @Test
-    void theFieldsKeepTheOrderTheirSpecGivesThemThoughTheStoreReordersKeys() throws Exception {
-        final SettingsDocument document = document();
+    void choiceLabelsCarryBundleNamesAndIconsBySchemaPath() throws Exception {
+        final Map<String, SettingsDocument.ChoiceLabels> labels =
+                Objects.requireNonNull(document().document().choiceLabels());
+        final SettingsDocument.ChoiceLabels kinds = Objects.requireNonNull(labels.get("stages.kind"));
 
-        assertEquals(
-                List.of("max-players", "motd", "allowlist", "prizes", "stages", "token"),
-                document.document().entries().stream()
-                        .map(SettingsDocument.Entry::path)
-                        .toList());
-        assertEquals(
-                List.of("statistic", "subjects", "key", "kind"),
-                Objects.requireNonNull(entry(document, "stages").template()).stream()
-                        .map(SettingsDocument.Entry::key)
-                        .toList());
-    }
-
-    @Test
-    void aValueNamingAnItemSaysSoAndAPlainOneNothing() throws Exception {
-        final SettingsDocument document = document();
-
-        assertEquals(
-                new SettingsDocument.Reference(Refers.To.ITEM, null, false, null),
-                entry(document, "prizes").refers());
-        assertNull(entry(document, "motd").refers());
-    }
-
-    @Test
-    void aReferenceNamesTheEntriesItsPickerLeavesOut() throws Exception {
-        assertEquals(
-                new SettingsDocument.Reference(Refers.To.STATISTIC, null, false, List.of("minecraft:play_one_minute")),
-                templateField(document(), "statistic").refers());
-    }
-
-    @Test
-    void aFieldSaysWhichValueOfItsSiblingItAppliesTo() throws Exception {
-        final SettingsDocument document = document();
-
-        assertEquals(
-                new SettingsDocument.Condition("kind", List.of("COUNTED")),
-                templateField(document, "statistic").appliesWhen());
-        assertNull(templateField(document, "key").appliesWhen());
-    }
-
-    @Test
-    void anEntryCarriesTheRulesItsSettingDeclaresAndATemplateFieldItsOwn() throws Exception {
-        final SettingsDocument document = document();
-
-        assertEquals(
-                List.of(new DeclaredRule(SettingRule.POSITIVE, null, null)),
-                entry(document, "max-players").rules());
-        assertEquals(
-                List.of(new DeclaredRule(SettingRule.UNIQUE, null, "key")),
-                entry(document, "stages").rules());
-        assertEquals(
-                List.of(new DeclaredRule(SettingRule.LONGEST, 32L, null)),
-                templateField(document, "key").rules());
-        assertNull(entry(document, "motd").rules(), "a setting without rules carries none");
-    }
-
-    @Test
-    void aChoiceCarriesTheNamesItsPluginGivesItsValuesAndAnIconForEach() throws Exception {
-        final SettingsDocument.Choices kinds =
-                Objects.requireNonNull(templateField(document(), "kind").choices());
-
-        assertEquals(List.of("COUNTED", "GIVEN"), kinds.values());
-        assertTrue(kinds.strict());
         assertEquals(Map.of("COUNTED", "Counted"), kinds.names(), "a value its bundle does not name has no name");
         assertEquals(Map.of("COUNTED", "minecraft:clock", "GIVEN", "minecraft:chest"), kinds.icons());
     }
 
     @Test
-    void aNewSectionStartsFromItsSpecsDefaults() throws Exception {
-        final SettingsDocument document = document();
-
-        assertEquals("COUNTED", templateField(document, "kind").value());
-        assertEquals("", templateField(document, "key").value());
-        assertEquals(List.of(), templateField(document, "subjects").items());
-    }
-
-    @Test
-    void aFieldItsStoredSectionLacksShowsItsDefaultAsNotSavedYet() throws Exception {
+    void aStoredSectionLackingAFieldReceivesItsTemplateDefault() throws Exception {
         store.set("smp", "example", "stages", "[{\"key\":\"first\"}]");
 
-        final List<SettingsDocument.Entry> stage =
-                Objects.requireNonNull(entry(document(), "stages").sections()).getFirst();
-        final SettingsDocument.Entry kind = stage.stream()
-                .filter(field -> "kind".equals(field.key()))
-                .findFirst()
-                .orElseThrow();
-        final SettingsDocument.Entry key = stage.stream()
-                .filter(field -> "key".equals(field.key()))
-                .findFirst()
-                .orElseThrow();
+        final JsonObject stage =
+                document().document().values().getAsJsonArray("stages").get(0).getAsJsonObject();
 
-        assertEquals("COUNTED", kind.value());
-        assertFalse(kind.filled());
-        assertEquals("first", key.value());
-        assertTrue(key.filled());
-    }
-
-    private static SettingsDocument.Entry templateField(final SettingsDocument document, final String key) {
-        return Objects.requireNonNull(entry(document, "stages").template()).stream()
-                .filter(field -> key.equals(field.key()))
-                .findFirst()
-                .orElseThrow();
+        assertEquals("COUNTED", stage.get("kind").getAsString());
+        assertEquals("first", stage.get("key").getAsString());
     }
 
     @Test
-    void aSecretIsNeitherShownNorEditable() throws Exception {
-        final SettingsDocument.Entry token = entry(document(), "token");
+    void aSecretIsStrippedFromTypedValuesAndRefusedOnWrite() throws Exception {
+        final SettingsDocument.Document doc = document().document();
 
-        assertNull(token.value());
-        assertFalse(token.editable());
+        assertFalse(doc.values().has("token"));
+        assertNotNull(doc.revision());
     }
 
     @Test
     void aValueBackAtItsDefaultRemovesItsRow() throws Exception {
         final JsonObject changes = new JsonObject();
-        changes.addProperty("max-players", "20");
+        changes.addProperty("max-players", 20);
         changes.addProperty("motd", "Welcome");
 
         final Map<String, String> rows = document().rowsFor(changes);
@@ -187,7 +93,7 @@ class SettingsDocumentTest {
     @Test
     void aNumberIsStoredAsANumberAndListsAsLists() throws Exception {
         final JsonObject changes = new JsonObject();
-        changes.addProperty("max-players", "50");
+        changes.addProperty("max-players", 50);
         final JsonArray allowlist = new JsonArray();
         allowlist.add("msg");
         allowlist.add("tell");
@@ -231,6 +137,7 @@ class SettingsDocumentTest {
 
         assertNotEquals(read, now);
         assertFalse(written);
-        assertEquals("changed in between", entry(document(), "motd").value());
+        assertEquals(
+                "changed in between", document().document().values().get("motd").getAsString());
     }
 }

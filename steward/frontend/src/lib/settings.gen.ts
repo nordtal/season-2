@@ -413,6 +413,20 @@ export type SettingValues = {
       pitch: number
     }
   }
+  "network/backup": {
+    at: string
+    days: string[]
+    retention: {
+      daily: number
+      weekly: number
+      monthly: number
+      "collapse-after-days": number
+    }
+    "database-service": string
+    "budget-percent": number
+    "keep-free-percent": number
+    "patience-minutes": number
+  }
   "proxy/gate": {
     "link-code-ttl-minutes": number
     "fallback-cache-window-minutes": number
@@ -490,10 +504,6 @@ export type SettingValues = {
       "poll-interval-seconds": number
       "recent-payment-count": number
     }
-    backup: {
-      at: string
-      days: string[]
-    }
     update: {
       at: string
       days: string[]
@@ -531,17 +541,5 @@ export type SettingValues = {
     "download-timeout-seconds": number
     bootstrap: boolean
     "mojang-assets": boolean
-    backup: {
-      retention: {
-        daily: number
-        weekly: number
-        monthly: number
-        "collapse-after-days": number
-      }
-      "database-service": string
-      "budget-percent": number
-      "keep-free-percent": number
-      "patience-minutes": number
-    }
   }
 }

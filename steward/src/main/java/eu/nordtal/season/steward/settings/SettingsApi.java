@@ -101,6 +101,15 @@ public final class SettingsApi {
     /** The answer of a save: the group as stored now, and whether the change applies at once. */
     public record Saved(SettingsDocument.Document document, Reloading reload) {}
 
+    /** One group inside a batch save request. */
+    public record GroupSaveRequest(String service, String name, String revision, JsonObject changes) {}
+
+    /** Atomic batch save request for several setting groups at once. */
+    public record BatchSaveRequest(List<GroupSaveRequest> groups) {}
+
+    /** Answer of an atomic batch save: every saved group in request order. */
+    public record BatchSaved(List<Saved> groups) {}
+
     /** Writes the changed values as rows when the revision matches, and answers {@link Saved}. */
     public void save(final Context ctx, final Actor actor) {
         final SettingStore.Group group = groupOf(ctx);
@@ -133,6 +142,96 @@ public final class SettingsApi {
                 store.group(group.service(), group.name()).orElse(group);
         ctx.json(new Saved(
                 documentOf(now).document(), outcomeOf(now, verdict.kind() == ServerTrial.Verdict.Kind.UNANSWERED)));
+    }
+
+    /** Parses the groups of an atomic batch save request. */
+    public List<GroupSaveRequest> parseBatch(final String rawBody) {
+        final JsonObject body = bodyOf(rawBody);
+        final JsonElement groupsEl = body.get("groups");
+        if (groupsEl == null
+                || !groupsEl.isJsonArray()
+                || groupsEl.getAsJsonArray().isEmpty()) {
+            throw new BadRequestResponse("a batch save sends a non-empty groups array");
+        }
+        final List<GroupSaveRequest> items = new ArrayList<>();
+        for (final JsonElement element : groupsEl.getAsJsonArray()) {
+            if (!element.isJsonObject()) {
+                throw new BadRequestResponse("each entry of groups must be a JSON object");
+            }
+            final JsonObject obj = element.getAsJsonObject();
+            final JsonElement service = obj.get("service");
+            final JsonElement name = obj.get("name");
+            final JsonElement revision = obj.get("revision");
+            final JsonElement changes = obj.get("changes");
+            if (service == null
+                    || !service.isJsonPrimitive()
+                    || name == null
+                    || !name.isJsonPrimitive()
+                    || revision == null
+                    || !revision.isJsonPrimitive()
+                    || changes == null
+                    || !changes.isJsonObject()) {
+                throw new BadRequestResponse("each group save sends service, name, revision and changes");
+            }
+            items.add(new GroupSaveRequest(
+                    service.getAsString(), name.getAsString(), revision.getAsString(), changes.getAsJsonObject()));
+        }
+        return items;
+    }
+
+    /**
+     * Validates every group in {@code items} (including cross-group checks against candidate states), asks each
+     * live server to trial its change, and commits all groups atomically in one transaction.
+     */
+    public BatchSaved saveBatch(final List<GroupSaveRequest> items, final Actor actor) {
+        record Prepared(
+                SettingStore.Group group, String revision, Map<String, @Nullable String> rows, JsonObject merged) {}
+        final List<Prepared> prepared = new ArrayList<>(items.size());
+        final Map<String, JsonObject> pending = new LinkedHashMap<>();
+        for (final GroupSaveRequest item : items) {
+            final SettingStore.Group group = store.group(item.service(), item.name())
+                    .orElseThrow(() -> new RequestRefused(404, ANSWER.noSettings(item.service(), item.name())));
+            final SettingsDocument document = documentOf(group);
+            final Map<String, @Nullable String> rows = document.rowsFor(item.changes());
+            final JsonObject merged = document.requireRules(rows);
+            prepared.add(new Prepared(group, item.revision(), rows, merged));
+            pending.put(group.service() + "/" + group.name(), merged);
+        }
+        for (final Prepared entry : prepared) {
+            GroupChecks.check(entry.group(), entry.merged(), store, pending);
+        }
+        final List<ServerTrial.Verdict> verdicts = new ArrayList<>(prepared.size());
+        for (final Prepared entry : prepared) {
+            final ServerTrial.Verdict verdict =
+                    trial.ask(entry.group().service(), changeOf(entry.group(), entry.rows()), actor);
+            if (verdict.kind() == ServerTrial.Verdict.Kind.REFUSED) {
+                throw verdict.refusal() == null
+                        ? new RequestRefused(422, ANSWER.settingsRefused(""))
+                        : SettingsRefusal.ofServer(verdict.refusal());
+            }
+            verdicts.add(verdict);
+        }
+        final List<SettingStore.BatchChange> batch = prepared.stream()
+                .map(entry -> new SettingStore.BatchChange(
+                        entry.group().service(),
+                        entry.group().name(),
+                        entry.rows(),
+                        held -> SettingsDocument.revisionOf(held).equals(entry.revision())))
+                .toList();
+        final java.util.Optional<String> conflict = store.changeAll(batch, actor);
+        if (conflict.isPresent()) {
+            final String[] parts = conflict.get().split("/", 2);
+            throw new RequestRefused(409, ANSWER.settingsChanged(parts[0], parts.length > 1 ? parts[1] : ""));
+        }
+        final List<Saved> saved = new ArrayList<>(prepared.size());
+        for (int index = 0; index < prepared.size(); index++) {
+            final SettingStore.Group group = prepared.get(index).group();
+            final SettingStore.Group now =
+                    store.group(group.service(), group.name()).orElse(group);
+            final boolean unchecked = verdicts.get(index).kind() == ServerTrial.Verdict.Kind.UNANSWERED;
+            saved.add(new Saved(documentOf(now).document(), outcomeOf(now, unchecked)));
+        }
+        return new BatchSaved(saved);
     }
 
     private static SettingsChange changeOf(final SettingStore.Group group, final Map<String, @Nullable String> rows) {

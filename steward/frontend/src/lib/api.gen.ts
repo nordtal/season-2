@@ -665,12 +665,23 @@ export type ConfigDocument = {
   readable: boolean
   writable: boolean
   revision: string
-  entries: ConfigEntry[]
+  values: Record<string, unknown>
+  overriddenPaths: string[]
+  environment: string[]
+  choiceLabels?: Record<string, ConfigChoiceLabels>
 }
 
 export type ConfigSaved = {
   document: ConfigDocument
   reload: ReloadOutcome
+}
+
+export type ConfigBatchSaveRequest = {
+  groups: ConfigGroupSaveRequest[]
+}
+
+export type ConfigBatchSaved = {
+  groups: ConfigSaved[]
 }
 
 export type ConfigRefused = {
@@ -1424,6 +1435,22 @@ export type ConfigEntry = {
   position?: Shape
 }
 
+export type ReloadOutcome = {
+  status: ReloadStatus
+  message: MessageRef
+}
+
+export type ConfigChoiceLabels = {
+  names?: Record<string, string>
+  icons?: Record<string, string>
+}
+
+export type ConfigGroupSaveRequest = {
+  service: string
+  name: string
+  revision: string
+  changes: Record<string, unknown>
+}
 export type ConfigBreach = {
   setting: string
   entries: number[]

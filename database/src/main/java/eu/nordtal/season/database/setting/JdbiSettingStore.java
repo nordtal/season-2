@@ -237,6 +237,49 @@ final class JdbiSettingStore implements SettingStore {
         });
     }
 
+    @Override
+    public Optional<String> changeAll(final List<BatchChange> batch, final Actor actor) {
+        if (batch.isEmpty()) {
+            return Optional.empty();
+        }
+        return jdbi.inTransaction(handle -> {
+            final List<BatchChange> ordered = batch.stream()
+                    .sorted(java.util.Comparator.comparing(item -> item.service() + "/" + item.name()))
+                    .toList();
+            for (final BatchChange item : ordered) {
+                handle.execute(
+                        "SELECT pg_advisory_xact_lock(hashtext('setting_override'), hashtext(?))",
+                        item.service() + "/" + item.name());
+                final List<Value> held = handle.createQuery("""
+                                SELECT service, name, path, setting_override_value(service, name, path)::text AS value FROM setting_override
+                                WHERE service = :service AND name = :name ORDER BY path""")
+                        .bind("service", item.service())
+                        .bind("name", item.name())
+                        .map((rows, context) -> valueOf(rows))
+                        .list();
+                if (!item.current().test(held)) {
+                    return Optional.of(item.service() + "/" + item.name());
+                }
+            }
+            final java.util.Set<String> services = new java.util.LinkedHashSet<>();
+            for (final BatchChange item : ordered) {
+                for (final Map.Entry<String, @Nullable String> value :
+                        item.values().entrySet()) {
+                    if (value.getValue() == null) {
+                        remove(handle, item.service(), item.name(), value.getKey());
+                    } else {
+                        set(handle, item.service(), item.name(), value.getKey(), value.getValue(), actor);
+                    }
+                }
+                services.add(item.service());
+            }
+            for (final String service : services) {
+                signal(handle, service);
+            }
+            return Optional.empty();
+        });
+    }
+
     private static void set(
             final Handle handle,
             final String service,

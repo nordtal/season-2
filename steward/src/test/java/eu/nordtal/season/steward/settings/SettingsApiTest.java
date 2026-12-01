@@ -148,6 +148,36 @@ class SettingsApiTest {
         assertFalse(runsAnswer.body().contains("\"github-token\""), runsAnswer.body());
     }
 
+    @Test
+    void batchSaveCommitsAtomicallyAndRollsBackOnRevisionConflict() throws Exception {
+        store.settings("smp").load(EXAMPLE);
+        store.settings("steward").load(Group.of("web", WebSpec.class));
+        final String smpRev = SettingsDocument.revisionOf(store.overrides(List.of("smp")));
+        final String webRev = SettingsDocument.revisionOf(store.overrides(List.of("steward")));
+
+        startServer();
+
+        final String conflictBody = "{\"groups\":["
+                + "{\"service\":\"smp\",\"name\":\"example\",\"revision\":\"" + smpRev
+                + "\",\"changes\":{\"motd\":\"Hi\"}},"
+                + "{\"service\":\"steward\",\"name\":\"web\",\"revision\":\"stale\",\"changes\":{\"session-days\":14}}"
+                + "]}";
+        final HttpResponse<String> conflict = putBatch(conflictBody);
+        assertEquals(409, conflict.statusCode());
+        assertEquals(List.of(), store.overrides(List.of("smp")), "first group rolled back on second conflict");
+
+        final String okBody = "{\"groups\":["
+                + "{\"service\":\"smp\",\"name\":\"example\",\"revision\":\"" + smpRev
+                + "\",\"changes\":{\"motd\":\"Hi\"}},"
+                + "{\"service\":\"steward\",\"name\":\"web\",\"revision\":\"" + webRev
+                + "\",\"changes\":{\"session-days\":14}}"
+                + "]}";
+        final HttpResponse<String> ok = putBatch(okBody);
+        assertEquals(200, ok.statusCode(), ok.body());
+        assertEquals(1, store.overrides(List.of("smp")).size());
+        assertEquals(1, store.overrides(List.of("steward")).size());
+    }
+
     private void startServer() {
         final SettingsApi api = new SettingsApi(
                 store,
@@ -163,8 +193,19 @@ class SettingsApiTest {
                     ErrorHandlers.install(cfg, WebTexts.load().messages(), Messages.load("messages/database"));
                     cfg.routes.get("/settings/{service}/{name}", api::one);
                     cfg.routes.post("/settings/{service}/{name}", ctx -> api.save(ctx, Actor.STEWARD));
+                    cfg.routes.put(
+                            "/settings", ctx -> ctx.json(api.saveBatch(api.parseBatch(ctx.body()), Actor.STEWARD)));
                 })
                 .start("127.0.0.1", 0);
+    }
+
+    private HttpResponse<String> putBatch(final String body) throws Exception {
+        return HttpClient.newHttpClient()
+                .send(
+                        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + web.port() + "/settings"))
+                                .PUT(HttpRequest.BodyPublishers.ofString(body))
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> read(final String service, final String name) throws Exception {

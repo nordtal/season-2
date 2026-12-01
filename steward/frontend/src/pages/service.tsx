@@ -328,7 +328,7 @@ function ServiceView({
       </TabsContent>
 
       <TabsContent value="plugins" className="flex flex-col gap-6">
-        <ServicePlugins service={name} />
+        <ServicePlugins service={name} onOpenFile={(fileId) => onTab("settings", fileId)} />
       </TabsContent>
     </Tabs>
   )

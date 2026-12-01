@@ -62,7 +62,7 @@ export type TranslationsState = { area?: string; document?: string; text?: strin
 
 type MobileScreen = "LIST" | "EDITOR" | "PREVIEW"
 
-const NO_USES: BlockUses = { texts: [], documents: [], announcements: [] }
+const NO_USES: BlockUses = { texts: [], documents: [], announcements: [], announcementTemplates: [] }
 
 /**
  * Viewport-filling three-pane Translations workspace: virtualised 32 px list with filters and instant search,
@@ -508,7 +508,13 @@ export function TranslationsView({
     const catalogBlock = blocksCatalog.data?.blocks.find((b) => b.key === key)
     if (catalogBlock) return catalogBlock.uses
     const fallback = texts.uses[key] ?? NO_USES
-    return { texts: fallback.texts, documents: fallback.documents, blocks: [], announcements: fallback.announcements }
+    return {
+      texts: fallback.texts,
+      documents: fallback.documents,
+      blocks: [],
+      announcements: fallback.announcements,
+      announcementTemplates: fallback.announcementTemplates,
+    }
   }
 
   const listNode = (

@@ -60,25 +60,11 @@ class PluginFilesForwardTest {
         config = scratch.resolve("volumes/smp/plugins/CoreProtect/config.yml");
         Files.createDirectories(config.getParent());
         Files.writeString(config, "use-mysql: false\n");
-        final List<AgentWire.Plugin> rows = List.of(new AgentWire.Plugin(
-                "CoreProtect",
-                AgentWire.PluginGroup.ADDED,
-                null,
-                true,
-                true,
-                null,
-                null,
-                null,
-                null,
-                "CoreProtect",
-                null,
-                null,
-                null,
-                null,
-                null,
-                null));
         final PluginFiles files = new PluginFiles(
-                service -> new AgentWire.Plugins(service, "paper", "1.21.10", true, rows), scratch.resolve("volumes"));
+                () -> List.of(new eu.nordtal.season.internalapi.agent.Topology.Service(
+                        "smp", eu.nordtal.season.internalapi.agent.Topology.Kind.PAPER, List.of())),
+                null,
+                scratch.resolve("volumes"));
         agent = new AgentStandIn(scratch, 0, cfg -> {
             cfg.routes.get(AgentWire.PLUGIN_FILES, files::list);
             cfg.routes.get(AgentWire.PLUGIN_FILE, files::read);
@@ -168,34 +154,42 @@ class PluginFilesForwardTest {
         final JsonObject document =
                 JsonParser.parseString(send("GET", FILE, null).body()).getAsJsonObject();
         assertEquals("use-mysql: false\n", document.get("text").getAsString());
-        assertEquals(
-                "use-mysql",
-                document.getAsJsonArray("entries")
-                        .get(0)
-                        .getAsJsonObject()
-                        .get("path")
-                        .getAsString());
+        assertFalse(document.has("entries"), "plugin files open in raw code editor mode only");
     }
 
     @Test
-    void theFormsChangesAreWrittenIntoTheTextOnDisk() throws Exception {
-        Files.writeString(config, "# kept\nuse-mysql: false # kept\n");
-        final String body = "{\"changes\":{\"use-mysql\":\"true\"},\"revision\":\""
-                + Sha256.hex("# kept\nuse-mysql: false # kept\n") + "\"}";
+    void invalidYamlIsRefusedWithLineAndColumnAndLeavesFileUnchanged() throws Exception {
+        final String body =
+                "{\"text\":\"use-mysql: [unclosed\\n\",\"revision\":\"" + Sha256.hex("use-mysql: false\n") + "\"}";
 
-        final HttpResponse<String> saved = send("PUT", FILE, body);
+        final HttpResponse<String> refused = send("PUT", FILE, body);
 
-        assertEquals(200, saved.statusCode(), saved.body());
-        assertEquals("# kept\nuse-mysql: true # kept\n", Files.readString(config));
-    }
-
-    @Test
-    void theFormsChangesAgainstAnOlderRevisionAreA409() throws Exception {
-        final HttpResponse<String> refused = send(
-                "PUT", FILE, "{\"changes\":{\"use-mysql\":\"true\"},\"revision\":\"" + Sha256.hex("older") + "\"}");
-
-        assertEquals(409, refused.statusCode());
+        assertEquals(400, refused.statusCode(), refused.body());
+        assertTrue(refused.body().contains("line"), refused.body());
+        assertTrue(refused.body().contains("column"), refused.body());
         assertEquals("use-mysql: false\n", Files.readString(config));
+        assertTrue(journal.isEmpty());
+    }
+
+    @Test
+    void invalidJsonIsRefusedWith400AndValidCommentsArePreservedInYaml() throws Exception {
+        final Path jsonFile = scratch.resolve("volumes/smp/plugins/CoreProtect/settings.json");
+        Files.writeString(jsonFile, "{\"enabled\": true}\n");
+        final String jsonUrl = "/api/services/smp/plugin-file?plugin=CoreProtect&path=settings.json";
+        final HttpResponse<String> badJson = send(
+                "PUT",
+                jsonUrl,
+                "{\"text\":\"{\\\"enabled\\\": }\",\"revision\":\"" + Sha256.hex("{\"enabled\": true}\n") + "\"}");
+        assertEquals(400, badJson.statusCode(), badJson.body());
+        assertTrue(badJson.body().contains("Invalid JSON"), badJson.body());
+
+        final String commented = "# keep this comment\nuse-mysql: true # inline comment\n";
+        final HttpResponse<String> saved = send(
+                "PUT",
+                FILE,
+                Json.encode(new PluginsForward.PluginFileEdit(commented, Sha256.hex("use-mysql: false\n"))));
+        assertEquals(200, saved.statusCode(), saved.body());
+        assertEquals(commented, Files.readString(config));
     }
 
     @Test

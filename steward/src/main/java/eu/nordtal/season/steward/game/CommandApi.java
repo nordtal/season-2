@@ -511,8 +511,8 @@ public final class CommandApi {
     private CommandRun sent(final String name, final long id) {
         final Request<BotRequest> row = data.bot()
                 .find(id)
-                .filter(found -> !(found.payload() instanceof BotRequest.Announce
-                        || found.payload() instanceof BotRequest.PostAnnouncement))
+                .filter(found -> !(found.payload() instanceof BotRequest.PostAnnouncement
+                        || found.payload() instanceof BotRequest.EditAnnouncement))
                 .orElseThrow(() -> new RequestRefused(404, ANSWER.noRequest(name)));
         return settled(name, row);
     }
@@ -546,8 +546,8 @@ public final class CommandApi {
     private CommandRun announced(final String name, final long id, final String language) {
         final Request<BotRequest> row = data.bot()
                 .find(id)
-                .filter(found -> found.payload() instanceof BotRequest.Announce
-                        || found.payload() instanceof BotRequest.PostAnnouncement)
+                .filter(found -> found.payload() instanceof BotRequest.PostAnnouncement
+                        || found.payload() instanceof BotRequest.EditAnnouncement)
                 .orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
         return new CommandRun(
                 name,

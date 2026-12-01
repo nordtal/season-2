@@ -54,7 +54,7 @@ final class Release {
     }
 
     static String version(final String tag) {
-        return tag.startsWith("v") ? tag.substring(1) : tag;
+        return Versions.stripTagPrefix(tag);
     }
 
     /**
@@ -65,8 +65,9 @@ final class Release {
     static @Nullable String ownVersion() {
         final String release = System.getenv("NORDTAL_RELEASE");
         if (release != null && !release.isBlank()) {
-            return release;
+            return version(release.strip());
         }
-        return Release.class.getPackage().getImplementationVersion();
+        final String manifest = Release.class.getPackage().getImplementationVersion();
+        return manifest == null ? null : version(manifest.strip());
     }
 }

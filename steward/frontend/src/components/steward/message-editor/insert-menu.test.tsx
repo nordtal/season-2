@@ -15,7 +15,7 @@ const SAMPLE_BLOCKS: TranslationBlock[] = [
     parameters: [],
     texts: { en: "access", de: "Zugang" },
     examples: { en: "access", de: "Zugang" },
-    uses: { texts: [], documents: [], blocks: [], announcements: [] },
+    uses: { texts: [], documents: [], blocks: [], announcements: [], announcementTemplates: [] },
   },
   {
     key: "values.duration.days",
@@ -25,7 +25,7 @@ const SAMPLE_BLOCKS: TranslationBlock[] = [
     parameters: [{ name: "n", kind: "number", example: "3" }],
     texts: { en: "{n, plural, one {# day} other {# days}}", de: "{n, plural, one {# Tag} other {# Tage}}" },
     examples: { en: "3 days", de: "3 Tage" },
-    uses: { texts: [], documents: [], blocks: [], announcements: [] },
+    uses: { texts: [], documents: [], blocks: [], announcements: [], announcementTemplates: [] },
   },
   {
     key: "snippets.try-again",
@@ -35,7 +35,7 @@ const SAMPLE_BLOCKS: TranslationBlock[] = [
     parameters: [],
     texts: { en: "Try again in a few minutes.", de: "de-try-again" },
     examples: { en: "Try again in a few minutes.", de: "de-try-again" },
-    uses: { texts: [], documents: [], blocks: [], announcements: [] },
+    uses: { texts: [], documents: [], blocks: [], announcements: [], announcementTemplates: [] },
   },
 ]
 

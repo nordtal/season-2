@@ -240,6 +240,7 @@ public class AccessBot implements AutoCloseable {
         schedule(accessConfig, wiring.roles(), wiring.onboarding());
 
         final Bookings booked = new Bookings(database.dataSource());
+        final AdminAnnouncements adminAnnouncements = adminAnnouncements(core, wiring.announcements());
         // Last, because it refreshes on connect and uses JDA.
         final SignalHub hub = listen(
                 databaseConfig,
@@ -253,11 +254,8 @@ public class AccessBot implements AutoCloseable {
                 wiring.purchaseFlow(),
                 openInbox(new BotInbox(
                         wiring.inboxEffects(),
-                        (announcement, line) -> eu.nordtal.season.discordbot.announce.Announcements.text(
-                                        announcement, line)
-                                .map(text -> wiring.announcements().post(line.language(), text))
-                                .orElse(false),
-                        adminAnnouncements(core, wiring.announcements())::post,
+                        adminAnnouncements::post,
+                        adminAnnouncements::edit,
                         alert -> wiring.admin()
                                 .postAlert(alert, wiring.adminRole().id(), updateFeed::failedCard),
                         payment -> wiring.bookings().tell(booked.told(payment)),
@@ -305,6 +303,7 @@ public class AccessBot implements AutoCloseable {
                                 Locales.parse(language)),
                 channels,
                 book::posted,
+                book::edited,
                 log);
     }
 

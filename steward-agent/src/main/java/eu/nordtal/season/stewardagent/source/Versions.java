@@ -26,4 +26,13 @@ public final class Versions {
         }
         return 0;
     }
+
+    /** Removes any leading {@code v} characters from a release tag or version string. */
+    public static String stripTagPrefix(final String tag) {
+        int start = 0;
+        while (start < tag.length() && tag.charAt(start) == 'v') {
+            start++;
+        }
+        return tag.substring(start);
+    }
 }

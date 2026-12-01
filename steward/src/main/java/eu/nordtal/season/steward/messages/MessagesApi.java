@@ -67,24 +67,28 @@ public final class MessagesApi {
     private final SettingStore settings;
     private final DocumentsApi documents;
     private final Supplier<List<AnnouncementBook.Announcement>> announcements;
+    private final Supplier<List<AnnouncementBook.Template>> announcementTemplates;
 
     /**
-     * @param catalog       the shared packaged-bundle catalog
-     * @param settings      the store of the network's languages and each service's colours
-     * @param documents     the documents that a change of a building block draws anew
-     * @param announcements unsent announcement drafts checked for building-block usage
+     * @param catalog               the shared packaged-bundle catalog
+     * @param settings              the store of the network's languages and each service's colours
+     * @param documents             the documents that a change of a building block draws anew
+     * @param announcements         unsent announcement drafts checked for building-block usage
+     * @param announcementTemplates saved announcement templates checked for building-block usage
      */
     public MessagesApi(
             final PackagedCatalog catalog,
             final MessageOverrideStore overrides,
             final SettingStore settings,
             final DocumentsApi documents,
-            final Supplier<List<AnnouncementBook.Announcement>> announcements) {
+            final Supplier<List<AnnouncementBook.Announcement>> announcements,
+            final Supplier<List<AnnouncementBook.Template>> announcementTemplates) {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.overrides = overrides;
         this.settings = settings;
         this.documents = documents;
         this.announcements = Objects.requireNonNull(announcements, "announcements");
+        this.announcementTemplates = Objects.requireNonNull(announcementTemplates, "announcementTemplates");
     }
 
     /** {@code GET /api/messages} answers every text of every bundle with its packaged text and its override. */
@@ -643,7 +647,8 @@ public final class MessagesApi {
      * @param documents     each document's id
      * @param announcements each unsent announcement draft's id
      */
-    public record BlockUses(List<String> texts, List<String> documents, List<Long> announcements) {}
+    public record BlockUses(
+            List<String> texts, List<String> documents, List<Long> announcements, List<Long> announcementTemplates) {}
 
     /**
      * One key of one bundle.
@@ -753,7 +758,7 @@ public final class MessagesApi {
                 networkLanguages,
                 colours,
                 places,
-                MessageCatalogMetadata.uses(entries, documents, announcements.get()),
+                MessageCatalogMetadata.uses(entries, documents, announcements.get(), announcementTemplates.get()),
                 TextRevisions.revisionsByBundle(
                         union.stream().map(found -> found.entry().bundle()).toList(), layered.storedRows()));
     }

@@ -197,6 +197,9 @@ public interface StewardTexts {
             @Name("No such announcement")
             MessageRef noAnnouncement(@Arg("announcement") @Example("7") long announcement);
 
+            @Name("No such announcement template")
+            MessageRef noAnnouncementTemplate(@Arg("template") @Example("7") long template);
+
             @Name("No such bundle")
             MessageRef noBundle(@Arg("bundle") @Example("smp-chat") String bundle);
 
@@ -211,6 +214,17 @@ public interface StewardTexts {
 
             @Name("Announcement without a channel")
             MessageRef noAnnouncementChannel();
+
+            @Name("Announcement schedule in the past")
+            MessageRef announcementSchedulePast();
+
+            @Name("Announcement cannot be edited on Discord")
+            MessageRef announcementNotEditable();
+
+            @Name("Invalid configuration file")
+            MessageRef invalidConfigFile(
+                    @Arg("format") @Example("YAML") String format,
+                    @Arg("detail") @Example("at line 2, column 1: expected key") String detail);
 
             @Name("Countdown over")
             MessageRef tooLate();

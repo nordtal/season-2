@@ -1,4 +1,4 @@
-import { ArrowSquareOutIcon, PlusIcon, SpinnerIcon, TrashIcon } from "@/components/ui/icons"
+import { ArrowSquareOutIcon, CodeIcon, PlusIcon, SpinnerIcon, TrashIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
@@ -19,6 +19,7 @@ import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Actor } from "@/components/steward/entity"
 import { FilterBar, FilterContext, SearchField } from "@/components/steward/filter-bar"
 import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -28,9 +29,10 @@ import {
 } from "@/components/ui/responsive-dialog"
 import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Hint, runKind, StatusBadge } from "@/components/steward/status"
+import { pluginFileId } from "@/lib/settings-tree"
 import { choice, t } from "@/lib/texts"
 
-export function ServicePlugins({ service }: { service: string }) {
+export function ServicePlugins({ service, onOpenFile }: { service: string; onOpenFile?: (fileId: string) => void }) {
   const plugins = usePlugins(service)
   const available = useAvailable()
   const refresh = useRefreshAvailable()
@@ -89,6 +91,7 @@ export function ServicePlugins({ service }: { service: string }) {
                         plugin={plugin}
                         status={pluginStatus(service, plugin, changes, answer.gameVersion)}
                         absence={absence(service, plugin, changes, answer.gameVersion)}
+                        onOpenFile={onOpenFile}
                       />
                     ))}
                   </ul>
@@ -165,13 +168,14 @@ export type VersionPiece = { text: string; title?: string }
  */
 export function versionLine(plugin: ServicePlugin): VersionPiece[] {
   const version = plugin.version ?? versionOf(plugin.fileName)
-  const installedBy = plugin.release ? t("steward.service-page.installed-by", { release: plugin.release }) : undefined
-  if (plugin.release && version === plugin.release) return [{ text: plugin.release, title: installedBy }]
+  const release = plugin.release?.replace(/^v+/, "")
+  const installedBy = release ? t("steward.service-page.installed-by", { release }) : undefined
+  if (release && version === release) return [{ text: release, title: installedBy }]
   const file = version ?? plugin.fileName
-  if (!plugin.release) return file ? [{ text: file }] : []
+  if (!release) return file ? [{ text: file }] : []
   return [
     ...(file ? [{ text: t("steward.service-page.jar-version", { version: file }) }] : []),
-    { text: t("steward.service-page.release-version", { release: plugin.release }), title: installedBy },
+    { text: t("steward.service-page.release-version", { release }), title: installedBy },
   ]
 }
 
@@ -213,13 +217,16 @@ function PluginRow({
   plugin,
   status,
   absence: absenceText,
+  onOpenFile,
 }: {
   service: string
   plugin?: ServicePlugin
   status?: PluginStatus
   absence?: string
+  onOpenFile?: (fileId: string) => void
 }) {
   const versions = plugin ? versionLine(plugin) : []
+  const configFiles = plugin?.dataFolder && plugin.configFiles ? plugin.configFiles : []
   return (
     <li className="flex min-h-14 items-center gap-3">
       <Tile plugin={plugin} />
@@ -258,6 +265,9 @@ function PluginRow({
           {status.text}
         </span>
       ) : null}
+      {plugin?.dataFolder && configFiles.length > 0 && onOpenFile ? (
+        <ConfigFilesButton folder={plugin.dataFolder} files={configFiles} onOpenFile={onOpenFile} />
+      ) : null}
       {plugin?.projectId ? <ModrinthLink url={plugin.pageUrl} name={plugin.name} /> : null}
       {plugin?.group === "added" && plugin.removable && plugin.artifact ? (
         <RemoveButton service={service} plugin={plugin} artifact={plugin.artifact} />
@@ -266,11 +276,54 @@ function PluginRow({
   )
 }
 
+function ConfigFilesButton({
+  folder,
+  files,
+  onOpenFile,
+}: {
+  folder: string
+  files: string[]
+  onOpenFile: (fileId: string) => void
+}) {
+  if (files.length === 1) {
+    const file = files[0]
+    return (
+      <Hint tip={file}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => onOpenFile(pluginFileId({ plugin: folder, path: file }))}
+        >
+          <CodeIcon aria-hidden />
+          <span className="max-sm:hidden">{t("steward.service-page.config-files")}</span>
+        </Button>
+      </Hint>
+    )
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="outline" size="sm">
+          <CodeIcon aria-hidden />
+          <span className="max-sm:hidden">{t("steward.service-page.config-files")}</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-60">
+        {files.map((file) => (
+          <DropdownMenuItem key={file} onSelect={() => onOpenFile(pluginFileId({ plugin: folder, path: file }))}>
+            <span className="truncate text-xs">{file}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 function Tile({ plugin }: { plugin?: ServicePlugin }) {
   if (!plugin) return <Skeleton className="size-9 shrink-0 rounded-md" />
   if (plugin.group === "nordtal") return <StewardMark className="size-9 shrink-0" />
-  if (plugin.projectId) return <Thumbnail url={plugin.iconUrl} alt={plugin.name} className="size-9 rounded-md" />
-  return <div className="size-9 shrink-0" aria-hidden />
+  return <Thumbnail url={plugin.iconUrl} alt={plugin.name} className="size-9 rounded-md" />
 }
 
 function RemoveButton({ service, plugin, artifact }: { service: string; plugin: ServicePlugin; artifact: string }) {
@@ -454,11 +507,19 @@ export function Thumbnail({
   waiting?: boolean
   className?: string
 }) {
+  const [broken, setBroken] = useState(false)
   if (waiting) {
     return <Skeleton className={`${className} shrink-0`} />
   }
-  if (!url) {
-    return <div className={`${className} shrink-0 bg-muted`} aria-hidden />
+  if (!url || broken) {
+    return (
+      <div
+        className={`${className} flex shrink-0 items-center justify-center border border-border bg-control text-muted-foreground`}
+        aria-hidden
+      >
+        <TERM_ICON.plugins className="size-4" />
+      </div>
+    )
   }
   return (
     <img
@@ -466,10 +527,7 @@ export function Thumbnail({
       alt={alt}
       loading="lazy"
       className={`${className} shrink-0 object-cover`}
-      /** A broken icon is hidden and keeps its space, so the row stays aligned. */
-      onError={(event) => {
-        event.currentTarget.style.visibility = "hidden"
-      }}
+      onError={() => setBroken(true)}
     />
   )
 }

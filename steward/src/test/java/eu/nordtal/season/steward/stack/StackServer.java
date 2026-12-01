@@ -78,7 +78,7 @@ public final class StackServer {
                 MessageOverrideStore.using(database),
                 eu.nordtal.season.database.message.AdminBlockStore.using(database),
                 DocumentStore.using(database),
-                eu.nordtal.season.database.announce.AnnouncementBook.using(database)::all,
+                eu.nordtal.season.database.announce.AnnouncementBook.using(database),
                 SettingStore.using(database),
                 ServerTrial.NONE,
                 java.util.Optional::empty,

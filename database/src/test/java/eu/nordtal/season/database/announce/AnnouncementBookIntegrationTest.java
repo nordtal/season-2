@@ -2,6 +2,8 @@ package eu.nordtal.season.database.announce;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -17,12 +19,13 @@ import eu.nordtal.season.database.inbox.Request;
 import eu.nordtal.season.database.inbox.Schedule;
 import eu.nordtal.season.messages.document.Document;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** Drafts, sends and retries an admin's announcement against PostgreSQL and the real migrations. */
+/** Drafts, schedules, sends, edits, duplicates and templates announcements against PostgreSQL and real migrations. */
 class AnnouncementBookIntegrationTest {
 
     private static final Actor ADMIN = Actor.person(DiscordId.of("123456789012345678"));
@@ -56,13 +59,13 @@ class AnnouncementBookIntegrationTest {
         assertEquals(BYE, draft.document());
         assertEquals(
                 List.of(
-                        new AnnouncementBook.Target("de", "333", AnnouncementBook.Delivery.UNSENT),
-                        new AnnouncementBook.Target("en", "222", AnnouncementBook.Delivery.UNSENT)),
+                        new AnnouncementBook.Target("de", "333", AnnouncementBook.Delivery.UNSENT, null, null, null),
+                        new AnnouncementBook.Target("en", "222", AnnouncementBook.Delivery.UNSENT, null, null, null)),
                 draft.targets());
 
         final AnnouncementBook.Sent sent = steward.send(id, ADMIN, WITHIN).orElseThrow();
         assertEquals(List.of("de", "en"), sent.languages());
-        assertFalse(steward.change(id, HELLO, channels("en", "222")), "a sent announcement no longer changes");
+        assertFalse(steward.change(id, HELLO, channels("en", "222")), "a sent announcement no longer changes as draft");
         assertFalse(steward.delete(id), "a sent announcement stays");
         assertEquals(
                 List.of(AnnouncementBook.Delivery.SENDING, AnnouncementBook.Delivery.SENDING),
@@ -81,7 +84,7 @@ class AnnouncementBookIntegrationTest {
     }
 
     @Test
-    void aRetryPostsOnlyTheLanguageTheBotCouldNotPost() {
+    void postedRecordsMessageIdsAndErrorsAndEditSentDispatchesEditAnnouncement() {
         final TestDatabase database = TestDatabase.fresh();
         final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
         final AnnouncementBook asBot = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
@@ -90,38 +93,71 @@ class AnnouncementBookIntegrationTest {
         final long request =
                 steward.send(id, ADMIN, WITHIN).orElseThrow().request().orElseThrow();
         assertEquals(request, bot.claim().orElseThrow().id());
-        bot.settle(
-                request,
-                Outcome.done(new BotRequest.PostAnnouncement.Answer(List.of(
-                        new BotRequest.Announce.Posted("de", false), new BotRequest.Announce.Posted("en", true)))));
-        asBot.posted(id, List.of("en"));
-        assertEquals(
-                List.of(AnnouncementBook.Delivery.NOT_POSTED, AnnouncementBook.Delivery.POSTED),
-                deliveries(steward.all().getFirst()));
 
-        final AnnouncementBook.Sent retried = steward.send(id, ADMIN, WITHIN).orElseThrow();
-        assertEquals(List.of("de"), retried.languages());
+        final List<BotRequest.PostAnnouncement.Posted> results = List.of(
+                new BotRequest.PostAnnouncement.Posted("de", false, null, BotRequest.DeliveryError.MISSING_PERMISSIONS),
+                new BotRequest.PostAnnouncement.Posted("en", true, "9900112233", null));
+        bot.settle(request, Outcome.done(new BotRequest.PostAnnouncement.Answer(results)));
+        asBot.posted(id, results);
+
+        final AnnouncementBook.Announcement afterPost = steward.find(id).orElseThrow();
         assertEquals(
-                List.of(new BotRequest.PostAnnouncement.Target("de", "111")),
-                ((BotRequest.PostAnnouncement) bot.claim().orElseThrow().payload()).targets());
-        assertTrue(
-                steward.send(id, ADMIN, WITHIN).orElseThrow().request().isEmpty(),
-                "nothing is asked twice while the retry is on its way");
+                List.of(AnnouncementBook.Delivery.NOT_POSTED, AnnouncementBook.Delivery.POSTED), deliveries(afterPost));
+        assertEquals(
+                BotRequest.DeliveryError.MISSING_PERMISSIONS,
+                afterPost.targets().get(0).lastError());
+        assertEquals("9900112233", afterPost.targets().get(1).discordMessageId());
+        assertNull(afterPost.targets().get(1).lastError());
+
+        final AnnouncementBook.Sent edited =
+                steward.editSent(id, BYE, ADMIN, WITHIN).orElseThrow();
+        assertEquals(List.of("en"), edited.languages());
+        final Request<BotRequest> editReq = bot.claim().orElseThrow();
+        assertEquals(
+                new BotRequest.EditAnnouncement(
+                        id, List.of(new BotRequest.EditAnnouncement.Target("en", "222", "9900112233"))),
+                editReq.payload());
+
+        final List<BotRequest.EditAnnouncement.Edited> editOutcomes =
+                List.of(new BotRequest.EditAnnouncement.Edited("en", true, null));
+        bot.settle(editReq.id(), Outcome.done(new BotRequest.EditAnnouncement.Answer(editOutcomes)));
+        asBot.edited(id, editOutcomes);
+
+        final AnnouncementBook.Announcement afterEdit = steward.find(id).orElseThrow();
+        assertEquals(BYE, afterEdit.document());
+        assertNotNull(afterEdit.targets().get(1).editedAt());
+        assertNull(afterEdit.targets().get(1).lastError());
     }
 
     @Test
-    void aDraftWithOneChannelGoesOutInThatLanguageAloneAndOneWithoutAnyIsNotSent() {
+    void schedulingDuplicatingAndTemplatesWorkAsExpected() {
         final TestDatabase database = TestDatabase.fresh();
         final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
-        final long english = steward.create(HELLO, channels("en", "222"));
-        assertEquals(
-                List.of("en"),
-                steward.send(english, ADMIN, WITHIN).orElseThrow().languages());
+        final long draftId = steward.create(HELLO, channels("en", "222"));
+        final Instant due = Instant.parse("2026-12-01T12:00:00Z");
 
-        final long none = steward.create(HELLO, Map.of());
-        assertTrue(steward.send(none, ADMIN, WITHIN).isEmpty(), "a draft without a channel is not sent");
-        assertTrue(steward.delete(none), "a draft is deleted");
-        assertTrue(steward.find(none).isEmpty());
+        assertTrue(steward.schedule(draftId, due, ADMIN));
+        final AnnouncementBook.Announcement scheduled = steward.find(draftId).orElseThrow();
+        assertEquals(due, scheduled.scheduledAt());
+        assertEquals(ADMIN, scheduled.scheduledBy());
+        assertEquals(List.of(), steward.dueScheduled(due.minusSeconds(1)));
+        assertEquals(List.of(new AnnouncementBook.Due(draftId, ADMIN)), steward.dueScheduled(due));
+
+        assertTrue(steward.unschedule(draftId));
+        assertNull(steward.find(draftId).orElseThrow().scheduledAt());
+
+        final long copyId = steward.duplicate(draftId).orElseThrow();
+        assertEquals(HELLO, steward.find(copyId).orElseThrow().document());
+        assertEquals(1, steward.find(copyId).orElseThrow().targets().size());
+
+        final long templateId = steward.createTemplate("Maintenance", HELLO);
+        assertEquals(1, steward.templates().size());
+        assertEquals("Maintenance", steward.templates().getFirst().name());
+        assertTrue(steward.changeTemplate(templateId, "Downtime", BYE));
+        assertEquals("Downtime", steward.findTemplate(templateId).orElseThrow().name());
+        assertEquals(BYE, steward.findTemplate(templateId).orElseThrow().document());
+        assertTrue(steward.deleteTemplate(templateId));
+        assertTrue(steward.templates().isEmpty());
     }
 
     @Test
@@ -132,6 +168,7 @@ class AnnouncementBookIntegrationTest {
         final Document missingImage = Document.decode("""
                 {"parts": [{"type": "GALLERY", "media": ["upload://999999"]}]}""");
         assertThrows(IllegalArgumentException.class, () -> steward.create(missingImage, Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> steward.createTemplate("Bad", missingImage));
 
         final long draftId = steward.create(HELLO, Map.of());
         assertThrows(IllegalArgumentException.class, () -> steward.change(draftId, missingImage, Map.of()));

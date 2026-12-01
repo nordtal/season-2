@@ -461,7 +461,12 @@ public final class AgentWire {
             @Nullable Instant added,
             @Nullable Actor addedBy,
             @Nullable String iconUrl,
-            @Nullable String pageUrl) {
+            @Nullable String pageUrl,
+            List<String> configFiles) {
+
+        public Plugin {
+            configFiles = configFiles == null ? List.of() : List.copyOf(configFiles);
+        }
 
         public Plugin released(final @Nullable String installedBy) {
             return new Plugin(
@@ -480,7 +485,29 @@ public final class AgentWire {
                     added,
                     addedBy,
                     iconUrl,
-                    pageUrl);
+                    pageUrl,
+                    configFiles);
+        }
+
+        public Plugin withConfigFiles(final List<String> files) {
+            return new Plugin(
+                    name,
+                    group,
+                    rank,
+                    running,
+                    removable,
+                    filePrefix,
+                    fileName,
+                    version,
+                    release,
+                    dataFolder,
+                    artifact,
+                    projectId,
+                    added,
+                    addedBy,
+                    iconUrl,
+                    pageUrl,
+                    files);
         }
     }
 

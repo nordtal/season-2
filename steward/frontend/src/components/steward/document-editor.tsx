@@ -90,6 +90,7 @@ export function DocumentEditor({
   onDraft,
   language,
   languages,
+  globals: providedGlobals,
   onActiveLanguage,
   externalProblems,
   focusPart,
@@ -104,6 +105,8 @@ export function DocumentEditor({
   language: Language
   /** The languages edited simultaneously. Clamped to English for English-only documents. */
   languages?: readonly Language[]
+  /** Global placeholders supplied directly by the caller, avoiding a separate `/api/documents` request. */
+  globals?: Record<string, DocumentValue>
   /** Syncs the docked preview language when an admin focuses an EN or DE field. */
   onActiveLanguage?: (language: Language) => void
   /** Structured problems returned by a 400 save refusal, highlighted inline beside live problems. */
@@ -130,7 +133,8 @@ export function DocumentEditor({
     [drawing.data?.problems, externalProblems],
   )
   const refused = problems.some((problem) => problem.error)
-  const globals = useDocuments().data?.globals ?? {}
+  const documentsQuery = useDocuments(providedGlobals === undefined)
+  const globals = providedGlobals ?? documentsQuery.data?.globals ?? {}
   const [added, setAdded] = useState<PartPath>()
   const editLanguages = useMemo<readonly Language[]>(() => {
     if (view.declaration.englishOnly) return [ENGLISH]

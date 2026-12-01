@@ -101,7 +101,7 @@ public enum Topic {
             case COMMANDS -> Set.of(Channel.COMMAND_TREE);
             case PACK -> Set.of(Channel.PACK);
             case NPCS -> Set.of(Channel.NPC);
-            case ANNOUNCEMENTS -> Set.of(Channel.BOT);
+            case ANNOUNCEMENTS -> Set.of(Channel.BOT, Channel.ANNOUNCE);
         };
     }
 

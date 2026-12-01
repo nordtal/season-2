@@ -25,8 +25,8 @@ function file(plugin: string, path: string, over: Partial<PluginFile> = {}): Plu
   return { service: "smp", plugin, name: plugin, path, size: 10, readable: true, writable: true, ...over }
 }
 
-function view(of: PluginFile, text: string, entries?: PluginFileView["entries"]): PluginFileView {
-  return { file: of, text, revision: `rev-${of.path}`, entries }
+function view(of: PluginFile, text: string): PluginFileView {
+  return { file: of, text, revision: `rev-${of.path}` }
 }
 
 /** A single-file plugin, a plugin with a nested folder, one without an icon and a folder no plugin claims. */
@@ -34,7 +34,6 @@ const PLUGINS: Record<string, PluginFileView> = {
   "CoreProtect/config.yml": view(
     file("CoreProtect", "config.yml", { iconUrl: CORE_PROTECT_ICON }),
     "use-mysql: false\n",
-    [entry({ path: "use-mysql", key: "use-mysql", label: "use-mysql", value: "false", type: "BOOLEAN" })],
   ),
   "LuckPerms/config.yml": view(file("LuckPerms", "config.yml"), "server: global\n"),
   "LuckPerms/yaml-storage/groups/default.yml": view(
@@ -120,13 +119,13 @@ describe("the plugins' files on the settings page", () => {
     expect(navRows()).toEqual(["Wheel", "bStats", "Chunky", "CoreProtect", "LuckPerms"])
   })
 
-  it("opens a file that Steward can rewrite as a form, and any other as its text with a draft", async () => {
+  it("opens every plugin file in the comment-preserving code editor with a draft", async () => {
     vi.stubGlobal("fetch", backend({ "smp/wheel": WHEEL }, [], PLUGINS))
 
     draw(<Settings service="smp" />)
     fireEvent.click(await screen.findByRole("button", { name: "CoreProtect" }))
-    expect(await screen.findByLabelText("Search this file")).toBeTruthy()
-    expect(screen.getByText("use-mysql")).toBeTruthy()
+    const coreText = await screen.findByRole("textbox", { name: "CoreProtect config.yml" })
+    expect(coreText.textContent).toBe("use-mysql: false")
     // The sidebar's group says when it applies; the file does not say it again.
     expect(screen.queryByText("Applies after a restart.")).toBeNull()
 

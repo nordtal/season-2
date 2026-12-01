@@ -653,15 +653,30 @@ export type TextArgs = {
     language: Arg["text"]
   }
   "steward.announcements.compose": Record<string, never>
-  "steward.announcements.copy": Record<string, never>
+  "steward.announcements.compose-unavailable": Record<string, never>
   "steward.announcements.delete": Record<string, never>
+  "steward.announcements.delete-template": Record<string, never>
+  "steward.announcements.delete-template-ask": {
+    name: Arg["text"]
+  }
   "steward.announcements.deleted": Record<string, never>
+  "steward.announcements.delivery-error": {
+    error: Arg["choice"]
+  }
   "steward.announcements.draft": Record<string, never>
   "steward.announcements.drafts": Record<string, never>
+  "steward.announcements.duplicate": Record<string, never>
+  "steward.announcements.duplicated": Record<string, never>
+  "steward.announcements.edit-sent": Record<string, never>
+  "steward.announcements.edit-unavailable": Record<string, never>
+  "steward.announcements.edited-at": {
+    time: Arg["text"]
+  }
   "steward.announcements.empty": Record<string, never>
   "steward.announcements.no-channel": Record<string, never>
   "steward.announcements.no-drafts": Record<string, never>
   "steward.announcements.no-match": Record<string, never>
+  "steward.announcements.no-templates": Record<string, never>
   "steward.announcements.none-open": Record<string, never>
   "steward.announcements.not-everywhere": {
     count: Arg["number"]
@@ -678,7 +693,15 @@ export type TextArgs = {
   "steward.announcements.retry": {
     languages: Arg["text"]
   }
+  "steward.announcements.save-template": Record<string, never>
   "steward.announcements.saved": Record<string, never>
+  "steward.announcements.schedule": Record<string, never>
+  "steward.announcements.schedule-cleared": Record<string, never>
+  "steward.announcements.schedule-set": Record<string, never>
+  "steward.announcements.schedule-title": Record<string, never>
+  "steward.announcements.scheduled-at": {
+    time: Arg["text"]
+  }
   "steward.announcements.search": Record<string, never>
   "steward.announcements.send": Record<string, never>
   "steward.announcements.send-short": Record<string, never>
@@ -687,12 +710,22 @@ export type TextArgs = {
     time: Arg["text"]
   }
   "steward.announcements.tab": Record<string, never>
+  "steward.announcements.template-deleted": Record<string, never>
+  "steward.announcements.template-name": Record<string, never>
+  "steward.announcements.template-saved": Record<string, never>
+  "steward.announcements.templates": Record<string, never>
+  "steward.announcements.unschedule": Record<string, never>
   "steward.announcements.untitled": Record<string, never>
+  "steward.announcements.update-discord": Record<string, never>
+  "steward.announcements.updated-discord": Record<string, never>
+  "steward.announcements.use-template": Record<string, never>
   "steward.announcements.where": {
     channels: Arg["text"]
   }
   "steward.answer.agent-unconfigured": Record<string, never>
   "steward.answer.already-admin": Record<string, never>
+  "steward.answer.announcement-not-editable": Record<string, never>
+  "steward.answer.announcement-schedule-past": Record<string, never>
   "steward.answer.announcement-sent": Record<string, never>
   "steward.answer.answer-unreadable": Record<string, never>
   "steward.answer.artwork-refused": {
@@ -771,6 +804,10 @@ export type TextArgs = {
     most: Arg["number"]
   }
   "steward.answer.interrupted": Record<string, never>
+  "steward.answer.invalid-config-file": {
+    format: Arg["text"]
+    detail: Arg["text"]
+  }
   "steward.answer.inventory-held": {
     server: Arg["text"]
   }
@@ -799,6 +836,9 @@ export type TextArgs = {
     announcement: Arg["number"]
   }
   "steward.answer.no-announcement-channel": Record<string, never>
+  "steward.answer.no-announcement-template": {
+    template: Arg["number"]
+  }
   "steward.answer.no-artwork": Record<string, never>
   "steward.answer.no-authenticator": Record<string, never>
   "steward.answer.no-backup": {
@@ -2699,6 +2739,7 @@ export type TextArgs = {
   "steward.service-page.check-updates": Record<string, never>
   "steward.service-page.close-find": Record<string, never>
   "steward.service-page.commands": Record<string, never>
+  "steward.service-page.config-files": Record<string, never>
   "steward.service-page.console": Record<string, never>
   "steward.service-page.cpu": Record<string, never>
   "steward.service-page.disk": Record<string, never>

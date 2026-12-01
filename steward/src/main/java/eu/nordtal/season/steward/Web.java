@@ -270,8 +270,8 @@ public final class Web {
         this.commands = new CommandApi(data, ctx -> account(ctx).orElseThrow(), this::database);
         this.games = new GameActions(data.dataSource(), commands, trackNames(stack, clock));
         this.inventories = new Inventories(data, games, ctx -> account(ctx).orElseThrow(), Waiting.on(clock));
-        this.announcements =
-                announcementsOf(data, stack, ctx -> account(ctx).orElseThrow(), () -> live.ring(Topic.ANNOUNCEMENTS));
+        this.announcements = announcementsOf(
+                data, stack, ctx -> account(ctx).orElseThrow(), clock, () -> live.ring(Topic.ANNOUNCEMENTS));
         this.npcs = npcsOf(data, commands, ctx -> account(ctx).orElseThrow(), texts.messages());
         this.access = new AccessApi(data, ctx -> account(ctx).orElseThrow());
         this.admins = AdminTree.using(data.dataSource());
@@ -394,12 +394,18 @@ public final class Web {
             final Data data,
             final StackApi stack,
             final Function<Context, DiscordAuth.Account> accounts,
+            final Clock clock,
             final Runnable onChange) {
         return new Announcements(
                 AnnouncementBook.using(data.dataSource()),
                 accounts,
                 document -> stack.documents()
                         .check(Announcements.TEMPLATE_NAMESPACE, Announcements.TEMPLATE_NAME, document),
+                () -> stack.documents().findDocument(Announcements.TEMPLATE_NAMESPACE, Announcements.TEMPLATE_NAME),
+                () -> stack.documents().globals(),
+                () -> stack.documents().networkLanguages(),
+                stack::announcementChannels,
+                clock,
                 onChange);
     }
 
@@ -521,6 +527,7 @@ public final class Web {
 
         timed.add(scheduler.every(Duration.ZERO, AuthFlow.SWEEP, authFlow::sweepSessions));
         timed.add(scheduler.every(Duration.ZERO, ALERT_POLL, () -> alertLane.execute(alertMonitor::poll)));
+        timed.add(scheduler.every(Duration.ofSeconds(15), Duration.ofSeconds(15), announcements::dispatchScheduled));
         live.start();
         authFlow.whatIsMissing()
                 .ifPresent(missing -> log.warn("sign-in unavailable, setting empty: key=\"{}\"", missing));

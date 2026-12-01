@@ -243,7 +243,6 @@ export function ServiceSettings({
                 id={selectedPlugin.id}
                 file={selectedPlugin.file}
                 label={selectedPlugin.label}
-                target={target}
               />
             </>
           ) : file !== undefined && !loading && !ownService.isPending && !pluginFiles.isLoading ? (

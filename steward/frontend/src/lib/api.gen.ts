@@ -295,6 +295,11 @@ export type AnnouncementsAsked = {
 export type AnnouncementList = {
   drafts: AnnouncementView[]
   sent: AnnouncementView[]
+  templates: AnnouncementTemplateView[]
+  languages: string[]
+  defaultChannels: Record<string, string>
+  template?: DocumentView
+  globals: Record<string, DocumentValue>
 }
 
 export type AnnouncementDraft = {
@@ -304,6 +309,26 @@ export type AnnouncementDraft = {
 
 export type AnnouncementCreated = {
   id: number
+}
+
+export type AnnouncementTemplateView = {
+  id: number
+  name: string
+  document: Document
+  changed: string
+}
+
+export type AnnouncementTemplateDraft = {
+  name: string
+  document: Document
+}
+
+export type AnnouncementTemplateCreated = {
+  id: number
+}
+
+export type AnnouncementSchedule = {
+  scheduledAt?: string
 }
 
 export type AccessRequest = {
@@ -606,7 +631,6 @@ export type PluginFileView = {
   file: PluginFile
   text: string
   revision: string
-  entries?: ConfigEntry[]
 }
 
 export type PluginFileSaved = {
@@ -616,9 +640,8 @@ export type PluginFileSaved = {
 }
 
 export type PluginFileEdit = {
-  text?: string
+  text: string
   revision: string
-  changes?: Record<string, unknown>
 }
 
 export type ConfigLocation = {
@@ -1049,7 +1072,32 @@ export type AnnouncementView = {
   document: Document
   changed: string
   sent?: string
+  scheduledAt?: string
+  scheduledBy?: Actor
   targets: AnnouncementTarget[]
+}
+
+export type DocumentView = {
+  declaration: DocumentDeclaration
+  slotLabels: Record<string, DocumentValue>
+  services: string[]
+  game: boolean
+  packaged: Document
+  hash: string
+  written?: Document
+  outdated: boolean
+  adapted: DocumentAdaptation[]
+  status: TranslationStatus
+  revision: string
+}
+
+export type DocumentValue = {
+  kind: string
+  example: string
+  type?: string
+  choices?: string[]
+  takes?: string[]
+  exampleValue?: unknown
 }
 
 export type Document = {
@@ -1300,6 +1348,7 @@ export type ServicePlugin = {
   addedBy?: Actor
   iconUrl?: string
   pageUrl?: string
+  configFiles: string[]
 }
 
 export type PluginHit = {
@@ -1346,6 +1395,11 @@ export type PluginFile = {
   writable: boolean
 }
 
+export type ReloadOutcome = {
+  status: ReloadStatus
+  message: MessageRef
+}
+
 export type ConfigEntry = {
   path: string
   key: string
@@ -1368,11 +1422,6 @@ export type ConfigEntry = {
   appliesWhen?: ConfigCondition
   rules?: ConfigRule[]
   position?: Shape
-}
-
-export type ReloadOutcome = {
-  status: ReloadStatus
-  message: MessageRef
 }
 
 export type ConfigBreach = {
@@ -1407,6 +1456,7 @@ export type BlockUses = {
   texts: string[]
   documents: string[]
   announcements: number[]
+  announcementTemplates: number[]
 }
 
 export type Warning = {
@@ -1434,29 +1484,6 @@ export type BlockChange = {
 }
 
 export type MessageFallbackReason = "STALE" | "REFUSED"
-
-export type DocumentView = {
-  declaration: DocumentDeclaration
-  slotLabels: Record<string, DocumentValue>
-  services: string[]
-  game: boolean
-  packaged: Document
-  hash: string
-  written?: Document
-  outdated: boolean
-  adapted: DocumentAdaptation[]
-  status: TranslationStatus
-  revision: string
-}
-
-export type DocumentValue = {
-  kind: string
-  example: string
-  type?: string
-  choices?: string[]
-  takes?: string[]
-  exampleValue?: unknown
-}
 
 export type DocumentDeclaration = {
   namespace: string
@@ -1735,6 +1762,22 @@ export type AnnouncementTarget = {
   language: string
   channel: string
   delivery: Delivery
+  discordMessageId?: string
+  editedAt?: string
+  lastError?: DeliveryError
+}
+
+export type DocumentAdaptation = {
+  change: DocumentChange
+  subject: string
+}
+
+export type TranslationStatus = {
+  changed: boolean
+  missing: boolean
+  identical: boolean
+  fallenBack: boolean
+  languages: Record<string, TranslationLanguageStatus>
 }
 
 export type DocumentPart = {
@@ -1797,6 +1840,8 @@ export type LastRun = {
 
 export type PluginGroup = "nordtal" | "preinstalled" | "added"
 
+export type ReloadStatus = "APPLIED" | "RESTART_REQUIRED"
+
 export type ConfigShape = "SCALAR" | "LIST" | "MAP" | "SECTIONS"
 
 export type SettingType = "STRING" | "INTEGER" | "DECIMAL" | "BOOLEAN"
@@ -1833,8 +1878,6 @@ export type ConfigRule = {
 
 export type Shape = "SPOT" | "BLOCK" | "AREA" | "CENTRE"
 
-export type ReloadStatus = "APPLIED" | "RESTART_REQUIRED"
-
 export type SettingRule =
   | "REQUIRED"
   | "POSITIVE"
@@ -1868,19 +1911,6 @@ export type MessageEntry = {
 }
 
 export type MessagePreviewTarget = "GAME" | "DISCORD"
-
-export type TranslationStatus = {
-  changed: boolean
-  missing: boolean
-  identical: boolean
-  fallenBack: boolean
-  languages: Record<string, TranslationLanguageStatus>
-}
-
-export type DocumentAdaptation = {
-  change: DocumentChange
-  subject: string
-}
 
 export type DocumentShape =
   | "MESSAGE"
@@ -1924,6 +1954,7 @@ export type Usage = {
   documents: string[]
   blocks: string[]
   announcements: number[]
+  announcementTemplates: number[]
 }
 
 export type Gauge =
@@ -1982,6 +2013,25 @@ export type NpcAnswer = {
 
 export type Delivery = "UNSENT" | "SENDING" | "POSTED" | "NOT_POSTED"
 
+export type DeliveryError =
+  | "ANNOUNCEMENT_MISSING"
+  | "RENDER_FAILED"
+  | "CHANNEL_NOT_FOUND"
+  | "MISSING_PERMISSIONS"
+  | "MESSAGE_NOT_FOUND"
+  | "TIMED_OUT"
+  | "DISCORD_REJECTED"
+  | "DELIVERY_FAILED"
+
+export type DocumentChange = "SLOT_ADDED" | "SLOT_REMOVED" | "SET_ASIDE"
+
+export type TranslationLanguageStatus = {
+  changed: boolean
+  missing: boolean
+  identical: boolean
+  fallenBack: boolean
+}
+
 export type DocumentPartType =
   | "CONTAINER"
   | "TEXT"
@@ -2026,15 +2076,6 @@ export type ReferenceKind =
   | "DISCORD_CHANNEL"
   | "DISCORD_USER"
   | "WORLD"
-
-export type TranslationLanguageStatus = {
-  changed: boolean
-  missing: boolean
-  identical: boolean
-  fallenBack: boolean
-}
-
-export type DocumentChange = "SLOT_ADDED" | "SLOT_REMOVED" | "SET_ASIDE"
 
 export type DocumentSlotType = "BUTTON" | "SELECT" | "LIST" | "LANGUAGES" | "INPUT" | "ITEM" | "LABEL"
 

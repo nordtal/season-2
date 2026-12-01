@@ -456,6 +456,9 @@ class MigrationsAreImmutableTest {
         FROZEN.put(
                 "V159__network_colours_and_sounds_seed_from_service_overrides.sql",
                 "6aa06f4559cd54c1d235039bf33b802dabfcba9f2ef53ee80bbd64208a6ecbc2");
+        FROZEN.put(
+                "V160__announcements_can_be_scheduled_edited_and_templated.sql",
+                "7284f20063fadb43524126df746206ddafab6985a0473568e0fa29d017be56ea");
     }
 
     @Test

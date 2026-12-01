@@ -142,6 +142,8 @@ public final class Steward {
             // Publishes the network's groups before any server asks for them.
             settings.load(NetworkSettings.PLAYERS);
             settings.load(NetworkSettings.SEASON);
+            settings.load(NetworkSettings.PRESTIGE);
+            settings.load(NetworkSettings.NPC_DIALOGUE);
             final Tiers tiers =
                     NetworkSettings.tiers(settings.load(NetworkSettings.PRICES).get());
             final LanguageAndTimeSpec languageAndTime =

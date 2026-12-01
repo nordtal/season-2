@@ -20,6 +20,9 @@ public interface SettingStore {
     /** The service whose groups every process loads besides its own. */
     String NETWORK = "network";
 
+    /** The sole service that publishes {@link #NETWORK} rows in {@code setting_group}. */
+    String STEWARD = "steward";
+
     /** One changed value of a group. {@code value} is JSON text. */
     record Value(String service, String group, String path, String value) {}
 
@@ -57,6 +60,12 @@ public interface SettingStore {
 
     /** Records why the process refused its stored values. Null clears it. */
     void problem(String service, String name, @Nullable String problem);
+
+    /** Records a consumer's environment-locked paths on a shared group and clears its consumer problem. */
+    void reportConsumer(String service, String name, String consumer, List<String> environment);
+
+    /** Records why a consumer refused a shared group's stored values. Null clears it. */
+    void consumerProblem(String service, String name, String consumer, @Nullable String problem);
 
     List<Value> overrides(Collection<String> services);
 

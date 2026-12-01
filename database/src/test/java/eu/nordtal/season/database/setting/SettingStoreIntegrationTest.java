@@ -115,4 +115,34 @@ class SettingStoreIntegrationTest {
                         .one());
         assertEquals(15, rows);
     }
+
+    @Test
+    void eachServiceReportsItsOwnConsumerStateOnSharedGroupsAndCannotOverwriteAnother() {
+        final TestDatabase database = TestDatabase.fresh();
+        final SettingStore steward = SettingStore.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final SettingStore smp = SettingStore.using(database.dataSourceAs(DatabaseRole.SMP));
+        final SettingStore proxy = SettingStore.using(database.dataSourceAs(DatabaseRole.PROXY));
+
+        steward.publish(SettingStore.NETWORK, "season", SCHEMA, "{}", List.of(), true);
+        smp.reportConsumer(SettingStore.NETWORK, "season", "smp", List.of("name"));
+        proxy.reportConsumer(SettingStore.NETWORK, "season", "proxy", List.of("number"));
+        proxy.consumerProblem(SettingStore.NETWORK, "season", "proxy", "bad number");
+
+        assertThrows(
+                UnableToExecuteStatementException.class,
+                () -> smp.reportConsumer(SettingStore.NETWORK, "season", "proxy", List.of()));
+        assertThrows(
+                UnableToExecuteStatementException.class,
+                () -> smp.consumerProblem(SettingStore.NETWORK, "season", "proxy", null));
+
+        final SettingStore.Group group =
+                steward.group(SettingStore.NETWORK, "season").orElseThrow();
+        assertEquals(List.of("name", "number"), group.environment());
+        assertEquals("proxy: bad number", group.problem());
+
+        proxy.consumerProblem(SettingStore.NETWORK, "season", "proxy", null);
+        assertEquals(
+                null,
+                steward.group(SettingStore.NETWORK, "season").orElseThrow().problem());
+    }
 }

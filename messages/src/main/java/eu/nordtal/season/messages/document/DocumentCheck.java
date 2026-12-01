@@ -1,7 +1,6 @@
 package eu.nordtal.season.messages.document;
 
 import eu.nordtal.season.common.language.Locales;
-import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.text.Declaration;
 import eu.nordtal.season.messages.text.Filling;
 import eu.nordtal.season.messages.text.MessageCheck;
@@ -554,7 +553,8 @@ public final class DocumentCheck {
                             used.add(outer);
                         }
                     });
-                    final Declaration declared = Messages.blocks().get(block.key());
+                    final Declaration declared =
+                            blocks.apply(Locales.DEFAULT_TAG).declaration(block.key());
                     if (declared != null) {
                         declared.roles().stream()
                                 .filter(role -> !block.with().containsKey(role))

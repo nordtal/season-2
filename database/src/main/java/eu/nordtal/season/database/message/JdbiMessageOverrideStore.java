@@ -2,7 +2,9 @@ package eu.nordtal.season.database.message;
 
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.Jdbis;
+import eu.nordtal.season.database.notify.SignalHub;
 import eu.nordtal.season.messages.MessageOverride;
+import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.PackagedTexts;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -17,9 +19,18 @@ import org.jspecify.annotations.Nullable;
 final class JdbiMessageOverrideStore implements MessageOverrideStore {
 
     private final Jdbi jdbi;
+    private final AdminBlockStore adminBlocks;
 
     JdbiMessageOverrideStore(final DataSource dataSource) {
-        this.jdbi = Jdbis.over(Objects.requireNonNull(dataSource, "dataSource"));
+        final DataSource checked = Objects.requireNonNull(dataSource, "dataSource");
+        this.jdbi = Jdbis.over(checked);
+        this.adminBlocks = AdminBlockStore.using(checked);
+    }
+
+    @Override
+    public void follow(final Messages messages, final SignalHub hub) {
+        MessageOverrideStore.super.follow(messages, hub);
+        adminBlocks.follow(messages, hub);
     }
 
     @Override

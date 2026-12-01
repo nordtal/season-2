@@ -51,6 +51,9 @@ public final class Messages {
 
     public static final String TERMS = "terms";
 
+    /** The namespace of admin-defined plain-text building blocks. */
+    public static final String SNIPPETS = AdminBlock.NAMESPACE;
+
     /** The bundles of the building blocks, which lie under every other bundle so any text can name them. */
     private static final List<Class<?>> BLOCK_SPECS = List.of(ValueMessages.class, TermMessages.class);
 
@@ -73,6 +76,8 @@ public final class Messages {
     private final Map<String, TextFormat> formats;
 
     private volatile List<MessageOverride> overrides = List.of();
+
+    private volatile Map<String, ParsedAdminBlock> adminBlocks = Map.of();
 
     private volatile Map<String, Map<String, List<MessageText>>> byLanguage;
 
@@ -224,12 +229,64 @@ public final class Messages {
         }
     }
 
-    /** Returns the building blocks as a reader of {@code language} sees them, overrides included. */
+    /** Returns the building blocks as a reader of {@code language} sees them, overrides and admin blocks included. */
     public Filling.Blocks blocks(final Locale language) {
-        return key -> {
-            final Declaration declaration = Blocks.DECLARED.get(key);
-            return declaration == null ? null : new Filling.Block(text(language, key), declaration.values(), language);
+        final String tag = Locales.tag(language);
+        final Map<String, ParsedAdminBlock> custom = adminBlocks;
+        return new Filling.Blocks() {
+            @Override
+            public Filling.@Nullable Block block(final String key) {
+                final @Nullable ParsedAdminBlock admin = custom.get(key);
+                if (admin != null) {
+                    final @Nullable MessageText text = admin.text(tag);
+                    return text == null
+                            ? null
+                            : new Filling.Block(text, admin.declaration().values(), language);
+                }
+                final Declaration declaration = Blocks.DECLARED.get(key);
+                return declaration == null
+                        ? null
+                        : new Filling.Block(text(language, key), declaration.values(), language);
+            }
+
+            @Override
+            public @Nullable Declaration declaration(final String key) {
+                final @Nullable ParsedAdminBlock admin = custom.get(key);
+                return admin != null ? admin.declaration() : Blocks.DECLARED.get(key);
+            }
         };
+    }
+
+    /** Layers admin-defined plain-text building blocks over the packaged blocks. */
+    public void adminBlocks(final List<AdminBlock> blocks) {
+        final Map<String, ParsedAdminBlock> parsed = new LinkedHashMap<>();
+        for (final AdminBlock block : blocks) {
+            final Map<String, MessageText> texts = new LinkedHashMap<>();
+            block.texts().forEach((language, source) -> {
+                try {
+                    texts.put(language, MessageText.parse(source, false));
+                } catch (final MessageSyntaxException unreadable) {
+                    LOGGER.warn(
+                            "admin block text unreadable, shown as written: key={} language={} cause={}",
+                            block.key(),
+                            language,
+                            unreadable.getMessage());
+                    texts.put(language, MessageText.verbatim(source, false));
+                }
+            });
+            parsed.put(block.key(), new ParsedAdminBlock(block.declaration(), Map.copyOf(texts)));
+        }
+        this.adminBlocks = Map.copyOf(parsed);
+        reported.clear();
+    }
+
+    private record ParsedAdminBlock(Declaration declaration, Map<String, MessageText> texts) {
+
+        @Nullable
+        MessageText text(final String language) {
+            final @Nullable MessageText direct = texts.get(language);
+            return direct != null ? direct : texts.get(Locales.DEFAULT_TAG);
+        }
     }
 
     private static Map<String, TextFormat> formats(
@@ -249,8 +306,10 @@ public final class Messages {
      * A process calls it once at startup.
      */
     public Messages within(final MessageEnvironment environment) {
-        return new Messages(
+        final Messages copy = new Messages(
                 bundles, locales, Objects.requireNonNull(environment, "environment"), packaged, schemas, overrides);
+        copy.adminBlocks = this.adminBlocks;
+        return copy;
     }
 
     public MessageEnvironment environment() {

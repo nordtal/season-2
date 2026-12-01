@@ -6,6 +6,7 @@ import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.database.document.DocumentStore;
 import eu.nordtal.season.database.inbox.DocumentPreview;
+import eu.nordtal.season.database.message.AdminBlockStore;
 import eu.nordtal.season.database.message.MessageOverrideStore;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.discordrendering.DiscordRenderer;
@@ -14,6 +15,7 @@ import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.messagerendering.GameDocument;
 import eu.nordtal.season.messagerendering.MessageRenderer;
+import eu.nordtal.season.messages.AdminBlock;
 import eu.nordtal.season.messages.MessageOverride;
 import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.Viewer;
@@ -68,6 +70,7 @@ public final class DocumentsApi {
     private final DocumentStore store;
     private final SettingStore settings;
     private final MessageOverrideStore overrides;
+    private final AdminBlockStore adminBlocks;
     private volatile @Nullable Renderer renderer;
 
     /**
@@ -80,11 +83,54 @@ public final class DocumentsApi {
             final DocumentStore store,
             final SettingStore settings,
             final MessageOverrideStore overrides) {
+        this(agent, store, settings, overrides, EMPTY_ADMIN_BLOCKS);
+    }
+
+    /**
+     * @param store       the admins' documents and images
+     * @param settings    the network's languages and prices
+     * @param overrides   the admins' texts, of which the building blocks fill every drawing
+     * @param adminBlocks the admin-defined building blocks
+     */
+    public DocumentsApi(
+            final AgentClient agent,
+            final DocumentStore store,
+            final SettingStore settings,
+            final MessageOverrideStore overrides,
+            final AdminBlockStore adminBlocks) {
         this.agent = agent;
         this.store = store;
         this.settings = settings;
         this.overrides = overrides;
+        this.adminBlocks = adminBlocks;
     }
+
+    private static final AdminBlockStore EMPTY_ADMIN_BLOCKS = new AdminBlockStore() {
+        @Override
+        public List<AdminBlock> blocks() {
+            return List.of();
+        }
+
+        @Override
+        public java.util.Optional<AdminBlock> block(final String key) {
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public void save(final AdminBlock block, final Actor actor) {
+            throw new UnsupportedOperationException("no admin block store configured");
+        }
+
+        @Override
+        public void remove(final String key, final Actor actor) {
+            throw new UnsupportedOperationException("no admin block store configured");
+        }
+
+        @Override
+        public List<Version> versions(final String key) {
+            return List.of();
+        }
+    };
 
     /**
      * Every document once, with the one an admin wrote over it.
@@ -497,35 +543,48 @@ public final class DocumentsApi {
      */
     Renderer renderer(final List<Locale> languages) {
         final List<MessageOverride> blocks = overrides.overrides(Messages.BLOCKS);
+        final List<AdminBlock> custom = adminBlocks.blocks();
         final Renderer last = renderer;
-        if (last != null && last.languages().equals(languages) && last.blocks().equals(blocks)) {
+        if (last != null
+                && last.languages().equals(languages)
+                && last.blocks().equals(blocks)
+                && last.adminBlocks().equals(custom)) {
             return last;
         }
-        final Renderer made = renderer(languages, blocks);
+        final Renderer made = renderer(languages, blocks, custom);
         renderer = made;
         return made;
     }
 
-    /** Returns renderers of drafts in {@code languages} with the admins' block texts. */
+    /** Returns renderers of drafts in {@code languages} with the admins' block texts and custom blocks. */
     static Renderer renderer(final List<Locale> languages, final List<MessageOverride> blocks) {
+        return renderer(languages, blocks, List.of());
+    }
+
+    static Renderer renderer(
+            final List<Locale> languages, final List<MessageOverride> blocks, final List<AdminBlock> custom) {
         final Messages messages = Messages.load(
                 DocumentsApi.class.getClassLoader(), DocumentRenderer.BUNDLES, languages.toArray(Locale[]::new));
         messages.override(blocks);
+        messages.adminBlocks(custom);
         return new Renderer(
                 languages,
                 List.copyOf(blocks),
+                List.copyOf(custom),
                 messages,
                 new DocumentRenderer(DiscordRenderer.of(messages)),
                 MessageRenderer.of(messages));
     }
 
     /**
-     * @param blocks the admins' texts of the block bundles that {@code messages} holds
-     * @param game   the game's renderer, which draws a menu
+     * @param blocks      the admins' texts of the block bundles that {@code messages} holds
+     * @param adminBlocks the admin-defined building blocks loaded into {@code messages}
+     * @param game        the game's renderer, which draws a menu
      */
     record Renderer(
             List<Locale> languages,
             List<MessageOverride> blocks,
+            List<AdminBlock> adminBlocks,
             Messages messages,
             DocumentRenderer documents,
             MessageRenderer game) {

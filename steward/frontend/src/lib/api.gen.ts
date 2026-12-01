@@ -672,6 +672,24 @@ export type DocumentVersion = {
   saved: string
 }
 
+export type Catalog = {
+  blocks: TranslationBlock[]
+  languages: string[]
+}
+
+export type AdminBlockDraft = {
+  name: string
+  parameters?: Parameter[]
+  texts: Record<string, string>
+}
+
+export type BlockVersion = {
+  id: number
+  block?: AdminBlock
+  actor: Actor
+  saved: string
+}
+
 export type MessageProblem = {
   error: boolean
   text: MessageRef
@@ -1336,6 +1354,30 @@ export type DocumentProblem = {
   part: number[]
 }
 
+export type TranslationBlock = {
+  key: string
+  bundle: string
+  name: string
+  custom: boolean
+  parameters: BlockParameter[]
+  texts: Record<string, string>
+  examples: Record<string, string>
+  uses: Usage
+}
+
+export type Parameter = {
+  name: string
+  kind: string
+  example: string
+}
+
+export type AdminBlock = {
+  key: string
+  name: string
+  parameters: Parameter[]
+  texts: Record<string, string>
+}
+
 export type TranslationKind = "TEXT" | "DOCUMENT"
 
 export type TranslationField = "NAME" | "KEY" | "PARENT" | "TEXT"
@@ -1728,6 +1770,20 @@ export type MenuPart = {
   slot: string
   type: DocumentPartType
   lines: string[]
+}
+
+export type BlockParameter = {
+  name: string
+  kind: string
+  example: string
+  choices?: string[]
+}
+
+export type Usage = {
+  texts: string[]
+  documents: string[]
+  blocks: string[]
+  announcements: number[]
 }
 
 export type Gauge =

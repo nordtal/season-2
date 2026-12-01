@@ -132,6 +132,26 @@ public final class Routes {
                 Gate.KEY_HELD,
                 Journaled.as(JournalAction.SAVE_MESSAGES));
         config.routes.get("/api/translation-search", api.translationSearch::serve, Gate.KEY_HELD);
+        config.routes.get("/api/translation-blocks", api.translationBlocks::list, Gate.KEY_HELD);
+        config.routes.put(
+                "/api/translation-blocks/{key}",
+                ctx -> Journaling.line(
+                        ctx, new JournalDetail.MessagesSaved(api.translationBlocks.save(ctx, caller.actor(ctx)))),
+                Gate.KEY_HELD,
+                Journaled.as(JournalAction.SAVE_MESSAGES));
+        config.routes.delete(
+                "/api/translation-blocks/{key}",
+                ctx -> Journaling.line(
+                        ctx, new JournalDetail.MessagesSaved(api.translationBlocks.remove(ctx, caller.actor(ctx)))),
+                Gate.KEY_HELD,
+                Journaled.as(JournalAction.SAVE_MESSAGES));
+        config.routes.get("/api/translation-blocks/{key}/versions", api.translationBlocks::versions, Gate.KEY_HELD);
+        config.routes.post(
+                "/api/translation-blocks/{key}/versions/{id}/restore",
+                ctx -> Journaling.line(
+                        ctx, new JournalDetail.MessagesSaved(api.translationBlocks.restore(ctx, caller.actor(ctx)))),
+                Gate.KEY_HELD,
+                Journaled.as(JournalAction.SAVE_MESSAGES));
     }
 
     /** Registers the routes for Discord and game documents. */

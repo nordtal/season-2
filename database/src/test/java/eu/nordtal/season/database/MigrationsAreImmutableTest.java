@@ -438,6 +438,9 @@ class MigrationsAreImmutableTest {
         FROZEN.put(
                 "V151__npc_dialogue_steps_hold_explicit_pages.sql",
                 "d1069255da98120fa94aed8e5d908dd850d60067e87996a303f2f730ed48ccab");
+        FROZEN.put(
+                "V152__an_admin_creates_and_versions_plain_text_building_blocks.sql",
+                "0e04faf7d88f554007ca76969254a268369ab542a39ce3441a87b1db02a8d850");
     }
 
     @Test

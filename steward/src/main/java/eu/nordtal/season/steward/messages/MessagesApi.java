@@ -108,6 +108,7 @@ public final class MessagesApi {
         final List<Found> union = union();
         final Map<String, MessageEntry> entries = new HashMap<>();
         union.forEach(found -> entries.put(idOf(found.entry()), found.entry()));
+        final DocumentsApi.Renderer activeRenderer = documents.renderer(documents.languages());
         final List<Warning> warnings = new ArrayList<>();
         for (final Change change : changes) {
             final MessageEntry entry = entries.get(change.bundle() + "/" + change.key());
@@ -115,7 +116,8 @@ public final class MessagesApi {
                 throw new RequestRefused(400, ANSWER.noMessage(change.bundle(), change.key()));
             }
             for (final String text : change.texts()) {
-                for (final MessageCheck.Problem problem : OverrideCheck.problems(entry, text)) {
+                for (final MessageCheck.Problem problem :
+                        OverrideCheck.problems(entry, text, activeRenderer.blocks(change.language()))) {
                     if (problem.error()) {
                         throw new RequestRefused(
                                 400,
@@ -200,7 +202,7 @@ public final class MessagesApi {
         final List<Locale> languages = documents.languages();
         final DocumentsApi.Renderer before = documents.renderer(languages);
         final List<MessageOverride> rows = rows(blocks, entries, before.blocks());
-        final DocumentsApi.Renderer after = DocumentsApi.renderer(languages, rows);
+        final DocumentsApi.Renderer after = DocumentsApi.renderer(languages, rows, before.adminBlocks());
         final Set<String> keys = naming(changed, List.of(before, after));
         final List<BlockText> texts = new ArrayList<>();
         for (final Found found : layered(union)) {
@@ -319,7 +321,8 @@ public final class MessagesApi {
         final String text = ctx.queryParamAsClass("text", String.class).get();
         final MessageEntry entry =
                 entryOf(locate(ctx.queryParamAsClass("bundle", String.class).get()), key);
-        ctx.json(OverrideCheck.problems(entry, text));
+        ctx.json(OverrideCheck.problems(
+                entry, text, documents.renderer(documents.languages()).blocks(Locales.DEFAULT_TAG)));
     }
 
     /**
@@ -337,9 +340,14 @@ public final class MessagesApi {
         }
         final AgentWire.BundleRef location = locate(textOf(body, "bundle"));
         final MessageEntry entry = entryOf(location, key);
-        final Optional<MessageCheck.Problem> broken = OverrideCheck.problems(entry, text).stream()
-                .filter(MessageCheck.Problem::error)
-                .findFirst();
+        final Optional<MessageCheck.Problem> broken =
+                OverrideCheck.problems(
+                                entry,
+                                text,
+                                documents.renderer(documents.languages()).blocks(language))
+                        .stream()
+                        .filter(MessageCheck.Problem::error)
+                        .findFirst();
         if (broken.isPresent()) {
             throw new RequestRefused(
                     400,
@@ -414,13 +422,15 @@ public final class MessagesApi {
                     .add(row);
         }
         final Map<String, List<String>> originals = overrides.originals(bundles);
+        final DocumentsApi.Renderer activeRenderer = documents.renderer(documents.languages());
         sets.forEach((name, rows) -> {
             final MessageOverride first = rows.getFirst();
             final MessageEntry entry = entries.get(first.bundle() + "/" + first.key());
             if (entry == null) {
                 return;
             }
-            final Fallback fallback = fallbackOf(entry, first.language(), rows, originals.get(name));
+            final Fallback fallback = fallbackOf(
+                    entry, first.language(), rows, originals.get(name), activeRenderer.blocks(first.language()));
             if (fallback != null) {
                 found.add(fallback);
             }
@@ -432,13 +442,14 @@ public final class MessagesApi {
             final MessageEntry entry,
             final String language,
             final List<MessageOverride> rows,
-            final @Nullable List<String> original) {
+            final @Nullable List<String> original,
+            final Filling.Blocks blocks) {
         final List<String> texts = rows.stream().map(MessageOverride::text).toList();
         final List<String> packaged = entry.packaged(language);
         final boolean stale = rows.getFirst().staleOver(packaged);
         final List<MessageRef> problems = new ArrayList<>();
         for (final String text : texts) {
-            for (final MessageCheck.Problem problem : OverrideCheck.problems(entry, text)) {
+            for (final MessageCheck.Problem problem : OverrideCheck.problems(entry, text, blocks)) {
                 if (problem.error()) {
                     problems.add(problem.text());
                 }
@@ -646,13 +657,17 @@ public final class MessagesApi {
                 union.stream().map(Found::entry).toList(), networkLanguages);
         final Map<String, Map<String, String>> colours = new TreeMap<>();
         final List<Text> texts = new ArrayList<>(union.size());
+        final DocumentsApi.Renderer activeRenderer = documents.renderer(documents.languages());
         for (final Found found : union) {
             final Map<String, PreviewTarget> places = new LinkedHashMap<>();
             previewable(found.entry()).forEach(place -> places.put(place.name(), PreviewTarget.of(place)));
             final List<String> services = TextServices.showing(
                     found.services(), found.entry().bundle(), found.entry().shown());
             final TranslationStatus status = TranslationStatus.ofMessage(
-                    found.entry(), expectedLanguages.getOrDefault(found.entry().bundle(), List.of("en")), found.rows());
+                    found.entry(),
+                    expectedLanguages.getOrDefault(found.entry().bundle(), List.of("en")),
+                    found.rows(),
+                    activeRenderer::blocks);
             texts.add(new Text(found.entry(), identityOf(found.location()), services, places, status));
             services.forEach(service -> colours.computeIfAbsent(service, this::coloursOf));
         }

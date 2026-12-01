@@ -11,6 +11,7 @@ import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.TestDatabase;
 import eu.nordtal.season.database.document.DocumentStore;
 import eu.nordtal.season.database.inbox.MessagePreview;
+import eu.nordtal.season.database.message.AdminBlockStore;
 import eu.nordtal.season.database.message.MessageOverrideStore;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.internalapi.agent.AgentClient;
@@ -21,6 +22,7 @@ import eu.nordtal.season.messages.Tone;
 import eu.nordtal.season.messages.spec.Display;
 import eu.nordtal.season.messages.value.Kind;
 import eu.nordtal.season.steward.ErrorHandlers;
+import eu.nordtal.season.steward.PackagedCatalog;
 import eu.nordtal.season.steward.texts.WebTexts;
 import eu.nordtal.season.stewardagent.AgentStandIn;
 import eu.nordtal.season.stewardagent.PluginJars;
@@ -80,20 +82,10 @@ class MessagesApiIntegrationTest {
         store = MessageOverrideStore.using(database);
         settings = SettingStore.using(database);
         final AgentClient client = new AgentClient(agent.client());
-        final eu.nordtal.season.steward.PackagedCatalog catalog =
-                eu.nordtal.season.steward.PackagedCatalog.uncached(client);
-        final MessagesApi messages = new MessagesApi(
-                catalog,
-                store,
-                settings,
-                new DocumentsApi(
-                        catalog,
-                        DocumentStore.using(database),
-                        settings,
-                        store,
-                        eu.nordtal.season.database.message.AdminBlockStore.using(database)),
-                List::of,
-                List::of);
+        final PackagedCatalog catalog = PackagedCatalog.uncached(client);
+        final DocumentsApi documents = new DocumentsApi(
+                catalog, DocumentStore.using(database), settings, store, AdminBlockStore.using(database));
+        final MessagesApi messages = new MessagesApi(catalog, store, settings, documents, List::of, List::of);
         app = Javalin.create(config -> {
                     config.jsonMapper(new JavalinGson(new Gson(), true));
                     ErrorHandlers.install(config, WebTexts.load().messages(), Messages.load("messages/database"));

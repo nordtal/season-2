@@ -151,7 +151,7 @@ public final class StewardPreview {
                     options.dump() == null ? TestDatabase.fresh() : TestDatabase.restored(options.dump(), DUMP_OWNER);
             if (options.dump() == null) {
                 publishServerGroups(postgres);
-                seedAnnouncements(postgres);
+                StewardPreviewJars.seedAnnouncements(postgres, ADMIN);
             }
             final Database database = push(started, Database.open(asSteward(postgres), "steward-preview"));
             final ProcessScheduler scheduler = push(
@@ -303,51 +303,6 @@ public final class StewardPreview {
      */
     private static void publishServerGroups(final TestDatabase postgres) throws Exception {
         SettingRoots.publish(SettingStore.using(postgres.dataSource()));
-    }
-
-    /** Seeds sample drafts, a scheduled announcement, a sent announcement and a template for preview screenshots. */
-    private static void seedAnnouncements(final TestDatabase postgres) {
-        final eu.nordtal.season.database.announce.AnnouncementBook steward =
-                eu.nordtal.season.database.announce.AnnouncementBook.using(postgres.dataSourceAs(DatabaseRole.STEWARD));
-        final eu.nordtal.season.database.announce.AnnouncementBook bot =
-                eu.nordtal.season.database.announce.AnnouncementBook.using(
-                        postgres.dataSourceAs(DatabaseRole.DISCORD_BOT));
-        final eu.nordtal.season.messages.document.Document maintenance =
-                eu.nordtal.season.messages.document.Document.decode("""
-                {"parts":[{"type":"CONTAINER","accent":"#5865f2","parts":[
-                  {"type":"TEXT","lines":[{"text":{"en":"Scheduled maintenance","de":"Geplante Wartung"},"style":"TITLE"}]},
-                  {"type":"TEXT","lines":[{"text":{"en":"SMP restarts tonight at 22:00 CET for a short update.","de":"SMP startet heute um 22:00 Uhr MEZ für ein kurzes Update neu."}}]}]}]}""");
-        final eu.nordtal.season.messages.document.Document weekend =
-                eu.nordtal.season.messages.document.Document.decode("""
-                {"parts":[{"type":"CONTAINER","accent":"#5865f2","parts":[
-                  {"type":"TEXT","lines":[{"text":{"en":"Weekend build event","de":"Wochenend-Bauevent"},"style":"TITLE"}]},
-                  {"type":"TEXT","lines":[{"text":{"en":"Join us on Saturday at 18:00 CET at spawn.","de":"Komm am Samstag um 18:00 Uhr MEZ zum Spawn."}}]}]}]}""");
-        final eu.nordtal.season.messages.document.Document seasonOpen =
-                eu.nordtal.season.messages.document.Document.decode("""
-                {"parts":[{"type":"CONTAINER","accent":"#5865f2","parts":[
-                  {"type":"TEXT","lines":[{"text":{"en":"Season 2 is live","de":"Season 2 ist gestartet"},"style":"TITLE"}]},
-                  {"type":"TEXT","lines":[{"text":{"en":"Connect at play.nordtal.eu to start exploring.","de":"Verbinde dich unter play.nordtal.eu und leg los."}}]}]}]}""");
-        steward.createTemplate("Maintenance notice", maintenance);
-        final long scheduledId =
-                steward.create(maintenance, java.util.Map.of("en", "100000000000000010", "de", "100000000000000011"));
-        steward.schedule(
-                scheduledId,
-                Clock.systemUTC().instant().plus(Duration.ofHours(6)),
-                eu.nordtal.season.common.id.Actor.person(eu.nordtal.season.common.id.DiscordId.of(ADMIN)));
-        steward.create(weekend, java.util.Map.of("en", "100000000000000010", "de", "100000000000000011"));
-        final long sentId =
-                steward.create(seasonOpen, java.util.Map.of("en", "100000000000000010", "de", "100000000000000011"));
-        steward.send(
-                sentId,
-                eu.nordtal.season.common.id.Actor.person(eu.nordtal.season.common.id.DiscordId.of(ADMIN)),
-                eu.nordtal.season.database.inbox.Schedule.within(Duration.ofMinutes(5)));
-        bot.posted(
-                sentId,
-                List.of(
-                        new eu.nordtal.season.database.inbox.BotRequest.PostAnnouncement.Posted(
-                                "en", true, "120000000000000001", null),
-                        new eu.nordtal.season.database.inbox.BotRequest.PostAnnouncement.Posted(
-                                "de", true, "120000000000000002", null)));
     }
 
     /** Gives the stand-in agent the jars and plugin files that the preview shows. */

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { NumberSetting, StringListSetting } from "@/components/steward/settings-kit/fields"
@@ -49,6 +49,11 @@ afterEach(() => {
   clearDraft("network/language-and-time")
 })
 
+/** A batch save payload of one change to `service/name`. */
+const payload = (service: string, name: string) => () => ({
+  request: { service, name, revision: "r1", changes: { key: 1 } },
+  snapshot: { key: 1 },
+})
 function dirtyGroup(over: Partial<SavableGroup> = {}): SavableGroup {
   return {
     id: "smp/tunnel-miner",
@@ -109,6 +114,45 @@ describe("SettingsWorkspace", () => {
     expect(saveBar).not.toBeNull()
     expect(saveBar?.className).toContain("max-lg:sticky")
     expect(saveBar?.className).toContain("max-lg:bottom-0")
+  })
+
+  it("puts a batch save's refusal on the group the answer names", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          json(
+            {
+              error: "Not saved.",
+              code: "SETTINGS_REFUSED",
+              refusal: { setting: "languages", entries: [], rule: "NOT_EMPTY", value: null },
+              group: "network/language-and-time",
+            },
+            422,
+          ),
+        ),
+      ),
+    )
+
+    const tunnel = dirtyGroup({ batchPayload: vi.fn<SavableGroup["batchPayload"]>(payload("smp", "tunnel-miner")) })
+    const languages = dirtyGroup({
+      id: "network/language-and-time",
+      group: settingGroup("network/language-and-time"),
+      batchPayload: vi.fn<SavableGroup["batchPayload"]>(payload("network", "language-and-time")),
+    })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <SettingsWorkspace title="Gameplay" groups={[tunnel, languages]}>
+          <div>Controls</div>
+        </SettingsWorkspace>
+      </QueryClientProvider>,
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(languages.onBatchError).toHaveBeenCalledWith(expect.any(Error)))
+    expect(tunnel.onBatchError).toHaveBeenCalledWith(null)
   })
 
   it("shows a Refused notice when a group's document carries a startup problem", () => {

@@ -61,7 +61,8 @@ public final class ErrorHandlers {
                                                 .settingsRefused(
                                                         database.get().format(Locales.DEFAULT, refused.why()))),
                                 "SETTINGS_REFUSED",
-                                refused.breach())));
+                                refused.breach(),
+                                refused.group())));
 
         cfg.routes.exception(
                 Refused.class,

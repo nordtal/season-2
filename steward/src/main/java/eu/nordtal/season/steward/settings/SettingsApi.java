@@ -190,8 +190,14 @@ public final class SettingsApi {
             final SettingStore.Group group = store.group(item.service(), item.name())
                     .orElseThrow(() -> new RequestRefused(404, ANSWER.noSettings(item.service(), item.name())));
             final SettingsDocument document = documentOf(group);
-            final Map<String, @Nullable String> rows = document.rowsFor(item.changes());
-            final JsonObject merged = document.requireRules(rows);
+            final Map<String, @Nullable String> rows;
+            final JsonObject merged;
+            try {
+                rows = document.rowsFor(item.changes());
+                merged = document.requireRules(rows);
+            } catch (final SettingsRefusal refused) {
+                throw refused.inGroup(group.service(), group.name());
+            }
             prepared.add(new Prepared(group, item.revision(), rows, merged));
             pending.put(group.service() + "/" + group.name(), merged);
         }
@@ -205,7 +211,8 @@ public final class SettingsApi {
             if (verdict.kind() == ServerTrial.Verdict.Kind.REFUSED) {
                 throw verdict.refusal() == null
                         ? new RequestRefused(422, ANSWER.settingsRefused(""))
-                        : SettingsRefusal.ofServer(verdict.refusal());
+                        : SettingsRefusal.ofServer(verdict.refusal())
+                                .inGroup(entry.group().service(), entry.group().name());
             }
             verdicts.add(verdict);
         }

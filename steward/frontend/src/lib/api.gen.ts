@@ -711,6 +711,7 @@ export type ConfigRefused = {
   error: string
   code: string
   refusal?: ConfigBreach
+  group?: string
 }
 
 export type PluginDescriptor = {

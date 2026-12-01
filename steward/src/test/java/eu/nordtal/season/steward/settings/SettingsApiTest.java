@@ -178,6 +178,29 @@ class SettingsApiTest {
         assertEquals(1, store.overrides(List.of("steward")).size());
     }
 
+    @Test
+    void aBatchRefusalNamesTheGroupItRefused() throws Exception {
+        store.settings("smp").load(EXAMPLE);
+        store.settings("steward").load(Group.of("web", WebSpec.class));
+        final String smpRev = SettingsDocument.revisionOf(store.overrides(List.of("smp")));
+        final String webRev = SettingsDocument.revisionOf(store.overrides(List.of("steward")));
+
+        startServer();
+
+        final HttpResponse<String> answer = putBatch("{\"groups\":["
+                + "{\"service\":\"smp\",\"name\":\"example\",\"revision\":\"" + smpRev
+                + "\",\"changes\":{\"motd\":\"Hi\"}},"
+                + "{\"service\":\"steward\",\"name\":\"web\",\"revision\":\"" + webRev
+                + "\",\"changes\":{\"session-days\":0}}"
+                + "]}");
+
+        assertEquals(422, answer.statusCode(), answer.body());
+        final JsonObject body = JsonParser.parseString(answer.body()).getAsJsonObject();
+        assertEquals("steward/web", body.get("group").getAsString(), answer.body());
+        assertEquals(
+                "session-days", body.getAsJsonObject("refusal").get("setting").getAsString());
+    }
+
     private void startServer() {
         final SettingsApi api = new SettingsApi(
                 store,

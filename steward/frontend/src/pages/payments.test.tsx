@@ -199,6 +199,33 @@ describe("PaymentsPage - the figures wrap cleanly and skip /api/people", () => {
     expect(statusCell.textContent).toBe("overdue")
     const actionsCell = assertElement(row.querySelector("td:last-child"), "the actions cell")
     expect(actionsCell.textContent).toBe("Settle payment")
+    expect(actionsCell.getAttribute("data-phone")).toBe("wide")
     expect(screen.getByText("1 payment request")).toBeTruthy()
+  })
+
+  it("omits the actions cell on phone cards when a closed payment has no bunq tab", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        payments: () => [
+          {
+            id: "p-closed",
+            reference: "NT-CLOSED",
+            discordId: "214906139328839681",
+            days: 30,
+            amountCents: 500,
+            donationCents: 0,
+            status: "EXPIRED",
+            created: "2026-08-01T00:00:00Z",
+            expires: "2026-08-15T00:00:00Z",
+          },
+        ],
+      }),
+    )
+    draw(<PaymentsPage />)
+
+    const row = await rowFor("NT-CLOSED")
+    const actionsCell = assertElement(row.querySelector("td:last-child"), "the actions cell")
+    expect(actionsCell.getAttribute("data-phone")).toBe("off")
   })
 })

@@ -1,13 +1,17 @@
 import { useRef, type KeyboardEvent, type ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+
 export type SegmentedOption<T extends string> = {
   value: T
   label: ReactNode
   disabled?: boolean
 }
 
-/** Compact option switch with an unmistakable selected state and roving keyboard focus. */
+const COMPACT_THRESHOLD = 4
+
+/** Compact option switch with an unmistakable selected state, roving keyboard focus, and a narrow-screen select fallback. */
 export function Segmented<T extends string>({
   value,
   options,
@@ -25,6 +29,7 @@ export function Segmented<T extends string>({
   const enabledIndices = options.map((option, index) => (option.disabled ? -1 : index)).filter((index) => index >= 0)
   const selectedIndex = options.findIndex((option) => option.value === value && !option.disabled)
   const tabTarget = selectedIndex >= 0 ? selectedIndex : (enabledIndices[0] ?? -1)
+  const collapseOnPhone = options.length > COMPACT_THRESHOLD
 
   const move = (currentIndex: number, delta: number) => {
     const position = enabledIndices.indexOf(currentIndex)
@@ -56,12 +61,16 @@ export function Segmented<T extends string>({
     }
   }
 
-  return (
+  const radiogroup = (
     <div
       role="radiogroup"
       aria-label={ariaLabel}
       data-slot="segmented"
-      className={cn("inline-flex items-center gap-0.5 rounded-lg border border-border bg-card p-0.5", className)}
+      className={cn(
+        "inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-border bg-card p-0.5",
+        collapseOnPhone && "hidden sm:inline-flex",
+        className,
+      )}
     >
       {options.map((option, index) => {
         const selected = option.value === value
@@ -88,5 +97,34 @@ export function Segmented<T extends string>({
         )
       })}
     </div>
+  )
+
+  if (!collapseOnPhone) return radiogroup
+
+  const currentIndex = options.findIndex((option) => option.value === value)
+  return (
+    <>
+      <div data-slot="segmented-select" className="sm:hidden">
+        <Select
+          value={String(currentIndex >= 0 ? currentIndex : 0)}
+          onValueChange={(raw) => {
+            const next = options[Number(raw)]
+            if (next && !next.disabled) onChange(next.value)
+          }}
+        >
+          <SelectTrigger aria-label={ariaLabel} className="w-40">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {options.map((option, index) => (
+              <SelectItem key={option.value} value={String(index)} disabled={option.disabled}>
+                <span className="inline-flex items-center gap-1.5">{option.label}</span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      {radiogroup}
+    </>
   )
 }

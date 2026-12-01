@@ -169,7 +169,13 @@ export function Tip({ content, children, className }: { content: ReactNode; chil
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span tabIndex={0} className={cn("inline-flex max-w-full rounded-full focus-visible:outline-none", className)}>
+        <span
+          tabIndex={0}
+          className={cn(
+            "inline-flex max-w-full rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            className,
+          )}
+        >
           {children}
         </span>
       </TooltipTrigger>

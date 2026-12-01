@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, assert, beforeAll, describe, expect, it, vi } from "vitest"
 
 import { NotificationsDialog, useNotificationActions } from "@/app/notifications"
-import { asButton, asElement, asInput } from "@/lib/test-elements"
+import { asButton, asElement, asInput, tipOf } from "@/lib/test-elements"
 import { stringChangesOf, configSaved } from "@/lib/query-fixtures"
 
 /** `@/lib/push` is mocked, because `push.test.ts` tests it against a fake service worker. */
@@ -88,6 +88,7 @@ function backend(
     preferences?: Record<string, Record<string, boolean>>
     noAlertsFile?: boolean
     writable?: boolean
+    noPublicKey?: boolean
   } = {},
 ) {
   const calls: Call[] = []
@@ -97,7 +98,7 @@ function backend(
       const body = init?.body ? JSON.parse(init.body) : undefined
       calls.push({ url, method, body })
 
-      if (url === "/api/web-push/public-key") return json(200, { publicKey: "AQIDBA" })
+      if (url === "/api/web-push/public-key") return json(200, over.noPublicKey ? {} : { publicKey: "AQIDBA" })
       if (url === "/api/web-push/devices") {
         return json(
           200,
@@ -440,5 +441,22 @@ describe("this browser's own switch, which used to be the settings page's", () =
     await waitFor(() => expect(asButton(discord).disabled).toBe(false))
     expect(asButton(screen.getByRole("switch", { name: "Services by Push" })).disabled).toBe(true)
     expect(screen.queryByText("No subscribed devices")).toBeNull()
+  })
+
+  it("keeps Enable notifications secondary, explains when push is unconfigured, and tooltips device icon buttons", async () => {
+    vi.stubGlobal("fetch", backend({ noPublicKey: true }).fetcher)
+    await open()
+
+    const enable = asButton(await screen.findByRole("button", { name: "Enable notifications" }))
+    expect(enable.className).not.toContain("bg-primary")
+    await waitFor(() => {
+      expect(enable.disabled).toBe(true)
+      expect(tipOf(enable)).toBe("Push notifications are not configured on this server.")
+    })
+
+    const sendTest = await screen.findByRole("button", { name: "Send test notification to iPhone, Safari" })
+    const remove = screen.getByRole("button", { name: "Remove device iPhone, Safari" })
+    expect(tipOf(sendTest)).toBe("Send test notification to iPhone, Safari")
+    expect(tipOf(remove)).toBe("Remove device iPhone, Safari")
   })
 })

@@ -2,7 +2,11 @@ import { ArrowDownIcon, ArrowUpIcon } from "@/components/ui/icons"
 import { useEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
+import { t } from "@/lib/texts"
 import { SkeletonText } from "@/components/steward/query-state"
+import { Hint } from "@/components/steward/status"
+import { Button } from "@/components/ui/button"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
 /** A value's place on a phone card: a line counted from 1, and its start, its end or the whole line. */
@@ -43,8 +47,14 @@ function placement(placed: Placement): Record<string, string | number | CSSPrope
   }
 }
 
-function lines<T>(columns: Column<T>[]): number {
-  return Math.max(1, ...columns.map((column) => (typeof column.phone === "object" ? (column.phone?.line ?? 1) : 1)))
+function lines<T>(columns: Column<T>[], row?: T): number {
+  return Math.max(
+    1,
+    ...columns.map((column) => {
+      const placed = typeof column.phone === "function" ? (row !== undefined ? column.phone(row) : null) : column.phone
+      return typeof placed === "object" ? (placed?.line ?? 1) : 1
+    }),
+  )
 }
 
 /**
@@ -84,89 +94,152 @@ export function DataTable<T>({
       selectedRowRef.current.scrollIntoView({ block: "nearest" })
     }
   }, [selectedKey])
+  const sortableColumns = columns.filter(
+    (column): column is Column<T> & { sortKey: string } => column.sortKey !== undefined,
+  )
   return (
-    <Table className="steward-table">
-      <TableHeader>
-        <TableRow>
-          {columns.map((column, index) => (
-            <TableHead
-              key={index}
-              className={cn(!column.grow && "w-px", column.end && "text-right")}
-              aria-sort={
-                column.sortKey !== undefined && sort?.key === column.sortKey
-                  ? sort.descending
-                    ? "descending"
-                    : "ascending"
-                  : undefined
-              }
-            >
-              {column.sortKey !== undefined && onSortChange ? (
-                <SortButton
-                  head={column.head}
-                  descending={sort?.key === column.sortKey ? sort.descending : undefined}
-                  onClick={() =>
-                    onSortChange({
-                      key: column.sortKey ?? "",
-                      descending: sort !== undefined && sort.key === column.sortKey ? !sort.descending : true,
-                    })
-                  }
-                />
-              ) : (
-                column.head
-              )}
-            </TableHead>
-          ))}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows === undefined
-          ? Array.from({ length: waiting }, (_, index) => (
-              <TableRow key={index} style={cardLines}>
-                {columns.map((column, columnIndex) => (
-                  <TableCell
-                    key={columnIndex}
-                    data-label={column.head || undefined}
-                    className={cn(column.end && "text-right")}
-                    {...placement(typeof column.phone === "function" ? null : column.phone)}
-                  >
-                    {column.waiting ?? (column.head ? <SkeletonText width="medium" /> : null)}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))
-          : rows.map((row) => {
-              const key = rowKey(row)
-              const selected = selectedKey !== undefined && selectedKey !== null && key === selectedKey
-              return (
-                <TableRow
-                  key={key}
-                  ref={selected ? selectedRowRef : undefined}
-                  style={cardLines}
-                  aria-selected={selected || undefined}
-                  data-selected={selected ? "" : undefined}
-                  className={cn(onRowClick && "cursor-pointer", selected && "bg-control")}
-                  onPointerDown={onRowClick ? (event) => (pressedBy.current = event.pointerType) : undefined}
-                  onClick={
-                    onRowClick
-                      ? (event) => rowClicked(event, pressedBy.current === "touch") && onRowClick(row)
-                      : undefined
-                  }
-                >
+    <div className="@container flex flex-col gap-2">
+      {sortableColumns.length > 0 && onSortChange ? (
+        <CardSortBar columns={sortableColumns} sort={sort} onSortChange={onSortChange} />
+      ) : null}
+      <Table className="steward-table">
+        <TableHeader>
+          <TableRow>
+            {columns.map((column, index) => (
+              <TableHead
+                key={index}
+                className={cn(!column.grow && "w-px", column.end && "text-right")}
+                aria-sort={
+                  column.sortKey !== undefined && sort?.key === column.sortKey
+                    ? sort.descending
+                      ? "descending"
+                      : "ascending"
+                    : undefined
+                }
+              >
+                {column.sortKey !== undefined && onSortChange ? (
+                  <SortButton
+                    head={column.head}
+                    descending={sort?.key === column.sortKey ? sort.descending : undefined}
+                    onClick={() =>
+                      onSortChange({
+                        key: column.sortKey ?? "",
+                        descending: sort !== undefined && sort.key === column.sortKey ? !sort.descending : true,
+                      })
+                    }
+                  />
+                ) : (
+                  column.head
+                )}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows === undefined
+            ? Array.from({ length: waiting }, (_, index) => (
+                <TableRow key={index} style={cardLines}>
                   {columns.map((column, columnIndex) => (
                     <TableCell
                       key={columnIndex}
                       data-label={column.head || undefined}
-                      className={cn(column.grow && "whitespace-normal", column.end && "text-right", column.className)}
-                      {...placement(typeof column.phone === "function" ? column.phone(row) : column.phone)}
+                      className={cn(column.end && "text-right")}
+                      {...placement(typeof column.phone === "function" ? null : column.phone)}
                     >
-                      {column.render(row)}
+                      {column.waiting ?? (column.head ? <SkeletonText width="medium" /> : null)}
                     </TableCell>
                   ))}
                 </TableRow>
-              )
-            })}
-      </TableBody>
-    </Table>
+              ))
+            : rows.map((row) => {
+                const key = rowKey(row)
+                const selected = selectedKey !== undefined && selectedKey !== null && key === selectedKey
+                const rowCardLines: CSSProperties & { "--phone-lines": number } = {
+                  "--phone-lines": lines(columns, row),
+                }
+                return (
+                  <TableRow
+                    key={key}
+                    ref={selected ? selectedRowRef : undefined}
+                    style={rowCardLines}
+                    aria-selected={selected || undefined}
+                    data-selected={selected ? "" : undefined}
+                    className={cn(onRowClick && "cursor-pointer", selected && "bg-control")}
+                    onPointerDown={onRowClick ? (event) => (pressedBy.current = event.pointerType) : undefined}
+                    onClick={
+                      onRowClick
+                        ? (event) => rowClicked(event, pressedBy.current === "touch") && onRowClick(row)
+                        : undefined
+                    }
+                  >
+                    {columns.map((column, columnIndex) => (
+                      <TableCell
+                        key={columnIndex}
+                        data-label={column.head || undefined}
+                        className={cn(column.grow && "whitespace-normal", column.end && "text-right", column.className)}
+                        {...placement(typeof column.phone === "function" ? column.phone(row) : column.phone)}
+                      >
+                        {column.render(row)}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                )
+              })}
+        </TableBody>
+      </Table>
+    </div>
+  )
+}
+
+/** Compact sort controls shown whenever the table switches into card mode below `--container-rows`. */
+function CardSortBar<T>({
+  columns,
+  sort,
+  onSortChange,
+}: {
+  columns: (Column<T> & { sortKey: string })[]
+  sort: Sort | undefined
+  onSortChange: (sort: Sort) => void
+}) {
+  const activeKey = sort && columns.some((column) => column.sortKey === sort.key) ? sort.key : columns[0].sortKey
+  const descending = sort?.key === activeKey ? sort.descending : true
+  const directionLabel = descending ? t("steward.table.sort-ascending") : t("steward.table.sort-descending")
+  const DirectionIcon = descending ? ArrowDownIcon : ArrowUpIcon
+
+  return (
+    <div data-slot="table-card-sort" className="flex items-center gap-2 @rows:hidden">
+      <Select
+        value={activeKey}
+        onValueChange={(nextKey) =>
+          onSortChange({
+            key: nextKey,
+            descending: sort !== undefined && sort.key === nextKey ? sort.descending : true,
+          })
+        }
+      >
+        <SelectTrigger aria-label={t("steward.table.sort-by")} size="sm" className="w-40">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {columns.map((column) => (
+            <SelectItem key={column.sortKey} value={column.sortKey}>
+              {column.head}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Hint tip={directionLabel}>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-sm"
+          aria-label={directionLabel}
+          onClick={() => onSortChange({ key: activeKey, descending: !descending })}
+        >
+          <DirectionIcon aria-hidden />
+        </Button>
+      </Hint>
+    </div>
   )
 }
 

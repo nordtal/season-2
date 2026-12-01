@@ -118,4 +118,29 @@ describe("NpcsPage", () => {
       }),
     )
   })
+
+  it("moves DOM focus with keyboard row selection so Enter opens the highlighted NPC", async () => {
+    const fetched = backend({})
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url === "/api/npcs") {
+        return new Response(JSON.stringify(NPCS), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      }
+      return fetched(url, init)
+    })
+
+    draw(<NpcsPage />)
+
+    const firstLink = await screen.findByRole("link", { name: "Merchant" })
+    const secondLink = screen.getByRole("link", { name: "Warden Runa" })
+    firstLink.focus()
+    fireEvent.focus(firstLink)
+    expect(document.activeElement).toBe(firstLink)
+
+    fireEvent.keyDown(firstLink, { key: "j" })
+    expect(document.activeElement).toBe(secondLink)
+    expect(secondLink.closest("tr")?.hasAttribute("data-selected")).toBe(true)
+  })
 })

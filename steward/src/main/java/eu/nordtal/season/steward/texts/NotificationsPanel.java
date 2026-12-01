@@ -17,6 +17,9 @@ public interface NotificationsPanel {
     @Name("No push")
     MessageRef noPush();
 
+    @Name("Not configured")
+    MessageRef notConfigured();
+
     @Name("This device")
     MessageRef thisDevice();
 

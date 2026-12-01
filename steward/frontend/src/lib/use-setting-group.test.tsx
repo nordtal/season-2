@@ -1,0 +1,205 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
+import type { ReactNode } from "react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { clearDraft } from "@/lib/drafts"
+import { configSaved } from "@/lib/query-fixtures"
+import { documentOf } from "@/lib/setting-fixtures"
+import type { GroupId } from "@/lib/setting-groups"
+import type { JsonObject } from "@/lib/setting-rules"
+import { combined, useSettingGroup } from "@/lib/use-setting-group"
+
+const ID = "smp/deaths-and-graves"
+const BOARDS = "smp/boards"
+const WALLS = "smp/custom-border"
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
+}
+
+function backend(put: (body: unknown) => Response | Promise<Response>, id: GroupId = ID, held?: JsonObject) {
+  const url = `/api/setting-groups/${id}`
+  const puts: unknown[] = []
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<(url: string, init?: { method?: string; body?: string }) => Promise<Response>>(async (asked, init) => {
+      if (asked !== url) throw new Error(`the hook asked for ${asked}, which this test did not expect`)
+      if (init?.method !== "PUT") return json(documentOf(id, held))
+      const body: unknown = JSON.parse(init.body ?? "null")
+      puts.push(body)
+      return put(body)
+    }),
+  )
+  return puts
+}
+
+function mountGroup<G extends GroupId>(id: G) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  )
+  return renderHook(() => useSettingGroup(id), { wrapper })
+}
+
+function mount() {
+  return mountGroup(ID)
+}
+
+afterEach(() => {
+  cleanup()
+  clearDraft(ID)
+  clearDraft(BOARDS)
+  clearDraft(WALLS)
+  vi.unstubAllGlobals()
+})
+
+describe("useSettingGroup", () => {
+  it("holds a changed value in the draft, marks it as differing from its default and drops it when set back", async () => {
+    backend(() => json(configSaved(documentOf(ID))))
+    const { result } = mount()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.get("death-penalty")).toBe(5)
+    expect(result.current.differs("death-penalty")).toBe(false)
+
+    act(() => result.current.set("death-penalty", 8))
+    expect(result.current.get("death-penalty")).toBe(8)
+    expect(result.current.changes).toBe(1)
+    expect(result.current.differs("death-penalty")).toBe(true)
+
+    act(() => result.current.reset("death-penalty"))
+    expect(result.current.changes).toBe(0)
+    expect(result.current.differs("death-penalty")).toBe(false)
+  })
+
+  it("saves only the changed values as their types with the revision it read, then clears the draft", async () => {
+    const puts = backend(() => json(configSaved(documentOf(ID, { "death-penalty": 8 }, "r2"))))
+    const { result } = mount()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => result.current.set("death-penalty", 8))
+    act(() => result.current.save())
+
+    await waitFor(() => expect(result.current.changes).toBe(0))
+    expect(puts).toEqual([{ revision: "r1", changes: { "death-penalty": 8 } }])
+  })
+
+  it("names the control of a rule the browser checks, and one SaveBar leads to it", async () => {
+    backend(() => json(configSaved(documentOf(ID))))
+    const { result } = mount()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => result.current.set("death-penalty", -1))
+
+    expect(result.current.errorAt("death-penalty")).toBe("Death penalty must not be negative.")
+    const bar = combined([result.current])
+    expect(bar.errorField).toBe(`${ID}:death-penalty`)
+    expect(bar.error).toBe("Death penalty must not be negative.")
+  })
+
+  it("puts a refused save's rule on the field it names until the draft changes", async () => {
+    backend(() =>
+      json(
+        {
+          error: "Not saved.",
+          code: "SETTINGS_REFUSED",
+          refusal: { setting: "death-causes-listed", entries: [0], rule: "KNOWN", value: "minecraft:nothing" },
+        },
+        422,
+      ),
+    )
+    const { result } = mount()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => result.current.set("death-causes-listed", ["minecraft:nothing"]))
+    act(() => result.current.save())
+
+    await waitFor(() => expect(result.current.errors).toHaveLength(1))
+    expect(result.current.errors[0]?.id).toBe(`${ID}:death-causes-listed.0`)
+    expect(result.current.changes).toBe(1)
+
+    act(() => result.current.set("death-causes-listed", ["minecraft:lava"]))
+    expect(result.current.errors).toEqual([])
+  })
+
+  it("never marks an added list record's field as differing and never corrupts the list when reset", async () => {
+    backend(() => json(configSaved(documentOf(BOARDS))), BOARDS)
+    const { result } = mountGroup(BOARDS)
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    const existing = result.current.get("boards")
+    const added = { kind: "AURA", world: "nordtal", x: 12, y: 64, z: -8, yaw: 0 }
+    const addedIndex = existing.length
+    act(() => result.current.write("boards", [...existing, added]))
+    expect(result.current.differs(`boards.${addedIndex}.x`)).toBe(false)
+
+    act(() => result.current.reset(`boards.${addedIndex}.x`))
+    expect(Array.isArray(result.current.get("boards"))).toBe(true)
+    expect(result.current.get("boards")).toEqual([...existing, added])
+  })
+
+  it("resets a nested list-record field that has a default through the list leaf without writing a non-leaf key", async () => {
+    const puts = backend(() => json(configSaved(documentOf(WALLS))), WALLS)
+    const { result } = mountGroup(WALLS)
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    const firstWorld = result.current.defaults.worlds[0]
+    if (firstWorld === undefined) return
+    act(() => result.current.write("worlds.0.enabled", !firstWorld.enabled))
+    expect(result.current.differs("worlds.0.enabled")).toBe(true)
+
+    act(() => result.current.reset("worlds.0.enabled"))
+    expect(Array.isArray(result.current.get("worlds"))).toBe(true)
+    expect(result.current.get("worlds")[0]?.enabled).toBe(firstWorld.enabled)
+    expect(result.current.changes).toBe(0)
+    expect(puts).toEqual([])
+  })
+
+  it("keeps edits typed while a save is in flight", async () => {
+    let finish: ((response: Response) => void) | undefined
+    backend(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const { result } = mount()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => result.current.set("death-penalty", 8))
+    act(() => result.current.save())
+    await waitFor(() => expect(result.current.saving).toBe(true))
+
+    act(() => result.current.set("death-penalty", 9))
+    act(() => result.current.set("grave-max-age-hours", 48))
+
+    act(() => finish?.(json(configSaved(documentOf(ID, { "death-penalty": 8 }, "r2")))))
+    await waitFor(() => expect(result.current.saving).toBe(false))
+
+    expect(result.current.get("death-penalty")).toBe(9)
+    expect(result.current.get("grave-max-age-hours")).toBe(48)
+    expect(result.current.changes).toBe(2)
+  })
+
+  it("surfaces a non-refusal save failure without blocking a retry", async () => {
+    let fail = true
+    const puts = backend(() =>
+      fail ? json({ error: "Bad gateway." }, 502) : json(configSaved(documentOf(ID, { "death-penalty": 8 }, "r2"))),
+    )
+    const { result } = mount()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => result.current.set("death-penalty", 8))
+    act(() => result.current.save())
+    await waitFor(() => expect(result.current.saveError).toBe("Bad gateway."))
+
+    const bar = combined([result.current])
+    expect(bar.error).toBeNull()
+    expect(bar.saveError).toBe("Bad gateway.")
+
+    fail = false
+    act(() => result.current.save())
+    await waitFor(() => expect(result.current.changes).toBe(0))
+    expect(puts).toHaveLength(2)
+  })
+})

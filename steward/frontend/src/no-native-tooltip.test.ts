@@ -16,10 +16,14 @@ const OWN_TITLE = new Map<string, string>([
   ["CountDialog", "the dialog's heading"],
   ["Empty", "the empty state's line"],
   ["EmptyState", "the empty state's line"],
+  ["FormSection", "the section's heading"],
+  ["Inspector", "the inspector's heading"],
   ["PageHead", "the page's heading"],
   ["Panel", "the panel's heading"],
   ["RouterCard", "the card's heading"],
   ["RunPage", "the page's heading"],
+  ["SettingsWorkspace", "the topic's heading"],
+  ["TopicView", "the topic's heading"],
 ])
 
 function sourceFiles(directory: string): string[] {

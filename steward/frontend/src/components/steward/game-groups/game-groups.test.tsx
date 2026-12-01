@@ -9,7 +9,6 @@ import { BreachContext } from "@/components/steward/breach-context"
 import { customEditor } from "@/components/steward/config-editors"
 import { Control } from "@/components/steward/configuration"
 import { type SectionValues, sectionsFromEntry, sectionsOf } from "@/components/steward/repeatable-cards"
-import { AwardsEditor } from "@/components/steward/game-groups/awards-editor"
 import { KitList } from "@/components/steward/game-groups/kits"
 import { chance } from "@/components/steward/game-groups/model"
 import { WheelEditor } from "@/components/steward/game-groups/wheel-editor"
@@ -256,7 +255,6 @@ afterEach(() => {
 
 describe("customEditor", () => {
   it("draws each game group with its own editor, and falls back where the shape is another", () => {
-    expect(customEditor("advancement-awards", AWARDS)).toBe(AwardsEditor)
     expect(customEditor("wheel", WHEEL)).toBe(WheelEditor)
     expect(customEditor("wheel", AWARDS)).toBeUndefined()
     expect(customEditor("duels", document("duels", [KITS]))).toBeUndefined()
@@ -273,49 +271,6 @@ describe("chance", () => {
 })
 
 describe("game group editors", { timeout: 15_000 }, () => {
-  it("shows each award as a tile, edits its aura and spins in its dialog, and saves the whole list", async () => {
-    const puts = backend(AWARDS)
-    draw(<AwardsEditor file="smp/advancement-awards" document={AWARDS} target={null} />)
-
-    const tile = await screen.findByRole("button", { name: /Acquire Hardware/ })
-    expect(screen.queryByRole("textbox", { name: "Acquire Hardware aura" })).toBeNull()
-    expect(screen.getByText("6")).toBeTruthy()
-    fireEvent.click(tile)
-    const dialog = await screen.findByRole("dialog")
-    fireEvent.change(within(dialog).getByRole("textbox", { name: "Acquire Hardware aura" }), {
-      target: { value: "10" },
-    })
-    fireEvent.change(within(dialog).getByRole("textbox", { name: "Acquire Hardware spins" }), {
-      target: { value: "3" },
-    })
-    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }))
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    expect(screen.getByText("12")).toBeTruthy()
-    expect(within(tile).getByText("10")).toBeTruthy()
-
-    fireEvent.click(screen.getByRole("button", { name: "Save 1" }))
-    await waitFor(() => expect(puts).toHaveLength(1))
-    expect(puts[0]).toMatchObject({
-      changes: {
-        "advancement-awards": [
-          { advancement: "minecraft:story/mine_stone", aura: "2", spins: "0" },
-          { advancement: "minecraft:story/smelt_iron", aura: "10", spins: "3" },
-        ],
-      },
-    })
-  })
-
-  it("removes an award from its dialog after asking", async () => {
-    backend(AWARDS)
-    draw(<AwardsEditor file="smp/advancement-awards" document={AWARDS} target={null} />)
-
-    fireEvent.click(await screen.findByRole("button", { name: /Stone Age/ }))
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove" }))
-    fireEvent.click(await screen.findByRole("button", { name: "Remove it" }))
-    await waitFor(() => expect(screen.queryByRole("button", { name: /Stone Age/ })).toBeNull())
-    expect(screen.getByRole("button", { name: /Acquire Hardware/ })).toBeTruthy()
-  })
-
   it("shows a wheel block as a tile of its world and X, Y and Z, edits it in a dialog and saves the list", async () => {
     const puts = backend(WHEEL)
     draw(<WheelEditor file="smp/wheel" document={WHEEL} target={null} />)
@@ -429,19 +384,6 @@ describe("game group editors", { timeout: 15_000 }, () => {
     expect(within(dialog).getByRole("textbox", { name: "Frostbite Weight" })).toBeTruthy()
   })
 
-  it("opens the dialog of an award as soon as it is added", async () => {
-    backend(AWARDS)
-    draw(<AwardsEditor file="smp/advancement-awards" document={AWARDS} target={null} />)
-
-    fireEvent.click(await screen.findByRole("button", { name: "Advancement" }))
-    fireEvent.click(within(await screen.findByRole("listbox")).getByRole("option", { name: /Hot Stuff/ }))
-    const dialog = await screen.findByRole("dialog", { name: "Hot Stuff" })
-    expect(within(dialog).getByRole("textbox", { name: "Hot Stuff aura" })).toHaveProperty("value", "0")
-    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }))
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    expect(screen.getByRole("button", { name: /Hot Stuff/ })).toBeTruthy()
-  })
-
   it("opens the dialog of a prize as soon as it is added", async () => {
     backend(WHEEL)
     draw(<WheelEditor file="smp/wheel" document={WHEEL} target={null} />)
@@ -521,14 +463,6 @@ describe("game group editors", { timeout: 15_000 }, () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     arrive()
     await waitFor(() => expect(withdrawn).toEqual(["/api/commands/smp:7"]))
-  })
-
-  it("says so when a section holds nothing", async () => {
-    const empty = document("advancement-awards", [{ ...AWARDS.entries[0], sections: [] }])
-    backend(empty)
-    draw(<AwardsEditor file="smp/advancement-awards" document={empty} target={null} />)
-
-    expect(await screen.findByText("No advancement rewards configured.")).toBeTruthy()
   })
 })
 

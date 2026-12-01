@@ -52,7 +52,7 @@ public interface BorderSpec {
     }
 
     @Order(10)
-    @Name("Border expansion speed (blocks per second)")
+    @Name("Border expansion speed")
     @Key("border-expansion-blocks-per-second")
     @Positive
     @NoExplanationNeeded

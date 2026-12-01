@@ -44,6 +44,7 @@ every 4px up to 24px, every 8px up to 48px, then 64, 80, 96 and 128px. `SPACING_
   `rows` is the width of a table's own box from which its rows fit; a narrower box draws each row as a card.
 - `list` is the height of a scrolling list inside a page, dialog or drawer.
 - `npc-canvas`, `npc-inspector` and `npc-node` size the NPC dialogue workspace below its head.
+- `settings-workspace` is the height of a settings topic's frame below the page head and its tabs.
 
 ## Surfaces
 
@@ -124,6 +125,13 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
   label, control, hint, default marker and error on one shared section grid so columns align across rows.
 - **SaveBar** (`components/steward/save-bar.tsx`): docked 48 px footer bar for drafts showing change count,
   Discard, Save (`Ctrl+S`), and blocking errors with a jump to the field.
+- **Settings kit** (`components/steward/settings-kit/`): what a settings topic is built from.
+  `SettingsWorkspace` frames a topic with its title, a restart band and one `SaveBar` for every group it
+  edits. The bound fields of `fields.tsx` read and write one typed value through `useSettingGroup`.
+  `ListEditor` edits a list of records in place, `ListInspector` puts a list beside the fields of its
+  selection, and `PlanView` draws world coordinates top-down with corners that move by drag or arrow keys.
+  Every field of a group is registered in `lib/settings-registry.ts`. _(checked in
+  `every-setting-has-a-control.test.ts`)_
 - **EmptyState** (`components/steward/empty-state.tsx`): one line of text and an optional action, with no
   dashed box. _(checked in `one-empty-state.test.ts`)_
 - **Badge** (`components/ui/badge.tsx`) and **StatusBadge** (`components/steward/status.tsx`): `StatusBadge`
@@ -157,6 +165,9 @@ the build. _(checked in `shortcuts-are-listed.test.ts`)_
 | `Ctrl/Cmd + Z`, `Shift`, `Ctrl/Cmd + Y` | Undo and redo in the NPC dialogue editor         |
 | `Delete`, `Backspace`, `Enter`          | Delete or edit the selected step in NPC dialogue |
 | `Escape`                                | Clear selection or cancel a drag in NPC dialogue |
+| Arrow keys, with `Shift` for ten blocks | Move the focused corner in a `PlanView`          |
+| `Insert`, `Delete`                      | Add or remove a corner in a `PlanView`           |
+| `Alt` + `Up` or `Down`, `Enter`         | Move a `ListEditor` row, or go down its column   |
 | `?`                                     | Open the keyboard shortcuts sheet                |
 
 ## States

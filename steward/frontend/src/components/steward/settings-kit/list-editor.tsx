@@ -1,0 +1,286 @@
+import { ArrowDownIcon, ArrowUpIcon, CopyIcon, DotsThreeIcon, TrashIcon } from "@/components/ui/icons"
+import { useState, type KeyboardEvent, type ReactNode } from "react"
+
+import { EmptyState } from "@/components/steward/empty-state"
+import { Hint } from "@/components/steward/status"
+import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { t } from "@/lib/texts"
+import { cn } from "@/lib/utils"
+
+export type ListColumn<R> = {
+  key: string
+  header: string
+  /** The column's share of the row, as a grid track such as `minmax(0,1fr)` or a field width token. */
+  track: string
+  render: (row: R, index: number) => ReactNode
+}
+
+/**
+ * A list of records as a table whose cells edit in place. Enter moves down a column, Alt with an arrow key moves the
+ * row, and a row is dragged by its position cell.
+ */
+export function ListEditor<R>({
+  id,
+  label,
+  rows,
+  columns,
+  rowKey,
+  rowName,
+  disabled = false,
+  empty,
+  emptyAction,
+  selected,
+  onSelect,
+  onMove,
+  onDuplicate,
+  onRemove,
+  compactActions = false,
+  className,
+}: {
+  id?: string
+  label: string
+  rows: R[]
+  columns: ListColumn<R>[]
+  rowKey: (row: R, index: number) => string
+  rowName: (row: R, index: number) => string
+  disabled?: boolean
+  empty: string
+  /** What starts the list while it holds nothing. */
+  emptyAction?: ReactNode
+  selected?: number
+  onSelect?: (index: number) => void
+  onMove?: (from: number, to: number) => void
+  onDuplicate?: (index: number) => void
+  onRemove?: (index: number) => void
+  /** Packs row actions into a single menu button so narrow tables keep room for inputs. */
+  compactActions?: boolean
+  className?: string
+}) {
+  const [dragged, setDragged] = useState<number | null>(null)
+  const actions = (onMove ? 2 : 0) + (onDuplicate ? 1 : 0) + (onRemove ? 1 : 0)
+  const tracks = [
+    onMove ? (compactActions ? "1.5rem" : "2rem") : null,
+    ...columns.map((column) => column.track),
+    actions > 0 ? "max-content" : null,
+  ]
+    .filter((track) => track !== null)
+    .join(" ")
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!(event.target instanceof HTMLElement)) return
+    const row = event.target.closest<HTMLElement>("[data-row]")
+    const cell = event.target.closest<HTMLElement>("[data-cell]")
+    if (row === null) return
+    const index = Number(row.dataset.row)
+    const step = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0
+    if (event.altKey && step !== 0 && onMove && !disabled) {
+      const to = index + step
+      if (to < 0 || to >= rows.length) return
+      event.preventDefault()
+      onMove(index, to)
+      const column = cell?.dataset.cell
+      // React clears `currentTarget` once the handler returns, before the moved row is drawn.
+      const table = event.currentTarget
+      requestAnimationFrame(() => focusCell(table, to, column))
+      return
+    }
+    if (event.key === "Enter" && event.target instanceof HTMLInputElement && cell !== null) {
+      event.preventDefault()
+      focusCell(event.currentTarget, index + (event.shiftKey ? -1 : 1), cell.dataset.cell)
+    }
+  }
+
+  if (rows.length === 0) return <EmptyState title={empty} action={emptyAction} className={className} />
+
+  return (
+    <div
+      id={id}
+      role="table"
+      aria-label={label}
+      tabIndex={-1}
+      data-slot="list-editor"
+      className={cn(
+        "grid min-w-0 grid-cols-1 text-body outline-none",
+        compactActions ? "gap-x-2" : "gap-x-3",
+        className,
+      )}
+      style={{ gridTemplateColumns: tracks }}
+      onKeyDown={onKeyDown}
+    >
+      <div role="row" className="col-span-full grid grid-cols-subgrid border-b border-border pb-1.5">
+        {onMove ? <span role="columnheader" aria-label={t("steward.settings-kit.position")} /> : null}
+        {columns.map((column) => (
+          <span key={column.key} role="columnheader" className="truncate text-label font-medium text-muted-foreground">
+            {column.header}
+          </span>
+        ))}
+        {actions > 0 ? <span role="columnheader" aria-label={t("steward.settings-kit.row-actions")} /> : null}
+      </div>
+      {rows.map((row, index) => {
+        const name = rowName(row, index)
+        return (
+          <div
+            key={rowKey(row, index)}
+            role="row"
+            data-row={index}
+            aria-selected={selected === undefined ? undefined : selected === index}
+            className={cn(
+              "col-span-full grid min-h-row grid-cols-subgrid items-center border-b border-border py-1",
+              selected === index && "bg-control",
+              dragged !== null && dragged !== index && "transition-colors",
+            )}
+            onFocusCapture={() => onSelect?.(index)}
+            onDragOver={(event) => {
+              if (dragged !== null) event.preventDefault()
+            }}
+            onDrop={() => {
+              if (dragged !== null && dragged !== index) onMove?.(dragged, index)
+              setDragged(null)
+            }}
+          >
+            {onMove ? (
+              <span
+                role="cell"
+                draggable={!disabled}
+                onDragStart={() => setDragged(index)}
+                onDragEnd={() => setDragged(null)}
+                className="cursor-grab text-center text-caption text-muted-foreground tnum select-none"
+              >
+                {index + 1}
+              </span>
+            ) : null}
+            {columns.map((column) => (
+              <div key={column.key} role="cell" data-cell={column.key} className="min-w-0">
+                {column.render(row, index)}
+              </div>
+            ))}
+            {actions > 0 ? (
+              <div role="cell" className="flex items-center justify-end gap-0.5">
+                {compactActions ? (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={t("steward.settings-kit.row-actions")}
+                        disabled={disabled}
+                      >
+                        <DotsThreeIcon aria-hidden />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {onMove ? (
+                        <>
+                          <DropdownMenuItem
+                            disabled={disabled || index === 0}
+                            onSelect={() => onMove(index, index - 1)}
+                          >
+                            <ArrowUpIcon aria-hidden />
+                            {t("steward.game.move-up", { name })}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            disabled={disabled || index === rows.length - 1}
+                            onSelect={() => onMove(index, index + 1)}
+                          >
+                            <ArrowDownIcon aria-hidden />
+                            {t("steward.game.move-down", { name })}
+                          </DropdownMenuItem>
+                        </>
+                      ) : null}
+                      {onDuplicate ? (
+                        <DropdownMenuItem disabled={disabled} onSelect={() => onDuplicate(index)}>
+                          <CopyIcon aria-hidden />
+                          {t("steward.settings-kit.duplicate", { name })}
+                        </DropdownMenuItem>
+                      ) : null}
+                      {onRemove ? (
+                        <DropdownMenuItem variant="destructive" disabled={disabled} onSelect={() => onRemove(index)}>
+                          <TrashIcon aria-hidden />
+                          {t("steward.form.remove-named", { name })}
+                        </DropdownMenuItem>
+                      ) : null}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ) : (
+                  <>
+                    {onMove ? (
+                      <>
+                        <RowAction
+                          label={t("steward.game.move-up", { name })}
+                          disabled={disabled || index === 0}
+                          onClick={() => onMove(index, index - 1)}
+                        >
+                          <ArrowUpIcon aria-hidden />
+                        </RowAction>
+                        <RowAction
+                          label={t("steward.game.move-down", { name })}
+                          disabled={disabled || index === rows.length - 1}
+                          onClick={() => onMove(index, index + 1)}
+                        >
+                          <ArrowDownIcon aria-hidden />
+                        </RowAction>
+                      </>
+                    ) : null}
+                    {onDuplicate ? (
+                      <RowAction
+                        label={t("steward.settings-kit.duplicate", { name })}
+                        disabled={disabled}
+                        onClick={() => onDuplicate(index)}
+                      >
+                        <CopyIcon aria-hidden />
+                      </RowAction>
+                    ) : null}
+                    {onRemove ? (
+                      <RowAction
+                        label={t("steward.form.remove-named", { name })}
+                        disabled={disabled}
+                        onClick={() => onRemove(index)}
+                      >
+                        <TrashIcon aria-hidden />
+                      </RowAction>
+                    ) : null}
+                  </>
+                )}
+              </div>
+            ) : null}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function focusCell(table: HTMLElement, row: number, column: string | undefined) {
+  if (column === undefined) return
+  table.querySelector<HTMLElement>(`[data-row="${row}"] [data-cell="${column}"] :is(input, button)`)?.focus()
+}
+
+function RowAction({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string
+  disabled: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <Hint tip={label}>
+      <Button type="button" variant="ghost" size="icon-sm" aria-label={label} disabled={disabled} onClick={onClick}>
+        {children}
+      </Button>
+    </Hint>
+  )
+}
+
+/** The list with the entry at `from` moved to `to`. */
+export function moved<R>(rows: R[], from: number, to: number): R[] {
+  const next = [...rows]
+  const [row] = next.splice(from, 1)
+  if (row !== undefined) next.splice(to, 0, row)
+  return next
+}

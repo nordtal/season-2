@@ -12,7 +12,7 @@ const WIDTH_CLASS: Record<FieldWidth, string> = {
   sm: "w-field-sm max-w-full",
   md: "w-field-md max-w-full",
   lg: "w-field-lg max-w-full",
-  full: "w-full",
+  full: "flex-1",
 }
 
 type ControlProps = {
@@ -31,10 +31,12 @@ export function Field({
   label,
   hint,
   explanation,
+  note,
   unit,
   width = "full",
   changed = false,
   error,
+  action,
   children,
   className,
 }: {
@@ -44,12 +46,16 @@ export function Field({
   hint?: ReactNode
   /** Inline explanation shown between label and control only when a change can break something. */
   explanation?: ReactNode
+  /** Quiet note beside the field, such as when a change only applies after a restart. */
+  note?: ReactNode
   /** Suffix drawn inside the field's right edge (e.g. "ms", "blocks", "%"). */
   unit?: string
   width?: FieldWidth
   /** Marks a value that differs from its default. */
   changed?: boolean
   error?: ReactNode
+  /** Action placed beside the control row, above any validation error. */
+  action?: ReactNode
   children: ReactNode
   className?: string
 }) {
@@ -57,8 +63,9 @@ export function Field({
   const childId = isValidElement<ControlProps>(children) ? children.props.id : undefined
   const fieldId = id ?? childId ?? generatedId
   const explanationId = explanation ? `${fieldId}-explanation` : undefined
+  const noteId = note ? `${fieldId}-note` : undefined
   const errorId = error ? `${fieldId}-error` : undefined
-  const describedBy = [explanationId, errorId].filter(Boolean).join(" ") || undefined
+  const describedBy = [explanationId, noteId, errorId].filter(Boolean).join(" ") || undefined
 
   const control = isValidElement<ControlProps>(children)
     ? cloneElement(children, {
@@ -94,16 +101,24 @@ export function Field({
           {explanation}
         </p>
       ) : null}
-      <div className={cn("relative min-w-0", WIDTH_CLASS[width])}>
-        {control}
-        {unit ? (
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-caption text-muted-foreground"
-          >
-            {unit}
-          </span>
-        ) : null}
+      {note ? (
+        <p id={noteId} className="text-caption text-muted-foreground">
+          {note}
+        </p>
+      ) : null}
+      <div className="flex min-w-0 items-center gap-1">
+        <div className={cn("relative min-w-0", WIDTH_CLASS[width])}>
+          {control}
+          {unit ? (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-caption text-muted-foreground"
+            >
+              {unit}
+            </span>
+          ) : null}
+        </div>
+        {action}
       </div>
       {error ? (
         <p id={errorId} role="alert" className="text-caption text-destructive">

@@ -45,6 +45,8 @@ import { serviceTitle } from "@/lib/words"
 export type ServiceSearch = {
   tab?: "router" | "settings" | "plugins" | "announcements"
   file?: string
+  /** The control of an open settings topic that a link leads to. */
+  field?: string
 }
 
 export function serviceSearch(search: Record<string, unknown>): ServiceSearch {
@@ -57,6 +59,7 @@ export function serviceSearch(search: Record<string, unknown>): ServiceSearch {
   )
     answer.tab = search.tab
   if (typeof search.file === "string" && search.file !== "") answer.file = search.file
+  if (typeof search.field === "string" && search.field !== "") answer.field = search.field
   return answer
 }
 
@@ -64,6 +67,8 @@ export function serviceSearch(search: Record<string, unknown>): ServiceSearch {
 export type NetworkSearch = {
   tab?: "console" | "router" | "settings" | "plugins"
   file?: string
+  /** The control of an open settings topic that a link leads to. */
+  field?: string
 }
 
 export function networkSearch(search: Record<string, unknown>): NetworkSearch {
@@ -71,6 +76,7 @@ export function networkSearch(search: Record<string, unknown>): NetworkSearch {
   if (search.tab === "console" || search.tab === "router" || search.tab === "settings" || search.tab === "plugins")
     answer.tab = search.tab
   if (typeof search.file === "string" && search.file !== "") answer.file = search.file
+  if (typeof search.field === "string" && search.field !== "") answer.field = search.field
   return answer
 }
 
@@ -127,6 +133,7 @@ export function NetworkPage() {
       gateFirst
       tab={search.tab ?? "router"}
       file={search.file}
+      field={search.field}
       onTab={(next, previousFile) =>
         void navigate({
           search:
@@ -158,6 +165,7 @@ export function ServicePage() {
       gateFirst={false}
       tab={search.tab ?? "console"}
       file={search.file}
+      field={search.field}
       onTab={(next, previousFile) =>
         void navigate({
           search:
@@ -183,6 +191,7 @@ function ServiceView({
   gateFirst,
   tab,
   file,
+  field,
   onTab,
   onFile,
 }: {
@@ -192,6 +201,7 @@ function ServiceView({
   gateFirst: boolean
   tab: Tab
   file: string | undefined
+  field: string | undefined
   onTab: (next: Tab, previousFile: string | undefined) => void
   onFile: (file: string | undefined, replace?: boolean) => void
 }) {
@@ -301,6 +311,7 @@ function ServiceView({
           service={name}
           also={name === NETWORK_PAGE ? NETWORK : undefined}
           file={file}
+          field={field}
           onFile={onFile}
         />
       </TabsContent>

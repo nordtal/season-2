@@ -74,6 +74,7 @@ export function DraftForm({
       entry={entry}
       layout={layout}
       writable={writable}
+      afterRestart={!document.live}
       draft={draft}
       dirty={draftIds.has(entry.path)}
       highlight={highlight && highlight.id === entry.path ? highlight : null}
@@ -100,6 +101,7 @@ export function DraftForm({
               map={leaf.value.map}
               fields={leaf.value.fields}
               writable={writable}
+              afterRestart={!document.live}
               draft={draft}
               dirty={leaf.ids.some((id) => draftIds.has(id))}
               highlight={highlight}
@@ -146,6 +148,7 @@ function FieldHead({
   label,
   layout,
   overridden,
+  afterRestart,
   dirty,
   onUndo,
 }: {
@@ -154,6 +157,7 @@ function FieldHead({
   label?: string
   layout: FieldLayout
   overridden: boolean
+  afterRestart?: boolean
   dirty: boolean
   onUndo: () => void
 }) {
@@ -173,6 +177,9 @@ function FieldHead({
         </Label>
       )}
       {overridden ? <EnvironmentOverriddenBadge /> : null}
+      {afterRestart && layout !== "cell" ? (
+        <span className="text-caption text-muted-foreground">{t("steward.settings.applies-after-restart")}</span>
+      ) : null}
       {dirty ? (
         <>
           <DraftDot />
@@ -196,6 +203,7 @@ function PlaceField({
   map,
   fields,
   writable,
+  afterRestart,
   draft,
   dirty,
   highlight,
@@ -205,6 +213,7 @@ function PlaceField({
   map: ConfigEntry
   fields: ConfigEntry[]
   writable: boolean
+  afterRestart?: boolean
   draft: Draft
   dirty: boolean
   highlight: Highlight | null
@@ -226,6 +235,7 @@ function PlaceField({
         entry={map}
         layout="full"
         overridden={fields.some((field) => field.environmentOverridden)}
+        afterRestart={afterRestart}
         dirty={dirty}
         onUndo={onUndo}
       />
@@ -251,6 +261,7 @@ export function SettingField({
   entry,
   layout,
   writable,
+  afterRestart,
   draft,
   dirty,
   highlight,
@@ -260,6 +271,7 @@ export function SettingField({
   entry: ConfigEntry
   layout: FieldLayout
   writable: boolean
+  afterRestart?: boolean
   draft: Draft
   dirty: boolean
   highlight: Highlight | null
@@ -282,6 +294,7 @@ export function SettingField({
         label={entry.path}
         layout={layout}
         overridden={entry.environmentOverridden}
+        afterRestart={afterRestart}
         dirty={dirty}
         onUndo={onUndo}
       />

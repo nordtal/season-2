@@ -11,9 +11,7 @@ pluginDescriptor {
     followsMessages.set(true)
     // Steward edits these groups with their own editors and not with cards from the schema.
     editors.put("milestones", "milestones")
-    editors.put("advancement-awards", "advancement-awards")
     editors.put("wheel", "wheel")
-    editors.put("custom-border", "custom-border")
     editors.put("spawn-exceptions", "spawn-exceptions")
 }
 

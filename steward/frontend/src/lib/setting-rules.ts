@@ -2,7 +2,8 @@
  * Checks a group's values against the rules its schema declares, as the server and Steward's save check them. The
  * shared cases under `settings/src/test/resources` hold this and the Java evaluator to one result.
  */
-import type { ConfigCondition, ConfigRule, SettingRule } from "@/lib/api"
+import { ApiError, type ConfigBreach, type ConfigCondition, type ConfigRule, type SettingRule } from "@/lib/api"
+import { choice, t } from "@/lib/texts"
 
 /** A schema node as the evaluator reads it: the rules, the condition, the children and their order. */
 export type RuleNode = {
@@ -259,4 +260,64 @@ export function controlOf(schema: RuleNode, breach: Breach): string {
 /** Returns the most entries a list's rules allow, when they set a most or an exact number. */
 export function mostEntries(rules: readonly ConfigRule[] | undefined): number | undefined {
   return rules?.find((rule) => rule.rule === "MOST_ENTRIES" || rule.rule === "ENTRIES")?.limit
+}
+
+/** A schema node with the name the form shows for it, so a breach is worded with the field's label. */
+export type Labelled = RuleNode & { label: string; children?: Record<string, Labelled> }
+
+function nodeAt(schema: Labelled, setting: string): { node?: Labelled; parent: Labelled } {
+  let parent = schema
+  let node: Labelled | undefined
+  for (const key of setting.split(".")) {
+    if (node !== undefined) parent = node
+    node = parent.children?.[key]
+    if (node === undefined) break
+  }
+  return { node, parent }
+}
+
+/** `breach` in words, with the field's label and, for a rule that names a sibling, the sibling's label. */
+export function worded(schema: Labelled, breach: Breach): string {
+  const { node, parent } = nodeAt(schema, breach.setting)
+  const value =
+    breach.rule === "ABOVE" && breach.value !== null
+      ? (parent.children?.[breach.value]?.label ?? breach.value)
+      : (breach.value ?? "")
+  return t("steward.settings.breach", {
+    setting: node?.label ?? breach.setting,
+    rule: choice(breach.rule),
+    value,
+  })
+}
+
+/** Returns each control's id with the first breach it shows, in words. */
+export function breachesById(schema: Labelled, found: Breach[]): Map<string, string> {
+  const byId = new Map<string, string>()
+  for (const breach of found) {
+    const id = controlOf(schema, breach)
+    if (!byId.has(id)) byId.set(id, worded(schema, breach))
+  }
+  return byId
+}
+
+function isBreach(value: unknown): value is ConfigBreach {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "setting" in value &&
+    typeof value.setting === "string" &&
+    "rule" in value &&
+    typeof value.rule === "string" &&
+    "entries" in value &&
+    Array.isArray(value.entries) &&
+    value.entries.every((index) => typeof index === "number")
+  )
+}
+
+/** The broken rule a refused save names, or null for any other failure. */
+export function refusalOf(error: unknown): Breach | null {
+  if (!(error instanceof ApiError) || error.code !== "SETTINGS_REFUSED") return null
+  const refusal = error.body?.refusal
+  if (!isBreach(refusal)) return null
+  return { setting: refusal.setting, entries: refusal.entries, rule: refusal.rule, value: refusal.value ?? null }
 }

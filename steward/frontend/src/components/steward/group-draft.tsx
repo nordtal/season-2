@@ -3,13 +3,14 @@ import type { UseMutationResult } from "@tanstack/react-query"
 
 import type { ConfigChanges, ConfigDocument, ReloadOutcome } from "@/lib/api"
 import { announceSave } from "@/lib/announce-save"
-import { clearDraft, setDraftValue, useDraft } from "@/lib/drafts"
+import { clearDraft, clearSavedDraft, setDraftValue, useDraft } from "@/lib/drafts"
 import { useSaveConfig } from "@/lib/queries"
 import { Button } from "@/components/ui/button"
 import { changed, type Draft, invalidCount } from "@/components/steward/configuration"
 import { Failure } from "@/components/steward/query-state"
 import { type BreachAt, BreachContext } from "@/components/steward/breach-context"
-import { breachesById, formBreaches, refusalOf, ruleTree, worded } from "@/components/steward/form-rules"
+import { formBreaches, ruleTree } from "@/components/steward/form-rules"
+import { breachesById, refusalOf, worded } from "@/lib/setting-rules"
 import { PinnedRow } from "@/components/steward/settings-view"
 import type { SectionValues } from "@/components/steward/repeatable-cards"
 import { t } from "@/lib/texts"
@@ -82,12 +83,13 @@ export function useGroupDraft(file: string, document: ConfigDocument, save: Grou
 
   function submit() {
     const label = t("steward.settings.settings-saved", { count })
+    const saving = structuredClone(draft)
     setSent(JSON.stringify(changes))
     save.mutate(
       { revision: document.revision, changes },
       {
         onSuccess: (saved) => {
-          clearDraft(file)
+          clearSavedDraft(file, saving)
           announceSave(label, saved.reload)
         },
       },

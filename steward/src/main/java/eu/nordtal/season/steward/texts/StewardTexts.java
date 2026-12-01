@@ -52,6 +52,8 @@ public interface StewardTexts {
 
         SettingsEditor settings();
 
+        SettingsKit settingsKit();
+
         MessageEditorTexts messageEditor();
 
         DocumentEditorTexts documentEditor();

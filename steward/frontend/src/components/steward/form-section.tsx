@@ -17,10 +17,10 @@ export function FormSection({
 }) {
   const grid =
     columns === 1
-      ? "grid grid-cols-1 gap-4"
+      ? "grid grid-cols-1 items-start gap-4"
       : columns === 3
-        ? "grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3"
-        : "grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2"
+        ? "grid grid-cols-1 items-start gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3"
+        : "grid grid-cols-1 items-start gap-x-6 gap-y-4 sm:grid-cols-2"
 
   return (
     <section data-slot="form-section" className={cn("flex flex-col gap-3", className)}>

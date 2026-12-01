@@ -206,6 +206,11 @@
   --spacing-npc-inspector: 25rem;
   --spacing-npc-node: 14rem;
 
+  /* A settings topic's frame: the viewport below the page head and its tabs. */
+  --spacing-settings-workspace: calc(
+    var(--app-height) - var(--content-top, 0px) - var(--content-bottom, 1.5rem) - 8rem
+  );
+
   /* Six type roles (title 20 px, heading 15 px, body 14 px, label 13 px, caption 12 px, figure 24 px) plus 11 px badge floor. */
   --text-title: 1.25rem;
   --text-heading: 0.9375rem;

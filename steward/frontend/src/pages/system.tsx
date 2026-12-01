@@ -13,18 +13,22 @@ import type { Alert, ConfigLocation, Service } from "@/lib/api"
 import { bytes, percent, NO_VALUE } from "@/lib/format"
 import { useAlerts, useConfigs, useServices } from "@/lib/queries"
 import { INFRA_SERVICES, isInfraService } from "@/lib/services"
+import { topicFile, topicOfGroup } from "@/lib/settings-registry"
 import { since, t } from "@/lib/texts"
 import { fileTitle, serviceTitle } from "@/lib/words"
 
 export type SystemSearch = {
   tab?: "settings" | "index"
   file?: string
+  /** The control of an open settings topic that a link leads to. */
+  field?: string
 }
 
 export function systemSearch(search: Record<string, unknown>): SystemSearch {
   const answer: SystemSearch = {}
   if (search.tab === "settings" || search.tab === "index") answer.tab = search.tab
   if (typeof search.file === "string" && search.file !== "") answer.file = search.file
+  if (typeof search.field === "string" && search.field !== "") answer.field = search.field
   return answer
 }
 
@@ -36,30 +40,32 @@ type SettingTarget =
   | { label: string; to: "/system"; search: { tab: "settings"; file: string } }
   | { label: string; to: "/services/$name"; params: { name: string }; search: { tab: "settings"; file: string } }
 
-function settingHome(location: ConfigLocation): SettingTarget {
+export function settingHome(location: ConfigLocation): SettingTarget {
   if (location.path === DIALOGUE_FILE) {
     return { label: t("steward.shell.page", { page: "npcs" }), to: "/npcs" }
   }
   const service = location.service || "steward"
+  const topic = topicOfGroup(location.path)
+  const file = topic ? topicFile(topic.id) : location.path
   if (service === NETWORK || service === NETWORK_PAGE) {
     return {
       label: t("steward.shell.page", { page: "network" }),
       to: "/network",
-      search: { tab: "settings", file: location.path },
+      search: { tab: "settings", file },
     }
   }
   if (service === "steward" || service === "steward-agent") {
     return {
       label: t("steward.shell.page", { page: "system" }),
       to: "/system",
-      search: { tab: "settings", file: location.path },
+      search: { tab: "settings", file },
     }
   }
   return {
     label: serviceTitle(service),
     to: "/services/$name",
     params: { name: service },
-    search: { tab: "settings", file: location.path },
+    search: { tab: "settings", file },
   }
 }
 
@@ -265,6 +271,7 @@ export function SystemPage() {
           service="steward"
           also="steward-agent"
           file={search.file}
+          field={search.field}
           onFile={(file, replace) =>
             void navigate({ search: file ? { tab: "settings", file } : { tab: "settings" }, replace })
           }

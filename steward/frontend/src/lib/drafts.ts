@@ -37,6 +37,43 @@ export function clearDraft(file: string) {
   changed()
 }
 
+function sameDraftValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => sameDraftValue(item, b[index]))
+    )
+  }
+  const entriesA = Object.entries(a)
+  const entriesB = new Map(Object.entries(b))
+  return (
+    entriesA.length === entriesB.size &&
+    entriesA.every(([key, value]) => entriesB.has(key) && sameDraftValue(value, entriesB.get(key)))
+  )
+}
+
+/** Drops each entry of `saved` from `file`'s draft that still holds the saved value, keeping edits typed during a save. */
+export function clearSavedDraft(file: string, saved: Record<string, unknown>) {
+  const current = drafts.get(file)
+  if (current === undefined) return
+  let removed = false
+  const next = { ...current }
+  for (const [key, value] of Object.entries(saved)) {
+    if (Object.hasOwn(next, key) && sameDraftValue(next[key], value)) {
+      delete next[key]
+      removed = true
+    }
+  }
+  if (!removed) return
+  if (Object.keys(next).length === 0) drafts.delete(file)
+  else drafts.set(file, next)
+  changed()
+}
+
 export function useDraft<T>(file: string, isValue: (value: unknown) => value is Record<string, T>): Record<string, T> {
   return useSyncExternalStore(subscribe, () => shapedAs(drafts.get(file) ?? NOTHING, isValue, file))
 }

@@ -56,19 +56,23 @@ async function until(what: string, check: () => boolean | Promise<boolean>) {
   }
 }
 
-/** Returns the rows of the file list: the Nordtal groups before the "Plugin files" heading, the plugins after it. */
-async function rows(page: Page): Promise<{ nordtal: string[]; plugins: string[] }> {
+/** Returns each sidebar section heading with the labels of its rows in order. */
+async function sections(page: Page): Promise<Record<string, string[]>> {
   return page.getByRole("navigation", { name: "Files" }).evaluate((nav) => {
-    const rule = [...nav.querySelectorAll("h2")].find((heading) => heading.textContent === "Plugin files") ?? null
-    const texts = (before: boolean) =>
-      [...nav.querySelectorAll("button")]
-        .filter(
-          (button) =>
-            rule !== null && (button.compareDocumentPosition(rule) & Node.DOCUMENT_POSITION_FOLLOWING) > 0 === before,
-        )
-        .map((button) => button.textContent?.trim() ?? "")
-    return { nordtal: texts(true), plugins: texts(false) }
+    const out: Record<string, string[]> = {}
+    for (const section of nav.querySelectorAll("section")) {
+      const heading = section.querySelector("h2")?.textContent?.trim() ?? ""
+      out[heading] = [...section.querySelectorAll("button")].map((button) => button.textContent?.trim() ?? "")
+    }
+    return out
   })
+}
+
+const NORDTAL_SECTIONS: Record<string, string[]> = {
+  World: ["Border", "Distances", "Spawn", "Spawn exceptions", "Worlds"],
+  Play: ["Duels", "Gameplay"],
+  Rewards: ["Awards", "Milestones", "Wheel"],
+  Appearance: ["Colours", "Nametags", "Sounds"],
 }
 
 /** Returns what leads a row: an image's address, else the markup of its icon. */
@@ -99,9 +103,9 @@ try {
   const desktop = await browser.newPage({ storageState: state, viewport: { width: 1280, height: 900 } })
   await open(desktop)
 
-  assert.deepEqual(await rows(desktop), {
-    nordtal: ["Distances"],
-    plugins: ["bStats", "Chunky", "CoreProtect", "LuckPerms"],
+  assert.deepEqual(await sections(desktop), {
+    ...NORDTAL_SECTIONS,
+    "Plugin files": ["bStats", "Chunky", "CoreProtect", "LuckPerms"],
   })
   assert.equal(await icon(desktop, "CoreProtect"), ICONS.CoreProtect)
   assert.equal(await icon(desktop, "LuckPerms"), ICONS.LuckPerms)
@@ -111,9 +115,9 @@ try {
   assert.equal(await icon(desktop, "Chunky"), plug, "a plugin without an icon shows the plugins icon")
 
   await expand(desktop, "bStats", "LuckPerms", /yaml-storage/)
-  assert.deepEqual(await rows(desktop), {
-    nordtal: ["Distances"],
-    plugins: [
+  assert.deepEqual(await sections(desktop), {
+    ...NORDTAL_SECTIONS,
+    "Plugin files": [
       "bStats",
       "config.yml",
       "notes.txt",

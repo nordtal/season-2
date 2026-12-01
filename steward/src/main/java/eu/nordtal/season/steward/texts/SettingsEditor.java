@@ -16,9 +16,6 @@ public interface SettingsEditor {
     @Name("Applies after a restart")
     MessageRef appliesAfterRestart();
 
-    @Name("Applies on save")
-    MessageRef appliesOnSave();
-
     @Name("Plugin files")
     MessageRef pluginFiles();
 

@@ -1,6 +1,6 @@
 import { Hint } from "@/components/steward/status"
 import { PlusIcon, TrashIcon } from "@/components/ui/icons"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
 import type { ConfigEntry, ConfigReference } from "@/lib/api"
 import { AskThenAct } from "@/components/steward/ask-then-act"
@@ -149,7 +149,7 @@ export function GamePicker({
   )
 }
 
-/** The button that adds one picked value as a new entry. */
+/** The button that adds one picked value as a new entry. Without a catalogue, it commits on Enter or Add. */
 export function AddPicker({
   id,
   label,
@@ -165,13 +165,24 @@ export function AddPicker({
   action?: ReactNode
   onPick: (value: string) => void
 }) {
+  const [draft, setDraft] = useState("")
+  const excluded = new Set(reference.except ?? [])
+  const trimmed = draft.trim()
+  const blocked = trimmed === "" || excluded.has(trimmed)
+  const commit = () => {
+    if (blocked) return
+    onPick(trimmed)
+    setDraft("")
+  }
   return (
-    <GamePicker
+    <ReferencePicker
       id={id}
       label={label}
       reference={reference}
-      value=""
+      values={[]}
+      multi={false}
       disabled={disabled}
+      compact
       className="h-8 min-h-8 w-auto shrink-0"
       action={action}
       face={
@@ -180,7 +191,39 @@ export function AddPicker({
           {label}
         </>
       }
-      onPick={onPick}
+      typed={
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Input
+            id={id}
+            aria-label={label}
+            placeholder={label}
+            value={draft}
+            disabled={disabled}
+            className="h-8 w-40 min-w-0 text-sm"
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault()
+                commit()
+              }
+            }}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 shrink-0"
+            disabled={disabled || blocked}
+            onClick={commit}
+          >
+            <PlusIcon aria-hidden />
+            {t("steward.settings.add")}
+          </Button>
+        </div>
+      }
+      onChange={(values) => {
+        if (values[0] !== undefined && !excluded.has(values[0])) onPick(values[0])
+      }}
     />
   )
 }

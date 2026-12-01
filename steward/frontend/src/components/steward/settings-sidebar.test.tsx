@@ -11,8 +11,6 @@ afterEach(() => {
   resetDrafts()
 })
 
-const MARK = "/icon.png"
-
 function group(name: string, service = "smp", live = true) {
   return {
     ...location({ service, path: `${service}/${name}`, name, live }),
@@ -31,7 +29,7 @@ function navLines(): string[] {
 }
 
 describe("the settings sidebar", () => {
-  it("lists every group directly, named by the group and marked with Nordtal's mark", async () => {
+  it("lists every group directly by name without repeating Nordtal's mark", async () => {
     vi.stubGlobal("fetch", backend({ "smp/wheel": group("wheel"), "smp/milestones": group("milestones") }, [smp()]))
 
     draw(<Settings service="smp" />)
@@ -41,17 +39,18 @@ describe("the settings sidebar", () => {
     for (const name of ["Milestones", "Wheel"]) {
       const row = screen.getByRole("button", { name })
       expect(row.hasAttribute("aria-expanded")).toBe(false)
-      expect(row.querySelector("img")?.getAttribute("src")).toBe(MARK)
+      expect(row.querySelector("img")).toBeNull()
     }
   })
 
-  it("lists the live groups under Applies on save and the others under Applies after a restart", async () => {
+  it("groups topics and remaining groups by purpose instead of save or restart", async () => {
     vi.stubGlobal(
       "fetch",
       backend({
         "smp/wheel": group("wheel"),
         "smp/worlds": group("worlds", "smp", false),
         "smp/border": group("border"),
+        "smp/rails": group("rails"),
       }),
     )
 
@@ -61,17 +60,25 @@ describe("the settings sidebar", () => {
     const nav = screen.getByRole("navigation", { name: "Files" })
     expect(
       Array.from(nav.querySelectorAll("h2, button")).map((node) => `${node.tagName} ${node.textContent?.trim()}`),
-    ).toEqual(["H2 Applies on save", "BUTTON Border", "BUTTON Wheel", "H2 Applies after a restart", "BUTTON Worlds"])
+    ).toEqual([
+      "H2 World",
+      "BUTTON Border",
+      "BUTTON Worlds",
+      "H2 Play",
+      "BUTTON Gameplay",
+      "H2 Rewards",
+      "BUTTON Wheel",
+    ])
   })
 
-  it("shows no restart note on a group that applies after a restart", async () => {
+  it("notes on each field when a group applies after a restart", async () => {
     vi.stubGlobal("fetch", backend({ "smp/worlds": group("worlds", "smp", false) }))
 
     draw(<Settings service="smp" />)
     fireEvent.click(await screen.findByRole("button", { name: "Worlds" }))
 
     await screen.findByLabelText("Search this file")
-    expect(screen.queryByText("Applies after a restart.")).toBeNull()
+    expect(screen.getByText("Applies after a restart")).toBeTruthy()
   })
 
   it("lists the groups the same way when no descriptor answers", async () => {
@@ -81,7 +88,7 @@ describe("the settings sidebar", () => {
 
     await screen.findByRole("button", { name: "Wheel" })
     expect(navLines()).toEqual(["Milestones", "Wheel"])
-    expect(screen.getByRole("button", { name: "Wheel" }).querySelector("img")?.getAttribute("src")).toBe(MARK)
+    expect(screen.getByRole("button", { name: "Wheel" }).querySelector("img")).toBeNull()
   })
 
   it("draws a group whose editor this page does not know with the form from its schema", async () => {

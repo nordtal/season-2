@@ -66,10 +66,7 @@ describe("the plugins' files on the settings page", () => {
     await screen.findByRole("button", { name: "CoreProtect" })
     expect(navRows()).toEqual(["Wheel", "bStats", "Chunky", "CoreProtect", "LuckPerms"])
     const nav = screen.getByRole("navigation", { name: "Files" })
-    expect(Array.from(nav.querySelectorAll("h2")).map((node) => node.textContent)).toEqual([
-      "Applies on save",
-      "Plugin files",
-    ])
+    expect(Array.from(nav.querySelectorAll("h2")).map((node) => node.textContent)).toEqual(["Rewards", "Plugin files"])
     // One file: one row and no caret. Several: a branch, closed until opened.
     expect(screen.getByRole("button", { name: "CoreProtect" }).hasAttribute("aria-expanded")).toBe(false)
     expect(screen.getByRole("button", { name: "CoreProtect" }).querySelector("img")?.getAttribute("src")).toBe(

@@ -1,0 +1,438 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import type { ReactNode } from "react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { AwardsSettings } from "@/components/steward/settings-topics/awards"
+import { BorderSettings } from "@/components/steward/settings-topics/border"
+import { GameplaySettings } from "@/components/steward/settings-topics/gameplay"
+import { TextSetting } from "@/components/steward/settings-kit/fields"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import { clearDraft } from "@/lib/drafts"
+import { configSaved } from "@/lib/query-fixtures"
+import { documentOf } from "@/lib/setting-fixtures"
+import { GROUP_IDS, isGroupId, type GroupId } from "@/lib/setting-groups"
+import type { JsonObject } from "@/lib/setting-rules"
+import { useSettingGroup } from "@/lib/use-setting-group"
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
+}
+
+const GROUPS = "/api/setting-groups/"
+const OPEN = "Your draft is open in the game. Only you see it until you save or discard it."
+
+function backend({
+  held = {},
+  draft,
+  refuse,
+  putResponse,
+}: {
+  held?: Partial<Record<GroupId, JsonObject>>
+  /** The draft the admin's player has open in the game. */
+  draft?: Record<string, unknown>
+  refuse?: Record<string, unknown>
+  putResponse?: (id: GroupId, body: unknown) => Response | undefined
+} = {}) {
+  const puts: { group: string; body: unknown }[] = []
+  const runs = new Map<string, Record<string, unknown>>()
+  let nextId = 1
+  const run = (answer: Record<string, unknown>) => {
+    const id = `smp:${nextId++}`
+    runs.set(id, { id, ...answer })
+    return json({ id, status: "PENDING" })
+  }
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<(url: string, init?: { method?: string; body?: string }) => Promise<Response>>(async (url, init) => {
+      const method = init?.method ?? "GET"
+      if (url.startsWith(GROUPS)) {
+        const id = url.slice(GROUPS.length)
+        if (!isGroupId(id)) throw new Error(`no group ${id}`)
+        if (method === "GET") return json(documentOf(id, held[id]))
+        const body: unknown = JSON.parse(init?.body ?? "null")
+        puts.push({ group: id, body })
+        const custom = putResponse?.(id, body)
+        if (custom) return custom
+        return refuse ? json(refuse, 422) : json(configSaved(documentOf(id, held[id], "r2")))
+      }
+      if (url === "/api/smp/capture") return json({ taker: "READY" })
+      if (url === "/api/smp/area-editor") return run({ status: "DONE" })
+      if (url === "/api/smp/area-draft") {
+        const step: unknown = JSON.parse(init?.body ?? "null")
+        const reads = typeof step === "object" && step !== null && "step" in step && step.step === "READ"
+        if (!reads) return run({ status: "DONE" })
+        return run(draft ? { status: "DONE", answer: draft } : { status: "REFUSED", reason: "NO_AREA_DRAFT" })
+      }
+      if (url.startsWith("/api/commands/")) return json(runs.get(url.slice("/api/commands/".length)))
+      return json({ error: "not in this test" }, 404)
+    }),
+  )
+  return puts
+}
+
+function draw(node: ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>{node}</TooltipProvider>
+    </QueryClientProvider>,
+  )
+}
+
+function savebar(): HTMLElement {
+  const bar = document.querySelector<HTMLElement>('[data-slot="save-bar"]')
+  if (bar === null) throw new Error("no SaveBar is drawn")
+  return bar
+}
+
+afterEach(() => {
+  cleanup()
+  for (const id of GROUP_IDS) clearDraft(id)
+  vi.unstubAllGlobals()
+})
+
+describe("the Gameplay topic", { timeout: 15_000 }, () => {
+  it("marks a changed value, counts it in the one SaveBar and saves it to its own group with Ctrl+S", async () => {
+    const puts = backend()
+    draw(<GameplaySettings title="Gameplay" />)
+
+    const penalty = await screen.findByLabelText("Death penalty")
+    expect(screen.queryByText("Applies on save")).toBeNull()
+    expect(screen.queryByLabelText("Changed")).toBeNull()
+    fireEvent.change(penalty, { target: { value: "8" } })
+    fireEvent.change(screen.getByLabelText("Top speed"), { target: { value: "40" } })
+
+    expect(screen.getAllByLabelText("Changed")).toHaveLength(2)
+    expect(screen.getByText("2 changed")).toBeTruthy()
+
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true })
+
+    await waitFor(() => expect(puts).toHaveLength(2))
+    expect(puts).toContainEqual({
+      group: "smp/deaths-and-graves",
+      body: { revision: "r1", changes: { "death-penalty": 8 } },
+    })
+    expect(puts).toContainEqual({ group: "smp/rails", body: { revision: "r1", changes: { "top-speed": 40 } } })
+  })
+
+  it("keeps a half-typed number out of the draft and names the field in the SaveBar", async () => {
+    backend()
+    draw(<GameplaySettings title="Gameplay" />)
+
+    const penalty = await screen.findByLabelText("Death penalty")
+    fireEvent.change(penalty, { target: { value: "" } })
+
+    expect(penalty.getAttribute("aria-invalid")).toBe("true")
+    expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
+    fireEvent.click(screen.getByRole("button", { name: "Takes a whole number, such as 12." }))
+    expect(document.activeElement).toBe(penalty)
+  })
+
+  it("opens on the control a link names", async () => {
+    backend()
+    draw(<GameplaySettings title="Gameplay" focus="smp/rails:crawl-speed" />)
+
+    const crawl = await screen.findByLabelText("Crawl speed at a junction")
+    await waitFor(() => expect(document.activeElement).toBe(crawl))
+  })
+
+  it("shows and edits reference fields and the spawn station world without game data", async () => {
+    backend({
+      held: {
+        "smp/deaths-and-graves": { "death-causes-listed": ["minecraft:lava"] },
+        "smp/rails": { "spawn-station": [{ world: "nordtal", x: 1, y: 64, z: 2 }] },
+        "smp/boards": { boards: [{ kind: "AURA", world: "nordtal", x: 0, y: 64, z: 0, yaw: 0 }] },
+      },
+    })
+    draw(<GameplaySettings title="Gameplay" />)
+
+    expect(await screen.findByText("minecraft:lava")).toBeTruthy()
+    const causes = screen.getByLabelText("Listed death causes")
+    fireEvent.change(causes, { target: { value: "minecraft:fall" } })
+    fireEvent.keyDown(causes, { key: "Enter" })
+    expect(screen.getByText("minecraft:fall")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Remove minecraft:lava" }))
+    expect(screen.queryByText("minecraft:lava")).toBeNull()
+
+    const worlds = screen.getAllByLabelText("World")
+    expect(worlds).toHaveLength(2)
+    expect(worlds[0]).toHaveProperty("value", "nordtal")
+    expect(worlds[1]).toHaveProperty("value", "nordtal")
+    fireEvent.change(worlds[0] ?? document.body, { target: { value: "nordtal_nether" } })
+    expect(worlds[0]).toHaveProperty("value", "nordtal_nether")
+    fireEvent.change(worlds[1] ?? document.body, { target: { value: "nordtal_the_end" } })
+    expect(worlds[1]).toHaveProperty("value", "nordtal_the_end")
+  })
+
+  it("lets the admin retry Save after a failed save without a refusal", async () => {
+    let fail = true
+    const puts = backend({
+      putResponse: () => (fail ? json({ error: "Bad gateway." }, 502) : undefined),
+    })
+    draw(<GameplaySettings title="Gameplay" />)
+
+    const penalty = await screen.findByLabelText("Death penalty")
+    fireEvent.change(penalty, { target: { value: "8" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(within(savebar()).getByRole("alert").textContent).toBe("Bad gateway."))
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", false)
+
+    fail = false
+    fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(puts).toHaveLength(2))
+  })
+
+  it("clears a number error when another board is selected in the inspector", async () => {
+    backend({
+      held: {
+        "smp/boards": {
+          boards: [
+            { kind: "AURA", world: "nordtal", x: 10, y: 64, z: 20, yaw: 0 },
+            { kind: "PLAYTIME", world: "nordtal", x: 30, y: 64, z: 40, yaw: 90 },
+          ],
+        },
+      },
+    })
+    draw(<GameplaySettings title="Gameplay" />)
+
+    const rows = await screen.findAllByRole("option")
+    fireEvent.click(rows[1] ?? document.body)
+    const xInput = document.getElementById("smp/boards:boards.1.x")
+    if (!(xInput instanceof HTMLInputElement)) throw new Error("board 1 X input missing")
+    fireEvent.change(xInput, { target: { value: "abc" } })
+    expect(xInput.getAttribute("aria-invalid")).toBe("true")
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
+
+    fireEvent.click(rows[0] ?? document.body)
+    await waitFor(() => expect(document.querySelector('[data-slot="save-bar"]')).toBeNull())
+
+    fireEvent.click(rows[1] ?? document.body)
+    const xAgain = document.getElementById("smp/boards:boards.1.x")
+    expect(xAgain).toHaveProperty("value", "30")
+    expect(xAgain?.getAttribute("aria-invalid")).toBeNull()
+  })
+
+  it("restores an emptied number field when Discard is clicked", async () => {
+    backend()
+    draw(<GameplaySettings title="Gameplay" />)
+
+    const penalty = await screen.findByLabelText("Death penalty")
+    fireEvent.change(screen.getByLabelText("Top speed"), { target: { value: "40" } })
+    fireEvent.change(penalty, { target: { value: "" } })
+    expect(penalty).toHaveProperty("value", "")
+
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }))
+    await waitFor(() => expect(penalty).toHaveProperty("value", "5"))
+  })
+})
+
+describe("the Awards topic", { timeout: 15_000 }, () => {
+  const awards = [
+    { advancement: "minecraft:story/mine_stone", aura: 2, spins: 0 },
+    { advancement: "minecraft:story/smelt_iron", aura: 4, spins: 1 },
+  ]
+
+  it("edits an award's aura in its row and saves the whole list as numbers", async () => {
+    const puts = backend({ held: { "smp/advancement-awards": { "advancement-awards": awards } } })
+    draw(<AwardsSettings title="Awards" />)
+
+    const table = await screen.findByRole("table", { name: "Advancement awards" })
+    const aura = within(table).getAllByRole("textbox")[0]
+    if (aura === undefined) throw new Error("the first award has no aura field")
+    fireEvent.change(aura, { target: { value: "3" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(puts[0]?.body).toEqual({
+      revision: "r1",
+      changes: { "advancement-awards": [{ ...awards[0], aura: 3 }, awards[1]] },
+    })
+  })
+
+  it("removes an award from its row", async () => {
+    backend({ held: { "smp/advancement-awards": { "advancement-awards": awards } } })
+    draw(<AwardsSettings title="Awards" />)
+
+    const table = await screen.findByRole("table", { name: "Advancement awards" })
+    const remove = within(table).getAllByRole("button", { name: /^Remove / })[0]
+    if (remove === undefined) throw new Error("the first award has no remove action")
+    fireEvent.click(remove)
+
+    expect(within(table).getAllByRole("row")).toHaveLength(2)
+    expect(screen.getByText("1 changed")).toBeTruthy()
+  })
+
+  it("refuses to add an advancement that is already awarded when game data is unavailable", async () => {
+    backend({ held: { "smp/advancement-awards": { "advancement-awards": awards } } })
+    draw(<AwardsSettings title="Awards" />)
+
+    const table = await screen.findByRole("table", { name: "Advancement awards" })
+    const input = await screen.findByPlaceholderText("Advancement")
+    fireEvent.change(input, { target: { value: "minecraft:story/mine_stone" } })
+    fireEvent.keyDown(input, { key: "Enter" })
+
+    expect(within(table).getAllByRole("row")).toHaveLength(3)
+    expect(screen.getByRole("button", { name: "Add" })).toHaveProperty("disabled", true)
+  })
+
+  it("shows one notice above the table instead of per-row warnings when game data is missing", async () => {
+    backend({ held: { "smp/advancement-awards": { "advancement-awards": awards } } })
+    draw(<AwardsSettings title="Awards" />)
+
+    const table = await screen.findByRole("table", { name: "Advancement awards" })
+    expect((await screen.findByRole("status")).textContent).toBe("Game data has not been reported by any server yet.")
+    expect(table.querySelectorAll("svg.text-warning")).toHaveLength(0)
+  })
+})
+
+function RestartFieldProbe() {
+  const worlds = useSettingGroup("smp/worlds")
+  return <TextSetting group={worlds} path="world-nordtal" />
+}
+
+describe("restart notes on settings kit fields", { timeout: 15_000 }, () => {
+  it("notes on the field itself when its group only applies after a restart", async () => {
+    backend()
+    draw(<RestartFieldProbe />)
+
+    expect(await screen.findByText("Applies after a restart")).toBeTruthy()
+  })
+})
+
+describe("the Border topic", { timeout: 15_000 }, () => {
+  const spawn = {
+    name: "Spawn",
+    corners: [
+      { x: 500, z: 500 },
+      { x: 900, z: 500 },
+      { x: 700, z: 900 },
+    ],
+  }
+  const walls = { worlds: [{ world: "nordtal", enabled: true, polygons: [spawn] }] }
+
+  it("moves a corner on the plan with the keyboard and saves the wall's worlds", async () => {
+    const puts = backend({ held: { "smp/custom-border": walls } })
+    draw(<BorderSettings title="Border" />)
+
+    fireEvent.click(await screen.findByRole("button", { name: /Spawn/ }))
+    fireEvent.keyDown(screen.getByRole("button", { name: /Corner 1 of Spawn/ }), { key: "ArrowRight", shiftKey: true })
+
+    expect(screen.getByRole("textbox", { name: "Corner 1 X" })).toHaveProperty("value", "510")
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(puts[0]).toEqual({
+      group: "smp/custom-border",
+      body: {
+        revision: "r1",
+        changes: {
+          worlds: [
+            {
+              world: "nordtal",
+              enabled: true,
+              polygons: [{ ...spawn, corners: [{ x: 510, z: 500 }, spawn.corners[1], spawn.corners[2]] }],
+            },
+          ],
+        },
+      },
+    })
+  })
+
+  it("takes the areas of the draft in the game into the browser draft, which the SaveBar saves", async () => {
+    const harbor = {
+      name: "Harbor",
+      corners: [
+        { x: 90, z: 500 },
+        { x: 500, z: 500 },
+        { x: 500, z: 900 },
+      ],
+      bottom: 0,
+      top: 0,
+    }
+    const puts = backend({
+      held: { "smp/custom-border": walls },
+      draft: { world: "nordtal", shapes: [harbor] },
+    })
+    draw(<BorderSettings title="Border" />)
+
+    await screen.findByText(OPEN)
+    expect(screen.getByText("Harbor is 90 blocks from the edge of the map. Keep at least 160 blocks.")).toBeTruthy()
+
+    fireEvent.click(
+      within(screen.getByText(OPEN).closest("section") ?? document.body).getByRole("button", { name: "Save" }),
+    )
+
+    await waitFor(() => expect(screen.queryByText(OPEN)).toBeNull())
+    expect(puts).toHaveLength(0)
+    expect(screen.getByText("1 changed")).toBeTruthy()
+    expect(screen.getByRole("button", { name: /Harbor/ })).toBeTruthy()
+  })
+
+  it("leads to the field a refused save names", async () => {
+    backend({
+      held: { "smp/custom-border": walls },
+      refuse: {
+        error: "Not saved.",
+        code: "SETTINGS_REFUSED",
+        refusal: { setting: "worlds.polygons.name", entries: [0, 0], rule: "NOT_BLANK", value: "" },
+      },
+    })
+    draw(<BorderSettings title="Border" />)
+
+    fireEvent.click(await screen.findByRole("button", { name: /Spawn/ }))
+    const name = screen.getByLabelText("Name")
+    fireEvent.change(name, { target: { value: " " } })
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(name.getAttribute("aria-invalid")).toBe("true"))
+    fireEvent.click(within(savebar()).getAllByRole("button")[0] ?? document.body)
+    expect(document.activeElement).toBe(name)
+  })
+
+  it("refuses to add a world that is already listed when game data is unavailable", async () => {
+    backend({ held: { "smp/custom-border": walls } })
+    draw(<BorderSettings title="Border" />)
+
+    const input = await screen.findByPlaceholderText("World")
+    fireEvent.change(input, { target: { value: "nordtal" } })
+    fireEvent.keyDown(input, { key: "Enter" })
+
+    expect(screen.getAllByRole("radio")).toHaveLength(1)
+    expect(screen.getByRole("button", { name: "Add" })).toHaveProperty("disabled", true)
+  })
+
+  it("moves focus to the area's name field when an area is picked from the list", async () => {
+    backend({ held: { "smp/custom-border": walls } })
+    draw(<BorderSettings title="Border" />)
+
+    fireEvent.click(await screen.findByRole("button", { name: /Spawn/ }))
+    const name = screen.getByLabelText("Name")
+    await waitFor(() => expect(document.activeElement).toBe(name))
+  })
+
+  it("clears a corner number error when another area is selected", async () => {
+    const second = {
+      name: "Harbor",
+      corners: [
+        { x: 100, z: 100 },
+        { x: 200, z: 100 },
+        { x: 150, z: 200 },
+      ],
+    }
+    backend({
+      held: { "smp/custom-border": { worlds: [{ world: "nordtal", enabled: true, polygons: [spawn, second] }] } },
+    })
+    draw(<BorderSettings title="Border" />)
+
+    fireEvent.click(await screen.findByRole("button", { name: /Spawn/ }))
+    const cornerX = document.getElementById("smp/custom-border:worlds.0.polygons.0.corners.1.x")
+    if (!(cornerX instanceof HTMLInputElement)) throw new Error("corner X input missing")
+    fireEvent.change(cornerX, { target: { value: "12a" } })
+    expect(cornerX.getAttribute("aria-invalid")).toBe("true")
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
+
+    fireEvent.click(screen.getByRole("button", { name: /Harbor/ }))
+    await waitFor(() => expect(document.querySelector('[data-slot="save-bar"]')).toBeNull())
+  })
+})

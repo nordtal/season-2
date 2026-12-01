@@ -49,6 +49,9 @@ repositoryRootTestInputs {
     reads("steward/frontend/src/lib/api.gen.ts")
     reads("steward/frontend/src/lib/texts.gen.ts")
     reads("steward/frontend/src/lib/texts.gen.json")
+    // SettingTypesTest compares the generated setting groups with every service's specs.
+    reads("steward/frontend/src/lib/settings.gen.ts")
+    reads("steward/frontend/src/lib/settings.gen.json")
 
     // DocumentedCommandsTest reads every document that shows a `steward` command.
     reads("steward/README.md")
@@ -246,17 +249,43 @@ sourceSets.test {
     compileClasspath = files(mainClasses) + configurations["testCompileClasspath"]
 }
 
-// The frontend's API types and its packaged texts, written from the records and the bundles; ApiTypesTest and
-// TextTypesTest hold them.
+repositories {
+    // Paper's API, for settingSpecs alone.
+    maven("https://repo.papermc.io/repository/maven-public/") {
+        content { includeGroup("io.papermc.paper") }
+    }
+}
+
+// The setting specs of every other service, as classes alone: SettingTypes writes the frontend's typed groups from them
+// and the preview publishes them. Paper's API is here for the one enum a name tag setting names.
+val settingSpecs =
+    configurations.dependencyScope("settingSpecs")
+val settingSpecClasses =
+    configurations.resolvable("settingSpecClasses") {
+        extendsFrom(settingSpecs.get())
+        isTransitive = false
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.CLASSES))
+        }
+    }
+sourceSets.test {
+    runtimeClasspath += settingSpecClasses.get()
+}
+
+// The frontend's API types, its packaged texts and its setting groups, written from the records, the bundles and the
+// specs; ApiTypesTest, TextTypesTest and SettingTypesTest hold them.
 tasks.register<JavaExec>("generateApiTypes") {
     group = "build"
-    description = "Writes frontend/src/lib/api.gen.ts, texts.gen.ts and brand.gen.css from steward's records, bundles and tones."
+    description =
+        "Writes frontend/src/lib/api.gen.ts, texts.gen.ts, settings.gen.ts and brand.gen.css from steward's records, bundles, tones and every service's specs."
     // Classes only, so the types can be written while the frontend does not build.
     classpath =
         files(
             sourceSets["main"].output.classesDirs,
             sourceSets["test"].output.classesDirs,
             configurations["testRuntimeClasspath"],
+            settingSpecClasses,
         )
     mainClass.set("eu.nordtal.season.steward.ApiTypes")
     workingDir = projectDir
@@ -281,6 +310,11 @@ tasks.named<JavaExec>("run") {
 
 dependencies {
     "glyphManifest"(project(":resource-pack", "glyphManifest"))
+
+    listOf(":smp", ":hunger-games", ":limbo", ":proxy", ":discord-bot", ":paper-common", ":display-tags").forEach {
+        "settingSpecs"(project(it))
+    }
+    "settingSpecs"(libs.paper.api)
 
     // NullAway's annotations name checker-qual's TypeUseLocation; without it javac warns and -Werror fails.
     compileOnly("org.checkerframework:checker-qual:4.4.0")

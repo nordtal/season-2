@@ -646,9 +646,9 @@ class MessagesApiIntegrationTest {
                 GSON.fromJson(get("/api/messages"), JsonObject.class).getAsJsonObject("uses");
 
         assertEquals(GSON.fromJson("""
-                        {"terms.access":{"texts":["smp/welcome"],"documents":["smp/notice"]},
-                         "terms.network":{"texts":["terms/terms.whole"],"documents":[]},
-                         "terms.whole":{"texts":[],"documents":[]}}""", JsonObject.class), uses);
+                        {"terms.access":{"texts":["smp/welcome"],"documents":["smp/notice"],"announcements":[]},
+                         "terms.network":{"texts":["terms/terms.whole"],"documents":[],"announcements":[]},
+                         "terms.whole":{"texts":[],"documents":[],"announcements":[]}}""", JsonObject.class), uses);
     }
 
     /** Returns the text of each error of a drawing. */

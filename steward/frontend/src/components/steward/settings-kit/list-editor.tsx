@@ -1,5 +1,13 @@
 import { ArrowDownIcon, ArrowUpIcon, CopyIcon, TrashIcon } from "@/components/ui/icons"
-import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react"
+import {
+  cloneElement,
+  isValidElement,
+  useId,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react"
 
 import { EmptyState } from "@/components/steward/empty-state"
 import { RowActions, type RowAction as RowMenuAction } from "@/components/steward/row-actions"
@@ -57,6 +65,7 @@ export function ListEditor<R>({
   compactActions?: boolean
   className?: string
 }) {
+  const generatedId = useId()
   const [dragged, setDragged] = useState<number | null>(null)
   const actions = (onMove ? 2 : 0) + (onDuplicate ? 1 : 0) + (onRemove ? 1 : 0)
   const tracks = [
@@ -110,7 +119,10 @@ export function ListEditor<R>({
       style={listStyle}
       onKeyDown={onKeyDown}
     >
-      <div role="row" className="hidden border-b border-border pb-1.5 sm:col-span-full sm:grid sm:grid-cols-subgrid">
+      <div
+        role="row"
+        className="max-sm:sr-only border-b border-border pb-1.5 sm:col-span-full sm:grid sm:grid-cols-subgrid"
+      >
         {onMove ? <span role="columnheader" aria-label={t("steward.settings-kit.position")} /> : null}
         {columns.map((column) => (
           <span key={column.key} role="columnheader" className="truncate text-label font-medium text-muted-foreground">
@@ -152,19 +164,34 @@ export function ListEditor<R>({
                 {index + 1}
               </span>
             ) : null}
-            {columns.map((column) => (
-              <div
-                key={column.key}
-                role="cell"
-                data-cell={column.key}
-                className="min-w-0 max-sm:min-w-24 max-sm:flex-1"
-              >
-                <span className="mb-1 block text-caption font-medium text-muted-foreground sm:hidden">
-                  {column.header}
-                </span>
-                {column.render(row, index)}
-              </div>
-            ))}
+            {columns.map((column) => {
+              const { controlId, content } = bindCellControl(
+                column.render(row, index),
+                `${generatedId}-${index}-${column.key}`,
+              )
+              return (
+                <div
+                  key={column.key}
+                  role="cell"
+                  data-cell={column.key}
+                  className="relative min-w-0 max-sm:min-w-24 max-sm:flex-1"
+                >
+                  {controlId !== undefined ? (
+                    <label
+                      htmlFor={controlId}
+                      className="mb-1 block text-caption font-medium text-muted-foreground sm:sr-only"
+                    >
+                      {column.header}
+                    </label>
+                  ) : (
+                    <span className="mb-1 block text-caption font-medium text-muted-foreground sm:hidden">
+                      {column.header}
+                    </span>
+                  )}
+                  {content}
+                </div>
+              )
+            })}
             {actions > 0 ? (
               <div
                 role="cell"
@@ -276,6 +303,22 @@ export function ListEditor<R>({
       })}
     </div>
   )
+}
+
+const NATIVE_CONTROLS = new Set(["input", "select", "textarea"])
+
+function bindCellControl(
+  rendered: ReactNode,
+  fallbackId: string,
+): { controlId: string | undefined; content: ReactNode } {
+  if (!isValidElement<{ id?: string }>(rendered)) return { controlId: undefined, content: rendered }
+  if (typeof rendered.props.id === "string" && rendered.props.id !== "") {
+    return { controlId: rendered.props.id, content: rendered }
+  }
+  if (typeof rendered.type === "string" && NATIVE_CONTROLS.has(rendered.type)) {
+    return { controlId: fallbackId, content: cloneElement(rendered, { id: fallbackId }) }
+  }
+  return { controlId: undefined, content: rendered }
 }
 
 function focusCell(table: HTMLElement, row: number, column: string | undefined) {

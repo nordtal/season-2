@@ -3007,6 +3007,9 @@ export type TextArgs = {
     value: Arg["text"]
   }
   "steward.settings.changed": Record<string, never>
+  "steward.settings.changed-count": {
+    count: Arg["number"]
+  }
   "steward.settings.choose-one": Record<string, never>
   "steward.settings.clear-search": Record<string, never>
   "steward.settings.env-override": Record<string, never>
@@ -3113,9 +3116,12 @@ export type TextArgs = {
   }
   "steward.shortcuts.then": Record<string, never>
   "steward.shortcuts.title": Record<string, never>
+  "steward.system.changed": Record<string, never>
+  "steward.system.changed-only": Record<string, never>
   "steward.system.group": Record<string, never>
   "steward.system.home": Record<string, never>
   "steward.system.none": Record<string, never>
+  "steward.system.search": Record<string, never>
   "steward.system.service": Record<string, never>
   "steward.system.services": Record<string, never>
   "steward.system.settings": Record<string, never>

@@ -1,4 +1,4 @@
-import type { ConfigChoiceLabels, ConfigDocument } from "@/lib/api"
+import type { ConfigChoiceLabels, ConfigDocument, ConfigLocation } from "@/lib/api"
 import { settingGroup, type GroupId } from "@/lib/setting-groups"
 import type { JsonObject } from "@/lib/setting-rules"
 
@@ -23,5 +23,20 @@ export function documentOf(
     overriddenPaths: extra?.overriddenPaths ?? Object.keys(values),
     environment: extra?.environment ?? [],
     choiceLabels: extra?.choiceLabels,
+  }
+}
+
+/** A group as the group list answers it, with `overrides` as its changed values. */
+export function locationOf(id: GroupId, overrides: Record<string, unknown> = {}): ConfigLocation {
+  const group = settingGroup(id)
+  return {
+    service: group.service,
+    name: group.name,
+    path: id,
+    label: group.name,
+    live: group.live,
+    readable: true,
+    writable: true,
+    overrides,
   }
 }

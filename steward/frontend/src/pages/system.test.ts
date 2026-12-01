@@ -1,10 +1,19 @@
 import { describe, expect, it } from "vitest"
 
 import type { ConfigLocation } from "@/lib/api"
-import { settingHome } from "@/pages/system"
+import { indexRows, settingHome } from "@/pages/system"
 
-function location(service: string, name: string): ConfigLocation {
-  return { service, name, path: `${service}/${name}`, label: name, live: true, readable: true, writable: true }
+function location(service: string, name: string, overrides: Record<string, unknown> = {}): ConfigLocation {
+  return {
+    service,
+    name,
+    path: `${service}/${name}`,
+    label: name,
+    live: true,
+    readable: true,
+    writable: true,
+    overrides,
+  }
 }
 
 describe("settingHome", () => {
@@ -44,5 +53,33 @@ describe("settingHome", () => {
       params: { name: "smp" },
       search: { tab: "settings", file: "topic:worlds" },
     })
+  })
+})
+
+describe("indexRows", () => {
+  const groups = [
+    location("smp", "worlds", { "world-nether": "underworld" }),
+    location("smp", "border"),
+    location("steward", "web"),
+  ]
+
+  it("lists every group while nothing narrows it", () => {
+    expect(indexRows(groups, "", false)).toEqual(groups)
+  })
+
+  it("keeps only groups with a changed value when asked", () => {
+    expect(indexRows(groups, "", true).map((row) => row.path)).toEqual(["smp/worlds"])
+  })
+
+  it("finds a group by the label of a setting it holds", () => {
+    expect(indexRows(groups, "public url", false).map((row) => row.path)).toEqual(["steward/web"])
+  })
+
+  it("finds a group by its service's name", () => {
+    expect(indexRows(groups, "steward", false).map((row) => row.path)).toEqual(["steward/web"])
+  })
+
+  it("applies both at once", () => {
+    expect(indexRows(groups, "border", true)).toEqual([])
   })
 })

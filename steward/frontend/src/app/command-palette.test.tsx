@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { CommandPalette } from "@/app/command-palette"
 import { GERMAN_BACKUP_SYNONYM } from "@/app/run-search-terms"
 import {
-  useConfigDocuments,
   useConfigs,
   useDocuments,
   useMessageExamples,
@@ -18,12 +17,12 @@ import {
 } from "@/lib/queries"
 import { NETWORK_MAP, queryResult } from "@/lib/query-fixtures"
 import { documents, view } from "@/pages/translations.fixtures"
-import { documentOf } from "@/lib/setting-fixtures"
+import { locationOf } from "@/lib/setting-fixtures"
 import { takePendingJump, takePendingTextJump } from "@/lib/settings-search"
 import type {
   MessageEntry,
   MessageTexts,
-  ConfigDocument,
+  ConfigLocation,
   PluginFile,
   Run,
   ServiceTable,
@@ -36,7 +35,6 @@ vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigateSpy }))
 vi.mock("@/lib/queries", () => ({
   useRuns: vi.fn<typeof useRuns>(),
   useConfigs: vi.fn<typeof useConfigs>(),
-  useConfigDocuments: vi.fn<typeof useConfigDocuments>(),
   useMessageTexts: vi.fn<typeof useMessageTexts>(),
   useTopology: vi.fn<typeof useTopology>(),
   useServices: vi.fn<typeof useServices>(),
@@ -50,7 +48,6 @@ vi.mock("@/lib/queries", () => ({
 beforeEach(() => {
   vi.mocked(useRuns).mockReturnValue(queryResult([]))
   vi.mocked(useConfigs).mockReturnValue(queryResult([]))
-  vi.mocked(useConfigDocuments).mockReturnValue([])
   oneBundle([])
   vi.mocked(useTopology).mockReturnValue(queryResult(NETWORK_MAP))
   vi.mocked(useServices).mockReturnValue(queryResult(services([])))
@@ -67,7 +64,6 @@ afterEach(() => {
   navigateSpy.mockClear()
   vi.mocked(useRuns).mockReset()
   vi.mocked(useConfigs).mockReset()
-  vi.mocked(useConfigDocuments).mockReset()
   vi.mocked(useMessageTexts).mockReset()
   vi.mocked(useTopology).mockReset()
   vi.mocked(useServices).mockReset()
@@ -118,9 +114,8 @@ function services(rows: ServiceTable["services"]): ServiceTable {
   return { services: rows, drift: { checkedAt: "2026-10-19T00:00:00Z", reached: true, unverifiable: [] } }
 }
 
-function oneDocument(doc: ConfigDocument) {
-  vi.mocked(useConfigs).mockReturnValue(queryResult([doc]))
-  vi.mocked(useConfigDocuments).mockReturnValue([queryResult(doc)])
+function oneGroup(location: ConfigLocation) {
+  vi.mocked(useConfigs).mockReturnValue(queryResult([location]))
 }
 
 function messageEntry(over: Partial<MessageEntry> & { key: string }): MessageEntry {
@@ -157,7 +152,7 @@ function oneBundle(entries: MessageEntry[]) {
 }
 
 function accessFile() {
-  oneDocument(documentOf("discord-bot/access", { "donor-role": "Donor" }))
+  oneGroup(locationOf("discord-bot/access", { "donor-role": "Donor" }))
 }
 
 function paletteItems(): string[] {
@@ -165,10 +160,7 @@ function paletteItems(): string[] {
 }
 
 function twoServicesWithTheSameSetting() {
-  const smp = documentOf("smp/distances")
-  const limbo = documentOf("limbo/distances")
-  vi.mocked(useConfigs).mockReturnValue(queryResult([smp, limbo]))
-  vi.mocked(useConfigDocuments).mockReturnValue([queryResult(smp), queryResult(limbo)])
+  vi.mocked(useConfigs).mockReturnValue(queryResult([locationOf("smp/distances"), locationOf("limbo/distances")]))
 }
 
 describe("CommandPalette - Ctrl+K", () => {
@@ -274,7 +266,7 @@ describe("CommandPalette - finding a run", () => {
 
 describe("CommandPalette - finding a setting", () => {
   it("finds a setting by its label and names the service it belongs to", async () => {
-    oneDocument(documentOf("steward/web"))
+    oneGroup(locationOf("steward/web"))
 
     await search("public url")
 
@@ -283,7 +275,7 @@ describe("CommandPalette - finding a setting", () => {
   })
 
   it("finds a setting by its current value", async () => {
-    oneDocument(documentOf("steward/web", { "public-url": "http://steward:8081" }))
+    oneGroup(locationOf("steward/web", { "public-url": "http://steward:8081" }))
 
     await search("8081")
 
@@ -292,8 +284,7 @@ describe("CommandPalette - finding a setting", () => {
 
   it("never finds a secret or unknown key by its value, even when it is the only thing typed", async () => {
     const token = "super-secret-bunq-key"
-    const doc = documentOf("steward/steward", {})
-    oneDocument({ ...doc, values: { ...doc.values, "api-key": token } })
+    oneGroup(locationOf("steward/steward", { "api-key": token }))
 
     await search(token)
 
@@ -301,7 +292,7 @@ describe("CommandPalette - finding a setting", () => {
   })
 
   it("still finds a non-secret setting in the same group by its label", async () => {
-    oneDocument(documentOf("steward/steward", {}))
+    oneGroup(locationOf("steward/steward"))
 
     await search("poll interval")
 
@@ -309,7 +300,7 @@ describe("CommandPalette - finding a setting", () => {
   })
 
   it("shows nothing before anything is typed - not hundreds of settings on open", async () => {
-    oneDocument(documentOf("steward/web"))
+    oneGroup(locationOf("steward/web"))
 
     render(<CommandPalette />)
     ctrlK(document.body)
@@ -320,7 +311,7 @@ describe("CommandPalette - finding a setting", () => {
 
   it("keeps the trailing grey column off a phone entirely", async () => {
     /** The path is hidden below 640px. jsdom checks the classes only. */
-    oneDocument(documentOf("steward/web"))
+    oneGroup(locationOf("steward/web"))
 
     await search("public url")
     await screen.findByText("Public URL")
@@ -333,8 +324,16 @@ describe("CommandPalette - finding a setting", () => {
     }
   })
 
+  it("names every group above a nested setting, so two settings called X tell apart", async () => {
+    oneGroup(locationOf("smp/border"))
+
+    await search("border centre")
+
+    expect(await screen.findAllByText("SMP › Border › Border centre")).toHaveLength(2)
+  })
+
   it("selecting a hit of the network's settings navigates to the proxy's settings, where they are", async () => {
-    oneDocument(documentOf("network/players"))
+    oneGroup(locationOf("network/players"))
 
     await search("max players")
     fireEvent.click(await screen.findByText("Max players"))
@@ -346,7 +345,7 @@ describe("CommandPalette - finding a setting", () => {
   })
 
   it("selecting a hit navigates to that service's page and focuses the field", async () => {
-    oneDocument(documentOf("steward/web"))
+    oneGroup(locationOf("steward/web"))
 
     await search("public url")
     fireEvent.click(await screen.findByText("Public URL"))

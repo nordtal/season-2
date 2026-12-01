@@ -27,4 +27,13 @@ public interface SystemPage {
 
     @Name("No settings")
     MessageRef none();
+
+    @Name("Changed column")
+    MessageRef changed();
+
+    @Name("Changed only filter")
+    MessageRef changedOnly();
+
+    @Name("Search field")
+    MessageRef search();
 }

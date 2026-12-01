@@ -439,18 +439,6 @@ export function useGlyphs() {
   })
 }
 
-/** The keys are shared with {@link useConfig}, so a loaded group costs nothing again. */
-export function useConfigDocuments(files: string[], enabled: boolean) {
-  return useQueries({
-    queries: files.map((file) => ({
-      queryKey: keys.config(file),
-      queryFn: () => api<ConfigDocument>(`/api/setting-groups/${encodePath(file)}`),
-      staleTime: 5 * 60 * SECOND,
-      enabled,
-    })),
-  })
-}
-
 /** It is about a megabyte, so only the live topic refreshes it, never a timer or a focus event. */
 export function useGameData(enabled = true) {
   return useQuery({

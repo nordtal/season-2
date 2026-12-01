@@ -1,9 +1,10 @@
-import type { ConfigDocument, ConfigLocation } from "@/lib/api"
+import type { ConfigLocation } from "@/lib/api"
 import type { Language } from "@/lib/message-text"
-import { isGroupId, leafPaths, nodeAt, settingGroup } from "@/lib/setting-groups"
+import { isGroupId, leafPaths, nodeAt, settingGroup, valueAt, type SettingNode } from "@/lib/setting-groups"
 
 /**
- * Settings search for the command palette. Secrets are excluded by `leafPaths` and by `document.values`.
+ * Settings search for the command palette over `settings.gen.json` and the changed values of the group list. Secrets
+ * are excluded by `leafPaths`, and Steward never sends one.
  */
 
 export type SearchableSetting = {
@@ -11,6 +12,8 @@ export type SearchableSetting = {
   label: string
   explanation: string
   valueText: string
+  /** The labels of the nested groups above the setting, outermost first. */
+  trail: string[]
 }
 
 function flattenValue(value: unknown): string {
@@ -22,18 +25,8 @@ function flattenValue(value: unknown): string {
   return ""
 }
 
-function readPath(root: Record<string, unknown>, path: string): unknown {
-  let current: unknown = root
-  for (const part of path.split(".")) {
-    if (current === null || current === undefined || typeof current !== "object" || Array.isArray(current))
-      return undefined
-    current = Reflect.get(current, part)
-  }
-  return current
-}
-
 export function entryHaystack(entry: SearchableSetting): string {
-  const parts = [entry.label, entry.path]
+  const parts = [entry.label, entry.path, ...entry.trail]
   if (entry.explanation) parts.push(entry.explanation)
   if (entry.valueText) parts.push(entry.valueText)
   return parts.join("\n").toLowerCase()
@@ -51,31 +44,38 @@ export type ConfigSettingsHit = {
   entry: SearchableSetting
 }
 
-export function searchAcross(
-  files: Array<{ location: ConfigLocation; document: ConfigDocument | undefined }>,
-  query: string,
-): ConfigSettingsHit[] {
+/** Finds the settings of the listed groups. A setting's value is its group's change, else its default. */
+export function searchAcross(locations: readonly ConfigLocation[], query: string): ConfigSettingsHit[] {
   if (!query.trim()) return []
   const hits: ConfigSettingsHit[] = []
-  for (const { location, document } of files) {
+  for (const location of locations) {
     if (!isGroupId(location.path)) continue
     const group = settingGroup(location.path)
-    const values = document?.values
     for (const path of leafPaths(group.schema)) {
       const node = nodeAt(group.schema, path)
       if (!node || node.secret) continue
-      const held =
-        values !== undefined && typeof values === "object" && values !== null ? readPath(values, path) : undefined
+      const held = Object.hasOwn(location.overrides, path) ? location.overrides[path] : valueAt(group.defaults, path)
       const entry: SearchableSetting = {
         path,
         label: node.label,
         explanation: node.explanation,
         valueText: flattenValue(held),
+        trail: trailOf(group.schema, path),
       }
       if (matchesQuery(entry, query)) hits.push({ kind: "config", location, entry })
     }
   }
   return hits
+}
+
+function trailOf(schema: SettingNode, path: string): string[] {
+  const trail: string[] = []
+  let node: SettingNode | undefined = schema
+  for (const segment of path.split(".").slice(0, -1)) {
+    node = node?.children?.[segment]
+    trail.push(node?.label || segment)
+  }
+  return trail
 }
 
 /**

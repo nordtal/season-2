@@ -227,7 +227,7 @@ function ServiceView({
   const tabStrip = tabs ? (
     <TabsList variant="line">
       {tabs.map((each) => (
-        <TabsTrigger key={each} value={each} className="px-3">
+        <TabsTrigger key={each} value={each} className="px-2 sm:px-3 [&_svg]:max-sm:hidden">
           {each === "router" ? (
             <>
               <TERM_ICON.router aria-hidden />

@@ -4,6 +4,7 @@ import { CalendarPlusIcon, PencilSimpleIcon } from "@/components/ui/icons"
 
 import type { Router, SeasonMode } from "@/lib/api"
 import { NO_VALUE, dateTime, relative } from "@/lib/format"
+import { useServices } from "@/lib/queries"
 import {
   useCloseSeason,
   useLaunchNow,
@@ -144,8 +145,10 @@ export function SwitchDialog({ router, target, open, onOpenChange }: DialogProps
   const ask = useSwitchMode()
   const [reason, setReason] = useReason(open)
   const { players } = usePlayers(open)
+  const services = useServices(open).data?.services ?? []
   const again = target === router.mode
   const leaving = again ? null : router.mode
+  const hgRunning = services.find((row) => row.service === serverOf("HUNGER_GAMES"))?.state === "running"
   const everyone = players ? players.members + players.admins : undefined
   return (
     <AskThenAct
@@ -160,7 +163,7 @@ export function SwitchDialog({ router, target, open, onOpenChange }: DialogProps
       }
       act={() => ask.mutateAsync({ target, ...withReason(reason) }).then(() => done("switch"))}
     >
-      {leaving === "HUNGER_GAMES" ? <Note tone="warn">{t("steward.router.round-ends")}</Note> : null}
+      {leaving === "HUNGER_GAMES" && hgRunning ? <Note tone="warn">{t("steward.router.round-ends")}</Note> : null}
       <DFacts>
         <DFact term={t("steward.router.mode")}>
           <Pair steps={leaving ? [modeName(leaving), modeName(target)] : [modeName(target)]} />

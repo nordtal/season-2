@@ -444,7 +444,7 @@ export function TranslationsList({
             />
           </div>
           {onNewBlock ? (
-            <Button type="button" variant="outline" size="xs" className="shrink-0" onClick={onNewBlock}>
+            <Button type="button" variant="outline" size="xs" className="shrink-0 px-1.5" onClick={onNewBlock}>
               <PlusIcon aria-hidden />
               {t("steward.texts.new-block")}
             </Button>
@@ -461,7 +461,7 @@ export function TranslationsList({
               })
             }
             ariaLabel={t("steward.texts.kind-label")}
-            className="min-w-0"
+            className="min-w-0 flex-nowrap"
             options={[
               { value: "ALL", label: t("steward.texts.scope-all") },
               { value: "TEXTS", label: t("steward.texts.scope-texts") },

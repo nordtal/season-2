@@ -211,11 +211,11 @@
     var(--app-height) - var(--content-top, 0px) - var(--content-bottom, 1.5rem) - 8rem
   );
 
-  /* The Translations three-pane workspace: full viewport below the page head, 16.5 rem list and 20 rem docked preview. */
+  /* The Translations three-pane workspace: full viewport below the page head, 18 rem list and 20 rem docked preview. */
   --spacing-translations-workspace: calc(
     var(--app-height) - var(--content-top, 0px) - var(--content-bottom, 1.5rem) - 5.5rem
   );
-  --spacing-translations-list: 16.5rem;
+  --spacing-translations-list: 18rem;
   --spacing-translations-preview: 20rem;
   --spacing-insert-menu: 24rem;
 

@@ -156,7 +156,7 @@ public final class StackApi implements AutoCloseable {
             final MessageOverrideStore messageOverrides,
             final AdminBlockStore adminBlocks,
             final DocumentStore documentStore,
-            final Supplier<List<AnnouncementBook.Announcement>> announcements,
+            final AnnouncementBook announcements,
             final SettingStore settings,
             final ServerTrial trial,
             final Supplier<Optional<SeasonMode>> mode,
@@ -208,8 +208,10 @@ public final class StackApi implements AutoCloseable {
         this.agent = agent;
         this.nightly = nightly;
         this.documents = new DocumentsApi(catalog, documentStore, settings, messageOverrides, adminBlocks);
-        this.messages = new MessagesApi(catalog, messageOverrides, settings, documents, announcements);
-        this.translationBlocks = new TranslationBlocksApi(adminBlocks, messages, documents, announcements);
+        this.messages = new MessagesApi(
+                catalog, messageOverrides, settings, documents, announcements::all, announcements::templates);
+        this.translationBlocks = new TranslationBlocksApi(
+                adminBlocks, messages, documents, announcements::all, announcements::templates);
         this.translationSearch = new TranslationSearch(messages, documents);
         this.disk = new DiskUsage(agent, scheduler, clock::instant);
         this.logFollows = new LogFollows(agent, scheduler);
@@ -246,6 +248,11 @@ public final class StackApi implements AutoCloseable {
     /** Returns the admins' documents, which also check an announcement against the document it starts from. */
     public DocumentsApi documents() {
         return documents;
+    }
+
+    /** Returns the default Discord announcement channel per language tag from {@code discord-bot/access}. */
+    public Map<String, String> announcementChannels() {
+        return settings.announcementChannels();
     }
 
     /** Returns a drawer of a game document as one plain line, as {@link DocumentsApi#plainLine} describes. */

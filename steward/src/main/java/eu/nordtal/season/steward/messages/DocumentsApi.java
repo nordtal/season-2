@@ -746,4 +746,50 @@ public final class DocumentsApi {
         });
         return new DocumentList(views, Value.withExampleValues(DocumentDeclaration.globals()), networkLanguages);
     }
+
+    /** Returns one packaged/overridden document without building the entire catalog, or empty when absent. */
+    public java.util.Optional<DocumentView> findDocument(final String namespace, final String name) {
+        final String id = namespace + "/" + name;
+        final Shipped each = shipped().get(id);
+        if (each == null) {
+            return java.util.Optional.empty();
+        }
+        final Documents.Packaged own = each.packaged();
+        final DocumentStore.StoredDocument admin = store.documents(List.of(namespace)).stream()
+                .filter(stored -> stored.name().equals(name))
+                .findFirst()
+                .orElse(null);
+        final List<String> networkLanguages = MessagesApi.languages(settings);
+        final Renderer activeRenderer =
+                renderer(networkLanguages.stream().map(Locales::parse).toList());
+        final DocumentMerge.Merged merged = admin == null
+                ? new DocumentMerge.Merged(own.document(), List.of())
+                : DocumentMerge.merge(own, admin.document(), admin.replaced(), activeRenderer::blocks);
+        final @Nullable Document writtenDocument = admin == null ? null : merged.document();
+        final boolean outdated = admin != null && !admin.replaced().equals(own.hash());
+        final TranslationStatus status = TranslationStatus.ofDocument(
+                own.declaration(), own.document(), writtenDocument, merged.adaptations(), networkLanguages);
+        return java.util.Optional.of(new DocumentView(
+                own.declaration().withExampleValues(),
+                Value.withExampleValues(own.declaration().slotLabels()),
+                List.copyOf(each.services()),
+                own.declaration().shape().game(),
+                own.document(),
+                own.hash(),
+                writtenDocument,
+                outdated,
+                merged.adaptations(),
+                status,
+                TextRevisions.ofDocument(admin)));
+    }
+
+    /** Returns the global placeholders every document can name, with example values. */
+    public Map<String, Value> globals() {
+        return Value.withExampleValues(DocumentDeclaration.globals());
+    }
+
+    /** Returns the network's configured language tags, default language first. */
+    public List<String> networkLanguages() {
+        return MessagesApi.languages(settings);
+    }
 }

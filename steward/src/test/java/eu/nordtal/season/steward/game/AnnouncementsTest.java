@@ -10,7 +10,6 @@ import eu.nordtal.season.database.inbox.Request;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class AnnouncementsTest {
@@ -19,7 +18,7 @@ class AnnouncementsTest {
         final Instant at = Instant.EPOCH;
         return new Request<>(
                 1,
-                payload instanceof BotRequest.PostAnnouncement ? "POST_ANNOUNCEMENT" : "ANNOUNCE",
+                payload instanceof BotRequest.PostAnnouncement ? "POST_ANNOUNCEMENT" : "EDIT_ANNOUNCEMENT",
                 payload,
                 InboxStatus.DONE,
                 Actor.STEWARD,
@@ -33,13 +32,7 @@ class AnnouncementsTest {
                 null);
     }
 
-    private static Request<BotRequest> words(final BotRequest.Announce.Posted... lines) {
-        return done(
-                BotRequest.Announce.words(Map.of("en", "Hello", "de", "Hallo")),
-                new BotRequest.Announce.Answer(List.of(lines)));
-    }
-
-    private static Request<BotRequest> draft(final BotRequest.Announce.Posted... targets) {
+    private static Request<BotRequest> draft(final BotRequest.PostAnnouncement.Posted... targets) {
         return done(
                 new BotRequest.PostAnnouncement(
                         7,
@@ -49,11 +42,25 @@ class AnnouncementsTest {
                 new BotRequest.PostAnnouncement.Answer(List.of(targets)));
     }
 
+    private static Request<BotRequest> edited(final BotRequest.EditAnnouncement.Edited... targets) {
+        return done(
+                new BotRequest.EditAnnouncement(
+                        7,
+                        List.of(
+                                new BotRequest.EditAnnouncement.Target("de", "111", "9001"),
+                                new BotRequest.EditAnnouncement.Target("en", "222", "9002"))),
+                new BotRequest.EditAnnouncement.Answer(List.of(targets)));
+    }
+
     @Test
-    void aLineTheBotDidNotPostFailedWithItsReasonNamingTheLanguage() {
+    void aLineTheBotDidNotPostOrEditFailedWithItsReasonNamingTheLanguage() {
         for (final Request<BotRequest> row : List.of(
-                words(new BotRequest.Announce.Posted("en", true), new BotRequest.Announce.Posted("de", false)),
-                draft(new BotRequest.Announce.Posted("en", true), new BotRequest.Announce.Posted("de", false)))) {
+                draft(
+                        new BotRequest.PostAnnouncement.Posted("en", true, "9002", null),
+                        new BotRequest.PostAnnouncement.Posted("de", false, null, "Missing access")),
+                edited(
+                        new BotRequest.EditAnnouncement.Edited("en", true, null),
+                        new BotRequest.EditAnnouncement.Edited("de", false, "Unknown message")))) {
             assertEquals(InboxStatus.FAILED, Announcements.status(row, "de"));
             assertEquals(
                     StewardTexts.TEXTS.steward().said().notAnnounced("Deutsch"),
@@ -62,9 +69,10 @@ class AnnouncementsTest {
     }
 
     @Test
-    void aPostedLineIsDoneWithoutWords() {
+    void aPostedOrEditedLineIsDoneWithoutWords() {
         for (final Request<BotRequest> row : List.of(
-                words(new BotRequest.Announce.Posted("en", true)), draft(new BotRequest.Announce.Posted("en", true)))) {
+                draft(new BotRequest.PostAnnouncement.Posted("en", true, "9002", null)),
+                edited(new BotRequest.EditAnnouncement.Edited("en", true, null)))) {
             assertEquals(InboxStatus.DONE, Announcements.status(row, "en"));
             assertTrue(Announcements.result(row, "en").isEmpty());
         }

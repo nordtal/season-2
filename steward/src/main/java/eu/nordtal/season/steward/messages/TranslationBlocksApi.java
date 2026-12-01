@@ -50,16 +50,27 @@ public final class TranslationBlocksApi {
     private final MessagesApi messages;
     private final DocumentsApi documents;
     private final Supplier<List<AnnouncementBook.Announcement>> announcements;
+    private final Supplier<List<AnnouncementBook.Template>> announcementTemplates;
 
     public TranslationBlocksApi(
             final AdminBlockStore store,
             final MessagesApi messages,
             final DocumentsApi documents,
             final Supplier<List<AnnouncementBook.Announcement>> announcements) {
+        this(store, messages, documents, announcements, List::of);
+    }
+
+    public TranslationBlocksApi(
+            final AdminBlockStore store,
+            final MessagesApi messages,
+            final DocumentsApi documents,
+            final Supplier<List<AnnouncementBook.Announcement>> announcements,
+            final Supplier<List<AnnouncementBook.Template>> announcementTemplates) {
         this.store = store;
         this.messages = messages;
         this.documents = documents;
         this.announcements = announcements;
+        this.announcementTemplates = announcementTemplates;
     }
 
     /** The building-block catalog: every packaged and admin block with parameters and example renderings. */
@@ -429,6 +440,13 @@ public final class TranslationBlocksApi {
                 announcementUsers
                         .computeIfAbsent(ref, ignored -> new TreeSet<>())
                         .add(announcement.id());
+            }
+        }
+        for (final AnnouncementBook.Template template : announcementTemplates.get()) {
+            for (final String ref : DocumentsApi.blocksOf(template.document())) {
+                announcementUsers
+                        .computeIfAbsent(ref, ignored -> new TreeSet<>())
+                        .add(template.id());
             }
         }
 

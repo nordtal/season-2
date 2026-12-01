@@ -43,11 +43,12 @@ final class MessageCatalogMetadata {
         return List.copyOf(globals);
     }
 
-    /** Returns each building block with the texts, documents and unsent announcements that name it themselves. */
+    /** Returns each building block with the texts, documents, unsent announcements and templates that name it. */
     static Map<String, MessagesApi.BlockUses> uses(
             final List<MessageEntry> entries,
             final DocumentsApi documents,
-            final List<AnnouncementBook.Announcement> announcements) {
+            final List<AnnouncementBook.Announcement> announcements,
+            final List<AnnouncementBook.Template> templates) {
         final Map<String, Set<String>> texts = new TreeMap<>();
         final Map<String, Set<String>> named = new TreeMap<>();
         final Map<String, Set<Long>> drafts = new TreeMap<>();
@@ -96,6 +97,14 @@ final class MessageCatalogMetadata {
                 final Set<Long> uses = drafts.get(block);
                 if (uses != null) {
                     uses.add(announcement.id());
+                }
+            }
+        }
+        for (final AnnouncementBook.Template template : templates) {
+            for (final String block : DocumentsApi.blocksOf(template.document())) {
+                final Set<Long> uses = drafts.get(block);
+                if (uses != null) {
+                    uses.add(template.id());
                 }
             }
         }

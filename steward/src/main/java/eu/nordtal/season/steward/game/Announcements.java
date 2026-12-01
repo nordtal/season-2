@@ -1,5 +1,7 @@
 package eu.nordtal.season.steward.game;
 
+import eu.nordtal.season.common.id.Actor;
+import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.database.announce.AnnouncementBook;
@@ -9,11 +11,14 @@ import eu.nordtal.season.database.inbox.Request;
 import eu.nordtal.season.database.inbox.Schedule;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.messages.document.Document;
+import eu.nordtal.season.messages.document.Value;
 import eu.nordtal.season.steward.auth.DiscordAuth;
+import eu.nordtal.season.steward.messages.DocumentsApi;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.http.BadRequestResponse;
 import io.javalin.http.Context;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,14 +27,19 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
- * An admin's announcements: drafts with a channel per language, sent as one request to the bot.
+ * An admin's announcements: drafts, schedules, templates and sent items with live Discord edits.
  * A send of a sent one posts again only the languages the bot could not post.
  */
 public final class Announcements {
+
+    private static final Logger log = LoggerFactory.getLogger(Announcements.class);
 
     private static final StewardTexts.Steward.Answer ANSWER =
             StewardTexts.TEXTS.steward().answer();
@@ -47,25 +57,54 @@ public final class Announcements {
     private final AnnouncementBook book;
     private final Function<Context, DiscordAuth.Account> accounts;
     private final Consumer<Document> check;
+    private final Supplier<Optional<DocumentsApi.DocumentView>> template;
+    private final Supplier<Map<String, Value>> globals;
+    private final Supplier<List<String>> languages;
+    private final Supplier<Map<String, String>> defaultChannels;
+    private final Clock clock;
     private final Runnable onChange;
 
     /**
      * @param check refuses a document that the bot's announcement document could not be saved as
-     * @param onChange runs after any announcement draft or send mutation
+     * @param template loads the {@code discord/announcement} document view inline for {@code GET /api/announcements}
+     * @param globals returns the global document placeholder examples
+     * @param languages returns the network's configured language tags
+     * @param defaultChannels returns the default announcement channel per language from {@code discord-bot/access}
+     * @param onChange runs after any announcement draft, schedule, template or send mutation
      */
     public Announcements(
             final AnnouncementBook book,
             final Function<Context, DiscordAuth.Account> accounts,
             final Consumer<Document> check,
+            final Supplier<Optional<DocumentsApi.DocumentView>> template,
+            final Supplier<Map<String, Value>> globals,
+            final Supplier<List<String>> languages,
+            final Supplier<Map<String, String>> defaultChannels,
+            final Clock clock,
             final Runnable onChange) {
         this.book = book;
         this.accounts = accounts;
         this.check = check;
+        this.template = template;
+        this.globals = globals;
+        this.languages = languages;
+        this.defaultChannels = defaultChannels;
+        this.clock = clock;
         this.onChange = onChange;
     }
 
-    /** The answer to {@code GET /api/announcements}: the drafts and the sent ones, the newest first. */
-    public record AnnouncementList(List<AnnouncementView> drafts, List<AnnouncementView> sent) {}
+    /**
+     * The answer to {@code GET /api/announcements}: drafts, sent items, templates, default channels and the inline
+     * {@code discord/announcement} template so the tab never downloads {@code GET /api/documents}.
+     */
+    public record AnnouncementList(
+            List<AnnouncementView> drafts,
+            List<AnnouncementView> sent,
+            List<AnnouncementTemplateView> templates,
+            List<String> languages,
+            Map<String, String> defaultChannels,
+            DocumentsApi.@Nullable DocumentView template,
+            Map<String, Value> globals) {}
 
     /** @param sent when it was first sent, absent for a draft */
     public record AnnouncementView(
@@ -73,27 +112,60 @@ public final class Announcements {
             Document document,
             Instant changed,
             @Nullable Instant sent,
+            @Nullable Instant scheduledAt,
+            @Nullable String scheduledBy,
             List<AnnouncementTarget> targets) {}
 
-    /** One language of an announcement, the channel it goes out in and how far it got. */
-    public record AnnouncementTarget(String language, String channel, AnnouncementBook.Delivery delivery) {}
+    /** One language of an announcement, its channel, Discord message id, delivery state and last error. */
+    public record AnnouncementTarget(
+            String language,
+            String channel,
+            AnnouncementBook.Delivery delivery,
+            @Nullable String discordMessageId,
+            @Nullable Instant editedAt,
+            @Nullable String lastError) {}
 
-    /** The body of a new or changed draft: its document and the channel of each language, by tag. */
+    /** A saved copy-on-create announcement template. */
+    public record AnnouncementTemplateView(long id, String name, Document document, Instant changed) {}
+
+    /** The body of a new or updated template. */
+    public record AnnouncementTemplateDraft(String name, Document document) {}
+
+    /** The answer to a newly created template. */
+    public record AnnouncementTemplateCreated(long id) {}
+
+    /** The body of a schedule update: {@code null} clears the schedule. */
+    public record AnnouncementSchedule(@Nullable Instant scheduledAt) {}
+
+    /** The body of a new or changed announcement: its document and the channel of each language, by tag. */
     public record AnnouncementDraft(Document document, Map<String, String> channels) {}
 
-    /** The answer to a new draft. */
+    /** The answer to a new or duplicated draft. */
     public record AnnouncementCreated(long id) {}
 
-    /** The answer to a send: the line id of each language it posts, by tag, empty when all are out already. */
+    /** The answer to a send or live edit: the line id of each language it updates, by tag. */
     public record AnnouncementsAsked(Map<String, String> ids) {}
 
-    /** {@code GET /api/announcements} answers every announcement. */
+    /** {@code GET /api/announcements} answers every announcement, template, default channel and inline template doc. */
     public void list(final Context ctx) {
         final List<AnnouncementView> all =
                 book.all().stream().map(Announcements::view).toList();
+        final List<AnnouncementTemplateView> savedTemplates =
+                book.templates().stream().map(Announcements::templateView).toList();
+        DocumentsApi.@Nullable DocumentView doc = null;
+        try {
+            doc = template.get().orElse(null);
+        } catch (final RuntimeException unavailable) {
+            log.warn("announcement template document unavailable: cause={}", unavailable.getMessage());
+        }
         ctx.json(new AnnouncementList(
                 all.stream().filter(one -> one.sent() == null).toList(),
-                all.stream().filter(one -> one.sent() != null).toList()));
+                all.stream().filter(one -> one.sent() != null).toList(),
+                savedTemplates,
+                languages.get(),
+                defaultChannels.get(),
+                doc,
+                globals.get()));
     }
 
     /** {@code POST /api/announcements} writes a new draft. */
@@ -110,15 +182,30 @@ public final class Announcements {
         ctx.status(201).json(new AnnouncementCreated(id));
     }
 
-    /** {@code PUT /api/announcements/{id}} replaces a draft. A sent one is a 409. */
+    /** {@code PUT /api/announcements/{id}} updates a draft, or edits a sent announcement in place on Discord. */
     public void change(final Context ctx) {
         final long id = idOf(ctx);
         final AnnouncementBook.Announcement found =
                 book.find(id).orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
-        if (found.sent() != null) {
-            throw new RequestRefused(409, ANSWER.announcementSent());
-        }
         final AnnouncementDraft draft = draftOf(ctx);
+        if (found.sent() != null) {
+            final AnnouncementBook.Sent edited;
+            try {
+                edited = book.editSent(
+                                id, draft.document(), accounts.apply(ctx).actor(), Schedule.within(CommandApi.PATIENCE))
+                        .orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
+            } catch (final IllegalArgumentException missing) {
+                throw new RequestRefused(
+                        400, ANSWER.documentRefused("discord/announcement", String.valueOf(missing.getMessage())));
+            }
+            onChange.run();
+            final Map<String, String> ids = new LinkedHashMap<>();
+            edited.request()
+                    .ifPresent(request ->
+                            edited.languages().forEach(tag -> ids.put(tag, "announce:" + request + ":" + tag)));
+            ctx.status(202).json(new AnnouncementsAsked(ids));
+            return;
+        }
         final boolean changed;
         try {
             changed = book.change(id, draft.document(), draft.channels());
@@ -138,6 +225,94 @@ public final class Announcements {
         final long id = idOf(ctx);
         if (!book.delete(id)) {
             throw refusal(id);
+        }
+        onChange.run();
+        ctx.status(204);
+    }
+
+    /** {@code POST /api/announcements/{id}/duplicate} copies any draft or sent announcement into a new draft. */
+    public void duplicate(final Context ctx) {
+        final long id = idOf(ctx);
+        final long copyId = book.duplicate(id).orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
+        onChange.run();
+        ctx.status(201).json(new AnnouncementCreated(copyId));
+    }
+
+    /** {@code PUT /api/announcements/{id}/schedule} sets or clears a draft's scheduled send time. */
+    public void schedule(final Context ctx) {
+        final long id = idOf(ctx);
+        final AnnouncementBook.Announcement found =
+                book.find(id).orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
+        if (found.sent() != null) {
+            throw new RequestRefused(409, ANSWER.announcementSent());
+        }
+        final AnnouncementSchedule body;
+        try {
+            body = Json.decode(ctx.body(), AnnouncementSchedule.class);
+        } catch (final RuntimeException malformed) {
+            throw new RequestRefused(400, ANSWER.notJson());
+        }
+        if (body == null) {
+            throw new RequestRefused(400, ANSWER.empty());
+        }
+        if (body.scheduledAt() == null) {
+            if (!book.unschedule(id)) {
+                throw refusal(id);
+            }
+            onChange.run();
+            ctx.status(204);
+            return;
+        }
+        if (found.targets().isEmpty()) {
+            throw new RequestRefused(400, ANSWER.noAnnouncementChannel());
+        }
+        if (!body.scheduledAt().isAfter(clock.instant())) {
+            throw new BadRequestResponse("Scheduled time must be in the future.");
+        }
+        if (!book.schedule(id, body.scheduledAt(), accounts.apply(ctx).actor())) {
+            throw refusal(id);
+        }
+        onChange.run();
+        ctx.status(204);
+    }
+
+    /** {@code POST /api/announcement-templates} saves a new copy-on-create template. */
+    public void createTemplate(final Context ctx) {
+        final AnnouncementTemplateDraft draft = templateDraftOf(ctx);
+        final long id;
+        try {
+            id = book.createTemplate(draft.name(), draft.document());
+        } catch (final IllegalArgumentException invalid) {
+            throw new RequestRefused(
+                    400, ANSWER.documentRefused("discord/announcement", String.valueOf(invalid.getMessage())));
+        }
+        onChange.run();
+        ctx.status(201).json(new AnnouncementTemplateCreated(id));
+    }
+
+    /** {@code PUT /api/announcement-templates/{id}} updates an existing template's name and document. */
+    public void changeTemplate(final Context ctx) {
+        final long id = idOf(ctx);
+        final AnnouncementTemplateDraft draft = templateDraftOf(ctx);
+        final boolean updated;
+        try {
+            updated = book.changeTemplate(id, draft.name(), draft.document());
+        } catch (final IllegalArgumentException invalid) {
+            throw new RequestRefused(
+                    400, ANSWER.documentRefused("discord/announcement", String.valueOf(invalid.getMessage())));
+        }
+        if (!updated) {
+            throw new RequestRefused(404, ANSWER.noAnnouncement(id));
+        }
+        onChange.run();
+        ctx.status(204);
+    }
+
+    /** {@code DELETE /api/announcement-templates/{id}} removes a saved template. */
+    public void deleteTemplate(final Context ctx) {
+        final long id = idOf(ctx);
+        if (!book.deleteTemplate(id)) {
+            throw new RequestRefused(404, ANSWER.noAnnouncement(id));
         }
         onChange.run();
         ctx.status(204);
@@ -164,6 +339,31 @@ public final class Announcements {
         ctx.status(202).json(new AnnouncementsAsked(ids));
     }
 
+    /** Dispatches any draft whose scheduled send time has arrived. Safe to call repeatedly. */
+    public int dispatchScheduled() {
+        int dispatched = 0;
+        for (final AnnouncementBook.Due due : book.dueScheduled(clock.instant())) {
+            final Actor actor = actorFrom(due.scheduledBy());
+            final Optional<AnnouncementBook.Sent> sent =
+                    book.send(due.id(), actor, Schedule.within(CommandApi.PATIENCE));
+            if (sent.isPresent() && sent.get().request().isPresent()) {
+                dispatched++;
+                log.info("scheduled announcement dispatched: announcement={} actor={}", due.id(), actor);
+            }
+        }
+        if (dispatched > 0) {
+            onChange.run();
+        }
+        return dispatched;
+    }
+
+    private static Actor actorFrom(final @Nullable String scheduledBy) {
+        if (scheduledBy != null && scheduledBy.matches("[0-9]{1,32}")) {
+            return Actor.person(DiscordId.of(scheduledBy));
+        }
+        return Actor.STEWARD;
+    }
+
     private RequestRefused refusal(final long id) {
         return book.find(id).isPresent()
                 ? new RequestRefused(409, ANSWER.announcementSent())
@@ -176,9 +376,21 @@ public final class Announcements {
                 announcement.document(),
                 announcement.changed(),
                 announcement.sent(),
+                announcement.scheduledAt(),
+                announcement.scheduledBy(),
                 announcement.targets().stream()
-                        .map(target -> new AnnouncementTarget(target.language(), target.channel(), target.delivery()))
+                        .map(target -> new AnnouncementTarget(
+                                target.language(),
+                                target.channel(),
+                                target.delivery(),
+                                target.discordMessageId(),
+                                target.editedAt(),
+                                target.lastError()))
                         .toList());
+    }
+
+    private static AnnouncementTemplateView templateView(final AnnouncementBook.Template template) {
+        return new AnnouncementTemplateView(template.id(), template.name(), template.document(), template.changed());
     }
 
     private static long idOf(final Context ctx) {
@@ -211,35 +423,57 @@ public final class Announcements {
         return draft;
     }
 
-    /** Returns the status of one language's line for the browser: a line the bot did not post failed. */
+    private AnnouncementTemplateDraft templateDraftOf(final Context ctx) {
+        final AnnouncementTemplateDraft draft;
+        try {
+            draft = Json.decode(ctx.body(), AnnouncementTemplateDraft.class);
+        } catch (final RuntimeException malformed) {
+            throw new RequestRefused(400, ANSWER.notJson());
+        }
+        if (draft == null || draft.name() == null || draft.name().isBlank() || draft.document() == null) {
+            throw new RequestRefused(400, ANSWER.empty());
+        }
+        check.accept(draft.document());
+        return draft;
+    }
+
+    /** Returns the status of one language's line for the browser: a line the bot did not post or edit failed. */
     static InboxStatus status(final Request<BotRequest> row, final String language) {
         return switch (row.status()) {
             case PENDING, RUNNING, FAILED, EXPIRED -> row.status();
-            case DONE -> posted(row, language).orElse(true) ? InboxStatus.DONE : InboxStatus.FAILED;
+            case DONE -> succeeded(row, language).orElse(true) ? InboxStatus.DONE : InboxStatus.FAILED;
             case REFUSED -> InboxStatus.FAILED;
             case CANCELLED -> InboxStatus.EXPIRED;
         };
     }
 
-    /** Returns why the bot did not post the line of {@code language}, if it did not. */
+    /** Returns why the bot did not post or edit the line of {@code language}, if it did not. */
     static Optional<MessageRef> result(final Request<BotRequest> row, final String language) {
         final Locale locale = Locales.parse(language);
-        return posted(row, language)
-                .filter(posted -> !posted)
-                .map(posted -> SAID.notAnnounced(Locales.ownName(locale)));
+        return succeeded(row, language).filter(ok -> !ok).map(ok -> SAID.notAnnounced(Locales.ownName(locale)));
     }
 
-    private static Optional<Boolean> posted(final Request<BotRequest> row, final String language) {
-        final List<BotRequest.Announce.Posted> lines = row.payload() instanceof BotRequest.PostAnnouncement
-                ? row.answer(BotRequest.PostAnnouncement.Answer.class)
-                        .map(BotRequest.PostAnnouncement.Answer::targets)
-                        .orElse(List.of())
-                : row.answer(BotRequest.Announce.Answer.class)
-                        .map(BotRequest.Announce.Answer::lines)
-                        .orElse(List.of());
-        return lines.stream()
-                .filter(line -> line.language().equals(language))
-                .findFirst()
-                .map(BotRequest.Announce.Posted::posted);
+    private static Optional<Boolean> succeeded(final Request<BotRequest> row, final String language) {
+        if (row.payload() instanceof BotRequest.PostAnnouncement) {
+            return row
+                    .answer(BotRequest.PostAnnouncement.Answer.class)
+                    .map(BotRequest.PostAnnouncement.Answer::targets)
+                    .orElse(List.of())
+                    .stream()
+                    .filter(line -> line.language().equals(language))
+                    .findFirst()
+                    .map(BotRequest.PostAnnouncement.Posted::posted);
+        }
+        if (row.payload() instanceof BotRequest.EditAnnouncement) {
+            return row
+                    .answer(BotRequest.EditAnnouncement.Answer.class)
+                    .map(BotRequest.EditAnnouncement.Answer::targets)
+                    .orElse(List.of())
+                    .stream()
+                    .filter(line -> line.language().equals(language))
+                    .findFirst()
+                    .map(BotRequest.EditAnnouncement.Edited::edited);
+        }
+        return Optional.empty();
     }
 }

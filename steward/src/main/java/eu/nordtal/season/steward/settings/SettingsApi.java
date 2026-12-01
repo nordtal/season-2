@@ -69,6 +69,35 @@ public final class SettingsApi {
         ctx.json(documentOf(groupOf(ctx)).document());
     }
 
+    /** Returns the default Discord announcement channel per language tag from {@code discord-bot/access}. */
+    public Map<String, String> announcementChannels() {
+        final SettingStore.Group group = store.group("discord-bot", "access").orElse(null);
+        if (group == null) {
+            return Map.of();
+        }
+        final Map<String, String> result = new java.util.LinkedHashMap<>();
+        for (final SettingsDocument.Entry entry : documentOf(group).document().entries()) {
+            if (!"languages".equals(entry.path()) || entry.sections() == null) {
+                continue;
+            }
+            for (final java.util.List<SettingsDocument.Entry> section : entry.sections()) {
+                String tag = "";
+                String channel = "";
+                for (final SettingsDocument.Entry field : section) {
+                    if ("tag".equals(field.key()) && field.value() != null) {
+                        tag = field.value().trim();
+                    } else if ("announcement-channel".equals(field.key()) && field.value() != null) {
+                        channel = field.value().trim();
+                    }
+                }
+                if (!tag.isEmpty() && !channel.isEmpty()) {
+                    result.put(tag, channel);
+                }
+            }
+        }
+        return Map.copyOf(result);
+    }
+
     /** The answer of a save: the group as stored now, and whether the change applies at once. */
     public record Saved(SettingsDocument.Document document, Reloading reload) {}
 

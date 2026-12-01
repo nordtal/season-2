@@ -67,6 +67,7 @@ public final class MessagesApi {
     private final SettingStore settings;
     private final DocumentsApi documents;
     private final Supplier<List<AnnouncementBook.Announcement>> announcements;
+    private final Supplier<List<AnnouncementBook.Template>> announcementTemplates;
 
     /**
      * @param catalog       the shared packaged-bundle catalog
@@ -80,11 +81,23 @@ public final class MessagesApi {
             final SettingStore settings,
             final DocumentsApi documents,
             final Supplier<List<AnnouncementBook.Announcement>> announcements) {
+        this(catalog, overrides, settings, documents, announcements, List::of);
+    }
+
+    /** Creates the messages API with unsent announcements and saved announcement templates. */
+    public MessagesApi(
+            final PackagedCatalog catalog,
+            final MessageOverrideStore overrides,
+            final SettingStore settings,
+            final DocumentsApi documents,
+            final Supplier<List<AnnouncementBook.Announcement>> announcements,
+            final Supplier<List<AnnouncementBook.Template>> announcementTemplates) {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.overrides = overrides;
         this.settings = settings;
         this.documents = documents;
         this.announcements = Objects.requireNonNull(announcements, "announcements");
+        this.announcementTemplates = Objects.requireNonNull(announcementTemplates, "announcementTemplates");
     }
 
     /** {@code GET /api/messages} answers every text of every bundle with its packaged text and its override. */
@@ -753,7 +766,7 @@ public final class MessagesApi {
                 networkLanguages,
                 colours,
                 places,
-                MessageCatalogMetadata.uses(entries, documents, announcements.get()),
+                MessageCatalogMetadata.uses(entries, documents, announcements.get(), announcementTemplates.get()),
                 TextRevisions.revisionsByBundle(
                         union.stream().map(found -> found.entry().bundle()).toList(), layered.storedRows()));
     }

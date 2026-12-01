@@ -302,7 +302,7 @@ public final class Steward {
                 eu.nordtal.season.database.message.MessageOverrideStore.using(database.dataSource()),
                 eu.nordtal.season.database.message.AdminBlockStore.using(database.dataSource()),
                 eu.nordtal.season.database.document.DocumentStore.using(database.dataSource()),
-                eu.nordtal.season.database.announce.AnnouncementBook.using(database.dataSource())::all,
+                eu.nordtal.season.database.announce.AnnouncementBook.using(database.dataSource()),
                 settings,
                 eu.nordtal.season.database.pack.PublishedPackStore.using(database.dataSource()),
                 new InboxTrial(data.smp(), data.hungerGames(), Waiting.on(CLOCK)),

@@ -2,25 +2,34 @@ package eu.nordtal.season.steward;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.announce.AnnouncementBook;
 import eu.nordtal.season.database.inbox.BotRequest;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.Outcome;
+import eu.nordtal.season.database.inbox.Schedule;
 import eu.nordtal.season.messages.document.Document;
 import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** Sends an admin's announcement draft through the routes, and retries the language the bot could not post. */
+/** Sends, edits, duplicates, schedules and templates announcements through Steward's HTTP routes. */
 class AnnouncementsApiTest extends WebTestSupport {
 
     private static final Document HELLO = Document.decode("""
             {"parts": [{"type": "TEXT", "lines": [{"text": {"en": "Hello", "de": "Hallo"}}]}]}""");
+
+    private static final Document UPDATED = Document.decode("""
+            {"parts": [{"type": "TEXT", "lines": [{"text": {"en": "Hello updated", "de": "Hallo aktualisiert"}}]}]}""");
 
     private static AnnouncementBook book() {
         return AnnouncementBook.using(WebFixture.postgres.dataSource());
@@ -72,7 +81,7 @@ class AnnouncementsApiTest extends WebTestSupport {
     }
 
     @Test
-    void aSendPostsEachChannelAndARetryPostsOnlyTheLanguageThatFailed() throws Exception {
+    void aSendPostsEachChannelEditUpdatesPostedMessageAndRetryPostsOnlyTheLanguageThatFailed() throws Exception {
         final long id = book().create(HELLO, bothChannels());
         assertEquals(List.of("de UNSENT", "en UNSENT"), deliveries(find("drafts", id)));
 
@@ -82,18 +91,18 @@ class AnnouncementsApiTest extends WebTestSupport {
         assertEquals(2, ids.size(), sent.body());
         assertEquals("PENDING", line(ids, "en").get("status").getAsString());
         assertEquals(List.of("de SENDING", "en SENDING"), deliveries(find("sent", id)));
-        assertEquals(409, put("/api/announcements/" + id, "{}").statusCode(), "a sent announcement no longer changes");
         assertEquals(409, delete(http, "/api/announcements/" + id).statusCode(), "a sent announcement stays");
 
-        // Stands in for the bot: posts English and cannot post German.
+        // Stands in for the bot: posts English with message id and fails German with reason.
         final long asked = Long.parseLong(ids.get("en").getAsString().replaceAll("\\D", ""));
+        final List<BotRequest.PostAnnouncement.Posted> results = List.of(
+                new BotRequest.PostAnnouncement.Posted("de", false, null, "Missing permissions"),
+                new BotRequest.PostAnnouncement.Posted("en", true, "987654321", null));
         Inbox.over(WebFixture.postgres.dataSource(), BotRequest.TABLE)
                 .drain(request -> request.id() == asked
-                        ? Outcome.done(new BotRequest.PostAnnouncement.Answer(List.of(
-                                new BotRequest.Announce.Posted("de", false),
-                                new BotRequest.Announce.Posted("en", true))))
+                        ? Outcome.done(new BotRequest.PostAnnouncement.Answer(results))
                         : Outcome.failed(null));
-        book().posted(id, List.of("en"));
+        book().posted(id, results);
         assertEquals("DONE", line(ids, "en").get("status").getAsString());
         assertFalse(line(ids, "en").has("result"));
         final JsonObject german = line(ids, "de");
@@ -103,6 +112,12 @@ class AnnouncementsApiTest extends WebTestSupport {
                 german.getAsJsonObject("result").get("key").getAsString());
         assertEquals(List.of("de NOT_POSTED", "en POSTED"), deliveries(find("sent", id)));
 
+        // Editing a sent announcement dispatches EditAnnouncement for posted Discord message ids.
+        final AnnouncementBook.Sent edited = book().editSent(
+                        id, UPDATED, Actor.STEWARD, Schedule.within(Duration.ofMinutes(1)))
+                .orElseThrow();
+        assertEquals(List.of("en"), edited.languages());
+
         final HttpResponse<String> retried = post("/api/announcements/" + id + "/send", "");
         assertEquals(202, retried.statusCode(), retried.body());
         assertEquals(
@@ -111,6 +126,37 @@ class AnnouncementsApiTest extends WebTestSupport {
                         .getAsJsonObject("ids")
                         .keySet()),
                 "the retry posts German alone");
+    }
+
+    @Test
+    void duplicateScheduleAndTemplatesWorkOverHttp() throws Exception {
+        final long id = book().create(HELLO, bothChannels());
+        final HttpResponse<String> duplicated = post("/api/announcements/" + id + "/duplicate", "");
+        assertEquals(201, duplicated.statusCode(), duplicated.body());
+        final long copyId =
+                GSON.fromJson(duplicated.body(), JsonObject.class).get("id").getAsLong();
+        assertTrue(copyId > 0 && copyId != id);
+
+        final Instant future = Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.SECONDS);
+        assertEquals(
+                204,
+                put("/api/announcements/" + id + "/schedule", "{\"scheduledAt\": \"" + future + "\"}")
+                        .statusCode());
+        assertEquals(future.toString(), find("drafts", id).get("scheduledAt").getAsString());
+        assertEquals(
+                204,
+                put("/api/announcements/" + id + "/schedule", "{\"scheduledAt\": null}")
+                        .statusCode());
+        assertFalse(find("drafts", id).has("scheduledAt"));
+
+        final long templateId = book().createTemplate("Weekly update", HELLO);
+        final HttpResponse<String> listed = get("/api/announcements");
+        assertEquals(200, listed.statusCode());
+        final JsonObject body = GSON.fromJson(listed.body(), JsonObject.class);
+        assertTrue(body.getAsJsonArray("templates").asList().stream()
+                .anyMatch(el -> el.getAsJsonObject().get("id").getAsLong() == templateId));
+        assertEquals(
+                204, delete(http, "/api/announcement-templates/" + templateId).statusCode());
     }
 
     @Test

@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { NpcMenu, NpcTextMeasurement } from "@/lib/api"
@@ -225,5 +225,49 @@ describe("step validation and preview consistency", () => {
     const previewLines = [...container.querySelectorAll("svg[role='img'] text")].map((node) => node.textContent)
     expect(previewLines).toContain("Welcome to Nordtal Harbor!")
     expect(previewLines).toContain("Check your gear.")
+  })
+})
+
+function TwoPages() {
+  const [npc, edit] = useState(() => {
+    const blank = blankNpc("00000000-0000-0000-0000-000000000001")
+    const [first] = blank.dialogue.steps
+    const step = {
+      ...first,
+      pages: [
+        { en: "One", de: "" },
+        { en: "Two", de: "" },
+      ],
+      answers: [{ text: { en: "Yes", de: "" } }, { text: { en: "No", de: "" } }],
+    }
+    return { ...blank, dialogue: { ...blank.dialogue, steps: [step] } }
+  })
+  return (
+    <StepPanel
+      npc={npc}
+      step={npc.dialogue.steps[0]}
+      menus={menus}
+      measured={undefined}
+      edit={(change) => edit((before) => change(before))}
+      onSelectPage={() => undefined}
+      onAddLinked={() => undefined}
+    />
+  )
+}
+
+describe("moving pages and answers", () => {
+  afterEach(cleanup)
+
+  it("keeps the keyboard focus on the moved item", async () => {
+    withClient(<TwoPages />)
+    const down = screen.getByRole("button", { name: "Move page 1 down" })
+    down.focus()
+    fireEvent.click(down)
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move page 2 up" })))
+
+    const answerUp = screen.getByRole("button", { name: "Move answer 2 up" })
+    answerUp.focus()
+    fireEvent.click(answerUp)
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move answer 1 down" })))
   })
 })

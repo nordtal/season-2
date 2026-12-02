@@ -83,14 +83,22 @@ public final class TranslationBlocksApi {
     /** One NPC referencing a building block. */
     public record NpcUse(UUID id, String name) {}
 
-    /** Everything that references a building block. */
+    /** The first field of one user that references a building block, where a link to that user lands. */
+    public record UsePlace(ContentDependencies.Consumer consumer, String id, String path, String language) {}
+
+    /**
+     * Everything that references a building block.
+     *
+     * @param places the first referencing field of each user, one per user
+     */
     public record Usage(
             List<String> texts,
             List<String> documents,
             List<String> blocks,
             List<Long> announcements,
             List<Long> announcementTemplates,
-            List<NpcUse> npcs) {
+            List<NpcUse> npcs,
+            List<UsePlace> places) {
 
         boolean isEmpty() {
             return texts.isEmpty()
@@ -325,7 +333,7 @@ public final class TranslationBlocksApi {
     }
 
     private static Usage emptyUsage() {
-        return new Usage(List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+        return new Usage(List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
     }
 
     private static String validKey(final Context ctx) {

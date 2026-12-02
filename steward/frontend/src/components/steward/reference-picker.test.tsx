@@ -54,6 +54,8 @@ vi.mock("@/lib/queries", () => ({
 
 const ITEM: ConfigReference = { to: "ITEM", optional: false }
 
+const itemOptions = () => within(screen.getByRole("listbox", { name: "Items" })).getAllByRole("option")
+
 function draw(reference: ConfigReference, values: string[], multi: boolean, service = "smp") {
   const onChange = vi.fn<(values: string[]) => void>()
   render(
@@ -106,6 +108,24 @@ describe("ReferencePicker", () => {
     fireEvent.click(within(list).getByRole("option"))
 
     expect(onChange).toHaveBeenLastCalledWith(["minecraft:oak_log", "minecraft:stone"])
+  })
+
+  it("moves through the options with the arrow keys, back to the search, and picks the first match with Enter", async () => {
+    const onChange = draw(ITEM, [], false)
+
+    fireEvent.click(document.getElementById("field")!)
+    const search = await screen.findByRole("searchbox", { name: "Search Items" })
+    fireEvent.keyDown(search, { key: "ArrowDown" })
+    expect(document.activeElement).toBe(itemOptions()[0])
+    fireEvent.keyDown(itemOptions()[0], { key: "ArrowDown" })
+    expect(document.activeElement).toBe(itemOptions()[1])
+    fireEvent.keyDown(itemOptions()[1], { key: "ArrowUp" })
+    fireEvent.keyDown(itemOptions()[0], { key: "ArrowUp" })
+    expect(document.activeElement).toBe(search)
+
+    fireEvent.change(search, { target: { value: "sto" } })
+    fireEvent.keyDown(search, { key: "Enter" })
+    expect(onChange).toHaveBeenLastCalledWith(["minecraft:stone"])
   })
 
   it("adds a tag's members, never the tag", async () => {
@@ -202,6 +222,14 @@ describe("ReferencePicker", () => {
     fireEvent.click(screen.getByRole("button", { name: "none" }))
     const option = within(await screen.findByRole("listbox", { name: "Items" })).getByRole("option", { name: /Jump/ })
     expect(option.querySelector("svg")).toBeTruthy()
+  })
+
+  it("draws the generic item icon for an item while the game gives no icons", async () => {
+    draw(ITEM, [], false)
+
+    fireEvent.click(screen.getByRole("button", { name: "none" }))
+    const option = within(await screen.findByRole("listbox", { name: "Items" })).getByRole("option", { name: /Stone/ })
+    expect(option.firstElementChild?.querySelector("svg")).toBeTruthy()
   })
 
   it("falls back to typing, with the reason, where nothing can be listed", () => {

@@ -37,6 +37,20 @@ function SlowTitlePage() {
   )
 }
 
+/** A page that puts the focus on its own field as it opens, as a link to one field does. */
+function FieldPage() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  useEffect(() => {
+    document.querySelector<HTMLElement>(`[data-page="${pathname}"]`)?.focus()
+  }, [pathname])
+  return (
+    <div>
+      <h1>Field page</h1>
+      <input data-page={pathname} aria-label="Linked field" />
+    </div>
+  )
+}
+
 /** jsdom has no layout, so a browser checks how each shape looks. */
 const ME: Me = {
   signedIn: true,
@@ -133,6 +147,17 @@ describe("the frame on a desktop", () => {
     row.focus()
     await act(() => router.navigate({ to: "/payments" }))
     await waitFor(() => expect(document.activeElement?.textContent).toBe("Title of /payments"))
+  })
+
+  it("keeps the focus on a field the new page focused as it opened", async () => {
+    atWidth(1280)
+    const { router } = drawAt("/users", { page: FieldPage })
+    await screen.findByRole("textbox", { name: "Linked field" })
+    screen.getByRole("heading", { name: "Field page" }).tabIndex = -1
+    screen.getByRole("heading", { name: "Field page" }).focus()
+    await act(() => router.navigate({ to: "/payments" }))
+    const field = await screen.findByRole("textbox", { name: "Linked field" })
+    await waitFor(() => expect(document.activeElement).toBe(field))
   })
 
   it("moves the focus to the new page's title after a sidebar link opened it", async () => {

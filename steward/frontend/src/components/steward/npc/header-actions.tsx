@@ -6,7 +6,9 @@ import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 import { type IssueTarget, ProblemsPopover } from "@/components/steward/npc/problems"
 import { RowActions, type RowAction } from "@/components/steward/row-actions"
+import { StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
 /** Header actions for `/npcs/$id`: keeps Publish and Play visible on phone by folding secondary actions into overflow. */
@@ -27,6 +29,7 @@ export function NpcHeaderActions({
   onVersions,
   onPlay,
   onCancelPlay,
+  onFollow,
   onPublish,
 }: {
   npc: Npc
@@ -45,6 +48,8 @@ export function NpcHeaderActions({
   onVersions: () => void
   onPlay: () => void
   onCancelPlay: () => void
+  /** Opens the dialogue in the browser, from any step, without a player in the game. */
+  onFollow: () => void
   onPublish: () => void
 }) {
   const overflow: RowAction[] = [
@@ -92,6 +97,9 @@ export function NpcHeaderActions({
           />
         </div>
       ) : null}
+      <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={onFollow}>
+        {t("steward.npcs.browser-preview")}
+      </Button>
       {playing === null ? (
         <Button type="button" variant="secondary" size="sm" disabled={starting} className="shrink-0" onClick={onPlay}>
           <TERM_ICON.start aria-hidden />
@@ -124,4 +132,11 @@ export function NpcHeaderActions({
       </Button>
     </>
   )
+}
+
+/** Whether the NPC was never published, has unpublished changes, or is live as a version. */
+export function NpcStatus({ live, dirty }: { live: number; dirty: boolean }) {
+  if (live === 0) return <StatusBadge tone="warn">{t("steward.npcs.draft-unpublished")}</StatusBadge>
+  if (dirty) return <StatusBadge tone="warn">{t("steward.npcs.changed")}</StatusBadge>
+  return <Badge variant="secondary">{t("steward.npcs.live", { version: live })}</Badge>
 }

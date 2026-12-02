@@ -1582,6 +1582,7 @@ export type Usage = {
   announcements: number[]
   announcementTemplates: number[]
   npcs: NpcUse[]
+  places: UsePlace[]
 }
 
 export type Warning = {
@@ -1882,6 +1883,7 @@ export type AnnouncementTarget = {
   discordMessageId?: string
   editedAt?: string
   lastError?: DeliveryError
+  editing: boolean
 }
 
 export type DocumentAdaptation = {
@@ -2016,6 +2018,13 @@ export type MessagePreviewTarget = "GAME" | "DISCORD"
 export type NpcUse = {
   id: string
   name: string
+}
+
+export type UsePlace = {
+  consumer: Consumer
+  id: string
+  path: string
+  language: string
 }
 
 export type Consumer = "TEXT" | "DOCUMENT" | "BLOCK" | "ANNOUNCEMENT" | "TEMPLATE" | "NPC"

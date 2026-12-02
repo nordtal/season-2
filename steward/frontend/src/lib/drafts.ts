@@ -14,6 +14,8 @@ let account: string | undefined
 const drafts = new Map<string, Record<string, unknown>>()
 const revisions = new Map<string, string>()
 const opened = new Map<string, Record<string, boolean>>()
+/** Files whose draft nobody edited yet, such as a fresh NPC copy, so closing the tab loses no work. */
+const untouched = new Set<string>()
 const listeners = new Set<() => void>()
 let dirty: string[] = []
 /** The order of the latest edit to each file in this tab, so `Ctrl+S` saves the editor edited last. */
@@ -34,11 +36,13 @@ function restoreDrafts() {
     const parsed: unknown = JSON.parse(raw)
     if (!isPlainRecord(parsed) || parsed.account !== account || !isPlainRecord(parsed.drafts)) return
     const storedRevisions = isPlainRecord(parsed.revisions) ? parsed.revisions : NOTHING
+    const storedUntouched = Array.isArray(parsed.untouched) ? parsed.untouched : []
     for (const [file, entries] of Object.entries(parsed.drafts)) {
       if (isPlainRecord(entries) && Object.keys(entries).length > 0) {
         drafts.set(file, entries)
         const revision = storedRevisions[file]
         if (typeof revision === "string") revisions.set(file, revision)
+        if (storedUntouched.includes(file)) untouched.add(file)
       }
     }
   } catch {
@@ -54,7 +58,12 @@ function writeStorage() {
     } else {
       window.sessionStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ account, drafts: Object.fromEntries(drafts), revisions: Object.fromEntries(revisions) }),
+        JSON.stringify({
+          account,
+          drafts: Object.fromEntries(drafts),
+          revisions: Object.fromEntries(revisions),
+          untouched: [...untouched],
+        }),
       )
     }
   } catch {
@@ -72,6 +81,9 @@ function changed() {
   for (const file of revisions.keys()) {
     if (!drafts.has(file)) revisions.delete(file)
   }
+  for (const file of untouched) {
+    if (!drafts.has(file)) untouched.delete(file)
+  }
   writeStorage()
   notify()
 }
@@ -85,6 +97,7 @@ function subscribe(listener: () => void) {
 
 export function setDraftValue(file: string, key: string, value: unknown, revision?: string) {
   edits.set(file, ++editCount)
+  untouched.delete(file)
   const next = { ...drafts.get(file) }
   if (value === undefined) delete next[key]
   else {
@@ -135,6 +148,13 @@ function sameDraftValue(a: unknown, b: unknown): boolean {
     entriesA.length === entriesB.size &&
     entriesA.every(([key, value]) => entriesB.has(key) && sameDraftValue(value, entriesB.get(key)))
   )
+}
+
+/** Marks the draft of `file` as not yet edited, until the next `setDraftValue` for it. */
+export function markDraftUntouched(file: string) {
+  if (!drafts.has(file) || untouched.has(file)) return
+  untouched.add(file)
+  writeStorage()
 }
 
 /** When this tab last edited `file`, as an order that grows with every edit, or `0` before its first edit. */
@@ -225,6 +245,7 @@ export function useOpened(file: string): Record<string, boolean> {
 export function hydrateDraftsFromStorage() {
   drafts.clear()
   revisions.clear()
+  untouched.clear()
   restoreDrafts()
   notify()
 }
@@ -248,9 +269,20 @@ export function resetDrafts() {
   changed()
 }
 
+/**
+ * Whether leaving the page can lose an edit. `sessionStorage` keeps drafts over a reload but not after the tab closes,
+ * so every draft asks first except one nobody edited yet.
+ */
+export function leavingLosesDrafts(): boolean {
+  for (const file of drafts.keys()) {
+    if (!untouched.has(file)) return true
+  }
+  return false
+}
+
 if (typeof window !== "undefined") {
   window.addEventListener("beforeunload", (event) => {
-    if (drafts.size === 0) return
+    if (!leavingLosesDrafts()) return
     event.preventDefault()
     event.returnValue = ""
   })

@@ -14,6 +14,9 @@ public interface NpcsPage {
     @Name("Browser preview")
     MessageRef browserPreview();
 
+    @Name("Playthrough keys")
+    MessageRef playthroughKeys();
+
     @Name("Restart preview")
     MessageRef previewRestart();
 
@@ -61,6 +64,9 @@ public interface NpcsPage {
 
     @Name("New NPC")
     MessageRef unnamed();
+
+    @Name("German name missing")
+    MessageRef noGermanName();
 
     @Name("Name")
     MessageRef name();
@@ -118,6 +124,15 @@ public interface NpcsPage {
 
     @Name("Publish")
     MessageRef publish();
+
+    @Name("Ask before publishing")
+    MessageRef publishAsk(@Arg("name") @Example("Mara") String name);
+
+    @Name("Publish note")
+    MessageRef publishNote(@Arg("count") @Example("3") int count);
+
+    @Name("First publish note")
+    MessageRef publishFirst(@Arg("name") @Example("Mara") String name);
 
     @Name("Publishing")
     MessageRef publishing();
@@ -246,6 +261,9 @@ public interface NpcsPage {
 
     @Name("Arrange the steps")
     MessageRef arrange();
+
+    @Name("Steps arranged")
+    MessageRef arranged();
 
     @Name("Undo")
     MessageRef undo();
@@ -560,7 +578,7 @@ public interface NpcsPage {
     /** A tab of the editor. */
     enum Tab {
         DIALOGUE,
-        SETTINGS
+        CHARACTER
     }
 
     /** A language an NPC speaks. */

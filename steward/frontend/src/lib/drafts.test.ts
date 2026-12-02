@@ -6,6 +6,8 @@ import {
   draftRevision,
   draftValue,
   hydrateDraftsFromStorage,
+  leavingLosesDrafts,
+  markDraftUntouched,
   pruneDraftMatches,
   setDraftAccount,
   setDraftValue,
@@ -125,5 +127,49 @@ describe("sessionStorage persistence", () => {
     expect(draftValue("smp/tunnel-miner", "time-factor")).toBeUndefined()
     expect(draftRevision("smp/tunnel-miner")).toBeUndefined()
     expect(draftRevision("smp/duels")).toBeUndefined()
+  })
+})
+
+describe("leaving the page", () => {
+  it("asks for every edited draft even when sessionStorage holds it, as closing the tab drops sessionStorage", () => {
+    setDraftAccount("person-1")
+    expect(leavingLosesDrafts()).toBe(false)
+    setDraftValue("smp/tunnel-miner", "time-factor", 3)
+    expect(window.sessionStorage.getItem("steward.drafts.v1")).not.toBeNull()
+    expect(leavingLosesDrafts()).toBe(true)
+  })
+
+  it("does not ask for a draft nobody edited yet, until its first edit", () => {
+    setDraftAccount("person-1")
+    setDraftValue("npc:copy", "draft", { name: "Copy" })
+    markDraftUntouched("npc:copy")
+    expect(leavingLosesDrafts()).toBe(false)
+
+    setDraftValue("npc:copy", "draft", { name: "Copy 2" })
+    expect(leavingLosesDrafts()).toBe(true)
+  })
+
+  it("keeps an untouched draft untouched over a reload", () => {
+    setDraftAccount("person-1")
+    setDraftValue("npc:copy", "draft", { name: "Copy" })
+    markDraftUntouched("npc:copy")
+    hydrateDraftsFromStorage()
+    expect(draftValue("npc:copy", "draft")).toEqual({ name: "Copy" })
+    expect(leavingLosesDrafts()).toBe(false)
+  })
+
+  it("asks when an untouched draft sits beside an edited one", () => {
+    setDraftAccount("person-1")
+    setDraftValue("npc:copy", "draft", { name: "Copy" })
+    markDraftUntouched("npc:copy")
+    setDraftValue("smp/tunnel-miner", "time-factor", 3)
+    expect(leavingLosesDrafts()).toBe(true)
+    clearDraft("smp/tunnel-miner")
+    expect(leavingLosesDrafts()).toBe(false)
+  })
+
+  it("asks when no account holds the drafts", () => {
+    setDraftValue("smp/tunnel-miner", "time-factor", 3)
+    expect(leavingLosesDrafts()).toBe(true)
   })
 })

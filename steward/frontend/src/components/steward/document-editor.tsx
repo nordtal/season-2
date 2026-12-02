@@ -1,7 +1,8 @@
 import { revisionOfDocument } from "@/lib/documents"
+import { focusLinkedField } from "@/lib/linked-field"
 import { Hint, StatusBadge } from "@/components/steward/status"
 import { CaretRightIcon, PaperPlaneTiltIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type {
   Document,
@@ -328,13 +329,11 @@ function PartEditor({
     setSeenFocusSeq(focusSeq)
     if (onFocusBranch) setOpen(true)
   }
+  const focusField = useEffectEvent(() => focusLinkedField(box.current, context.language))
   useEffect(() => {
     if (focusSeq === undefined || !onFocusBranch || !focusTarget || path.length !== focusTarget.length) return
     box.current?.scrollIntoView?.({ block: "nearest" })
-    const field = box.current?.querySelector<HTMLElement>(
-      '[data-document-text-field="true"] [contenteditable="true"], [data-document-text-field="true"] textarea:not(:disabled), [contenteditable="true"], textarea:not(:disabled), input:not(:disabled):not([type="color"])',
-    )
-    field?.focus()
+    focusField()
   }, [focusSeq, focusTarget, onFocusBranch, path.length])
   // A separator holds nothing to open.
   const empty = part.type === "SEPARATOR"

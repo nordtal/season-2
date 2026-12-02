@@ -674,6 +674,7 @@ export type TextArgs = {
   "steward.account.security": Record<string, never>
   "steward.announcements.ask": Record<string, never>
   "steward.announcements.base-template": Record<string, never>
+  "steward.announcements.base-template-note": Record<string, never>
   "steward.announcements.changed": {
     time: Arg["text"]
   }
@@ -683,6 +684,19 @@ export type TextArgs = {
   "steward.announcements.channels": Record<string, never>
   "steward.announcements.compose": Record<string, never>
   "steward.announcements.compose-unavailable": Record<string, never>
+  "steward.announcements.conflict": Record<string, never>
+  "steward.announcements.conflict-keep": Record<string, never>
+  "steward.announcements.conflict-languages": {
+    languages: Arg["text"]
+  }
+  "steward.announcements.conflict-mine": {
+    title: Arg["text"]
+  }
+  "steward.announcements.conflict-note": Record<string, never>
+  "steward.announcements.conflict-reload": Record<string, never>
+  "steward.announcements.conflict-saved": {
+    title: Arg["text"]
+  }
   "steward.announcements.delete": Record<string, never>
   "steward.announcements.delete-template": Record<string, never>
   "steward.announcements.delete-template-ask": {
@@ -702,6 +716,9 @@ export type TextArgs = {
   "steward.announcements.edit-unavailable": Record<string, never>
   "steward.announcements.edited-at": {
     time: Arg["text"]
+  }
+  "steward.announcements.editing": {
+    languages: Arg["text"]
   }
   "steward.announcements.empty": Record<string, never>
   "steward.announcements.no-channel": Record<string, never>
@@ -752,7 +769,15 @@ export type TextArgs = {
   "steward.announcements.templates": Record<string, never>
   "steward.announcements.unschedule": Record<string, never>
   "steward.announcements.untitled": Record<string, never>
+  "steward.announcements.update-ask": Record<string, never>
   "steward.announcements.update-discord": Record<string, never>
+  "steward.announcements.update-target": {
+    language: Arg["text"]
+    channel: Arg["text"]
+  }
+  "steward.announcements.update-where": {
+    targets: Arg["text"]
+  }
   "steward.announcements.updated-discord": Record<string, never>
   "steward.announcements.use-template": Record<string, never>
   "steward.announcements.where": {
@@ -1770,6 +1795,7 @@ export type TextArgs = {
   }
   "steward.npcs.answers": Record<string, never>
   "steward.npcs.arrange": Record<string, never>
+  "steward.npcs.arranged": Record<string, never>
   "steward.npcs.back": Record<string, never>
   "steward.npcs.browser-preview": Record<string, never>
   "steward.npcs.cancel-play": Record<string, never>
@@ -1863,6 +1889,7 @@ export type TextArgs = {
     language: Arg["choice"]
   }
   "steward.npcs.next-page": Record<string, never>
+  "steward.npcs.no-german-name": Record<string, never>
   "steward.npcs.no-icon": Record<string, never>
   "steward.npcs.no-match": Record<string, never>
   "steward.npcs.no-text": Record<string, never>
@@ -1899,6 +1926,7 @@ export type TextArgs = {
   }
   "steward.npcs.plate-note": Record<string, never>
   "steward.npcs.play": Record<string, never>
+  "steward.npcs.playthrough-keys": Record<string, never>
   "steward.npcs.portrait": Record<string, never>
   "steward.npcs.portrait-not-saved": Record<string, never>
   "steward.npcs.portrait-pending": Record<string, never>
@@ -1965,6 +1993,15 @@ export type TextArgs = {
   }
   "steward.npcs.problems-heading": Record<string, never>
   "steward.npcs.publish": Record<string, never>
+  "steward.npcs.publish-ask": {
+    name: Arg["text"]
+  }
+  "steward.npcs.publish-first": {
+    name: Arg["text"]
+  }
+  "steward.npcs.publish-note": {
+    count: Arg["number"]
+  }
   "steward.npcs.published": {
     name: Arg["text"]
     version: Arg["number"]
@@ -3359,6 +3396,15 @@ export type TextArgs = {
   "steward.texts.block-announcement-template": {
     id: Arg["number"]
   }
+  "steward.texts.block-breaks": {
+    consumer: Arg["text"]
+    language: Arg["text"]
+    issue: Arg["text"]
+  }
+  "steward.texts.block-broken": {
+    issue: Arg["text"]
+  }
+  "steward.texts.block-checking": Record<string, never>
   "steward.texts.block-delete": Record<string, never>
   "steward.texts.block-delete-confirm": {
     block: Arg["text"]
@@ -3372,9 +3418,14 @@ export type TextArgs = {
   "steward.texts.block-impact-after": Record<string, never>
   "steward.texts.block-impact-before": Record<string, never>
   "steward.texts.block-impact-none": Record<string, never>
-  "steward.texts.block-in-use": Record<string, never>
+  "steward.texts.block-in-use": {
+    count: Arg["number"]
+  }
   "steward.texts.block-key": Record<string, never>
   "steward.texts.block-key-invalid": Record<string, never>
+  "steward.texts.block-missing-language": {
+    language: Arg["text"]
+  }
   "steward.texts.block-name": Record<string, never>
   "steward.texts.block-name-required": Record<string, never>
   "steward.texts.block-parameters": Record<string, never>

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, type KeyboardEvent } from "react"
 
 import type { Npc, NpcMenu } from "@/lib/api"
 import { ordered, stepNumbers, stepOf, type Language } from "@/lib/npc"
@@ -17,7 +17,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 
 type Position = { step: string; page: number } | { menu?: string }
 
-/** Follows the current draft from any step without changing the canvas selection or publishing it. */
+/**
+ * Follows the current draft from any step without changing the canvas selection or publishing it. The step picker
+ * names the step the playthrough is on. Space or Enter continues, and a number key picks that answer.
+ */
 export function DialoguePlaythrough({
   npc,
   selected,
@@ -47,6 +50,27 @@ export function DialoguePlaythrough({
     else if (destination.next) enter(destination.next)
     else setPosition({})
   }
+  /** Continues past the page shown: to the next page, or where a step without answers leads. */
+  const proceed = () => {
+    if (!step) return
+    if (page + 1 < step.pages.length) setPosition({ step: step.id, page: page + 1 })
+    else if (step.answers.length === 0) advance(step)
+  }
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || !step) return
+    const control = event.target instanceof HTMLElement && event.target.closest("button, [role=combobox], input")
+    if ((event.key === " " || event.key === "Enter") && !control) {
+      event.preventDefault()
+      proceed()
+      return
+    }
+    const number = /^[1-9]$/.test(event.key) ? Number(event.key) : 0
+    const answer = page + 1 >= step.pages.length ? step.answers[number - 1] : undefined
+    if (answer !== undefined) {
+      event.preventDefault()
+      advance(answer)
+    }
+  }
 
   return (
     <ResponsiveDialog
@@ -55,14 +79,23 @@ export function DialoguePlaythrough({
         if (!open) onClose()
       }}
     >
-      <ResponsiveDialogContent className="sm:max-w-lg" aria-describedby={undefined}>
+      <ResponsiveDialogContent
+        className="sm:max-w-lg"
+        aria-describedby={undefined}
+        onKeyDown={onKeyDown}
+        onOpenAutoFocus={(event) => {
+          // The step picker would take the first focus and swallow Space and Enter, which continue the dialogue.
+          event.preventDefault()
+          if (event.target instanceof HTMLElement) event.target.focus({ preventScroll: true })
+        }}
+      >
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>{t("steward.npcs.browser-preview")}</ResponsiveDialogTitle>
         </ResponsiveDialogHeader>
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <Select
-              value={start}
+              value={step?.id ?? start}
               onValueChange={(id) => {
                 setStart(id)
                 enter(id)
@@ -83,6 +116,7 @@ export function DialoguePlaythrough({
               {t("steward.npcs.preview-restart")}
             </Button>
           </div>
+          <p className="text-caption text-muted-foreground">{t("steward.npcs.playthrough-keys")}</p>
           {step ? (
             <>
               <DialoguePreview npc={npc} step={step} pageIndex={page} language={language} measured={measured} />

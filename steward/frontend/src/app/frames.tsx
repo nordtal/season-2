@@ -1,5 +1,5 @@
 import { useSaveShortcut } from "@/lib/draft-scope"
-import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router"
+import { Link, Outlet, useNavigate, useRouter, useRouterState } from "@tanstack/react-router"
 import { ListIcon, MagnifyingGlassIcon, SidebarIcon, XIcon } from "@/components/ui/icons"
 import { createContext, useEffect, useRef, useState, type Ref } from "react"
 
@@ -269,20 +269,31 @@ const CONTENT_ID = "content"
 function Content({ className }: { className: string }) {
   const pathname = useRouterState({ select: (state) => (state.resolvedLocation ?? state.location).pathname })
   const shown = useRef<string | undefined>(undefined)
+  const router = useRouter()
+  /** The focus before the page changed. A new page may focus one of its fields while it mounts, before the effect below. */
+  const opener = useRef<Element | null>(null)
+  useEffect(
+    () =>
+      router.subscribe("onBeforeNavigate", () => {
+        opener.current = document.activeElement
+      }),
+    [router],
+  )
   /**
    * A new page takes the focus to its title once the title renders, unless the page put the focus on one of its own
    * controls first. The control that opened the page, such as a list row, does not count as the page's own.
    */
   useEffect(() => {
-    const before = shown.current
+    const previous = shown.current
     shown.current = pathname
-    if (before === undefined || before === pathname) return undefined
+    if (previous === undefined || previous === pathname) return undefined
     const main = document.getElementById(CONTENT_ID)
     if (!main) return undefined
-    const opener = document.activeElement
+    const opened = opener.current ?? document.activeElement
+    opener.current = null
     const settle = () => {
       const active = document.activeElement
-      if (active instanceof HTMLElement && active !== opener && active !== main && main.contains(active)) return true
+      if (active instanceof HTMLElement && active !== opened && active !== main && main.contains(active)) return true
       const title = main.querySelector<HTMLElement>("h1")
       if (!title) return false
       focusTitle(title)

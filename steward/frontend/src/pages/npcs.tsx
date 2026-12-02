@@ -8,7 +8,7 @@ import { api, type CommandAsked, type Npc, type NpcView } from "@/lib/api"
 import { notify } from "@/lib/notify"
 import { blankNpc, duplicateNpcDraft } from "@/lib/npc"
 import { npcPath } from "@/lib/npc-paths"
-import { readNpcDraft, setNpcDraft, useNpcDraft, useNpcDraftIds } from "@/lib/npc-drafts"
+import { readNpcDraft, setNpcDraft, startNpcDraft, useNpcDraft, useNpcDraftIds } from "@/lib/npc-drafts"
 import { finalRun } from "@/lib/queries-commands"
 import { useNpcs, useRemoveNpc } from "@/lib/queries-npcs"
 import { message, t } from "@/lib/texts"
@@ -129,6 +129,10 @@ function NpcNameCell({ row }: { row: Row }) {
           <span lang="de" className="truncate text-xs text-muted-foreground">
             {de}
           </span>
+        ) : de === "" ? (
+          <span className="flex">
+            <StatusBadge tone="warn">{t("steward.npcs.no-german-name")}</StatusBadge>
+          </span>
         ) : null}
       </span>
     </div>
@@ -196,7 +200,7 @@ export function NpcsPage() {
 
   const create = () => {
     const id = crypto.randomUUID()
-    setNpcDraft(id, { npc: blankNpc(id), base: 0 })
+    startNpcDraft(id, { npc: blankNpc(id), base: 0 })
     void navigate(npcPath(id))
   }
 
@@ -318,7 +322,7 @@ function NpcList() {
       id,
       allRows.map((entry) => entry.npc),
     )
-    setNpcDraft(id, { npc: draft, base: 0 })
+    startNpcDraft(id, { npc: draft, base: 0 })
     toast.success(t("steward.npcs.duplicated-draft", { name: npcTitle(draft) }))
     void navigate(npcPath(id))
   }

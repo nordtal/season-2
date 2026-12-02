@@ -60,8 +60,10 @@ class AnnouncementBookIntegrationTest {
         assertEquals(BYE, draft.document());
         assertEquals(
                 List.of(
-                        new AnnouncementBook.Target("de", "333", AnnouncementBook.Delivery.UNSENT, null, null, null),
-                        new AnnouncementBook.Target("en", "222", AnnouncementBook.Delivery.UNSENT, null, null, null)),
+                        new AnnouncementBook.Target(
+                                "de", "333", AnnouncementBook.Delivery.UNSENT, null, null, null, false),
+                        new AnnouncementBook.Target(
+                                "en", "222", AnnouncementBook.Delivery.UNSENT, null, null, null, false)),
                 draft.targets());
 
         final AnnouncementBook.Sent sent = steward.send(id, ADMIN, WITHIN).orElseThrow();
@@ -113,6 +115,12 @@ class AnnouncementBookIntegrationTest {
         final AnnouncementBook.Sent edited =
                 steward.editSent(id, BYE, ADMIN, WITHIN).orElseThrow();
         assertEquals(List.of("en"), edited.languages());
+        assertTrue(
+                steward.find(id).orElseThrow().targets().get(1).editing(),
+                "the queued edit shows before the bot claims it");
+        assertFalse(
+                steward.find(id).orElseThrow().targets().get(0).editing(),
+                "a language without a message is not edited");
         final Request<BotRequest> editReq = bot.claim().orElseThrow();
         assertEquals(
                 new BotRequest.EditAnnouncement(
@@ -127,6 +135,7 @@ class AnnouncementBookIntegrationTest {
         final AnnouncementBook.Announcement afterEdit = steward.find(id).orElseThrow();
         assertEquals(BYE, afterEdit.document());
         assertNotNull(afterEdit.targets().get(1).editedAt());
+        assertFalse(afterEdit.targets().get(1).editing(), "a settled edit no longer waits");
         assertNull(afterEdit.targets().get(1).lastError());
     }
 

@@ -97,9 +97,9 @@ export function Mark({
     return <TERM_ICON.voiceChannel aria-hidden className="size-4 shrink-0 text-muted-foreground" />
   if (choice.channel === "text")
     return <TERM_ICON.textChannel aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-  // A value with neither an icon nor a registry draws no mark rather than an empty square.
-  if (icons === undefined || (choice.icon === undefined && registry === undefined)) return null
-  if (choice.icon === undefined && registry !== undefined) {
+  if (choice.icon !== undefined && icons !== undefined) return <GameIcon icons={icons} item={choice.icon} size={size} />
+  // A value of a registry without its own icon, or before the icons load, draws the registry's generic mark.
+  if (registry !== undefined) {
     const Generic = GENERIC[registry] ?? TERM_ICON.item
     return (
       <span aria-hidden className="flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
@@ -107,7 +107,8 @@ export function Mark({
       </span>
     )
   }
-  return <GameIcon icons={icons} item={choice.icon} size={size} />
+  // A value with neither a drawable icon nor a registry draws no mark rather than an empty square.
+  return null
 }
 
 function Chip({
@@ -373,7 +374,6 @@ export function ReferencePicker({
           multi={multi}
           clearable={!multi && reference.optional && values.some((value) => value !== "")}
           hideInlineId={isSnowflakeRef}
-          keyboardSearch={isRole}
           action={action === undefined ? undefined : <PickerClose value={() => setOpen(false)}>{action}</PickerClose>}
           onPick={pick}
           onAddAll={(ids) => onChange([...values, ...ids.filter((candidate) => !values.includes(candidate))])}
@@ -494,7 +494,6 @@ function Options({
   multi,
   clearable,
   hideInlineId = false,
-  keyboardSearch = false,
   action,
   onPick,
   onAddAll,
@@ -507,14 +506,14 @@ function Options({
   multi: boolean
   clearable: boolean
   hideInlineId?: boolean
-  keyboardSearch?: boolean
   action?: ReactNode
   onPick: (choice: Choice) => void
   onAddAll: (ids: string[]) => void
   onClear: () => void
 }) {
   const [query, setQuery] = useState("")
-  const firstResult = useRef<HTMLButtonElement>(null)
+  const search = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLDivElement>(null)
   const [namespace, setNamespace] = useState(ALL)
   const [tag, setTag] = useState(ALL)
   const namespaces = useMemo(() => namespacesOf(choices.choices), [choices.choices])
@@ -533,19 +532,20 @@ function Options({
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <FilterBar>
         <SearchField
+          inputRef={search}
           value={query}
           onValueChange={setQuery}
           label={t("steward.settings.search-in", { what: label })}
-          onKeyDown={
-            keyboardSearch
-              ? (event) => {
-                  if (event.key === "ArrowDown" && firstResult.current) {
-                    event.preventDefault()
-                    firstResult.current.focus()
-                  }
-                }
-              : undefined
-          }
+          onKeyDown={(event) => {
+            const first = options(list.current)[0]
+            if (event.key === "ArrowDown" && first) {
+              event.preventDefault()
+              first.focus()
+            } else if (event.key === "Enter" && !multi && filtered[0] !== undefined) {
+              event.preventDefault()
+              onPick(filtered[0])
+            }
+          }}
         />
         {action}
       </FilterBar>
@@ -599,9 +599,20 @@ function Options({
         </div>
       ) : null}
       <div
+        ref={list}
         role="listbox"
         aria-label={label}
         aria-multiselectable={multi}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
+          const all = options(list.current)
+          const at = all.findIndex((option) => option === document.activeElement)
+          if (at < 0) return
+          event.preventDefault()
+          const next = all[at + (event.key === "ArrowDown" ? 1 : -1)]
+          if (next) next.focus()
+          else if (event.key === "ArrowUp") search.current?.focus()
+        }}
         className="-mx-1 max-h-list min-h-0 flex-1 overflow-y-auto sm:max-h-96 in-data-[slot=drawer-content]:max-h-none"
       >
         {clearable ? (
@@ -615,12 +626,11 @@ function Options({
             {t("steward.settings.none")}
           </button>
         ) : null}
-        {filtered.slice(0, SHOWN).map((choice, index) => {
+        {filtered.slice(0, SHOWN).map((choice) => {
           const on = selected.has(choice.id)
           const option = (
             <button
               key={choice.id}
-              ref={index === 0 ? firstResult : undefined}
               type="button"
               role="option"
               aria-selected={on}
@@ -664,4 +674,9 @@ function Options({
       </div>
     </div>
   )
+}
+
+/** The options of a picker's list, in the order they show, which the arrow keys move through. */
+function options(list: HTMLElement | null): HTMLButtonElement[] {
+  return [...(list?.querySelectorAll<HTMLButtonElement>("button[role=option]") ?? [])]
 }

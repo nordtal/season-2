@@ -13,7 +13,12 @@ function List() {
   useEffect(() => {
     seen.state = state
   })
-  return <p>{`${state.filter("world")}|${state.sort.key}|${state.sort.descending}|${state.pageIndex}`}</p>
+  return (
+    <>
+      <p>{`${state.filter("world")}|${state.sort.key}|${state.sort.descending}|${state.pageIndex}`}</p>
+      <p>{`typed:${state.q}|settled:${state.settled}|after:${state.after ?? ""}`}</p>
+    </>
+  )
 }
 
 function draw(at: string) {
@@ -30,7 +35,7 @@ function draw(at: string) {
   const history = createMemoryHistory({ initialEntries: [at] })
   const router = createRouter({ routeTree: root.addChildren([page]), history })
   render(<RouterProvider router={router} />)
-  return history
+  return { history, router }
 }
 
 afterEach(() => {
@@ -51,7 +56,7 @@ describe("useListState", () => {
   })
 
   it("writes a filter and an order to the URL, keeps other keys and goes back to the first page", async () => {
-    const history = draw("/list?tab=x&after=c2")
+    const { history } = draw("/list?tab=x&after=c2")
     await screen.findByText("|name|false|1")
     act(() => seen.state?.setFilter("world", "end"))
     await waitFor(() => expect(history.location.search).toBe("?tab=x&world=end"))
@@ -61,5 +66,50 @@ describe("useListState", () => {
     await waitFor(() => expect(history.location.search).toBe("?tab=x&world=end&sort=-name"))
     act(() => seen.state?.setSort({ key: "name", descending: false }))
     await waitFor(() => expect(history.location.search).toBe("?tab=x&world=end"))
+  })
+
+  it("follows a query and a cursor that a navigation brings, and keeps them in the URL", async () => {
+    const { history } = draw("/list?q=old")
+    await screen.findByText("typed:old|settled:old|after:")
+    act(() => history.push("/list?q=new&after=c2"))
+    expect(await screen.findByText("typed:new|settled:new|after:c2")).toBeTruthy()
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(history.location.search).toBe("?q=new&after=c2")
+    expect(screen.getByText("typed:new|settled:new|after:c2")).toBeTruthy()
+  })
+
+  it("keeps the page's number and earlier cursors across a reload, so Previous goes back one page", async () => {
+    const { history } = draw("/list")
+    await screen.findByText("|name|false|0")
+    act(() => seen.state?.nextPage("c1"))
+    await screen.findByText("|name|false|1")
+    act(() => seen.state?.nextPage("c2"))
+    await screen.findByText("|name|false|2")
+    expect(history.location.search).toBe("?after=c2&page=3")
+
+    const reloaded = history.location
+    cleanup()
+    const again = createMemoryHistory({ initialEntries: [reloaded.href] })
+    again.replace(reloaded.href, reloaded.state)
+    const root = createRootRoute()
+    const page = createRoute({
+      getParentRoute: () => root,
+      path: "/list",
+      component: List,
+      validateSearch: (raw: Record<string, unknown>) => listSearch(raw, FILTERS),
+    })
+    render(<RouterProvider router={createRouter({ routeTree: root.addChildren([page]), history: again })} />)
+    await screen.findByText("|name|false|2")
+    act(() => seen.state?.previousPage())
+    await screen.findByText("|name|false|1")
+    expect(again.location.search).toBe("?after=c1&page=2")
+  })
+
+  it("starts over at the first page on Previous from a shared link that names no earlier cursors", async () => {
+    const { history } = draw("/list?after=c2&page=3")
+    await screen.findByText("|name|false|2")
+    act(() => seen.state?.previousPage())
+    await screen.findByText("|name|false|0")
+    expect(history.location.search).toBe("")
   })
 })

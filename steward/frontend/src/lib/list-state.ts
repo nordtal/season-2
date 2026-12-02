@@ -5,8 +5,10 @@ import type { Sort } from "@/components/steward/data-table"
 import { SEARCH_DELAY_MS } from "@/components/steward/filter-bar"
 import { useDebounced } from "@/lib/use-debounced"
 
-/** The search keys of a list: its query, its order, its page cursor and one key per filter. */
-export type ListSearch<F extends string> = Partial<Record<F | "q" | "sort" | "after", string>>
+/**
+ * The search keys of a list: its query, its order, its page cursor with the page's number, and one key per filter.
+ */
+export type ListSearch<F extends string> = Partial<Record<F | "q" | "sort" | "after" | "page", string>>
 
 function text(value: unknown): string | undefined {
   if (typeof value === "string") return value === "" ? undefined : value
@@ -18,7 +20,7 @@ function text(value: unknown): string | undefined {
 /** Picks a list's keys out of a route's raw search, for its `validateSearch`. */
 export function listSearch<F extends string>(raw: Record<string, unknown>, filters: readonly F[]): ListSearch<F> {
   const picked: ListSearch<F> = {}
-  for (const key of ["q", "sort", "after", ...filters] as const) {
+  for (const key of ["q", "sort", "after", "page", ...filters] as const) {
     const value = text(raw[key])
     if (value !== undefined) picked[key] = value
   }
@@ -35,6 +37,9 @@ function sortText(sort: Sort, fallback: Sort): string | undefined {
   return sort.descending ? `-${sort.key}` : sort.key
 }
 
+/** The key of the history entry's state that holds the cursors of the pages before the one shown. */
+const TRAIL = "listTrail"
+
 /** Each page's own search type differs, so this writes the URL through the router's own serializer. */
 function writeSearch(
   {
@@ -42,15 +47,26 @@ function writeSearch(
     pathname,
     router,
   }: { search: Record<string, unknown>; pathname: string; router: ReturnType<typeof useRouter> },
-  changes: Record<string, string | undefined>,
+  changes: Record<string, string | number | undefined>,
+  trail: readonly string[] = [],
 ) {
   const next: Record<string, unknown> = { ...search }
   for (const [key, value] of Object.entries(changes)) {
     if (value === undefined || value === "") delete next[key]
     else next[key] = value
   }
-  router.history.replace(pathname + router.options.stringifySearch(next))
+  router.history.replace(pathname + router.options.stringifySearch(next), { [TRAIL]: [...trail] })
 }
+
+/** The cursors that the history entry's state holds for the pages before the one shown. */
+function trailOf(state: unknown): string[] {
+  if (typeof state !== "object" || state === null || !(TRAIL in state)) return []
+  const trail: unknown = state[TRAIL]
+  return Array.isArray(trail) ? trail.filter((cursor): cursor is string => typeof cursor === "string") : []
+}
+
+/** The search changes that go back to a list's first page. */
+const FIRST_PAGE = { after: undefined, page: undefined }
 
 /** The order of a list that has no sortable column. */
 const UNSORTED: Sort = { key: "", descending: false }
@@ -93,59 +109,65 @@ export function useListState<F extends string>({
 }): ListState<F> {
   const search: Record<string, unknown> = useSearch({ strict: false })
   const pathname = useLocation({ select: (location) => location.pathname })
+  const state = useLocation({ select: (location) => location.state })
   const router = useRouter()
   const url = listSearch(search, keys)
+  const urlQ = url.q ?? ""
 
-  const [q, setTyped] = useState(url.q ?? "")
-  const settled = useDebounced(q, SEARCH_DELAY_MS)
-  const [cursors, setCursors] = useState<string[]>(() => (url.after ? ["", url.after] : [""]))
+  // The typed text follows a query that a navigation brings, and the URL follows the typed text once it rests.
+  const [q, setTyped] = useState(urlQ)
+  const [adopted, setAdopted] = useState(urlQ)
+  if (urlQ !== adopted) {
+    setAdopted(urlQ)
+    if (urlQ !== q.trim()) setTyped(urlQ)
+  }
+  const resting = useDebounced(q, SEARCH_DELAY_MS)
 
   const latest = useRef({ search, pathname, router })
   useEffect(() => {
     latest.current = { search, pathname, router }
   })
-  const write = (changes: Record<string, string | undefined>) => writeSearch(latest.current, changes)
-  const firstPage = () => setCursors([""])
-
-  const settledInUrl = text(search.q) ?? ""
+  const write = (changes: Record<string, string | number | undefined>, trail?: readonly string[]) =>
+    writeSearch(latest.current, changes, trail)
   useEffect(() => {
-    if (settled.trim() === settledInUrl) return
-    writeSearch(latest.current, { q: settled.trim(), after: undefined })
-  }, [settled, settledInUrl])
+    // A debounce that still holds the text from before a navigation is no edit.
+    if (resting !== q) return
+    const next = resting.trim()
+    if (next === urlQ) return
+    writeSearch(latest.current, { q: next, ...FIRST_PAGE })
+  }, [resting, q, urlQ])
 
   const filter = (key: F) => url[key] ?? ""
   const sort = sortOf(url.sort, fallback)
-  const pageIndex = cursors.length - 1
+  const after = url.after
+  const number = Number(url.page)
+  const pageIndex = after === undefined ? 0 : Number.isInteger(number) && number > 1 ? number - 1 : 1
+  // The cursors of the pages before this one, when this history entry walked here.
+  const stored = trailOf(state)
+  const trail = stored.length === pageIndex - 1 ? stored : undefined
 
   return {
     q,
-    settled: settled.trim(),
-    setQ: (next) => {
-      setTyped(next)
-      firstPage()
-    },
+    settled: urlQ,
+    setQ: setTyped,
     filter,
-    setFilter: (key, value) => {
-      firstPage()
-      write({ [key]: value, after: undefined })
-    },
+    setFilter: (key, value) => write({ [key]: value, ...FIRST_PAGE }),
     active: keys.filter((key) => filter(key) !== "").length,
     narrowed: q.trim() !== "" || keys.some((key) => filter(key) !== ""),
     sort,
-    setSort: (next) => {
-      firstPage()
-      write({ sort: sortText(next, fallback), after: undefined })
-    },
-    after: cursors[pageIndex] || undefined,
+    setSort: (next) => write({ sort: sortText(next, fallback), ...FIRST_PAGE }),
+    after,
     pageIndex,
     nextPage: (cursor) => {
-      setCursors((stack) => [...stack, cursor])
-      write({ after: cursor })
+      write({ after: cursor, page: pageIndex + 2 }, after === undefined ? [] : [...(trail ?? []), after])
     },
     previousPage: () => {
-      const stack = cursors.length > 1 ? cursors.slice(0, -1) : cursors
-      setCursors(stack)
-      write({ after: stack.at(-1) })
+      // A shared link names no earlier cursors, so its Previous starts over at the first page.
+      if (pageIndex <= 1 || trail === undefined) {
+        write(FIRST_PAGE)
+        return
+      }
+      write({ after: trail.at(-1), page: pageIndex }, trail.slice(0, -1))
     },
   }
 }

@@ -23,14 +23,11 @@ import { Failure, QueryState, Skeleton } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/steward/data-table"
 import { AskButton } from "@/pages/operations"
-import { UpdateSchedulePanel } from "@/components/steward/settings-topics/steward-service"
-
-import { RunsTable } from "@/components/steward/runs-table"
 
 /**
  * The updates page: a header, three numbers and the lists. `update.at` is empty by default and schedules the same request that the button writes.
  */
-export function UpdatesPage() {
+export function AvailableOperations() {
   const available = useAvailable()
   const refresh = useRefreshAvailable()
   const alerts = useAlerts()
@@ -43,6 +40,7 @@ export function UpdatesPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHead
+        headingLevel={2}
         title={t("steward.updates.title")}
         state={
           alertsUnavailable ? (
@@ -106,12 +104,6 @@ export function UpdatesPage() {
       <Available />
 
       <PlanNotes />
-
-      <div id="update-schedule" className="scroll-mt-4">
-        <UpdateSchedulePanel />
-      </div>
-
-      <RunsTable section="updates" />
     </div>
   )
 }

@@ -18,6 +18,7 @@ import eu.nordtal.season.database.payment.PaymentsQuery;
 import eu.nordtal.season.database.payment.PaymentsSlice;
 import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.steward.QueryLimit;
+import eu.nordtal.season.steward.auth.ActorRef;
 import eu.nordtal.season.steward.auth.DiscordAuth;
 import eu.nordtal.season.steward.data.Data;
 import io.javalin.http.BadRequestResponse;
@@ -43,6 +44,7 @@ import org.jspecify.annotations.Nullable;
 public final class RosterRoutes {
 
     private final Data data;
+    private final ActorRef.Resolver actors;
     private final AdminTree admins;
     private final Messages texts;
     private final Function<Context, DiscordAuth.Account> accounts;
@@ -51,8 +53,10 @@ public final class RosterRoutes {
             final Data data,
             final AdminTree admins,
             final Messages texts,
-            final Function<Context, DiscordAuth.Account> accounts) {
+            final Function<Context, DiscordAuth.Account> accounts,
+            final ActorRef.Resolver actors) {
         this.data = data;
+        this.actors = actors;
         this.admins = admins;
         this.texts = texts;
         this.accounts = accounts;
@@ -66,7 +70,8 @@ public final class RosterRoutes {
             int total,
             @Nullable String next,
             Map<String, String> adminNames,
-            Map<String, Integer> revocableBranchSizes) {}
+            Map<String, Integer> revocableBranchSizes,
+            Map<String, Instant> openPaymentDeadlines) {}
 
     /**
      * One person together with the admin metadata that the detail view needs without loading the whole roster.
@@ -104,10 +109,27 @@ public final class RosterRoutes {
                 }
             }
             ctx.json(new PeopleView(
-                    page.items(), page.total(), page.next(), Map.copyOf(adminNames), Map.copyOf(revocable)));
+                    page.items(),
+                    page.total(),
+                    page.next(),
+                    Map.copyOf(adminNames),
+                    Map.copyOf(revocable),
+                    openPaymentDeadlines(page.items())));
         } catch (final IllegalArgumentException | DateTimeParseException refused) {
             throw new BadRequestResponse("invalid people query parameters");
         }
+    }
+
+    private Map<String, Instant> openPaymentDeadlines(final List<Person> people) {
+        final Set<DiscordId> ids = people.stream().map(Person::discordId).collect(java.util.stream.Collectors.toSet());
+        final Map<String, Instant> deadlines = new HashMap<>();
+        if (!ids.isEmpty()) {
+            data.payments().allOpen().stream()
+                    .filter(payment -> ids.contains(payment.discordId()))
+                    .forEach(payment -> deadlines.merge(
+                            payment.discordId().value(), payment.expires(), (a, b) -> a.isBefore(b) ? a : b));
+        }
+        return deadlines;
     }
 
     private void addResolvedName(final Map<String, String> names, final @Nullable String discordId) {
@@ -178,7 +200,7 @@ public final class RosterRoutes {
         } catch (final IllegalArgumentException | DateTimeParseException refused) {
             throw new BadRequestResponse("after is the next cursor of a page of the journal");
         }
-        ctx.json(JournalPage.of(page, terms));
+        ctx.json(JournalPage.of(page, terms, actors));
     }
 
     private static JournalStream.Filter journalFilter(final Context ctx) {
@@ -288,26 +310,10 @@ public final class RosterRoutes {
             return null;
         }
         try {
-            return data.access()
-                    .personOf(DiscordId.of(discordId))
-                    .map(RosterRoutes::displayNameOf)
-                    .orElse(discordId);
+            return actors.name(DiscordId.of(discordId)).orElse(discordId);
         } catch (final IllegalArgumentException invalid) {
             return discordId;
         }
-    }
-
-    private static String displayNameOf(final Person person) {
-        if (person.discordDisplayName() != null && !person.discordDisplayName().isBlank()) {
-            return person.discordDisplayName();
-        }
-        if (person.discordUsername() != null && !person.discordUsername().isBlank()) {
-            return person.discordUsername();
-        }
-        if (person.mcName() != null && !person.mcName().isBlank()) {
-            return person.mcName();
-        }
-        return person.discordId().value();
     }
 
     private static Set<String> adminsBelow(final List<AdminTree.Admin> tree, final String rootId) {

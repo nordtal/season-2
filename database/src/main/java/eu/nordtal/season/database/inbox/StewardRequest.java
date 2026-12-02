@@ -11,7 +11,7 @@ public sealed interface StewardRequest {
 
     /** The run inbox table. The proxy and the bot's feed follow its rows on the same channel. */
     InboxTable<StewardRequest> TABLE = InboxTable.of("steward_inbox", Channel.UPDATE, StewardRequest.class)
-            .withRows(Update.class, Restore.class, RemovePlugin.class, SwitchMode.class);
+            .withRows(Update.class, Restore.class, RemovePlugin.class, SwitchMode.class, Rollback.class);
 
     /**
      * Installs what is new and restarts what needs it.
@@ -44,7 +44,15 @@ public sealed interface StewardRequest {
      *
      * @param archive the file name of the archive in the backup directory, which the asker types back to confirm
      */
-    record Restore(String archive) implements StewardRequest {
+    record Restore(String archive, @Nullable Boolean backupFirst) implements StewardRequest {
+
+        public Restore(final String archive) {
+            this(archive, null);
+        }
+
+        public boolean savesFirst() {
+            return !Boolean.FALSE.equals(backupFirst);
+        }
 
         public Restore {
             if (archive == null || archive.isBlank() || archive.contains("/")) {
@@ -94,6 +102,9 @@ public sealed interface StewardRequest {
 
     /** Sends the current resource pack to every player on the SMP, with no service stopped. */
     record LiveSwap() implements StewardRequest {}
+
+    /** Restores the published jars replaced by a failed update on the named service. */
+    record Rollback(long sourceRun) implements StewardRequest {}
 
     /** Records what steward-agent installed on its start because nothing of it existed. It is written when done. */
     record Install() implements StewardRequest {}

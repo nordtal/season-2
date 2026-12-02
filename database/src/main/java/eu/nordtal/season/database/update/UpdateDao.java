@@ -54,6 +54,16 @@ interface UpdateDao {
             """)
     Optional<UpdateRequest> lastHandStart(@Bind("service") String service, @Bind("since") @Nullable Instant since);
 
+    /** Returns the last failure recorded against this service. */
+    @SqlQuery(RUN + """
+            WHERE r.status = 'FAILED'
+              AND (EXISTS (SELECT 1 FROM run_service s WHERE s.run = r.id AND s.service = :service)
+                   OR EXISTS (SELECT 1 FROM run_step s WHERE s.run = r.id AND s.service = :service))
+            ORDER BY r.id DESC
+            LIMIT 1
+            """)
+    Optional<UpdateRequest> lastFailed(@Bind("service") String service);
+
     /** Returns the oldest pending or running run, which refuses a new one. */
     @SqlQuery(RUN + """
             WHERE status IN ('PENDING', 'RUNNING')
@@ -228,12 +238,9 @@ interface UpdateDao {
             WITH cancellable AS (
                 SELECT id
                 FROM steward_inbox
-                -- Exactly what countingDown() finds: the button says "Stop the countdown", and a
-                -- countdown it could not stop would be worse than no button.
-                WHERE kind <> 'START'
-                  AND (CAST(:id AS bigint) IS NULL OR id = :id)
-                  AND ((status = 'PENDING' AND scheduled_for > now())
-                       OR (status = 'RUNNING' AND countdown_end > now()))
+                WHERE (CAST(:id AS bigint) IS NULL OR id = :id)
+                  AND ((status = 'PENDING' AND (:id IS NOT NULL OR (kind <> 'START' AND scheduled_for > now())))
+                       OR (kind <> 'START' AND status = 'RUNNING' AND countdown_end > now()))
                 ORDER BY coalesce(countdown_end, scheduled_for), id
                 LIMIT 1
                 FOR UPDATE SKIP LOCKED

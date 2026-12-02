@@ -12,6 +12,11 @@ final class JournalRows {
 
     private JournalRows() {}
 
+    static void booking(
+            final Handle handle, final UUID entry, final int days, final long donation, final @Nullable String note) {
+        row(handle, "journal_booking", entry, "days", days, "donation_cents", donation, "operator_note", note);
+    }
+
     /** Inserts one row into the table of a family from the column names and values in {@code pairs}. */
     static void row(final Handle handle, final String table, final UUID entry, final @Nullable Object... pairs) {
         final StringJoiner columns = new StringJoiner(", ", "(entry, ", ")");

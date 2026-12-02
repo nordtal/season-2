@@ -11,6 +11,15 @@ import java.time.Instant;
 @Name("Payments page")
 public interface PaymentsPage {
 
+    @Name("Amount received (€)")
+    MessageRef receivedAmount();
+
+    @Name("Reason for settling by hand")
+    MessageRef settlementNote();
+
+    @Name("Keep open")
+    MessageRef keepOpen();
+
     @Name("Prices and bunq tab")
     MessageRef pricesAndBunq();
 

@@ -515,6 +515,12 @@ export type TextArgs = {
     ordered: Arg["number"]
     donation: Arg["money"]
   }
+  "journal.settle-with-note": {
+    reference: Arg["text"]
+    received: Arg["money"]
+    days: Arg["number"]
+    note: Arg["text"]
+  }
   "journal.start-game": Record<string, never>
   "journal.switch-mode": {
     from: Arg["choice"]
@@ -980,6 +986,7 @@ export type TextArgs = {
   "steward.answer.settings-refused": {
     refusal: Arg["text"]
   }
+  "steward.answer.settle-evidence": Record<string, never>
   "steward.answer.sign-in-elsewhere": Record<string, never>
   "steward.answer.sign-in-refused": {
     status: Arg["number"]
@@ -1017,7 +1024,6 @@ export type TextArgs = {
     folder: Arg["text"]
   }
   "steward.backups.accounts": Record<string, never>
-  "steward.backups.all-backups": Record<string, never>
   "steward.backups.all-partial": Record<string, never>
   "steward.backups.archive": Record<string, never>
   "steward.backups.archive-actions": {
@@ -1047,6 +1053,7 @@ export type TextArgs = {
   "steward.backups.copy-failed": Record<string, never>
   "steward.backups.database": Record<string, never>
   "steward.backups.database-filter": Record<string, never>
+  "steward.backups.database-outage": Record<string, never>
   "steward.backups.database-replaced": Record<string, never>
   "steward.backups.destination-saved": Record<string, never>
   "steward.backups.disconnect": Record<string, never>
@@ -1102,6 +1109,7 @@ export type TextArgs = {
   "steward.backups.restore": Record<string, never>
   "steward.backups.restore-target": Record<string, never>
   "steward.backups.runs": Record<string, never>
+  "steward.backups.save-first": Record<string, never>
   "steward.backups.schedule-storage": Record<string, never>
   "steward.backups.series": {
     series: Arg["choice"]
@@ -1128,6 +1136,7 @@ export type TextArgs = {
   "steward.backups.took": Record<string, never>
   "steward.backups.type": Record<string, never>
   "steward.backups.unknown": Record<string, never>
+  "steward.backups.volume-outage": Record<string, never>
   "steward.backups.volume-plugins": {
     service: Arg["text"]
   }
@@ -2071,7 +2080,7 @@ export type TextArgs = {
   "steward.operations.added": {
     size: Arg["text"]
   }
-  "steward.operations.all-updates": Record<string, never>
+  "steward.operations.all-kinds": Record<string, never>
   "steward.operations.archives-pruned": {
     count: Arg["number"]
   }
@@ -2084,6 +2093,7 @@ export type TextArgs = {
   "steward.operations.ask-warning": {
     kind: Arg["choice"]
   }
+  "steward.operations.available": Record<string, never>
   "steward.operations.cancel": Record<string, never>
   "steward.operations.cancelled": {
     run: Arg["number"]
@@ -2168,6 +2178,7 @@ export type TextArgs = {
     stage: Arg["choice"]
   }
   "steward.operations.still-running": Record<string, never>
+  "steward.operations.title": Record<string, never>
   "steward.operations.under-way": {
     kind: Arg["text"]
     run: Arg["number"]
@@ -2242,6 +2253,7 @@ export type TextArgs = {
     amount: Arg["text"]
   }
   "steward.payments.filter": Record<string, never>
+  "steward.payments.keep-open": Record<string, never>
   "steward.payments.no-match": Record<string, never>
   "steward.payments.no-payment": {
     reference: Arg["text"]
@@ -2269,6 +2281,7 @@ export type TextArgs = {
     to: Arg["number"]
     total: Arg["number"]
   }
+  "steward.payments.received-amount": Record<string, never>
   "steward.payments.reference": Record<string, never>
   "steward.payments.requested": Record<string, never>
   "steward.payments.requests": Record<string, never>
@@ -2292,6 +2305,7 @@ export type TextArgs = {
     days: Arg["number"]
     until: Arg["instant"]
   }
+  "steward.payments.settlement-note": Record<string, never>
   "steward.payments.state": {
     status: Arg["choice"]
   }
@@ -2342,6 +2356,7 @@ export type TextArgs = {
   }
   "steward.people.edit-playtime": Record<string, never>
   "steward.people.edit-spins": Record<string, never>
+  "steward.people.editor-link-required": Record<string, never>
   "steward.people.editor-not-opened": Record<string, never>
   "steward.people.editor-opened": {
     server: Arg["text"]
@@ -2448,6 +2463,7 @@ export type TextArgs = {
     exempted: Arg["choice"]
     name: Arg["text"]
   }
+  "steward.people.payment-open": Record<string, never>
   "steward.people.periods": Record<string, never>
   "steward.people.person": Record<string, never>
   "steward.people.playtime": Record<string, never>
@@ -2830,6 +2846,8 @@ export type TextArgs = {
   }
   "steward.service-page.console": Record<string, never>
   "steward.service-page.cpu": Record<string, never>
+  "steward.service-page.diagnostic-tail": Record<string, never>
+  "steward.service-page.diagnostic-unavailable": Record<string, never>
   "steward.service-page.disk": Record<string, never>
   "steward.service-page.download": Record<string, never>
   "steward.service-page.exit-code": Record<string, never>
@@ -2842,6 +2860,7 @@ export type TextArgs = {
   }
   "steward.service-page.held-back": Record<string, never>
   "steward.service-page.hide-charts": Record<string, never>
+  "steward.service-page.incident": Record<string, never>
   "steward.service-page.install": {
     title: Arg["text"]
   }
@@ -2851,6 +2870,7 @@ export type TextArgs = {
   "steward.service-page.jar-version": {
     version: Arg["text"]
   }
+  "steward.service-page.last-failed-run": Record<string, never>
   "steward.service-page.last-run": Record<string, never>
   "steward.service-page.line-count": {
     lines: Arg["number"]
@@ -2914,6 +2934,10 @@ export type TextArgs = {
     name: Arg["text"]
   }
   "steward.service-page.resting-first": Record<string, never>
+  "steward.service-page.rollback": Record<string, never>
+  "steward.service-page.rollback-warning": {
+    service: Arg["text"]
+  }
   "steward.service-page.search-modrinth": Record<string, never>
   "steward.service-page.search-placeholder": Record<string, never>
   "steward.service-page.send": Record<string, never>

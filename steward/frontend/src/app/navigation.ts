@@ -195,22 +195,13 @@ export function navigation(services?: readonly Pick<Service, "service">[]): NavG
       label: t("steward.shell.page", { page: "system" }),
       entries: [
         {
-          id: "updates",
-          label: t("steward.shell.page", { page: "updates" }),
-          to: "/updates",
-          note: t("steward.shell.note", { page: "updates" }),
+          id: "operations",
+          label: t("steward.shell.page", { page: "operations" }),
+          to: "/operations",
+          note: t("steward.shell.note", { page: "operations" }),
           icon: TERM_ICON.update,
           shortcut: "g u",
-          keywords: ["update", "drift", "image", "plugin", "restart", "schedule"],
-        },
-        {
-          id: "backups",
-          label: t("steward.shell.page", { page: "backups" }),
-          to: "/backups",
-          note: t("steward.shell.note", { page: "backups" }),
-          icon: TERM_ICON.backup,
-          shortcut: "g b",
-          keywords: ["backup", "archive", "snapshot", "retention", "google drive", "offsite", "restore"],
+          keywords: ["update", "drift", "restart", "backup", "archive", "retention", "schedule", "offsite", "restore"],
         },
         {
           id: "system",

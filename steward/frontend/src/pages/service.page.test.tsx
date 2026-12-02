@@ -105,6 +105,7 @@ function draw(url: string) {
   const root = createRootRoute()
   const history = createMemoryHistory({ initialEntries: [url] })
   const routeTree = root.addChildren([
+    createRoute({ getParentRoute: () => root, path: "/runs/$id", component: () => null }),
     createRoute({
       getParentRoute: () => root,
       path: "/services/$name",
@@ -144,6 +145,39 @@ describe("ServicePage - the head and the tabs", () => {
     expect(screen.getByRole("tab", { name: /settings/i })).toBeTruthy()
     expect(screen.getByRole("tab", { name: /plugins/i })).toBeTruthy()
     expect(screen.getByText("players online")).toBeTruthy()
+  })
+
+  it("shows the incident for an exited container and offers Start and Recreate", async () => {
+    vi.stubGlobal("EventSource", SilentEventSource)
+    const base = backend(row("hunger-games", { state: "exited" }))
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      if (urlOf(input) === "/api/updates/failed/hunger-games") {
+        return Promise.resolve(
+          json(200, {
+            failed: {
+              id: 22,
+              kind: "START",
+              steps: [
+                {
+                  service: "hunger-games",
+                  outcome: "FAILED",
+                  lines: [{ key: "run.reason", args: { reason: { kind: "choice", value: "tool-failed" } } }],
+                },
+              ],
+            },
+            rollback: [],
+          }),
+        )
+      }
+      return base(input, init)
+    })
+    draw("/services/hunger-games")
+
+    const incident = within(await screen.findByRole("region", { name: "Service incident" }))
+    expect(incident.getByRole("button", { name: "Start" })).toBeTruthy()
+    expect(incident.getByRole("button", { name: "Recreate" })).toBeTruthy()
+    expect((await incident.findByRole("link", { name: "Run #22" })).getAttribute("href")).toBe("/runs/22")
+    expect(screen.queryByText("Take down")).toBeNull()
   })
 
   it("shows actionable plugin drift in the header and offers Update in Plugins", async () => {

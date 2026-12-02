@@ -156,6 +156,11 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
     }
 
     @Override
+    public Optional<UpdateRequest> lastFailed(final String service) {
+        return dao.lastFailed(service);
+    }
+
+    @Override
     public List<UpdateRequest> recent(final int limit) {
         return dao.recent(Math.max(1, limit));
     }

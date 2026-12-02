@@ -2,7 +2,7 @@
   // The app project plus node, which the tests need; it covers all of src/, since `noEmit` rules out references.
   "extends": "./tsconfig.app.json",
   "compilerOptions": {
-    "tsBuildInfoFile": "../build/tsbuildinfo/test.tsbuildinfo",
+    "tsBuildInfoFile": "./node_modules/.cache/tsbuildinfo/test.tsbuildinfo",
     "types": ["node"]
   },
   "include": ["src"],

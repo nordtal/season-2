@@ -37,6 +37,7 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { choice, since, t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
+import { IncidentBanner } from "@/components/steward/incident-banner"
 
 /**
  * What `/services/$name` keeps in its URL. Console is the default and is never written.
@@ -221,6 +222,14 @@ function ServiceView({
   const alertsUnavailable = alertsUnavailableCause(alerts)
   const serviceAlerts = alertsForService(name, currentAlerts(alerts))
   const { stateAlerts, extraAlerts } = partitionServiceAlerts(service.data, serviceAlerts)
+  const current = service.data
+  const incident =
+    current &&
+    !resting(current) &&
+    !current.hold &&
+    (stopped(current.state) ||
+      current.health === "unhealthy" ||
+      serviceAlerts.some((alert) => alert.type === "service"))
   const tabs = useServiceTabs(name, gateFirst)
   const available = useAvailable(service.data?.hasPlugins === true)
   const pluginUpdate =
@@ -298,9 +307,13 @@ function ServiceView({
             ) : null}
           </>
         }
-        actions={<ServiceActions name={name} service={service.data} pluginUpdate={pluginUpdate} />}
+        actions={
+          incident ? undefined : <ServiceActions name={name} service={service.data} pluginUpdate={pluginUpdate} />
+        }
         tabs={tabStrip}
       />
+
+      {incident ? <IncidentBanner name={name} alerts={serviceAlerts} /> : null}
 
       <TabsContent value="router" className="flex flex-col gap-4">
         <ActiveRunLine run={run} name={name} />
@@ -349,6 +362,10 @@ function ServiceView({
   )
 }
 
+function stopped(state: string): boolean {
+  return state === "exited" || state === "dead" || state === "created"
+}
+
 /**
  * Shows Update as the single visible header button (primary only when outdated), and folds Take down and Recreate into
  * the overflow menu on both desktop and phone. When held down, Start is shown in the header.
@@ -365,8 +382,8 @@ function ServiceActions({
   const [dialog, setDialog] = useState<"hold" | "recreate" | null>(null)
   const gate = useRecreateGate(name)
   const lock = useRunLock()
-  /** Take down and Start are one switch that follows `hold`. */
-  const hold = service === undefined ? undefined : service.hold ? "START" : "DOWN"
+  /** Stopped containers can be started even without an administrative hold. */
+  const hold = service === undefined ? undefined : service.hold || stopped(service.state) ? "START" : "DOWN"
   const recreatable = name !== "steward-agent"
   const HoldIcon = hold === "START" ? TERM_ICON.start : TERM_ICON.down
   const holdLabel = hold ? t("steward.operations.ask", { kind: choice(hold) }) : ""

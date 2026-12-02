@@ -20,7 +20,7 @@ interface AuditDao {
                        AS run_services,
                    rr.archive AS run_archive, rp.artifact AS run_artifact,
                    g.days AS grant_days, g.until AS grant_until, rv.grants, pt.seconds AS playtime_seconds,
-                   ul.self_service, b.days AS booked_days, b.donation_cents, k.label, k.unlocked, k.hold_seconds AS key_hold_seconds,
+                   ul.self_service, b.days AS booked_days, b.donation_cents, b.operator_note, k.label, k.unlocked, k.hold_seconds AS key_hold_seconds,
                    k.keys_left, f.hold_seconds AS factor_hold_seconds, f.keys, f.authenticator, f.sessions,
                    pu.alert, pu.channel, pu.enabled, co.command, st.setting_group, bu.bundle, pl.artifact,
                    bk.archive, bk.size_bytes, bd.email AS backup_email, bd.folder_name AS backup_folder,

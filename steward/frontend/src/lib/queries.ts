@@ -31,6 +31,7 @@ import {
   type Available,
   type Run,
   type ActiveRun,
+  type Incident,
   type PackStatus,
   type Schedule,
   type Service,
@@ -328,6 +329,23 @@ export function usePagedRuns(kinds: readonly string[], pageSize: number, enabled
   })
 }
 
+export function useServiceIncident(service: string) {
+  return useQuery({
+    queryKey: ["runs", "incident", service],
+    queryFn: () => api<Incident>(`/api/updates/failed/${encodeURIComponent(service)}`),
+    ...live("RUNS"),
+  })
+}
+
+export function useRollback() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ run, service }: { run: number; service: string }) =>
+      api<Run>(`/api/updates/${run}/rollback/${encodeURIComponent(service)}`, { method: "POST" }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["runs"] }),
+  })
+}
+
 /** The one open run, or none. An open run locks Update, Take down and Recreate everywhere. */
 export function useActiveRun(enabled = true) {
   return useQuery({
@@ -551,10 +569,10 @@ export function useInstallPlugin(service: string) {
 export function useRestore() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ archive, confirm }: { archive: string; confirm: string }) =>
+    mutationFn: ({ archive, confirm, backupFirst }: { archive: string; confirm: string; backupFirst: boolean }) =>
       api<RestoreAsked>(`/api/backups/${encodeURIComponent(archive)}/restore`, {
         method: "POST",
-        body: { confirm },
+        body: { confirm, backupFirst },
       }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["runs"] })

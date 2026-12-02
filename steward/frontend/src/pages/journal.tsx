@@ -428,7 +428,12 @@ function JournalRow({
       ) : null}
       <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         {concerns ? <span>{t("steward.journal.actor-by")}</span> : null}
-        <Actor kind={item.actor.kind} id={item.actor.person ?? ""} className="text-muted-foreground" />
+        <Actor
+          kind={item.actor.kind}
+          id={item.actor.person ?? ""}
+          name={item.actor.name}
+          className="text-muted-foreground"
+        />
       </div>
     </li>
   )

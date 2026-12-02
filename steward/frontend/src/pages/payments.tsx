@@ -30,6 +30,8 @@ import { Segmented, type SegmentedOption } from "@/components/steward/segmented"
 import { Stat } from "@/components/steward/stat"
 import { Hint, StatusBadge, Tip, type Tone } from "@/components/steward/status"
 import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { FormSection } from "@/components/steward/form-section"
@@ -77,11 +79,17 @@ function personOf(payment: PaymentRow): EntityPerson | undefined {
 }
 
 /**
- * Settles the one OPEN request of this row by hand. The bot books it as if bunq had reported it.
+ * Books the amount the operator received for this request.
  */
 function SettleAction({ payment }: { payment: PaymentRow }) {
   const settle = useSettle()
   const { reference } = payment
+  const basePrice = ((payment.amountCents - payment.donationCents) / 100).toFixed(2)
+  const [amount, setAmount] = useState(basePrice)
+  const [note, setNote] = useState("")
+  const receivedCents = Math.round(Number(amount) * 100)
+  const valid =
+    /^\d+(?:\.\d{1,2})?$/.test(amount) && receivedCents > 0 && receivedCents <= 2147483647 && note.trim() !== ""
   return (
     <AskThenAct
       trigger={
@@ -93,8 +101,15 @@ function SettleAction({ payment }: { payment: PaymentRow }) {
       title={t("steward.payments.settle-ask")}
       description={t("steward.payments.settle-note", { reference })}
       action={t("steward.payments.settle")}
+      disabled={!valid}
+      onOpenChange={(open) => {
+        if (open) {
+          setAmount(basePrice)
+          setNote("")
+        }
+      }}
       act={() =>
-        settle.mutateAsync(reference).then((result) => {
+        settle.mutateAsync({ reference, receivedCents, note: note.trim() }).then((result) => {
           if (result.outcome === "BOOKED") {
             toast.success(t("steward.payments.settled", { reference }), {
               description: t("steward.payments.settled-note", { days: result.days ?? 0, until: result.until ?? "" }),
@@ -132,6 +147,18 @@ function SettleAction({ payment }: { payment: PaymentRow }) {
             : euros(payment.amountCents)}
         </dd>
       </dl>
+      <Label className="flex flex-col items-start gap-2">
+        {t("steward.payments.received-amount")}
+        <Input
+          inputMode="decimal"
+          value={amount}
+          onChange={(event) => setAmount(event.target.value.replace(",", "."))}
+        />
+      </Label>
+      <Label className="flex flex-col items-start gap-2">
+        {t("steward.payments.settlement-note")}
+        <Input required maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} />
+      </Label>
     </AskThenAct>
   )
 }
@@ -150,6 +177,7 @@ function CancelPaymentAction({ reference }: { reference: string }) {
       title={t("steward.payments.cancel-ask")}
       description={t("steward.payments.cancel-note", { reference })}
       action={label}
+      cancel={t("steward.payments.keep-open")}
       destructive
       act={async () => {
         const { outcome } = await cancel.mutateAsync(reference)
@@ -204,9 +232,14 @@ export function PaymentsTable({
       head: t("steward.payments.reference"),
       phone: { line: 1, side: "start" },
       className: "font-mono",
-      render: (payment) => (
-        <Tip content={t("steward.payments.created", { at: payment.created })}>{payment.reference}</Tip>
-      ),
+      render: (payment) =>
+        person ? (
+          <Tip content={t("steward.payments.created", { at: payment.created })}>{payment.reference}</Tip>
+        ) : (
+          <Link to="/payments" search={{ q: payment.reference }} className="underline-offset-4 hover:underline">
+            {payment.reference}
+          </Link>
+        ),
     },
     ...(person
       ? [
@@ -220,7 +253,15 @@ export function PaymentsTable({
                 <SkeletonText width="long" className="max-w-24" />
               </div>
             ),
-            render: (payment) => <Entity id={payment.discordId} kind="discord" person={personOf(payment)} />,
+            render: (payment) => (
+              <Link
+                to="/users/$id"
+                params={{ id: payment.discordId }}
+                className="inline-flex min-w-0 max-w-full underline-offset-4 hover:underline"
+              >
+                <Entity id={payment.discordId} kind="discord" person={personOf(payment)} interactive={false} />
+              </Link>
+            ),
           } satisfies Column<PaymentRow>,
         ]
       : []),
@@ -238,16 +279,23 @@ export function PaymentsTable({
       end: true,
       phone: { line: 1, side: "end" },
       className: "tnum",
-      render: (payment) => (
-        <div className={cn("flex flex-col items-end", payment.donationCents > 0 && "py-1.5")}>
-          <span>{euros(payment.amountCents)}</span>
-          {payment.donationCents > 0 ? (
-            <Tip content={t("steward.payments.donation")} className="text-xs text-muted-foreground">
-              +{euros(payment.donationCents)}
-            </Tip>
-          ) : null}
-        </div>
-      ),
+      render: (payment) =>
+        payment.status === "PAID" ? (
+          payment.matchedCents == null ? (
+            NO_VALUE
+          ) : (
+            euros(payment.matchedCents)
+          )
+        ) : (
+          <div className={cn("flex flex-col items-end", payment.donationCents > 0 && "py-1.5")}>
+            <span>{euros(payment.amountCents)}</span>
+            {payment.donationCents > 0 ? (
+              <Tip content={t("steward.payments.donation")} className="text-xs text-muted-foreground">
+                +{euros(payment.donationCents)}
+              </Tip>
+            ) : null}
+          </div>
+        ),
     },
     {
       head: t("steward.payments.status"),
@@ -282,6 +330,7 @@ export function PaymentsTable({
       head: "",
       phone: (payment) =>
         payment.shareUrl || payment.status === "OPEN" ? { line: person ? 5 : 4, side: "wide" } : null,
+      className: "@rows:min-w-80",
       render: (payment) => (
         <div className="flex items-center justify-end gap-2">
           {payment.shareUrl ? (
@@ -323,7 +372,12 @@ type StatusChip = "" | "OVERDUE" | Payment["status"]
 /**
  * Payment requests with full-table SQL totals, server-side status and search filters, and cursor pagination.
  */
+export function paymentsSearch(search: Record<string, unknown>) {
+  return { q: typeof search.q === "string" ? search.q : undefined }
+}
+
 export function PaymentsPage() {
+  const q = useLocation({ select: (location) => paymentsSearch(location.search).q })
   const hash = useLocation({ select: (location) => location.hash })
   const navigate = useNavigate()
   const settings = ["prices-and-bunq", "payment-settings", "prices", "bunq", "bunq-polling"].includes(hash)
@@ -347,7 +401,7 @@ export function PaymentsPage() {
         }
       />
       <TabsContent value="requests">
-        <PaymentRequests />
+        <PaymentRequests key={q ?? ""} initialQuery={q ?? ""} />
       </TabsContent>
       <TabsContent value="prices-and-bunq">
         <PaymentSettingsPanels hash={hash} />
@@ -356,8 +410,8 @@ export function PaymentsPage() {
   )
 }
 
-function PaymentRequests() {
-  const [needle, setNeedle] = useState("")
+function PaymentRequests({ initialQuery }: { initialQuery: string }) {
+  const [needle, setNeedle] = useState(initialQuery)
   const [chip, setChip] = useState<StatusChip>("")
   const [sort, setSort] = useState<Sort>({ key: "deadline", descending: true })
   const [cursors, setCursors] = useState<string[]>([""])
@@ -455,7 +509,7 @@ function PaymentRequests() {
                 <Stat label={t("steward.payments.paid")} value={waiting ? undefined : count(totals!.paidCount)} />
                 <Stat
                   label={t("steward.payments.requested")}
-                  value={waiting ? undefined : euros(totals!.requestedCents)}
+                  value={waiting ? undefined : euros(totals!.paidCents)}
                   hint={
                     !waiting && totals!.donationCents > 0
                       ? t("steward.payments.donation-total", { amount: euros(totals!.donationCents) })

@@ -11,6 +11,24 @@ import java.time.Instant;
 @Name("Service page")
 public interface ServicePage {
 
+    @Name("Service incident")
+    MessageRef incident();
+
+    @Name("Last failed run")
+    MessageRef lastFailedRun();
+
+    @Name("Recent diagnostic output")
+    MessageRef diagnosticTail();
+
+    @Name("No diagnostic output available")
+    MessageRef diagnosticUnavailable();
+
+    @Name("Roll back")
+    MessageRef rollback();
+
+    @Name("Rollback warning")
+    MessageRef rollbackWarning(@Arg("service") @Example("SMP") String service);
+
     @Name("Console")
     MessageRef console();
 

@@ -14,6 +14,7 @@ import eu.nordtal.season.database.update.UpdateRequest;
 import eu.nordtal.season.database.update.UpdateStatus;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.steward.QueryLimit;
+import eu.nordtal.season.steward.auth.ActorRef;
 import eu.nordtal.season.steward.auth.DiscordAuth;
 import eu.nordtal.season.steward.auth.Gate;
 import eu.nordtal.season.steward.data.Data;
@@ -46,13 +47,18 @@ public final class Updates {
     private static final Logger log = LoggerFactory.getLogger(Updates.class);
 
     private final Data data;
+    private final ActorRef.Resolver actors;
     private final Function<Context, DiscordAuth.Account> accounts;
     private final Consumer<Context> stepUp;
 
     /** @param stepUp refuses a request whose session's step-up has ended, for the kinds that need one */
     public Updates(
-            final Data data, final Function<Context, DiscordAuth.Account> accounts, final Consumer<Context> stepUp) {
+            final Data data,
+            final Function<Context, DiscordAuth.Account> accounts,
+            final Consumer<Context> stepUp,
+            final ActorRef.Resolver actors) {
         this.data = data;
+        this.actors = actors;
         this.accounts = accounts;
         this.stepUp = stepUp;
     }
@@ -74,9 +80,13 @@ public final class Updates {
         final List<Long> ids = page.stream().map(UpdateRequest::id).toList();
         final Map<Long, List<String>> scopes = data.updates().scopesOf(ids);
         final Map<Long, List<RunStep.Row>> steps = data.updates().stepSummariesOf(ids);
+        final Function<Actor, ActorRef> resolveActor = actors.forPage();
         ctx.json(page.stream()
                 .map(run -> describeSummary(
-                        run, scopes.getOrDefault(run.id(), List.of()), steps.getOrDefault(run.id(), List.of())))
+                        run,
+                        resolveActor.apply(run.actor()),
+                        scopes.getOrDefault(run.id(), List.of()),
+                        steps.getOrDefault(run.id(), List.of())))
                 .toList());
     }
 
@@ -125,7 +135,12 @@ public final class Updates {
                         && updates.requestOf(run.id()).orElse(null) instanceof StewardRequest.Restore restore
                 ? restore.archive()
                 : null;
-        ctx.json(describe(run, updates.scopeOf(run.id()), updates.recordOf(run.id()), restoreArchive));
+        ctx.json(describe(
+                run,
+                updates.scopeOf(run.id()),
+                updates.recordOf(run.id()),
+                restoreArchive,
+                actors.resolve(run.actor())));
     }
 
     private UpdateRequest requestedRun(final Context ctx) {
@@ -160,7 +175,45 @@ public final class Updates {
         final UpdateRequest written =
                 updates.submit(request, scope, accounts.apply(ctx).actor(), Duration.ZERO);
         Journaling.line(ctx, new JournalDetail.RunAsked(written.id(), written.kind(), scope));
-        ctx.status(202).json(describe(written, scope, RunRecord.EMPTY));
+        ctx.status(202).json(describe(written, scope, RunRecord.EMPTY, null, actors.resolve(written.actor())));
+    }
+
+    /** The last failure and the published versions it can roll back to, if any. */
+    public record Incident(@Nullable Run failed, List<RunStep.Change> rollback) {}
+
+    public void incident(final Context ctx) {
+        final String service = ctx.pathParam("service");
+        ctx.json(data.updates()
+                .lastFailed(service)
+                .map(run -> new Incident(describe(run), rollbackChanges(run, service)))
+                .orElseGet(() -> new Incident(null, List.of())));
+    }
+
+    private List<RunStep.Change> rollbackChanges(final UpdateRequest source, final String service) {
+        final List<RunStep.Change> changes =
+                data.updates().recordOf(source.id()).installedByFailure(source, service);
+        return changes.stream()
+                        .allMatch(change ->
+                                eu.nordtal.season.internalapi.agent.Topology.SEASON_JARS.contains(change.artefact()))
+                ? changes
+                : List.of();
+    }
+
+    /** Asks the agent to restore the previous published jars on one service. */
+    public void rollback(final Context ctx) {
+        stepUp.accept(ctx);
+        final UpdateRequest source = requestedRun(ctx);
+        final String service = ctx.pathParam("service");
+        final UpdateDirectory updates = data.updates();
+        if (rollbackChanges(source, service).isEmpty()) {
+            throw new RequestRefused(409, ANSWER.cannotRunAgain());
+        }
+        final List<String> scope = List.of(service);
+        final Actor actor = accounts.apply(ctx).actor();
+        final UpdateRequest written =
+                updates.submit(new StewardRequest.Rollback(source.id()), scope, actor, Duration.ZERO);
+        Journaling.line(ctx, new JournalDetail.RunAsked(written.id(), written.kind(), scope));
+        ctx.status(202).json(describe(written, scope, RunRecord.EMPTY, null, actors.resolve(actor)));
     }
 
     /** Writes a request row for a run. Kinds that need a step-up require one. It touches no container. */
@@ -209,13 +262,13 @@ public final class Updates {
                 ask.services() == null ? "" : String.join(", ", ask.services()));
         final List<String> scope = data.updates().scopeOf(written.id());
         Journaling.line(ctx, new JournalDetail.RunAsked(written.id(), written.kind(), scope));
-        ctx.status(202).json(describe(written, scope, RunRecord.EMPTY));
+        ctx.status(202).json(describe(written, scope, RunRecord.EMPTY, null, actors.resolve(written.actor())));
     }
 
     /** Returns whether a run replaces, stops or destroys something without undo, or restarts the whole network. */
     static boolean needsStepUp(final UpdateKind kind, final @Nullable List<String> services) {
         return switch (kind) {
-            case UPDATE, DOWN, RECREATE, DEPLOY, RESTORE, REMOVE_PLUGIN, INSTALL, SWITCH_MODE -> true;
+            case UPDATE, DOWN, RECREATE, DEPLOY, RESTORE, REMOVE_PLUGIN, INSTALL, SWITCH_MODE, ROLLBACK -> true;
             case RESTART -> services == null || services.isEmpty();
             case START, BACKUP, LIVE_SWAP -> false;
         };
@@ -265,7 +318,8 @@ public final class Updates {
             @Nullable Instant finished,
             @Nullable RunStage stage,
             List<Step> steps,
-            @Nullable String restoreArchive) {}
+            @Nullable String restoreArchive,
+            @Nullable ActorRef actor) {}
 
     /**
      * A step of a run, with its facts in words and as the typed values the run page's pills count.
@@ -322,17 +376,27 @@ public final class Updates {
     public record ActiveRun(@Nullable Run run) {}
 
     private static Run describeSummary(
-            final UpdateRequest request, final List<String> scope, final List<RunStep.Row> steps) {
+            final UpdateRequest request,
+            final ActorRef actor,
+            final List<String> scope,
+            final List<RunStep.Row> steps) {
         return describeRun(
                 request,
                 scope,
                 request.stage(),
                 steps.stream().map(Step::summaryOf).toList(),
-                null);
+                null,
+                actor);
     }
 
     Run describe(final UpdateRequest request) {
-        return describe(data.updates(), request);
+        final UpdateDirectory updates = data.updates();
+        return describe(
+                request,
+                updates.scopeOf(request.id()),
+                updates.recordOf(request.id()),
+                null,
+                actors.resolve(request.actor()));
     }
 
     /** Returns the run with its scope and its steps as {@code updates} holds them. */
@@ -342,20 +406,22 @@ public final class Updates {
 
     /** Returns the run for {@code scope}, and an empty scope means the whole network. */
     public static Run describe(final UpdateRequest request, final List<String> scope, final RunRecord record) {
-        return describe(request, scope, record, null);
+        return describe(request, scope, record, null, ActorRef.unnamed(request.actor()));
     }
 
     private static Run describe(
             final UpdateRequest request,
             final List<String> scope,
             final RunRecord record,
-            final @Nullable String restoreArchive) {
+            final @Nullable String restoreArchive,
+            final ActorRef actor) {
         return describeRun(
                 request,
                 scope,
                 record.stage(),
                 record.steps().stream().map(Step::of).toList(),
-                restoreArchive);
+                restoreArchive,
+                actor);
     }
 
     private static Run describeRun(
@@ -363,7 +429,8 @@ public final class Updates {
             final List<String> scope,
             final @Nullable RunStage stage,
             final List<Step> steps,
-            final @Nullable String restoreArchive) {
+            final @Nullable String restoreArchive,
+            final ActorRef actor) {
         return new Run(
                 request.id(),
                 request.kind(),
@@ -379,7 +446,8 @@ public final class Updates {
                 request.finished(),
                 stage,
                 steps,
-                restoreArchive);
+                restoreArchive,
+                actor);
     }
 
     /**
@@ -399,9 +467,15 @@ public final class Updates {
     public void register(final JavalinConfig cfg) {
         cfg.routes.get("/api/updates", this::list, Gate.KEY_HELD);
         cfg.routes.get("/api/updates/active", this::active, Gate.KEY_HELD);
+        cfg.routes.get("/api/updates/failed/{service}", this::incident, Gate.KEY_HELD);
         cfg.routes.get("/api/updates/{id}", this::lookup, Gate.KEY_HELD);
         cfg.routes.post("/api/updates", this::ask, Gate.KEY_HELD, Journaled.as(JournalAction.REQUEST_RUN));
         cfg.routes.post("/api/updates/{id}/retry", this::retry, Gate.KEY_HELD, Journaled.as(JournalAction.REQUEST_RUN));
+        cfg.routes.post(
+                "/api/updates/{id}/rollback/{service}",
+                this::rollback,
+                Gate.KEY_HELD,
+                Journaled.as(JournalAction.REQUEST_RUN));
         cfg.routes.post("/api/updates/cancel", this::cancel, Gate.KEY_HELD, Journaled.as(JournalAction.CANCEL_RUN));
     }
 }

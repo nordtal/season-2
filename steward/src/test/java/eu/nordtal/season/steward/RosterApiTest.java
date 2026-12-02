@@ -85,6 +85,10 @@ class RosterApiTest extends WebTestSupport {
         sql("INSERT INTO discord_user (discord_id, discord_username, discord_display_name) VALUES" + " ('" + u1
                 + "', 'alpha_p', 'AlphaPay'), ('" + u2 + "', 'beta_p', 'BetaPay')");
         final PaymentRequests payments = new PaymentRequests(WebFixture.postgres.dataSource());
+        final long donationsBefore = GSON.fromJson(get("/api/payments").body(), JsonObject.class)
+                .getAsJsonObject("totals")
+                .get("donationCents")
+                .getAsLong();
         final PaymentRequest paid = payments.open(DiscordId.of(u1), 30, 500, 200, 24);
         sql("UPDATE payment_request SET status = 'PAID', settled = now(), matched_cents = 700,"
                 + " matched_by = 'MANUAL' WHERE id = '" + paid.id() + "'");
@@ -107,7 +111,7 @@ class RosterApiTest extends WebTestSupport {
                     && totals.get("openCount").getAsInt() >= 1);
             assertTrue(totals.get("overdueCount").getAsInt() >= 1
                     && totals.get("paidCents").getAsLong() >= 700);
-            assertTrue(totals.get("donationCents").getAsLong() >= 200);
+            assertEquals(donationsBefore, totals.get("donationCents").getAsLong());
             assertEquals(400, get("/api/payments?after=not-a-cursor").statusCode());
             assertEquals(
                     400,

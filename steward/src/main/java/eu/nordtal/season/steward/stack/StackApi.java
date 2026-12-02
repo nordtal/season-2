@@ -486,7 +486,9 @@ public final class StackApi implements AutoCloseable {
             @Nullable Long runId,
             @Nullable String volume,
             @Nullable Boolean stopVerified,
-            @Nullable Long tookMillis) {}
+            @Nullable Long tookMillis,
+            @Nullable String restoreName,
+            @Nullable List<String> restoreStops) {}
 
     List<AgentWire.Archive> archives() {
         return agent.archives();
@@ -500,6 +502,7 @@ public final class StackApi implements AutoCloseable {
         }
         final Map<String, UpdateDirectory.CataloguedArchive> catalogue = updates.cataloguedArchives(
                 disk.stream().map(AgentWire.Archive::name).toList());
+        final AgentWire.Topology currentTopology = serviceRows.topology();
         return disk.stream()
                 .map(archive -> {
                     final UpdateDirectory.CataloguedArchive row = catalogue.get(archive.name());
@@ -515,7 +518,9 @@ public final class StackApi implements AutoCloseable {
                             row == null ? null : row.runId(),
                             row == null ? null : row.volume(),
                             row == null ? null : row.stopVerified(),
-                            row == null ? null : row.tookMillis());
+                            row == null ? null : row.tookMillis(),
+                            archive.restoresInto() == null ? null : restoreName(archive.restoresInto()),
+                            restoreStops(currentTopology, archive.restoresInto()));
                 })
                 .toList();
     }
@@ -553,21 +558,54 @@ public final class StackApi implements AutoCloseable {
             throw new RequestRefused(400, ANSWER.backupUnfinished(name));
         }
         final Confirmation body = ctx.bodyAsClass(Confirmation.class);
-        if (body == null || !replaces.equals(body.confirm())) {
-            throw new RequestRefused(400, ANSWER.confirmRestore(replaces));
+        final String display = restoreName(replaces);
+        if (body == null || !(display.equals(body.confirm()) || replaces.equals(body.confirm()))) {
+            throw new RequestRefused(400, ANSWER.confirmRestore(display));
         }
+        final boolean backupFirst = "nordtal".equals(replaces) || !Boolean.FALSE.equals(body.backupFirst());
         final eu.nordtal.season.database.update.UpdateRequest written = updates.submit(
-                new eu.nordtal.season.database.inbox.StewardRequest.Restore(name), List.of(), actor, Duration.ZERO);
+                new eu.nordtal.season.database.inbox.StewardRequest.Restore(name, backupFirst ? null : false),
+                List.of(),
+                actor,
+                Duration.ZERO);
         log.info("restore submitted: archive={} request={}", name, written.id());
         Journaling.line(ctx, new JournalDetail.RestoreAsked(written.id(), name));
         ctx.status(202).json(new RestoreAsked(written.id(), written.kind(), name));
+    }
+
+    private static final eu.nordtal.season.messages.Messages RESTORE_TEXTS =
+            eu.nordtal.season.messages.Messages.load("messages/steward");
+
+    private static @Nullable List<String> restoreStops(
+            final AgentWire.Topology topology, final @Nullable String target) {
+        if (target == null) {
+            return null;
+        }
+        return "nordtal".equals(target) ? topology.renewed(AgentWire.Renewal.RUN) : topology.usersOf(target);
+    }
+
+    private static String restoreName(final String target) {
+        if ("nordtal".equals(target)) {
+            return target;
+        }
+        final var texts = StewardTexts.TEXTS.steward();
+        final String volume = target.replaceFirst("^(?:[a-z0-9-]+_)?(?:mc-)?", "");
+        final boolean plugins = volume.endsWith("-plugins");
+        final String service = plugins ? volume.substring(0, volume.length() - "-plugins".length()) : volume;
+        final String label = RESTORE_TEXTS.format(
+                java.util.Locale.ENGLISH,
+                new eu.nordtal.season.messages.MessageRef("steward.service.name", Map.of("service", service)));
+        return plugins
+                ? RESTORE_TEXTS.format(java.util.Locale.ENGLISH, texts.backups().volumePlugins(label))
+                : label;
     }
 
     /** The answer to {@code POST /api/backups/{name}/restore}. */
     public record RestoreAsked(long id, eu.nordtal.season.database.update.UpdateKind kind, String archive) {}
 
     /** The body of {@code POST /api/backups/{name}/restore}. */
-    public record Confirmation(@Nullable String confirm) {}
+    public record Confirmation(
+            @Nullable String confirm, @Nullable Boolean backupFirst) {}
 
     /** Returns the service table, the archives and the host numbers that the alerts read. */
     public StackReading stackReading() {

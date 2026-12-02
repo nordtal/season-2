@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils"
  */
 export function PageHead({
   title,
+  headingLevel = 1,
   state,
   back,
   actions,
@@ -15,6 +16,7 @@ export function PageHead({
   ref,
 }: {
   title: ReactNode
+  headingLevel?: 1 | 2
   state?: ReactNode
   back?: ReactNode
   actions?: ReactNode
@@ -22,6 +24,7 @@ export function PageHead({
   className?: string
   ref?: Ref<HTMLElement>
 }) {
+  const Heading = headingLevel === 1 ? "h1" : "h2"
   const tabsRef = useRef<HTMLDivElement>(null)
   const hasTabs = Boolean(tabs)
   const [fade, setFade] = useState({ left: false, right: false })
@@ -67,7 +70,9 @@ export function PageHead({
       <div className="flex min-h-page-head flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-1.5">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
           {back ? <div className="-ml-1.5 shrink-0">{back}</div> : null}
-          <h1 className="truncate font-heading text-title font-semibold tracking-tight text-foreground">{title}</h1>
+          <Heading className="truncate font-heading text-title font-semibold tracking-tight text-foreground">
+            {title}
+          </Heading>
           {state ? <div className="flex shrink-0 flex-wrap items-center gap-2">{state}</div> : null}
         </div>
         {actions ? <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}

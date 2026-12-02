@@ -257,7 +257,11 @@ describe("PersonPage - one person on an address of their own", () => {
     vi.stubGlobal(
       "fetch",
       backend({
-        inventories: () => ({ linked: true, states: [storedState("SURVIVAL"), storedState("CREATIVE")] }),
+        inventories: () => ({
+          linked: true,
+          operatorLinked: true,
+          states: [storedState("SURVIVAL"), storedState("CREATIVE")],
+        }),
         openInventory: (body) => opened.push(body),
       }),
     )

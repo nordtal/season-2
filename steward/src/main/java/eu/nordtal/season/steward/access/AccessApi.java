@@ -82,11 +82,20 @@ public final class AccessApi {
             @Nullable Instant until,
             @Nullable String was) {}
 
-    /** {@code POST /api/access/settle} with {@code {reference}} books an open payment request by hand as ordered. */
+    /** Books the ordered access period and records the amount and the operator's note. */
     public void settle(final Context ctx) {
-        final Body ask = bodyOf(ctx);
-        if (ask.reference() == null || ask.reference().isBlank()) {
+        final Settlement ask = ctx.bodyAsClass(Settlement.class);
+        if (ask == null || ask.reference() == null || ask.reference().isBlank()) {
             throw new BadRequestResponse("reference is the payment to settle");
+        }
+        final Integer received = ask.receivedCents();
+        final String note = ask.note();
+        if (received == null
+                || received <= 0
+                || note == null
+                || note.isBlank()
+                || note.strip().length() > 500) {
+            throw new RequestRefused(400, ANSWER.settleEvidence());
         }
         final String reference = ask.reference().trim();
         final Optional<PaymentRequest> found = data.payments().byReference(reference);
@@ -98,7 +107,7 @@ public final class AccessApi {
         final Bookings.Booking booking = data.bookings()
                 .book(
                         found.get().id(),
-                        Bookings.Arrival.byHand(),
+                        Bookings.Arrival.byHand(received, note.strip()),
                         order -> Optional.of(order.asOrdered()),
                         Actor.person(DiscordId.of(who.id())));
         switch (booking) {
@@ -197,7 +206,13 @@ public final class AccessApi {
         return DiscordId.of(trimmed);
     }
 
-    /** The body of an access, payment settlement or playtime request. */
+    /** The body of a manual payment settlement. */
+    public record Settlement(
+            @Nullable String reference,
+            @Nullable Integer receivedCents,
+            @Nullable String note) {}
+
+    /** The body of an access, payment cancellation or playtime request. */
     public record Body(
             @Nullable String discordId,
             @Nullable Integer days,

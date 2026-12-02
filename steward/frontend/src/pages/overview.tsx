@@ -319,7 +319,8 @@ function MetricRow({ alerts }: { alerts?: readonly Alert[] }) {
       />
 
       <Link
-        to="/backups"
+        to="/operations"
+        search={{ tab: "backups" }}
         className="group block min-w-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <OverviewStatCard
@@ -457,8 +458,8 @@ function OverviewStatCard({
       >
         {value === undefined ? <SkeletonText width="short" className="h-6" /> : value}
       </span>
-      <span className="mt-0.5 h-4 truncate text-caption leading-4 text-muted-foreground">{detail ?? "\u00A0"}</span>
-      {curve ? <div className="mt-2 flex h-7 w-full items-end">{curve}</div> : null}
+      <span className="mt-0.5 min-h-4 text-caption leading-4 text-muted-foreground">{detail ?? "\u00A0"}</span>
+      {curve ? <div className="mt-2 flex min-h-7 w-full items-end">{curve}</div> : null}
     </div>
   )
 }
@@ -483,7 +484,7 @@ function ServicesPanel({ alerts }: { alerts?: readonly Alert[] }) {
       action={
         outdated.length > 0 ? (
           <Link
-            to="/updates"
+            to="/operations"
             data-outdated-link=""
             className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >

@@ -16,11 +16,10 @@ export type SettingTarget =
       search: { tab: "settings"; file: string; field?: string }
     }
 
-export type EmbeddedHome = {
-  label: string
-  hash: string
-  to: "/payments" | "/backups" | "/updates" | "/journal"
-}
+export type EmbeddedHome = { label: string; hash: string } & (
+  | { to: "/payments" | "/journal"; search?: never }
+  | { to: "/operations"; search: { tab: "storage" } }
+)
 
 /** Returns the operational pages that also embed controls for `groupPath`. */
 export function embeddedHomes(groupPath: string): EmbeddedHome[] {
@@ -28,11 +27,23 @@ export function embeddedHomes(groupPath: string): EmbeddedHome[] {
     return [{ label: t("steward.shell.page", { page: "payments" }), to: "/payments", hash: "prices" }]
   }
   if (groupPath === "network/backup") {
-    return [{ label: t("steward.shell.page", { page: "backups" }), to: "/backups", hash: "backup-settings" }]
+    return [
+      {
+        label: t("steward.shell.page", { page: "operations" }),
+        to: "/operations",
+        search: { tab: "storage" },
+        hash: "backup-settings",
+      },
+    ]
   }
   if (groupPath === "steward/steward") {
     return [
-      { label: t("steward.shell.page", { page: "updates" }), to: "/updates", hash: "update-schedule" },
+      {
+        label: t("steward.shell.page", { page: "operations" }),
+        to: "/operations",
+        search: { tab: "storage" },
+        hash: "update-schedule",
+      },
       { label: t("steward.shell.page", { page: "payments" }), to: "/payments", hash: "prices" },
     ]
   }

@@ -102,6 +102,13 @@ public interface AdminTexts {
                 @Arg("received") @Example("500") Money received,
                 @Arg("donation") @Example("100") Money donation);
 
+        @Name("Payment settled by hand with a note")
+        MessageRef settleWithNote(
+                @Arg("reference") @Example("NT-A1B2C3") String reference,
+                @Arg("received") @Example("500") Money received,
+                @Arg("days") @Example("30") int days,
+                @Arg("note") @Example("Bank transfer verified") String note);
+
         @Name("Payment request cancelled")
         MessageRef cancelPayment(@Arg("reference") @Example("NT-A1B2C3") String reference);
 

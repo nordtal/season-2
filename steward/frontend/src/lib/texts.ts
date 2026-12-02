@@ -420,7 +420,7 @@ function shown(value: Typed, style: string | undefined, words?: Words): string {
     case "name":
       return value.value.name
     case "mention":
-      return `@${value.value.name}`
+      return value.value.name === value.value.member ? t("steward.identity.no-discord-name") : `@${value.value.name}`
     case "item":
       return itemOf(value.value, words)
     case "glyph":

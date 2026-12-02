@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { Link, useLocation, useNavigate, useParams, useSearch } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
 import { DownloadIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { toast } from "sonner"
@@ -30,14 +30,12 @@ import { AlertCue, AlertsUnavailableBadge, StatusBadge } from "@/components/stew
 import { Empty, QueryState, SkeletonText } from "@/components/steward/query-state"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { AskButton, RunPage, savedCount } from "@/pages/operations"
+import { AskButton, savedCount } from "@/pages/operations"
 import { DataTable } from "@/components/steward/data-table"
 import { BackupDestinationsPanel } from "@/pages/backup-destinations"
 import { BackupPolicyPanel } from "@/components/steward/settings-topics/backup-policy"
 
-import { RunsTable } from "@/components/steward/runs-table"
 import { FilterBar } from "@/components/steward/filter-bar"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 const INITIAL_ARCHIVE_GROUPS = 3
 
 type BackupsSearch = { tab?: "runs" | "storage"; google?: string }
@@ -47,51 +45,19 @@ export function backupsSearch(search: Record<string, unknown>): BackupsSearch {
   return { tab, google: typeof search.google === "string" ? search.google : undefined }
 }
 
-/**
- * Everything about the backups. A secret is never drawn. A backup and a restore are runs like every other.
- */
-export function BackupsPage() {
-  const search = useSearch({ from: "/backups" })
-  const hash = useLocation({ select: (location) => location.hash })
-  const navigate = useNavigate({ from: "/backups" })
+/** Lists the archives and their backup and restore actions. */
+export function BackupArchives() {
   const alerts = useAlerts()
   const alertsUnavailable = alertsUnavailableCause(alerts)
   const [restoreOpen, setRestoreOpen] = useState(false)
   const [restoreTarget, setRestoreTarget] = useState("")
 
-  function openRestore(archiveName = "") {
-    setRestoreTarget(archiveName)
-    setRestoreOpen(true)
-  }
-
   return (
-    <Tabs
-      value={search.tab ?? (search.google || hash === "backup-settings" ? "storage" : "archives")}
-      onValueChange={(tab) =>
-        void navigate({
-          search: { tab: tab === "runs" || tab === "storage" ? tab : undefined },
-          hash: "",
-          replace: true,
-        })
-      }
-      className="flex flex-col gap-2"
-    >
+    <div className="flex flex-col gap-6">
       <PageHead
+        headingLevel={2}
         title={t("steward.backups.title")}
         state={alertsUnavailable ? <AlertsUnavailableBadge cause={alertsUnavailable} /> : undefined}
-        tabs={
-          <TabsList variant="line" className="max-sm:flex-wrap max-sm:justify-start max-sm:data-[variant=line]:h-auto">
-            <TabsTrigger value="archives" className="px-2 max-sm:h-8 max-sm:flex-none sm:px-3">
-              {t("steward.backups.archives")}
-            </TabsTrigger>
-            <TabsTrigger value="runs" className="px-2 max-sm:h-8 max-sm:flex-none sm:px-3">
-              {t("steward.backups.runs")}
-            </TabsTrigger>
-            <TabsTrigger value="storage" className="px-2 max-sm:h-8 max-sm:flex-none sm:px-3">
-              {t("steward.backups.schedule-storage")}
-            </TabsTrigger>
-          </TabsList>
-        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <RestoreDialog
@@ -107,19 +73,23 @@ export function BackupsPage() {
           </div>
         }
       />
+      <Summary />
+      <DiskArchives
+        onRestore={(archive) => {
+          setRestoreTarget(archive)
+          setRestoreOpen(true)
+        }}
+      />
+    </div>
+  )
+}
 
-      <TabsContent value="archives" className="flex flex-col gap-6">
-        <Summary />
-        <DiskArchives onRestore={openRestore} />
-      </TabsContent>
-      <TabsContent value="runs">
-        <RunsTable section="backups" />
-      </TabsContent>
-      <TabsContent id="backup-settings" value="storage" className="flex scroll-mt-4 flex-col gap-6">
-        <BackupPolicyPanel title={t("steward.settings-kit.backup-settings")} />
-        <BackupDestinationsPanel />
-      </TabsContent>
-    </Tabs>
+export function BackupStorage() {
+  return (
+    <div id="backup-settings" className="flex scroll-mt-4 flex-col gap-6">
+      <BackupPolicyPanel title={t("steward.settings-kit.backup-settings")} />
+      <BackupDestinationsPanel />
+    </div>
   )
 }
 
@@ -284,7 +254,7 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
                     <div className="flex flex-wrap items-center gap-2 text-sm">
                       {group.runId !== undefined ? (
                         <Link
-                          to="/backups/$id"
+                          to="/runs/$id"
                           params={{ id: String(group.runId) }}
                           className="font-medium underline-offset-4 tap-target hover:text-primary hover:underline"
                         >
@@ -383,7 +353,7 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
                                         label: t("steward.backups.restore"),
                                         icon: <TERM_ICON.restore aria-hidden />,
                                         destructive: true,
-                                        disabled: lock.locked,
+                                        disabled: lock.locked || !item.inBackup,
                                         onSelect: () => onRestore(item.name),
                                       },
                                     ]
@@ -448,21 +418,7 @@ function holds(file: RunFile): string {
   return t("steward.backups.holds", { subject, partial: file.onDisk?.partial ?? false })
 }
 
-/** The page of one backup run: the update run's page with the archives the run saved and pruned. */
-export function BackupRunDetailPage() {
-  const { id } = useParams({ from: "/backups/$id" })
-  return (
-    <RunPage
-      id={id}
-      title={t("steward.backups.backup", { id })}
-      list={{ to: "/backups", label: t("steward.backups.all-backups") }}
-    >
-      {(run) => (run?.kind === "RESTORE" ? null : <Archives run={run} />)}
-    </RunPage>
-  )
-}
-
-function Archives({ run }: { run?: Run }) {
+export function RunArchives({ run }: { run?: Run }) {
   const backups = useBackups()
   const files = run ? filesOf(run, backups.data ?? []) : []
 

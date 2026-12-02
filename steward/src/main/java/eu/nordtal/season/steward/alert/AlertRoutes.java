@@ -1,5 +1,6 @@
 package eu.nordtal.season.steward.alert;
 
+import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.JournalDetail;
 import eu.nordtal.season.database.alert.Alert;
 import eu.nordtal.season.database.alert.AlertChannel;
@@ -7,6 +8,8 @@ import eu.nordtal.season.database.alert.AlertType;
 import eu.nordtal.season.database.alert.Measure;
 import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.messages.MessageRef;
+import eu.nordtal.season.messages.value.Mention;
+import eu.nordtal.season.steward.auth.ActorRef;
 import eu.nordtal.season.steward.auth.Gate;
 import eu.nordtal.season.steward.auth.Sessions;
 import eu.nordtal.season.steward.journal.Journaled;
@@ -27,14 +30,17 @@ public final class AlertRoutes {
     private final Function<Context, Sessions.Session> sessions;
     private final AlertMonitor monitor;
     private final AlertPreferences preferences;
+    private final ActorRef.Resolver actors;
 
     public AlertRoutes(
             final Function<Context, Sessions.Session> sessions,
             final AlertMonitor monitor,
-            final AlertPreferences preferences) {
+            final AlertPreferences preferences,
+            final ActorRef.Resolver actors) {
         this.sessions = sessions;
         this.monitor = monitor;
         this.preferences = preferences;
+        this.actors = actors;
     }
 
     public void current(final Context ctx) {
@@ -54,28 +60,53 @@ public final class AlertRoutes {
             List<MessageRef> detail,
             List<Measure> measured,
             String path,
-            Alert.Target target) {
+            Alert.Target target,
+            ActorRef actor) {
 
-        public static CurrentAlert of(final Alert alert) {
+        public static CurrentAlert of(
+                final Alert alert, final ActorRef actor, final Function<Actor, ActorRef> resolve) {
             return new CurrentAlert(
                     alert.type(),
                     alert.level(),
                     alert.subject(),
                     alert.title(),
-                    alert.lines(),
+                    alert.lines().stream()
+                            .map(line -> resolveMentions(line, resolve))
+                            .toList(),
                     alert.measured(),
                     alert.path(),
-                    alert.target());
+                    alert.target(),
+                    actor);
         }
+    }
+
+    private static MessageRef resolveMentions(final MessageRef line, final Function<Actor, ActorRef> resolve) {
+        final Map<String, Object> args = new LinkedHashMap<>(line.args());
+        args.replaceAll((key, value) -> {
+            if (value instanceof Mention mention
+                    && !mention.role()
+                    && mention.name().equals(mention.member().value())) {
+                final @Nullable String name =
+                        resolve.apply(Actor.person(mention.member())).name();
+                if (name != null) {
+                    return new Mention(mention.member(), name);
+                }
+            }
+            return value;
+        });
+        return new MessageRef(line.key(), args);
     }
 
     public Alerts read() {
         final AlertMonitor.Snapshot now = monitor.snapshot();
+        final Function<Actor, ActorRef> resolve = actors.forPage();
         return new Alerts(
                 now.checkedAt(),
                 now.unreadable(),
                 now.level(),
-                now.alerts().stream().map(CurrentAlert::of).toList());
+                now.alerts().stream()
+                        .map(alert -> CurrentAlert.of(alert, ActorRef.unnamed(Actor.STEWARD), resolve))
+                        .toList());
     }
 
     public void preferences(final Context ctx) {

@@ -13,6 +13,15 @@ import java.util.List;
 @Name("Operations page")
 public interface OperationsPage {
 
+    @Name("Operations")
+    MessageRef title();
+
+    @Name("Available")
+    MessageRef available();
+
+    @Name("All kinds")
+    MessageRef allKinds();
+
     @Name("A stage on the trail")
     MessageRef step(@Arg("stage") RunStage stage);
 
@@ -87,9 +96,6 @@ public interface OperationsPage {
 
     @Name("A run")
     MessageRef aRun();
-
-    @Name("All updates")
-    MessageRef allUpdates();
 
     @Name("Not a run number")
     MessageRef notANumber();

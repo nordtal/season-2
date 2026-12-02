@@ -40,6 +40,7 @@ const SERVICES: Service[] = [
 ]
 
 const HG_ALERT: Alert = {
+  actor: { kind: "STEWARD" },
   type: "service",
   level: "down",
   subject: "hunger-games",

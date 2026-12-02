@@ -174,6 +174,9 @@ public interface StewardTexts {
         @Name("Answer")
         interface Answer {
 
+            @Name("Manual settlement needs an amount and reason")
+            MessageRef settleEvidence();
+
             @Name("No longer an admin")
             MessageRef notAdmin();
 

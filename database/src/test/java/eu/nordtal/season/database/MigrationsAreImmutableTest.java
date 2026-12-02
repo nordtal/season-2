@@ -480,6 +480,15 @@ class MigrationsAreImmutableTest {
         FROZEN.put(
                 "V167__announcements_pin_discord_delivery_revisions.sql",
                 "7a8565f0809a868a738c5ce67b23c6da8dee5a13027eb641334d463f4cbaaca6");
+        FROZEN.put(
+                "V168__manual_payment_bookings_record_the_operators_note.sql",
+                "7cda7ed295c4508ed82e997f4c0a2772b504b2bf71c9cda51fb3fed4c55e555b");
+        FROZEN.put(
+                "V169__volume_restore_can_skip_its_pre_restore_backup.sql",
+                "bef91a46da89c2d10a4dfa9d8d73451098a077174c3337479dbe5f642aaa83b1");
+        FROZEN.put(
+                "V170__a_rollback_names_the_failed_update.sql",
+                "3e25eceece67002cba77eb470c6bbe141300c65c098caf8ed0e6e05cdbd711e6");
     }
 
     @Test

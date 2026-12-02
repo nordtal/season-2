@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { ArrowLeftIcon, ShieldWarningIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { Link, Navigate, useNavigate, useParams } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
 
 import type { Run } from "@/lib/api"
@@ -10,6 +10,7 @@ import { useAskForRun, useAvailable, useCancelRun, useRetryRun, useRun, useServi
 import { useRunLock } from "@/lib/run-lock"
 import { runPath } from "@/lib/run-path"
 import { choice, span, t } from "@/lib/texts"
+import { useNow } from "@/lib/use-now"
 import { serviceTitle } from "@/lib/words"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { PageHead } from "@/components/steward/page-head"
@@ -57,13 +58,8 @@ export function runSeconds(run: Run): number | null {
  * Returns whether the backend would still take this row back, as `UpdateDirectory#cancelCountdown` does.
  */
 export function cancellable(run: Run, now = new Date()): boolean {
-  if (run.kind === "START" || run.kind === "INSTALL") return false
-  const moment =
-    run.status === "PENDING"
-      ? parseInstant(run.scheduledFor)
-      : run.status === "RUNNING"
-        ? parseInstant(run.countdownEnd)
-        : null
+  if (run.status === "PENDING") return true
+  const moment = run.status === "RUNNING" && run.kind !== "START" ? parseInstant(run.countdownEnd) : null
   return moment !== null && moment.getTime() > now.getTime()
 }
 
@@ -257,39 +253,11 @@ export function CancelButton({ run, size = "sm" }: { run: Run; size?: "xs" | "sm
   )
 }
 
-/** The page of one update run. A backup run goes to its page under Backups. */
-export function UpdateRunPage() {
-  const { id } = useParams({ from: "/updates/$id" })
-  return (
-    <RunPage
-      id={id}
-      title={t("steward.operations.run", { id })}
-      list={{ to: "/updates", label: t("steward.operations.all-updates") }}
-    />
-  )
-}
-
-/**
- * One run, drawn and not dumped, under the page of its kind, which `runPath` names; a run of another kind goes to its own page. `useRun` polls while the run is unfinished, so its steps grow on screen.
- */
-export function RunPage({
-  id,
-  title,
-  list,
-  children,
-}: {
-  id: string
-  title: string
-  /** The page of the kind's runs, which the button leads back to. */
-  list: { to: "/updates" | "/backups"; label: string }
-  /** What the kind adds, drawn before the report. The run is undefined while it loads. */
-  children?: (run: Run | undefined) => ReactNode
-}) {
+/** Shows the state, actions and report of one run. */
+export function RunPage({ id, children }: { id: string; children?: (run: Run) => ReactNode }) {
   const numeric = /^\d+$/.test(id)
   const run = useRun(id, numeric)
-
-  // A Discord card or a journal line can name a run under the other kind's page.
-  if (run.data && runPath(run.data).to !== `${list.to}/$id`) return <Navigate {...runPath(run.data)} replace />
+  const now = useNow()
 
   return (
     <div className="flex flex-col gap-6">
@@ -297,18 +265,19 @@ export function RunPage({
         title={
           !numeric
             ? t("steward.operations.a-run")
-            : run.data?.kind === "RESTORE"
-              ? t("steward.operations.run", { id })
-              : title
+            : run.data?.kind === "BACKUP"
+              ? t("steward.backups.backup", { id })
+              : t("steward.operations.run", { id })
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button asChild variant="outline">
-              <Link to={list.to} search={list.to === "/backups" ? { tab: "runs" } : undefined}>
+              <Link to="/operations" search={{ tab: "runs" }}>
                 <ArrowLeftIcon aria-hidden />
-                {list.label}
+                {t("steward.backups.runs")}
               </Link>
             </Button>
+            {run.data && cancellable(run.data, new Date(now)) ? <CancelButton run={run.data} /> : null}
             {run.data?.status === "FAILED" && run.data.kind !== "INSTALL" ? (
               <RetryRun key={run.data.id} run={run.data} />
             ) : null}
@@ -319,8 +288,9 @@ export function RunPage({
       {!numeric ? (
         <Empty title={t("steward.operations.not-a-number")} />
       ) : (
-        /** A missing row arrives as a 404 failure. */
-        <QueryState query={run}>{(data) => <RunDetail run={data}>{children?.(data)}</RunDetail>}</QueryState>
+        <QueryState query={run}>
+          {(data) => <RunDetail run={data}>{data ? children?.(data) : null}</RunDetail>}
+        </QueryState>
       )}
     </div>
   )
@@ -396,7 +366,7 @@ function RunHeader({ run, finished }: { run?: Run; finished: boolean }) {
       </div>
       <dl className="flex flex-wrap gap-x-8 gap-y-3">
         <Fact label={t("steward.operations.requested-by")} hint={dateTime(run.requested)}>
-          <Actor kind={run.actorKind} id={run.actorId} />
+          <Actor kind={run.actorKind} id={run.actorId} name={run.actor?.name} />
         </Fact>
         {later ? <Fact label={t("steward.operations.no-earlier-than")}>{dateTime(run.scheduledFor)}</Fact> : null}
         <Fact label={t("steward.operations.started")} hint={run.started ? relative(run.started) : undefined}>

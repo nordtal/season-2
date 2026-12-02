@@ -13,6 +13,12 @@ import {
   CommandSeparator,
   CommandShortcut,
 } from "@/components/ui/command"
+import { matches, titleOf } from "@/lib/announcements"
+import { ENGLISH } from "@/lib/message-text"
+import { usePeoplePage, usePaymentsPage } from "@/lib/queries-access"
+import { useAnnouncements } from "@/lib/queries-announcements"
+import { useDebounced } from "@/lib/use-debounced"
+import { personName } from "@/pages/access-person"
 import { useNavigation } from "@/app/navigation"
 import { RUN_KIND_SEARCH_TERMS } from "@/app/run-search-terms"
 import type { ConfigLocation, PluginFile, Run, Service } from "@/lib/api"
@@ -95,6 +101,17 @@ export function CommandPalette() {
   const groups = useNavigation()
   const runs = useRuns(20, open).data ?? []
   const npcs = useNpcs(open).data ?? []
+  const lookup = useDebounced(search.trim(), 180)
+  const paymentQuery = /^NT-[A-Z0-9]*$/i.test(lookup)
+  const people = usePeoplePage({ q: lookup, limit: 10 }, open && lookup.length >= 2 && !paymentQuery)
+  const payments = usePaymentsPage({ q: lookup, limit: 10 }, open && paymentQuery)
+  const announcements = useAnnouncements(open && lookup.length >= 2)
+  const announcementHits =
+    lookup.length >= 2 && announcements.data
+      ? [...announcements.data.drafts, ...announcements.data.sent]
+          .filter((each) => matches(each.document, lookup))
+          .slice(0, 10)
+      : []
 
   const configs = useConfigs(open)
   const locations = configs.data ?? NO_CONFIGS
@@ -242,6 +259,71 @@ export function CommandPalette() {
             <span className="min-w-0 flex-1 truncate">{t("steward.shell.page", { page: "account" })}</span>
           </CommandItem>
         </CommandGroup>
+        {lookup.length >= 2 && !paymentQuery && people.data?.items.length ? (
+          <CommandGroup heading={t("steward.shell.page", { page: "people" })}>
+            {people.data.items.map((person) => (
+              <CommandItem
+                key={person.discordId}
+                value={`person-${person.discordId}`}
+                keywords={[
+                  searchValue(
+                    personName(person),
+                    [person.discordUsername, person.mcName, person.discordId].filter(Boolean).join(" "),
+                  ),
+                ]}
+                onSelect={() => {
+                  setOpen(false)
+                  void navigate({ to: "/users/$id", params: { id: person.discordId } })
+                }}
+              >
+                <TERM_ICON.people aria-hidden className="size-4 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">{personName(person)}</span>
+                {person.mcName ? <HitDetail text={person.mcName} /> : null}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        ) : null}
+        {paymentQuery && payments.data?.items.length ? (
+          <CommandGroup heading={t("steward.shell.page", { page: "payments" })}>
+            {payments.data.items
+              .filter((payment) => payment.reference.startsWith(lookup.toUpperCase()))
+              .map((payment) => (
+                <CommandItem
+                  key={payment.id}
+                  value={`payment-${payment.id}`}
+                  keywords={[searchValue(payment.reference, "")]}
+                  onSelect={() => {
+                    setOpen(false)
+                    void navigate({ to: "/payments", search: { q: payment.reference } })
+                  }}
+                >
+                  <TERM_ICON.payments aria-hidden className="size-4 text-muted-foreground" />
+                  {payment.reference}
+                </CommandItem>
+              ))}
+          </CommandGroup>
+        ) : null}
+        {announcementHits.length ? (
+          <CommandGroup heading={t("steward.shell.page", { page: "announcements" })}>
+            {announcementHits.map((announcement) => {
+              const title = titleOf(announcement.document, ENGLISH) || t("steward.announcements.untitled")
+              return (
+                <CommandItem
+                  key={announcement.id}
+                  value={`announcement-${announcement.id}`}
+                  keywords={[searchValue(title, lookup)]}
+                  onSelect={() => {
+                    setOpen(false)
+                    void navigate({ to: "/announcements", search: { announcement: announcement.id } })
+                  }}
+                >
+                  <TERM_ICON.announcement aria-hidden className="size-4 text-muted-foreground" />
+                  <span className="min-w-0 truncate">{title}</span>
+                </CommandItem>
+              )
+            })}
+          </CommandGroup>
+        ) : null}
         {npcs.length > 0 ? (
           <>
             <CommandSeparator />

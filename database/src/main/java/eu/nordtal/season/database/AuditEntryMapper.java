@@ -177,7 +177,8 @@ public final class AuditEntryMapper implements RowMapper<AuditEntry> {
                                 days,
                                 rs.getInt("ordered"),
                                 received == null ? null : Money.euroCents(received),
-                                Money.euroCents(rs.getInt("donation_cents")));
+                                Money.euroCents(rs.getInt("donation_cents")),
+                                rs.getString("operator_note"));
             }
             case CANCEL_PAYMENT ->
                 new PaymentCancelled(

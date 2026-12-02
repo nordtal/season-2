@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react"
+import { useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Empty, QueryState } from "@/components/steward/query-state"
@@ -13,6 +14,8 @@ import { bytes, dateTime } from "@/lib/format"
 import { useBackups, useRestore } from "@/lib/queries"
 import { useRunLock } from "@/lib/run-lock"
 import { t } from "@/lib/texts"
+import { serviceTitle } from "@/lib/words"
+import { runPath } from "@/lib/run-path"
 
 export function RestoreDialog({
   open,
@@ -28,9 +31,11 @@ export function RestoreDialog({
   triggerLabel?: string
 }) {
   const backups = useBackups()
+  const navigate = useNavigate()
   const restore = useRestore()
   const lock = useRunLock()
   const [typed, setTyped] = useState("")
+  const [backupFirst, setBackupFirst] = useState(true)
   const [target, setTarget] = useState("")
   const restorable = useMemo(
     () =>
@@ -39,8 +44,11 @@ export function RestoreDialog({
         .toSorted((a, b) => Date.parse(b.modified) - Date.parse(a.modified)),
     [backups.data],
   )
-  const selected = restorable.find((backup) => backup.name === chosen)
+  const selected = restorable.find((backup) => backup.name === chosen && backup.inBackup)
   const replaces = selected?.restoresInto ?? ""
+  const displayName = selected ? (selected.restoreName ?? diskArchiveSubject(selected)) : ""
+  const database = replaces === "nordtal"
+  const stops = selected?.restoreStops
   const selectedTarget = replaces || target
   const targets = new Map<string, string>()
   for (const backup of restorable) {
@@ -54,6 +62,7 @@ export function RestoreDialog({
       onOpenChange={(next) => {
         onOpenChange(next)
         setTyped("")
+        setBackupFirst(true)
         if (!next) setTarget("")
       }}
       trigger={
@@ -67,11 +76,12 @@ export function RestoreDialog({
       title={t("steward.backups.restore")}
       action={t("steward.backups.restore")}
       destructive
-      disabled={lock.locked || !replaces || typed !== replaces}
+      disabled={lock.locked || !replaces || typed !== displayName}
       act={() =>
-        restore
-          .mutateAsync({ archive: chosen, confirm: typed })
-          .then((run) => toast.success(t("steward.operations.entered", { kind: runKind("RESTORE"), run: run.id })))
+        restore.mutateAsync({ archive: chosen, confirm: typed, backupFirst: database || backupFirst }).then((run) => {
+          toast.success(t("steward.operations.entered", { kind: runKind("RESTORE"), run: run.id }))
+          void navigate(runPath(run))
+        })
       }
     >
       {backups.isPending || backups.error ? (
@@ -137,7 +147,7 @@ export function RestoreDialog({
               </SelectTrigger>
               <SelectContent>
                 {snapshots.map((backup) => (
-                  <SelectItem key={backup.name} value={backup.name}>
+                  <SelectItem key={backup.name} value={backup.name} disabled={!backup.inBackup}>
                     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
                       <span>{dateTime(backup.modified)}</span>
                       <span className="text-caption text-muted-foreground">{bytes(backup.bytes)}</span>
@@ -155,9 +165,24 @@ export function RestoreDialog({
           </div>
           {replaces ? (
             <>
+              <div className="flex flex-col gap-2 text-sm text-muted-foreground">
+                <p>{t(database ? "steward.backups.database-outage" : "steward.backups.volume-outage")}</p>
+                {stops?.length ? <p>{stops.map(serviceTitle).join(", ")}</p> : null}
+              </div>
+              {database ? null : (
+                <Label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    checked={backupFirst}
+                    onChange={(event) => setBackupFirst(event.target.checked)}
+                  />
+                  {t("steward.backups.save-first")}
+                </Label>
+              )}
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="restore-confirm">
-                  {t("steward.backups.type")} <span className="font-mono">{replaces}</span>
+                  {t("steward.backups.type")} <span className="font-mono">{displayName}</span>
                 </Label>
                 <Input
                   id="restore-confirm"
@@ -168,7 +193,7 @@ export function RestoreDialog({
                 />
               </div>
               <p className="text-xs text-warning">
-                {replaces === "nordtal" ? t("steward.backups.database-replaced") : t("steward.backups.volume-replaced")}
+                {database ? t("steward.backups.database-replaced") : t("steward.backups.volume-replaced")}
               </p>
             </>
           ) : null}

@@ -34,7 +34,6 @@ class ItemNbtTest {
                         List.of("{\"text\":\"Forged in Season 2\"}", "{\"text\":\"Arena Champion\"}"));
                 writeInt(comp, "minecraft:damage", 420);
                 writeInt(comp, "minecraft:max_damage", 2031);
-                writeEmptyCompoundList(comp, "minecraft:container", 3);
             });
         });
 
@@ -48,7 +47,36 @@ class ItemNbtTest {
         assertEquals(List.of("Forged in Season 2", "Arena Champion"), meta.lore());
         assertEquals(420, meta.damage());
         assertEquals(2031, meta.maxDamage());
-        assertEquals(3, meta.contentsCount());
+        assertNull(meta.contents());
+    }
+
+    @Test
+    void decodesABundleInsideAModernShulkerBox() throws Exception {
+        final byte[] payload = gzippedCompound(out -> writeCompound(
+                out,
+                "components",
+                components -> writeCompoundList(components, "minecraft:container", slot -> {
+                    writeInt(slot, "slot", 4);
+                    writeCompound(slot, "item", bundle -> {
+                        writeString(bundle, "id", "minecraft:bundle");
+                        writeInt(bundle, "count", 1);
+                        writeCompound(
+                                bundle,
+                                "components",
+                                nested -> writeCompoundList(nested, "minecraft:bundle_contents", item -> {
+                                    writeString(item, "id", "minecraft:emerald");
+                                    writeInt(item, "count", 12);
+                                }));
+                    });
+                })));
+
+        assertEquals(
+                List.of(new Inventories.ContainedStack(
+                        "minecraft:bundle",
+                        1,
+                        null,
+                        List.of(new Inventories.ContainedStack("minecraft:emerald", 12, null, null)))),
+                ItemNbt.decode(payload).contents());
     }
 
     @Test
@@ -62,7 +90,7 @@ class ItemNbtTest {
         assertTrue(empty.lore().isEmpty());
         assertNull(empty.damage());
         assertNull(empty.maxDamage());
-        assertNull(empty.contentsCount());
+        assertNull(empty.contents());
     }
 
     @FunctionalInterface
@@ -117,14 +145,13 @@ class ItemNbtTest {
         }
     }
 
-    private static void writeEmptyCompoundList(final DataOutputStream out, final String name, final int count)
+    private static void writeCompoundList(final DataOutputStream out, final String name, final Writer item)
             throws IOException {
         out.writeByte(9);
         out.writeUTF(name);
         out.writeByte(10);
-        out.writeInt(count);
-        for (int i = 0; i < count; i++) {
-            out.writeByte(0);
-        }
+        out.writeInt(1);
+        item.write(out);
+        out.writeByte(0);
     }
 }

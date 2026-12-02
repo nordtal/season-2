@@ -16,6 +16,8 @@ import {
   useTranslationBlocks,
   useTranslationSearch,
 } from "@/lib/queries"
+import { usePeoplePage, usePaymentsPage } from "@/lib/queries-access"
+import { useAnnouncements } from "@/lib/queries-announcements"
 import { useNpcs } from "@/lib/queries-npcs"
 import { NETWORK_MAP, queryResult } from "@/lib/query-fixtures"
 import { documents, view } from "@/pages/translations.fixtures"
@@ -52,8 +54,30 @@ vi.mock("@/lib/queries-npcs", () => ({
   useNpcs: vi.fn<typeof useNpcs>(),
 }))
 
+vi.mock("@/lib/queries-access", () => ({
+  usePeoplePage: vi.fn<typeof usePeoplePage>(),
+  usePaymentsPage: vi.fn<typeof usePaymentsPage>(),
+}))
+
+vi.mock("@/lib/queries-announcements", () => ({
+  useAnnouncements: vi.fn<typeof useAnnouncements>(),
+}))
+
 beforeEach(() => {
   vi.mocked(useRuns).mockReturnValue(queryResult([]))
+  vi.mocked(usePeoplePage).mockReturnValue(
+    queryResult({ items: [], total: 0, adminNames: {}, revocableBranchSizes: {}, openPaymentDeadlines: {} }),
+  )
+  vi.mocked(usePaymentsPage).mockReturnValue(
+    queryResult({
+      items: [],
+      total: 0,
+      totals: { openCount: 0, overdueCount: 0, paidCount: 0, paidCents: 0, donationCents: 0, requestedCents: 0 },
+    }),
+  )
+  vi.mocked(useAnnouncements).mockReturnValue(
+    queryResult({ drafts: [], sent: [], templates: [], languages: ["en"], defaultChannels: {}, globals: {} }),
+  )
   vi.mocked(useNpcs).mockReturnValue(queryResult([]))
   vi.mocked(useConfigs).mockReturnValue(queryResult([]))
   oneBundle([])
@@ -229,8 +253,8 @@ describe("CommandPalette - Ctrl+K", () => {
 
 describe("CommandPalette - finding a run", () => {
   it("still finds a page by its title", async () => {
-    await search("restore")
-    expect(screen.queryByText("Backups")).not.toBeNull()
+    await search("operations")
+    expect(screen.queryByText("Operations")).not.toBeNull()
   })
 
   it("finds and navigates to the Account page", async () => {
@@ -274,7 +298,7 @@ describe("CommandPalette - finding a run", () => {
     const item = await screen.findByText(/Run #91/)
     fireEvent.click(item)
     expect(navigateSpy).toHaveBeenCalledWith({
-      to: "/backups/$id",
+      to: "/runs/$id",
       params: { id: "91" },
     })
   })

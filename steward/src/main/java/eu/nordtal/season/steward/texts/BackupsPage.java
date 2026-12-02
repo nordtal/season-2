@@ -10,6 +10,16 @@ import eu.nordtal.season.messages.value.Example;
 @Name("Backups page")
 public interface BackupsPage {
 
+    @Name("Back up current data before restoring")
+    MessageRef saveFirst();
+
+    @Name("Running services that use the database stop and connected players are disconnected")
+    MessageRef databaseOutage();
+
+    @Name(
+            "Services using this volume stop while it is replaced. Players on those services may be moved or disconnected")
+    MessageRef volumeOutage();
+
     /** The series a backup copies, as the backup destination routes name them. */
     enum Series {
         STACK,
@@ -182,9 +192,6 @@ public interface BackupsPage {
 
     @Name("A backup's title")
     MessageRef backup(@Arg("id") @Example("17") String id);
-
-    @Name("All backups")
-    MessageRef allBackups();
 
     @Name("No archive")
     MessageRef noArchive();

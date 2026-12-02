@@ -41,6 +41,21 @@ describe("AccessPage - faces instead of identifiers", () => {
     expect(document.body.textContent).not.toContain("11111111-2222-3333-4444-555555555555")
   })
 
+  it("shows the signed-in admin's session name when Discord names are missing", async () => {
+    const fetch = backend({ people: () => [person({ discordId: ME, admin: true })] })
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url === "/api/me" ? Response.json({ signedIn: true, id: ME, name: "Preview" }) : fetch(url, init),
+    )
+    draw(<AccessPage />)
+
+    expect(
+      within(await rowFor("Preview"))
+        .getByRole("link", { name: /Preview/ })
+        .getAttribute("href"),
+    ).toBe(`/users/${ME}`)
+    expect(screen.queryByText("Discord name unknown")).toBeNull()
+  })
+
   it("links a name to that person's page, where the identity card is", async () => {
     vi.stubGlobal("fetch", backend())
     draw(<AccessPage />)

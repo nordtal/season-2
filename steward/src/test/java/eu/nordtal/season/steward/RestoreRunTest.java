@@ -35,8 +35,8 @@ class RestoreRunTest extends WebTestSupport {
     }
 
     @Test
-    void aVolumeArchiveConfirmedByItsVolumeIsARestoreRunNamingIt() throws Exception {
-        final HttpResponse<String> asked = restore(ARCHIVE, "nordtal-s2_mc-smp");
+    void aVolumeArchiveConfirmedByItsDisplayNameIsARestoreRunNamingIt() throws Exception {
+        final HttpResponse<String> asked = restore(ARCHIVE, "SMP");
 
         assertEquals(202, asked.statusCode(), asked.body());
         assertEquals(

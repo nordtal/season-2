@@ -33,12 +33,23 @@ export function PrestigeSettings({ title, focus }: TopicViewProps) {
       <FormSection title={t("steward.settings-kit.prestige-tiers")} columns={1}>
         <div className="flex flex-col gap-3">
           {TIERS.map(([hoursPath, colourPath]) => (
-            <div
-              key={hoursPath}
-              className="grid grid-cols-1 items-start gap-4 rounded-md border border-border p-3 sm:grid-cols-2"
-            >
-              <NumberSetting group={prestige} path={hoursPath} unit={hours} width="full" />
-              <ColourSetting group={prestige} path={colourPath} width="full" />
+            <div key={hoursPath} className="flex flex-col gap-2 rounded-md border border-border p-3">
+              <span className="text-label font-medium text-foreground">{prestige.node(hoursPath).label}</span>
+              <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+                <NumberSetting
+                  group={prestige}
+                  path={hoursPath}
+                  label={t("steward.settings-kit.prestige-hours")}
+                  unit={hours}
+                  width="full"
+                />
+                <ColourSetting
+                  group={prestige}
+                  path={colourPath}
+                  label={t("steward.settings-kit.prestige-colour")}
+                  width="full"
+                />
+              </div>
             </div>
           ))}
         </div>

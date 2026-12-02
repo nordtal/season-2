@@ -45,7 +45,12 @@ class GroupChecksTest {
         store.settings("steward").load(NetworkSettings.LANGUAGE_AND_TIME);
         store.settings("steward").load(NetworkSettings.PLAYERS);
         store.settings("steward").load(NetworkSettings.NPC_DIALOGUE);
+        store.settings("steward").load(NetworkSettings.BACKUP);
+        store.settings("steward").load(NetworkSettings.PRESTIGE);
+        store.settings("steward").load(eu.nordtal.season.settings.Colours.GROUP);
         store.settings("steward").load(StewardSettings.webGroup());
+        store.settings("steward").load(StewardSettings.stewardGroup());
+        store.settings("steward").load(StewardSettings.alertsGroup());
 
         final SettingsApi api = new SettingsApi(
                 store,
@@ -114,6 +119,40 @@ class GroupChecksTest {
                 save("steward", "web", "{\"webauthn.relying-party-id\":\"other.example\"}");
 
         assertEquals(422, response.statusCode(), response.body());
+        assertTrue(store.overrides(List.of("steward")).isEmpty());
+    }
+
+    @Test
+    void networkBackupRefusesInvalidTimeOfDayAndAllowsBlank() throws Exception {
+        final HttpResponse<String> refused = save(SettingStore.NETWORK, "backup", "{\"at\":\"25:99\"}");
+        assertEquals(422, refused.statusCode(), refused.body());
+        assertTrue(store.overrides(List.of(SettingStore.NETWORK)).isEmpty());
+
+        final HttpResponse<String> allowed = save(SettingStore.NETWORK, "backup", "{\"at\":\"\"}");
+        assertEquals(200, allowed.statusCode(), allowed.body());
+    }
+
+    @Test
+    void stewardUpdateRefusesInvalidTimeOfDayOnSave() throws Exception {
+        final HttpResponse<String> refused = save("steward", "steward", "{\"update.at\":\"25:99\"}");
+        assertEquals(422, refused.statusCode(), refused.body());
+        assertTrue(store.overrides(List.of("steward")).isEmpty());
+    }
+
+    @Test
+    void networkPrestigeAndColoursRefuseInvalidHexColourOnSave() throws Exception {
+        final HttpResponse<String> prestige = save(SettingStore.NETWORK, "prestige", "{\"admin\":\"not-hex\"}");
+        assertEquals(422, prestige.statusCode(), prestige.body());
+
+        final HttpResponse<String> colours = save(SettingStore.NETWORK, "colours", "{\"good\":\"#12345\"}");
+        assertEquals(422, colours.statusCode(), colours.body());
+        assertTrue(store.overrides(List.of(SettingStore.NETWORK)).isEmpty());
+    }
+
+    @Test
+    void stewardAlertsRefusesPercentageAboveOneHundredOnSave() throws Exception {
+        final HttpResponse<String> refused = save("steward", "alerts", "{\"disk-percent\":105}");
+        assertEquals(422, refused.statusCode(), refused.body());
         assertTrue(store.overrides(List.of("steward")).isEmpty());
     }
 

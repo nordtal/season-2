@@ -22,13 +22,18 @@ export function ColourControl({
   value,
   disabled,
   onChange,
+  "aria-invalid": ariaInvalid,
+  "aria-describedby": ariaDescribedBy,
 }: {
   id: string
   value: string
   disabled?: boolean
   onChange: (value: string) => void
+  "aria-invalid"?: boolean
+  "aria-describedby"?: string
 }) {
   const valid = validHex(value)
+  const invalid = ariaInvalid === true || valid === null
   const [shown, setShown] = useState(false)
 
   return (
@@ -51,6 +56,8 @@ export function ColourControl({
             value={value}
             spellCheck={false}
             placeholder="#rrggbb"
+            aria-invalid={invalid || undefined}
+            aria-describedby={ariaDescribedBy}
             className="font-mono text-sm"
             onChange={(event) => onChange(event.target.value)}
           />

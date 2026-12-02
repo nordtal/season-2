@@ -16,7 +16,7 @@ import eu.nordtal.season.spec.annotation.Order;
 public interface RunSpec {
 
     @Order(10)
-    @Name("HTTP timeout (seconds)")
+    @Name("HTTP timeout")
     @Key("http-timeout-seconds")
     @Positive
     @NoExplanationNeeded
@@ -26,7 +26,7 @@ public interface RunSpec {
 
     /** Much larger than the HTTP timeout, because this bounds downloading a Paper jar of about 65 MB. */
     @Order(11)
-    @Name("Download timeout (seconds)")
+    @Name("Download timeout")
     @Key("download-timeout-seconds")
     @Positive
     @NoExplanationNeeded

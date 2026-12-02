@@ -270,20 +270,20 @@ function DuelsPlan({
                       key: axis,
                       header: axis.toUpperCase(),
                       track: "minmax(0,1fr)",
-                      render: (corner: PlanPoint, idx: number) => (
-                        <NumberBox
-                          id={fieldId(duels.id, `${picked.kind}.${picked.index}.corners.${idx}.${axis}`)}
-                          value={corner[axis]}
-                          whole
-                          disabled={disabled}
-                          onChange={(value) =>
-                            duels.write(`${picked.kind}.${picked.index}.corners.${idx}.${axis}`, value)
-                          }
-                          onProblem={(problem) =>
-                            duels.unread(`${picked.kind}.${picked.index}.corners.${idx}.${axis}`, problem)
-                          }
-                        />
-                      ),
+                      render: (corner: PlanPoint, idx: number) => {
+                        const path = `${picked.kind}.${picked.index}.corners.${idx}.${axis}`
+                        return (
+                          <NumberBox
+                            id={fieldId(duels.id, path)}
+                            value={corner[axis]}
+                            whole
+                            disabled={disabled}
+                            aria-invalid={duels.errorAt(path) !== undefined}
+                            onChange={(value) => duels.write(path, value)}
+                            onProblem={(problem) => duels.unread(path, problem)}
+                          />
+                        )
+                      },
                     }))}
                     onRemove={
                       current.corners.length > 3

@@ -1,12 +1,11 @@
 import { PlusIcon } from "@/components/ui/icons"
 
 import { FormSection } from "@/components/steward/form-section"
-import { NumberBox, NumberSetting } from "@/components/steward/settings-kit/fields"
+import { CurrencyInput, CurrencySetting, NumberBox } from "@/components/steward/settings-kit/fields"
 import { ListEditor } from "@/components/steward/settings-kit/list-editor"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { Button } from "@/components/ui/button"
-import { euros } from "@/lib/format"
 import { fieldId } from "@/lib/setting-groups"
 import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
@@ -25,10 +24,13 @@ export function PricesSettings({ title, focus }: TopicViewProps) {
 export function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> }) {
   const tiers = prices.get("tiers")
   const disabled = !prices.writable || prices.environmentOverridden("tiers")
+  const tiersExplanation = prices.node("tiers").explanation
+  const euroUnit = t("steward.settings-kit.unit-euros")
   return (
     <>
       <FormSection title={prices.node("tiers").label} columns={1}>
         <div className="flex flex-col gap-3">
+          {tiersExplanation ? <p className="text-caption text-muted-foreground">{tiersExplanation}</p> : null}
           <Button
             type="button"
             variant="outline"
@@ -53,39 +55,40 @@ export function PricesFields({ prices }: { prices: SettingGroupState<"network/pr
                 key: "days",
                 header: prices.node("tiers.days").label,
                 track: "minmax(6rem,1fr)",
-                render: (row, idx) => (
-                  <NumberBox
-                    id={fieldId(prices.id, `tiers.${idx}.days`)}
-                    value={row.days}
-                    whole
-                    disabled={disabled}
-                    onChange={(value) => prices.write(`tiers.${idx}.days`, value)}
-                    onProblem={(problem) => prices.unread(`tiers.${idx}.days`, problem)}
-                  />
-                ),
+                render: (row, idx) => {
+                  const path = `tiers.${idx}.days`
+                  return (
+                    <NumberBox
+                      id={fieldId(prices.id, path)}
+                      value={row.days}
+                      whole
+                      disabled={disabled}
+                      aria-invalid={prices.errorAt(path) !== undefined}
+                      onChange={(value) => prices.write(path, value)}
+                      onProblem={(problem) => prices.unread(path, problem)}
+                    />
+                  )
+                },
               },
               {
                 key: "price-cents",
-                header: prices.node("tiers.price-cents").label,
+                header: `${prices.node("tiers.price-cents").label} (${euroUnit})`,
                 track: "minmax(7rem,1fr)",
-                render: (row, idx) => (
-                  <NumberBox
-                    id={fieldId(prices.id, `tiers.${idx}.price-cents`)}
-                    value={row["price-cents"]}
-                    whole
-                    disabled={disabled}
-                    onChange={(value) => prices.write(`tiers.${idx}.price-cents`, value)}
-                    onProblem={(problem) => prices.unread(`tiers.${idx}.price-cents`, problem)}
-                  />
-                ),
-              },
-              {
-                key: "preview",
-                header: "EUR",
-                track: "minmax(5rem,auto)",
-                render: (row) => (
-                  <span className="text-label text-muted-foreground tnum">{euros(row["price-cents"])}</span>
-                ),
+                render: (row, idx) => {
+                  const path = `tiers.${idx}.price-cents`
+                  return (
+                    <CurrencyInput
+                      id={fieldId(prices.id, path)}
+                      value={row["price-cents"]}
+                      unit={euroUnit}
+                      disabled={disabled}
+                      aria-label={`${prices.node("tiers.price-cents").label} (${euroUnit})`}
+                      aria-invalid={prices.errorAt(path) !== undefined}
+                      onChange={(cents) => prices.write(path, cents)}
+                      onProblem={(problem) => prices.unread(path, problem)}
+                    />
+                  )
+                },
               },
             ]}
             onMove={(from, to) => prices.write("tiers", tiers.toSpliced(from, 1).toSpliced(to, 0, tiers[from]))}
@@ -99,7 +102,7 @@ export function PricesFields({ prices }: { prices: SettingGroupState<"network/pr
         </div>
       </FormSection>
       <FormSection title={t("steward.settings-kit.prices-donations")} columns={2}>
-        <NumberSetting group={prices} path="donation-cents" unit={t("steward.settings-kit.unit-cents")} />
+        <CurrencySetting group={prices} path="donation-cents" />
       </FormSection>
     </>
   )

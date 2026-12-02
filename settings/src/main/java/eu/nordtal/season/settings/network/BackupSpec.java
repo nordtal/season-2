@@ -50,7 +50,7 @@ public interface BackupSpec {
 
     /** Never a series' newest verified one. */
     @Order(5)
-    @Name("Disk budget (percent)")
+    @Name("Disk budget")
     @Key("budget-percent")
     @Between(least = 1, most = 100)
     @Explain("Above this limit, the oldest archive in the largest backup series is deleted.")
@@ -60,7 +60,7 @@ public interface BackupSpec {
 
     /** The refusal comes before anything stops, and the failed run alerts. */
     @Order(6)
-    @Name("Free space kept (percent)")
+    @Name("Free space kept")
     @Key("keep-free-percent")
     @Between(least = 0, most = 100)
     @Explain("A backup that would leave less free than this is refused.")
@@ -70,7 +70,7 @@ public interface BackupSpec {
 
     /** A FAILED result alerts the admins. */
     @Order(7)
-    @Name("Patience (minutes)")
+    @Name("Patience")
     @Key("patience-minutes")
     @Positive
     @Explain("Stops archiving a volume after this wait.")
@@ -111,7 +111,7 @@ public interface BackupSpec {
 
         /** Inside the window only the disk budget deletes. */
         @Order(4)
-        @Name("Collapse after (days)")
+        @Name("Collapse after")
         @Key("collapse-after-days")
         @NoExplanationNeeded
         default int collapseAfterDays() {

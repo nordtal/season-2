@@ -158,8 +158,8 @@ final class SpecJson {
                 continue;
             }
             final List<DeclaredRule> rules = List.of(
-                    new DeclaredRule(SettingRule.AT_LEAST, bounds[0], null),
-                    new DeclaredRule(SettingRule.AT_MOST, bounds[1], null));
+                    new DeclaredRule(SettingRule.AT_LEAST, (double) bounds[0], null),
+                    new DeclaredRule(SettingRule.AT_MOST, (double) bounds[1], null));
             final JsonArray held = node.has("rules") ? node.getAsJsonArray("rules") : new JsonArray();
             held.addAll(DeclaredRule.json(rules));
             node.add("rules", held);

@@ -39,7 +39,11 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
           unit={t("steward.settings-kit.unit-blocks-per-second")}
         />
         <NumberSetting group={config} path="border-quiet-period-seconds" unit={seconds} />
-        <NumberSetting group={config} path="border-passive-shrink-blocks-per-hour" unit={blocks} />
+        <NumberSetting
+          group={config}
+          path="border-passive-shrink-blocks-per-hour"
+          unit={t("steward.settings-kit.unit-blocks-per-hour")}
+        />
         <NumberSetting group={config} path="pvp-protection-seconds" unit={seconds} />
         <NumberSetting group={config} path="spawn-tower-radius" unit={blocks} />
         <NumberSetting group={config} path="spawn-tower-height" unit={blocks} />
@@ -81,29 +85,38 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
                 key: "label",
                 header: config.node("loot-points.label").label,
                 track: "minmax(8rem,1fr)",
-                render: (row, idx) => (
-                  <Input
-                    id={fieldId(config.id, `loot-points.${idx}.label`)}
-                    value={row.label}
-                    disabled={disabled}
-                    onChange={(event) => config.write(`loot-points.${idx}.label`, event.target.value)}
-                  />
-                ),
+                mobileFull: true,
+                render: (row, idx) => {
+                  const path = `loot-points.${idx}.label`
+                  return (
+                    <Input
+                      id={fieldId(config.id, path)}
+                      value={row.label}
+                      disabled={disabled}
+                      aria-invalid={config.errorAt(path) !== undefined}
+                      onChange={(event) => config.write(path, event.target.value)}
+                    />
+                  )
+                },
               },
               ...(["x", "y", "z"] as const).map((axis) => ({
                 key: axis,
                 header: axis.toUpperCase(),
                 track: "minmax(4rem,5.5rem)",
-                render: (row: (typeof loot)[number], idx: number) => (
-                  <NumberBox
-                    id={fieldId(config.id, `loot-points.${idx}.${axis}`)}
-                    value={row[axis]}
-                    whole
-                    disabled={disabled}
-                    onChange={(value) => config.write(`loot-points.${idx}.${axis}`, value)}
-                    onProblem={(problem) => config.unread(`loot-points.${idx}.${axis}`, problem)}
-                  />
-                ),
+                render: (row: (typeof loot)[number], idx: number) => {
+                  const path = `loot-points.${idx}.${axis}`
+                  return (
+                    <NumberBox
+                      id={fieldId(config.id, path)}
+                      value={row[axis]}
+                      whole
+                      disabled={disabled}
+                      aria-invalid={config.errorAt(path) !== undefined}
+                      onChange={(value) => config.write(path, value)}
+                      onProblem={(problem) => config.unread(path, problem)}
+                    />
+                  )
+                },
               })),
             ]}
             onRemove={(idx) =>

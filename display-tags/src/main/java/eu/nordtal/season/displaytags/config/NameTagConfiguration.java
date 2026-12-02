@@ -32,6 +32,13 @@ public class NameTagConfiguration {
         final DisplayBillboard billboard = parse(DisplayBillboard.class, "billboard", config.billboard());
         final SeeThroughMode seeThrough = parseSeeThrough(config.seeThrough());
         parseBackground(config.background());
+        if (config.updateInterval() < 1) {
+            throw new IllegalArgumentException("update-interval must be at least 1, was " + config.updateInterval());
+        }
+        if (config.sneakTextOpacity() < -1 || config.sneakTextOpacity() > 255) {
+            throw new IllegalArgumentException(
+                    "sneak-text-opacity must be between -1 and 255, was " + config.sneakTextOpacity());
+        }
 
         this.showToSelf = config.showToSelf();
         this.updateInterval = config.updateInterval();

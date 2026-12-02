@@ -145,8 +145,20 @@ public interface SettingsEditor {
     @Name("Add")
     MessageRef add();
 
-    @Name("Add country")
+    @Name("Add entry")
+    MessageRef addEntry();
+
+    @Name("Add region")
     MessageRef addCountry();
+
+    @Name("Invalid time")
+    MessageRef invalidTime();
+
+    @Name("Invalid colour")
+    MessageRef invalidColour();
+
+    @Name("Invalid euros")
+    MessageRef invalidEuros();
 
     @Name("Choose an option")
     MessageRef chooseOne();

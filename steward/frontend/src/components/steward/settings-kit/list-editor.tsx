@@ -21,6 +21,8 @@ export type ListColumn<R> = {
   header: string
   /** The column's share of the row, as a grid track such as `minmax(0,1fr)` or a field width token. */
   track: string
+  /** Gives this column its own full row below `sm` so narrow numeric siblings align on one row underneath. */
+  mobileFull?: boolean
   render: (row: R, index: number) => ReactNode
 }
 
@@ -44,6 +46,7 @@ export function ListEditor<R>({
   onDuplicate,
   onRemove,
   compactActions = false,
+  stickyHeader = false,
   className,
 }: {
   id?: string
@@ -63,6 +66,8 @@ export function ListEditor<R>({
   onRemove?: (index: number) => void
   /** Packs row actions into a single menu button so narrow tables keep room for inputs. */
   compactActions?: boolean
+  /** Keeps the desktop column header visible while scrolling tall tables. */
+  stickyHeader?: boolean
   className?: string
 }) {
   const generatedId = useId()
@@ -121,7 +126,10 @@ export function ListEditor<R>({
     >
       <div
         role="row"
-        className="max-sm:sr-only border-b border-border pb-1.5 sm:col-span-full sm:grid sm:grid-cols-subgrid"
+        className={cn(
+          "max-sm:sr-only border-b border-border pb-1.5 sm:col-span-full sm:grid sm:grid-cols-subgrid",
+          stickyHeader && "sm:sticky sm:top-0 sm:z-10 sm:bg-background sm:pt-1",
+        )}
       >
         {onMove ? <span role="columnheader" aria-label={t("steward.settings-kit.position")} /> : null}
         {columns.map((column) => (
@@ -174,7 +182,10 @@ export function ListEditor<R>({
                   key={column.key}
                   role="cell"
                   data-cell={column.key}
-                  className="relative min-w-0 max-sm:min-w-24 max-sm:flex-1"
+                  className={cn(
+                    "relative min-w-0",
+                    column.mobileFull ? "max-sm:basis-full" : "max-sm:min-w-20 max-sm:flex-1",
+                  )}
                 >
                   {controlId !== undefined ? (
                     <label

@@ -178,7 +178,7 @@ export function SmpActions({ hasDefinition = true }: { hasDefinition?: boolean }
         {steps ? (
           <CardAction className="flex items-center gap-3 text-sm tabular-nums text-muted-foreground">
             {done} / {steps.length}
-            <ResetTrack />
+            <ResetTrack disabled={steps.length === 0} />
           </CardAction>
         ) : null}
       </CardHeader>
@@ -212,14 +212,14 @@ export function SmpActions({ hasDefinition = true }: { hasDefinition?: boolean }
 }
 
 /** Starts the track over: contributions, objectives' progress and unlocked milestones go, aura stays. */
-function ResetTrack() {
+function ResetTrack({ disabled = false }: { disabled?: boolean }) {
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState("")
   const reset = useResetTrack()
 
   return (
     <>
-      <Button type="button" variant="outline" size="xs" onClick={() => setOpen(true)}>
+      <Button type="button" variant="outline" size="xs" disabled={disabled} onClick={() => setOpen(true)}>
         {t("steward.game.reset-track")}
       </Button>
       {/* Cleared with the dialog, or the next reset would carry a cancelled reason. */}

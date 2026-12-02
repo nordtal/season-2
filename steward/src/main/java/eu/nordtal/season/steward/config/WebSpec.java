@@ -28,7 +28,7 @@ public interface WebSpec {
     DiscordSpec discord();
 
     @Order(4)
-    @Name("Session length (days)")
+    @Name("Session length")
     @Key("session-days")
     // The ceiling keeps Max-Age within an int, and no session outlasts a season.
     @Between(least = 1, most = 365)

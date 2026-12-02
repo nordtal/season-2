@@ -18,6 +18,36 @@ import { recognizedWeekdays } from "@/lib/weekdays"
 
 const WHOLE = /^[+-]?\d+$/
 const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)$/
+const EUROS = /^\d+([.,]\d{1,2})?$/
+const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/
+const HEX_COLOUR = /^#[0-9a-f]{6}$/i
+
+/** Returns an error message when `value` is neither blank nor strict 24-hour `HH:mm`. */
+export function timeOfDayProblem(value: string): string | null {
+  const trimmed = value.trim()
+  if (trimmed === "" || HH_MM.test(trimmed)) return null
+  return t("steward.settings.invalid-time")
+}
+
+/** Returns an error message when `value` is not a six-digit `#rrggbb` hex colour. */
+export function hexColourProblem(value: string): string | null {
+  return HEX_COLOUR.test(value) ? null : t("steward.settings.invalid-colour")
+}
+
+/** Formats integer cents as decimal euros with two fraction digits (e.g. `500` -> `"5.00"`). */
+function formatEurosInput(cents: number): string {
+  return (cents / 100).toFixed(2)
+}
+
+/** Parses decimal euros (`.` or `,` separator, up to 2 decimals) into integer cents, or null when invalid. */
+function parseEurosToCents(text: string): number | null {
+  const trimmed = text.trim()
+  if (!EUROS.test(trimmed)) return null
+  const normalized = trimmed.replace(",", ".")
+  const parsed = Number(normalized)
+  if (!Number.isFinite(parsed)) return null
+  return Math.round(parsed * 100)
+}
 
 /** The reason a typed text is no number of the field's type, or null when it is one. */
 function numberProblem(text: string, whole: boolean): string | null {
@@ -91,6 +121,7 @@ export function NumberBox({
       problemFor.current = null
     }
   }, [text, whole])
+  const localProblem = numberProblem(text, whole)
   return (
     <Input
       {...props}
@@ -99,6 +130,7 @@ export function NumberBox({
       autoComplete="off"
       value={text}
       disabled={disabled}
+      aria-invalid={invalid || localProblem !== null || undefined}
       className={cn("tnum", className)}
       onChange={(event) => {
         const next = event.target.value
@@ -112,6 +144,110 @@ export function NumberBox({
         }
       }}
     />
+  )
+}
+
+/**
+ * A decimal Euro input that stores integer cents (e.g. `"5.00"` -> `500`), keeping what is typed while editing and
+ * reporting a problem when the text is not a valid euro amount.
+ */
+export function CurrencyInput({
+  id,
+  value,
+  unit,
+  disabled,
+  className,
+  onChange,
+  onProblem,
+  ...props
+}: {
+  id?: string
+  value: number
+  unit?: string
+  disabled?: boolean
+  className?: string
+  onChange: (cents: number) => void
+  onProblem?: (problem: string | null) => void
+  "aria-label"?: string
+  "aria-invalid"?: boolean
+  "aria-describedby"?: string
+}) {
+  const [text, setText] = useState(formatEurosInput(value))
+  const [held, setHeld] = useState(value)
+  const [forId, setForId] = useState(id)
+  const [wasInvalid, setWasInvalid] = useState(false)
+  const problemFor = useRef<{ id: string | undefined; clear: () => void } | null>(null)
+  const invalid = props["aria-invalid"] === true
+  if (forId !== id) {
+    setForId(id)
+    setHeld(value)
+    setText(formatEurosInput(value))
+    setWasInvalid(false)
+  } else if (held !== value) {
+    setHeld(value)
+    const parsed = parseEurosToCents(text)
+    if (parsed === null || parsed !== value) setText(formatEurosInput(value))
+  } else if (wasInvalid && !invalid && parseEurosToCents(text) === null) {
+    setWasInvalid(false)
+    setText(formatEurosInput(value))
+  }
+  if (invalid && !wasInvalid) setWasInvalid(true)
+  else if (!invalid && wasInvalid) setWasInvalid(false)
+  useEffect(() => {
+    if (problemFor.current !== null && problemFor.current.id !== id) {
+      problemFor.current.clear()
+      problemFor.current = null
+    }
+    return () => {
+      const prior = problemFor.current
+      if (prior !== null && prior.id === id) {
+        prior.clear()
+        problemFor.current = null
+      }
+    }
+  }, [id])
+  useEffect(() => {
+    if (parseEurosToCents(text) !== null && problemFor.current !== null) {
+      problemFor.current.clear()
+      problemFor.current = null
+    }
+  }, [text])
+  const localInvalid = parseEurosToCents(text) === null
+  const input = (
+    <Input
+      {...props}
+      id={id}
+      inputMode="decimal"
+      autoComplete="off"
+      value={text}
+      disabled={disabled}
+      aria-invalid={invalid || localInvalid || undefined}
+      className={cn("tnum", unit !== undefined && "pr-8", className)}
+      onChange={(event) => {
+        const next = event.target.value
+        setText(next)
+        const cents = parseEurosToCents(next)
+        const problem = cents === null ? t("steward.settings.invalid-euros") : null
+        onProblem?.(problem)
+        problemFor.current = problem === null ? null : { id, clear: () => onProblem?.(null) }
+        if (cents !== null) {
+          setHeld(cents)
+          onChange(cents)
+        }
+      }}
+    />
+  )
+  if (unit === undefined) return input
+  return (
+    <div className="relative">
+      {input}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-caption text-muted-foreground"
+      >
+        {unit}
+      </span>
+    </div>
   )
 }
 
@@ -151,6 +287,7 @@ function Shell<G extends GroupId>({
   group,
   path,
   node,
+  label,
   id,
   changed,
   locked,
@@ -163,6 +300,7 @@ function Shell<G extends GroupId>({
   group: SettingGroupState<G>
   path: string
   node: SettingNode
+  label?: string
   id: string
   changed: boolean
   locked: boolean
@@ -172,6 +310,7 @@ function Shell<G extends GroupId>({
   className?: string
   children: ReactNode
 }) {
+  const shownLabel = label ?? node.label
   const note = locked
     ? t("steward.settings.env-override")
     : group.group.live
@@ -180,7 +319,7 @@ function Shell<G extends GroupId>({
   return (
     <Field
       id={id}
-      label={node.label}
+      label={shownLabel}
       hint={locked ? t("steward.settings.env-override-tip") : undefined}
       explanation={node.explanation || undefined}
       note={note}
@@ -190,7 +329,7 @@ function Shell<G extends GroupId>({
       error={error}
       action={
         changed && group.writable && !locked ? (
-          <ResetButton label={node.label} onReset={() => group.reset(path)} />
+          <ResetButton label={shownLabel} onReset={() => group.reset(path)} />
         ) : null
       }
       className={className}
@@ -215,13 +354,14 @@ function ResetButton({ label, onReset }: { label: string; onReset: () => void })
 export function NumberSetting<G extends GroupId>({
   group,
   path,
+  label,
   unit,
   width = "sm",
   className,
-}: Bound<G, number> & { unit?: string }) {
+}: Bound<G, number> & { label?: string; unit?: string }) {
   const field = useField(group, path)
   return (
-    <Shell group={group} path={path} {...field} unit={unit} width={width} className={className}>
+    <Shell group={group} path={path} {...field} label={label} unit={unit} width={width} className={className}>
       <NumberBox
         value={numberOf(group.read(path))}
         whole={field.node.type === "INTEGER"}
@@ -233,21 +373,65 @@ export function NumberSetting<G extends GroupId>({
   )
 }
 
+/** A Euro amount setting that edits decimal Euros while storing integer cents. */
+export function CurrencySetting<G extends GroupId>({
+  group,
+  path,
+  label,
+  width = "sm",
+  className,
+}: Bound<G, number> & { label?: string }) {
+  const field = useField(group, path)
+  return (
+    <Shell
+      group={group}
+      path={path}
+      {...field}
+      label={label}
+      unit={t("steward.settings-kit.unit-euros")}
+      width={width}
+      className={className}
+    >
+      <CurrencyInput
+        value={numberOf(group.read(path))}
+        disabled={field.disabled}
+        onChange={(cents) => group.write(path, cents)}
+        onProblem={(problem) => group.unread(path, problem)}
+      />
+    </Shell>
+  )
+}
+
 export function TextSetting<G extends GroupId>({
   group,
   path,
+  label,
   width = "md",
   mono = false,
   disabled = false,
   placeholder,
+  validate,
   className,
-}: Bound<G, string> & { mono?: boolean; disabled?: boolean; placeholder?: string }) {
+}: Bound<G, string> & {
+  label?: string
+  mono?: boolean
+  disabled?: boolean
+  placeholder?: string
+  validate?: (value: string) => string | null
+}) {
   const field = useField(group, path)
   const effectiveDisabled = field.disabled || disabled
+  const value = textOf(group.read(path))
+  const { unread } = group
+  useEffect(() => {
+    if (!validate) return undefined
+    unread(path, validate(value))
+    return () => unread(path, null)
+  }, [unread, path, validate, value])
   return (
-    <Shell group={group} path={path} {...field} width={width} className={className}>
+    <Shell group={group} path={path} {...field} label={label} width={width} className={className}>
       <Input
-        value={textOf(group.read(path))}
+        value={value}
         disabled={effectiveDisabled}
         autoComplete="off"
         spellCheck={mono ? false : undefined}
@@ -316,13 +500,25 @@ export function SelectSetting<G extends GroupId>({
 }
 
 /** A `#rrggbb` colour setting with swatch picker and Minecraft chat preview. */
-export function ColourSetting<G extends GroupId>({ group, path, width = "md", className }: Bound<G, string>) {
+export function ColourSetting<G extends GroupId>({
+  group,
+  path,
+  label,
+  width = "md",
+  className,
+}: Bound<G, string> & { label?: string }) {
   const field = useField(group, path)
+  const value = textOf(group.read(path))
+  const { unread } = group
+  useEffect(() => {
+    unread(path, hexColourProblem(value))
+    return () => unread(path, null)
+  }, [unread, path, value])
   return (
-    <Shell group={group} path={path} {...field} width={width} className={className}>
+    <Shell group={group} path={path} {...field} label={label} width={width} className={className}>
       <ColourControl
         id={field.id}
-        value={textOf(group.read(path))}
+        value={value}
         disabled={field.disabled}
         onChange={(next) => group.write(path, next)}
       />
@@ -339,7 +535,6 @@ export function StringListSetting<G extends GroupId>({ group, path, width = "ful
     <Shell group={group} path={path} {...field} width={width} className={className}>
       <TypedReferenceList
         id={field.id}
-        label={field.node.label}
         values={values}
         disabled={field.disabled}
         invalid={field.error !== undefined}
@@ -424,14 +619,6 @@ export function ReferenceSetting<G extends GroupId>({
   const multi = Array.isArray(held)
   const values = multi ? held.filter((item) => typeof item === "string") : textOf(held) === "" ? [] : [textOf(held)]
   const reference = field.node.refers
-  if (reference === undefined) throw new Error(`${group.id} ${path} refers to nothing`)
-  const resolvedSibling = (() => {
-    if (sibling !== undefined) return sibling
-    if (!reference.dependsOn) return undefined
-    const dot = path.lastIndexOf(".")
-    const siblingPath = dot >= 0 ? `${path.slice(0, dot)}.${reference.dependsOn}` : reference.dependsOn
-    return textOf(group.read(siblingPath))
-  })()
   const commit = (next: string | string[]) => {
     if (onWrite) onWrite(next)
     else group.write(path, next)
@@ -439,7 +626,6 @@ export function ReferenceSetting<G extends GroupId>({
   const typed = multi ? (
     <TypedReferenceList
       id={field.id}
-      label={field.node.label}
       values={values}
       disabled={field.disabled}
       invalid={field.error !== undefined}
@@ -456,6 +642,20 @@ export function ReferenceSetting<G extends GroupId>({
       onChange={(event) => commit(event.target.value)}
     />
   )
+  if (reference === undefined) {
+    return (
+      <Shell group={group} path={path} {...field} width={multi ? "full" : width} className={className}>
+        {typed}
+      </Shell>
+    )
+  }
+  const resolvedSibling = (() => {
+    if (sibling !== undefined) return sibling
+    if (!reference.dependsOn) return undefined
+    const dot = path.lastIndexOf(".")
+    const siblingPath = dot >= 0 ? `${path.slice(0, dot)}.${reference.dependsOn}` : reference.dependsOn
+    return textOf(group.read(siblingPath))
+  })()
   return (
     <Shell group={group} path={path} {...field} width={multi ? "full" : width} className={className}>
       <ReferencePicker
@@ -477,14 +677,12 @@ export function ReferenceSetting<G extends GroupId>({
 /** Editable fallback chips and inline add input for multi-value reference fields when game data is unavailable. */
 function TypedReferenceList({
   id,
-  label,
   values,
   disabled,
   invalid,
   onChange,
 }: {
   id: string
-  label: string
   values: string[]
   disabled: boolean
   invalid: boolean
@@ -517,16 +715,16 @@ function TypedReferenceList({
           </button>
         </span>
       ))}
-      <div className="flex min-w-0 items-center gap-1.5">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:flex-none">
         <Input
           id={id}
-          placeholder={label}
+          placeholder={t("steward.settings.add-entry")}
           value={draft}
           disabled={disabled}
           autoComplete="off"
           spellCheck={false}
           aria-invalid={invalid}
-          className="h-8 w-40 min-w-0 text-sm"
+          className="h-8 min-w-36 flex-1 text-sm sm:w-48 sm:flex-none"
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") {

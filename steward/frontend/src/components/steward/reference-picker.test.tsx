@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import type { ConfigReference, GameData, GuildList } from "@/lib/api"
+import type { ConfigReference, GameData, GuildList, Person } from "@/lib/api"
 import { queryResult, words } from "@/lib/query-fixtures"
 import { ReferencePicker, SettingsService } from "@/components/steward/reference-picker"
 
@@ -34,11 +34,12 @@ const CHANNELS: GuildList = {
 }
 
 let channels: GuildList = CHANNELS
+let people: Person[] = []
 
 vi.mock("@/lib/queries", () => ({
   useGameData: () => queryResult(game),
   useGuildChannels: () => queryResult(channels),
-  usePeople: () => queryResult([]),
+  usePeople: () => queryResult(people),
 }))
 
 const ITEM: ConfigReference = { to: "ITEM", optional: false }
@@ -66,6 +67,7 @@ afterEach(() => {
   cleanup()
   game = GAME
   channels = CHANNELS
+  people = []
 })
 
 describe("ReferencePicker", () => {
@@ -206,5 +208,30 @@ describe("ReferencePicker", () => {
     game = undefined
     draw(ITEM, [], true)
     expect(screen.getByText("Game data has not been reported by any server yet.")).toBeTruthy()
+  })
+
+  it("keeps manual entry alongside the picker for DISCORD_USER when the roster loads", async () => {
+    people = [
+      {
+        discordId: "214906139328839681",
+        memberState: "ACTIVE",
+        donor: false,
+        admin: false,
+        locale: "en",
+        updated: "2026-12-01T00:00:00Z",
+        accessActive: true,
+        discordDisplayName: "Ada",
+        discordUsername: "ada",
+        aura: 0,
+        spins: 0,
+        online: false,
+      },
+    ]
+    const onChange = draw({ to: "DISCORD_USER", optional: true }, ["999888777666555444"], false)
+
+    expect(screen.getByText("typed")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Search Items" }))
+    fireEvent.click(await screen.findByRole("option", { name: /Ada/ }))
+    expect(onChange).toHaveBeenLastCalledWith(["214906139328839681"])
   })
 })

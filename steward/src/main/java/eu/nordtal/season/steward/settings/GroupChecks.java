@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import eu.nordtal.season.common.language.Languages;
 import eu.nordtal.season.database.setting.SettingStore;
+import eu.nordtal.season.settings.Colours;
 import eu.nordtal.season.settings.DiscordSettingRules;
 import eu.nordtal.season.settings.Group;
 import eu.nordtal.season.settings.network.LanguageAndTimeSpec;
@@ -31,6 +32,8 @@ final class GroupChecks {
     private static final Map<String, Group<?>> PURE_GROUPS = Map.of(
             "network/players", NetworkSettings.PLAYERS,
             "network/language-and-time", NetworkSettings.LANGUAGE_AND_TIME,
+            "network/prestige", NetworkSettings.PRESTIGE,
+            "network/colours", Colours.GROUP,
             "network/prices", NetworkSettings.PRICES,
             "network/npc-dialogue", NetworkSettings.NPC_DIALOGUE,
             "network/backup", NetworkSettings.BACKUP,

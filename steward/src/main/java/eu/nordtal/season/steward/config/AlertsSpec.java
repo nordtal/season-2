@@ -1,5 +1,6 @@
 package eu.nordtal.season.steward.config;
 
+import eu.nordtal.season.settings.rule.Between;
 import eu.nordtal.season.settings.rule.Positive;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
 import eu.nordtal.season.spec.annotation.Key;
@@ -12,18 +13,18 @@ import eu.nordtal.season.spec.annotation.Order;
 public interface AlertsSpec {
 
     @Order(1)
-    @Name("Disk usage (percent)")
+    @Name("Disk usage")
     @Key("disk-percent")
-    @Positive
+    @Between(least = 1, most = 100)
     @NoExplanationNeeded
     default int diskPercent() {
         return 85;
     }
 
     @Order(2)
-    @Name("Memory usage (percent)")
+    @Name("Memory usage")
     @Key("memory-percent")
-    @Positive
+    @Between(least = 1, most = 100)
     @NoExplanationNeeded
     default int memoryPercent() {
         return 90;
@@ -31,7 +32,7 @@ public interface AlertsSpec {
 
     /** Applies to the age of the files on disk, not to runs that report success. */
     @Order(3)
-    @Name("Backup age (hours)")
+    @Name("Backup age")
     @Key("backup-age-hours")
     @Positive
     @NoExplanationNeeded

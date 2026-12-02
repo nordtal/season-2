@@ -109,7 +109,7 @@ export function DiscordOnboardingSettings({ title, focus }: TopicViewProps) {
             )
           }
         >
-          <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+          <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
             <TextSetting group={onboarding} path={at("key")} mono width="full" />
             <TextSetting group={onboarding} path={at("name")} width="full" />
             <SelectSetting

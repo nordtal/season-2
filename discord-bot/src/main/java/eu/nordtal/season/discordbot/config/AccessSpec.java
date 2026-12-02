@@ -44,7 +44,7 @@ public interface AccessSpec {
     PaymentSpec payment();
 
     @Order(6)
-    @Name("Reminder before expiry (days)")
+    @Name("Reminder before expiry")
     @Key("expiry-reminder-lead-days")
     @Positive
     @NoExplanationNeeded
@@ -53,7 +53,7 @@ public interface AccessSpec {
     }
 
     @Order(7)
-    @Name("Role sync interval (minutes)")
+    @Name("Role sync interval")
     @Key("role-reconcile-interval-minutes")
     @Positive
     @NoExplanationNeeded
@@ -102,7 +102,7 @@ public interface AccessSpec {
         @Name("Category")
         @Key("category")
         @Explain("Other languages cannot see this category or its channels.")
-        @Refers(value = Refers.To.DISCORD_CHANNEL, optional = true)
+        @Refers(value = Refers.To.DISCORD_CATEGORY, optional = true)
         default String category() {
             return "";
         }
@@ -111,7 +111,7 @@ public interface AccessSpec {
         @Name("Rules channel")
         @Key("rules-channel")
         @NoExplanationNeeded
-        @Refers(value = Refers.To.DISCORD_CHANNEL, optional = true)
+        @Refers(value = Refers.To.DISCORD_TEXT_CHANNEL, optional = true)
         default String rulesChannel() {
             return "";
         }
@@ -121,7 +121,7 @@ public interface AccessSpec {
         @Name("Join channel")
         @Key("link-channel")
         @NoExplanationNeeded
-        @Refers(Refers.To.DISCORD_CHANNEL)
+        @Refers(Refers.To.DISCORD_TEXT_CHANNEL)
         default String linkChannel() {
             return "";
         }
@@ -134,7 +134,7 @@ public interface AccessSpec {
         @Name("Hunger Games channel")
         @Key("hunger-games-channel")
         @NoExplanationNeeded
-        @Refers(Refers.To.DISCORD_CHANNEL)
+        @Refers(Refers.To.DISCORD_TEXT_CHANNEL)
         default String hungerGamesChannel() {
             return "";
         }
@@ -163,7 +163,7 @@ public interface AccessSpec {
         @Name("News channel")
         @Key("announcement-channel")
         @NoExplanationNeeded
-        @Refers(value = Refers.To.DISCORD_CHANNEL, optional = true)
+        @Refers(value = Refers.To.DISCORD_TEXT_CHANNEL, optional = true)
         default String announcementChannel() {
             return "";
         }
@@ -217,7 +217,7 @@ public interface AccessSpec {
         @Name("Admin channel")
         @Key("admin")
         @NoExplanationNeeded
-        @Refers(Refers.To.DISCORD_CHANNEL)
+        @Refers(Refers.To.DISCORD_TEXT_CHANNEL)
         default String admin() {
             return "";
         }
@@ -228,7 +228,7 @@ public interface AccessSpec {
 
         /** A late payment then needs manual handling in the admin channel. */
         @Order(2)
-        @Name("Request lifetime (hours)")
+        @Name("Request lifetime")
         @Key("request-ttl-hours")
         @Positive
         @NoExplanationNeeded

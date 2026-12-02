@@ -267,7 +267,7 @@ describe("SettingsWorkspace", () => {
     )
 
     const controlId = fieldId("network/language-and-time", "languages")
-    await screen.findByPlaceholderText("Languages")
+    await screen.findByLabelText("Languages")
     const jump = await screen.findByRole("button", { name: /Languages contains en more than once/i })
     const control = document.getElementById(controlId)
     expect(control).not.toBeNull()

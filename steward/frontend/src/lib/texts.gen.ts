@@ -2992,6 +2992,8 @@ export type TextArgs = {
   "steward.settings-kit.plan-zoom-out": Record<string, never>
   "steward.settings-kit.position": Record<string, never>
   "steward.settings-kit.prestige-admin-badge": Record<string, never>
+  "steward.settings-kit.prestige-colour": Record<string, never>
+  "steward.settings-kit.prestige-hours": Record<string, never>
   "steward.settings-kit.prestige-tiers": Record<string, never>
   "steward.settings-kit.prices-donations": Record<string, never>
   "steward.settings-kit.prices-no-tiers": Record<string, never>
@@ -3054,11 +3056,12 @@ export type TextArgs = {
   "steward.settings-kit.topic-worlds": Record<string, never>
   "steward.settings-kit.unit-aura": Record<string, never>
   "steward.settings-kit.unit-blocks": Record<string, never>
+  "steward.settings-kit.unit-blocks-per-hour": Record<string, never>
   "steward.settings-kit.unit-blocks-per-second": Record<string, never>
   "steward.settings-kit.unit-blocks-per-second-squared": Record<string, never>
-  "steward.settings-kit.unit-cents": Record<string, never>
   "steward.settings-kit.unit-days": Record<string, never>
   "steward.settings-kit.unit-degrees": Record<string, never>
+  "steward.settings-kit.unit-euros": Record<string, never>
   "steward.settings-kit.unit-hours": Record<string, never>
   "steward.settings-kit.unit-minutes": Record<string, never>
   "steward.settings-kit.unit-months": Record<string, never>
@@ -3072,6 +3075,7 @@ export type TextArgs = {
   "steward.settings-kit.wheel-prize-fallback": Record<string, never>
   "steward.settings.add": Record<string, never>
   "steward.settings.add-country": Record<string, never>
+  "steward.settings.add-entry": Record<string, never>
   "steward.settings.add-to": {
     what: Arg["text"]
   }
@@ -3102,9 +3106,12 @@ export type TextArgs = {
   }
   "steward.settings.files": Record<string, never>
   "steward.settings.filters": Record<string, never>
+  "steward.settings.invalid-colour": Record<string, never>
+  "steward.settings.invalid-euros": Record<string, never>
   "steward.settings.invalid-fields": {
     count: Arg["number"]
   }
+  "steward.settings.invalid-time": Record<string, never>
   "steward.settings.no-colour": Record<string, never>
   "steward.settings.no-files": Record<string, never>
   "steward.settings.no-game-data": Record<string, never>

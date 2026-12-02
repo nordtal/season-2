@@ -19,7 +19,7 @@ describe("the Hunger Games topic", { timeout: 15_000 }, () => {
     const puts = backend()
     draw(<HungerGamesSettings title="Hunger Games" />)
 
-    fireEvent.change(await screen.findByLabelText("Countdown (seconds)"), { target: { value: "90" } })
+    fireEvent.change(await screen.findByLabelText("Countdown"), { target: { value: "90" } })
     fireEvent.change(screen.getByLabelText("View distance"), { target: { value: "8" } })
     fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
 

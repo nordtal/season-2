@@ -18,7 +18,7 @@ import org.jspecify.annotations.Nullable;
  * @param field the key a list rule compares in each entry, or the sibling {@link SettingRule#ABOVE} names
  */
 public record DeclaredRule(
-        SettingRule rule, @Nullable Long limit, @Nullable String field) {
+        SettingRule rule, @Nullable Double limit, @Nullable String field) {
 
     public DeclaredRule {
         Objects.requireNonNull(rule, "rule");
@@ -37,10 +37,10 @@ public record DeclaredRule(
             rules.add(new DeclaredRule(SettingRule.NOT_NEGATIVE, null, null));
         }
         final Between between = getter.getAnnotation(Between.class);
-        if (between != null && between.least() != Long.MIN_VALUE) {
+        if (between != null && !Double.isInfinite(between.least())) {
             rules.add(new DeclaredRule(SettingRule.AT_LEAST, between.least(), null));
         }
-        if (between != null && between.most() != Long.MAX_VALUE) {
+        if (between != null && !Double.isInfinite(between.most())) {
             rules.add(new DeclaredRule(SettingRule.AT_MOST, between.most(), null));
         }
         final Above above = getter.getAnnotation(Above.class);
@@ -49,14 +49,14 @@ public record DeclaredRule(
         }
         final Entries entries = getter.getAnnotation(Entries.class);
         if (entries != null && entries.exactly() >= 0) {
-            rules.add(new DeclaredRule(SettingRule.ENTRIES, (long) entries.exactly(), null));
+            rules.add(new DeclaredRule(SettingRule.ENTRIES, (double) entries.exactly(), null));
         }
         if (entries != null && entries.most() >= 0) {
-            rules.add(new DeclaredRule(SettingRule.MOST_ENTRIES, (long) entries.most(), null));
+            rules.add(new DeclaredRule(SettingRule.MOST_ENTRIES, (double) entries.most(), null));
         }
         final Longest longest = getter.getAnnotation(Longest.class);
         if (longest != null) {
-            rules.add(new DeclaredRule(SettingRule.LONGEST, (long) longest.value(), null));
+            rules.add(new DeclaredRule(SettingRule.LONGEST, (double) longest.value(), null));
         }
         final Unique unique = getter.getAnnotation(Unique.class);
         if (unique != null) {
@@ -77,7 +77,12 @@ public record DeclaredRule(
             final JsonObject one = new JsonObject();
             one.addProperty("rule", declared.rule().name());
             if (declared.limit() != null) {
-                one.addProperty("limit", declared.limit());
+                final double limit = declared.limit();
+                if (isWhole(limit)) {
+                    one.addProperty("limit", (long) limit);
+                } else {
+                    one.addProperty("limit", limit);
+                }
             }
             if (declared.field() != null) {
                 one.addProperty("field", declared.field());
@@ -85,6 +90,18 @@ public record DeclaredRule(
             array.add(one);
         }
         return array;
+    }
+
+    /** Formats a numeric limit without a trailing {@code .0} when it is an exact integer. */
+    public static String formatLimit(final double limit) {
+        return isWhole(limit) ? String.valueOf((long) limit) : String.valueOf(limit);
+    }
+
+    private static boolean isWhole(final double value) {
+        return Double.isFinite(value)
+                && value == Math.rint(value)
+                && value >= Long.MIN_VALUE
+                && value <= Long.MAX_VALUE;
     }
 
     /** Returns the rules a schema node lists, or none. */
@@ -97,7 +114,7 @@ public record DeclaredRule(
             final JsonObject one = element.getAsJsonObject();
             rules.add(new DeclaredRule(
                     SettingRule.valueOf(one.get("rule").getAsString()),
-                    one.has("limit") ? one.get("limit").getAsLong() : null,
+                    one.has("limit") ? one.get("limit").getAsDouble() : null,
                     one.has("field") ? one.get("field").getAsString() : null));
         }
         return rules;

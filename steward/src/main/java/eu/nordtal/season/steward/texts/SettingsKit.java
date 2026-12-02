@@ -142,11 +142,23 @@ public interface SettingsKit {
     @Name("Unit blocks per second")
     MessageRef unitBlocksPerSecond();
 
+    @Name("Unit blocks per hour")
+    MessageRef unitBlocksPerHour();
+
     @Name("Unit blocks per second squared")
     MessageRef unitBlocksPerSecondSquared();
 
     @Name("Unit degrees")
     MessageRef unitDegrees();
+
+    @Name("Unit euros")
+    MessageRef unitEuros();
+
+    @Name("Prestige hours")
+    MessageRef prestigeHours();
+
+    @Name("Prestige colour")
+    MessageRef prestigeColour();
 
     @Name("Gameplay deaths")
     MessageRef gameplayDeaths();
@@ -220,9 +232,6 @@ public interface SettingsKit {
 
     @Name("Unit ticks")
     MessageRef unitTicks();
-
-    @Name("Unit cents")
-    MessageRef unitCents();
 
     @Name("Unit percent")
     MessageRef unitPercent();

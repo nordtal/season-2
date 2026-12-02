@@ -27,7 +27,7 @@ public interface HungerGamesSpec {
 
     /** The seconds that players are frozen on their spawn towers. */
     @Order(1)
-    @Name("Countdown (seconds)")
+    @Name("Countdown")
     @Key("countdown-seconds")
     @Positive
     @NoExplanationNeeded
@@ -64,17 +64,17 @@ public interface HungerGamesSpec {
     }
 
     @Order(5)
-    @Name("Border wall speed (blocks per second)")
+    @Name("Border wall speed")
     @Key("border-wall-speed-blocks-per-second")
     @Positive
     @Explain("Keep it under walking speed (4.317), or players cannot outrun the wall.")
     default double borderWallSpeedBlocksPerSecond() {
-        return 6.0;
+        return 4.0;
     }
 
     /** The seconds without a death after which the passive shrink starts. */
     @Order(6)
-    @Name("Border quiet period (seconds)")
+    @Name("Border quiet period")
     @Key("border-quiet-period-seconds")
     @Positive
     @NoExplanationNeeded
@@ -84,7 +84,7 @@ public interface HungerGamesSpec {
 
     /** The diameter that the passive shrink removes per hour. */
     @Order(7)
-    @Name("Border passive shrink (blocks per hour)")
+    @Name("Border passive shrink")
     @Key("border-passive-shrink-blocks-per-hour")
     @Positive
     @NoExplanationNeeded
@@ -93,7 +93,7 @@ public interface HungerGamesSpec {
     }
 
     @Order(8)
-    @Name("PvP protection (seconds)")
+    @Name("PvP protection")
     @Key("pvp-protection-seconds")
     @Positive
     @NoExplanationNeeded
@@ -191,7 +191,7 @@ public interface HungerGamesSpec {
 
         /** The seconds between two ready broadcasts. */
         @Order(4)
-        @Name("Broadcast interval (seconds)")
+        @Name("Broadcast interval")
         @Key("broadcast-interval-seconds")
         @NoExplanationNeeded
         default int broadcastIntervalSeconds() {
@@ -288,7 +288,7 @@ public interface HungerGamesSpec {
 
         /** The minutes after the release at which the refill happens. */
         @Order(1)
-        @Name("Delay (minutes)")
+        @Name("Delay")
         @Key("delay-minutes")
         @NotNegative
         @Explain("Changing it on an existing entry retires that tier.")

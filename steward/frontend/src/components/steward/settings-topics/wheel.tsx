@@ -79,8 +79,10 @@ function WheelBlocks({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
             key: "world",
             header: wheel.node("wheel-blocks.world").label,
             track: "minmax(8rem,1fr)",
+            mobileFull: true,
             render: (row, index) => {
-              const id = fieldId(wheel.id, `wheel-blocks.${index}.world`)
+              const path = `wheel-blocks.${index}.world`
+              const id = fieldId(wheel.id, path)
               return (
                 <ReferencePicker
                   id={id}
@@ -95,10 +97,11 @@ function WheelBlocks({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
                       id={id}
                       value={row.world}
                       disabled={disabled}
-                      onChange={(event) => wheel.write(`wheel-blocks.${index}.world`, event.target.value)}
+                      aria-invalid={wheel.errorAt(path) !== undefined}
+                      onChange={(event) => wheel.write(path, event.target.value)}
                     />
                   }
-                  onChange={(picked) => wheel.write(`wheel-blocks.${index}.world`, picked[0] ?? "")}
+                  onChange={(picked) => wheel.write(path, picked[0] ?? "")}
                 />
               )
             },
@@ -107,16 +110,20 @@ function WheelBlocks({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
             key: axis,
             header: wheel.node(`wheel-blocks.${axis}`).label,
             track: "minmax(4rem,5.5rem)",
-            render: (row: (typeof rows)[number], index: number) => (
-              <NumberBox
-                id={fieldId(wheel.id, `wheel-blocks.${index}.${axis}`)}
-                value={row[axis]}
-                whole
-                disabled={disabled}
-                onChange={(value) => wheel.write(`wheel-blocks.${index}.${axis}`, value)}
-                onProblem={(problem) => wheel.unread(`wheel-blocks.${index}.${axis}`, problem)}
-              />
-            ),
+            render: (row: (typeof rows)[number], index: number) => {
+              const path = `wheel-blocks.${index}.${axis}`
+              return (
+                <NumberBox
+                  id={fieldId(wheel.id, path)}
+                  value={row[axis]}
+                  whole
+                  disabled={disabled}
+                  aria-invalid={wheel.errorAt(path) !== undefined}
+                  onChange={(value) => wheel.write(path, value)}
+                  onProblem={(problem) => wheel.unread(path, problem)}
+                />
+              )
+            },
           })),
         ]}
         onRemove={(index) =>

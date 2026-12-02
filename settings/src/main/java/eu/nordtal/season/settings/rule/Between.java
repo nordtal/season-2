@@ -10,7 +10,7 @@ import java.lang.annotation.Target;
 @Target(ElementType.METHOD)
 public @interface Between {
 
-    long least() default Long.MIN_VALUE;
+    double least() default Double.NEGATIVE_INFINITY;
 
-    long most() default Long.MAX_VALUE;
+    double most() default Double.POSITIVE_INFINITY;
 }

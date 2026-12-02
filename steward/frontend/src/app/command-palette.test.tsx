@@ -368,7 +368,7 @@ describe("CommandPalette - finding a setting", () => {
   it("routes alerts and backup-policy hits to /system and game-service hits to /services/$name", async () => {
     oneGroup(locationOf("steward/alerts"))
     await search("disk usage")
-    fireEvent.click(await screen.findByText("Disk usage (percent)"))
+    fireEvent.click(await screen.findByText("Disk usage"))
     expect(navigateSpy).toHaveBeenLastCalledWith({
       to: "/system",
       search: { tab: "settings", file: "topic:alerts", field: "steward/alerts:disk-percent" },
@@ -377,7 +377,7 @@ describe("CommandPalette - finding a setting", () => {
     cleanup()
     oneGroup(locationOf("network/backup"))
     await search("disk budget")
-    fireEvent.click(await screen.findByText("Disk budget (percent)"))
+    fireEvent.click(await screen.findByText("Disk budget"))
     expect(navigateSpy).toHaveBeenLastCalledWith({
       to: "/system",
       search: { tab: "settings", file: "topic:backup-policy", field: "network/backup:budget-percent" },
@@ -400,7 +400,7 @@ describe("CommandPalette - finding a setting", () => {
 
     expect(screen.queryByText("Nothing found.")).toBeNull()
     expect(screen.queryByRole("option", { name: "Journal" })).not.toBeNull()
-    const diskHit = await screen.findByText("Disk usage (percent)")
+    const diskHit = await screen.findByText("Disk usage")
     fireEvent.click(diskHit)
 
     expect(navigateSpy).toHaveBeenCalledWith({

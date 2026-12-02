@@ -1,5 +1,12 @@
 import { FormSection } from "@/components/steward/form-section"
-import { DaysSetting, NumberSetting, SwitchSetting, TextSetting } from "@/components/steward/settings-kit/fields"
+import {
+  DaysSetting,
+  NumberSetting,
+  ReferenceSetting,
+  SwitchSetting,
+  TextSetting,
+  timeOfDayProblem,
+} from "@/components/steward/settings-kit/fields"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
@@ -27,7 +34,7 @@ export function StewardServiceSettings({ title, focus }: TopicViewProps) {
         <NumberSetting group={web} path="session-days" unit={t("steward.settings-kit.unit-days")} />
         <TextSetting group={web} path="discord.client-id" mono width="full" />
         <TextSetting group={web} path="discord.guild-id" mono width="full" />
-        <TextSetting group={web} path="discord.root-id" mono width="full" />
+        <ReferenceSetting group={web} path="discord.root-id" width="full" />
         <TextSetting group={web} path="avatars.minecraft-head-base-url" mono width="full" />
         <TextSetting group={web} path="web-push.public-key" mono width="full" />
         <TextSetting group={web} path="web-push.subject" mono width="full" />
@@ -65,7 +72,7 @@ export function UpdateScheduleFields({ steward }: { steward: SettingGroupState<"
   const missingDay = steward.get("update.at").trim() !== "" && !hasRecognizedWeekday(steward.get("update.days"))
   return (
     <>
-      <TextSetting group={steward} path="update.at" mono width="sm" placeholder="03:30" />
+      <TextSetting group={steward} path="update.at" mono width="sm" placeholder="03:30" validate={timeOfDayProblem} />
       <DaysSetting group={steward} path="update.days" className="sm:col-span-2" />
       {missingDay ? (
         <p role="status" className="text-caption text-warning sm:col-span-2">

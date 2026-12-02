@@ -129,7 +129,9 @@ export function PlanView({
     const half = { x: size.width / 2 / view.scale, z: size.height / 2 / view.scale }
     const along = (centre: number, reach: number) => {
       const found: number[] = []
-      for (let at = Math.ceil((centre - reach) / step) * step; at <= centre + reach; at += step) found.push(at)
+      for (let at = Math.ceil((centre - reach) / step) * step; at <= centre + reach; at += step) {
+        found.push(at === 0 ? 0 : at)
+      }
       return found
     }
     return { xs: along(view.x, half.x), zs: along(view.z, half.z) }
@@ -330,17 +332,52 @@ export function PlanView({
             </g>
           )
         })}
-        {markers.map((marker) => {
-          const at = toScreen(marker.at)
-          return (
-            <g key={marker.id} aria-label={marker.label} className="pointer-events-none">
-              <rect x={at.x - 4} y={at.y - 4} width={8} height={8} className="fill-foreground" />
-              <text x={at.x + 8} y={at.y + 4} className="fill-foreground text-caption">
-                {marker.label}
-              </text>
-            </g>
-          )
-        })}
+        {(() => {
+          type PlacedBox = { left: number; right: number; top: number; bottom: number }
+          const placed: PlacedBox[] = []
+          const labelHeight = 14
+          const margin = 8
+          return markers.map((marker) => {
+            const at = toScreen(marker.at)
+            const estWidth = Math.max(marker.label.length * 6.5, 40)
+            let anchor: "start" | "end" | "middle" = "start"
+            let lx = at.x + 8
+            let ly = at.y + 4
+            if (lx + estWidth > size.width - margin) {
+              if (at.x - 8 - estWidth >= margin) {
+                anchor = "end"
+                lx = at.x - 8
+              } else {
+                anchor = "middle"
+                lx = Math.min(Math.max(at.x, estWidth / 2 + margin), size.width - estWidth / 2 - margin)
+                ly = at.y - 10
+              }
+            }
+            const left = anchor === "start" ? lx : anchor === "end" ? lx - estWidth : lx - estWidth / 2
+            const right = left + estWidth
+            ly = Math.min(Math.max(ly, labelHeight + margin), size.height - margin)
+            const collides = (y: number) =>
+              placed.some(
+                (box) => left < box.right + 4 && right + 4 > box.left && y - labelHeight < box.bottom && y > box.top,
+              )
+            for (let stepIdx = 0; stepIdx < 6 && collides(ly); stepIdx++) {
+              const down = ly + labelHeight + 2
+              const up = ly - labelHeight - 2
+              if (down <= size.height - margin) ly = down
+              else if (up >= labelHeight + margin) ly = up
+              else break
+            }
+            placed.push({ left, right, top: ly - labelHeight, bottom: ly })
+            return (
+              <g key={marker.id} aria-label={marker.label} className="pointer-events-none">
+                <rect x={at.x - 4} y={at.y - 4} width={8} height={8} className="fill-foreground" />
+                <text x={lx} y={ly} textAnchor={anchor} className="fill-foreground text-caption">
+                  {marker.label}
+                </text>
+              </g>
+            )
+          })
+        })()}
       </svg>
       <Toolbar
         aria-label={t("steward.settings-kit.plan-view")}

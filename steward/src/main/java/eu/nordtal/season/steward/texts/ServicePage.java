@@ -172,6 +172,9 @@ public interface ServicePage {
     @Name("Update available")
     MessageRef updateAvailable();
 
+    @Name("Plugin update available")
+    MessageRef pluginUpdateAvailable();
+
     @Name("Installed by")
     MessageRef installedBy(@Arg("release") @Example("0.57.0") String release);
 

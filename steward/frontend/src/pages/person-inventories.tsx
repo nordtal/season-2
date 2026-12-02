@@ -4,9 +4,11 @@ import { TrashIcon } from "@/components/ui/icons"
 
 import type { GameIcons, InventoryStack, InventoryState, Person, PlayerInventories, StateMode } from "@/lib/api"
 import { useGameData, useInventories, useOpenInventory, useRefreshInventories, useRemoveStack } from "@/lib/queries"
+import { cn } from "@/lib/utils"
 import { choice, t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 import { AskThenAct } from "@/components/steward/ask-then-act"
+import { SearchField } from "@/components/steward/filter-bar"
 import { GameIcon } from "@/components/steward/game-icon"
 import { QueryState } from "@/components/steward/query-state"
 import { Hint, StatusBadge, type Tone } from "@/components/steward/status"
@@ -102,6 +104,8 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
     () => new Map((game.data?.registries.enchantment ?? []).map((entry) => [entry.id, entry.text ?? entry.id])),
     [game.data],
   )
+  const [filter, setFilter] = useState("")
+  const needle = filter.trim().toLowerCase()
   const [removing, setRemoving] = useState<InventoryStack>()
   const remove = useRemoveStack(person.discordId)
   const opening = useOpenInventory(person.discordId)
@@ -117,6 +121,7 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
       stacks={state.stacks.filter((stack) => stack.container === container)}
       icons={game.data?.icons}
       nameOf={nameOf}
+      needle={needle}
       enchantmentNames={enchantmentNames}
       onRemove={setRemoving}
     />
@@ -206,6 +211,15 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
         ) : null}
       </div>
 
+      <div className="flex w-full max-w-field-lg">
+        <SearchField
+          value={filter}
+          onValueChange={setFilter}
+          label={t("steward.people.filter-items")}
+          placeholder={t("steward.people.filter-items")}
+        />
+      </div>
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="flex flex-col gap-3">
           {grid(t("steward.people.armour"), ARMOUR, "INVENTORY")}
@@ -255,11 +269,13 @@ function StackSlot({
   stack,
   icons,
   nameOf,
+  match,
   enchantmentNames,
   onRemove,
 }: {
   stack: InventoryStack
   icons: GameIcons | undefined
+  match?: boolean
   nameOf: (item: string) => string
   enchantmentNames: ReadonlyMap<string, string>
   onRemove: (stack: InventoryStack) => void
@@ -281,7 +297,11 @@ function StackSlot({
           <button
             type="button"
             aria-label={label}
-            className="relative flex aspect-square items-center justify-center rounded-sm border border-border bg-secondary outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn(
+              "relative flex aspect-square items-center justify-center rounded-sm border border-border bg-secondary outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+              match === true && "border-primary",
+              match === false && "opacity-35 focus-visible:opacity-100",
+            )}
           >
             <GameIcon icons={icons} item={stack.item} size={24} />
             {hasEnchants ? (
@@ -402,6 +422,7 @@ function SlotGrid({
   stacks,
   icons,
   nameOf,
+  needle,
   enchantmentNames,
   onRemove,
 }: {
@@ -409,6 +430,7 @@ function SlotGrid({
   shown: number[]
   stacks: InventoryStack[]
   icons: GameIcons | undefined
+  needle: string
   nameOf: (item: string) => string
   enchantmentNames: ReadonlyMap<string, string>
   onRemove: (stack: InventoryStack) => void
@@ -429,21 +451,36 @@ function SlotGrid({
                   <div
                     role="img"
                     aria-label={slotName}
-                    className="flex aspect-square items-center justify-center rounded-sm border border-border/60 bg-card text-badge font-medium text-muted-foreground/45 select-none"
+                    className={cn(
+                      "flex aspect-square items-center justify-center rounded-sm border border-border/60 bg-card text-badge font-medium text-muted-foreground/45 select-none",
+                      needle && "opacity-35",
+                    )}
                   >
                     <span aria-hidden>{cue.cue}</span>
                   </div>
                 </Hint>
               )
             }
-            return <div key={slot} aria-hidden className="aspect-square rounded-sm border border-border bg-card" />
+            return (
+              <div
+                key={slot}
+                aria-hidden
+                className={cn("aspect-square rounded-sm border border-border bg-card", needle && "opacity-35")}
+              />
+            )
           }
+          const match = needle
+            ? [stack.displayName, nameOf(stack.item), stack.item, stack.item.replaceAll("_", " ")].some((value) =>
+                value?.toLowerCase().includes(needle),
+              )
+            : undefined
           return (
             <StackSlot
               key={slot}
               stack={stack}
               icons={icons}
               nameOf={nameOf}
+              match={match}
               enchantmentNames={enchantmentNames}
               onRemove={onRemove}
             />

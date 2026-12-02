@@ -25,6 +25,7 @@ const KIND_ICON: Record<string, Icon> = {
   LINK_FAILED: TERM_ICON.unlink,
   UNLINK: TERM_ICON.unlink,
   SETTLE: TERM_ICON.settle,
+  CANCEL_PAYMENT: TERM_ICON.cancel,
   PAYMENT_NEEDS_LOOK: TERM_ICON.payments,
   PURCHASE_FAILED: TERM_ICON.payments,
   RECREATE: TERM_ICON.recreate,

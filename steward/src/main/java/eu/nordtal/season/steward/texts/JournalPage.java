@@ -12,6 +12,9 @@ public interface JournalPage {
     @Name("Title")
     MessageRef title();
 
+    @Name("Stream tab")
+    MessageRef stream();
+
     @Name("Nothing matches")
     MessageRef noEntry();
 

@@ -1,6 +1,6 @@
 import { ArrowSquareOutIcon, CaretDownIcon, CodeIcon, PlusIcon, SpinnerIcon, TrashIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
 import { ApiError, errorMessage } from "@/lib/api"
@@ -32,7 +32,15 @@ import { Hint, runKind, StatusBadge } from "@/components/steward/status"
 import { pluginFileId } from "@/lib/settings-tree"
 import { choice, t } from "@/lib/texts"
 
-export function ServicePlugins({ service, onOpenFile }: { service: string; onOpenFile?: (fileId: string) => void }) {
+export function ServicePlugins({
+  service,
+  onOpenFile,
+  updateAction,
+}: {
+  service: string
+  onOpenFile?: (fileId: string) => void
+  updateAction?: ReactNode
+}) {
   const plugins = usePlugins(service)
   const available = useAvailable()
   const refresh = useRefreshAvailable()
@@ -49,19 +57,28 @@ export function ServicePlugins({ service, onOpenFile }: { service: string; onOpe
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>
           <PlusIcon aria-hidden />
           {t("steward.service-page.add-plugin")}
         </Button>
-        <Button type="button" variant="outline" size="sm" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
-          {refresh.isPending ? (
-            <SpinnerIcon className="animate-spin" aria-hidden />
-          ) : (
-            <TERM_ICON.checkForUpdates aria-hidden />
-          )}
-          {t("steward.service-page.check-updates")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={refresh.isPending}
+            onClick={() => refresh.mutate()}
+          >
+            {refresh.isPending ? (
+              <SpinnerIcon className="animate-spin" aria-hidden />
+            ) : (
+              <TERM_ICON.checkForUpdates aria-hidden />
+            )}
+            {t("steward.service-page.check-updates")}
+          </Button>
+          {updateAction}
+        </div>
       </div>
 
       {unchecked ? (

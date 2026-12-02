@@ -208,6 +208,16 @@ public sealed interface JournalDetail {
         }
     }
 
+    record PaymentCancelled(UUID payment, String reference) implements JournalDetail {
+        @Override
+        public MessageRef line() {
+            return TEXTS.journal().cancelPayment(reference);
+        }
+
+        @Override
+        public void insert(final Handle handle, final UUID entry) {}
+    }
+
     /** The values of a change of the launch date, maintenance or the game mode, in {@link SeasonDetail}. */
     sealed interface Season extends JournalDetail
             permits SeasonDetail.LaunchDateSet,
@@ -372,7 +382,6 @@ public sealed interface JournalDetail {
         }
     }
 
-    /** A plugin removal. */
     record PluginRemoved(Long run, String service, String artifact) implements JournalDetail {
         @Override
         public MessageRef line() {

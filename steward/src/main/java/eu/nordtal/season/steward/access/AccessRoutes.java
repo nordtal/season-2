@@ -21,6 +21,7 @@ public final class AccessRoutes {
         cfg.routes.get("/api/people/{id}/grants", roster::grants, Gate.KEY_HELD);
         cfg.routes.get("/api/people/{id}/payments", roster::paymentsOf, Gate.KEY_HELD);
         cfg.routes.get("/api/payments", roster::payments, Gate.KEY_HELD);
+        cfg.routes.post("/api/payments/cancel", access::cancelPayment, Gate.KEY_FRESH, Unjournaled.IN_THE_CHANGE);
         cfg.routes.get("/api/payments/open", roster::openPayments, Gate.KEY_HELD);
         cfg.routes.get("/api/journal", roster::journal, Gate.KEY_HELD);
 

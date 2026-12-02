@@ -24,6 +24,7 @@ import eu.nordtal.season.database.JournalDetail.KeyRenamed;
 import eu.nordtal.season.database.JournalDetail.MessagesSaved;
 import eu.nordtal.season.database.JournalDetail.MilestoneUnlocked;
 import eu.nordtal.season.database.JournalDetail.ObjectiveCompleted;
+import eu.nordtal.season.database.JournalDetail.PaymentCancelled;
 import eu.nordtal.season.database.JournalDetail.PlaytimeSet;
 import eu.nordtal.season.database.JournalDetail.PluginAdded;
 import eu.nordtal.season.database.JournalDetail.PluginRemoved;
@@ -85,6 +86,7 @@ public final class AuditEntryMapper implements RowMapper<AuditEntry> {
                     REMOVE_STACK,
                     UNLINK,
                     SETTLE,
+                    CANCEL_PAYMENT,
                     REVOKE_ADMIN -> person(action, rs);
             case ANNOUNCE, COMPLETE_OBJECTIVE, UNLOCK_MILESTONE, RESET_TRACK -> season(action, rs);
             case SET_LAUNCH_DATE, LAUNCH_NOW, CLOSE_SEASON, SET_MAINTENANCE, SWITCH_MODE -> launch(action, rs);
@@ -177,6 +179,10 @@ public final class AuditEntryMapper implements RowMapper<AuditEntry> {
                                 received == null ? null : Money.euroCents(received),
                                 Money.euroCents(rs.getInt("donation_cents")));
             }
+            case CANCEL_PAYMENT ->
+                new PaymentCancelled(
+                        Objects.requireNonNull(rs.getObject("payment", UUID.class), "payment"),
+                        Objects.requireNonNull(rs.getString("reference"), "reference"));
             case REVOKE_ADMIN -> new AdminRevoked(strings(rs.getArray("below")));
             default -> throw new IllegalArgumentException(action + " is not a person action");
         };

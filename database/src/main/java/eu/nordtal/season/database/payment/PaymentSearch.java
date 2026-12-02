@@ -80,24 +80,38 @@ final class PaymentSearch {
         bindFilters(countQuery, query);
         final int total = countQuery.mapTo(Integer.class).one();
 
-        final @Nullable Cursor cursor = parseCursor(query.after());
+        final String column = switch (query.sort()) {
+            case CREATED -> "pr.created";
+            case DEADLINE -> "pr.expires";
+            case PAID -> "pr.settled";
+            case AMOUNT -> "pr.amount_cents";
+            case DAYS -> "pr.days";
+        };
+        final String direction = query.descending() ? "DESC" : "ASC";
+        final @Nullable Cursor cursor = parseCursor(query.after(), query.sort());
         if (cursor != null) {
-            clauses.add("(pr.created, pr.id) < (:afterCreated, :afterId)");
+            clauses.add(afterClause(
+                    column, query.descending(), cursor.value() == null, query.sort() == PaymentsQuery.Sort.PAID));
         }
         final String where = clauses.isEmpty() ? "" : "WHERE " + String.join(" AND ", clauses);
-        final Query select =
-                handle.createQuery(SELECT_SQL + where + " ORDER BY pr.created DESC, pr.id DESC LIMIT :limit");
+        final Query select = handle.createQuery("""
+                %s
+                %s
+                ORDER BY %s %s NULLS LAST, pr.id %s
+                LIMIT :limit
+                """.formatted(SELECT_SQL, where, column, direction, direction));
         bindFilters(select, query);
         if (cursor != null) {
-            select.bind("afterCreated", cursor.created().atOffset(ZoneOffset.UTC));
             select.bind("afterId", cursor.id());
+            if (cursor.value() != null) {
+                select.bind("afterValue", cursor.value());
+            }
         }
         select.bind("limit", query.limit() + 1);
         final List<PaymentSummary> rows = select.map((rs, ctx) -> mapRow(rs)).list();
         final boolean hasMore = rows.size() > query.limit();
         final List<PaymentSummary> items = hasMore ? rows.subList(0, query.limit()) : rows;
-        final @Nullable String next =
-                hasMore ? items.getLast().created() + "_" + items.getLast().id() : null;
+        final @Nullable String next = hasMore ? cursorOf(items.getLast(), query.sort()) : null;
         return new PaymentsSlice(items, next, total, totals);
     }
 
@@ -170,7 +184,28 @@ final class PaymentSearch {
         return value == null ? null : value.toInstant();
     }
 
-    private static @Nullable Cursor parseCursor(final @Nullable String raw) {
+    private static String afterClause(
+            final String column, final boolean descending, final boolean nullValue, final boolean nullable) {
+        final String compare = descending ? " < " : " > ";
+        if (nullValue) {
+            return "(" + column + " IS NULL AND pr.id" + compare + ":afterId)";
+        }
+        final String tuple = "(" + column + ", pr.id)" + compare + "(:afterValue, :afterId)";
+        return nullable ? "(" + tuple + " OR " + column + " IS NULL)" : tuple;
+    }
+
+    private static String cursorOf(final PaymentSummary row, final PaymentsQuery.Sort sort) {
+        final String value = switch (sort) {
+            case CREATED -> row.created().toString();
+            case DEADLINE -> row.expires().toString();
+            case PAID -> row.settled() == null ? "null" : row.settled().toString();
+            case AMOUNT -> Integer.toString(row.amountCents());
+            case DAYS -> Integer.toString(row.days());
+        };
+        return value + "_" + row.id();
+    }
+
+    private static @Nullable Cursor parseCursor(final @Nullable String raw, final PaymentsQuery.Sort sort) {
         if (raw == null || raw.isBlank()) {
             return null;
         }
@@ -178,8 +213,14 @@ final class PaymentSearch {
         if (sep <= 0 || sep == raw.length() - 1) {
             throw new IllegalArgumentException("invalid payments cursor");
         }
-        return new Cursor(Instant.parse(raw.substring(0, sep)), UUID.fromString(raw.substring(sep + 1)));
+        final String value = raw.substring(0, sep);
+        final @Nullable Object parsed = switch (sort) {
+            case CREATED, DEADLINE -> Instant.parse(value).atOffset(ZoneOffset.UTC);
+            case PAID -> value.equals("null") ? null : Instant.parse(value).atOffset(ZoneOffset.UTC);
+            case AMOUNT, DAYS -> Integer.valueOf(value);
+        };
+        return new Cursor(parsed, UUID.fromString(raw.substring(sep + 1)));
     }
 
-    private record Cursor(Instant created, UUID id) {}
+    private record Cursor(@Nullable Object value, UUID id) {}
 }

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import type { ReactNode } from "react"
-import { Link, useLocation } from "@tanstack/react-router"
+import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 import { CheckIcon } from "@/components/ui/icons"
 import { cn } from "@/lib/utils"
 
@@ -30,6 +30,7 @@ import { serviceTitle } from "@/lib/words"
 import { When } from "@/components/steward/when"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 const FILL: Record<AlertLevel, string> = {
   ok: "bg-muted-foreground/45",
@@ -596,19 +597,45 @@ const WINDOW_OPTIONS: readonly SegmentedOption<WindowChoice>[] = [
 
 /** The journal: what is open now, structured filters and search, and the stream of entries, alerts and runs by day. */
 export function JournalPage() {
+  const hash = useLocation({ select: (location) => location.hash })
+  const navigate = useNavigate()
+  return (
+    <Tabs
+      value={hash === "alert-thresholds" ? "alert-thresholds" : "stream"}
+      onValueChange={(tab) => void navigate({ hash: tab === "stream" ? "" : tab, hashScrollIntoView: false })}
+      className="max-w-page gap-6"
+    >
+      <PageHead
+        title={t("steward.journal.title")}
+        tabs={
+          <TabsList variant="line">
+            <TabsTrigger value="stream" className="px-3">
+              {t("steward.journal.stream")}
+            </TabsTrigger>
+            <TabsTrigger value="alert-thresholds" className="px-3">
+              {t("steward.settings-kit.alerts-thresholds")}
+            </TabsTrigger>
+          </TabsList>
+        }
+      />
+      <TabsContent value="stream">
+        <JournalStreamTab />
+      </TabsContent>
+      <TabsContent value="alert-thresholds">
+        <div id="alert-thresholds">
+          <AlertsSettings title={t("steward.settings-kit.alerts-thresholds")} embedded />
+        </div>
+      </TabsContent>
+    </Tabs>
+  )
+}
+
+function JournalStreamTab() {
   const [typed, setTyped] = useState("")
   const [kind, setKind] = useState<KindChoice>("all")
   const [windowChoice, setWindowChoice] = useState<WindowChoice>("all")
   const [since, setSince] = useState("")
   const alerts = useAlerts()
-  const hash = useLocation({ select: (location) => location.hash })
-
-  useEffect(() => {
-    if (hash === "alert-thresholds") {
-      document.getElementById("alert-thresholds")?.scrollIntoView({ block: "start" })
-    }
-  }, [hash])
-
   const q = useDebounced(typed, SEARCH_DELAY_MS).trim()
 
   const handleWindowChange = (next: WindowChoice) => {
@@ -629,8 +656,7 @@ export function JournalPage() {
   }, [openAlerts, showOpenNow])
 
   return (
-    <div className="flex max-w-page flex-col gap-6">
-      <PageHead title={t("steward.journal.title")} />
+    <div id="stream" className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
         <FilterBar>
           <SearchField
@@ -662,9 +688,6 @@ export function JournalPage() {
         suppressOpen={openKeys}
         empty={openKeys && openKeys.size > 0 ? t("steward.journal.no-earlier-entry") : t("steward.journal.no-entry")}
       />
-      <div id="alert-thresholds" className="scroll-mt-4">
-        <AlertsSettings title={t("steward.settings-kit.alerts-thresholds")} embedded />
-      </div>
     </div>
   )
 }

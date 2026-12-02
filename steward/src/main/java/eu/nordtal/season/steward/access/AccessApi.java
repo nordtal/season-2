@@ -124,6 +124,33 @@ public final class AccessApi {
         }
     }
 
+    /** The outcome of cancelling a payment request. */
+    public enum CancelOutcome {
+        CANCELLED,
+        NOT_OPEN,
+        UNKNOWN
+    }
+
+    /** The answer of {@code POST /api/payments/cancel}. */
+    public record CancelledPayment(CancelOutcome outcome) {}
+
+    /** Closes an open payment request and queues cancellation of its bunq tab. */
+    public void cancelPayment(final Context ctx) {
+        final Body ask = bodyOf(ctx);
+        if (ask.reference() == null || ask.reference().isBlank()) {
+            throw new BadRequestResponse("reference is the payment to cancel");
+        }
+        final String reference = ask.reference().trim();
+        final Optional<PaymentRequest> found = data.payments().byReference(reference);
+        if (found.isEmpty()) {
+            ctx.json(new CancelledPayment(CancelOutcome.UNKNOWN));
+            return;
+        }
+        final DiscordAuth.Account who = accounts.apply(ctx);
+        final boolean cancelled = data.payments().cancelByOperator(found.get(), Actor.person(DiscordId.of(who.id())));
+        ctx.json(new CancelledPayment(cancelled ? CancelOutcome.CANCELLED : CancelOutcome.NOT_OPEN));
+    }
+
     /** {@code POST /api/people/{id}/playtime} with {@code {seconds}} sets the total play time. */
     public void playtime(final Context ctx) {
         final Body ask = bodyOf(ctx);

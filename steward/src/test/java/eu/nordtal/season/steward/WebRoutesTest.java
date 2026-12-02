@@ -8,6 +8,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.database.payment.PaymentRequest;
+import eu.nordtal.season.database.payment.PaymentRequestStatus;
 import eu.nordtal.season.database.payment.PaymentRequests;
 import java.net.URI;
 import java.net.http.HttpRequest;
@@ -313,6 +314,46 @@ class WebRoutesTest extends WebTestSupport {
                 assertEquals("PERSON", row.getString("actor_kind"));
                 assertEquals("1", row.getString("actor_id"));
             }
+        }
+    }
+
+    @Test
+    void cancellingAnOverdueRequestClosesItAndAsksBunqOnce() throws Exception {
+        final PaymentRequests payments = new PaymentRequests(WebFixture.postgres.dataSource());
+        final PaymentRequest request = payments.open(DiscordId.of("700000000000000010"), 30, 500, 0, 24);
+        sql("UPDATE payment_request SET expires = now() - interval '1 hour' WHERE id = '" + request.id() + "'");
+        try {
+            final String body = "{\"reference\":\"" + request.reference() + "\"}";
+            final HttpResponse<String> answer = post("/api/payments/cancel", body);
+            assertEquals(200, answer.statusCode(), answer.body());
+            assertEquals(
+                    "CANCELLED",
+                    GSON.fromJson(answer.body(), JsonObject.class)
+                            .get("outcome")
+                            .getAsString());
+            assertEquals(
+                    PaymentRequestStatus.CANCELLED,
+                    payments.byId(request.id()).orElseThrow().status());
+
+            final HttpResponse<String> again = post("/api/payments/cancel", body);
+            assertEquals(
+                    "NOT_OPEN",
+                    GSON.fromJson(again.body(), JsonObject.class).get("outcome").getAsString());
+            assertEquals(
+                    1,
+                    count("SELECT count(*) FROM bank_cancel_tab cancel JOIN bank_inbox inbox"
+                            + " ON inbox.id = cancel.request WHERE cancel.payment = '" + request.id() + "'"
+                            + " AND inbox.actor_kind = 'PERSON' AND inbox.actor_id = '1'"));
+            assertEquals(
+                    1,
+                    count("SELECT count(*) FROM journal_entry WHERE action = 'CANCEL_PAYMENT'" + " AND payment = '"
+                            + request.id() + "' AND actor_id = '1'"));
+            assertTrue(journalledBy("1", "CANCEL_PAYMENT").toString().contains(request.reference()));
+        } finally {
+            sql("DELETE FROM bank_inbox WHERE id IN (SELECT request FROM bank_cancel_tab WHERE payment = '"
+                    + request.id() + "')");
+            sql("DELETE FROM journal_entry WHERE payment = '" + request.id() + "'");
+            sql("DELETE FROM payment_request WHERE id = '" + request.id() + "'");
         }
     }
 

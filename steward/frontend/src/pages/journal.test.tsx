@@ -468,8 +468,10 @@ describe("JournalPage - one search field", () => {
 
   it("renders a single Alert thresholds heading when alert settings are embedded on the journal", async () => {
     vi.stubGlobal("fetch", backend({}))
-    draw(<JournalPage />)
+    draw(<JournalPage />, "/journal#alert-thresholds")
 
     expect(await screen.findAllByRole("heading", { name: "Alert thresholds" })).toHaveLength(1)
+    expect(screen.getByRole("tab", { name: "Alert thresholds" }).getAttribute("aria-selected")).toBe("true")
+    expect(screen.queryByRole("searchbox")).toBeNull()
   })
 })

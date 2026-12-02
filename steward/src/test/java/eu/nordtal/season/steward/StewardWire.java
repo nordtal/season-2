@@ -127,6 +127,7 @@ public final class StewardWire {
             Announcements.AnnouncementSchedule.class,
             AccessApi.Body.class,
             AccessApi.Settled.class,
+            AccessApi.CancelledPayment.class,
             Person.class,
             RosterRoutes.PeopleView.class,
             RosterRoutes.PersonDetail.class,

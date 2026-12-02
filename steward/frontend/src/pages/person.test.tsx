@@ -325,6 +325,18 @@ describe("PersonPage - one person on an address of their own", () => {
     const detailsToggle = screen.getByRole("button", { name: "Details" })
     expect(detailsToggle.getAttribute("aria-expanded")).toBe("false")
 
+    expect(document.getElementById("person-stats-grid")?.hidden).toBe(true)
+    fireEvent.click(detailsToggle)
+    expect(document.getElementById("person-stats-grid")?.hidden).toBe(false)
+    fireEvent.click(detailsToggle)
+
+    const item = screen.getByRole("button", { name: /minecraft:netherite_sword/i })
+    const filter = screen.getByRole("searchbox", { name: "Filter items" })
+    fireEvent.change(filter, { target: { value: "DIAMOND" } })
+    expect(item.className).toContain("opacity-35")
+    fireEvent.change(filter, { target: { value: "netherite sword" } })
+    expect(item.className).toContain("border-primary")
+
     fireEvent.click(screen.getByRole("button", { name: /minecraft:netherite_sword/i }))
     const matches = await screen.findAllByText("minecraft:netherite_sword")
     const itemId = matches.find((element) => element.className.includes("font-mono"))

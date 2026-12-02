@@ -349,6 +349,9 @@ export type TextArgs = {
   "journal.announce": {
     languages: Arg["list"]
   }
+  "journal.cancel-payment": {
+    reference: Arg["text"]
+  }
   "journal.cancel-run": {
     run: Arg["number"]
     kind: Arg["choice"]
@@ -1491,6 +1494,7 @@ export type TextArgs = {
   "steward.journal.read-as": Record<string, never>
   "steward.journal.search": Record<string, never>
   "steward.journal.search-hint": Record<string, never>
+  "steward.journal.stream": Record<string, never>
   "steward.journal.title": Record<string, never>
   "steward.journal.today": Record<string, never>
   "steward.journal.unreadable": Record<string, never>
@@ -2180,6 +2184,14 @@ export type TextArgs = {
   "steward.payments.all": Record<string, never>
   "steward.payments.all-statuses": Record<string, never>
   "steward.payments.amount": Record<string, never>
+  "steward.payments.cancel-ask": Record<string, never>
+  "steward.payments.cancel-note": {
+    reference: Arg["text"]
+  }
+  "steward.payments.cancel-request": Record<string, never>
+  "steward.payments.cancelled-request": {
+    reference: Arg["text"]
+  }
   "steward.payments.count": {
     count: Arg["number"]
   }
@@ -2214,6 +2226,7 @@ export type TextArgs = {
     count: Arg["number"]
   }
   "steward.payments.person": Record<string, never>
+  "steward.payments.prices-and-bunq": Record<string, never>
   "steward.payments.range": {
     from: Arg["number"]
     to: Arg["number"]
@@ -2304,6 +2317,7 @@ export type TextArgs = {
     at: Arg["instant"]
   }
   "steward.people.filter": Record<string, never>
+  "steward.people.filter-items": Record<string, never>
   "steward.people.filter-name": Record<string, never>
   "steward.people.grant": Record<string, never>
   "steward.people.grant-access": Record<string, never>
@@ -2830,6 +2844,7 @@ export type TextArgs = {
   "steward.service-page.plugin-added": {
     title: Arg["text"]
   }
+  "steward.service-page.plugin-update-available": Record<string, never>
   "steward.service-page.plugins": Record<string, never>
   "steward.service-page.ram": Record<string, never>
   "steward.service-page.range": Record<string, never>

@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 
 import { bytes, dateTime, percent, relative, NO_VALUE } from "@/lib/format"
 import { alertsForService, alertsUnavailableCause, currentAlerts, partitionServiceAlerts } from "@/lib/alerts"
-import { useAlerts, useConfigs, useMetrics, useService } from "@/lib/queries"
+import { useAlerts, useAvailable, useConfigs, useMetrics, useService } from "@/lib/queries"
 import { ServiceConsole } from "@/components/steward/console"
 import { NETWORK, NETWORK_PAGE, ServiceSettings } from "@/components/steward/settings"
 import { RouterTab } from "@/components/steward/router/router-tab"
@@ -23,6 +23,7 @@ import {
   DriftBadge,
   RunStatus,
   ServiceState,
+  StatusBadge,
   restingMode,
   runKind,
   shownDrift,
@@ -221,6 +222,13 @@ function ServiceView({
   const serviceAlerts = alertsForService(name, currentAlerts(alerts))
   const { stateAlerts, extraAlerts } = partitionServiceAlerts(service.data, serviceAlerts)
   const tabs = useServiceTabs(name, gateFirst)
+  const available = useAvailable(service.data?.hasPlugins === true)
+  const pluginUpdate =
+    service.data?.hasPlugins === true &&
+    !available.isError &&
+    available.data?.changes.some(
+      (change) => change.service === name && change.status === "OUTDATED" && !change.held,
+    ) === true
   const { run } = useRunLock()
 
   /**
@@ -277,7 +285,12 @@ function ServiceView({
         title={heading}
         state={
           <>
-            <StateBadges service={service.data} alerts={stateAlerts} className="items-center" />
+            <StateBadges
+              service={service.data}
+              alerts={stateAlerts}
+              pluginUpdate={pluginUpdate}
+              className="items-center"
+            />
             {alertsUnavailable ? (
               <AlertsUnavailableBadge cause={alertsUnavailable} />
             ) : extraAlerts.length > 0 ? (
@@ -285,7 +298,7 @@ function ServiceView({
             ) : null}
           </>
         }
-        actions={<ServiceActions name={name} service={service.data} />}
+        actions={<ServiceActions name={name} service={service.data} pluginUpdate={pluginUpdate} />}
         tabs={tabStrip}
       />
 
@@ -326,7 +339,11 @@ function ServiceView({
       </TabsContent>
 
       <TabsContent value="plugins" className="flex flex-col gap-6">
-        <ServicePlugins service={name} onOpenFile={(fileId) => onTab("settings", fileId)} />
+        <ServicePlugins
+          service={name}
+          onOpenFile={(fileId) => onTab("settings", fileId)}
+          updateAction={pluginUpdate ? <AskButton kind="UPDATE" services={[name]} size="sm" /> : undefined}
+        />
       </TabsContent>
     </Tabs>
   )
@@ -339,9 +356,11 @@ function ServiceView({
 function ServiceActions({
   name,
   service,
+  pluginUpdate,
 }: {
   name: string
   service?: NonNullable<ReturnType<typeof useService>["data"]>
+  pluginUpdate: boolean
 }) {
   const [dialog, setDialog] = useState<"hold" | "recreate" | null>(null)
   const gate = useRecreateGate(name)
@@ -351,7 +370,8 @@ function ServiceActions({
   const recreatable = name !== "steward-agent"
   const HoldIcon = hold === "START" ? TERM_ICON.start : TERM_ICON.down
   const holdLabel = hold ? t("steward.operations.ask", { kind: choice(hold) }) : ""
-  const hasUpdate = service !== undefined && shownDrift(service.drift, service.localBuild) === "OUTDATED"
+  const hasUpdate =
+    pluginUpdate || (service !== undefined && shownDrift(service.drift, service.localBuild) === "OUTDATED")
 
   /** The inactive mode's server only starts while it rests, for admins. */
   if (service && restingMode(service)) {
@@ -604,16 +624,21 @@ export function ServiceHead({
 function StateBadges({
   service,
   alerts,
+  pluginUpdate = false,
   className = "items-start lg:min-h-10",
 }: {
   service?: NonNullable<ReturnType<typeof useService>["data"]>
   alerts?: readonly Alert[]
+  pluginUpdate?: boolean
   className?: string
 }) {
   return (
     <div className={cn("flex flex-wrap gap-2", className)}>
       {service ? <ServiceState service={service} alerts={alerts} /> : <Skeleton className="h-5 w-20 rounded-full" />}
-      {service ? <DriftBadge drift={service.drift} image={service.image} localBuild={service.localBuild} /> : null}
+      {service && (!pluginUpdate || shownDrift(service.drift, service.localBuild) !== "UP_TO_DATE") ? (
+        <DriftBadge drift={service.drift} image={service.image} localBuild={service.localBuild} />
+      ) : null}
+      {pluginUpdate ? <StatusBadge tone="warn">{t("steward.service-page.plugin-update-available")}</StatusBadge> : null}
     </div>
   )
 }

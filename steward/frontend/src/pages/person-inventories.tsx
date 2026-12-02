@@ -313,7 +313,12 @@ function StackSlot({
               match === false && "opacity-35 focus-visible:opacity-100",
             )}
           >
-            <GameIcon icons={icons} item={stack.item} size={24} />
+            <GameIcon
+              icons={icons}
+              item={stack.item}
+              size={24}
+              className={cn(stack.amount > 1 && "max-sm:-translate-y-1.5 max-sm:scale-80")}
+            />
             {hasEnchants ? (
               <span aria-hidden className="absolute top-0.5 left-0.5 size-1.5 rounded-full bg-enchantment" />
             ) : null}
@@ -327,7 +332,7 @@ function StackSlot({
               </span>
             ) : null}
             {stack.amount > 1 ? (
-              <span className="absolute right-0.5 bottom-0 text-badge leading-none font-semibold tnum">
+              <span className="absolute right-0.5 bottom-0.5 rounded-xs bg-secondary/90 px-0.5 text-badge leading-none font-semibold tnum">
                 {stack.amount}
               </span>
             ) : null}

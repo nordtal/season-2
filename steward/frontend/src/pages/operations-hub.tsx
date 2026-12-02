@@ -1,4 +1,5 @@
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router"
+import { useEffect, useState } from "react"
+import { useLocation, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 
 import { PageHead } from "@/components/steward/page-head"
 import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
@@ -11,9 +12,16 @@ import { TabsContent } from "@/components/ui/tabs"
 import type { UpdateKind } from "@/lib/api.gen"
 import { listSearch, type ListSearch } from "@/lib/list-state"
 import { t } from "@/lib/texts"
-import { ARCHIVE_FILTERS, BackupArchives, BackupStorage, RunArchives } from "@/pages/backups"
+import {
+  ARCHIVE_FILTERS,
+  BackupArchives,
+  BackupArchivesActions,
+  BackupStorage,
+  OperationsAlertsState,
+  RunArchives,
+} from "@/pages/backups"
 import { RunPage } from "@/pages/operations"
-import { AvailableOperations } from "@/pages/updates"
+import { AvailableOperations, AvailableOperationsActions, AvailableOperationsState } from "@/pages/updates"
 
 const TABS = ["available", "runs", "backups", "storage"] as const
 const KINDS = [
@@ -49,21 +57,69 @@ export function operationsSearch(search: Record<string, unknown>): OperationsSea
   }
 }
 
+const STORAGE_ANCHORS = new Set(["update-schedule", "backup-settings"])
+
 export function OperationsHub() {
   const { tab: searchTab, kind, google } = useSearch({ from: "/operations" })
+  const hash = useLocation({ select: (location) => location.hash })
   const field = useRouteField()
   const navigate = useNavigate({ from: "/operations" })
+  const [restoreOpen, setRestoreOpen] = useState(false)
+  const [restoreTarget, setRestoreTarget] = useState("")
   const [routeTab, setTab] = useRouteTab(TABS, {
     fallback: "available",
     keep: { runs: ["kind"], backups: ARCHIVE_FILTERS, storage: ["google"] },
-    legacyHashes: { "backup-settings": "storage", "update-schedule": "storage" },
+    legacyHashes: {
+      "backup-settings": { tab: "storage", keepHash: true },
+      "update-schedule": { tab: "storage", keepHash: true },
+    },
   })
   const tab = google && searchTab === undefined ? "storage" : routeTab
+
+  useEffect(() => {
+    if (tab !== "storage" || field !== undefined || !STORAGE_ANCHORS.has(hash)) return undefined
+    const scrollToSection = () => {
+      const target = document.getElementById(hash)
+      if (!target) return
+      const viewport = target.closest<HTMLElement>('[data-slot="scroll-area-viewport"]')
+      if (viewport && viewport.scrollHeight > viewport.clientHeight) {
+        const viewRect = viewport.getBoundingClientRect()
+        const itemRect = target.getBoundingClientRect()
+        if (viewRect.height > 0) {
+          viewport.scrollTop = Math.max(0, viewport.scrollTop + itemRect.top - viewRect.top - 16)
+          return
+        }
+      }
+      target.scrollIntoView({ block: "start" })
+    }
+    scrollToSection()
+    const frame = window.requestAnimationFrame(scrollToSection)
+    return () => window.cancelAnimationFrame(frame)
+  }, [tab, hash, field])
+
+  const headState = tab === "available" ? <AvailableOperationsState /> : <OperationsAlertsState />
+
+  const headActions =
+    tab === "available" ? (
+      <AvailableOperationsActions />
+    ) : tab === "backups" ? (
+      <BackupArchivesActions
+        restoreOpen={restoreOpen}
+        restoreTarget={restoreTarget}
+        onRestoreTargetChange={setRestoreTarget}
+        onRestoreOpenChange={(next) => {
+          setRestoreOpen(next)
+          if (!next) setRestoreTarget("")
+        }}
+      />
+    ) : undefined
 
   return (
     <PageTabs value={tab} onValueChange={setTab} className="flex flex-col gap-4">
       <PageHead
         title={t("steward.operations.title")}
+        state={headState}
+        actions={headActions}
         tabs={
           <PageTabList
             tabs={[
@@ -101,7 +157,12 @@ export function OperationsHub() {
         <RunsTable kind={kind} />
       </TabsContent>
       <TabsContent value="backups">
-        <BackupArchives />
+        <BackupArchives
+          onRestore={(archive) => {
+            setRestoreTarget(archive)
+            setRestoreOpen(true)
+          }}
+        />
       </TabsContent>
       <TabsContent value="storage" className="flex flex-col gap-6">
         <div id="update-schedule" className="scroll-mt-4">

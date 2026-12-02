@@ -21,7 +21,6 @@ import { useRunLock } from "@/lib/run-lock"
 import { alertsForBackups, alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
 import { choice, span, t } from "@/lib/texts"
 import { RestoreDialog } from "@/components/steward/restore-dialog"
-import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { RowActions } from "@/components/steward/row-actions"
 import { Stat } from "@/components/steward/stat"
@@ -54,41 +53,44 @@ export function backupsSearch(search: Record<string, unknown>): BackupsSearch {
   }
 }
 
-/** Lists the archives and their backup and restore actions. */
-export function BackupArchives() {
+/** Alerts unavailable badge for non-Available tabs of OperationsHub, hoisted into PageHead. */
+export function OperationsAlertsState() {
   const alerts = useAlerts()
   const alertsUnavailable = alertsUnavailableCause(alerts)
-  const [restoreOpen, setRestoreOpen] = useState(false)
-  const [restoreTarget, setRestoreTarget] = useState("")
+  return alertsUnavailable ? <AlertsUnavailableBadge cause={alertsUnavailable} /> : null
+}
 
+/** Tab-level actions for the Backups tab, hoisted into OperationsHub's PageHead. */
+export function BackupArchivesActions({
+  restoreOpen,
+  restoreTarget,
+  onRestoreTargetChange,
+  onRestoreOpenChange,
+}: {
+  restoreOpen: boolean
+  restoreTarget: string
+  onRestoreTargetChange: (next: string) => void
+  onRestoreOpenChange: (next: boolean) => void
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <RestoreDialog
+        open={restoreOpen}
+        chosen={restoreTarget}
+        onChosenChange={onRestoreTargetChange}
+        onOpenChange={onRestoreOpenChange}
+      />
+      <AskButton kind="BACKUP" variant="default" label={t("steward.backups.back-up-now")} size="sm" />
+    </div>
+  )
+}
+
+/** Lists the archives and their summary. */
+export function BackupArchives({ onRestore }: { onRestore: (archive: string) => void }) {
   return (
     <div className="flex flex-col gap-6">
-      <PageHead
-        headingLevel={2}
-        title={t("steward.backups.title")}
-        state={alertsUnavailable ? <AlertsUnavailableBadge cause={alertsUnavailable} /> : undefined}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <RestoreDialog
-              open={restoreOpen}
-              chosen={restoreTarget}
-              onChosenChange={setRestoreTarget}
-              onOpenChange={(next) => {
-                setRestoreOpen(next)
-                if (!next) setRestoreTarget("")
-              }}
-            />
-            <AskButton kind="BACKUP" variant="default" label={t("steward.backups.back-up-now")} size="sm" />
-          </div>
-        }
-      />
       <Summary />
-      <DiskArchives
-        onRestore={(archive) => {
-          setRestoreTarget(archive)
-          setRestoreOpen(true)
-        }}
-      />
+      <DiskArchives onRestore={onRestore} />
     </div>
   )
 }

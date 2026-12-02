@@ -13,7 +13,6 @@ import { versionJump } from "@/lib/version-jump"
 import { alertsForPath, alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
 import { useAlerts, useAvailable, useRefreshAvailable, useSchedule } from "@/lib/queries"
 import { useRunLock } from "@/lib/run-lock"
-import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { RowActions } from "@/components/steward/row-actions"
 import { RunRail } from "@/components/steward/run-rail"
@@ -24,81 +23,81 @@ import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/steward/data-table"
 import { AskButton } from "@/pages/operations"
 
-/**
- * The updates panel: a header, three numbers and the lists. `update.at` is empty by default and schedules the same request that the button writes.
- */
-export function AvailableOperations() {
-  const available = useAvailable()
-  const refresh = useRefreshAvailable()
+/** State badges for the Available tab, hoisted into OperationsHub's PageHead. */
+export function AvailableOperationsState() {
   const alerts = useAlerts()
-  const lock = useRunLock()
-  const [restartOpen, setRestartOpen] = useState(false)
   const alertsUnavailable = alertsUnavailableCause(alerts)
   const updateAlerts = alertsForPath("/updates", currentAlerts(alerts))
+  if (alertsUnavailable) return <AlertsUnavailableBadge cause={alertsUnavailable} />
+  if (updateAlerts.length > 0) return <AlertCue alerts={updateAlerts} />
+  return null
+}
+
+/** Tab-level actions for the Available tab, hoisted into OperationsHub's PageHead. */
+export function AvailableOperationsActions() {
+  const available = useAvailable()
+  const refresh = useRefreshAvailable()
+  const lock = useRunLock()
+  const [restartOpen, setRestartOpen] = useState(false)
   const hasUpdates = (available.data?.changes.filter((change) => change.work).length ?? 0) > 0
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHead
-        headingLevel={2}
-        title={t("steward.updates.title")}
-        state={
-          alertsUnavailable ? (
-            <AlertsUnavailableBadge cause={alertsUnavailable} />
-          ) : updateAlerts.length > 0 ? (
-            <AlertCue alerts={updateAlerts} />
-          ) : undefined
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        variant={hasUpdates ? "outline" : "default"}
+        size="sm"
+        /** Steward holds a reading for six hours and asks every source again here. */
+        disabled={refresh.isPending}
+        onClick={() =>
+          refresh.mutate(undefined, {
+            onError: (failure) =>
+              toast.error(t("steward.updates.check-again-failed"), { description: failure.message }),
+          })
         }
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant={hasUpdates ? "outline" : "default"}
-              size="sm"
-              /** Steward holds a reading for six hours and asks every source again here. */
-              disabled={refresh.isPending}
-              onClick={() =>
-                refresh.mutate(undefined, {
-                  onError: (failure) =>
-                    toast.error(t("steward.updates.check-again-failed"), { description: failure.message }),
-                })
-              }
-            >
-              <TERM_ICON.checkForUpdates aria-hidden className={refresh.isPending ? "animate-spin" : undefined} />
-              {t("steward.updates.check-again")}
-            </Button>
-            <AskButton
-              kind="UPDATE"
-              variant={hasUpdates ? "default" : "outline"}
-              label={t("steward.updates.update-everything")}
-              size="sm"
-            />
-            <RowActions
-              triggerVariant="outline"
-              size="sm"
-              label={t("steward.updates.more-actions")}
-              actions={[
-                {
-                  key: "restart",
-                  label: t("steward.updates.restart-everything"),
-                  icon: <TERM_ICON.restart aria-hidden />,
-                  destructive: true,
-                  disabled: lock.locked,
-                  onSelect: () => setRestartOpen(true),
-                },
-              ]}
-            />
-            <AskButton
-              kind="RESTART"
-              label={t("steward.updates.restart-everything")}
-              open={restartOpen}
-              onOpenChange={setRestartOpen}
-              trigger={false}
-            />
-          </div>
-        }
+      >
+        <TERM_ICON.checkForUpdates aria-hidden className={refresh.isPending ? "animate-spin" : undefined} />
+        {t("steward.updates.check-again")}
+      </Button>
+      <AskButton
+        kind="UPDATE"
+        variant={hasUpdates ? "default" : "outline"}
+        label={t("steward.updates.update-everything")}
+        size="sm"
       />
+      <RowActions
+        triggerVariant="outline"
+        size="sm"
+        label={t("steward.updates.more-actions")}
+        actions={[
+          {
+            key: "restart",
+            label: t("steward.updates.restart-everything"),
+            icon: <TERM_ICON.restart aria-hidden />,
+            destructive: true,
+            disabled: lock.locked,
+            onSelect: () => setRestartOpen(true),
+          },
+        ]}
+      />
+      <AskButton
+        kind="RESTART"
+        label={t("steward.updates.restart-everything")}
+        open={restartOpen}
+        onOpenChange={setRestartOpen}
+        trigger={false}
+      />
+    </div>
+  )
+}
 
+/**
+ * The updates panel: three numbers and the lists. `update.at` is empty by default and schedules the same request that
+ * the button writes.
+ */
+export function AvailableOperations() {
+  return (
+    <div className="flex flex-col gap-6">
       <Summary />
 
       <Available />
@@ -191,6 +190,14 @@ function Pair({ from, to, exact }: { from: string; to: string; exact: boolean })
   )
 }
 
+/** Formats non-plugin platform artefacts consistently with service names. */
+function artifactLabel(artifact: string): string {
+  if (artifact === "resource-pack") return t("steward.updates.resource-pack")
+  if (artifact === "paper") return "Paper"
+  if (artifact === "velocity") return "Velocity"
+  return artifact
+}
+
 /**
  * Shows what a run would install: rows with work, failures, and `UNSUPPORTED` artefacts. Hiding a failure would read as nothing to do.
  */
@@ -236,14 +243,17 @@ function Available() {
                           <ServiceName service={change.service} />
                         </Link>
                       ) : (
-                        <span className="text-muted-foreground">{t("steward.updates.resource-pack")}</span>
+                        <span className="inline-flex min-w-0 items-center gap-1.5">
+                          <TERM_ICON.pack aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                          <span className="truncate">{t("steward.updates.resource-pack")}</span>
+                        </span>
                       ),
                   },
                   {
                     head: t("steward.updates.plugin"),
                     grow: true,
                     phone: { line: 2, side: "start" },
-                    render: (change) => change.artifact,
+                    render: (change) => artifactLabel(change.artifact),
                   },
                   {
                     head: t("steward.updates.change"),

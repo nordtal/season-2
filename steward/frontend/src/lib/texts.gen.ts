@@ -3453,7 +3453,6 @@ export type TextArgs = {
   "steward.updates.source-silent": Record<string, never>
   "steward.updates.state": Record<string, never>
   "steward.updates.status": Record<string, never>
-  "steward.updates.title": Record<string, never>
   "steward.updates.update-everything": Record<string, never>
   "steward.updates.when": Record<string, never>
 }

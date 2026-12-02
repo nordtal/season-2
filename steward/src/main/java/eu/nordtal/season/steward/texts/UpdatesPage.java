@@ -7,9 +7,6 @@ import eu.nordtal.season.messages.spec.Name;
 @Name("Updates page")
 public interface UpdatesPage {
 
-    @Name("Title")
-    MessageRef title();
-
     @Name("Could not check again")
     MessageRef checkAgainFailed();
 

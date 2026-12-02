@@ -35,6 +35,7 @@ import { Button } from "@/components/ui/button"
 import { TabsContent } from "@/components/ui/tabs"
 import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
 import { PaymentSettings } from "@/components/steward/settings-topics/payments"
+import { CurrencyInput } from "@/components/steward/settings-kit/fields"
 import { fieldId } from "@/lib/setting-groups"
 import { homeSearch } from "@/lib/setting-home"
 
@@ -82,12 +83,11 @@ function personOf(payment: PaymentRow): EntityPerson | undefined {
 function SettleAction({ payment }: { payment: PaymentRow }) {
   const settle = useSettle()
   const { reference } = payment
-  const basePrice = ((payment.amountCents - payment.donationCents) / 100).toFixed(2)
-  const [amount, setAmount] = useState(basePrice)
+  const baseCents = payment.amountCents - payment.donationCents
+  const [receivedCents, setReceivedCents] = useState(baseCents)
+  const [amountProblem, setAmountProblem] = useState<string | null>(null)
   const [note, setNote] = useState("")
-  const receivedCents = Math.round(Number(amount) * 100)
-  const valid =
-    /^\d+(?:\.\d{1,2})?$/.test(amount) && receivedCents > 0 && receivedCents <= 2147483647 && note.trim() !== ""
+  const valid = amountProblem === null && receivedCents > 0 && receivedCents <= 2147483647 && note.trim() !== ""
   return (
     <AskThenAct
       trigger={
@@ -102,7 +102,8 @@ function SettleAction({ payment }: { payment: PaymentRow }) {
       disabled={!valid}
       onOpenChange={(open) => {
         if (open) {
-          setAmount(basePrice)
+          setReceivedCents(baseCents)
+          setAmountProblem(null)
           setNote("")
         }
       }}
@@ -147,10 +148,13 @@ function SettleAction({ payment }: { payment: PaymentRow }) {
       </dl>
       <Label className="flex flex-col items-start gap-2">
         {t("steward.payments.received-amount")}
-        <Input
-          inputMode="decimal"
-          value={amount}
-          onChange={(event) => setAmount(event.target.value.replace(",", "."))}
+        <CurrencyInput
+          value={receivedCents}
+          unit={t("steward.settings-kit.unit-euros")}
+          className="w-full"
+          aria-invalid={amountProblem !== null || receivedCents <= 0 || undefined}
+          onChange={setReceivedCents}
+          onProblem={setAmountProblem}
         />
       </Label>
       <Label className="flex flex-col items-start gap-2">
@@ -388,7 +392,7 @@ export function PaymentsPage() {
         <PaymentRequests />
       </TabsContent>
       <TabsContent value="settings">
-        <PaymentSettings title={t("steward.payments.prices-and-bunq")} focus={field} embedded />
+        <PaymentSettings title={t("steward.payments.prices-and-bunq")} focus={field} embedded hideHeader />
       </TabsContent>
     </PageTabs>
   )

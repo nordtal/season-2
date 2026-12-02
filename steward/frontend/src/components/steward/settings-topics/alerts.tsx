@@ -6,10 +6,10 @@ import { useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
 
 /** Host resource and backup age thresholds that raise Steward alerts, on the Journal page. */
-export function AlertsSettings({ title, focus, embedded = false }: TopicViewProps) {
+export function AlertsSettings({ title, focus, embedded = false, hideHeader = false }: TopicViewProps) {
   const alerts = useSettingGroup("steward/alerts")
   return (
-    <SettingsWorkspace title={title} groups={[alerts]} focus={focus} embedded={embedded}>
+    <SettingsWorkspace title={title} groups={[alerts]} focus={focus} embedded={embedded} hideHeader={hideHeader}>
       <FormSection columns={3}>
         <NumberSetting group={alerts} path="disk-percent" unit={t("steward.settings-kit.unit-percent")} />
         <NumberSetting group={alerts} path="memory-percent" unit={t("steward.settings-kit.unit-percent")} />

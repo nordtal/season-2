@@ -349,7 +349,19 @@ export function ReferencePicker({
     reference.to === "DISCORD_USER"
   const sheet = (
     <ResponsiveDialog open={open} onOpenChange={setOpen}>
-      <ResponsiveDialogContent className="sm:max-w-lg">
+      <ResponsiveDialogContent
+        className="sm:max-w-lg"
+        onEscapeKeyDown={(event) => {
+          event.preventDefault()
+          setOpen(false)
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !event.defaultPrevented) {
+            event.preventDefault()
+            setOpen(false)
+          }
+        }}
+      >
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>{label}</ResponsiveDialogTitle>
         </ResponsiveDialogHeader>

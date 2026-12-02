@@ -3,7 +3,7 @@ import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, crea
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { AvailableOperations } from "@/pages/updates"
+import { AvailableOperations, AvailableOperationsActions } from "@/pages/updates"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import type { Available, AvailableChange } from "@/lib/api"
 
@@ -70,10 +70,19 @@ function nothing() {
   return null
 }
 
+function AvailableScreen() {
+  return (
+    <>
+      <AvailableOperationsActions />
+      <AvailableOperations />
+    </>
+  )
+}
+
 function draw() {
   const root = createRootRoute()
   const routeTree = root.addChildren([
-    createRoute({ getParentRoute: () => root, path: "/operations", component: AvailableOperations }),
+    createRoute({ getParentRoute: () => root, path: "/operations", component: AvailableScreen }),
     createRoute({ getParentRoute: () => root, path: "/runs/$id", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/services/$name", component: nothing }),
   ])
@@ -391,5 +400,39 @@ describe("the available card", () => {
     await screen.findByText("chunky")
     expect(wired.asked()).toContain("/api/updates/available")
     expect(wired.asked()).not.toContain("/api/updates")
+  })
+
+  it("renders Resource pack with its pack icon and formats paper consistently", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend(
+        available({
+          changes: [
+            change({
+              service: undefined,
+              artifact: "resource-pack",
+              status: "OUTDATED",
+              installed: "nordtal-resource-pack-0.9.3.zip",
+              version: "0.9.4",
+              fileName: "nordtal-resource-pack-0.9.4.zip",
+            }),
+            change({
+              service: "smp",
+              artifact: "paper",
+              status: "OUTDATED",
+              installed: "paper-26.2-119.jar",
+              version: "26.2-121",
+              fileName: "paper-26.2-121.jar",
+            }),
+          ],
+        }),
+      ).fetch,
+    )
+    draw()
+
+    const packCells = await screen.findAllByText("Resource pack")
+    expect(packCells.length).toBeGreaterThanOrEqual(2)
+    expect(packCells[0].parentElement?.querySelector("svg")).not.toBeNull()
+    expect(screen.getByText("Paper")).toBeTruthy()
   })
 })

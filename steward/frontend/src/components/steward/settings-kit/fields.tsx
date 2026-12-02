@@ -240,7 +240,7 @@ export function CurrencyInput({
   )
   if (unit === undefined) return input
   return (
-    <div className="relative">
+    <div className="relative w-full">
       {input}
       <span
         aria-hidden
@@ -742,7 +742,7 @@ function TypedReferenceList({
           </button>
         </span>
       ))}
-      <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:flex-none">
+      <div className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
         <Input
           id={id}
           placeholder={t("steward.settings.add-entry")}
@@ -751,7 +751,7 @@ function TypedReferenceList({
           autoComplete="off"
           spellCheck={false}
           aria-invalid={invalid}
-          className="h-8 min-w-36 flex-1 text-sm sm:w-48 sm:flex-none"
+          className="h-8 min-w-0 flex-1 text-sm sm:w-48 sm:flex-none"
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") {

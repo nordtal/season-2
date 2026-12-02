@@ -40,25 +40,30 @@ function topicName(topics: readonly SettingsTopic[], groupId: string): string {
 
 const highlightTimers = new WeakMap<HTMLElement, number>()
 
-/** Moves the keyboard to `id`, scrolls only its nearest scroll viewport when inside one, and highlights the field. */
+/** Moves the keyboard to `id`, scrolls every scrollable ancestor viewport so the field is visible, and highlights it. */
 export function focusField(id: string | undefined) {
   if (id === undefined) return
   const control = document.getElementById(id)
   if (control === null) return
   const container = control.closest<HTMLElement>('[data-slot="field"]') ?? control
   const viewportSelector = '[data-slot="scroll-area-viewport"]'
-  let viewport = container.closest<HTMLElement>(viewportSelector)
-  while (viewport !== null && viewport.scrollHeight <= viewport.clientHeight) {
-    viewport = viewport.parentElement?.closest<HTMLElement>(viewportSelector) ?? null
+  const viewports: HTMLElement[] = []
+  let current = container.closest<HTMLElement>(viewportSelector)
+  while (current !== null) {
+    if (current.scrollHeight > current.clientHeight) viewports.push(current)
+    current = current.parentElement?.closest<HTMLElement>(viewportSelector) ?? null
   }
-  if (viewport !== null) {
-    const viewRect = viewport.getBoundingClientRect()
-    const itemRect = container.getBoundingClientRect()
+  if (viewports.length > 0) {
     const bar = container.closest('[data-slot="settings-workspace"]')?.querySelector('[data-slot="save-bar"]')
-    const sticky = bar && viewport.contains(bar) && getComputedStyle(bar).position === "sticky"
-    const inset = sticky ? bar.getBoundingClientRect().height : 0
-    const centreOffset = Math.max(0, (viewRect.height - inset - itemRect.height) / 2)
-    viewport.scrollTop = Math.max(0, viewport.scrollTop + itemRect.top - viewRect.top - centreOffset)
+    for (const viewport of viewports) {
+      const viewRect = viewport.getBoundingClientRect()
+      if (viewRect.height === 0) continue
+      const itemRect = container.getBoundingClientRect()
+      const sticky = bar && viewport.contains(bar) && getComputedStyle(bar).position === "sticky"
+      const inset = sticky ? bar.getBoundingClientRect().height : 0
+      const centreOffset = Math.max(0, (viewRect.height - inset - itemRect.height) / 2)
+      viewport.scrollTop = Math.max(0, viewport.scrollTop + itemRect.top - viewRect.top - centreOffset)
+    }
   } else {
     container.scrollIntoView({ block: "center" })
   }
@@ -285,8 +290,8 @@ export function SettingsWorkspace({
   useEffect(() => {
     if (loading) return undefined
     focusField(focus)
-    // The jump runs before its navigation. A navigation that changes the control replaces this effect and its frame.
-    let frame = 0
+    // Re-apply after layout, dialog teardown and router scroll restoration settle.
+    let frame = focus !== undefined ? window.requestAnimationFrame(() => focusField(focus)) : 0
     const stop = onFieldJump(() => {
       window.cancelAnimationFrame(frame)
       frame = window.requestAnimationFrame(() => focusField(focus))

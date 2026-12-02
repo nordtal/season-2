@@ -1497,7 +1497,7 @@
     "steward.settings-kit.unit-chunks": ["network","services","system"],
     "steward.settings-kit.unit-days": ["network","services","payments","operations","system"],
     "steward.settings-kit.unit-degrees": ["network","services","npcs","system"],
-    "steward.settings-kit.unit-euros": ["network","services","payments","system"],
+    "steward.settings-kit.unit-euros": ["network","services","users","payments","system"],
     "steward.settings-kit.unit-hours": ["journal","network","services","system"],
     "steward.settings-kit.unit-minutes": ["network","services","operations","system"],
     "steward.settings-kit.unit-months": ["network","services","operations","system"],
@@ -1535,7 +1535,7 @@
     "steward.settings.files": ["network","services","system"],
     "steward.settings.filters": ["npcs","users","operations"],
     "steward.settings.invalid-colour": ["network","services","system"],
-    "steward.settings.invalid-euros": ["network","services","payments","system"],
+    "steward.settings.invalid-euros": ["network","services","users","payments","system"],
     "steward.settings.invalid-time": ["network","services","operations","system"],
     "steward.settings.no-colour": ["network","services","translations","announcements","system"],
     "steward.settings.no-files": ["network","services","system"],
@@ -1689,7 +1689,6 @@
     "steward.updates.source-silent": ["operations"],
     "steward.updates.state": ["operations"],
     "steward.updates.status": ["operations"],
-    "steward.updates.title": ["operations"],
     "steward.updates.update-everything": ["operations"],
     "steward.updates.when": ["operations"]
   }

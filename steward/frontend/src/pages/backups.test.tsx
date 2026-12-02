@@ -227,17 +227,32 @@ afterEach(() => {
 const rowOf = async (file: string) => asElement((await screen.findByText(file)).closest("tr"))
 
 describe("BackupsPage - the backup settings panel", () => {
-  it("opens the storage tab from a backup settings link and allows switching tabs", async () => {
+  it("preserves the #backup-settings hash on the storage tab, scrolls to it, and allows switching tabs", async () => {
     vi.stubGlobal("fetch", backend({}))
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView")
     const { history } = draw("?tab=storage#backup-settings")
 
-    expect((await screen.findByRole("region", { name: "Backup schedule" })).closest("#backup-settings")).toBeTruthy()
+    const section = (await screen.findByRole("region", { name: "Backup schedule" })).closest("#backup-settings")
+    expect(section).toBeTruthy()
     await waitFor(() => expect(history.location.search).toBe("?tab=storage"))
-    expect(history.location.hash).toBe("")
+    expect(history.location.hash).toBe("#backup-settings")
+    expect(scrollIntoView).toHaveBeenCalled()
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Available" }), { button: 0 })
 
     await waitFor(() => expect(history.location.search).toBe(""))
     expect(screen.queryByRole("region", { name: "Backup schedule" })).toBeNull()
+    scrollIntoView.mockRestore()
+  })
+
+  it("hoists Backups actions into OperationsHub PageHead without a redundant nested sub-header", async () => {
+    vi.stubGlobal("fetch", backend({}))
+    draw("?tab=backups")
+
+    const header = within(await screen.findByRole("banner"))
+    expect(header.getByRole("button", { name: "Back up now" })).toBeTruthy()
+    expect(header.getByRole("button", { name: "Restore" })).toBeTruthy()
+    expect(screen.queryAllByRole("banner")).toHaveLength(1)
+    expect(screen.queryByRole("heading", { level: 2, name: "Backups" })).toBeNull()
   })
 
   it("reads schedule and retention out of network/backup", async () => {

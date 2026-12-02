@@ -33,6 +33,8 @@ export type TopicViewProps = {
   focus?: string
   /** Draws the topic in the flow of its home page instead of the Settings tab's fixed frame. */
   embedded?: boolean
+  /** Omits the workspace's own header when the hosting tab already names the topic. */
+  hideHeader?: boolean
 }
 
 /** The dedicated UI of every topic of the registry. A topic without one does not compile. */

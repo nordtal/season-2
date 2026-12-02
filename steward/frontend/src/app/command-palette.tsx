@@ -25,7 +25,7 @@ import type { ConfigLocation, PluginFile, Run, Service } from "@/lib/api"
 import { npcPath } from "@/lib/npc-paths"
 import { useNpcs } from "@/lib/queries-npcs"
 import { runPath } from "@/lib/run-path"
-import { dateTime } from "@/lib/format"
+import { dateTime, euros } from "@/lib/format"
 import { useConfigs, usePluginFilesOf, useRuns, useServices, useTranslationSearch } from "@/lib/queries"
 import { Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { topicOfField } from "@/lib/settings-registry"
@@ -48,7 +48,7 @@ import { hasOpenModal, useShortcut } from "@/lib/shortcuts"
 import { DraftDot } from "@/components/steward/draft-dot"
 import { draftPlaces } from "@/lib/draft-scope"
 import { useAllDrafts } from "@/lib/drafts"
-import { t } from "@/lib/texts"
+import { choice, t } from "@/lib/texts"
 import { fileTitle, serviceTitle } from "@/lib/words"
 
 const WAITING_HITS = [0, 1, 2, 3]
@@ -321,20 +321,36 @@ export function CommandPalette() {
           <CommandGroup heading={t("steward.shell.page", { page: "payments" })}>
             {payments.data.items
               .filter((payment) => payment.reference.startsWith(lookup.toUpperCase()))
-              .map((payment) => (
-                <CommandItem
-                  key={payment.id}
-                  value={`payment-${payment.id}`}
-                  keywords={[searchValue(payment.reference, "")]}
-                  onSelect={() => {
-                    setOpen(false)
-                    void navigate({ to: "/payments", search: { q: payment.reference } })
-                  }}
-                >
-                  <TERM_ICON.payments aria-hidden className="size-4 text-muted-foreground" />
-                  {payment.reference}
-                </CommandItem>
-              ))}
+              .map((payment) => {
+                const personLabel = payment.discordDisplayName ?? payment.discordUsername ?? payment.mcName ?? undefined
+                const amountLabel = euros(
+                  payment.status === "PAID" && payment.matchedCents != null
+                    ? payment.matchedCents
+                    : payment.amountCents,
+                )
+                const statusLabel = t("steward.payments.state", { status: choice(payment.status) })
+                const detail = [personLabel, amountLabel, statusLabel].filter(Boolean).join(" • ")
+                return (
+                  <CommandItem
+                    key={payment.id}
+                    value={`payment-${payment.id}`}
+                    keywords={[
+                      searchValue(payment.reference, [personLabel, amountLabel, statusLabel].filter(Boolean).join(" ")),
+                    ]}
+                    onSelect={() => {
+                      setOpen(false)
+                      void navigate({ to: "/payments", search: { q: payment.reference } })
+                    }}
+                    className="min-h-control gap-2.5"
+                  >
+                    <TERM_ICON.payments aria-hidden className="size-4 text-muted-foreground" />
+                    <span className="min-w-0 flex-1 truncate">{payment.reference}</span>
+                    <CommandShortcut className="max-w-3/5 truncate text-xs tracking-normal text-muted-foreground">
+                      {detail}
+                    </CommandShortcut>
+                  </CommandItem>
+                )
+              })}
           </CommandGroup>
         ) : null}
         {announcementHits.length ? (

@@ -13,11 +13,17 @@ import { t } from "@/lib/texts"
 const BUNQ_PATHS = ["bunq.poll-interval-seconds", "bunq.recent-payment-count"] as const
 
 /** Access price tiers, the donation threshold and how Steward reads bunq, on the Payments page. */
-export function PaymentSettings({ title, focus, embedded }: TopicViewProps) {
+export function PaymentSettings({ title, focus, embedded, hideHeader = false }: TopicViewProps) {
   const prices = useSettingGroup("network/prices")
   const steward = useSettingGroup("steward/steward", { paths: BUNQ_PATHS })
   return (
-    <SettingsWorkspace title={title} groups={[prices, steward]} focus={focus} embedded={embedded}>
+    <SettingsWorkspace
+      title={title}
+      groups={[prices, steward]}
+      focus={focus}
+      embedded={embedded}
+      hideHeader={hideHeader}
+    >
       <PricesFields prices={prices} />
       <FormSection title={t("steward.settings-kit.bunq-polling")} columns={2}>
         <NumberSetting
@@ -82,7 +88,7 @@ function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> 
               },
               {
                 key: "price-cents",
-                header: `${prices.node("tiers.price-cents").label} (${euroUnit})`,
+                header: prices.node("tiers.price-cents").label,
                 track: "minmax(7rem,1fr)",
                 render: (row, idx) => {
                   const path = `tiers.${idx}.price-cents`
@@ -92,7 +98,7 @@ function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> 
                       value={row["price-cents"]}
                       unit={euroUnit}
                       disabled={disabled}
-                      aria-label={`${prices.node("tiers.price-cents").label} (${euroUnit})`}
+                      aria-label={prices.node("tiers.price-cents").label}
                       aria-invalid={prices.errorAt(path) !== undefined}
                       onChange={(cents) => prices.write(path, cents)}
                       onProblem={(problem) => prices.unread(path, problem)}

@@ -428,7 +428,7 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
 
     expect(await screen.findByText("Changing 'days' on an entry retires that tier.")).toBeTruthy()
     const table = screen.getByRole("table", { name: "Tiers" })
-    const tierPrices = within(table).getAllByRole("textbox", { name: "Price (€)" })
+    const tierPrices = within(table).getAllByRole("textbox", { name: "Price" })
     expect(tierPrices).toHaveLength(3)
     expect(tierPrices[0]).toHaveProperty("value", "3.00")
 

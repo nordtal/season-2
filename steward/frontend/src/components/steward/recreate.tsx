@@ -144,7 +144,7 @@ export function RestartPendingCue({ service, startedAt }: { service: string; sta
   const pending = useRestartPending(service, startedAt)
   if (!pending) return null
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex max-w-full flex-wrap items-center gap-2">
       <StatusBadge
         tone="warn"
         tipContent={t("steward.service-page.restart-pending-detail", { service: serviceTitle(service) })}

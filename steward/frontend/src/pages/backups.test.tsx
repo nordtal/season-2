@@ -340,11 +340,15 @@ describe("BackupsPage - the numbers it opens with", () => {
     )
     draw()
     expect(await screen.findByRole("button", { name: /^Archive actions for nordtal-s2_mc-smp/ })).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Database" }))
-    expect(screen.queryByRole("button", { name: /^Archive actions for nordtal-s2_mc-smp/ })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Database" }))
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /^Archive actions for nordtal-s2_mc-smp/ })).toBeNull(),
+    )
     expect(screen.getByRole("button", { name: /^Archive actions for nordtal-/ })).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Offsite" }))
     expect(await screen.findByText("No archives match these filters.")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Filters 2" })).toBeTruthy()
   })
 
   it("renders the disk archives catalogue directly on the backups page", async () => {
@@ -365,7 +369,7 @@ describe("BackupsPage - the numbers it opens with", () => {
 
     expect(await screen.findByRole("link", { name: "Run #41" })).toBeTruthy()
     expect(screen.getByText("Server stop unverified")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Offsite" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Filters" })).toBeTruthy()
     expect(
       screen.getByRole("button", { name: "Archive actions for nordtal-s2_mc-smp-20260917T044500Z.tar.zst" }),
     ).toBeTruthy()

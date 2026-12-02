@@ -8,21 +8,24 @@ import {
 } from "@/components/ui/icons"
 import type { Icon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
+<<<<<<< HEAD
 import { useState } from "react"
-import { Link, useLocation } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
+=======
+>>>>>>> 87e3f7f37 (feat(steward): keep list search, filters, order and page in the url)
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 
 import type { Payment, PaymentSummary } from "@/lib/api"
 import { count, date, euros, time, NO_VALUE } from "@/lib/format"
 import { choice, t } from "@/lib/texts"
-import { useDebounced } from "@/lib/use-debounced"
+import { listSearch, useListState, type ListSearch } from "@/lib/list-state"
 import { useNow } from "@/lib/use-now"
 import { useCancelPayment, usePaymentsPage, useSettle } from "@/lib/queries"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Entity, type EntityPerson } from "@/components/steward/entity"
 import { DataTable, type Column, type Sort } from "@/components/steward/data-table"
-import { FilterBar, SEARCH_DELAY_MS, SearchField } from "@/components/steward/filter-bar"
+import { FilterBar, SearchField } from "@/components/steward/filter-bar"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { Segmented, type SegmentedOption } from "@/components/steward/segmented"
@@ -360,11 +363,14 @@ export function PaymentsTable({
 
 type StatusChip = "" | "OVERDUE" | Payment["status"]
 
+const STATUS_CHOICES: readonly StatusChip[] = ["OVERDUE", ...STATUS_CHIPS]
+
+const BY_DEADLINE: Sort = { key: "deadline", descending: true }
+
 /**
  * Payment requests with full-table SQL totals, server-side status and search filters, and cursor pagination.
  */
 export function PaymentsPage() {
-  const q = useLocation({ select: (location) => paymentsSearch(location.search).q })
   const field = useRouteField()
   const [tab, setTab] = useRouteTab(PAYMENTS_TABS, { fallback: "requests", legacyHashes: LEGACY_SETTINGS_HASHES })
   return (
@@ -381,7 +387,7 @@ export function PaymentsPage() {
         }
       />
       <TabsContent value="requests">
-        <PaymentRequests key={q ?? ""} initialQuery={q ?? ""} />
+        <PaymentRequests />
       </TabsContent>
       <TabsContent value="settings">
         <PaymentSettings title={t("steward.payments.prices-and-bunq")} focus={field} embedded />
@@ -402,47 +408,33 @@ const LEGACY_SETTINGS_HASHES: Readonly<Record<string, PaymentsTab>> = {
   "bunq-polling": "settings",
 }
 
-/** What `/payments` keeps in its URL: the open tab, search query and the setting a link leads to. */
-export function paymentsSearch(search: Record<string, unknown>): { tab?: "settings"; field?: string; q?: string } {
-  const answer: { tab?: "settings"; field?: string; q?: string } = homeSearch(search, "settings")
-  if (typeof search.q === "string" && search.q !== "") answer.q = search.q
-  return answer
+/** The requests list's one filter in the URL: a status or `OVERDUE`. */
+const PAYMENT_FILTERS = ["status"] as const
+
+/** What `/payments` keeps in its URL: the open tab, the list search/filter/sort/page and the setting a link leads to. */
+export function paymentsSearch(
+  search: Record<string, unknown>,
+): { tab?: "settings"; field?: string } & ListSearch<(typeof PAYMENT_FILTERS)[number]> {
+  return { ...listSearch(search, PAYMENT_FILTERS), ...homeSearch(search, "settings") }
 }
 
-function PaymentRequests({ initialQuery }: { initialQuery: string }) {
-  const [needle, setNeedle] = useState(initialQuery)
-  const [chip, setChip] = useState<StatusChip>("")
-  const [sort, setSort] = useState<Sort>({ key: "deadline", descending: true })
-  const [cursors, setCursors] = useState<string[]>([""])
+function PaymentRequests() {
+  const list = useListState({ filters: PAYMENT_FILTERS, sort: BY_DEADLINE })
   const now = useNow()
-
-  const debouncedNeedle = useDebounced(needle, SEARCH_DELAY_MS)
-  const pageIndex = cursors.length - 1
-  const after = cursors[pageIndex] || undefined
+  const { pageIndex, sort } = list
+  const chip = STATUS_CHOICES.find((value) => value === list.filter("status")) ?? ""
   const status = chip !== "" && chip !== "OVERDUE" ? chip : undefined
   const overdue = chip === "OVERDUE"
 
   const payments = usePaymentsPage({
-    q: debouncedNeedle,
+    q: list.settled,
     status,
     overdue,
     sort: sort.key,
     dir: sort.descending ? "desc" : "asc",
-    after,
+    after: list.after,
     limit: PAYMENTS_PAGE_SIZE,
   })
-
-  function changeNeedle(value: string) {
-    setNeedle(value)
-    setCursors([""])
-  }
-
-  function selectChip(next: StatusChip) {
-    setChip(next)
-    setCursors([""])
-  }
-
-  const hasFilters = needle.trim() !== "" || chip !== ""
 
   const statusOptions: SegmentedOption<StatusChip>[] = [
     { value: "", label: t("steward.payments.all"), compactLabel: t("steward.payments.all-statuses") },
@@ -475,7 +467,7 @@ function PaymentRequests({ initialQuery }: { initialQuery: string }) {
         query={payments}
         empty={{ title: t("steward.payments.no-request") }}
         isEmpty={(page) =>
-          !hasFilters &&
+          !list.narrowed &&
           page.items.length === 0 &&
           page.totals.openCount === 0 &&
           page.totals.paidCount === 0 &&
@@ -521,15 +513,15 @@ function PaymentRequests({ initialQuery }: { initialQuery: string }) {
                 <div className="flex flex-col gap-3">
                   <FilterBar>
                     <SearchField
-                      value={needle}
-                      onValueChange={changeNeedle}
+                      value={list.q}
+                      onValueChange={list.setQ}
                       label={t("steward.payments.filter")}
                       placeholder={t("steward.payments.search-hint")}
                     />
                     <Segmented
                       value={chip}
                       options={statusOptions}
-                      onChange={selectChip}
+                      onChange={(next) => list.setFilter("status", next)}
                       ariaLabel={t("steward.payments.status")}
                     />
                   </FilterBar>
@@ -541,10 +533,7 @@ function PaymentRequests({ initialQuery }: { initialQuery: string }) {
                       payments={waiting ? undefined : page.items}
                       now={now}
                       sort={sort}
-                      onSortChange={(next) => {
-                        setSort(next)
-                        setCursors([""])
-                      }}
+                      onSortChange={list.setSort}
                     />
                   )}
 
@@ -562,7 +551,7 @@ function PaymentRequests({ initialQuery }: { initialQuery: string }) {
                             variant="outline"
                             size="sm"
                             disabled={pageIndex === 0}
-                            onClick={() => setCursors((stack) => (stack.length > 1 ? stack.slice(0, -1) : stack))}
+                            onClick={list.previousPage}
                           >
                             {t("steward.people.previous")}
                           </Button>
@@ -572,7 +561,7 @@ function PaymentRequests({ initialQuery }: { initialQuery: string }) {
                             size="sm"
                             disabled={payments.isPlaceholderData || page.next === undefined}
                             onClick={() => {
-                              if (page.next) setCursors((stack) => [...stack, page.next!])
+                              if (page.next) list.nextPage(page.next)
                             }}
                           >
                             {t("steward.people.next")}

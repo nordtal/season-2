@@ -145,12 +145,12 @@ export function FilterOption({
   onPressedChange,
   children,
 }: {
-  icon: Icon
+  icon?: Icon
   pressed: boolean
   onPressedChange: (pressed: boolean) => void
   children: ReactNode
 }) {
-  const icons = { Icon: icon }
+  const icons = { Icon: icon ?? null }
   return (
     <Button
       type="button"
@@ -159,7 +159,7 @@ export function FilterOption({
       onClick={() => onPressedChange(!pressed)}
       className="justify-start font-normal aria-pressed:bg-control"
     >
-      <icons.Icon aria-hidden data-icon="inline-start" className="text-muted-foreground" />
+      {icons.Icon ? <icons.Icon aria-hidden data-icon="inline-start" className="text-muted-foreground" /> : null}
       {children}
       <CheckIcon aria-hidden data-icon="inline-end" className={cn("ml-auto", !pressed && "invisible")} />
     </Button>
@@ -176,7 +176,7 @@ export function FilterChoice({
   label: string
   value: string
   onValueChange: (value: string) => void
-  options: { value: string; label: string; icon: Icon }[]
+  options: { value: string; label: string; icon?: Icon }[]
 }) {
   return (
     <div role="group" aria-label={label} className="flex flex-col">

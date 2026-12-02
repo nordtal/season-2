@@ -530,9 +530,6 @@ public interface NpcsPage {
     @Name("World filter")
     MessageRef worldFilter();
 
-    @Name("All worlds")
-    MessageRef allWorlds();
-
     @Name("Row actions for an NPC")
     MessageRef actionsOf(@Arg("name") @Example("Warden Runa") String name);
 

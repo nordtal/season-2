@@ -6,20 +6,13 @@ import type { Me, Person } from "@/lib/api"
 import { count, dateTime } from "@/lib/format"
 import { Hint, StatusBadge, Tip } from "@/components/steward/status"
 import { span, t } from "@/lib/texts"
-import { useDebounced } from "@/lib/use-debounced"
+import { useListState } from "@/lib/list-state"
 import { useNow } from "@/lib/use-now"
 import { cutOff } from "@/lib/utils"
 import { useMe, usePeoplePage } from "@/lib/queries"
 import { Entity } from "@/components/steward/entity"
 import { DataTable, type Column, type Sort } from "@/components/steward/data-table"
-import {
-  FilterBar,
-  FilterChoice,
-  FilterMenu,
-  FilterOption,
-  SEARCH_DELAY_MS,
-  SearchField,
-} from "@/components/steward/filter-bar"
+import { FilterBar, FilterChoice, FilterMenu, FilterOption, SearchField } from "@/components/steward/filter-bar"
 import { PageHead } from "@/components/steward/page-head"
 import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
@@ -27,7 +20,9 @@ import { AccessBadge, LinkBadge, MemberBadge, PersonActions, RoleBadges, hasRole
 
 const PEOPLE_PAGE_SIZE = 20
 
-type LinkFilter = "" | "linked" | "unlinked"
+/** The roster's switches, each a filter key in the URL beside `link`. */
+const SWITCHES = ["access", "admin", "supporter"] as const
+const PEOPLE_FILTERS = [...SWITCHES, "link"] as const
 
 const BY_SEEN: Sort = { key: "seen", descending: true }
 
@@ -214,51 +209,24 @@ export function AccessPage() {
   const navigate = useNavigate()
   const { data: account } = useMe()
   const searchRef = useRef<HTMLInputElement>(null)
-  const [needle, setNeedle] = useState("")
-  const [onlyWithAccess, setOnlyWithAccess] = useState(false)
-  const [onlyAdmins, setOnlyAdmins] = useState(false)
-  const [onlySupporters, setOnlySupporters] = useState(false)
-  const [link, setLink] = useState<LinkFilter>("")
-  const [sort, setSort] = useState<Sort>(BY_SEEN)
-  const [cursors, setCursors] = useState<string[]>([""])
+  const list = useListState({ filters: PEOPLE_FILTERS, sort: BY_SEEN })
   const now = useNow()
 
-  const debouncedNeedle = useDebounced(needle, SEARCH_DELAY_MS)
-  const pageIndex = cursors.length - 1
-  const after = cursors[pageIndex] || undefined
-  const filters: string[] = []
-  if (onlyWithAccess) filters.push("access")
-  if (onlyAdmins) filters.push("admin")
-  if (onlySupporters) filters.push("supporter")
-  if (link !== "") filters.push(link)
+  const { pageIndex, sort } = list
+  const link = list.filter("link")
+  const filters: string[] = SWITCHES.filter((key) => list.filter(key) !== "")
+  if (link === "linked" || link === "unlinked") filters.push(link)
 
   const people = usePeoplePage({
-    q: debouncedNeedle,
+    q: list.settled,
     filters,
     sort: sort.key,
     dir: sort.descending ? "desc" : "asc",
-    after,
+    after: list.after,
     limit: PEOPLE_PAGE_SIZE,
   })
 
-  function resetPaging() {
-    setCursors([""])
-  }
-
-  function changeNeedle(value: string) {
-    setNeedle(value)
-    resetPaging()
-  }
-
-  function refilter<V>(set: (value: V) => void): (value: V) => void {
-    return (value) => {
-      set(value)
-      resetPaging()
-    }
-  }
-
-  const active = filters.length
-  const hasFilters = active > 0 || needle.trim() !== ""
+  const toggle = (key: (typeof SWITCHES)[number]) => (pressed: boolean) => list.setFilter(key, pressed ? "1" : "")
 
   return (
     <div className="flex flex-col gap-6">
@@ -267,29 +235,33 @@ export function AccessPage() {
       <div className="flex flex-col gap-3">
         <FilterBar>
           <SearchField
-            value={needle}
-            onValueChange={changeNeedle}
+            value={list.q}
+            onValueChange={list.setQ}
             inputRef={searchRef}
             shortcut="/"
             placeholder={t("steward.people.filter")}
             label={t("steward.people.filter-name")}
           />
-          <FilterMenu active={active}>
+          <FilterMenu active={list.active}>
             <div className="flex flex-col">
               <FilterOption
                 icon={TERM_ICON.grantAccess}
-                pressed={onlyWithAccess}
-                onPressedChange={refilter(setOnlyWithAccess)}
+                pressed={list.filter("access") !== ""}
+                onPressedChange={toggle("access")}
               >
                 {t("steward.people.with-access")}
               </FilterOption>
-              <FilterOption icon={TERM_ICON.admin} pressed={onlyAdmins} onPressedChange={refilter(setOnlyAdmins)}>
+              <FilterOption
+                icon={TERM_ICON.admin}
+                pressed={list.filter("admin") !== ""}
+                onPressedChange={toggle("admin")}
+              >
                 {t("steward.people.admins")}
               </FilterOption>
               <FilterOption
                 icon={TERM_ICON.supporter}
-                pressed={onlySupporters}
-                onPressedChange={refilter(setOnlySupporters)}
+                pressed={list.filter("supporter") !== ""}
+                onPressedChange={toggle("supporter")}
               >
                 {t("steward.people.supporters")}
               </FilterOption>
@@ -297,9 +269,7 @@ export function AccessPage() {
             <FilterChoice
               label={t("steward.people.minecraft")}
               value={link}
-              onValueChange={refilter((value: string) =>
-                setLink(value === "linked" || value === "unlinked" ? value : ""),
-              )}
+              onValueChange={(value) => list.setFilter("link", value)}
               options={[
                 { value: "linked", label: t("steward.people.only-linked"), icon: TERM_ICON.link },
                 { value: "unlinked", label: t("steward.people.only-unlinked"), icon: TERM_ICON.unlink },
@@ -311,7 +281,7 @@ export function AccessPage() {
         <QueryState
           query={people}
           empty={{ title: t("steward.people.nobody") }}
-          isEmpty={(page) => !hasFilters && page.total === 0}
+          isEmpty={(page) => !list.narrowed && page.total === 0}
         >
           {(page) => {
             if (page === undefined) {
@@ -345,10 +315,7 @@ export function AccessPage() {
                   onRowClick={(person) => navigate({ to: "/users/$id", params: { id: person.discordId } })}
                   keyboard={{ searchRef }}
                   sort={sort}
-                  onSortChange={(next) => {
-                    setSort(next)
-                    resetPaging()
-                  }}
+                  onSortChange={list.setSort}
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-muted-foreground tnum">
@@ -363,7 +330,7 @@ export function AccessPage() {
                         variant="outline"
                         size="sm"
                         disabled={pageIndex === 0}
-                        onClick={() => setCursors((stack) => (stack.length > 1 ? stack.slice(0, -1) : stack))}
+                        onClick={list.previousPage}
                       >
                         {t("steward.people.previous")}
                       </Button>
@@ -373,7 +340,7 @@ export function AccessPage() {
                         size="sm"
                         disabled={page.next === undefined}
                         onClick={() => {
-                          if (page.next) setCursors((stack) => [...stack, page.next!])
+                          if (page.next) list.nextPage(page.next)
                         }}
                       >
                         {t("steward.people.next")}

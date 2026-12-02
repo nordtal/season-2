@@ -1046,11 +1046,13 @@ export type TextArgs = {
   "steward.backups.choose-archive": Record<string, never>
   "steward.backups.choose-target": Record<string, never>
   "steward.backups.connect": Record<string, never>
+  "steward.backups.contents-filter": Record<string, never>
   "steward.backups.copied": Record<string, never>
   "steward.backups.copies": Record<string, never>
   "steward.backups.copies-unconfigured": Record<string, never>
   "steward.backups.copies-unconfigured-note": Record<string, never>
   "steward.backups.copy-failed": Record<string, never>
+  "steward.backups.copy-filter": Record<string, never>
   "steward.backups.database": Record<string, never>
   "steward.backups.database-filter": Record<string, never>
   "steward.backups.database-outage": Record<string, never>
@@ -1752,7 +1754,6 @@ export type TextArgs = {
   "steward.npcs.add-linked-step": Record<string, never>
   "steward.npcs.add-page": Record<string, never>
   "steward.npcs.add-step": Record<string, never>
-  "steward.npcs.all-worlds": Record<string, never>
   "steward.npcs.answer-count": {
     count: Arg["number"]
     most: Arg["number"]

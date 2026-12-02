@@ -63,6 +63,12 @@ public interface BackupsPage {
     @Name("Database archive filter")
     MessageRef databaseFilter();
 
+    @Name("Archive contents filter")
+    MessageRef contentsFilter();
+
+    @Name("Archive copy filter")
+    MessageRef copyFilter();
+
     @Name("No matching archives")
     MessageRef noMatchingArchives();
 

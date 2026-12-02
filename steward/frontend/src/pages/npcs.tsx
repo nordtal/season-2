@@ -15,7 +15,8 @@ import { message, t } from "@/lib/texts"
 import { cutOff } from "@/lib/utils"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { DataTable, type Column, type Sort } from "@/components/steward/data-table"
-import { FilterBar, SearchField } from "@/components/steward/filter-bar"
+import { FilterBar, FilterChoice, FilterMenu, SearchField } from "@/components/steward/filter-bar"
+import { listSearch, useListState, type ListSearch } from "@/lib/list-state"
 import { NpcEditor, npcTitle } from "@/components/steward/npc/editor"
 import { NpcHead } from "@/components/steward/npc/preview"
 import { PageHead } from "@/components/steward/page-head"
@@ -36,7 +37,6 @@ import {
   ResponsiveDialogTitle,
   ResponsiveDialogTrigger,
 } from "@/components/ui/responsive-dialog"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 /** A row of the list: a published NPC, or the draft of one that was never published. */
 type Row = { id: string; npc: Npc; view?: NpcView; changed: boolean }
@@ -44,12 +44,18 @@ type Row = { id: string; npc: Npc; view?: NpcView; changed: boolean }
 type PageTab = "list" | "defaults"
 
 /** What `/npcs` keeps in its URL. The list is the default and is never written. */
-export function npcsSearch(raw: Record<string, unknown>): { tab?: PageTab; field?: string } {
-  if (raw.tab !== "defaults") return {}
-  return typeof raw.field === "string" && raw.field !== "" ? { tab: "defaults", field: raw.field } : { tab: "defaults" }
-}
+/** The list's one filter in the URL: the world an NPC stands in. */
+const NPC_FILTERS = ["world"] as const
 
-const ALL_WORLDS = "__all__"
+const BY_NAME: Sort = { key: "name", descending: false }
+
+export function npcsSearch(raw: Record<string, unknown>): { tab?: PageTab; field?: string } & ListSearch<"world"> {
+  const list = listSearch(raw, NPC_FILTERS)
+  if (raw.tab !== "defaults") return list
+  return typeof raw.field === "string" && raw.field !== ""
+    ? { ...list, tab: "defaults", field: raw.field }
+    : { ...list, tab: "defaults" }
+}
 
 function Coordinate({ axis, value }: { axis: string; value: number }) {
   return (
@@ -251,9 +257,9 @@ function NpcList() {
   const remove = useRemoveNpc()
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLElement>(null)
-  const [query, setQuery] = useState("")
-  const [world, setWorld] = useState(ALL_WORLDS)
-  const [sort, setSort] = useState<Sort>({ key: "name", descending: false })
+  const list = useListState({ filters: NPC_FILTERS, sort: BY_NAME })
+  const { q: query, sort } = list
+  const world = list.filter("world")
   const [deleting, setDeleting] = useState<Row | null>(null)
 
   const open = (id: string) => void navigate(npcPath(id))
@@ -286,7 +292,7 @@ function NpcList() {
     const needle = query.trim().toLowerCase()
     return allRows
       .filter((row) => {
-        if (world !== ALL_WORLDS && row.npc.place.world.trim() !== world) return false
+        if (world !== "" && row.npc.place.world.trim() !== world) return false
         if (needle !== "" && !haystackOf(row.npc).includes(needle)) return false
         return true
       })
@@ -394,13 +400,13 @@ function NpcList() {
         <SearchField
           inputRef={searchRef}
           value={query}
-          onValueChange={setQuery}
+          onValueChange={list.setQ}
           shortcut="/"
           label={t("steward.npcs.search")}
           placeholder={t("steward.npcs.search-hint")}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
-              if (query !== "") setQuery("")
+              if (query !== "") list.setQ("")
               else searchRef.current?.blur()
             } else if (event.key === "ArrowDown" && visibleRows.length > 0) {
               event.preventDefault()
@@ -412,19 +418,14 @@ function NpcList() {
           }}
         />
         {worlds.length > 0 ? (
-          <Select value={world} onValueChange={setWorld}>
-            <SelectTrigger aria-label={t("steward.npcs.world-filter")} className="w-40">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_WORLDS}>{t("steward.npcs.all-worlds")}</SelectItem>
-              {worlds.map((name) => (
-                <SelectItem key={name} value={name}>
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <FilterMenu active={list.active}>
+            <FilterChoice
+              label={t("steward.npcs.world-filter")}
+              value={world}
+              onValueChange={(next) => list.setFilter("world", next)}
+              options={worlds.map((name) => ({ value: name, label: name }))}
+            />
+          </FilterMenu>
         ) : null}
       </FilterBar>
 
@@ -440,7 +441,7 @@ function NpcList() {
             rowKey={(row) => row.id}
             waiting={4}
             sort={sort}
-            onSortChange={setSort}
+            onSortChange={list.setSort}
             onRowClick={(row) => open(row.id)}
             keyboard={{ searchRef }}
           />

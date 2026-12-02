@@ -9,8 +9,9 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { TabsContent } from "@/components/ui/tabs"
 import type { UpdateKind } from "@/lib/api.gen"
+import { listSearch, type ListSearch } from "@/lib/list-state"
 import { t } from "@/lib/texts"
-import { BackupArchives, BackupStorage, RunArchives } from "@/pages/backups"
+import { ARCHIVE_FILTERS, BackupArchives, BackupStorage, RunArchives } from "@/pages/backups"
 import { RunPage } from "@/pages/operations"
 import { AvailableOperations } from "@/pages/updates"
 
@@ -36,10 +37,11 @@ type OperationsSearch = {
   kind?: (typeof KINDS)[number]
   google?: string
   field?: string
-}
+} & ListSearch<(typeof ARCHIVE_FILTERS)[number]>
 
 export function operationsSearch(search: Record<string, unknown>): OperationsSearch {
   return {
+    ...listSearch(search, ARCHIVE_FILTERS),
     tab: TABS.find((tab) => tab === search.tab),
     kind: KINDS.find((kind) => kind === search.kind),
     google: typeof search.google === "string" ? search.google : undefined,
@@ -53,7 +55,7 @@ export function OperationsHub() {
   const navigate = useNavigate({ from: "/operations" })
   const [routeTab, setTab] = useRouteTab(TABS, {
     fallback: "available",
-    keep: { runs: ["kind"], storage: ["google"] },
+    keep: { runs: ["kind"], backups: ARCHIVE_FILTERS, storage: ["google"] },
     legacyHashes: { "backup-settings": "storage", "update-schedule": "storage" },
   })
   const tab = google && searchTab === undefined ? "storage" : routeTab

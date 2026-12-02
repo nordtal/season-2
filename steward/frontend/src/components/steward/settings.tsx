@@ -109,15 +109,38 @@ export function ServiceSettings({
 
   const compactItems = useMemo(() => {
     if (!twoItemCompact) return []
-    const items: { value: string; label: string }[] = topics.map((entry) => ({
-      value: topicFile(entry.id),
-      label: t(entry.title),
-    }))
+    const items: { value: string; label: ReactNode }[] = topics.map((entry) => {
+      const label = t(entry.title)
+      const isDirty = groupsOf(entry).some((group) => dirtyIds.has(group))
+      return {
+        value: topicFile(entry.id),
+        label: isDirty ? (
+          <>
+            <span>{label}</span>
+            <DraftDot />
+          </>
+        ) : (
+          label
+        ),
+      }
+    })
     for (const leaf of pluginLeaves) {
-      items.push({ value: leaf.id, label: pluginLabel(leaf.file) })
+      const label = pluginLabel(leaf.file)
+      const isDirty = dirtyIds.has(leaf.id)
+      items.push({
+        value: leaf.id,
+        label: isDirty ? (
+          <>
+            <span>{label}</span>
+            <DraftDot />
+          </>
+        ) : (
+          label
+        ),
+      })
     }
     return items
-  }, [twoItemCompact, topics, pluginLeaves])
+  }, [twoItemCompact, topics, pluginLeaves, dirtyIds])
 
   const activeValue = topic ? topicFile(topic.id) : (shown ?? compactItems[0]?.value ?? "")
   const jumpToTopic = (topicId: TopicId, focusId?: string) => {
@@ -300,9 +323,11 @@ function BackRow({ label, onFile }: { label: ReactNode; onFile: (file: string | 
         variant="ghost"
         size="icon-sm"
         aria-label={t("steward.settings.back-to-files")}
-        onClick={() => {
-          if (historyEntryIndex() > 0) window.history.back()
-          else onFile(undefined)
+        onClick={(event) => {
+          const page = event.currentTarget.closest<HTMLElement>('[data-slot="scroll-area-viewport"]')
+          onFile(undefined)
+          if (page) page.scrollTop = 0
+          else window.scrollTo(0, 0)
         }}
       >
         <ArrowLeftIcon aria-hidden />
@@ -349,14 +374,6 @@ function groupsOf(topic: SettingsTopic): string[] {
 }
 
 let jumps = 0
-
-function historyEntryIndex(): number {
-  const state: unknown = window.history.state
-  const key = "__TSR_index"
-  if (typeof state !== "object" || state === null || !(key in state)) return 0
-  const index = state[key]
-  return typeof index === "number" ? index : 0
-}
 
 function sectionRows(
   section: SettingsSection,

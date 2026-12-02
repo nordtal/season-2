@@ -73,7 +73,7 @@ export function PageHead({
           <Heading className="truncate font-heading text-title font-semibold tracking-tight text-foreground">
             {title}
           </Heading>
-          {state ? <div className="flex shrink-0 flex-wrap items-center gap-2">{state}</div> : null}
+          {state ? <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{state}</div> : null}
         </div>
         {actions ? <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
       </div>

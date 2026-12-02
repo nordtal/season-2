@@ -16,7 +16,62 @@ import { useLogStream } from "@/lib/use-log-stream"
 import { serviceTitle } from "@/lib/words"
 import { AskButton } from "@/pages/operations"
 
-export function IncidentBanner({ name, alerts }: { name: string; alerts: Alert[] }) {
+export function IncidentBanner({
+  name,
+  alerts,
+  compact = false,
+  operationalLabel,
+  onOpenOperational,
+}: {
+  name: string
+  alerts: Alert[]
+  compact?: boolean
+  operationalLabel?: string
+  onOpenOperational?: () => void
+}) {
+  if (compact) {
+    return (
+      <CompactIncidentSummary
+        alerts={alerts}
+        operationalLabel={operationalLabel}
+        onOpenOperational={onOpenOperational}
+      />
+    )
+  }
+  return <FullIncidentBanner name={name} alerts={alerts} />
+}
+
+function CompactIncidentSummary({
+  alerts,
+  operationalLabel,
+  onOpenOperational,
+}: {
+  alerts: Alert[]
+  operationalLabel?: string
+  onOpenOperational?: () => void
+}) {
+  const first = alerts[0] ? alertParts(alerts[0]).title : undefined
+  return (
+    <section
+      aria-label={t("steward.service-page.incident")}
+      data-incident-summary="compact"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-card px-3 py-2 text-sm"
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+        <TERM_ICON.warning className="size-4 shrink-0 text-warning" aria-hidden />
+        <span className="font-semibold">{t("steward.service-page.incident")}</span>
+        {first ? <span className="min-w-0 truncate text-muted-foreground">{first}</span> : null}
+      </div>
+      {onOpenOperational ? (
+        <Button type="button" variant="outline" size="xs" onClick={onOpenOperational}>
+          {operationalLabel ?? t("steward.service-page.console")}
+        </Button>
+      ) : null}
+    </section>
+  )
+}
+
+function FullIncidentBanner({ name, alerts }: { name: string; alerts: Alert[] }) {
   const incident = useServiceIncident(name)
   const failed = incident.data?.failed
   const versions = incident.data?.rollback ?? []

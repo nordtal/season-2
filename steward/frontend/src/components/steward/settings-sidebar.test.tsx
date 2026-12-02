@@ -2,7 +2,8 @@ import { cleanup, fireEvent, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { PluginDescriptor } from "@/lib/api"
-import { resetDrafts } from "@/lib/drafts"
+import { resetDrafts, setDraftValue } from "@/lib/drafts"
+import { t } from "@/lib/texts"
 import { documentOf } from "@/lib/setting-fixtures"
 import { Settings, backend, draw } from "@/components/steward/configuration.fixtures"
 
@@ -114,5 +115,85 @@ describe("the settings sidebar", () => {
     expect(screen.queryByRole("navigation", { name: "Files" })).toBeNull()
     fireEvent.click(screen.getByRole("radio", { name: "Wheel" }))
     expect(await screen.findByRole("heading", { name: "Wheel" })).toBeTruthy()
+  })
+
+  it("shows the dirty draft marker on whichever compact topic has unsaved changes", async () => {
+    setDraftValue("smp/wheel", "enabled", false)
+    vi.stubGlobal(
+      "fetch",
+      backend({ "smp/wheel": documentOf("smp/wheel"), "smp/milestones": documentOf("smp/milestones") }),
+    )
+
+    draw(<Settings service="smp" />)
+
+    const dotLabel = t("steward.settings.changed")
+    const wheelRadio = await screen.findByRole("radio", { name: /Wheel/ })
+    expect(wheelRadio.querySelector(`[aria-label="${dotLabel}"]`)).not.toBeNull()
+    const milestonesRadio = screen.getByRole("radio", { name: /Milestones/ })
+    expect(milestonesRadio.querySelector(`[aria-label="${dotLabel}"]`)).toBeNull()
+  })
+
+  it("returns to the Settings topic list from Back to files even when router history index is positive", async () => {
+    const previousWidth = window.innerWidth
+    window.innerWidth = 390
+    window.history.replaceState({ __TSR_index: 4 }, "")
+    const historyBack = vi.spyOn(window.history, "back").mockImplementation(() => {})
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+    try {
+      vi.stubGlobal(
+        "fetch",
+        backend({
+          "smp/wheel": documentOf("smp/wheel"),
+          "smp/milestones": documentOf("smp/milestones"),
+          "smp/border": documentOf("smp/border"),
+        }),
+      )
+
+      draw(<Settings service="smp" />)
+
+      fireEvent.click(await screen.findByRole("button", { name: "Wheel" }))
+      const back = await screen.findByRole("button", { name: "Back to files" })
+      fireEvent.click(back)
+
+      expect(historyBack).not.toHaveBeenCalled()
+      expect(scrollTo).toHaveBeenCalledWith(0, 0)
+      expect(screen.queryByRole("button", { name: "Back to files" })).toBeNull()
+    } finally {
+      window.innerWidth = previousWidth
+      historyBack.mockRestore()
+      scrollTo.mockRestore()
+    }
+  })
+
+  it("resets the shell scroll viewport to top when returning via Back to files on mobile", async () => {
+    const previousWidth = window.innerWidth
+    window.innerWidth = 390
+    try {
+      vi.stubGlobal(
+        "fetch",
+        backend({
+          "smp/wheel": documentOf("smp/wheel"),
+          "smp/milestones": documentOf("smp/milestones"),
+          "smp/border": documentOf("smp/border"),
+        }),
+      )
+
+      draw(
+        <div data-slot="scroll-area-viewport" data-testid="shell-viewport">
+          <Settings service="smp" />
+        </div>,
+      )
+
+      const viewport = screen.getByTestId("shell-viewport")
+      fireEvent.click(await screen.findByRole("button", { name: "Wheel" }))
+      const back = await screen.findByRole("button", { name: "Back to files" })
+      viewport.scrollTop = 420
+      fireEvent.click(back)
+
+      expect(viewport.scrollTop).toBe(0)
+      expect(screen.queryByRole("button", { name: "Back to files" })).toBeNull()
+    } finally {
+      window.innerWidth = previousWidth
+    }
   })
 })

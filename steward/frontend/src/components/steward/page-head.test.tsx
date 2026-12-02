@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { PageHead } from "@/components/steward/page-head"
+import { PageTabList, PageTabs } from "@/components/steward/page-tabs"
 
 afterEach(() => {
   cleanup()
@@ -71,5 +72,30 @@ describe("PageHead", () => {
     fireEvent.scroll(strip)
     expect(container.querySelector('[data-slot="tabs-fade-left"]')).not.toBeNull()
     expect(container.querySelector('[data-slot="tabs-fade-right"]')).toBeNull()
+  })
+
+  it("keeps PageTabList on one horizontally scrollable row on narrow phones", () => {
+    const { container } = render(
+      <PageTabs value="available" onValueChange={() => {}}>
+        <PageHead
+          title="Operations"
+          tabs={
+            <PageTabList
+              tabs={[
+                { value: "available", label: "Available" },
+                { value: "runs", label: "Runs" },
+                { value: "backups", label: "Backups" },
+                { value: "storage", label: "Schedule & storage" },
+              ]}
+            />
+          }
+        />
+      </PageTabs>,
+    )
+
+    const list = container.querySelector('[role="tablist"]')!
+    expect(list.className).toContain("overflow-x-auto")
+    expect(list.className).toContain("whitespace-nowrap")
+    expect(list.className).not.toContain("flex-wrap")
   })
 })

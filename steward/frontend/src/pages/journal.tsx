@@ -165,41 +165,62 @@ function alertKey(alert: Alert): string {
   return `${alert.type}:${alert.subject}:${alert.title.key}`
 }
 
-/** Resolves the route and action label for an open alert, preserving the server's deep link path. */
-function alertTargetLink(alert: Alert): { to: string; label: string } {
-  const to = alert.path || "/"
+/** Resolves the route and action label for an open alert, mapping legacy `/backups` and `/updates` paths to Operations. */
+function alertTargetLink(alert: Alert): { to: string; search?: Record<string, string>; label: string } {
+  const rawPath = alert.path || "/"
+  const resolved =
+    rawPath === "/backups"
+      ? { to: "/operations", search: { tab: "backups" } }
+      : rawPath === "/updates"
+        ? { to: "/operations" }
+        : { to: rawPath }
   const target = alert.target
   if (target) {
     switch (target.kind) {
       case "service":
         if (target.id) {
-          return { to, label: t("steward.journal.open-target", { target: serviceTitle(target.id) }) }
+          return { ...resolved, label: t("steward.journal.open-target", { target: serviceTitle(target.id) }) }
         }
         break
       case "backups":
-        return { to, label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "backups" }) }) }
+        return {
+          ...resolved,
+          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "backups" }) }),
+        }
       case "updates":
-        return { to, label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "updates" }) }) }
+        return {
+          ...resolved,
+          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "updates" }) }),
+        }
       case "system":
-        return { to, label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "system" }) }) }
+        return {
+          ...resolved,
+          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "system" }) }),
+        }
       case "network":
-        return { to, label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "network" }) }) }
+        return {
+          ...resolved,
+          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "network" }) }),
+        }
       case "payments":
         return {
-          to,
+          ...resolved,
           label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "payments" }) }),
         }
       case "users":
-        return { to, label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "users" }) }) }
+        return {
+          ...resolved,
+          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "users" }) }),
+        }
       case "overview":
         return {
-          to,
+          ...resolved,
           label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "overview" }) }),
         }
     }
   }
   const labelTarget = alert.type === "service" ? serviceTitle(alert.subject) : alert.subject
-  return { to, label: t("steward.journal.open-target", { target: labelTarget }) }
+  return { ...resolved, label: t("steward.journal.open-target", { target: labelTarget }) }
 }
 
 /** The alerts open now: deduplicated, each with its status dot, word, and direct link to its target. */
@@ -250,7 +271,9 @@ function OpenNow() {
                       <AlertLines alert={alert} meters />
                     </div>
                     <Button asChild variant="outline" size="sm" className="shrink-0 self-start">
-                      <Link to={action.to}>{action.label}</Link>
+                      <Link to={action.to} search={action.search}>
+                        {action.label}
+                      </Link>
                     </Button>
                   </li>
                 )
@@ -626,7 +649,7 @@ export function JournalPage() {
         <JournalStreamTab />
       </TabsContent>
       <TabsContent value="alerts">
-        <AlertsSettings title={t("steward.settings-kit.alerts-thresholds")} focus={field} embedded />
+        <AlertsSettings title={t("steward.settings-kit.alerts-thresholds")} focus={field} embedded hideHeader />
       </TabsContent>
     </PageTabs>
   )

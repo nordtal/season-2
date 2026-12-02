@@ -204,8 +204,88 @@ describe("ServicePage - the head and the tabs", () => {
     expect(header.queryByText("up to date")).toBeNull()
 
     const plugins = within(screen.getByRole("tabpanel", { name: "Plugins" }))
-    fireEvent.click(plugins.getByRole("button", { name: "Update" }))
+    expect(plugins.queryByRole("button", { name: "Update" })).toBeNull()
+    fireEvent.click(header.getByRole("button", { name: "Update" }))
     expect(await screen.findByRole("alertdialog", { name: /Update.*SMP/i })).toBeTruthy()
+  })
+
+  it("keeps service-scoped Update in the Plugins toolbar during an incident only when a plugin is outdated", async () => {
+    vi.stubGlobal("EventSource", SilentEventSource)
+    const base = backend(row("smp", { hasPlugins: true, state: "exited", drift: "UP_TO_DATE" }))
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      switch (urlOf(input)) {
+        case "/api/updates/available":
+          return Promise.resolve(
+            json(200, {
+              changes: [{ service: "smp", artifact: "Chunky", status: "OUTDATED", work: true, held: false }],
+            }),
+          )
+        case "/api/services/smp/plugins":
+          return Promise.resolve(json(200, { mounted: true, plugins: [] }))
+        default:
+          return base(input, init)
+      }
+    })
+    draw("/services/smp?tab=plugins")
+
+    const header = within(await screen.findByRole("banner"))
+    expect(await header.findByText("plugin update available")).toBeTruthy()
+    expect(header.queryByRole("button", { name: "Update" })).toBeNull()
+
+    const plugins = within(screen.getByRole("tabpanel", { name: "Plugins" }))
+    const update = await plugins.findByRole("button", { name: "Update" })
+    fireEvent.click(update)
+    expect(await screen.findByRole("alertdialog", { name: /Update.*SMP/i })).toBeTruthy()
+
+    cleanup()
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      switch (urlOf(input)) {
+        case "/api/updates/available":
+          return Promise.resolve(json(200, { changes: [] }))
+        case "/api/services/smp/plugins":
+          return Promise.resolve(json(200, { mounted: true, plugins: [] }))
+        default:
+          return base(input, init)
+      }
+    })
+    draw("/services/smp?tab=plugins")
+
+    await screen.findByRole("region", { name: "Service incident" })
+    const cleanPlugins = within(screen.getByRole("tabpanel", { name: "Plugins" }))
+    expect(cleanPlugins.queryByRole("button", { name: "Update" })).toBeNull()
+  })
+
+  it("shows the full incident report on Console and a compact summary with link on Settings", async () => {
+    vi.stubGlobal("EventSource", SilentEventSource)
+    const stoppedSmp = row("smp", { state: "exited", health: undefined })
+    const alertBody = json(200, {
+      level: "down",
+      alerts: [
+        {
+          type: "service",
+          level: "down",
+          subject: "smp",
+          title: { key: "alert.not-running", args: { service: { kind: "text", value: "smp" } } },
+          detail: [],
+          measured: [],
+          path: "/services/smp",
+          target: { kind: "service", id: "smp" },
+          actor: { kind: "STEWARD", name: "Steward" },
+        },
+      ],
+    })
+    vi.stubGlobal("fetch", backend(stoppedSmp, { run: null }, alertBody))
+    draw("/services/smp?tab=settings")
+
+    const summary = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-incident-summary="compact"]')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    expect(screen.queryByRole("heading", { name: "Recent diagnostic output" })).toBeNull()
+    fireEvent.click(within(summary).getByRole("button", { name: "Console" }))
+
+    expect(await screen.findByRole("heading", { name: "Recent diagnostic output" })).toBeTruthy()
   })
 
   it("shows Alerts unavailable with cause in the head when /api/alerts is unreadable", async () => {
@@ -327,54 +407,25 @@ const openRun = (over: Partial<Run> = {}): Run => ({
 })
 
 describe("ServicePage - a run that is open", () => {
-  it("names it on a page in its scope, offers Cancel in its countdown, and locks every action", async () => {
+  it("locks service actions without rendering a duplicate per-service ActiveRunLine", async () => {
     vi.stubGlobal("EventSource", SilentEventSource)
     vi.stubGlobal("fetch", backend(row("limbo"), { run: openRun({ scope: ["smp", "limbo"] }) }))
     draw("/services/limbo")
 
-    expect(await screen.findByRole("link", { name: "Take down #41" })).toBeTruthy()
-    expect(screen.getByText("smp, limbo")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Cancel run" })).toBeTruthy()
     await waitFor(() => {
       expect(asButton(screen.getByRole("button", { name: "Update" })).disabled).toBe(true)
     })
-  })
-
-  it("is not shown on a page outside its scope, which still locks Update while a run is open", async () => {
-    vi.stubGlobal("EventSource", SilentEventSource)
-    vi.stubGlobal("fetch", backend(row("limbo"), { run: openRun() }))
-    draw("/services/limbo")
-
-    await waitFor(() => expect(asButton(screen.getByRole("button", { name: "Update" })).disabled).toBe(true))
     expect(screen.queryByRole("link", { name: /#41/ })).toBeNull()
     expect(screen.queryByRole("button", { name: "Cancel run" })).toBeNull()
   })
 
-  it("is shown on every page when it covers the whole network", async () => {
+  it("locks Update while a whole-network run is open", async () => {
     vi.stubGlobal("EventSource", SilentEventSource)
     vi.stubGlobal("fetch", backend(row("limbo"), { run: openRun({ kind: "UPDATE", scope: [] }) }))
     draw("/services/limbo")
 
-    expect(await screen.findByRole("link", { name: "Update #41" })).toBeTruthy()
     await waitFor(() => expect(asButton(screen.getByRole("button", { name: "Update" })).disabled).toBe(true))
-  })
-
-  it("shows the stage once the countdown is over, and no Cancel", async () => {
-    vi.stubGlobal("EventSource", SilentEventSource)
-    vi.stubGlobal(
-      "fetch",
-      backend(row("smp"), {
-        run: openRun({
-          status: "RUNNING",
-          countdownEnd: "2026-09-24T20:00:30Z",
-          stage: "STOPPING",
-        }),
-      }),
-    )
-    draw("/services/smp")
-
-    expect(await screen.findByText("stopping")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Cancel run" })).toBeNull()
+    expect(screen.queryByRole("link", { name: /#41/ })).toBeNull()
   })
 
   it("leaves the actions alone when no run is open", async () => {

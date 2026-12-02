@@ -2,6 +2,10 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 import { Drawer as DrawerPrimitive } from "vaul"
 
+import { Button } from "@/components/ui/button"
+import { XIcon } from "@/components/ui/icons"
+import { t } from "@/lib/texts"
+
 /**
  * `vaul` does the drag. It does not lift the sheet above the keyboard, because vaul ignores the pan that iOS adds. The sheet stands on `--keyboard-inset` instead.
  */
@@ -50,8 +54,11 @@ function DrawerContent({
   className,
   children,
   onOpenAutoFocus,
+  showCloseButton = false,
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Content>) {
+}: React.ComponentProps<typeof DrawerPrimitive.Content> & {
+  showCloseButton?: boolean
+}) {
   return (
     <DrawerPortal data-slot="drawer-portal">
       <DrawerOverlay />
@@ -74,6 +81,14 @@ function DrawerContent({
       >
         {/* A picture of the grab handle and not a control, because vaul takes the drag from the whole sheet. */}
         <div aria-hidden className="mx-auto h-1 w-10 shrink-0 rounded-full bg-muted-foreground/30" />
+        {showCloseButton && (
+          <DrawerPrimitive.Close data-slot="drawer-close" asChild>
+            <Button variant="ghost" className="absolute top-3 right-3" size="icon-sm">
+              <XIcon />
+              <span className="sr-only">{t("steward.form.close")}</span>
+            </Button>
+          </DrawerPrimitive.Close>
+        )}
         {children}
       </DrawerPrimitive.Content>
     </DrawerPortal>

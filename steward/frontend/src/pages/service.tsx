@@ -1,7 +1,7 @@
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router"
 
 import { bytes, dateTime, percent, relative, NO_VALUE } from "@/lib/format"
 import { alertsForService, alertsUnavailableCause, currentAlerts, partitionServiceAlerts } from "@/lib/alerts"
@@ -15,13 +15,11 @@ import { PageHead } from "@/components/steward/page-head"
 import { Stat } from "@/components/steward/stat"
 import { RecreateButton, RestartPendingCue, useRecreateGate } from "@/components/steward/recreate"
 import { ServiceOnlineLine } from "@/components/steward/online"
-import { AskButton, CancelButton, ENDINGS, cancellable } from "@/pages/operations"
-import { runPath } from "@/lib/run-path"
+import { AskButton } from "@/pages/operations"
 import {
   AlertCue,
   AlertsUnavailableBadge,
   DriftBadge,
-  Status,
   ServiceState,
   StatusBadge,
   restingMode,
@@ -265,16 +263,22 @@ function ServiceView({
         tabs={tabStrip}
       />
 
-      {incident ? <IncidentBanner name={name} alerts={serviceAlerts} /> : null}
+      {incident ? (
+        <IncidentBanner
+          name={name}
+          alerts={serviceAlerts}
+          compact={tab === "settings"}
+          operationalLabel={gateFirst ? t("steward.shell.gate") : t("steward.service-page.console")}
+          onOpenOperational={() => setTab(defaultTab)}
+        />
+      ) : null}
 
       <TabsContent value="router" className="flex flex-col gap-4">
-        <ActiveRunLine run={run} name={name} />
         <ServiceOnlineLine name={name} />
         {tabs?.includes("router") ? <RouterTab /> : null}
       </TabsContent>
 
       <TabsContent value="console" className="flex min-h-0 flex-1 flex-col gap-3">
-        <ActiveRunLine run={run} name={name} />
         <ServiceOnlineLine name={name} />
         {/* An unknown service is a 404 from Steward. */}
         <QueryState query={service}>
@@ -307,7 +311,17 @@ function ServiceView({
         <ServicePlugins
           service={name}
           onOpenFile={(fileId) => onFile(fileId)}
-          updateAction={pluginUpdate ? <AskButton kind="UPDATE" services={[name]} size="sm" /> : undefined}
+          updateAction={
+            incident && pluginUpdate ? (
+              <AskButton
+                kind="UPDATE"
+                services={[name]}
+                label={t("steward.operations.ask", { kind: "update" })}
+                variant="default"
+                size="sm"
+              />
+            ) : undefined
+          }
         />
       </TabsContent>
     </PageTabs>
@@ -433,23 +447,6 @@ function ServiceActions({
           }
         />
       ) : null}
-    </div>
-  )
-}
-
-/** The open run on a page in its scope: its stage, and Cancel while the countdown runs. */
-export function ActiveRunLine({ run, name }: { run: Run | null; name: string }) {
-  if (!run || !touches(run, name)) return null
-  const stage = run.stage && !ENDINGS.has(run.stage) ? run.stage : null
-  const elsewhere = run.scope.length > 0 && !(run.scope.length === 1 && run.scope[0] === name)
-  return (
-    <div role="status" className="flex flex-wrap items-center gap-2 text-sm">
-      <Link {...runPath(run)} className="font-medium underline-offset-4 tap-target hover:text-primary hover:underline">
-        {runKind(run.kind)} #{run.id}
-      </Link>
-      {elsewhere ? <span className="text-muted-foreground">{run.scope.join(", ")}</span> : null}
-      {stage ? <Status domain="stage" value={stage} /> : <Status domain="run" value={run.status} />}
-      {cancellable(run) ? <CancelButton run={run} /> : null}
     </div>
   )
 }

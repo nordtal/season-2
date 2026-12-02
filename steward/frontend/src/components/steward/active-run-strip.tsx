@@ -9,6 +9,7 @@ import { runPath } from "@/lib/run-path"
 import { t } from "@/lib/texts"
 import { useNow } from "@/lib/use-now"
 import { cn } from "@/lib/utils"
+import { serviceTitle } from "@/lib/words"
 import { CancelButton, cancellable } from "@/pages/operations"
 
 /** Shows one compact row while an update, backup, restore or mode switch is running or counting down. */
@@ -37,6 +38,9 @@ function ActiveRunHeader({ run, className }: { run: Run; className: string }) {
         <span className="text-caption text-muted-foreground tnum">
           {t("steward.operations.run", { id: String(run.id) })}
         </span>
+        {run.scope.length > 0 ? (
+          <span className="text-caption text-muted-foreground">{run.scope.map(serviceTitle).join(", ")}</span>
+        ) : null}
         {due && due.getTime() > now ? (
           <span className="text-caption text-muted-foreground tnum">
             {t("steward.operations.run-starts", { at: dateTime(due) })}

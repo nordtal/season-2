@@ -61,10 +61,12 @@ export function ResponsiveDialogTrigger(props: React.ComponentProps<typeof Dialo
   return <Trigger {...props} />
 }
 
-export function ResponsiveDialogContent({ showCloseButton, ...props }: React.ComponentProps<typeof DialogContent>) {
-  /** A sheet closes by flicking it away or tapping the overlay, so it has no close button. */
+export function ResponsiveDialogContent({
+  showCloseButton = true,
+  ...props
+}: React.ComponentProps<typeof DialogContent>) {
   if (useSheet()) {
-    return <DrawerContent {...props} />
+    return <DrawerContent showCloseButton={showCloseButton} {...props} />
   }
   return <DialogContent showCloseButton={showCloseButton} {...props} />
 }

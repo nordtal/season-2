@@ -253,6 +253,36 @@ describe("Global active run strip", () => {
     expect(within(strip).getByRole("link", { name: "Open run" }).getAttribute("href")).toBe("/runs/42")
     expect(within(strip).getByRole("button", { name: "Cancel run" })).toBeTruthy()
   })
+
+  it("shows formatted service scope on ActiveRunStrip when a run targets specific services", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        activeRun: {
+          run: {
+            id: 43,
+            kind: "UPDATE",
+            status: "RUNNING",
+            actorKind: "ADMIN",
+            actorId: "admin",
+            scope: ["smp", "limbo"],
+            requested: new Date().toISOString(),
+            scheduledFor: new Date().toISOString(),
+            moving: [],
+            steps: [],
+          },
+        },
+      }),
+    )
+    draw(() => <ActiveRunStrip className="" />)
+
+    const strip = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-active-run="43"]')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    expect(strip.textContent).toContain("SMP, Limbo")
+  })
 })
 
 describe("OverviewPage - four uniform stat cards with failure states", () => {

@@ -141,6 +141,29 @@ describe("PaymentsPage - settle as a row action", () => {
     expect(within(dialog).getByText("€20.00 (incl. €5.00 donation)")).toBeTruthy()
   })
 
+  it("shows an inline amount error in the settle dialog when the entered amount is invalid", async () => {
+    vi.stubGlobal("fetch", backend({ payments: () => [OPEN_PAYMENT] }))
+    draw(<PaymentsPage />)
+
+    const row = await rowFor("AB12CD")
+    fireEvent.click(within(row).getByRole("button", { name: /settle/i }))
+    const dialog = await screen.findByRole("alertdialog")
+    const amountInput = within(dialog).getByLabelText("Amount received")
+    fireEvent.change(within(dialog).getByLabelText(/reason|note/i), {
+      target: { value: "Cash received" },
+    })
+    fireEvent.change(amountInput, { target: { value: "not-a-number" } })
+
+    const problem = within(dialog).getByRole("alert")
+    expect(problem.textContent).toBeTruthy()
+    expect(amountInput.getAttribute("aria-describedby")).toBe(problem.id)
+    expect(within(dialog).getByRole("button", { name: "Settle payment" }).hasAttribute("disabled")).toBe(true)
+
+    fireEvent.change(amountInput, { target: { value: "5.00" } })
+    expect(within(dialog).queryByRole("alert")).toBeNull()
+    expect(within(dialog).getByRole("button", { name: "Settle payment" }).hasAttribute("disabled")).toBe(false)
+  })
+
   // jsdom has no layout, so this checks the class that would cause the wrap.
   it("keeps Tab and Settle on one line instead of letting them wrap", async () => {
     vi.stubGlobal(

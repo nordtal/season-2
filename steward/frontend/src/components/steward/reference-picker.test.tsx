@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { ConfigReference, GameData, GuildList, Person } from "@/lib/api"
@@ -265,5 +265,25 @@ describe("ReferencePicker", () => {
     draw({ to: "DISCORD_ROLE", optional: false }, ["Access"], false)
     expect(screen.getByText("typed")).toBeTruthy()
     roles = ROLES
+  })
+
+  it("shows a Close button on a phone sheet and closes on one Escape press", async () => {
+    const previousWidth = window.innerWidth
+    window.innerWidth = 390
+    window.dispatchEvent(new Event("resize"))
+    try {
+      draw(ITEM, [], true)
+      fireEvent.click(screen.getByRole("button", { name: "Add to Items" }))
+
+      const close = await screen.findByRole("button", { name: "Close" })
+      const sheet = close.closest('[data-slot="drawer-content"]')
+      expect(sheet?.getAttribute("data-state")).toBe("open")
+
+      fireEvent.keyDown(screen.getByRole("searchbox", { name: "Search Items" }), { key: "Escape" })
+      await waitFor(() => expect(sheet?.getAttribute("data-state")).toBe("closed"))
+    } finally {
+      window.innerWidth = previousWidth
+      window.dispatchEvent(new Event("resize"))
+    }
   })
 })

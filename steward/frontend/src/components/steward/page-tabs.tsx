@@ -20,9 +20,10 @@ type RouteTabOptions<T extends string> = {
   keep?: Partial<Record<T, readonly string[]>>
   /**
    * Old `#hash` anchors that still open a tab, rewritten to `?tab=` on arrival. An anchor that led to one setting is
-   * rewritten to `?field=` as well, so the page still scrolls to that control.
+   * rewritten to `?field=` as well, so the page still scrolls to that control. Set `keepHash` to preserve the section
+   * `#hash` for in-page scrolling.
    */
-  legacyHashes?: Readonly<Record<string, T | { tab: T; field: string }>>
+  legacyHashes?: Readonly<Record<string, T | { tab: T; field?: string; keepHash?: boolean }>>
 }
 
 /**
@@ -39,7 +40,10 @@ export function useRouteTab<T extends string>(
   const router = useRouter()
   /** Every page's own search type differs, so this writes the URL through the router's own serializer. */
   const replace = useCallback(
-    (next: Record<string, unknown>) => router.history.replace(pathname + router.options.stringifySearch(next)),
+    (next: Record<string, unknown>, preserveHash?: string) =>
+      router.history.replace(
+        pathname + router.options.stringifySearch(next) + (preserveHash ? `#${preserveHash}` : ""),
+      ),
     [router, pathname],
   )
   const raw = typeof search.tab === "string" ? search.tab : undefined
@@ -47,6 +51,7 @@ export function useRouteTab<T extends string>(
   const anchor = legacyHashes?.[hash]
   const legacy = typeof anchor === "object" ? anchor.tab : anchor
   const legacyField = typeof anchor === "object" ? anchor.field : undefined
+  const keepLegacyHash = typeof anchor === "object" && anchor.keepHash === true
   const tab = named ?? legacy ?? fallback
 
   const latest = useRef({ tabs, search, keep, fallback, replace })
@@ -65,9 +70,10 @@ export function useRouteTab<T extends string>(
 
   useEffect(() => {
     if (legacy === undefined) return
+    if (keepLegacyHash && named === legacy) return
     const opened = legacy === fallback ? {} : { tab: legacy }
-    replace(legacyField === undefined ? opened : { ...opened, field: legacyField })
-  }, [legacy, legacyField, fallback, replace])
+    replace(legacyField === undefined ? opened : { ...opened, field: legacyField }, keepLegacyHash ? hash : undefined)
+  }, [legacy, legacyField, keepLegacyHash, named, hash, fallback, replace])
 
   /** A tab this page lacks, such as a service without plugins, falls back and replaces the entry. */
   const missing = available !== undefined && !available.includes(tab)
@@ -106,12 +112,12 @@ export function PageTabs({
 /** The underlined tab strip that `PageHead` draws below its title. */
 export function PageTabList<T extends string>({ tabs }: { tabs: readonly PageTab<T>[] }) {
   return (
-    <TabsList variant="line" className="max-sm:flex-wrap max-sm:justify-start max-sm:data-[variant=line]:h-auto">
+    <TabsList variant="line" className="max-w-full flex-nowrap justify-start overflow-x-auto whitespace-nowrap">
       {tabs.map(({ value, label, icon: Icon }) => (
         <TabsTrigger
           key={value}
           value={value}
-          className="px-2 max-sm:h-8 max-sm:flex-none sm:px-3 [&_svg]:max-sm:hidden"
+          className="shrink-0 whitespace-nowrap px-2 max-sm:h-8 max-sm:flex-none sm:px-3 [&_svg]:max-sm:hidden"
         >
           {Icon ? <Icon aria-hidden /> : null}
           {label}

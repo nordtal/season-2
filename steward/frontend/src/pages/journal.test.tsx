@@ -501,12 +501,46 @@ describe("JournalPage - one search field", () => {
     expect(screen.queryByText("No entries")).toBeNull()
   })
 
-  it("renders a single Alert thresholds heading when alert settings are embedded on the journal", async () => {
+  it("omits the redundant Alert thresholds sub-header when embedded on the journal tab", async () => {
     vi.stubGlobal("fetch", backend({}))
     draw(<JournalPage />, "/journal#alert-thresholds")
 
-    expect(await screen.findAllByRole("heading", { name: "Alert thresholds" })).toHaveLength(1)
+    expect(await screen.findByRole("region", { name: "Alert thresholds" })).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Alert thresholds" })).toBeNull()
     expect(screen.getByRole("tab", { name: "Alert thresholds" }).getAttribute("aria-selected")).toBe("true")
     expect(screen.queryByRole("searchbox")).toBeNull()
+  })
+
+  it("links No offsite copy yet in Open now to /operations?tab=backups instead of legacy /backups", async () => {
+    const fetched = backend({})
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      url === "/api/alerts"
+        ? new Response(
+            JSON.stringify({
+              checkedAt: "2026-09-18T09:30:00Z",
+              level: "warn",
+              alerts: [
+                {
+                  type: "backup",
+                  level: "warn",
+                  subject: "offsite copy",
+                  title: { key: "alert.no-offsite", args: {} },
+                  detail: [],
+                  measured: [],
+                  path: "/backups",
+                  target: { kind: "backups" },
+                  actor: { kind: "STEWARD", name: "Steward" },
+                },
+              ],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          )
+        : fetched(url, init),
+    )
+    draw(<JournalPage />)
+
+    expect(await screen.findByText("No offsite copy yet")).toBeTruthy()
+    const link = screen.getByRole("link", { name: "Open Backups" })
+    expect(link.getAttribute("href")).toBe("/operations?tab=backups")
   })
 })

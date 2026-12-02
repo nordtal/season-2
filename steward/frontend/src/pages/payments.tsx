@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/icons"
 import type { Icon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { useState } from "react"
+import { useId, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -35,6 +35,7 @@ import { Button } from "@/components/ui/button"
 import { TabsContent } from "@/components/ui/tabs"
 import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
 import { PaymentSettings } from "@/components/steward/settings-topics/payments"
+import { CurrencyInput } from "@/components/steward/settings-kit/fields"
 import { fieldId } from "@/lib/setting-groups"
 import { homeSearch } from "@/lib/setting-home"
 
@@ -82,12 +83,13 @@ function personOf(payment: PaymentRow): EntityPerson | undefined {
 function SettleAction({ payment }: { payment: PaymentRow }) {
   const settle = useSettle()
   const { reference } = payment
-  const basePrice = ((payment.amountCents - payment.donationCents) / 100).toFixed(2)
-  const [amount, setAmount] = useState(basePrice)
+  const baseCents = payment.amountCents - payment.donationCents
+  const [receivedCents, setReceivedCents] = useState(baseCents)
+  const [amountProblem, setAmountProblem] = useState<string | null>(null)
   const [note, setNote] = useState("")
-  const receivedCents = Math.round(Number(amount) * 100)
-  const valid =
-    /^\d+(?:\.\d{1,2})?$/.test(amount) && receivedCents > 0 && receivedCents <= 2147483647 && note.trim() !== ""
+  const amountId = useId()
+  const problemId = useId()
+  const valid = amountProblem === null && receivedCents > 0 && receivedCents <= 2147483647 && note.trim() !== ""
   return (
     <AskThenAct
       trigger={
@@ -102,7 +104,8 @@ function SettleAction({ payment }: { payment: PaymentRow }) {
       disabled={!valid}
       onOpenChange={(open) => {
         if (open) {
-          setAmount(basePrice)
+          setReceivedCents(baseCents)
+          setAmountProblem(null)
           setNote("")
         }
       }}
@@ -145,14 +148,24 @@ function SettleAction({ payment }: { payment: PaymentRow }) {
             : euros(payment.amountCents)}
         </dd>
       </dl>
-      <Label className="flex flex-col items-start gap-2">
-        {t("steward.payments.received-amount")}
-        <Input
-          inputMode="decimal"
-          value={amount}
-          onChange={(event) => setAmount(event.target.value.replace(",", "."))}
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={amountId}>{t("steward.payments.received-amount")}</Label>
+        <CurrencyInput
+          id={amountId}
+          value={receivedCents}
+          unit={t("steward.settings-kit.unit-euros")}
+          className="w-full"
+          aria-invalid={amountProblem !== null || receivedCents <= 0 || undefined}
+          aria-describedby={amountProblem ? problemId : undefined}
+          onChange={setReceivedCents}
+          onProblem={setAmountProblem}
         />
-      </Label>
+        {amountProblem ? (
+          <p id={problemId} role="alert" className="text-xs text-destructive">
+            {amountProblem}
+          </p>
+        ) : null}
+      </div>
       <Label className="flex flex-col items-start gap-2">
         {t("steward.payments.settlement-note")}
         <Input required maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} />
@@ -388,7 +401,7 @@ export function PaymentsPage() {
         <PaymentRequests />
       </TabsContent>
       <TabsContent value="settings">
-        <PaymentSettings title={t("steward.payments.prices-and-bunq")} focus={field} embedded />
+        <PaymentSettings title={t("steward.payments.prices-and-bunq")} focus={field} embedded hideHeader />
       </TabsContent>
     </PageTabs>
   )

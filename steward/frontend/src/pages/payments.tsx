@@ -38,6 +38,7 @@ import { Button } from "@/components/ui/button"
 import { TabsContent } from "@/components/ui/tabs"
 import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
 import { PaymentSettings } from "@/components/steward/settings-topics/payments"
+import { fieldId } from "@/lib/setting-groups"
 import { homeSearch } from "@/lib/setting-home"
 
 const PAYMENTS_PAGE_SIZE = 50
@@ -400,12 +401,14 @@ type PaymentsTab = "requests" | "settings"
 
 const PAYMENTS_TABS: readonly PaymentsTab[] = ["requests", "settings"]
 
-const LEGACY_SETTINGS_HASHES: Readonly<Record<string, PaymentsTab>> = {
+const BUNQ_POLLING = { tab: "settings", field: fieldId("steward/steward", "bunq.poll-interval-seconds") } as const
+
+const LEGACY_SETTINGS_HASHES: Readonly<Record<string, PaymentsTab | typeof BUNQ_POLLING>> = {
   "prices-and-bunq": "settings",
   "payment-settings": "settings",
   prices: "settings",
-  bunq: "settings",
-  "bunq-polling": "settings",
+  bunq: BUNQ_POLLING,
+  "bunq-polling": BUNQ_POLLING,
 }
 
 /** The requests list's one filter in the URL: a status or `OVERDUE`. */

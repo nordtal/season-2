@@ -18,8 +18,11 @@ type RouteTabOptions<T extends string> = {
   available?: readonly T[]
   /** The search keys that survive a switch to a tab, such as the open settings `file`. */
   keep?: Partial<Record<T, readonly string[]>>
-  /** Old `#hash` anchors that still open a tab, rewritten to `?tab=` on arrival. */
-  legacyHashes?: Readonly<Record<string, T>>
+  /**
+   * Old `#hash` anchors that still open a tab, rewritten to `?tab=` on arrival. An anchor that led to one setting is
+   * rewritten to `?field=` as well, so the page still scrolls to that control.
+   */
+  legacyHashes?: Readonly<Record<string, T | { tab: T; field: string }>>
 }
 
 /**
@@ -41,7 +44,9 @@ export function useRouteTab<T extends string>(
   )
   const raw = typeof search.tab === "string" ? search.tab : undefined
   const named = tabs.find((each) => each === raw)
-  const legacy = legacyHashes?.[hash]
+  const anchor = legacyHashes?.[hash]
+  const legacy = typeof anchor === "object" ? anchor.tab : anchor
+  const legacyField = typeof anchor === "object" ? anchor.field : undefined
   const tab = named ?? legacy ?? fallback
 
   const latest = useRef({ tabs, search, keep, fallback, replace })
@@ -60,8 +65,9 @@ export function useRouteTab<T extends string>(
 
   useEffect(() => {
     if (legacy === undefined) return
-    replace(legacy === fallback ? {} : { tab: legacy })
-  }, [legacy, fallback, replace])
+    const opened = legacy === fallback ? {} : { tab: legacy }
+    replace(legacyField === undefined ? opened : { ...opened, field: legacyField })
+  }, [legacy, legacyField, fallback, replace])
 
   /** A tab this page lacks, such as a service without plugins, falls back and replaces the entry. */
   const missing = available !== undefined && !available.includes(tab)

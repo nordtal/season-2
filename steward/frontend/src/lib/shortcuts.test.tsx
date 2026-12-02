@@ -8,10 +8,12 @@ import { SaveBar } from "@/components/steward/save-bar"
 import { Segmented } from "@/components/steward/segmented"
 import { Input } from "@/components/ui/input"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { resetDrafts, setDraftValue } from "@/lib/drafts"
 import { useShortcut } from "@/lib/shortcuts"
 
 afterEach(() => {
   cleanup()
+  resetDrafts()
 })
 
 function DemoShortcut({ onFire, onChord }: { onFire: () => void; onChord: () => void }) {
@@ -157,9 +159,64 @@ describe("shortcut registry and sheet", () => {
     fireEvent.keyDown(window, { key: "s", ctrlKey: true })
     expect(onSaveA).toHaveBeenCalledTimes(1)
   })
+
+  it("saves the editor edited last, even when an edit only changes a value it changed before", () => {
+    const saveBorder = vi.fn<() => void>()
+    const saveSpawn = vi.fn<() => void>()
+    setDraftValue("smp/border", "start-border-diameter", 400)
+    setDraftValue("smp/spawn", "radius", 8)
+    render(
+      <TooltipProvider>
+        <SaveShortcut />
+        <SaveBar
+          scope={{ files: ["smp/border"], label: "Border" }}
+          changes={1}
+          onSave={saveBorder}
+          onDiscard={() => {}}
+        />
+        <SaveBar scope={{ files: ["smp/spawn"], label: "Spawn" }} changes={1} onSave={saveSpawn} onDiscard={() => {}} />
+      </TooltipProvider>,
+    )
+    setDraftValue("smp/border", "start-border-diameter", 500)
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true })
+    expect(saveBorder).toHaveBeenCalledTimes(1)
+    expect(saveSpawn).not.toHaveBeenCalled()
+  })
+
+  it("saves the draft of the dialog that holds the focus", () => {
+    const savePage = vi.fn<() => void>()
+    const saveDialog = vi.fn<() => void>()
+    setDraftValue("network/npc-dialogue", "zoom", 2)
+    setDraftValue("smp/border", "start-border-diameter", 400)
+    render(
+      <TooltipProvider>
+        <SaveShortcut />
+        <SaveBar
+          scope={{ files: ["smp/border"], label: "Border" }}
+          changes={1}
+          onSave={savePage}
+          onDiscard={() => {}}
+        />
+        <div role="dialog" aria-modal="true">
+          <input aria-label="Zoom" />
+          <SaveBar
+            scope={{ files: ["network/npc-dialogue"], label: "Dialogue defaults" }}
+            changes={1}
+            onSave={saveDialog}
+            onDiscard={() => {}}
+          />
+        </div>
+      </TooltipProvider>,
+    )
+    const zoom = screen.getByLabelText("Zoom")
+    zoom.focus()
+    fireEvent.keyDown(zoom, { key: "s", ctrlKey: true })
+    expect(saveDialog).toHaveBeenCalledTimes(1)
+    expect(savePage).not.toHaveBeenCalled()
+  })
 })
 
-const SCOPE = { file: "smp/border", label: "Border" }
+const SCOPE = { files: ["smp/border"], label: "Border" }
 
 function SaveShortcut() {
   useSaveShortcut()

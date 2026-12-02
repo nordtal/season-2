@@ -569,7 +569,7 @@ function Editor({
   )
 
   useDraftScope({
-    file: `npc:${npc.id}`,
+    files: [`npc:${npc.id}`],
     label: title,
     changes: dirty ? 1 : 0,
     errors: [],

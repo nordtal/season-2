@@ -22,4 +22,17 @@ describe("draftPlaces", () => {
       { file: "plugin:smp:LuckPerms/config.yml", label: "LuckPerms/config.yml", href: "/services/smp", changes: 1 },
     ])
   })
+
+  it("marks the page of each changed field of a group that several pages share", () => {
+    const places = draftPlaces(
+      new Map<string, Record<string, unknown>>([
+        ["steward/steward", { "bunq.poll-interval-seconds": 60, "update.at": "04:00", "http-timeout-seconds": 9 }],
+      ]),
+    )
+    expect(places).toEqual([
+      { file: "steward/steward", label: "Prices & bunq", href: "/payments", changes: 1 },
+      { file: "steward/steward", label: "Update schedule", href: "/updates", changes: 1 },
+      { file: "steward/steward", label: "Agent and runtime", href: "/system", changes: 1 },
+    ])
+  })
 })

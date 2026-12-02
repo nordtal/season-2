@@ -2,6 +2,7 @@ import type { UseNavigateResult } from "@tanstack/react-router"
 
 import { NETWORK, NETWORK_PAGE } from "@/components/steward/settings"
 import type { ConfigLocation } from "@/lib/api"
+import { requestFieldJump } from "@/lib/field-jump"
 import { fieldId } from "@/lib/setting-groups"
 import { topicFile, topicOfField, topicOfGroup, type SettingPage } from "@/lib/settings-registry"
 import { t } from "@/lib/texts"
@@ -65,8 +66,9 @@ export function settingHome(location: ConfigLocation, fieldPath?: string): Setti
   return { label: serviceTitle(service), to: "/services/$name", params: { name: service }, search }
 }
 
-/** Opens a setting's home. */
+/** Opens a setting's home, and jumps to its control again when the page already shows it. */
 export function openSettingHome(navigate: UseNavigateResult<string>, target: SettingTarget): void {
+  requestFieldJump()
   switch (target.to) {
     case "/npcs":
       void navigate({ to: target.to, search: target.search })

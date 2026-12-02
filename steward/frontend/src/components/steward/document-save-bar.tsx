@@ -176,7 +176,7 @@ export function DocumentSaveBar({
 
   return (
     <SaveBar
-      scope={{ file: DOCUMENTS_FILE, label: name }}
+      scope={{ files: [DOCUMENTS_FILE], label: name }}
       changes={changed ? 1 : 0}
       saving={save.isPending}
       error={firstError}

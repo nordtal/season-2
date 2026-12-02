@@ -34,7 +34,8 @@ type RawListener = {
 
 const CHORD_TIMEOUT_MS = 1000
 
-const MODAL_SELECTOR =
+/** The elements that count as an open modal dialog, sheet, drawer or command palette. */
+export const MODAL_SELECTOR =
   '[role="dialog"], [role="alertdialog"], [aria-modal="true"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-content"], [cmdk-dialog]'
 
 const registry = new Map<string, ShortcutSpec>()

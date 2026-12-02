@@ -539,7 +539,7 @@ export function AdminBlockEditor({
       </div>
 
       <SaveBar
-        scope={{ file: ADMIN_BLOCKS_FILE, label: t("steward.shell.page", { page: "translations" }) }}
+        scope={{ files: [ADMIN_BLOCKS_FILE], label: t("steward.shell.page", { page: "translations" }) }}
         changes={changed ? 1 : 0}
         saving={save.isPending}
         error={visibleError}

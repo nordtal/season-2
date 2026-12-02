@@ -4,7 +4,7 @@ import type { ReactNode } from "react"
 import { ShortcutKeys } from "@/components/steward/kbd"
 import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
-import { useDraftScope } from "@/lib/draft-scope"
+import { DRAFT_SCOPE_ATTRIBUTE, useDraftScope } from "@/lib/draft-scope"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 
@@ -31,7 +31,7 @@ export function SaveBar({
   className,
 }: {
   /** The draft store file this bar saves and the name the shell lists it under. */
-  scope: { file: string; label: string }
+  scope: { files: readonly string[]; label: string }
   changes: number
   /** Overrides the default change count label (e.g. for cross-topic unsaved changes). */
   summaryLabel?: string
@@ -54,8 +54,8 @@ export function SaveBar({
   const canSave = changes > 0 && !saving && !error
 
   // Registered while the bar shows, so a blocked or running save still keeps Ctrl/Cmd+S from the browser.
-  useDraftScope({
-    file: scope.file,
+  const scopeId = useDraftScope({
+    files: scope.files,
     label: scope.label,
     changes: visible ? Math.max(changes, 1) : 0,
     errors: error ? [error] : [],
@@ -71,6 +71,7 @@ export function SaveBar({
   return (
     <div
       data-slot="save-bar"
+      {...{ [DRAFT_SCOPE_ATTRIBUTE]: scopeId }}
       className={cn(
         "flex min-h-savebar shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-card px-4 py-2",
         className,

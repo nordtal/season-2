@@ -9,6 +9,7 @@ import { RestartHoistedContext } from "@/components/steward/settings-kit/restart
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { announceSave } from "@/lib/announce-save"
+import { onFieldJump } from "@/lib/field-jump"
 import { markRestartPending } from "@/lib/restart-pending"
 import { ApiError, errorMessage, type ConfigDocument, type ConfigGroupSaveRequest } from "@/lib/api"
 import { clearDraft, clearSavedDraft, draftRevision, useAllDrafts } from "@/lib/drafts"
@@ -16,7 +17,7 @@ import { configDocumentOptions, useSaveConfigBatch } from "@/lib/queries-setting
 import { keys } from "@/lib/query-keys"
 import { fieldId, isGroupId, isJson, put, settingGroup, valuesOf } from "@/lib/setting-groups"
 import { breaches, breachesById, refusalOf, worded } from "@/lib/setting-rules"
-import type { SettingsTopic, TopicId } from "@/lib/settings-registry"
+import { topicOfField, type SettingsTopic, type TopicId } from "@/lib/settings-registry"
 import { combined, type SavableGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
@@ -137,13 +138,15 @@ export function SettingsWorkspace({
     for (const topic of serviceTopics) {
       let topicDirty = false
       for (const groupId of Object.keys(topic.fields)) {
-        const held = allDrafts.get(groupId)
-        if (!held) continue
+        // A group that several homes share counts here only with the fields this topic owns.
+        const held = ownedDraft(topic, groupId, allDrafts.get(groupId))
         const count = Object.keys(held).length
         if (count === 0) continue
         topicDirty = true
         if (!currentGroupIds.has(groupId)) {
-          otherGroups.push({ groupId, draft: held })
+          const known = otherGroups.find((item) => item.groupId === groupId)
+          if (known) Object.assign(known.draft, held)
+          else otherGroups.push({ groupId, draft: held })
           otherChanges += count
           if (firstError === null && isGroupId(groupId)) {
             const cached = queryClient.getQueryData<ConfigDocument>(keys.config(groupId))
@@ -180,7 +183,7 @@ export function SettingsWorkspace({
   const discardAll = () => {
     setSaveAllError(null)
     draft.discard()
-    for (const item of crossTopic.otherGroups) clearDraft(item.groupId)
+    for (const item of crossTopic.otherGroups) clearDraft(item.groupId, new Set(Object.keys(item.draft)))
   }
 
   const saveAll = async () => {
@@ -280,7 +283,18 @@ export function SettingsWorkspace({
   }
 
   useEffect(() => {
-    if (!loading) focusField(focus)
+    if (loading) return undefined
+    focusField(focus)
+    // The jump runs before its navigation. A navigation that changes the control replaces this effect and its frame.
+    let frame = 0
+    const stop = onFieldJump(() => {
+      window.cancelAnimationFrame(frame)
+      frame = window.requestAnimationFrame(() => focusField(focus))
+    })
+    return () => {
+      stop()
+      window.cancelAnimationFrame(frame)
+    }
   }, [loading, focus])
 
   const content = allRestartRequired ? <RestartHoistedContext value={true}>{children}</RestartHoistedContext> : children
@@ -371,7 +385,7 @@ export function SettingsWorkspace({
       ))}
       {body}
       <SaveBar
-        scope={{ file: groups[0]?.id ?? title, label: title }}
+        scope={{ files: groups.map((group) => group.id), label: title }}
         changes={totalChanges}
         summaryLabel={
           hasCrossTopic
@@ -395,4 +409,17 @@ export function SettingsWorkspace({
       />
     </section>
   )
+}
+
+/** The draft values of `groupId` whose field `topic` owns, as `topicOfField` assigns each field one topic. */
+function ownedDraft(
+  topic: SettingsTopic,
+  groupId: string,
+  held: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const owned: Record<string, unknown> = {}
+  for (const [path, value] of Object.entries(held ?? {})) {
+    if (topicOfField(groupId, path)?.id === topic.id) owned[path] = value
+  }
+  return owned
 }

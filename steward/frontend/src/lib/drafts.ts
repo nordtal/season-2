@@ -16,6 +16,9 @@ const revisions = new Map<string, string>()
 const opened = new Map<string, Record<string, boolean>>()
 const listeners = new Set<() => void>()
 let dirty: string[] = []
+/** The order of the latest edit to each file in this tab, so `Ctrl+S` saves the editor edited last. */
+const edits = new Map<string, number>()
+let editCount = 0
 
 const NOTHING: Record<string, never> = Object.freeze({})
 
@@ -81,6 +84,7 @@ function subscribe(listener: () => void) {
 }
 
 export function setDraftValue(file: string, key: string, value: unknown, revision?: string) {
+  edits.set(file, ++editCount)
   const next = { ...drafts.get(file) }
   if (value === undefined) delete next[key]
   else {
@@ -131,6 +135,11 @@ function sameDraftValue(a: unknown, b: unknown): boolean {
     entriesA.length === entriesB.size &&
     entriesA.every(([key, value]) => entriesB.has(key) && sameDraftValue(value, entriesB.get(key)))
   )
+}
+
+/** When this tab last edited `file`, as an order that grows with every edit, or `0` before its first edit. */
+export function lastEdit(file: string): number {
+  return edits.get(file) ?? 0
 }
 
 /** The document revision the group held when its first unsaved edit was made. */

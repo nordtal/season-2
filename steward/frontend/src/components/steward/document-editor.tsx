@@ -186,7 +186,7 @@ export function DocumentEditor({
   }
 
   useDraftScope({
-    file: DOCUMENTS_FILE,
+    files: [DOCUMENTS_FILE],
     label: name,
     changes: !hideActions && !renderActions && changed ? 1 : 0,
     errors: refused ? problems.filter((problem) => problem.error).map((problem) => problem.text) : [],

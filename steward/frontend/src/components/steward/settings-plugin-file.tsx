@@ -78,7 +78,7 @@ function PluginText({ id, label, view }: { id: string; label: string; view: Plug
         <BackToTop at={top} />
         {file.writable ? (
           <SaveBar
-            scope={{ file: id, label }}
+            scope={{ files: [id], label }}
             changes={draft === undefined ? 0 : 1}
             saving={save.isPending}
             error={

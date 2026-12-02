@@ -207,8 +207,8 @@ export function CommandPalette() {
             <CommandGroup heading={t("steward.shell.unsaved-group", { count: unsaved.length })}>
               {unsaved.map((place) => (
                 <CommandItem
-                  key={`unsaved-${place.file}`}
-                  value={`unsaved-${place.file}`}
+                  key={`unsaved-${place.file}-${place.href}`}
+                  value={`unsaved-${place.file}-${place.href}`}
                   keywords={[searchValue(place.label, "unsaved draft changes")]}
                   onSelect={() => {
                     setOpen(false)

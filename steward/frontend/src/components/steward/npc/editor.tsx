@@ -51,7 +51,7 @@ import { type SourcePort, StepCanvas, type TooLong, parseEdgeId } from "@/compon
 import { NpcHeaderActions } from "@/components/steward/npc/header-actions"
 import { requestsOf } from "@/components/steward/npc/preview"
 import type { IssueTarget } from "@/components/steward/npc/problems"
-import { NpcSettings } from "@/components/steward/npc/settings"
+import { NpcSettings, useNpcPlaceInput } from "@/components/steward/npc/settings"
 import { NarrowDialogueView } from "@/components/steward/npc/step-list"
 import { InspectorEmpty, InspectorHeader, InspectorPreview, StepPanel } from "@/components/steward/npc/step-panel"
 import { NpcVersions } from "@/components/steward/npc/versions"
@@ -170,6 +170,9 @@ function Editor({
     published,
     sending,
   })
+
+  const placeInput = useNpcPlaceInput(npc.place, edit)
+  const invalidCoordinates = placeInput.invalid.length > 0
 
   const selectedStep = picked === null ? undefined : stepOf(npc.dialogue, picked)
   const title = npcTitle(npc)
@@ -435,6 +438,7 @@ function Editor({
   )
 
   const send = (version: number) => {
+    if (invalidCoordinates) return
     if (problems.length > 0) {
       setProblemsOpen(true)
       return
@@ -589,6 +593,7 @@ function Editor({
               playing={playing}
               starting={starting}
               publishing={publish.isPending}
+              invalidCoordinates={invalidCoordinates}
               problems={problems}
               warnings={warnings}
               problemsOpen={problemsOpen}
@@ -700,6 +705,7 @@ function Editor({
             published={published?.npc}
             measured={measured}
             edit={edit}
+            placeInput={placeInput}
             onDelete={() =>
               remove.mutateAsync(npc.id).then(() => {
                 clearHistory()
@@ -722,6 +728,7 @@ function Editor({
             const restored = version.npc ?? (version.dialogue ? { ...npc, dialogue: version.dialogue } : undefined)
             if (restored === undefined) return
             clearHistory()
+            placeInput.reset(restored.place)
             applyEdit(() => restored, { record: false })
             setPicked(restored.dialogue.start)
             setSelectedEdge(null)
@@ -742,6 +749,7 @@ function Editor({
         destructive
         act={() => {
           clearHistory()
+          placeInput.reset(published?.npc.place)
           setNpcDraft(npc.id, undefined)
           if (live === 0) void navigate({ ...NPCS_PATH, replace: true })
         }}
@@ -755,13 +763,14 @@ function Editor({
         action={t("steward.npcs.load-live", { live })}
         act={() => {
           clearHistory()
+          placeInput.reset(published?.npc.place)
           setNpcDraft(npc.id, undefined)
         }}
       >
         <Button
           type="button"
           variant="outline"
-          disabled={publish.isPending || live === base}
+          disabled={publish.isPending || live === base || invalidCoordinates}
           onClick={() => send(live)}
         >
           {t("steward.npcs.overwrite", { live })}

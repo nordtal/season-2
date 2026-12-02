@@ -20,6 +20,7 @@ import eu.nordtal.season.messages.text.MessageSyntaxException;
 import eu.nordtal.season.messages.text.MessageText;
 import eu.nordtal.season.messages.text.PlainText;
 import eu.nordtal.season.messages.value.Kind;
+import eu.nordtal.season.steward.npc.NpcTextMeasure;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.http.BadRequestResponse;
@@ -324,7 +325,22 @@ public final class TranslationBlocksApi {
                         400, ANSWER.blockRefused(change.declaration().id(), breaks.getFirst()));
             }
         }
+        checkPublishedNpcPages(before.messages(), after.messages());
         store.save(block, actor);
+    }
+
+    private void checkPublishedNpcPages(final Messages before, final Messages after) {
+        for (final Npc npc : npcs.get()) {
+            final List<Dialogue.Problem> problems = NpcTextMeasure.pageHeightProblems(
+                    npc.dialogue(),
+                    (locale, text) -> after.formatPlain(Viewer.of(locale), text, "npc"),
+                    (locale, text) -> before.formatPlain(Viewer.of(locale), text, "npc"));
+            if (!problems.isEmpty()) {
+                throw new RequestRefused(
+                        400,
+                        ANSWER.blockRefused(npc.name().en(), problems.getFirst().message()));
+            }
+        }
     }
 
     private static void checkOwnTexts(final AdminBlock block, final DocumentsApi.Renderer after) {

@@ -8,6 +8,7 @@ import { isBuildingBlock, type TextGroup } from "@/lib/text-places"
 import { documentWords, type Area, type Item, type Section } from "@/lib/translation-items"
 import { choice, t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
+import { blockUseCount } from "@/components/steward/building-block-panels"
 import { DocumentMarks } from "@/components/steward/document-editor"
 import { ComponentCount } from "@/components/steward/document-versions"
 import { EmptyState } from "@/components/steward/empty-state"
@@ -636,13 +637,7 @@ export function ItemMarks({
 }) {
   const card = item.card
   const customBlock = item.customBlock
-  const customUseTotal = customBlock
-    ? customBlock.uses.texts.length +
-      customBlock.uses.documents.length +
-      customBlock.uses.blocks.length +
-      customBlock.uses.announcements.length +
-      customBlock.uses.announcementTemplates.length
-    : undefined
+  const customUseTotal = customBlock ? blockUseCount(customBlock.uses) : undefined
   const useTotal =
     customUseTotal ??
     (uses

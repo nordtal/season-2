@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { Catalog } from "@/lib/api"
 import { resetDrafts } from "@/lib/drafts"
+import { draw as drawWithRouter } from "@/pages/access.fixtures"
 import {
   type Around,
   backend,
@@ -149,6 +150,40 @@ describe("a preview", () => {
 })
 
 describe("admin building blocks workspace", () => {
+  it("counts a block used only by an NPC and disables deletion", async () => {
+    const catalog: Catalog = {
+      languages: ["en", "de"],
+      blocks: [
+        {
+          key: "snippets.npc-greeting",
+          bundle: "snippets",
+          name: "NPC greeting",
+          custom: true,
+          parameters: [],
+          texts: { en: "Hello.", de: "Hallo." },
+          examples: { en: "Hello.", de: "Hallo." },
+          uses: {
+            texts: [],
+            documents: [],
+            blocks: [],
+            announcements: [],
+            announcementTemplates: [],
+            npcs: [{ id: "00000000-0000-0000-0000-000000000001", name: "Runa" }],
+          },
+        },
+      ],
+    }
+    const base = backend(fixture)
+    vi.stubGlobal("fetch", (url: string, init?: { method?: string; body?: string }) =>
+      url === "/api/translation-blocks" ? Promise.resolve(Response.json(catalog)) : base(url, init),
+    )
+
+    drawWithRouter(<Page />)
+    const editor = await openItem("NPC greeting", /^Building blocks/)
+    expect(within(editor).getByText("Used once")).toBeTruthy()
+    expect(within(editor).getByRole<HTMLButtonElement>("button", { name: "Delete block" }).disabled).toBe(true)
+  })
+
   it("creates a standalone custom block, shows announcement usage, impact diff and version history", async () => {
     const saved: Array<{ key: string; body: unknown }> = []
     let catalog: Catalog = {

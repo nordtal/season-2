@@ -10,7 +10,10 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /** Serves the game catalogue of the network's version and its icons to the pickers. */
@@ -70,6 +73,13 @@ public final class GameDataRoutes {
                 .orElse(null);
         return new GameData(
                 version, catalogue.datapacks(), catalogue.registries(), catalogue.tags(), icons, current.worlds());
+    }
+
+    /** Returns the SMP's item IDs once it has exported its item registry. */
+    public Optional<Set<String>> smpItems() {
+        return Optional.ofNullable(store.catalogues().get("smp"))
+                .map(catalogue -> catalogue.registries().get("item"))
+                .map(items -> items.stream().map(GameCatalogue.Entry::id).collect(Collectors.toUnmodifiableSet()));
     }
 
     /** Answers the icon sheet of one version. */

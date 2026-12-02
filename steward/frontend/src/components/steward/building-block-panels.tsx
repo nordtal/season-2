@@ -23,6 +23,18 @@ import { Failure } from "@/components/steward/query-state"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
+/** Counts every reference shown in the block's usage inspector. */
+export function blockUseCount(uses: Usage): number {
+  return (
+    uses.texts.length +
+    uses.documents.length +
+    uses.blocks.length +
+    uses.announcements.length +
+    (uses.announcementTemplates?.length ?? 0) +
+    (uses.npcs?.length ?? 0)
+  )
+}
+
 const TAG_PATTERN = /<[^>]+>/g
 
 function stripMarkup(line: string): string {

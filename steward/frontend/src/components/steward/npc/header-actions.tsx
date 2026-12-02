@@ -17,6 +17,7 @@ export function NpcHeaderActions({
   playing,
   starting,
   publishing,
+  invalidCoordinates,
   problems,
   warnings,
   problemsOpen,
@@ -34,6 +35,7 @@ export function NpcHeaderActions({
   playing: string | null
   starting: boolean
   publishing: boolean
+  invalidCoordinates: boolean
   problems: Problem[]
   warnings: Warning[]
   problemsOpen: boolean
@@ -114,7 +116,7 @@ export function NpcHeaderActions({
         variant={dirty && problems.length === 0 ? "default" : "secondary"}
         size="sm"
         className={cn("shrink-0", !dirty && "border-border disabled:text-muted-foreground disabled:opacity-100")}
-        disabled={!dirty || publishing}
+        disabled={!dirty || publishing || invalidCoordinates}
         onClick={onPublish}
       >
         {publishing ? <SpinnerIcon aria-hidden className="animate-spin" /> : null}

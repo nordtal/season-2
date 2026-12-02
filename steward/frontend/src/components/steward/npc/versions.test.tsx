@@ -22,6 +22,16 @@ function versionOf(number: number, over: Partial<NpcVersion> = {}): NpcVersion {
   }
 }
 
+function withAnswer(number: number, de: string): NpcVersion {
+  const current = versionOf(number)
+  const npc = current.npc!
+  const steps = npc.dialogue.steps.map((step) => ({
+    ...step,
+    answers: [{ text: { en: "Continue", de } }],
+  }))
+  return { ...current, npc: { ...npc, dialogue: { ...npc.dialogue, steps } } }
+}
+
 describe("diffNpcVersions", () => {
   it("detects changed fields, equipment, and dialogue steps between versions", () => {
     const v1 = versionOf(1)
@@ -47,5 +57,14 @@ describe("diffNpcVersions", () => {
     expect(diffs.map((entry) => entry.field)).toEqual(["English name", "Equipment (HAND)", "Step step-1"])
     expect(diffs[0]).toEqual({ field: "English name", before: "Runa", after: "Warden Runa" })
     expect(diffs[1]).toEqual({ field: "Equipment (HAND)", before: "Empty", after: "minecraft:diamond_sword" })
+  })
+  it("includes the old and new German text when only a German answer changes", () => {
+    const changes = diffNpcVersions(withAnswer(2, "Weitergehen"), withAnswer(1, "Weiter"))
+    expect(changes).toEqual([
+      expect.objectContaining({
+        before: expect.stringContaining("Weiter ->"),
+        after: expect.stringContaining("Weitergehen"),
+      }),
+    ])
   })
 })

@@ -94,51 +94,53 @@ function hundredth(value: number): number {
   return Math.round(value * 100) / 100
 }
 
-function valuesOf(place: NpcPlace): Record<string, string> {
+const COORDINATES = ["x", "y", "z", "yaw"] as const
+
+function valuesOf(place: NpcPlace): Record<keyof NpcPlace, string> {
   return { world: place.world, x: String(place.x), y: String(place.y), z: String(place.z), yaw: String(place.yaw) }
 }
 
 /** A typed number as the NPC stores it: a facing in tenths from -180 to 180, a coordinate in hundredths. */
-function stored(key: string, value: string): number | undefined {
+function stored(key: (typeof COORDINATES)[number], value: string): number | undefined {
   const number = Number(value.replace(",", "."))
   if (value.trim() === "" || !Number.isFinite(number)) return undefined
-  return key === "yaw" ? facing(number) : hundredth(number)
+  const rounded = key === "yaw" ? facing(number) : hundredth(number)
+  return Number.isFinite(rounded) ? rounded : undefined
 }
 
-/**
- * Whether what is typed stores as the place, so a value from elsewhere, such as a taken position, replaces it only
- * then and a number being typed keeps its digits.
- */
-function agrees(typed: Record<string, string>, place: NpcPlace): boolean {
-  return (
-    typed.world === place.world &&
-    (["x", "y", "z", "yaw"] as const).every((key) => stored(key, typed[key] ?? "") === place[key])
-  )
+/** Keeps typed coordinates in the editor even when the Character tab is closed. */
+export function useNpcPlaceInput(place: NpcPlace, edit: Edit) {
+  const [typed, setTyped] = useState(() => valuesOf(place))
+  const [from, setFrom] = useState(place)
+  if (from !== place) {
+    setFrom(place)
+    const next = { ...typed, world: place.world }
+    for (const key of COORDINATES) {
+      if (from[key] !== place[key] && stored(key, typed[key]) !== place[key]) next[key] = String(place[key])
+    }
+    setTyped(next)
+  }
+  const invalid = COORDINATES.filter((key) => stored(key, typed[key]) === undefined)
+  return {
+    typed,
+    invalid,
+    reset: (next = place) => setTyped(valuesOf(next)),
+    change: (key: keyof NpcPlace, value: string) => {
+      setTyped((before) => ({ ...before, [key]: value }))
+      const next = key === "world" ? value : stored(key, value)
+      if (next !== undefined) edit((draft) => ({ ...draft, place: { ...draft.place, [key]: next } }))
+    },
+  }
 }
 
 /** Inline World + X/Y/Z/Facing fields beside Take my position. */
-function Place({ npc, edit }: { npc: Npc; edit: Edit }) {
+function Place({ npc, edit, input }: { npc: Npc; edit: Edit; input: ReturnType<typeof useNpcPlaceInput> }) {
   const worldId = useId()
   const xId = useId()
   const yId = useId()
   const zId = useId()
   const yawId = useId()
-  const [typed, setTyped] = useState(() => valuesOf(npc.place))
-  const [from, setFrom] = useState(npc.place)
-  if (from !== npc.place) {
-    setFrom(npc.place)
-    if (!agrees(typed, npc.place)) setTyped(valuesOf(npc.place))
-  }
-  const change = (key: string, value: string) => {
-    setTyped((before) => ({ ...before, [key]: value }))
-    if (key === "world") {
-      edit((draft) => ({ ...draft, place: { ...draft.place, world: value } }))
-      return
-    }
-    const number = stored(key, value)
-    if (number === undefined) return
-    edit((draft) => ({ ...draft, place: { ...draft.place, [key]: number } }))
-  }
+  const { typed, invalid, change, reset } = input
   const missingWorld = npc.place.world.trim() === ""
   return (
     <section className="flex flex-col gap-3">
@@ -181,7 +183,7 @@ function Place({ npc, edit }: { npc: Npc; edit: Edit }) {
                   z: hundredth(taken.z),
                   yaw: facing(taken.yaw),
                 }
-                setTyped(valuesOf(next))
+                reset(next)
                 edit((draft) => ({ ...draft, place: next }))
               }}
             />
@@ -199,7 +201,8 @@ function Place({ npc, edit }: { npc: Npc; edit: Edit }) {
                 <Input
                   id={coord.id}
                   inputMode="decimal"
-                  value={typed[coord.key] ?? ""}
+                  value={typed[coord.key]}
+                  aria-invalid={invalid.includes(coord.key) || undefined}
                   className="font-mono tnum"
                   onChange={(event) => change(coord.key, event.target.value)}
                 />
@@ -286,6 +289,7 @@ function Items({ npc, edit }: { npc: Npc; edit: Edit }) {
                           onChange={(event) => {
                             const nextItem = event.target.value.trim()
                             edit((draft) => {
+                              if (draft.equipment[slot]?.item === nextItem) return draft
                               if (nextItem === "") {
                                 const { [slot]: _removed, ...equipment } = draft.equipment
                                 return { ...draft, equipment }
@@ -301,6 +305,7 @@ function Items({ npc, edit }: { npc: Npc; edit: Edit }) {
                       onChange={(values) => {
                         const picked = values[0]
                         edit((draft) => {
+                          if (draft.equipment[slot]?.item === picked) return draft
                           if (!picked) {
                             const { [slot]: _removed, ...equipment } = draft.equipment
                             return { ...draft, equipment }
@@ -687,6 +692,7 @@ export function NpcSettings({
   published,
   measured,
   edit,
+  placeInput,
   onDelete,
 }: {
   npc: Npc
@@ -694,6 +700,7 @@ export function NpcSettings({
   published: Npc | undefined
   measured: Measured
   edit: Edit
+  placeInput: ReturnType<typeof useNpcPlaceInput>
   onDelete: () => Promise<unknown>
 }) {
   const pose = useId()
@@ -729,7 +736,7 @@ export function NpcSettings({
           </div>
         </section>
         <Plate npc={npc} edit={edit} />
-        <Place npc={npc} edit={edit} />
+        <Place npc={npc} edit={edit} input={placeInput} />
       </div>
       <div className="flex min-w-0 flex-col gap-8">
         <Skin npc={npc} published={published} edit={edit} />

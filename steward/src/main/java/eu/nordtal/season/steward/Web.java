@@ -274,11 +274,11 @@ public final class Web {
         this.inventories = new Inventories(data, games, ctx -> account(ctx).orElseThrow(), Waiting.on(clock));
         this.admins = AdminTree.using(data.dataSource());
         this.announcements = announcementsOf(config, data, stack, clock);
-        this.npcs = npcsOf(data, stack, commands, ctx -> account(ctx).orElseThrow(), texts.messages());
+        this.gameData = new GameDataRoutes(GameDataStore.using(data.dataSource()));
+        this.npcs = npcsOf(data, stack, commands, ctx -> account(ctx).orElseThrow(), texts.messages(), gameData);
         this.access = new AccessApi(data, ctx -> account(ctx).orElseThrow());
         this.roster = new RosterRoutes(
                 data, admins, texts.messages(), ctx -> account(ctx).orElseThrow());
-        this.gameData = new GameDataRoutes(GameDataStore.using(data.dataSource()));
         this.consoleCommands = new ConsoleCommands(CommandTreeStore.using(data.dataSource()));
         this.settings = new Settings(config, systemEnvironment);
         this.adminApi = new AdminApi(admins, this.sessions, ctx -> account(ctx).orElseThrow());
@@ -381,7 +381,8 @@ public final class Web {
             final StackApi stack,
             final CommandApi commands,
             final Function<Context, DiscordAuth.Account> accounts,
-            final Messages texts) {
+            final Messages texts,
+            final GameDataRoutes gameData) {
         return new NpcApi(
                 NpcStore.using(data.dataSource()),
                 NpcMenuStore.using(data.dataSource()),
@@ -390,7 +391,8 @@ public final class Web {
                 commands::previewNpc,
                 texts,
                 stack::plainText,
-                discordId -> resolveActorName(data, discordId));
+                discordId -> resolveActorName(data, discordId),
+                gameData::smpItems);
     }
 
     private static @Nullable String resolveActorName(final Data data, final String discordId) {

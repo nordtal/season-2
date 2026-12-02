@@ -26,7 +26,9 @@ export type VersionDiffEntry = {
 
 function summarizeStep(step: NpcStep): string {
   const pages = step.pages.map((page) => `${page.en} / ${page.de}`).join(" | ")
-  const answers = step.answers.map((answer) => `${answer.text.en} -> ${answer.menu ?? answer.next ?? "end"}`).join(", ")
+  const answers = step.answers
+    .map((answer) => `${answer.text.en} / ${answer.text.de} -> ${answer.menu ?? answer.next ?? "end"}`)
+    .join(", ")
   const tail = step.menu ? `menu:${step.menu}` : (step.next ?? "end")
   return answers ? `${pages} [${answers}]` : `${pages} -> ${tail}`
 }

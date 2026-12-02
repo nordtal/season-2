@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { NpcView } from "@/lib/api"
 import { readNpcDraft, setNpcDraft } from "@/lib/npc-drafts"
+import { NpcEditor } from "@/components/steward/npc/editor"
 import { NpcsPage } from "@/pages/npcs"
 import { backend, draw } from "@/pages/access.fixtures"
 
@@ -204,5 +205,84 @@ describe("NpcsPage", () => {
     const versionsCell = row.querySelector('td[data-label="Versions"]')
     expect(versionsCell?.getAttribute("data-phone")).toBe("wide")
     expect(versionsCell?.querySelector("span")?.className).toContain("@rows:flex-nowrap")
+  })
+})
+
+function openCharacter() {
+  const { npc, version } = NPCS[0]
+  const edited = { ...npc, pitch: 1.2, equipment: { HAND: { item: "minecraft:iron_sword", data: "AAAA" } } }
+  setNpcDraft(npc.id, { npc: edited, base: version })
+  const fetched = backend({})
+  const publish = vi.fn<(body: string) => void>()
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    if (url === `/api/npcs/${npc.id}`) {
+      if (init?.method === "PUT") {
+        publish(typeof init.body === "string" ? init.body : "")
+        return Promise.resolve(Response.json({ npc: edited, version: version + 1 }))
+      }
+      return Promise.resolve(Response.json({ npc, version }))
+    }
+    if (url === "/api/game-data") {
+      return Promise.resolve(
+        Response.json({
+          version: "26.2",
+          tags: {},
+          registries: {
+            item: [
+              { id: "minecraft:iron_sword", text: "Iron Sword" },
+              { id: "minecraft:stone", text: "Stone" },
+            ],
+          },
+          worlds: { smp: ["world"] },
+        }),
+      )
+    }
+    if (url === "/api/npc-menus" || url === "/api/npc-text/measure") return Promise.resolve(Response.json([]))
+    return fetched(url, init)
+  })
+
+  draw(<NpcEditor id={npc.id} />)
+  return { npc, publish }
+}
+
+describe("the Character tab", () => {
+  afterEach(() => setNpcDraft(NPCS[0].npc.id, undefined))
+
+  it("blocks publication as long as any coordinate is invalid, even after switching tabs", async () => {
+    const { publish } = openCharacter()
+    const character = await screen.findByRole("tab", { name: "Character" })
+    fireEvent.mouseDown(character, { button: 0 })
+    const publishButton = screen.getByRole<HTMLButtonElement>("button", { name: "Publish" })
+    expect(publishButton.disabled).toBe(false)
+    for (const label of ["X", "Y", "Z", "Facing"]) {
+      const coord = screen.getByRole("textbox", { name: label })
+      fireEvent.change(coord, { target: { value: "oops" } })
+      expect(coord.getAttribute("aria-invalid")).toBe("true")
+      expect(publishButton.disabled).toBe(true)
+    }
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Dialogue" }), { button: 0 })
+    fireEvent.click(publishButton)
+    expect(publish).not.toHaveBeenCalled()
+    fireEvent.mouseDown(character, { button: 0 })
+    for (const label of ["X", "Y", "Z", "Facing"]) {
+      const coord = screen.getByRole<HTMLInputElement>("textbox", { name: label })
+      expect(coord.value).toBe("oops")
+      fireEvent.change(coord, { target: { value: "12.5" } })
+      expect(coord.getAttribute("aria-invalid")).not.toBe("true")
+    }
+    fireEvent.click(publishButton)
+    await waitFor(() => expect(publish).toHaveBeenCalledWith(expect.stringContaining('"x":12.5')))
+  })
+
+  it("preserves captured stack data when its item is picked again", async () => {
+    const { npc } = openCharacter()
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Character" }), { button: 0 })
+    const picker = await screen.findByRole("button", { name: "Iron Sword" })
+    fireEvent.click(picker)
+    fireEvent.click(await screen.findByRole("option", { name: /^Iron Sword/ }))
+    expect(readNpcDraft(npc.id)?.npc.equipment.HAND).toEqual({ item: "minecraft:iron_sword", data: "AAAA" })
+    fireEvent.click(picker)
+    fireEvent.click(await screen.findByRole("option", { name: /^Stone/ }))
+    expect(readNpcDraft(npc.id)?.npc.equipment.HAND).toEqual({ item: "minecraft:stone", data: "" })
   })
 })

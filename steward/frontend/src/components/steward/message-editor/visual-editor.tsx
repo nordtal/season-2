@@ -132,6 +132,7 @@ export function VisualEditor({
   const history = useRef<{ past: Run[][]; future: Run[][] }>({ past: [], future: [] })
   const composing = useRef(false)
   const can = capabilities(format)
+  const multiline = !nested && !singleLine
   const shown = around ? runs.map((run) => ({ ...run, style: inside(around, run.style) })) : runs
   const allArgs = useMemo(() => [...args, ...slotLabels], [args, slotLabels])
   const used = useMemo(() => usedPlaceholders(runs, ""), [runs])
@@ -286,12 +287,12 @@ export function VisualEditor({
         case "insertFromPaste":
         case "insertFromDrop": {
           const text = event.data ?? event.dataTransfer?.getData("text/plain") ?? ""
-          insertAt(textRuns(text, can.breaks && !nested), at)
+          insertAt(textRuns(text, multiline), at)
           return
         }
         case "insertParagraph":
         case "insertLineBreak":
-          if (can.breaks && !nested) insertAt([{ kind: "break", style: {} }], at)
+          if (multiline) insertAt([{ kind: "break", style: {} }], at)
           return
         case "deleteContentBackward":
         case "deleteWordBackward":
@@ -344,7 +345,7 @@ export function VisualEditor({
       event.preventDefault()
       const raw = event.clipboardData?.getData("text/plain") ?? ""
       const text = singleLine ? raw.replace(/\s*\n\s*/g, " ") : raw
-      insertAt(textRuns(text, can.breaks && !nested && !singleLine), currentRange(element, runs) ?? last.current)
+      insertAt(textRuns(text, multiline), currentRange(element, runs) ?? last.current)
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (candidates.length > 0) {
@@ -439,7 +440,7 @@ export function VisualEditor({
         {pound === undefined ? null : (
           <NumberButton disabled={disabled} onPress={() => insertAt([{ kind: "raw", source: "#", style: {} }])} />
         )}
-        {can.breaks && !nested && !singleLine ? (
+        {multiline ? (
           <BreakButton disabled={disabled} onPress={() => insertAt([{ kind: "break", style: {} }])} />
         ) : null}
         <ValueStyleMenu styles={styles} value={value?.run.s} disabled={disabled} onChange={restyleValue} />
@@ -478,7 +479,7 @@ export function VisualEditor({
           role="textbox"
           lang={language}
           aria-label={label}
-          aria-multiline={can.breaks && !singleLine}
+          aria-multiline={multiline}
           contentEditable={!disabled}
           aria-disabled={disabled || undefined}
           suppressContentEditableWarning

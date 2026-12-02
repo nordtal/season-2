@@ -1,5 +1,6 @@
+import { useState } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { NpcMenu, NpcTextMeasurement } from "@/lib/api"
@@ -48,6 +49,25 @@ function opened(extraSteps: { id: string; text: string }[] = []): string[] {
   )
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Then" }), { key: "Enter" })
   return screen.getAllByRole("option").map((option) => option.textContent?.trim() ?? "")
+}
+
+function EditableStep() {
+  const [npc, edit] = useState(() => blankNpc("00000000-0000-0000-0000-000000000001"))
+  const step = npc.dialogue.steps[0]
+  return (
+    <>
+      <StepPanel
+        npc={npc}
+        step={step}
+        menus={menus}
+        measured={undefined}
+        edit={edit}
+        onSelectPage={() => undefined}
+        onAddLinked={() => undefined}
+      />
+      <DialoguePreview npc={npc} step={step} pageIndex={0} language="en" measured={undefined} />
+    </>
+  )
 }
 
 describe("the Then picker", () => {
@@ -107,6 +127,25 @@ describe("the inspector header", () => {
 
 describe("step validation and preview consistency", () => {
   afterEach(cleanup)
+
+  it("keeps a visual Enter in the source text and draws the two lines in the dialogue preview", () => {
+    const { container } = withClient(<EditableStep />)
+    const field = container.querySelector('[contenteditable="true"][lang="en"]')!
+    expect(field).toBeTruthy()
+    for (const [inputType, data] of [
+      ["insertText", "First line"],
+      ["insertParagraph", null],
+      ["insertText", "Second line"],
+    ] as const) {
+      fireEvent(field, new InputEvent("beforeinput", { inputType, data, bubbles: true, cancelable: true }))
+    }
+    expect(field.querySelector("br")).toBeTruthy()
+    const previewLines = [...container.querySelectorAll("svg[role='img'] text")].map((node) => node.textContent)
+    expect(previewLines).toEqual(expect.arrayContaining(["First line", "Second line"]))
+    const group = field.closest<HTMLElement>('[data-slot="input-group"]')!
+    fireEvent.click(within(group).getByRole("button", { name: "Source" }))
+    expect(group.querySelector("textarea")?.value).toBe("First line\nSecond line")
+  })
 
   it("reports consistent line counts and zero truncation warnings when a body fits the dialogue preview", () => {
     const en = "Welcome to Nordtal Harbor! Check your gear."

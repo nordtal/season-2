@@ -167,7 +167,7 @@ describe("admin building blocks workspace", () => {
             documents: ["discord/notice"],
             blocks: [],
             announcements: [7],
-            announcementTemplates: [],
+            announcementTemplates: [3],
           },
         },
       ],
@@ -256,6 +256,8 @@ describe("admin building blocks workspace", () => {
     draw(<Page />)
     const retry = await openItem("Retry line", /^Building blocks/)
     expect(within(retry).getByText("Announcement #7")).toBeTruthy()
+    expect(within(retry).getByText("Template #3")).toBeTruthy()
+    expect(within(retry).getByText("Used 4 times")).toBeTruthy()
     expect(within(retry).getByRole<HTMLButtonElement>("button", { name: "Delete block" }).disabled).toBe(true)
 
     // Edit EN text and observe live impact diff via /api/message-changes and live preview update.
@@ -270,13 +272,19 @@ describe("admin building blocks workspace", () => {
     fireEvent.click(within(retry).getByRole("button", { name: "Versions" }))
     expect(await within(retry).findByRole("button", { name: "Restore" })).toBeTruthy()
 
-    // Create a new standalone custom block: Cancel is always available and invalid input shows validation errors.
+    // Create a new standalone custom block: untouched fields show no premature errors until blurred or submitted.
     fireEvent.click(screen.getByRole("button", { name: "New block" }))
     const createPane = await screen.findByRole("article", { name: "New block" })
     expect(within(createPane).getByRole("button", { name: "Cancel" })).toBeTruthy()
     fireEvent.change(within(createPane).getByLabelText("Key"), { target: { value: "Bad Key!" } })
-    expect(await within(createPane).findByText("Enter a name.")).toBeTruthy()
+    expect(await within(createPane).findAllByText("Use lowercase letters, digits, hyphens and dots.")).not.toHaveLength(
+      0,
+    )
+    expect(within(createPane).queryByText("Enter a name.")).toBeNull()
     expect(within(createPane).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true)
+
+    fireEvent.blur(within(createPane).getByLabelText("Name"))
+    expect(await within(createPane).findByText("Enter a name.")).toBeTruthy()
 
     fireEvent.change(within(createPane).getByLabelText("Key"), { target: { value: "support-line" } })
     fireEvent.change(within(createPane).getByLabelText("Name"), { target: { value: "Support line" } })
@@ -285,5 +293,50 @@ describe("admin building blocks workspace", () => {
     fireEvent.click(within(createPane).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(saved).toHaveLength(1))
     expect(saved[0].key).toBe("snippets.support-line")
+  })
+
+  it("resolves custom admin building blocks in ShortTextPreview instead of rendering something", async () => {
+    const customFixture = listing([
+      text({
+        key: "custom-ref",
+        name: "Custom ref",
+        texts: { en: ["Note: {@snippets.footer}"] },
+        shown: ["CHAT"],
+      }),
+    ])
+    const base = backend(customFixture)
+    const catalog: Catalog = {
+      languages: ["en", "de"],
+      blocks: [
+        {
+          key: "snippets.footer",
+          bundle: "snippets",
+          name: "Footer",
+          custom: true,
+          parameters: [],
+          texts: { en: "See nordtal.eu", de: "Siehe nordtal.eu" },
+          examples: { en: "See nordtal.eu", de: "Siehe nordtal.eu" },
+          uses: { texts: ["smp/custom-ref"], documents: [], blocks: [], announcements: [], announcementTemplates: [] },
+        },
+      ],
+    }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init?: { method?: string; body?: string }) => {
+        if (input === "/api/translation-blocks" && (!init?.method || init.method === "GET")) {
+          return new Response(JSON.stringify(catalog), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+        }
+        return base(input, init)
+      }),
+    )
+
+    draw(<Page />)
+    await openItem("Custom ref")
+    await waitFor(() => {
+      expect(screen.getByRole("figure", { name: "Chat" }).textContent).toContain("Note: See nordtal.eu")
+    })
   })
 })

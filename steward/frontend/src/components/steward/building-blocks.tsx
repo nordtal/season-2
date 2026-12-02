@@ -122,12 +122,16 @@ export function AdminBlockEditor({
     block ? draftFromBlock(block, orderedLanguages) : emptyDraft(orderedLanguages),
   )
   const [paramRows, setParamRows] = useState<ParameterRow[]>(() => (block ? withParamIds(block.parameters) : []))
+  const [touched, setTouched] = useState({ key: false, name: false, english: false })
+  const [submitted, setSubmitted] = useState(false)
   const [syncedBlock, setSyncedBlock] = useState(block)
   if (block !== syncedBlock) {
     setSyncedBlock(block)
     setDraft(block ? draftFromBlock(block, orderedLanguages) : emptyDraft(orderedLanguages))
     setParamRows(block ? withParamIds(block.parameters) : [])
     setSlug("")
+    setTouched({ key: false, name: false, english: false })
+    setSubmitted(false)
   }
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -160,7 +164,12 @@ export function AdminBlockEditor({
   const keyError = isNew && !validKey ? t("steward.texts.block-key-invalid") : null
   const nameError = !hasName ? t("steward.texts.block-name-required") : null
   const englishError = !hasEnglish ? t("steward.texts.block-english-required") : null
+  const showKeyError = (touched.key || submitted) && keyError !== null
+  const showNameError = (touched.name || submitted) && nameError !== null
+  const showEnglishError = (touched.english || submitted) && englishError !== null
   const firstError = keyError ?? nameError ?? englishError
+  const visibleError =
+    (showKeyError ? keyError : null) ?? (showNameError ? nameError : null) ?? (showEnglishError ? englishError : null)
   const canSave = firstError === null && changed && !save.isPending
 
   const blockArgs = useMemo<MessageArg[]>(
@@ -210,10 +219,12 @@ export function AdminBlockEditor({
     (block.uses.texts.length > 0 ||
       block.uses.documents.length > 0 ||
       block.uses.blocks.length > 0 ||
-      block.uses.announcements.length > 0)
+      block.uses.announcements.length > 0 ||
+      block.uses.announcementTemplates.length > 0)
 
   const submit = useCallback(
     (onDone?: () => void) => {
+      setSubmitted(true)
       if (!canSave) return
       save.mutate(
         { key: fullKey, draft },
@@ -263,12 +274,16 @@ export function AdminBlockEditor({
                     <Input
                       id="admin-block-key"
                       value={slug}
-                      aria-invalid={changed && keyError !== null ? true : undefined}
+                      aria-invalid={showKeyError ? true : undefined}
                       className="font-mono text-caption"
-                      onChange={(event) => setSlug(event.target.value)}
+                      onBlur={() => setTouched((current) => ({ ...current, key: true }))}
+                      onChange={(event) => {
+                        setSlug(event.target.value)
+                        if (event.target.value !== "") setTouched((current) => ({ ...current, key: true }))
+                      }}
                     />
                   </div>
-                  {changed && keyError ? (
+                  {showKeyError ? (
                     <p role="alert" className="text-caption text-destructive">
                       {keyError}
                     </p>
@@ -292,10 +307,11 @@ export function AdminBlockEditor({
               <Input
                 id="admin-block-name"
                 value={draft.name}
-                aria-invalid={changed && nameError !== null ? true : undefined}
+                aria-invalid={showNameError ? true : undefined}
+                onBlur={() => setTouched((current) => ({ ...current, name: true }))}
                 onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
               />
-              {changed && nameError ? (
+              {showNameError ? (
                 <p role="alert" className="text-caption text-destructive">
                   {nameError}
                 </p>
@@ -315,6 +331,11 @@ export function AdminBlockEditor({
                   aria-label={languageName(lang)}
                   data-language={lang}
                   onFocusCapture={() => onActiveLanguage?.(lang)}
+                  onBlurCapture={(event) => {
+                    if (lang === ENGLISH && !event.currentTarget.contains(event.relatedTarget)) {
+                      setTouched((current) => ({ ...current, english: true }))
+                    }
+                  }}
                   className="flex min-w-0 flex-col gap-1.5"
                 >
                   <div className="flex items-center gap-1.5">
@@ -343,9 +364,9 @@ export function AdminBlockEditor({
                     label={`${draft.name || fullKey} (${lang.toUpperCase()})`}
                     language={lang}
                     revision={`${block?.key ?? "new"}/${lang}`}
-                    invalid={lang === ENGLISH && changed && englishError !== null}
+                    invalid={lang === ENGLISH && showEnglishError}
                   />
-                  {lang === ENGLISH && changed && englishError ? (
+                  {lang === ENGLISH && showEnglishError ? (
                     <p role="alert" className="text-caption text-destructive">
                       {englishError}
                     </p>
@@ -452,12 +473,14 @@ export function AdminBlockEditor({
       <SaveBar
         changes={changed ? 1 : 0}
         saving={save.isPending}
-        error={changed ? firstError : null}
+        error={visibleError}
         onDiscard={() => {
           if (isNew) onCancelCreate?.()
           else {
             setDraft(baseline)
             setParamRows(block ? withParamIds(block.parameters) : [])
+            setTouched({ key: false, name: false, english: false })
+            setSubmitted(false)
           }
         }}
         onSave={() => submit()}

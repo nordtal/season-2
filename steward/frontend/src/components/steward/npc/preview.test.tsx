@@ -266,4 +266,50 @@ describe("the NPC's plate and dialogue preview", () => {
     expect(texts).toContain("Three")
     expect(texts).not.toContain("Four")
   })
+
+  it("hides the name tab for a blank NPC without a name or icon", () => {
+    const blank = blankNpc("00000000-0000-0000-0000-000000000002")
+    const container = preview(blank)
+    expect(container.querySelector("rect[fill='#345AB4']")).toBeNull()
+  })
+
+  it("places the page indicator below line 6 on a six-line multi-page step", () => {
+    const base = npc({})
+    const sixLines = "Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6"
+    const shown: Npc = {
+      ...base,
+      dialogue: {
+        ...base.dialogue,
+        steps: [
+          {
+            ...base.dialogue.steps[0],
+            pages: [
+              { en: sixLines, de: "" },
+              { en: "Second page", de: "" },
+            ],
+          },
+        ],
+      },
+    }
+    const measured = new Map<string, NpcTextMeasurement>([
+      [
+        measureKey({ text: sixLines, kind: "BODY", answers: 0 }),
+        {
+          lines: ["Line 1", "Line 2", "Line 3", "Line 4", "Line 5", "Line 6"],
+          fitted: ["Line 1", "Line 2", "Line 3", "Line 4", "Line 5", "Line 6"],
+          width: 220,
+          room: 226,
+          lineLimit: 6,
+          fits: true,
+        },
+      ],
+    ])
+    const container = preview(shown, measured)
+    const texts = [...container.querySelectorAll("text")]
+    const line6 = texts.find((node) => node.textContent === "Line 6")
+    const counter = texts.find((node) => node.textContent === "1/2")
+    expect(line6).toBeTruthy()
+    expect(counter).toBeTruthy()
+    expect(Number(counter?.getAttribute("y"))).toBeGreaterThan(Number(line6?.getAttribute("y")) + 8)
+  })
 })

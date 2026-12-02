@@ -16,6 +16,12 @@ public interface DocumentEditorTexts {
     @Name("Add a part")
     MessageRef add();
 
+    @Name("Add inside embed")
+    MessageRef addInsideEmbed();
+
+    @Name("Add a top-level part")
+    MessageRef addTopLevel();
+
     @Name("A slot the code fills")
     MessageRef slot(@Arg("slot") @Example("welcome") String slot);
 

@@ -110,7 +110,6 @@ export function TranslationsView({
   const [previewOpen, setPreviewOpen] = useState(false)
   const [listDrawerOpen, setListDrawerOpen] = useState(false)
   const [mobileScreen, setMobileScreen] = useState<MobileScreen>("LIST")
-
   const searchInputRef = useRef<HTMLInputElement>(null)
   const listContainerRef = useRef<HTMLDivElement>(null)
   const editorPaneRef = useRef<HTMLDivElement>(null)
@@ -125,7 +124,6 @@ export function TranslationsView({
   const focusPartSeq = useRef(0)
   const jumpToDocPart = useCallback((path: PartPath) => setDocFocusPart({ path, seq: ++focusPartSeq.current }), [])
   const blocksCatalog = useTranslationBlocks()
-
   const areas = useMemo(() => areasOf(model.nodes), [model.nodes])
   const { languagesOf, draft, draftIds, drafts, shared } = model
 
@@ -212,21 +210,22 @@ export function TranslationsView({
   )
 
   const openId = state.document ?? state.text
-  const open = useMemo(() => {
-    if (openId !== undefined) {
-      const exact = allItems.find((item) => item.id === openId)
-      if (exact) return exact
-    }
-    return filteredItems[0]
-  }, [allItems, filteredItems, openId])
+  const waitingForBlocks = openId !== undefined && blocksCatalog.isPending
+  const open = useMemo(
+    () =>
+      openId !== undefined
+        ? (allItems.find((item) => item.id === openId) ?? (waitingForBlocks ? undefined : filteredItems[0]))
+        : filteredItems[0],
+    [allItems, filteredItems, openId, waitingForBlocks],
+  )
 
   // Write the shown fallback item to the URL so edits never swap the open item out from under the admin.
   useEffect(() => {
-    const hasExact = openId !== undefined && allItems.some((item) => item.id === openId)
-    if (!hasExact && filteredItems.length > 0) {
+    if (waitingForBlocks) return
+    if (filteredItems.length > 0 && !(openId !== undefined && allItems.some((item) => item.id === openId))) {
       onState(openState(filteredItems[0]), { replace: true })
     }
-  }, [openId, allItems, filteredItems, onState])
+  }, [openId, allItems, filteredItems, onState, waitingForBlocks])
 
   const selectItem = useCallback(
     (item: WorkspaceItem) => {
@@ -785,11 +784,13 @@ export function TranslationsView({
 
       {!isPhone && isDrawerList ? (
         <ResponsiveDialog open={listDrawerOpen} onOpenChange={setListDrawerOpen}>
-          <ResponsiveDialogContent showCloseButton={false} className="flex h-list flex-col p-0 sm:max-w-md">
-            <ResponsiveDialogHeader className="sr-only">
-              <ResponsiveDialogTitle>{t("steward.shell.page", { page: "translations" })}</ResponsiveDialogTitle>
+          <ResponsiveDialogContent showCloseButton={true} className="flex h-list flex-col gap-0 p-0 sm:max-w-md">
+            <ResponsiveDialogHeader className="border-b border-border px-3 py-2.5 pr-10 text-left">
+              <ResponsiveDialogTitle className="text-label font-medium">
+                {t("steward.shell.page", { page: "translations" })}
+              </ResponsiveDialogTitle>
             </ResponsiveDialogHeader>
-            {listNode}
+            <div className="min-h-0 flex-1">{listNode}</div>
           </ResponsiveDialogContent>
         </ResponsiveDialog>
       ) : null}

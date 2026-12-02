@@ -30,6 +30,7 @@ function useAnnouncementWrite<T, V>(write: (variables: V) => Promise<T>) {
     mutationFn: write,
     onSettled: () => {
       void client.invalidateQueries({ queryKey: keys.announcements })
+      void client.invalidateQueries({ queryKey: keys.translationBlocks })
     },
   })
 }
@@ -110,6 +111,7 @@ export function useSendAnnouncement() {
     },
     onSettled: () => {
       void client.invalidateQueries({ queryKey: keys.announcements })
+      void client.invalidateQueries({ queryKey: keys.translationBlocks })
       void client.invalidateQueries({ queryKey: ["journal"] })
     },
   })

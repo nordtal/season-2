@@ -13,6 +13,7 @@ import {
   useRuns,
   useServices,
   useTopology,
+  useTranslationBlocks,
   useTranslationSearch,
 } from "@/lib/queries"
 import { NETWORK_MAP, queryResult } from "@/lib/query-fixtures"
@@ -39,6 +40,7 @@ vi.mock("@/lib/queries", () => ({
   useTopology: vi.fn<typeof useTopology>(),
   useServices: vi.fn<typeof useServices>(),
   usePluginFilesOf: vi.fn<typeof usePluginFilesOf>(),
+  useTranslationBlocks: vi.fn<typeof useTranslationBlocks>(),
   useTranslationSearch: vi.fn<typeof useTranslationSearch>(),
   useDocuments: vi.fn<typeof useDocuments>(),
   useMessageSyntax: vi.fn<typeof useMessageSyntax>(),
@@ -52,6 +54,7 @@ beforeEach(() => {
   vi.mocked(useTopology).mockReturnValue(queryResult(NETWORK_MAP))
   vi.mocked(useServices).mockReturnValue(queryResult(services([])))
   vi.mocked(usePluginFilesOf).mockReturnValue([])
+  vi.mocked(useTranslationBlocks).mockReturnValue(queryResult({ blocks: [], languages: ["en", "de"] }))
   vi.mocked(useTranslationSearch).mockReturnValue(queryResult([]))
   vi.mocked(useDocuments).mockReturnValue(queryResult({ documents: [], globals: {}, languages: ["en", "de"] }))
   vi.mocked(useMessageSyntax).mockReturnValue(queryResult({ tones: {}, kinds: {} }))

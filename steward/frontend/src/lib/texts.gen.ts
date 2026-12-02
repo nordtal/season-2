@@ -708,6 +708,7 @@ export type TextArgs = {
   "steward.announcements.posting": {
     language: Arg["text"]
   }
+  "steward.announcements.reschedule": Record<string, never>
   "steward.announcements.retry": {
     languages: Arg["text"]
   }
@@ -1120,9 +1121,11 @@ export type TextArgs = {
   "steward.document-editor.add": Record<string, never>
   "steward.document-editor.add-condition": Record<string, never>
   "steward.document-editor.add-image": Record<string, never>
+  "steward.document-editor.add-inside-embed": Record<string, never>
   "steward.document-editor.add-line": Record<string, never>
   "steward.document-editor.add-link": Record<string, never>
   "steward.document-editor.add-text": Record<string, never>
+  "steward.document-editor.add-top-level": Record<string, never>
   "steward.document-editor.beside": {
     part: Arg["choice"]
   }
@@ -3210,6 +3213,9 @@ export type TextArgs = {
   "steward.table.sort-descending": Record<string, never>
   "steward.texts.add-parameter": Record<string, never>
   "steward.texts.block-announcement": {
+    id: Arg["number"]
+  }
+  "steward.texts.block-announcement-template": {
     id: Arg["number"]
   }
   "steward.texts.block-delete": Record<string, never>

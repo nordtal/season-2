@@ -137,7 +137,15 @@ export function SaveTemplateDialog({
   document: Document
 }) {
   const [name, setName] = useState(defaultName)
+  const [seen, setSeen] = useState(open)
   const create = useCreateAnnouncementTemplate()
+  if (seen !== open) {
+    setSeen(open)
+    if (open) {
+      setName(defaultName)
+      create.reset()
+    }
+  }
 
   const handleSave = () => {
     const trimmed = name.trim()

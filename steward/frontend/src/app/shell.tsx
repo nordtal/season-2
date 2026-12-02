@@ -63,8 +63,13 @@ function SignedIn({ me, isMobile }: { me: Me; isMobile: boolean }) {
       >
         <AppFrame me={me} />
         <AlertAnnouncer />
-        {/* On a phone the toasts are at the bottom centre, where a corner toast would cover a control. One Toaster serves every `toast()` call. */}
-        <Toaster position={isMobile ? "bottom-center" : "bottom-right"} closeButton />
+        {/* On a phone the toasts are at the bottom centre, where a corner toast would cover a control. Offset clears the sticky SaveBar. */}
+        <Toaster
+          position={isMobile ? "bottom-center" : "bottom-right"}
+          offset={{ bottom: 64 }}
+          mobileOffset={{ bottom: 64 }}
+          closeButton
+        />
         <CommandPalette />
         <ShortcutsSheet />
         {/* It is inside the shell, because the setup and key pages call nothing that could ask for a step-up. */}

@@ -465,6 +465,9 @@ class MigrationsAreImmutableTest {
         FROZEN.put(
                 "V162__backup_destination_journal_entries_record_their_details.sql",
                 "2576a33b23106ffd89ce2c1b78494c3a200a0ba0a7bf09db1950a81ccbc74c65");
+        FROZEN.put(
+                "V163__failed_steps_keep_their_diagnostic_output.sql",
+                "2fdda95fe300c78ceef2c266ec1755bfd9fbc43887bd57a0cfa7b97d4dfe1680");
     }
 
     @Test

@@ -1,10 +1,19 @@
 import { useEffect, useSyncExternalStore } from "react"
 
+import { api, type Service } from "@/lib/api"
+
 /**
- * The services whose saved settings or plugin files wait for a restart, with when each was saved, kept in
- * `sessionStorage` so a reload still shows them. A service that started after the save has applied it.
+ * The services whose saved settings or plugin files wait for a restart, each with the container start it saw at the
+ * save, kept in `sessionStorage` so a reload still shows them. A service whose container start differs has applied it.
+ * The marks compare the server's own start times only, so a browser clock that runs late or early never clears one.
  */
-const STORAGE_KEY = "steward.restart-pending.v1"
+const STORAGE_KEY = "steward.restart-pending.v2"
+
+/** The mark of a save whose container start is not read yet. The next start the page sees becomes its start. */
+export const START_UNKNOWN = "?"
+
+/** The mark of a save while the container did not run. Any start after it applies the save. */
+const NOT_RUNNING = ""
 
 const listeners = new Set<() => void>()
 let marks: Readonly<Record<string, string>> = read()
@@ -32,9 +41,21 @@ function write(next: Record<string, string>) {
   for (const listener of listeners) listener()
 }
 
-/** Marks `service` as waiting for a restart from now. */
-export function markRestartPending(service: string, at: Date = new Date()) {
-  write({ ...marks, [service]: at.toISOString() })
+function setMark(service: string, startedAt: string) {
+  write({ ...marks, [service]: startedAt })
+}
+
+/**
+ * Marks `service` as waiting for a restart, and reads the container start it runs on now from the server. A mark whose
+ * read fails keeps waiting for the next start the page sees.
+ */
+export function markRestartPending(service: string) {
+  setMark(service, START_UNKNOWN)
+  api<Service>(`/api/services/${encodeURIComponent(service)}`)
+    .then((current) => {
+      if (marks[service] === START_UNKNOWN) setMark(service, current.startedAt ?? NOT_RUNNING)
+    })
+    .catch(() => undefined)
 }
 
 function clearRestartPending(service: string) {
@@ -43,13 +64,14 @@ function clearRestartPending(service: string) {
   write(rest)
 }
 
-/** Whether `service` waits for a restart: it has a mark, and it has not started since. */
+/** Whether a service waits for a restart: it has a mark, and its container start is still the one the mark saw. */
 export function restartPending(mark: string | undefined, startedAt: string | undefined): boolean {
   if (mark === undefined) return false
-  return startedAt === undefined || Date.parse(startedAt) <= Date.parse(mark)
+  if (mark === START_UNKNOWN || startedAt === undefined) return true
+  return startedAt === mark
 }
 
-/** Whether `service` waits for a restart, and drops the mark once the service started after it. */
+/** Whether `service` waits for a restart, and drops the mark once its container started again. */
 export function useRestartPending(service: string, startedAt: string | undefined): boolean {
   const mark = useSyncExternalStore(
     (listener) => {
@@ -60,7 +82,8 @@ export function useRestartPending(service: string, startedAt: string | undefined
   )
   const pending = restartPending(mark, startedAt)
   useEffect(() => {
-    if (mark !== undefined && !pending) clearRestartPending(service)
-  }, [mark, pending, service])
+    if (mark === START_UNKNOWN && startedAt !== undefined) setMark(service, startedAt)
+    else if (mark !== undefined && !pending) clearRestartPending(service)
+  }, [mark, pending, service, startedAt])
   return pending
 }

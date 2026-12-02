@@ -774,7 +774,6 @@
     "steward.npcs.pose-of": ["npcs"],
     "steward.npcs.preview": ["npcs"],
     "steward.npcs.preview-continue": ["npcs"],
-    "steward.npcs.preview-menu": ["npcs"],
     "steward.npcs.preview-missing-step": ["npcs"],
     "steward.npcs.preview-restart": ["npcs"],
     "steward.npcs.previous-page": ["npcs"],

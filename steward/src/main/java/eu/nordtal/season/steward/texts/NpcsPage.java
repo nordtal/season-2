@@ -20,9 +20,6 @@ public interface NpcsPage {
     @Name("Continue preview")
     MessageRef previewContinue();
 
-    @Name("Menu destination")
-    MessageRef previewMenu(@Arg("name") @Example("Stations") String name);
-
     @Name("Missing step")
     MessageRef previewMissingStep();
 

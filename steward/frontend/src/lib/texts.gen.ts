@@ -1905,9 +1905,6 @@ export type TextArgs = {
   }
   "steward.npcs.preview": Record<string, never>
   "steward.npcs.preview-continue": Record<string, never>
-  "steward.npcs.preview-menu": {
-    name: Arg["text"]
-  }
   "steward.npcs.preview-missing-step": Record<string, never>
   "steward.npcs.preview-restart": Record<string, never>
   "steward.npcs.previous-page": Record<string, never>

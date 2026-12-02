@@ -36,7 +36,7 @@ describe("DialoguePlaythrough", () => {
         npc={npc}
         selected="step-2"
         language="en"
-        menus={[{ key: "menu:stations", hint: words("Travel stations") }]}
+        menus={[{ key: "menu:stations", hint: words("Opens the travel stations") }]}
         measured={undefined}
         onClose={() => {}}
       />,
@@ -45,6 +45,6 @@ describe("DialoguePlaythrough", () => {
     fireEvent.click(screen.getByRole("button", { name: "Read again" }))
     fireEvent.click(screen.getByRole("button", { name: /next page/i }))
     fireEvent.click(screen.getByRole("button", { name: "Open stations" }))
-    expect(screen.getByRole("status").textContent).toContain("Travel stations")
+    expect(screen.getByRole("status").textContent).toBe("Opens the travel stations")
   })
 })

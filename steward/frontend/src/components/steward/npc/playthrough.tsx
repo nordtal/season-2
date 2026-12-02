@@ -110,7 +110,7 @@ export function DialoguePlaythrough({
             </>
           ) : (
             <p role="status" className="rounded-md border p-3 text-label">
-              {menu ? t("steward.npcs.preview-menu", { name: menuName(menus, menu, language) }) : t("steward.npcs.end")}
+              {menu ? menuName(menus, menu, language) : t("steward.npcs.end")}
             </p>
           )}
         </div>

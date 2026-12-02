@@ -5,7 +5,7 @@ import { createContext, useEffect, useRef, useState, type Ref } from "react"
 
 import { NavList } from "@/app/app-sidebar"
 import { useCrumbs, useDocumentTitle } from "@/app/breadcrumbs"
-import { navigation } from "@/app/navigation"
+import { navigation, useNavigation } from "@/app/navigation"
 import { StewardMark } from "@/app/steward-mark"
 import { UserMenu } from "@/app/user-menu"
 import { ActiveRunStrip } from "@/components/steward/active-run-strip"
@@ -63,11 +63,15 @@ export function AppFrame({ me }: { me: Me }) {
   )
 }
 
+const HUNGER_GAMES_ENTRY = "service-hunger-games"
+
 function useNavigationShortcuts() {
   const navigate = useNavigate()
+  // The Hunger Games entry, and so its chord, exists only while the service runs.
+  const hungerGames = useNavigation().some((group) => group.entries.some((entry) => entry.id === HUNGER_GAMES_ENTRY))
   useEffect(() => {
     const cleanups: (() => void)[] = []
-    for (const group of navigation()) {
+    for (const group of navigation(hungerGames ? [{ service: "hunger-games" }] : undefined)) {
       for (const entry of group.entries) {
         if (!entry.shortcut) continue
         cleanups.push(
@@ -84,7 +88,7 @@ function useNavigationShortcuts() {
     return () => {
       for (const cleanup of cleanups) cleanup()
     }
-  }, [navigate])
+  }, [navigate, hungerGames])
 }
 
 type Nav = ReturnType<typeof useNav>
@@ -263,15 +267,37 @@ function PhoneFrame({ me, nav }: { me: Me; nav: Nav }) {
 const CONTENT_ID = "content"
 
 function Content({ className }: { className: string }) {
-  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const pathname = useRouterState({ select: (state) => (state.resolvedLocation ?? state.location).pathname })
   const shown = useRef<string | undefined>(undefined)
-  /** A new page takes the focus to its title, unless the page already put it on one of its own controls. */
+  /**
+   * A new page takes the focus to its title once the title renders, unless the page put the focus on one of its own
+   * controls first. The control that opened the page, such as a list row, does not count as the page's own.
+   */
   useEffect(() => {
     const before = shown.current
     shown.current = pathname
-    if (before === undefined || before === pathname) return
+    if (before === undefined || before === pathname) return undefined
     const main = document.getElementById(CONTENT_ID)
-    if (main && !main.contains(document.activeElement)) focusPageTitle()
+    if (!main) return undefined
+    const opener = document.activeElement
+    const settle = () => {
+      const active = document.activeElement
+      if (active instanceof HTMLElement && active !== opener && active !== main && main.contains(active)) return true
+      const title = main.querySelector<HTMLElement>("h1")
+      if (!title) return false
+      focusTitle(title)
+      return true
+    }
+    if (settle()) return undefined
+    const observer = new MutationObserver(() => {
+      if (settle()) observer.disconnect()
+    })
+    observer.observe(main, { childList: true, subtree: true })
+    const timer = window.setTimeout(() => observer.disconnect(), TITLE_WAIT_MS)
+    return () => {
+      observer.disconnect()
+      window.clearTimeout(timer)
+    }
   }, [pathname])
   return (
     <ScrollArea className="min-h-0 flex-1">
@@ -286,12 +312,18 @@ function Content({ className }: { className: string }) {
   )
 }
 
+/** How long a new page may take to render its title before the focus stops waiting for it. */
+const TITLE_WAIT_MS = 5000
+
 /** Moves the focus to the page's title, or to the page itself when it has none. */
 function focusPageTitle() {
   const main = document.getElementById(CONTENT_ID)
   const title = main?.querySelector<HTMLElement>("h1") ?? main
-  if (!title) return
-  if (title !== main) title.tabIndex = -1
+  if (title) focusTitle(title)
+}
+
+function focusTitle(title: HTMLElement) {
+  if (title.id !== CONTENT_ID) title.tabIndex = -1
   title.focus({ preventScroll: true })
 }
 

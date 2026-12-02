@@ -8,18 +8,19 @@ const vec3 WALL_MARKER = vec3(74.0, 99.0, 217.0) / 255.0;
 const vec3 WALL_MARKER_NETHER = vec3(217.0, 99.0, 74.0) / 255.0;
 const vec3 WALL_MARKER_END = vec3(154.0, 74.0, 217.0) / 255.0;
 
-// Fallback body, top, fade and star tiles carry a visible body-palette marker (or alpha 1/255 on
-// transparent top corners) at every 16px lane corner and the constant tint WALL_FALLBACK_TINT.
-// The shared particle sheet carries white alpha 1/255 at every lane corner and one dimension tint.
+// Fallback body, top, fade and float tiles carry a body-palette marker at their tier's alpha (or alpha
+// 1/255 on transparent edges) at every lane corner and the constant tint WALL_FALLBACK_TINT.
+// The particle sheets carry #F0F5FE at alpha 1/255 at every lane corner and one dimension tint.
+// build-logic's BorderFallbacks writes these same values.
 const vec3 WALL_FB_FIELD = vec3(52.0, 90.0, 181.0) / 255.0;
-const vec3 WALL_FB_NETHER = vec3(112.0, 52.0, 43.0) / 255.0;
-const vec3 WALL_FB_END = vec3(70.0, 58.0, 127.0) / 255.0;
+const vec3 WALL_FB_NETHER = vec3(180.0, 94.0, 69.0) / 255.0;
+const vec3 WALL_FB_END = vec3(142.0, 122.0, 225.0) / 255.0;
 const vec3 WALL_FB_PARTICLE = vec3(240.0, 245.0, 254.0) / 255.0;
 
 const ivec3 WALL_FALLBACK_TINT = ivec3(254, 255, 253);
 const ivec3 WALL_PARTICLE_SNOW_TINT = ivec3(240, 245, 254);
-const ivec3 WALL_PARTICLE_NETHER_TINT = ivec3(226, 164, 117);
-const ivec3 WALL_PARTICLE_END_TINT = ivec3(168, 156, 221);
+const ivec3 WALL_PARTICLE_NETHER_TINT = ivec3(255, 216, 160);
+const ivec3 WALL_PARTICLE_END_TINT = ivec3(232, 226, 255);
 
 const float WALL_UPPER = 1.5 / 255.0;
 const int WALL_LUT_SIZE = 128;
@@ -42,14 +43,13 @@ bool wallIsFallbackTint(ivec3 channel) {
 
 // core/item.vsh drops every vertex that carries both a fallback tint and its matching lane-corner marker.
 bool wallIsFallback(ivec3 channel, vec4 texel) {
-    bool thin = texel.a > 0.002 && texel.a < WALL_UPPER;
     if (channel == WALL_FALLBACK_TINT) {
-        bool fieldAlpha = thin || abs(texel.a - 148.0 / 255.0) < 0.0019;
-        bool otherAlpha = thin || abs(texel.a - 146.0 / 255.0) < 0.0019;
-        return (fieldAlpha && wallIsMarker(texel, WALL_FB_FIELD))
-            || (otherAlpha && (wallIsMarker(texel, WALL_FB_NETHER) || wallIsMarker(texel, WALL_FB_END)));
+        return wallIsMarker(texel, WALL_FB_FIELD)
+            || wallIsMarker(texel, WALL_FB_NETHER)
+            || wallIsMarker(texel, WALL_FB_END);
     }
-    return thin && all(lessThan(abs(texel.rgb - WALL_FB_PARTICLE), vec3(0.0019)));
+    return texel.a > 0.002 && texel.a < WALL_UPPER
+        && all(lessThan(abs(texel.rgb - WALL_FB_PARTICLE), vec3(0.0019)));
 }
 
 // Which wall the texel marks: WALL_NONE for a texel of any other item.

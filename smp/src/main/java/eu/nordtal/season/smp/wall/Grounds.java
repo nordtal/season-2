@@ -13,14 +13,17 @@ import org.bukkit.block.Block;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The ground under each panel and how far the wall rises over what stands on it, kept for a few seconds.
+ * The cached ground under each panel and how far the wall rises over what stands on it.
  * The ground is the lowest surface around the panel, so a pillar, a wall or a line of blocks overhead leaves it
  * where it is. Each of those raises the wall's upper end in a bell around it.
  */
 final class Grounds {
 
-    /** How long a complete read (including loaded open void) is cached, in ms; unloaded chunks retry each time. */
-    static final long FRESH = 5000;
+    /**
+     * How long a complete ground read is cached, in milliseconds.
+     * shortcut: Terrain changes other than player placement and breaking can take 60 seconds to appear.
+     */
+    static final long FRESH = 60_000;
 
     /** How far from a placed or broken block the surfaces read for a panel may have changed, in blocks. */
     static final double INVALIDATE_RADIUS = 4.0;
@@ -68,7 +71,7 @@ final class Grounds {
             if (read != null && read.fromY() == height && now - read.at() < FRESH) {
                 surface = read.surface();
             } else {
-                surface = surfaceAt(near, (x, z) -> surface(world, x, z, fromY));
+                surface = surfaceAt(near, (x, z) -> surface(world, x, z, height));
                 if (surface != null && surface.complete()) {
                     reads.put(near, new Read(surface, height, now));
                 } else {

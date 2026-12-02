@@ -14,8 +14,10 @@ final class Viewer {
     private final Map<Strips.FieldKey, ShownField> fieldStrips = new HashMap<>();
     private final Map<Strips.FallbackKey, ShownFallback> fallbackStrips = new HashMap<>();
     private double base = Double.NaN;
+    private int feetAnchor = Integer.MIN_VALUE;
     private boolean skyward;
     private int lastSkyReveal;
+    private boolean fallbackNight;
     private double stretchedFrom;
     private long turnedAt = Long.MIN_VALUE / 2;
 
@@ -36,14 +38,18 @@ final class Viewer {
         this.base = base;
     }
 
+    /** Updates and returns the hysteretic feet anchor, moving when {@code floor(playerY)} leaves {@code [F-1, F+1]}. */
+    int anchorFeet(final double playerY) {
+        final int floorY = (int) Math.floor(playerY);
+        if (feetAnchor == Integer.MIN_VALUE || Math.abs(floorY - feetAnchor) > 1) {
+            feetAnchor = floorY;
+        }
+        return feetAnchor;
+    }
+
     /** Whether the field's strips stretch toward the build limit, not toward the band on the ground. */
     boolean skyward() {
         return skyward;
-    }
-
-    /** Whether fallback strips should use flight segments: while flying or while contracting back to the ground. */
-    boolean skyModel(final long now) {
-        return skyward || left(now) > 0;
     }
 
     int lastSkyReveal() {
@@ -52,6 +58,15 @@ final class Viewer {
 
     void markSkyReveal(final int count) {
         this.lastSkyReveal = count;
+    }
+
+    /** Whether this viewer's Overworld fallback strips currently carry night brightness. */
+    boolean fallbackNight() {
+        return fallbackNight;
+    }
+
+    void markFallbackNight(final boolean night) {
+        this.fallbackNight = night;
     }
 
     /** Turns the stretch around at {@code now}, in milliseconds, from wherever the client has brought it. */
@@ -84,6 +99,13 @@ final class Viewer {
         return fallbackStrips;
     }
 
+    /** Previous distance tier per currently shown fallback strip, for hysteresis. */
+    Map<Strips.FallbackKey, Integer> fallbackTiers() {
+        final Map<Strips.FallbackKey, Integer> tiers = new HashMap<>(fallbackStrips.size());
+        fallbackStrips.forEach((key, held) -> tiers.put(key, held.tier()));
+        return tiers;
+    }
+
     /** Each pixel panel as the player sees it. */
     Map<Panel, Band.Seen> seen() {
         final Map<Panel, Band.Seen> seen = new HashMap<>();
@@ -112,15 +134,16 @@ final class Viewer {
         return removed;
     }
 
-    void addField(final Strips.FieldStrip strip, final int id, final double y) {
-        fieldStrips.put(strip.key(), new ShownField(id, y, strip.appearance(), strip.grounded(), strip.sky()));
+    void addField(final Strips.FieldStrip strip, final int id, final double y, final boolean targetSky) {
+        fieldStrips.put(
+                strip.key(), new ShownField(id, y, strip.appearance(), strip.grounded(), strip.sky(), targetSky));
     }
 
-    int updateField(final Strips.FieldStrip strip) {
+    int updateField(final Strips.FieldStrip strip, final boolean targetSky) {
         final ShownField before = Objects.requireNonNull(fieldStrips.get(strip.key()));
         fieldStrips.put(
                 strip.key(),
-                new ShownField(before.id(), before.y(), strip.appearance(), strip.grounded(), strip.sky()));
+                new ShownField(before.id(), before.y(), strip.appearance(), strip.grounded(), strip.sky(), targetSky));
         return before.id();
     }
 
@@ -134,12 +157,13 @@ final class Viewer {
     }
 
     void addFallback(final Strips.FallbackStrip strip, final int id, final double y) {
-        fallbackStrips.put(strip.key(), new ShownFallback(id, y, strip.anchorY(), strip.model()));
+        fallbackStrips.put(strip.key(), new ShownFallback(id, y, strip.anchorY(), strip.model(), strip.tier()));
     }
 
     int updateFallback(final Strips.FallbackStrip strip) {
         final ShownFallback before = Objects.requireNonNull(fallbackStrips.get(strip.key()));
-        fallbackStrips.put(strip.key(), new ShownFallback(before.id(), before.y(), strip.anchorY(), strip.model()));
+        fallbackStrips.put(
+                strip.key(), new ShownFallback(before.id(), before.y(), strip.anchorY(), strip.model(), strip.tier()));
         return before.id();
     }
 
@@ -176,9 +200,15 @@ final class Viewer {
     /** A pixel panel in the client: its entity, anchor height, appearance and grounded vertical bounds. */
     record Shown(int id, double y, Band.Seen seen, Band.Range grounded) {}
 
-    /** A field strip in the client: its entity, anchor height, appearance and vertical ranges. */
-    record ShownField(int id, double y, Strips.FieldAppearance appearance, Band.Range grounded, Band.Range sky) {}
+    /** A field strip in the client: its entity, anchor height, appearance, ranges and current stretch target. */
+    record ShownField(
+            int id,
+            double y,
+            Strips.FieldAppearance appearance,
+            Band.Range grounded,
+            Band.Range sky,
+            boolean targetSky) {}
 
-    /** An unscaled fallback strip in the client: its entity, anchor height, target Y and model. */
-    record ShownFallback(int id, double y, int anchorY, String model) {}
+    /** An unscaled fallback strip in the client: its entity, anchor height, model centre Y, model and tier. */
+    record ShownFallback(int id, double y, int anchorY, String model, int tier) {}
 }

@@ -474,6 +474,9 @@ class MigrationsAreImmutableTest {
         FROZEN.put(
                 "V165__setting_env_overrides_and_guild_roles.sql",
                 "9af5c074d26a6769ad07b970a87b395fc9355bcb7efed1562bb4212847c71c60");
+        FROZEN.put(
+                "V166__npc_equipment_allows_plain_catalogue_items.sql",
+                "d832333098a74c2f6339cfa165fadf7b3b5b25738ec7257a30eb8a07cc37d34f");
     }
 
     @Test

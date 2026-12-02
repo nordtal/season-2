@@ -4,7 +4,6 @@ import { toast } from "sonner"
 
 import {
   errorMessage,
-  type ConfigEntry,
   type Npc,
   type NpcPlace,
   type NpcSkinUploaded,
@@ -18,6 +17,7 @@ import { artworkAddress, measureKey, useCopySkin, useUploadArtwork, useUploadSki
 import { useGameData } from "@/lib/queries-settings"
 import { gameKey, nameOfId } from "@/lib/references"
 import { choice, t } from "@/lib/texts"
+import { cn } from "@/lib/utils"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { GameIcon } from "@/components/steward/game-icon"
 import {
@@ -26,8 +26,8 @@ import {
   useCaptureReadiness,
 } from "@/components/steward/game-groups/in-game-capture"
 import { TakeInButton } from "@/components/steward/game-groups/take-in"
-import { FixedPlace } from "@/components/steward/game-groups/places"
-import { SettingsService } from "@/components/steward/reference-picker"
+import { TakePosition } from "@/components/steward/game-groups/take-position"
+import { ReferencePicker, SettingsService } from "@/components/steward/reference-picker"
 import { FigureCard, PLATE_ICONS, PLATE_RGB, PlateSketch, PlateSymbol } from "@/components/steward/npc/preview"
 import { Heading, Room, useKept, type Measured } from "@/components/steward/npc/step-panel"
 import { Hint } from "@/components/steward/status"
@@ -62,7 +62,7 @@ function Name({ npc, language, measured, edit }: { npc: Npc; language: Language;
   const id = useId()
   const text = npc.name[language]
   const measurement = useKept(
-    text === "" ? undefined : measured?.get(measureKey({ text, kind: "NAME", answers: 0 })),
+    text === "" ? undefined : measured?.get(measureKey({ text, kind: "NAME", answers: 0, language })),
     text === "" ? "" : language,
   )
   return (
@@ -94,91 +94,122 @@ function hundredth(value: number): number {
   return Math.round(value * 100) / 100
 }
 
-/** The NPC's place as a spot of the settings: world, X, Y, Z and facing, so it draws as smp's places do. */
-const PLACE_FIELDS: ConfigEntry[] = [
-  placeField("world", t("steward.npcs.world"), "STRING", { refers: { to: "WORLD", optional: false } }),
-  placeField("x", "X", "DECIMAL"),
-  placeField("y", "Y", "DECIMAL"),
-  placeField("z", "Z", "DECIMAL"),
-  placeField("yaw", t("steward.npcs.facing"), "DECIMAL"),
-]
+const COORDINATES = ["x", "y", "z", "yaw"] as const
 
-function placeField(
-  key: string,
-  label: string,
-  type: ConfigEntry["type"],
-  more: Partial<ConfigEntry> = {},
-): ConfigEntry {
-  return {
-    path: `place.${key}`,
-    key,
-    label,
-    explanation: "",
-    noExplanationNeeded: true,
-    kind: "SCALAR",
-    type,
-    editable: true,
-    secret: false,
-    environmentOverridden: false,
-    filled: true,
-    ...more,
-  }
-}
-
-function valuesOf(place: NpcPlace): Record<string, string> {
+function valuesOf(place: NpcPlace): Record<keyof NpcPlace, string> {
   return { world: place.world, x: String(place.x), y: String(place.y), z: String(place.z), yaw: String(place.yaw) }
 }
 
 /** A typed number as the NPC stores it: a facing in tenths from -180 to 180, a coordinate in hundredths. */
-function stored(key: string, value: string): number | undefined {
+function stored(key: (typeof COORDINATES)[number], value: string): number | undefined {
   const number = Number(value.replace(",", "."))
   if (value.trim() === "" || !Number.isFinite(number)) return undefined
-  return key === "yaw" ? facing(number) : hundredth(number)
+  const rounded = key === "yaw" ? facing(number) : hundredth(number)
+  return Number.isFinite(rounded) ? rounded : undefined
 }
 
-/**
- * Whether what is typed stores as the place, so a value from elsewhere, such as a taken position, replaces it only
- * then and a number being typed keeps its digits.
- */
-function agrees(typed: Record<string, string>, place: NpcPlace): boolean {
-  return (
-    typed.world === place.world &&
-    (["x", "y", "z", "yaw"] as const).every((key) => stored(key, typed[key] ?? "") === place[key])
-  )
-}
-
-/** The Position tile with Take my position, as smp's settings draw a spot. A typed number counts once it is one. */
-function Place({ npc, edit }: { npc: Npc; edit: Edit }) {
-  const [typed, setTyped] = useState(() => valuesOf(npc.place))
-  const [from, setFrom] = useState(npc.place)
-  if (from !== npc.place) {
-    setFrom(npc.place)
-    if (!agrees(typed, npc.place)) setTyped(valuesOf(npc.place))
-  }
-  const change = (key: string, value: string) => {
-    setTyped((before) => ({ ...before, [key]: value }))
-    if (key === "world") {
-      edit((draft) => ({ ...draft, place: { ...draft.place, world: value } }))
-      return
+/** Keeps typed coordinates in the editor even when the Character tab is closed. */
+export function useNpcPlaceInput(place: NpcPlace, edit: Edit) {
+  const [typed, setTyped] = useState(() => valuesOf(place))
+  const [from, setFrom] = useState(place)
+  if (from !== place) {
+    setFrom(place)
+    const next = { ...typed, world: place.world }
+    for (const key of COORDINATES) {
+      if (from[key] !== place[key] && stored(key, typed[key]) !== place[key]) next[key] = String(place[key])
     }
-    const number = stored(key, value)
-    if (number === undefined) return
-    edit((draft) => ({ ...draft, place: { ...draft.place, [key]: number } }))
+    setTyped(next)
   }
+  const invalid = COORDINATES.filter((key) => stored(key, typed[key]) === undefined)
+  return {
+    typed,
+    invalid,
+    reset: (next = place) => setTyped(valuesOf(next)),
+    change: (key: keyof NpcPlace, value: string) => {
+      setTyped((before) => ({ ...before, [key]: value }))
+      const next = key === "world" ? value : stored(key, value)
+      if (next !== undefined) edit((draft) => ({ ...draft, place: { ...draft.place, [key]: next } }))
+    },
+  }
+}
+
+/** Inline World + X/Y/Z/Facing fields beside Take my position. */
+function Place({ npc, edit, input }: { npc: Npc; edit: Edit; input: ReturnType<typeof useNpcPlaceInput> }) {
+  const worldId = useId()
+  const xId = useId()
+  const yId = useId()
+  const zId = useId()
+  const yawId = useId()
+  const { typed, invalid, change, reset } = input
+  const missingWorld = npc.place.world.trim() === ""
   return (
     <section className="flex flex-col gap-3">
       <Heading>{t("steward.npcs.place")}</Heading>
       <SettingsService value="smp">
-        <FixedPlace
-          id="npc-place"
-          name={t("steward.npcs.place")}
-          position="SPOT"
-          fields={PLACE_FIELDS}
-          values={typed}
-          disabled={false}
-          invalid={npc.place.world.trim() === ""}
-          onChange={change}
-        />
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-44 flex-1">
+              <Field id={worldId} label={t("steward.npcs.world")}>
+                <ReferencePicker
+                  id={worldId}
+                  label={t("steward.npcs.world")}
+                  reference={{ to: "WORLD", optional: false }}
+                  values={typed.world ? [typed.world] : []}
+                  multi={false}
+                  disabled={false}
+                  className={cn(missingWorld && "border-destructive")}
+                  typed={
+                    <Input
+                      id={worldId}
+                      data-focus-field="npc-place"
+                      aria-invalid={missingWorld || undefined}
+                      value={typed.world}
+                      className={cn(missingWorld && "border-destructive")}
+                      onChange={(event) => change("world", event.target.value)}
+                    />
+                  }
+                  onChange={(values) => change("world", values[0] ?? "")}
+                />
+              </Field>
+            </div>
+            <TakePosition
+              shape="spot"
+              disabled={false}
+              onTaken={(taken) => {
+                const next: NpcPlace = {
+                  world: taken.world,
+                  x: hundredth(taken.x),
+                  y: hundredth(taken.y),
+                  z: hundredth(taken.z),
+                  yaw: facing(taken.yaw),
+                }
+                reset(next)
+                edit((draft) => ({ ...draft, place: next }))
+              }}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {(
+              [
+                { key: "x", id: xId, label: "X" },
+                { key: "y", id: yId, label: "Y" },
+                { key: "z", id: zId, label: "Z" },
+                { key: "yaw", id: yawId, label: t("steward.npcs.facing") },
+              ] as const
+            ).map((coord) => (
+              <Field key={coord.key} id={coord.id} label={coord.label}>
+                <Input
+                  id={coord.id}
+                  inputMode="decimal"
+                  value={typed[coord.key]}
+                  aria-invalid={invalid.includes(coord.key) || undefined}
+                  className="font-mono tnum"
+                  onChange={(event) => change(coord.key, event.target.value)}
+                />
+              </Field>
+            ))}
+          </div>
+        </div>
       </SettingsService>
     </section>
   )
@@ -192,54 +223,115 @@ function Items({ npc, edit }: { npc: Npc; edit: Edit }) {
     <section className="flex flex-col gap-3">
       <Heading>{t("steward.npcs.items")}</Heading>
       <CaptureBlockedNote blocked={blocked} disabled={false} />
-      <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {SLOTS.map((slot) => {
-          const held = npc.equipment[slot]
-          const key = held === undefined ? undefined : gameKey(held.item)
-          return (
-            <li key={slot} className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
-              <div className="flex min-w-0 items-center gap-2">
-                {key === undefined ? null : <GameIcon icons={game.data?.icons} item={key} size={32} />}
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-xs text-muted-foreground">
-                    {t("steward.npcs.slot", { slot: choice(slot) })}
-                  </span>
-                  <span className="truncate text-sm">
-                    {key === undefined
-                      ? t("steward.npcs.empty-slot")
-                      : (names.find((entry) => entry.id === key)?.text ?? nameOfId(key))}
-                  </span>
+      <SettingsService value="smp">
+        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {SLOTS.map((slot) => {
+            const held = npc.equipment[slot]
+            const key = held === undefined ? undefined : gameKey(held.item)
+            const slotLabel = t("steward.npcs.slot", { slot: choice(slot) })
+            return (
+              <li key={slot} className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  {key === undefined ? null : <GameIcon icons={game.data?.icons} item={key} size={32} />}
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="text-xs text-muted-foreground">{slotLabel}</span>
+                    <span className="truncate text-sm">
+                      {key === undefined
+                        ? t("steward.npcs.empty-slot")
+                        : (names.find((entry) => entry.id === key)?.text ?? nameOfId(key))}
+                    </span>
+                  </div>
+                  {held === undefined ? null : (
+                    <Hint tip={t("steward.npcs.remove-item", { slot: choice(slot) })}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="tap-target shrink-0"
+                        aria-label={t("steward.npcs.remove-item", { slot: choice(slot) })}
+                        onClick={() =>
+                          edit((draft) => {
+                            const { [slot]: _removed, ...equipment } = draft.equipment
+                            return { ...draft, equipment }
+                          })
+                        }
+                      >
+                        <XIcon aria-hidden />
+                      </Button>
+                    </Hint>
+                  )}
                 </div>
-                {held === undefined ? null : (
-                  <Hint tip={t("steward.npcs.remove-item", { slot: choice(slot) })}>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="tap-target shrink-0"
-                      aria-label={t("steward.npcs.remove-item", { slot: choice(slot) })}
-                      onClick={() =>
-                        edit((draft) => {
-                          const { [slot]: _removed, ...equipment } = draft.equipment
-                          return { ...draft, equipment }
-                        })
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    <ReferencePicker
+                      id={`npc-equipment-${slot}`}
+                      label={slotLabel}
+                      reference={{ to: "ITEM", optional: true }}
+                      values={key ? [key] : []}
+                      multi={false}
+                      disabled={false}
+                      compact
+                      className="h-8 min-h-8 text-xs"
+                      face={
+                        <span className="truncate text-xs">
+                          {key === undefined
+                            ? t("steward.npcs.pick-item")
+                            : (names.find((entry) => entry.id === key)?.text ?? nameOfId(key))}
+                        </span>
                       }
-                    >
-                      <XIcon aria-hidden />
-                    </Button>
-                  </Hint>
-                )}
-              </div>
-              <TakeInButton
-                purpose="NPC_ITEM"
-                disabled={false}
-                note={false}
-                onTaken={(taken) => edit((draft) => ({ ...draft, equipment: { ...draft.equipment, [slot]: taken } }))}
-              />
-            </li>
-          )
-        })}
-      </ul>
+                      typed={
+                        <Input
+                          id={`npc-equipment-${slot}`}
+                          aria-label={slotLabel}
+                          value={held?.item ?? ""}
+                          placeholder={t("steward.npcs.pick-item")}
+                          className="h-8 font-mono text-xs"
+                          onChange={(event) => {
+                            const nextItem = event.target.value.trim()
+                            edit((draft) => {
+                              if (draft.equipment[slot]?.item === nextItem) return draft
+                              if (nextItem === "") {
+                                const { [slot]: _removed, ...equipment } = draft.equipment
+                                return { ...draft, equipment }
+                              }
+                              return {
+                                ...draft,
+                                equipment: { ...draft.equipment, [slot]: { item: nextItem, data: "" } },
+                              }
+                            })
+                          }}
+                        />
+                      }
+                      onChange={(values) => {
+                        const picked = values[0]
+                        edit((draft) => {
+                          if (draft.equipment[slot]?.item === picked) return draft
+                          if (!picked) {
+                            const { [slot]: _removed, ...equipment } = draft.equipment
+                            return { ...draft, equipment }
+                          }
+                          return {
+                            ...draft,
+                            equipment: { ...draft.equipment, [slot]: { item: picked, data: "" } },
+                          }
+                        })
+                      }}
+                    />
+                  </div>
+                  <TakeInButton
+                    purpose="NPC_ITEM"
+                    disabled={false}
+                    note={false}
+                    onTaken={(taken) =>
+                      edit((draft) => ({ ...draft, equipment: { ...draft.equipment, [slot]: taken } }))
+                    }
+                  />
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      </SettingsService>
     </section>
   )
 }
@@ -600,6 +692,7 @@ export function NpcSettings({
   published,
   measured,
   edit,
+  placeInput,
   onDelete,
 }: {
   npc: Npc
@@ -607,6 +700,7 @@ export function NpcSettings({
   published: Npc | undefined
   measured: Measured
   edit: Edit
+  placeInput: ReturnType<typeof useNpcPlaceInput>
   onDelete: () => Promise<unknown>
 }) {
   const pose = useId()
@@ -642,7 +736,7 @@ export function NpcSettings({
           </div>
         </section>
         <Plate npc={npc} edit={edit} />
-        <Place npc={npc} edit={edit} />
+        <Place npc={npc} edit={edit} input={placeInput} />
       </div>
       <div className="flex min-w-0 flex-col gap-8">
         <Skin npc={npc} published={published} edit={edit} />

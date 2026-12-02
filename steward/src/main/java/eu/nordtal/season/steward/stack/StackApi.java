@@ -11,6 +11,7 @@ import eu.nordtal.season.database.inbox.DocumentPreview;
 import eu.nordtal.season.database.inbox.MessagePreview;
 import eu.nordtal.season.database.message.AdminBlockStore;
 import eu.nordtal.season.database.message.MessageOverrideStore;
+import eu.nordtal.season.database.npc.Npc;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.database.update.UpdateDirectory;
 import eu.nordtal.season.internalapi.InternalClient;
@@ -175,6 +176,7 @@ public final class StackApi implements AutoCloseable {
                 announcements,
                 settings,
                 null,
+                List::of,
                 trial,
                 mode,
                 clock,
@@ -194,6 +196,7 @@ public final class StackApi implements AutoCloseable {
             final AnnouncementBook announcements,
             final SettingStore settings,
             final eu.nordtal.season.database.pack.@Nullable PublishedPackStore publishedPacks,
+            final Supplier<List<Npc>> npcs,
             final ServerTrial trial,
             final Supplier<Optional<SeasonMode>> mode,
             final Clock clock,
@@ -211,7 +214,7 @@ public final class StackApi implements AutoCloseable {
         this.messages = new MessagesApi(
                 catalog, messageOverrides, settings, documents, announcements::all, announcements::templates);
         this.translationBlocks = new TranslationBlocksApi(
-                adminBlocks, messages, documents, announcements::all, announcements::templates);
+                adminBlocks, messages, documents, announcements::all, announcements::templates, npcs);
         this.translationSearch = new TranslationSearch(messages, documents);
         this.disk = new DiskUsage(agent, scheduler, clock::instant);
         this.logFollows = new LogFollows(agent, scheduler);
@@ -258,6 +261,11 @@ public final class StackApi implements AutoCloseable {
     /** Returns a drawer of a game document as one plain line, as {@link DocumentsApi#plainLine} describes. */
     public Function<Map<String, Object>, String> plainLine(final String namespace, final String name) {
         return documents.plainLine(namespace, name);
+    }
+
+    /** Resolves building blocks and environment values in a plain-text template for {@code locale}. */
+    public String plainText(final java.util.Locale locale, final String text) {
+        return documents.plainText(locale, text);
     }
 
     /** Returns the preview of {@code POST /api/document-preview}. */

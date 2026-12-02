@@ -484,6 +484,43 @@ class DialogueRunTest {
         assertEquals("Hello!", frame.panel().lines().getFirst());
     }
 
+    @Test
+    void pickingAnAnswerWithAMenuHandsOffDirectlyWithoutAnExtraStep() {
+        final Dialogue dialogue = dialogue(question(
+                "start",
+                "Where to?",
+                new Answer(new Words("Open wheel", "Rad öffnen"), null, "wheel"),
+                answer("Later", null)));
+        final DialogueRun run = new DialogueRun(dialogue, "Ada", Locale.ENGLISH, FEEL, LABELS, null, false, false);
+        ticks(run, 30);
+        run.confirm();
+        final List<Frame> frames = ticks(run, 20);
+        final boolean handedOff = frames.stream()
+                .flatMap(frame -> frame.effects().stream())
+                .anyMatch(effect -> effect instanceof final Effect.HandOff handOff
+                        && handOff.menu().equals("wheel"));
+        assertTrue(handedOff);
+    }
+
+    @Test
+    void buildingBlocksInPagesAndAnswersAreResolvedBeforeDisplay() {
+        final Dialogue dialogue =
+                dialogue(question("start", "Welcome to {@snippets.place}", answer("Visit {@snippets.place}", null)));
+        final DialogueRun run = new DialogueRun(
+                dialogue,
+                new eu.nordtal.season.packrendering.npc.DialogueScreen.Speaker("Ada"),
+                Locale.ENGLISH,
+                FEEL,
+                LABELS,
+                (locale, text) -> text.replace("{@snippets.place}", "Nordtal"),
+                null,
+                false,
+                false);
+        final Frame frame = ticks(run, 35).getLast();
+        assertEquals("Welcome to Nordtal", frame.panel().lines().getFirst());
+        assertEquals(List.of("Visit Nordtal!"), frame.panel().answers());
+    }
+
     private static DialogueRun play(final Step... steps) {
         return new DialogueRun(dialogue(steps), "Ada", Locale.ENGLISH, FEEL, LABELS, null, false, false);
     }

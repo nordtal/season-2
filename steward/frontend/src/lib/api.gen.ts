@@ -254,6 +254,7 @@ export type NpcVersion = {
   removal: boolean
   actor: Actor
   saved: string
+  actorName?: string
 }
 
 export type NpcSkinUploaded = {
@@ -280,6 +281,7 @@ export type NpcTextMeasureRequest = {
   text: string
   kind: NpcTextKind
   answers: number
+  language?: string
 }
 
 export type NpcTextMeasurement = {
@@ -2029,6 +2031,7 @@ export type Usage = {
   blocks: string[]
   announcements: number[]
   announcementTemplates: number[]
+  npcs: NpcUse[]
 }
 
 export type Gauge =
@@ -2083,6 +2086,7 @@ export type PlateIcon =
 export type NpcAnswer = {
   text: Words
   next?: string
+  menu?: string
 }
 
 export type Delivery = "UNSENT" | "SENDING" | "POSTED" | "NOT_POSTED"
@@ -2135,5 +2139,10 @@ export type DocumentItem = {
 }
 
 export type DocumentSlotType = "BUTTON" | "SELECT" | "LIST" | "LANGUAGES" | "INPUT" | "ITEM" | "LABEL"
+
+export type NpcUse = {
+  id: string
+  name: string
+}
 
 export type DocumentLineStyle = "TITLE" | "HEADING"

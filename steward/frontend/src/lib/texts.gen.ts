@@ -1314,12 +1314,10 @@ export type TextArgs = {
     name: Arg["text"]
     level: Arg["text"]
   }
-  "steward.game.height": Record<string, never>
   "steward.game.item": Record<string, never>
   "steward.game.item-model": {
     model: Arg["text"]
   }
-  "steward.game.keep": Record<string, never>
   "steward.game.kit": Record<string, never>
   "steward.game.kit-numbered": {
     index: Arg["number"]
@@ -1351,7 +1349,6 @@ export type TextArgs = {
   "steward.game.no-spawn-exceptions": Record<string, never>
   "steward.game.no-track": Record<string, never>
   "steward.game.no-way-back": Record<string, never>
-  "steward.game.no-world": Record<string, never>
   "steward.game.pack": Record<string, never>
   "steward.game.pack-active": {
     size: Arg["text"]
@@ -1402,10 +1399,6 @@ export type TextArgs = {
   "steward.game.side-south": Record<string, never>
   "steward.game.side-top": Record<string, never>
   "steward.game.side-west": Record<string, never>
-  "steward.game.span": {
-    from: Arg["text"]
-    to: Arg["text"]
-  }
   "steward.game.spawn-exceptions-capture-failed": Record<string, never>
   "steward.game.spawn-exceptions-capture-timeout": Record<string, never>
   "steward.game.spins-awarded": {
@@ -1789,6 +1782,7 @@ export type TextArgs = {
   "steward.npcs.deleted": {
     name: Arg["text"]
   }
+  "steward.npcs.dialogue-defaults": Record<string, never>
   "steward.npcs.dialogue-settings": Record<string, never>
   "steward.npcs.discard": Record<string, never>
   "steward.npcs.discard-ask": {
@@ -1800,7 +1794,7 @@ export type TextArgs = {
   "steward.npcs.draft-unpublished": Record<string, never>
   "steward.npcs.drag-start": Record<string, never>
   "steward.npcs.duplicate": Record<string, never>
-  "steward.npcs.duplicated": {
+  "steward.npcs.duplicated-draft": {
     name: Arg["text"]
   }
   "steward.npcs.edge-label": {
@@ -1837,6 +1831,18 @@ export type TextArgs = {
   "steward.npcs.missing-count": {
     count: Arg["number"]
   }
+  "steward.npcs.move-answer-down": {
+    index: Arg["number"]
+  }
+  "steward.npcs.move-answer-up": {
+    index: Arg["number"]
+  }
+  "steward.npcs.move-page-down": {
+    index: Arg["number"]
+  }
+  "steward.npcs.move-page-up": {
+    index: Arg["number"]
+  }
   "steward.npcs.name": Record<string, never>
   "steward.npcs.name-in": {
     language: Arg["choice"]
@@ -1864,9 +1870,7 @@ export type TextArgs = {
     current: Arg["number"]
     total: Arg["number"]
   }
-  "steward.npcs.page-tab": {
-    tab: Arg["choice"]
-  }
+  "steward.npcs.pick-item": Record<string, never>
   "steward.npcs.pitch": Record<string, never>
   "steward.npcs.place": Record<string, never>
   "steward.npcs.plate": Record<string, never>
@@ -1896,6 +1900,11 @@ export type TextArgs = {
   }
   "steward.npcs.preview": Record<string, never>
   "steward.npcs.previous-page": Record<string, never>
+  "steward.npcs.problem-answer-menu-unknown": {
+    number: Arg["number"]
+    index: Arg["number"]
+    menu: Arg["text"]
+  }
   "steward.npcs.problem-answer-text": {
     number: Arg["number"]
     index: Arg["number"]
@@ -2023,6 +2032,9 @@ export type TextArgs = {
   "steward.npcs.version": {
     number: Arg["number"]
   }
+  "steward.npcs.version-changes": Record<string, never>
+  "steward.npcs.version-initial": Record<string, never>
+  "steward.npcs.version-no-changes": Record<string, never>
   "steward.npcs.versions": Record<string, never>
   "steward.npcs.versions-of": {
     name: Arg["text"]
@@ -3213,7 +3225,6 @@ export type TextArgs = {
     expected: Arg["choice"]
   }
   "steward.settings.not-readable": Record<string, never>
-  "steward.settings.not-saved": Record<string, never>
   "steward.settings.pick-colour": Record<string, never>
   "steward.settings.plugin-files": Record<string, never>
   "steward.settings.preview": {

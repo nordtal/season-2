@@ -11,12 +11,10 @@ import eu.nordtal.season.database.npc.NpcMenu;
 import eu.nordtal.season.database.npc.NpcMenuStore;
 import eu.nordtal.season.database.npc.NpcSkin;
 import eu.nordtal.season.database.npc.NpcStore;
-import eu.nordtal.season.messagerendering.text.DialogueRoom;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.steward.auth.DiscordAuth;
 import eu.nordtal.season.steward.auth.Gate;
-import eu.nordtal.season.steward.game.GameActions;
 import eu.nordtal.season.steward.journal.Journaled;
 import eu.nordtal.season.steward.journal.Journaling;
 import eu.nordtal.season.steward.journal.Unjournaled;
@@ -37,7 +35,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -65,11 +65,14 @@ public final class NpcApi {
     private final Function<Context, DiscordAuth.Account> accounts;
     private final Previewer previewer;
     private final Messages texts;
+    private final BiFunction<Locale, String, String> textResolver;
+    private final Function<String, @Nullable String> actorNames;
+    private final Supplier<Optional<Set<String>>> smpItems;
 
-    /** Sends a checked draft to the admin's own player and returns the name of the request to follow. */
+    /** Sends a checked draft to the admin's own player and answers with the request to follow. */
     @FunctionalInterface
     public interface Previewer {
-        String show(Context ctx, Npc npc, String language);
+        void show(Context ctx, Npc npc, String language);
     }
 
     public NpcApi(
@@ -78,13 +81,19 @@ public final class NpcApi {
             final NpcSkinSource skins,
             final Function<Context, DiscordAuth.Account> accounts,
             final Previewer previewer,
-            final Messages texts) {
+            final Messages texts,
+            final BiFunction<Locale, String, String> textResolver,
+            final Function<String, @Nullable String> actorNames,
+            final Supplier<Optional<Set<String>>> smpItems) {
         this.store = store;
         this.menus = menus;
         this.skins = skins;
         this.accounts = accounts;
         this.previewer = previewer;
         this.texts = texts;
+        this.textResolver = Objects.requireNonNull(textResolver, "textResolver");
+        this.actorNames = Objects.requireNonNull(actorNames, "actorNames");
+        this.smpItems = smpItems;
     }
 
     /** An NPC as published, and how many versions it has: the number of the live one. */
@@ -98,7 +107,13 @@ public final class NpcApi {
      * {@code npc} is null for a removal, and for a version kept before whole NPCs were, which holds only the dialogue.
      */
     public record NpcVersion(
-            int number, @Nullable Npc npc, @Nullable Dialogue dialogue, boolean removal, Actor actor, Instant saved) {}
+            int number,
+            @Nullable Npc npc,
+            @Nullable Dialogue dialogue,
+            boolean removal,
+            Actor actor,
+            Instant saved,
+            @Nullable String actorName) {}
 
     /** A skin as stored: its id for the NPC's {@code skin}, its arm shape and where the editor reads its PNG. */
     public record NpcSkinUploaded(UUID id, NpcSkin.SkinModel model, String address) {}
@@ -162,6 +177,10 @@ public final class NpcApi {
                 .withSkin(
                         source.skin() == null ? null : store.skin(source.skin()).orElse(null))
                 .withLook(source.plate(), source.artwork());
+        final List<MessageRef> refs = new ArrayList<>();
+        final List<Dialogue.Problem> problems = new ArrayList<>();
+        checkEquipment(copy, refs, problems);
+        refuseProblems(refs, problems);
         if (!store.publish(copy, accounts.apply(ctx).actor(), 0)) {
             throw new IllegalStateException("fresh copy id collided: " + copyId);
         }
@@ -190,16 +209,25 @@ public final class NpcApi {
     /** {@code GET /api/npcs/{id}/versions}: every publication and removal, the newest first. */
     public void versions(final Context ctx) {
         final List<NpcStore.Version> versions = store.versions(id(ctx));
+        final Map<String, @Nullable String> resolvedNames = new java.util.HashMap<>();
         final List<NpcVersion> numbered = new ArrayList<>();
         for (int at = 0; at < versions.size(); at++) {
             final NpcStore.Version version = versions.get(at);
+            final @Nullable String actorName;
+            if (version.actor().kind() == Actor.Kind.PERSON && version.actor().id() != null) {
+                final String personId = version.actor().id();
+                actorName = resolvedNames.computeIfAbsent(personId, actorNames);
+            } else {
+                actorName = null;
+            }
             numbered.add(new NpcVersion(
                     versions.size() - at,
                     version.npc(),
                     version.dialogue(),
                     version.dialogue() == null,
                     version.actor(),
-                    version.saved()));
+                    version.saved(),
+                    actorName));
         }
         ctx.json(numbered);
     }
@@ -216,7 +244,9 @@ public final class NpcApi {
             throw new BadRequestResponse("a measurement sends a list of at most " + NpcTextMeasure.MOST + " texts");
         }
         try {
-            ctx.json(Arrays.stream(texts).map(NpcTextMeasure::measure).toList());
+            ctx.json(Arrays.stream(texts)
+                    .map(request -> NpcTextMeasure.measure(request, textResolver))
+                    .toList());
         } catch (final IllegalArgumentException invalid) {
             throw new BadRequestResponse(String.valueOf(invalid.getMessage()));
         }
@@ -233,7 +263,7 @@ public final class NpcApi {
             throw new BadRequestResponse("a preview plays in en or de");
         }
         final Npc npc = checked(preview.npc());
-        GameActions.answer(ctx, previewer.show(ctx, npc, language));
+        previewer.show(ctx, npc, language);
     }
 
     /** {@code POST /api/npc-skins?model=CLASSIC|SLIM}: stores an uploaded 64 by 64 PNG as a skin. */
@@ -342,9 +372,7 @@ public final class NpcApi {
         if (draft.skin() != null && skin.isEmpty()) {
             addProblem(refs, problems, null, "skin", ANSWER.noSkin());
         }
-        if (!problems.isEmpty()) {
-            throw RequestRefused.withStructuredProblems(400, refs.getFirst(), "NPC_REFUSED", problems);
-        }
+        refuseProblems(refs, problems);
         return new Npc(
                         draft.id(),
                         new Dialogue.Words(en, de),
@@ -396,17 +424,13 @@ public final class NpcApi {
 
     private void checkDialogueAndAssets(
             final Npc draft, final List<MessageRef> refs, final List<Dialogue.Problem> problems) {
-        draft.equipment().forEach((slot, item) -> {
-            if (!readable(item)) {
-                addProblem(refs, problems, null, "equipment." + slot, ANSWER.npcItemUnreadable(slot));
-            }
-        });
+        checkEquipment(draft, refs, problems);
         final Set<String> offered = menus.menus().stream().map(NpcMenu::key).collect(Collectors.toSet());
         for (final Dialogue.Problem problem : draft.dialogue().structuredProblems(offered)) {
             addProblem(
                     refs, problems, problem.stepIndex(), problem.field(), ANSWER.npcDialogueRefused(problem.message()));
         }
-        for (final Dialogue.Problem problem : pageHeightProblems(draft.dialogue())) {
+        for (final Dialogue.Problem problem : NpcTextMeasure.pageHeightProblems(draft.dialogue(), textResolver, null)) {
             addProblem(
                     refs, problems, problem.stepIndex(), problem.field(), ANSWER.npcDialogueRefused(problem.message()));
         }
@@ -426,35 +450,32 @@ public final class NpcApi {
         problems.add(new Dialogue.Problem(stepIndex, field, texts.format(Locales.DEFAULT, ref)));
     }
 
-    private static List<Dialogue.Problem> pageHeightProblems(final Dialogue dialogue) {
-        final List<Dialogue.Problem> problems = new ArrayList<>();
-        final List<Dialogue.Step> steps = dialogue.steps();
-        for (int stepIndex = 0; stepIndex < steps.size(); stepIndex++) {
-            final Dialogue.Step step = steps.get(stepIndex);
-            final List<Dialogue.Words> pages = step.pages();
-            for (int i = 0; i < pages.size(); i++) {
-                final boolean lastWithAnswers =
-                        i == pages.size() - 1 && !step.answers().isEmpty();
-                final int limit = lastWithAnswers ? DialogueRoom.QUESTION_LINES : DialogueRoom.SPEAK_LINES;
-                final String label =
-                        pages.size() == 1 ? "Step " + step.id() : "Page " + (i + 1) + " of step " + step.id();
-                final Dialogue.Words page = pages.get(i);
-                if (DialogueRoom.wrap(page.en()).size() > limit) {
-                    problems.add(new Dialogue.Problem(
-                            stepIndex, "pages[" + i + "].en", label + " exceeds " + limit + " lines in English."));
-                }
-                if (DialogueRoom.wrap(page.de()).size() > limit) {
-                    problems.add(new Dialogue.Problem(
-                            stepIndex, "pages[" + i + "].de", label + " exceeds " + limit + " lines in German."));
-                }
-            }
+    private static void refuseProblems(final List<MessageRef> refs, final List<Dialogue.Problem> problems) {
+        if (!problems.isEmpty()) {
+            throw RequestRefused.withStructuredProblems(400, refs.getFirst(), "NPC_REFUSED", problems);
         }
-        return problems;
     }
 
-    private static boolean readable(final Npc.Equipment item) {
-        if (item.item().isBlank() || item.item().length() > ITEM || item.data().isBlank()) {
+    private void checkEquipment(final Npc npc, final List<MessageRef> refs, final List<Dialogue.Problem> problems) {
+        final Optional<Set<String>> catalogue =
+                npc.equipment().values().stream().anyMatch(item -> item.data().isEmpty())
+                        ? smpItems.get()
+                        : Optional.empty();
+        npc.equipment().forEach((slot, item) -> {
+            if (!readable(item, catalogue)) {
+                addProblem(refs, problems, null, "equipment." + slot, ANSWER.npcItemUnreadable(slot));
+            }
+        });
+    }
+
+    private static boolean readable(final Npc.Equipment item, final Optional<Set<String>> catalogue) {
+        if (item.item().isBlank() || item.item().length() > ITEM) {
             return false;
+        }
+        if (item.data().isEmpty()) {
+            final String key = item.item().toLowerCase(Locale.ROOT);
+            final String qualified = key.contains(":") ? key : "minecraft:" + key;
+            return catalogue.isEmpty() || catalogue.get().contains(qualified);
         }
         try {
             Base64.getDecoder().decode(item.data());

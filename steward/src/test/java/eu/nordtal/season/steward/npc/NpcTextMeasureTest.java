@@ -79,4 +79,19 @@ class NpcTextMeasureTest {
                 IllegalArgumentException.class,
                 () -> NpcTextMeasure.measure(new NpcTextMeasure.Request(null, NpcTextMeasure.Kind.BODY, 0)));
     }
+
+    @Test
+    void explicitNewlinesAndResolvedBuildingBlocksAreMeasuredAccurately() {
+        final NpcTextMeasure.Measurement multiline = NpcTextMeasure.measure(
+                new NpcTextMeasure.Request("Line one\nLine two\nLine three", NpcTextMeasure.Kind.BODY, 0));
+        assertEquals(List.of("Line one", "Line two", "Line three"), multiline.lines());
+        assertTrue(multiline.fits());
+
+        final NpcTextMeasure.Measurement resolved = NpcTextMeasure.measure(
+                new NpcTextMeasure.Request("Hello {@snippets.place}", NpcTextMeasure.Kind.BODY, 0, "de"),
+                (locale, text) ->
+                        locale.getLanguage().equals("de") ? text.replace("{@snippets.place}", "Nordtal") : text);
+        assertEquals(List.of("Hello Nordtal"), resolved.lines());
+        assertEquals(List.of("Hello Nordtal"), resolved.fitted());
+    }
 }

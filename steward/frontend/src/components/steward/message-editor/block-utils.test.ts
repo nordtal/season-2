@@ -22,7 +22,7 @@ const daysBlock: TranslationBlock = {
   parameters: [{ name: "n", kind: "number", example: "3" }],
   texts: { en: "{n, plural, one {# day} other {# days}}", de: "{n, plural, one {# Tag} other {# Tage}}" },
   examples: { en: "3 days", de: "3 Tage" },
-  uses: { texts: [], documents: [], blocks: [], announcements: [], announcementTemplates: [] },
+  uses: { texts: [], documents: [], blocks: [], announcements: [], announcementTemplates: [], npcs: [] },
 }
 
 const accessBlock: TranslationBlock = {
@@ -33,7 +33,7 @@ const accessBlock: TranslationBlock = {
   parameters: [],
   texts: { en: "access", de: "Zugang" },
   examples: { en: "access", de: "Zugang" },
-  uses: { texts: [], documents: [], blocks: [], announcements: [], announcementTemplates: [] },
+  uses: { texts: [], documents: [], blocks: [], announcements: [], announcementTemplates: [], npcs: [] },
 }
 
 describe("parseBlockRef and formatBlockRef", () => {

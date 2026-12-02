@@ -22,8 +22,6 @@ const ALLOWED = new Map<string, { count: number; reason: string }>([
   ["components/steward/document-editor.tsx", { count: 1, reason: "document slot identifier" }],
   ["components/steward/document-fields.tsx", { count: 7, reason: "command, glyph, condition and item identifiers" }],
   ["components/steward/document-versions.tsx", { count: 1, reason: "document slot identifier in release adaptations" }],
-  ["components/steward/game-groups/parts.tsx", { count: 2, reason: "coordinate and identifier inputs" }],
-  ["components/steward/game-groups/places.tsx", { count: 1, reason: "world coordinates" }],
   ["components/steward/game-icon.tsx", { count: 1, reason: "fallback item identifier monogram" }],
   ["components/steward/identity.tsx", { count: 1, reason: "UUID and Discord snowflake copy field" }],
   ["components/steward/kbd.tsx", { count: 1, reason: "keyboard shortcut keycap" }],
@@ -45,6 +43,7 @@ const ALLOWED = new Map<string, { count: number; reason: string }>([
   ["components/steward/message-text.tsx", { count: 1, reason: "Minecraft game text and placeholders" }],
   ["components/steward/milestone-track.tsx", { count: 1, reason: "milestone and objective identifiers" }],
   ["components/steward/npc/preview.tsx", { count: 2, reason: "in-game NPC dialogue preview" }],
+  ["components/steward/npc/settings.tsx", { count: 2, reason: "NPC world coordinates and fallback item identifier" }],
   ["components/steward/reference-picker.tsx", { count: 7, reason: "Minecraft resource identifiers" }],
   [
     "components/steward/settings-kit/fields.tsx",

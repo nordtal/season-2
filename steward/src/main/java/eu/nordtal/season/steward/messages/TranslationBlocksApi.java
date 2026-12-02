@@ -5,6 +5,8 @@ import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.database.announce.AnnouncementBook;
 import eu.nordtal.season.database.message.AdminBlockStore;
+import eu.nordtal.season.database.npc.Dialogue;
+import eu.nordtal.season.database.npc.Npc;
 import eu.nordtal.season.internalapi.agent.MessageEntry;
 import eu.nordtal.season.messages.AdminBlock;
 import eu.nordtal.season.messages.Messages;
@@ -18,6 +20,7 @@ import eu.nordtal.season.messages.text.MessageSyntaxException;
 import eu.nordtal.season.messages.text.MessageText;
 import eu.nordtal.season.messages.text.PlainText;
 import eu.nordtal.season.messages.value.Kind;
+import eu.nordtal.season.steward.npc.NpcTextMeasure;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.http.BadRequestResponse;
@@ -34,6 +37,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.UUID;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
@@ -51,6 +55,7 @@ public final class TranslationBlocksApi {
     private final DocumentsApi documents;
     private final Supplier<List<AnnouncementBook.Announcement>> announcements;
     private final Supplier<List<AnnouncementBook.Template>> announcementTemplates;
+    private final Supplier<List<Npc>> npcs;
 
     public TranslationBlocksApi(
             final AdminBlockStore store,
@@ -58,11 +63,22 @@ public final class TranslationBlocksApi {
             final DocumentsApi documents,
             final Supplier<List<AnnouncementBook.Announcement>> announcements,
             final Supplier<List<AnnouncementBook.Template>> announcementTemplates) {
+        this(store, messages, documents, announcements, announcementTemplates, List::of);
+    }
+
+    public TranslationBlocksApi(
+            final AdminBlockStore store,
+            final MessagesApi messages,
+            final DocumentsApi documents,
+            final Supplier<List<AnnouncementBook.Announcement>> announcements,
+            final Supplier<List<AnnouncementBook.Template>> announcementTemplates,
+            final Supplier<List<Npc>> npcs) {
         this.store = store;
         this.messages = messages;
         this.documents = documents;
         this.announcements = announcements;
         this.announcementTemplates = announcementTemplates;
+        this.npcs = Objects.requireNonNull(npcs, "npcs");
     }
 
     /** The building-block catalog: every packaged and admin block with parameters and example renderings. */
@@ -92,20 +108,25 @@ public final class TranslationBlocksApi {
             String example,
             @Nullable List<String> choices) {}
 
+    /** One NPC referencing a building block. */
+    public record NpcUse(UUID id, String name) {}
+
     /** Everything that references a building block. */
     public record Usage(
             List<String> texts,
             List<String> documents,
             List<String> blocks,
             List<Long> announcements,
-            List<Long> announcementTemplates) {
+            List<Long> announcementTemplates,
+            List<NpcUse> npcs) {
 
         boolean isEmpty() {
             return texts.isEmpty()
                     && documents.isEmpty()
                     && blocks.isEmpty()
                     && announcements.isEmpty()
-                    && announcementTemplates.isEmpty();
+                    && announcementTemplates.isEmpty()
+                    && npcs.isEmpty();
         }
 
         String firstUser() {
@@ -121,7 +142,10 @@ public final class TranslationBlocksApi {
             if (!announcements.isEmpty()) {
                 return "announcement #" + announcements.getFirst();
             }
-            return "announcement template #" + announcementTemplates.getFirst();
+            if (!announcementTemplates.isEmpty()) {
+                return "announcement template #" + announcementTemplates.getFirst();
+            }
+            return "NPC " + npcs.getFirst().name();
         }
     }
 
@@ -301,7 +325,22 @@ public final class TranslationBlocksApi {
                         400, ANSWER.blockRefused(change.declaration().id(), breaks.getFirst()));
             }
         }
+        checkPublishedNpcPages(before.messages(), after.messages());
         store.save(block, actor);
+    }
+
+    private void checkPublishedNpcPages(final Messages before, final Messages after) {
+        for (final Npc npc : npcs.get()) {
+            final List<Dialogue.Problem> problems = NpcTextMeasure.pageHeightProblems(
+                    npc.dialogue(),
+                    (locale, text) -> after.formatPlain(Viewer.of(locale), text, "npc"),
+                    (locale, text) -> before.formatPlain(Viewer.of(locale), text, "npc"));
+            if (!problems.isEmpty()) {
+                throw new RequestRefused(
+                        400,
+                        ANSWER.blockRefused(npc.name().en(), problems.getFirst().message()));
+            }
+        }
     }
 
     private static void checkOwnTexts(final AdminBlock block, final DocumentsApi.Renderer after) {
@@ -438,11 +477,16 @@ public final class TranslationBlocksApi {
         }
         final Map<String, Set<Long>> templateUsers = new TreeMap<>();
         collectAnnouncementUsers(announcementUsers, templateUsers);
+        final Map<String, Map<UUID, NpcUse>> npcUsers = new TreeMap<>();
+        collectNpcUsers(npcUsers);
 
         final Set<String> allKeys = new TreeSet<>(Messages.blocks().keySet());
         customBlocks.forEach(block -> allKeys.add(block.key()));
         final Map<String, Usage> result = new TreeMap<>();
         for (final String key : allKeys) {
+            final List<NpcUse> npcList = npcUsers.getOrDefault(key, Map.of()).values().stream()
+                    .sorted(java.util.Comparator.comparing(NpcUse::name).thenComparing(NpcUse::id))
+                    .toList();
             result.put(
                     key,
                     new Usage(
@@ -450,9 +494,37 @@ public final class TranslationBlocksApi {
                             List.copyOf(docUsers.getOrDefault(key, Set.of())),
                             List.copyOf(blockUsers.getOrDefault(key, Set.of())),
                             List.copyOf(announcementUsers.getOrDefault(key, Set.of())),
-                            List.copyOf(templateUsers.getOrDefault(key, Set.of()))));
+                            List.copyOf(templateUsers.getOrDefault(key, Set.of())),
+                            npcList));
         }
         return result;
+    }
+
+    private void collectNpcUsers(final Map<String, Map<UUID, NpcUse>> npcUsers) {
+        for (final Npc npc : npcs.get()) {
+            final String label = !npc.name().en().isBlank()
+                    ? npc.name().en().strip()
+                    : npc.name().de().strip();
+            final NpcUse use = new NpcUse(npc.id(), label.isEmpty() ? npc.id().toString() : label);
+            for (final Dialogue.Step step : npc.dialogue().steps()) {
+                for (final Dialogue.Words page : step.pages()) {
+                    recordNpcBlocks(npcUsers, page, use);
+                }
+                for (final Dialogue.Answer answer : step.answers()) {
+                    recordNpcBlocks(npcUsers, answer.text(), use);
+                }
+            }
+        }
+    }
+
+    private static void recordNpcBlocks(
+            final Map<String, Map<UUID, NpcUse>> npcUsers, final Dialogue.Words words, final NpcUse use) {
+        for (final String ref : blocksIn(words.en(), false)) {
+            npcUsers.computeIfAbsent(ref, ignored -> new LinkedHashMap<>()).put(use.id(), use);
+        }
+        for (final String ref : blocksIn(words.de(), false)) {
+            npcUsers.computeIfAbsent(ref, ignored -> new LinkedHashMap<>()).put(use.id(), use);
+        }
     }
 
     private void collectAnnouncementUsers(
@@ -483,7 +555,7 @@ public final class TranslationBlocksApi {
     }
 
     private static Usage emptyUsage() {
-        return new Usage(List.of(), List.of(), List.of(), List.of(), List.of());
+        return new Usage(List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
     }
 
     private static String validKey(final Context ctx) {

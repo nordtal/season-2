@@ -17,7 +17,12 @@ import { choice, t } from "@/lib/texts"
 import type { Area, Section } from "@/lib/translation-items"
 import type { WorkspaceItem } from "@/components/steward/translations-list"
 import { AskThenAct } from "@/components/steward/ask-then-act"
-import { AdminBlockVersions, BlockImpactDiff, BlockUsageInspector } from "@/components/steward/building-block-panels"
+import {
+  AdminBlockVersions,
+  BlockImpactDiff,
+  BlockUsageInspector,
+  blockUseCount,
+} from "@/components/steward/building-block-panels"
 import type { DocumentSaveHandle } from "@/components/steward/document-save-bar"
 import { ShortcutKeys } from "@/components/steward/kbd"
 import { parseBlockRef, resolveBlockPreview } from "@/components/steward/message-editor/block-utils"
@@ -265,13 +270,7 @@ export function AdminBlockEditor({
   const removeParameter = (id: number) => syncParameters(paramRows.filter((row) => row.id !== id))
   const addParameter = () => syncParameters([...paramRows, { id: nextParamId++, name: "", kind: "text", example: "" }])
 
-  const inUse =
-    block !== undefined &&
-    (block.uses.texts.length > 0 ||
-      block.uses.documents.length > 0 ||
-      block.uses.blocks.length > 0 ||
-      block.uses.announcements.length > 0 ||
-      block.uses.announcementTemplates.length > 0)
+  const inUse = block !== undefined && blockUseCount(block.uses) > 0
 
   const submit = useCallback(
     (onDone?: () => void) => {

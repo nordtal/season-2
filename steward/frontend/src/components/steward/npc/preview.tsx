@@ -77,19 +77,22 @@ function shade(hex: string, factor: number, lighter = false): string {
 /** The requests that measure one step in one language: the name, each page and each answer. */
 export function requestsOf(npc: Npc, step: NpcStep, language: Language): NpcTextMeasureRequest[] {
   return [
-    { text: npc.name[language], kind: "NAME", answers: 0 },
+    { text: npc.name[language], kind: "NAME", answers: 0, language },
     ...step.pages.map((page, index) => ({
       text: page[language],
       kind: "BODY" as const,
       answers: index === step.pages.length - 1 ? step.answers.length : 0,
+      language,
     })),
-    ...step.answers.map((answer) => ({ text: answer.text[language], kind: "ANSWER" as const, answers: 0 })),
+    ...step.answers.map((answer) => ({ text: answer.text[language], kind: "ANSWER" as const, answers: 0, language })),
   ]
 }
 
-/** The lines the panel shows for one page: the fitted ones from Steward, or the raw text until they arrive. */
+/** The lines the panel shows for one page: the fitted ones from Steward, or the raw lines until they arrive. */
 function linesOf(measurement: NpcTextMeasurement | undefined, text: string, limit: number): string[] {
-  if (measurement === undefined) return text === "" ? [] : [text]
+  if (measurement === undefined) {
+    return text === "" ? [] : text.replace(/\r\n?/g, "\n").split("\n").slice(0, limit)
+  }
   return measurement.fitted.slice(0, limit)
 }
 

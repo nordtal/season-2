@@ -47,9 +47,9 @@ export function useNpcMenus() {
 /** The most texts one measurement takes, as the route refuses more. */
 const MEASURED_AT_ONCE = 64
 
-/** How one text is looked up among the measurements: by its place on the panel and the text itself. */
+/** How one text is looked up among the measurements: by its place on the panel, language, and the text itself. */
 export function measureKey(request: NpcTextMeasureRequest): string {
-  return `${request.kind}:${request.answers}:${request.text.slice(0, LONGEST_TEXT)}`
+  return `${request.kind}:${request.answers}:${request.language ?? "en"}:${request.text.slice(0, LONGEST_TEXT)}`
 }
 
 /**

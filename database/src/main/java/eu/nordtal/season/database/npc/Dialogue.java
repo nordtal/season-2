@@ -128,6 +128,12 @@ public record Dialogue(String start, List<Step> steps) {
                 problems.add(new Problem(
                         stepIndex, "next", "Step " + id + " goes on to step " + next + ", which does not exist."));
             }
+            answerProblems(stepIndex, ids, menus, problems);
+            return problems;
+        }
+
+        private void answerProblems(
+                final int stepIndex, final Set<String> ids, final Set<String> menus, final List<Problem> problems) {
             for (int i = 0; i < answers.size(); i++) {
                 final Answer answer = answers.get(i);
                 final String name = "Answer " + (i + 1) + " of step " + id;
@@ -137,6 +143,16 @@ public record Dialogue(String start, List<Step> steps) {
                 if (answer.text().de().isBlank()) {
                     problems.add(new Problem(stepIndex, "answers[" + i + "].de", name + " has no German text."));
                 }
+                if (answer.menu() != null && answer.next() != null) {
+                    problems.add(new Problem(
+                            stepIndex, "answers[" + i + "].menu", name + " opens a menu and also goes on to a step."));
+                }
+                if (answer.menu() != null && !menus.contains(answer.menu())) {
+                    problems.add(new Problem(
+                            stepIndex,
+                            "answers[" + i + "].menu",
+                            name + " opens the menu " + answer.menu() + ", which no server offers."));
+                }
                 if (answer.next() != null && !ids.contains(answer.next())) {
                     problems.add(new Problem(
                             stepIndex,
@@ -144,15 +160,25 @@ public record Dialogue(String start, List<Step> steps) {
                             name + " goes on to step " + answer.next() + ", which does not exist."));
                 }
             }
-            return problems;
         }
     }
 
-    /** An answer the player picks, and the step it leads to; without one the dialogue ends. */
-    public record Answer(Words text, @Nullable String next) {
+    /** An answer the player picks, and the step or menu it leads to; without either the dialogue ends. */
+    public record Answer(
+            Words text, @Nullable String next, @Nullable String menu) {
 
         public Answer {
             Objects.requireNonNull(text, "text");
+        }
+
+        /** Creates an answer leading to a step or ending the dialogue without a menu hand-off. */
+        public Answer(final Words text, final @Nullable String next) {
+            this(text, next, null);
+        }
+
+        /** Returns whether picking this answer hands the player directly to a menu. */
+        public boolean handsOff() {
+            return menu != null;
         }
     }
 

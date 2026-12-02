@@ -516,9 +516,8 @@ export function TranslationsView({
     if (item.customBlock) return item.customBlock.uses
     const key = blockKey(item)
     if (key === undefined) return undefined
-    return (
-      blocksCatalog.data?.blocks.find((b) => b.key === key)?.uses ?? { ...(texts.uses[key] ?? NO_USES), blocks: [] }
-    )
+    const fallback = { ...(texts.uses[key] ?? NO_USES), blocks: [], npcs: [] }
+    return blocksCatalog.data?.blocks.find((b) => b.key === key)?.uses ?? fallback
   }
   const openBlockUsage = open ? fullUsageOf(open) : undefined
   const { resolveAnnouncementLabel, resolveTemplateLabel } = useAnnouncementUsageLabels(openBlockUsage, language)

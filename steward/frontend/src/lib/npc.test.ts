@@ -6,11 +6,15 @@ import {
   addPage,
   addStep,
   addStepAt,
+  answerThenOf,
   arranged,
   blankNpc,
   deleteStep,
+  duplicateNpcDraft,
   inReadingOrder,
   missingCount,
+  moveAnswer,
+  movePage,
   moveStep,
   NODE_WIDTH,
   nodeHeight,
@@ -95,25 +99,25 @@ describe("adding, moving, placing and deleting steps", () => {
     expect(nudged.dialogue.steps[0].y).toBe(100)
     expect(overlapping(nudged.dialogue)).toBe(false)
 
-    // Measured heights govern nudging: a drop leaving a 12px gap stays at the dropped position.
+    // Measured heights govern nudging: a drop leaving at least GAP_Y/2 (14px) clearance stays at the dropped position.
     const sizes = new Map([
       ["a", { width: NODE_WIDTH, height: 120 }],
       ["b", { width: NODE_WIDTH, height: 120 }],
     ])
-    const kept = placeStep(two, "b", 100, 232, sizes)
+    const kept = placeStep(two, "b", 100, 234, sizes)
     expect(kept.dialogue.steps[1].x).toBe(100)
-    expect(kept.dialogue.steps[1].y).toBe(232)
+    expect(kept.dialogue.steps[1].y).toBe(234)
   })
 
   it("adds a linked step below a measured step taller than its estimate", () => {
-    const base = npcOf([step("a", { x: 0, y: 0 }), step("b", { x: NODE_WIDTH + 40, y: 0 })])
+    const base = npcOf([step("a", { x: 0, y: 0 }), step("b", { x: NODE_WIDTH + 64, y: 0 })])
     const sizes = new Map([
       ["a", { width: NODE_WIDTH, height: 140 }],
       ["b", { width: NODE_WIDTH, height: 260 }],
     ])
     const added = addStep(base, "a", sizes)
     const placed = added.npc.dialogue.steps[2]
-    expect(placed.x).toBe(NODE_WIDTH + 40)
+    expect(placed.x).toBe(NODE_WIDTH + 64)
     expect(placed.y).toBeGreaterThanOrEqual(260)
   })
 
@@ -290,6 +294,68 @@ describe("a draft against what is published", () => {
     const reordered = { ...npc, name: { en: "Runa", de: "Runa" } }
     expect(sameNpc(npc, reordered)).toBe(true)
     expect(sameNpc(npc, { ...npc, name: { de: "Runa", en: "Runas" } })).toBe(false)
+  })
+})
+
+describe("reordering, answer menus, duplication and DAG auto-layout", () => {
+  it("reorders pages and answers cleanly", () => {
+    const base = npcOf([
+      step("a", {
+        pages: [
+          { en: "P1", de: "P1" },
+          { en: "P2", de: "P2" },
+          { en: "P3", de: "P3" },
+        ],
+        answers: [
+          { text: { en: "A1", de: "A1" }, next: "b" },
+          { text: { en: "A2", de: "A2" }, menu: "wheel" },
+        ],
+      }),
+    ])
+    const movedPage = movePage(base, "a", 2, 0)
+    expect(movedPage.dialogue.steps[0].pages.map((p) => p.en)).toEqual(["P3", "P1", "P2"])
+    const movedAnswer = moveAnswer(base, "a", 1, 0)
+    expect(movedAnswer.dialogue.steps[0].answers.map((a) => a.text.en)).toEqual(["A2", "A1"])
+    expect(answerThenOf(movedAnswer.dialogue.steps[0].answers[0])).toEqual({ to: "menu", menu: "wheel" })
+  })
+
+  it("supports direct menu handoffs on answers and flags unknown menus", () => {
+    const base = npcOf([step("a", { answers: [{ text: { en: "Spin", de: "Drehen" } }] })])
+    const withMenu = setAnswerThen(base, "a", 0, { to: "menu", menu: "wheel" })
+    expect(answerThenOf(withMenu.dialogue.steps[0].answers[0])).toEqual({ to: "menu", menu: "wheel" })
+    expect(problemsOf(withMenu, undefined, [{ key: "wheel", hint: { en: "Wheel", de: "Rad" } }])).toEqual([])
+    expect(problemsOf(withMenu, undefined, [])).toEqual([
+      { problem: "answer-menu-unknown", step: "a", answer: 0, menu: "wheel" },
+    ])
+  })
+
+  it("duplicates an NPC as an unpublished draft with cleared position and unique name", () => {
+    const original = npcOf([step("a")])
+    const first = duplicateNpcDraft(original, "copy-1", [original])
+    expect(first.name.en).toBe("Runa (Copy)")
+    expect(first.place.world).toBe("")
+    const second = duplicateNpcDraft(original, "copy-2", [original, first])
+    expect(second.name.en).toBe("Runa (Copy 2)")
+  })
+
+  it("lays out branching DAGs with longest-path columns and zero overlaps", () => {
+    const branching = npcOf([
+      step("a", {
+        answers: [
+          { text: { en: "Short", de: "Kurz" }, next: "c" },
+          { text: { en: "Long", de: "Lang" }, next: "b" },
+        ],
+      }),
+      step("b", { next: "c" }),
+      step("c"),
+      step("orphan"),
+    ])
+    const laidOut = arranged(branching)
+    expect(overlapping(laidOut.dialogue)).toBe(false)
+    const byId = new Map(laidOut.dialogue.steps.map((s) => [s.id, s]))
+    expect(byId.get("a")!.x).toBeLessThan(byId.get("b")!.x)
+    expect(byId.get("b")!.x).toBeLessThan(byId.get("c")!.x)
+    expect(byId.get("orphan")!.y).toBeGreaterThan(byId.get("a")!.y)
   })
 })
 

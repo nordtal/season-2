@@ -16,6 +16,8 @@ import {
 import { useNavigation } from "@/app/navigation"
 import { RUN_KIND_SEARCH_TERMS } from "@/app/run-search-terms"
 import type { ConfigLocation, PluginFile, Run, Service } from "@/lib/api"
+import { npcPath } from "@/lib/npc-paths"
+import { useNpcs } from "@/lib/queries-npcs"
 import { runPath } from "@/lib/run-path"
 import { dateTime } from "@/lib/format"
 import { useConfigs, usePluginFilesOf, useRuns, useServices, useTranslationSearch } from "@/lib/queries"
@@ -92,6 +94,7 @@ export function CommandPalette() {
   const navigate = useNavigate()
   const groups = useNavigation()
   const runs = useRuns(20, open).data ?? []
+  const npcs = useNpcs(open).data ?? []
 
   const configs = useConfigs(open)
   const locations = configs.data ?? NO_CONFIGS
@@ -239,6 +242,36 @@ export function CommandPalette() {
             <span className="min-w-0 flex-1 truncate">{t("steward.shell.page", { page: "account" })}</span>
           </CommandItem>
         </CommandGroup>
+        {npcs.length > 0 ? (
+          <>
+            <CommandSeparator />
+            <CommandGroup heading={t("steward.npcs.title")}>
+              {npcs.map((view) => {
+                const name = view.npc.name.en.trim() || view.npc.name.de.trim() || t("steward.npcs.unnamed")
+                const german = view.npc.name.de.trim()
+                const world = view.npc.place.world.trim()
+                return (
+                  <CommandItem
+                    key={`npc-${view.npc.id}`}
+                    value={`npc-${view.npc.id}`}
+                    keywords={[
+                      searchValue(name, [german !== name ? german : "", world, "npc"].filter(Boolean).join(" ")),
+                    ]}
+                    onSelect={() => {
+                      setOpen(false)
+                      void navigate(npcPath(view.npc.id))
+                    }}
+                    className="min-h-control gap-2.5"
+                  >
+                    <TERM_ICON.npc aria-hidden className="size-4 text-muted-foreground" />
+                    <span className="min-w-0 flex-1 truncate">{name}</span>
+                    {world !== "" ? <HitDetail text={world} /> : null}
+                  </CommandItem>
+                )
+              })}
+            </CommandGroup>
+          </>
+        ) : null}
         {runs.length > 0 ? (
           <>
             <CommandSeparator />
@@ -325,10 +358,9 @@ export function CommandPalette() {
                     onSelect={() => {
                       setOpen(false)
                       const jump = { file: hit.location.path, path: hit.entry.path }
-                      const home = settingHome(hit.location)
+                      const home = settingHome(hit.location, jump.file === DIALOGUE_FILE ? jump.path : undefined)
                       if (home.to === "/npcs") {
-                        setPendingJump(DIALOGUE_FILE, jump)
-                        void navigate({ to: "/npcs" })
+                        void navigate({ to: home.to, search: home.search })
                         return
                       }
                       const target = topic

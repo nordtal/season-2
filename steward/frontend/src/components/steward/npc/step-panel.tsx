@@ -1,32 +1,24 @@
-import {
-  CaretDownIcon,
-  CaretLeftIcon,
-  CaretRightIcon,
-  CaretUpIcon,
-  PlusIcon,
-  TrashIcon,
-  XIcon,
-} from "@/components/ui/icons"
-import { useId, type KeyboardEvent, type ReactNode } from "react"
+import { CaretDownIcon, CaretUpIcon, PlusIcon, XIcon } from "@/components/ui/icons"
+import { useId, type ReactNode } from "react"
 
 import type { Npc, NpcAnswer, NpcMenu, NpcStep, NpcTextMeasurement } from "@/lib/api"
 import {
   type Language,
   type Then,
   LANGUAGES,
-  LONGEST_TEXT,
   MOST_ANSWERS,
   MOST_PAGES,
   addAnswer,
   addPage,
+  answerThenOf,
   labelOf,
-  missingCount,
+  moveAnswer,
+  movePage,
   ordered,
   removeAnswer,
   removePage,
   setAnswerText,
   setAnswerThen,
-  setStart,
   setStepPageText,
   setThen,
   stepNumbers,
@@ -36,15 +28,68 @@ import {
 import { measureKey } from "@/lib/queries-npcs"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
-import { DialoguePreview, useKept } from "@/components/steward/npc/preview"
+import type { Fill } from "@/components/steward/message-editor/examples"
+import type { Tones } from "@/components/steward/message-editor/preview"
+import { RichField } from "@/components/steward/message-editor/rich-field"
+import { useKept } from "@/components/steward/npc/preview"
 import type { SourcePort } from "@/components/steward/npc/step-node"
 export { useKept }
+export { InspectorEmpty, InspectorHeader, InspectorPreview } from "@/components/steward/npc/inspector-chrome"
 import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Textarea } from "@/components/ui/textarea"
+
+const EMPTY_FILL: Fill = (name) => `{${name}}`
+const EMPTY_TONES: Tones = {}
+const EMPTY_KINDS: Record<string, string[]> = {}
+
+function ReorderButtons({
+  upLabel,
+  downLabel,
+  canUp,
+  canDown,
+  onUp,
+  onDown,
+}: {
+  upLabel: string
+  downLabel: string
+  canUp: boolean
+  canDown: boolean
+  onUp: () => void
+  onDown: () => void
+}) {
+  return (
+    <>
+      <Hint tip={upLabel}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          className="tap-target shrink-0"
+          disabled={!canUp}
+          aria-label={upLabel}
+          onClick={onUp}
+        >
+          <CaretUpIcon aria-hidden />
+        </Button>
+      </Hint>
+      <Hint tip={downLabel}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          className="tap-target shrink-0"
+          disabled={!canDown}
+          aria-label={downLabel}
+          onClick={onDown}
+        >
+          <CaretDownIcon aria-hidden />
+        </Button>
+      </Hint>
+    </>
+  )
+}
 
 /** The inspector of the selected step: its bilingual pages, what follows, its numbered answers, and its collapsible preview. */
 
@@ -131,38 +176,36 @@ function StepPageText({
   const text = step.pages[pageIndex]?.[language] ?? ""
   const answers = pageIndex === step.pages.length - 1 ? step.answers.length : 0
   const measurement = useKept(
-    text === "" ? undefined : measured?.get(measureKey({ text, kind: "BODY", answers })),
+    text === "" ? undefined : measured?.get(measureKey({ text, kind: "BODY", answers, language })),
     text === "" ? "" : `${step.id}:${pageIndex}:${language}:${answers}`,
   )
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && onQuickNext) {
-      event.preventDefault()
-      onQuickNext()
-    }
-  }
+  const label = t("steward.npcs.language", { language })
   return (
     <div className="flex flex-col gap-1">
       <Label htmlFor={id} className="text-xs font-normal text-muted-foreground">
-        {t("steward.npcs.language", { language })}
+        {label}
       </Label>
-      <Textarea
-        id={id}
-        lang={language}
-        rows={2}
-        data-focus-field={`step-text:${step.id}:${pageIndex}:${language}`}
-        value={text}
-        maxLength={LONGEST_TEXT}
-        className={cn(
-          "min-h-10 max-h-36 flex-1 resize-none overflow-y-auto py-1 text-sm max-md:text-base",
-          measurement && !measurement.fits && "border-warning",
-        )}
-        onFocus={onFocus}
-        onKeyDown={onKeyDown}
-        onChange={(event) =>
-          edit((npc) => setStepPageText(npc, step.id, pageIndex, language, event.target.value), {
+      <RichField
+        text={text}
+        stored={text}
+        onText={(value) =>
+          edit((npc) => setStepPageText(npc, step.id, pageIndex, language, value), {
             coalesce: `step-text:${step.id}:${pageIndex}:${language}`,
           })
         }
+        format="PLAIN"
+        args={[]}
+        fill={EMPTY_FILL}
+        tones={EMPTY_TONES}
+        kinds={EMPTY_KINDS}
+        label={label}
+        language={language}
+        revision={`${step.id}:${pageIndex}:${language}`}
+        warning={measurement !== undefined && !measurement.fits}
+        compact
+        focusField={`step-text:${step.id}:${pageIndex}:${language}`}
+        onFocus={onFocus}
+        onQuickNext={onQuickNext}
       />
       <Room measurement={measurement} />
     </div>
@@ -287,37 +330,36 @@ function AnswerInput({
 }) {
   const id = useId()
   const warningId = `${id}-warning`
-  // An answer is one line in the game, so the field wraps a long text to show it whole but takes no line break.
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== "Enter") return
-    event.preventDefault()
-    if ((event.metaKey || event.ctrlKey) && onQuickNext) onQuickNext()
-  }
+  const text = answer.text[language]
   return (
     <>
       <Label htmlFor={id} className="text-xs font-normal text-muted-foreground">
         {t("steward.npcs.language", { language })}
       </Label>
-      <Textarea
-        id={id}
-        aria-describedby={wide ? warningId : undefined}
-        lang={language}
-        rows={1}
-        data-focus-field={`answer-text:${step.id}:${index}:${language}`}
-        aria-label={t("steward.npcs.answer-text", { index: index + 1, language })}
-        value={answer.text[language]}
-        maxLength={LONGEST_TEXT}
-        className={cn("min-h-8 max-h-24 min-w-0 resize-none overflow-y-auto py-1", wide && "border-warning")}
-        onKeyDown={onKeyDown}
-        onChange={(event) =>
-          edit(
-            (draft) => setAnswerText(draft, step.id, index, language, event.target.value.replace(/\s*\n\s*/g, " ")),
-            {
+      <div className="min-w-0">
+        <RichField
+          text={text}
+          stored={text}
+          onText={(value) =>
+            edit((draft) => setAnswerText(draft, step.id, index, language, value.replace(/\s*\n\s*/g, " ")), {
               coalesce: `answer-text:${step.id}:${index}:${language}`,
-            },
-          )
-        }
-      />
+            })
+          }
+          format="PLAIN"
+          args={[]}
+          fill={EMPTY_FILL}
+          tones={EMPTY_TONES}
+          kinds={EMPTY_KINDS}
+          label={t("steward.npcs.answer-text", { index: index + 1, language })}
+          language={language}
+          revision={`${step.id}:answer:${index}:${language}`}
+          warning={wide}
+          compact
+          singleLine
+          focusField={`answer-text:${step.id}:${index}:${language}`}
+          onQuickNext={onQuickNext}
+        />
+      </div>
       {wide ? (
         <p id={warningId} role="status" className="col-start-2 text-xs text-warning">
           {t("steward.npcs.cut-width")}
@@ -327,12 +369,14 @@ function AnswerInput({
   )
 }
 
-/** One numbered answer card: English input, German input, labelled Leads to picker, and Remove. */
+/** One numbered answer card: English input, German input, labelled Leads to picker, reorder controls, and Remove. */
 function AnswerCard({
   npc,
   step,
+  menus,
   answer,
   index,
+  total,
   measured,
   edit,
   onQuickNext,
@@ -340,17 +384,23 @@ function AnswerCard({
 }: {
   npc: Npc
   step: NpcStep
+  menus: NpcMenu[]
   answer: NpcAnswer
   index: number
+  total: number
   measured: Measured
   edit: Edit
   onQuickNext?: () => void
   onAddLinked: (stepId: string, port: SourcePort) => void
 }) {
   const fitsEn =
-    answer.text.en === "" ? true : measured?.get(measureKey({ text: answer.text.en, kind: "ANSWER", answers: 0 }))?.fits
+    answer.text.en === ""
+      ? true
+      : measured?.get(measureKey({ text: answer.text.en, kind: "ANSWER", answers: 0, language: "en" }))?.fits
   const fitsDe =
-    answer.text.de === "" ? true : measured?.get(measureKey({ text: answer.text.de, kind: "ANSWER", answers: 0 }))?.fits
+    answer.text.de === ""
+      ? true
+      : measured?.get(measureKey({ text: answer.text.de, kind: "ANSWER", answers: 0, language: "de" }))?.fits
   const wideEn = useKept(fitsEn, `${step.id}:${index}:en`) === false
   const wideDe = useKept(fitsDe, `${step.id}:${index}:de`) === false
   return (
@@ -359,18 +409,30 @@ function AnswerCard({
         <span className="text-xs font-medium font-heading text-muted-foreground tnum">
           {t("steward.npcs.answer-number", { index: index + 1 })}
         </span>
-        <Hint tip={t("steward.npcs.remove-answer", { index: index + 1 })}>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="tap-target shrink-0"
-            aria-label={t("steward.npcs.remove-answer", { index: index + 1 })}
-            onClick={() => edit((draft) => removeAnswer(draft, step.id, index))}
-          >
-            <XIcon aria-hidden />
-          </Button>
-        </Hint>
+        <div className="flex items-center gap-0.5">
+          {total > 1 ? (
+            <ReorderButtons
+              upLabel={t("steward.npcs.move-answer-up", { index: index + 1 })}
+              downLabel={t("steward.npcs.move-answer-down", { index: index + 1 })}
+              canUp={index > 0}
+              canDown={index < total - 1}
+              onUp={() => edit((draft) => moveAnswer(draft, step.id, index, index - 1))}
+              onDown={() => edit((draft) => moveAnswer(draft, step.id, index, index + 1))}
+            />
+          ) : null}
+          <Hint tip={t("steward.npcs.remove-answer", { index: index + 1 })}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="tap-target shrink-0"
+              aria-label={t("steward.npcs.remove-answer", { index: index + 1 })}
+              onClick={() => edit((draft) => removeAnswer(draft, step.id, index))}
+            >
+              <XIcon aria-hidden />
+            </Button>
+          </Hint>
+        </div>
       </div>
       <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5">
         <AnswerInput
@@ -394,8 +456,10 @@ function AnswerCard({
         <span className="text-xs text-muted-foreground">{t("steward.npcs.leads-to")}</span>
         <ThenPicker
           label={t("steward.npcs.answer-then", { index: index + 1 })}
-          then={answer.next === undefined ? { to: "end" } : { to: "step", step: answer.next }}
+          then={answerThenOf(answer)}
           npc={npc}
+          menus={menus}
+          focusField={`answer-then:${step.id}:${index}`}
           className="h-8"
           onThen={(then) => edit((draft) => setAnswerThen(draft, step.id, index, then))}
           onNew={() => onAddLinked(step.id, index)}
@@ -408,6 +472,7 @@ function AnswerCard({
 function Answers({
   npc,
   step,
+  menus,
   measured,
   edit,
   onQuickNext,
@@ -416,6 +481,7 @@ function Answers({
 }: {
   npc: Npc
   step: NpcStep
+  menus: NpcMenu[]
   measured: Measured
   edit: Edit
   onQuickNext?: () => void
@@ -431,8 +497,10 @@ function Answers({
           key={index}
           npc={npc}
           step={step}
+          menus={menus}
           answer={answer}
           index={index}
+          total={step.answers.length}
           measured={measured}
           edit={edit}
           onQuickNext={onQuickNext}
@@ -495,18 +563,34 @@ export function StepPanel({
                 <span className="text-xs font-medium text-muted-foreground">
                   {t("steward.npcs.page", { number: pageIndex + 1 })}
                 </span>
-                <Hint tip={t("steward.npcs.remove-page", { index: pageIndex + 1 })}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    className="tap-target shrink-0"
-                    aria-label={t("steward.npcs.remove-page", { index: pageIndex + 1 })}
-                    onClick={() => edit((draft) => removePage(draft, step.id, pageIndex))}
-                  >
-                    <XIcon aria-hidden />
-                  </Button>
-                </Hint>
+                <div className="flex items-center gap-0.5">
+                  <ReorderButtons
+                    upLabel={t("steward.npcs.move-page-up", { index: pageIndex + 1 })}
+                    downLabel={t("steward.npcs.move-page-down", { index: pageIndex + 1 })}
+                    canUp={pageIndex > 0}
+                    canDown={pageIndex < step.pages.length - 1}
+                    onUp={() => {
+                      edit((draft) => movePage(draft, step.id, pageIndex, pageIndex - 1))
+                      onSelectPage(pageIndex - 1)
+                    }}
+                    onDown={() => {
+                      edit((draft) => movePage(draft, step.id, pageIndex, pageIndex + 1))
+                      onSelectPage(pageIndex + 1)
+                    }}
+                  />
+                  <Hint tip={t("steward.npcs.remove-page", { index: pageIndex + 1 })}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      className="tap-target shrink-0"
+                      aria-label={t("steward.npcs.remove-page", { index: pageIndex + 1 })}
+                      onClick={() => edit((draft) => removePage(draft, step.id, pageIndex))}
+                    >
+                      <XIcon aria-hidden />
+                    </Button>
+                  </Hint>
+                </div>
               </div>
             ) : null}
             <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
@@ -564,6 +648,7 @@ export function StepPanel({
       <Answers
         npc={npc}
         step={step}
+        menus={menus}
         measured={measured}
         edit={edit}
         onQuickNext={onQuickNext}
@@ -571,168 +656,5 @@ export function StepPanel({
         onFocusField={onFocusField}
       />
     </div>
-  )
-}
-
-/** Header bar at the top of the inspector naming the selected step and its step-level actions. */
-export function InspectorHeader({
-  npc,
-  step,
-  number,
-  edit,
-  onDeleteStep,
-  onClose,
-}: {
-  npc: Npc
-  step: NpcStep
-  number: number
-  edit: Edit
-  onDeleteStep: (id: string) => void
-  /** Closes the dialog the inspector sits in, beside the step-level actions. */
-  onClose?: () => void
-}) {
-  return (
-    <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2">
-      <h2 className="truncate text-heading font-semibold font-heading text-foreground tnum">
-        {t("steward.npcs.step-number", { number })}
-      </h2>
-      <div className="flex shrink-0 items-center gap-1">
-        {npc.dialogue.start === step.id ? null : (
-          <Button type="button" variant="ghost" size="sm" onClick={() => edit((draft) => setStart(draft, step.id))}>
-            {t("steward.npcs.start-here")}
-          </Button>
-        )}
-        {npc.dialogue.steps.length <= 1 ? null : (
-          <Button type="button" variant="ghost" size="sm" onClick={() => onDeleteStep(step.id)}>
-            <TrashIcon aria-hidden />
-            {t("steward.npcs.delete-step")}
-          </Button>
-        )}
-        {onClose ? (
-          <Hint tip={t("steward.form.close")}>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label={t("steward.form.close")} onClick={onClose}>
-              <XIcon aria-hidden />
-            </Button>
-          </Hint>
-        ) : null}
-      </div>
-    </div>
-  )
-}
-
-/** Shown in the inspector when no step is selected: dialogue counts only. */
-export function InspectorEmpty({ npc }: { npc: Npc }) {
-  const entries = ordered(npc.dialogue)
-  const missing = entries.reduce((sum, { step }) => sum + missingCount(step), 0)
-  const unlinked = entries.filter((entry) => !entry.linked).length
-  return (
-    <div className="flex flex-col">
-      <div className="flex shrink-0 items-center border-b px-3 py-2.5">
-        <h2 className="text-heading font-semibold font-heading text-foreground">{t("steward.npcs.graph")}</h2>
-      </div>
-      <dl className="grid grid-cols-3 gap-3 p-3">
-        <div className="flex flex-col gap-1 rounded-md bg-secondary/50 p-3">
-          <dt className="text-xs font-heading text-muted-foreground">{t("steward.npcs.steps")}</dt>
-          <dd className="text-title font-semibold tnum">{entries.length}</dd>
-        </div>
-        <div className="flex flex-col gap-1 rounded-md bg-secondary/50 p-3">
-          <dt className="text-xs font-heading text-muted-foreground">{t("steward.npcs.summary-missing")}</dt>
-          <dd className={cn("text-title font-semibold tnum", missing > 0 && "text-destructive")}>{missing}</dd>
-        </div>
-        <div className="flex flex-col gap-1 rounded-md bg-secondary/50 p-3">
-          <dt className="text-xs font-heading text-muted-foreground">{t("steward.npcs.summary-unlinked")}</dt>
-          <dd className={cn("text-title font-semibold tnum", unlinked > 0 && "text-warning")}>{unlinked}</dd>
-        </div>
-      </dl>
-    </div>
-  )
-}
-
-/** Sticky collapsible preview docked at the bottom of the inspector, following canvas language and focused page. */
-export function InspectorPreview({
-  npc,
-  step,
-  pageIndex,
-  language,
-  measured,
-  open,
-  onToggle,
-  onSelectPage,
-}: {
-  npc: Npc
-  step: NpcStep
-  pageIndex: number
-  language: Language
-  measured: Measured
-  open: boolean
-  onToggle: () => void
-  onSelectPage: (pageIndex: number) => void
-}) {
-  const Caret = open ? CaretDownIcon : CaretUpIcon
-  const clampedPage = Math.min(pageIndex, step.pages.length - 1)
-  return (
-    <section className="shrink-0 border-t bg-popover px-3 py-1">
-      <div className="flex items-center justify-between gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="-ml-1.5 text-muted-foreground"
-          aria-expanded={open}
-          onClick={onToggle}
-        >
-          <Caret aria-hidden />
-          {t("steward.npcs.preview")}
-        </Button>
-        {open && step.pages.length > 1 ? (
-          step.pages.length > 8 ? (
-            <div className="flex items-center gap-1">
-              <Hint tip={t("steward.npcs.previous-page")}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  disabled={clampedPage <= 0}
-                  aria-label={t("steward.npcs.previous-page")}
-                  onClick={() => onSelectPage(Math.max(0, clampedPage - 1))}
-                >
-                  <CaretLeftIcon aria-hidden />
-                </Button>
-              </Hint>
-              <span className="min-w-10 text-center text-xs text-muted-foreground tnum">
-                {t("steward.npcs.page-of", { current: clampedPage + 1, total: step.pages.length })}
-              </span>
-              <Hint tip={t("steward.npcs.next-page")}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  disabled={clampedPage >= step.pages.length - 1}
-                  aria-label={t("steward.npcs.next-page")}
-                  onClick={() => onSelectPage(Math.min(step.pages.length - 1, clampedPage + 1))}
-                >
-                  <CaretRightIcon aria-hidden />
-                </Button>
-              </Hint>
-            </div>
-          ) : (
-            <Tabs value={String(clampedPage)} onValueChange={(value) => onSelectPage(Number(value))}>
-              <TabsList>
-                {step.pages.map((_, index) => (
-                  <TabsTrigger key={index} value={String(index)} className="px-2 text-xs tnum">
-                    {index + 1}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
-          )
-        ) : null}
-      </div>
-      {open ? (
-        <div className="mt-1">
-          <DialoguePreview npc={npc} step={step} pageIndex={pageIndex} language={language} measured={measured} />
-        </div>
-      ) : null}
-    </section>
   )
 }

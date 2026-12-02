@@ -51,7 +51,7 @@ import { type SourcePort, StepCanvas, type TooLong, parseEdgeId } from "@/compon
 import { NpcHeaderActions } from "@/components/steward/npc/header-actions"
 import { requestsOf } from "@/components/steward/npc/preview"
 import type { IssueTarget } from "@/components/steward/npc/problems"
-import { NpcSettings } from "@/components/steward/npc/settings"
+import { NpcSettings, useNpcPlaceInput } from "@/components/steward/npc/settings"
 import { NarrowDialogueView } from "@/components/steward/npc/step-list"
 import { InspectorEmpty, InspectorHeader, InspectorPreview, StepPanel } from "@/components/steward/npc/step-panel"
 import { NpcVersions } from "@/components/steward/npc/versions"
@@ -170,6 +170,9 @@ function Editor({
     published,
     sending,
   })
+
+  const placeInput = useNpcPlaceInput(npc.place, edit)
+  const invalidCoordinates = placeInput.invalid.length > 0
 
   const selectedStep = picked === null ? undefined : stepOf(npc.dialogue, picked)
   const title = npcTitle(npc)
@@ -308,7 +311,9 @@ function Editor({
   const handleQuickNext = useCallback(() => {
     if (!selectedStep) return
     if (selectedStep.answers.length > 0) {
-      const openIndex = selectedStep.answers.findIndex((answer) => answer.next === undefined)
+      const openIndex = selectedStep.answers.findIndex(
+        (answer) => answer.next === undefined && answer.menu === undefined,
+      )
       if (openIndex >= 0) handleAddLinked(selectedStep.id, openIndex)
       else handleAddStepToolbar()
       return
@@ -409,6 +414,8 @@ function Editor({
           focusField(`step-text:${item.step}:${item.page}:${item.language}`)
         } else if (item.problem === "answer-text") {
           focusField(`answer-text:${item.step}:${item.answer}:${item.language}`)
+        } else if (item.problem === "answer-menu-unknown") {
+          focusField(`answer-then:${item.step}:${item.answer}`)
         } else {
           focusField(`step-then:${item.step}`)
         }
@@ -431,6 +438,7 @@ function Editor({
   )
 
   const send = (version: number) => {
+    if (invalidCoordinates) return
     if (problems.length > 0) {
       setProblemsOpen(true)
       return
@@ -500,10 +508,8 @@ function Editor({
     )
   }
 
-  const displayDialogue = useMemo(
-    () => (overlapping(npc.dialogue, measuredSizes) ? arranged(npc, measuredSizes).dialogue : npc.dialogue),
-    [npc, measuredSizes],
-  )
+  // Deterministic hierarchical DAG auto-layout is the default layout so cards never overlap or churn manual x/y.
+  const displayDialogue = useMemo(() => arranged(npc, measuredSizes).dialogue, [npc, measuredSizes])
   const live = published?.version ?? 0
   const selectedNumber = selectedStep ? (stepNumbers(npc.dialogue).get(selectedStep.id) ?? 1) : 1
 
@@ -587,6 +593,7 @@ function Editor({
               playing={playing}
               starting={starting}
               publishing={publish.isPending}
+              invalidCoordinates={invalidCoordinates}
               problems={problems}
               warnings={warnings}
               problemsOpen={problemsOpen}
@@ -698,6 +705,7 @@ function Editor({
             published={published?.npc}
             measured={measured}
             edit={edit}
+            placeInput={placeInput}
             onDelete={() =>
               remove.mutateAsync(npc.id).then(() => {
                 clearHistory()
@@ -720,6 +728,7 @@ function Editor({
             const restored = version.npc ?? (version.dialogue ? { ...npc, dialogue: version.dialogue } : undefined)
             if (restored === undefined) return
             clearHistory()
+            placeInput.reset(restored.place)
             applyEdit(() => restored, { record: false })
             setPicked(restored.dialogue.start)
             setSelectedEdge(null)
@@ -740,6 +749,7 @@ function Editor({
         destructive
         act={() => {
           clearHistory()
+          placeInput.reset(published?.npc.place)
           setNpcDraft(npc.id, undefined)
           if (live === 0) void navigate({ ...NPCS_PATH, replace: true })
         }}
@@ -753,13 +763,14 @@ function Editor({
         action={t("steward.npcs.load-live", { live })}
         act={() => {
           clearHistory()
+          placeInput.reset(published?.npc.place)
           setNpcDraft(npc.id, undefined)
         }}
       >
         <Button
           type="button"
           variant="outline"
-          disabled={publish.isPending || live === base}
+          disabled={publish.isPending || live === base || invalidCoordinates}
           onClick={() => send(live)}
         >
           {t("steward.npcs.overwrite", { live })}

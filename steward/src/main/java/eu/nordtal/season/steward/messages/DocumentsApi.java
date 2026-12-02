@@ -525,6 +525,14 @@ public final class DocumentsApi {
         return values -> new GameDocument(drawing.game(), applied, Viewer.of(Locales.DEFAULT), values).plainLine();
     }
 
+    /** Resolves building blocks and environment values in a plain-text template for {@code locale}. */
+    public String plainText(final Locale locale, final String text) {
+        if (!text.contains("{")) {
+            return text;
+        }
+        return renderer(languages()).messages().formatPlain(Viewer.of(locale), text, "npc");
+    }
+
     /** Returns the network's languages, the default first. */
     List<Locale> languages() {
         return MessagesApi.languages(settings).stream().map(Locales::parse).toList();

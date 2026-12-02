@@ -1,7 +1,7 @@
 import { CheckIcon, InfoIcon, PlusIcon, XIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import type { Icon } from "@/components/ui/icons"
-import { type ReactNode, createContext, use, useMemo, useState } from "react"
+import { type ReactNode, createContext, use, useMemo, useRef, useState } from "react"
 
 import type { ConfigReference, GameIcons } from "@/lib/api"
 import {
@@ -10,6 +10,7 @@ import {
   choiceFor,
   gameChoices,
   guildChoices,
+  guildRoleChoices,
   isGameReference,
   matching,
   namespacesOf,
@@ -17,7 +18,7 @@ import {
   registryOf,
   worldChoices,
 } from "@/lib/references"
-import { useGameData, useGuildChannels, usePeople } from "@/lib/queries"
+import { useGameData, useGuildChannels, useGuildRoles, usePeople } from "@/lib/queries"
 import { GameIcon } from "@/components/steward/game-icon"
 import { Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
@@ -53,17 +54,31 @@ export function useChoices(
 ): { choices: Choices; icons?: GameIcons; pending: boolean } {
   const kind = reference.to
   const isDiscordChannel = kind === "DISCORD_CHANNEL" || kind === "DISCORD_TEXT_CHANNEL" || kind === "DISCORD_CATEGORY"
+  const isDiscordRole = kind === "DISCORD_ROLE"
   const game = useGameData(isGameReference(reference))
   const channels = useGuildChannels(isDiscordChannel)
+  const roles = useGuildRoles(isDiscordRole)
   const people = usePeople(kind === "DISCORD_USER")
   const service = use(SettingsService)
   const choices = useMemo(() => {
     if (isDiscordChannel) return guildChoices(channels.data, kind)
+    if (isDiscordRole) return guildRoleChoices(roles.data)
     if (kind === "DISCORD_USER") return peopleChoices(people.data)
     if (kind === "WORLD") return worldChoices(game.data, service)
     return gameChoices(game.data, registryOf(reference, game.data, sibling), reference.except)
-  }, [isDiscordChannel, kind, reference, sibling, service, game.data, channels.data, people.data])
-  const asked = isDiscordChannel ? channels : kind === "DISCORD_USER" ? people : game
+  }, [
+    isDiscordChannel,
+    isDiscordRole,
+    kind,
+    reference,
+    sibling,
+    service,
+    game.data,
+    channels.data,
+    roles.data,
+    people.data,
+  ])
+  const asked = isDiscordChannel ? channels : isDiscordRole ? roles : kind === "DISCORD_USER" ? people : game
   return { choices, icons: game.data?.icons, pending: asked.isPending }
 }
 
@@ -278,7 +293,9 @@ export function ReferencePicker({
 }) {
   const { choices, icons, pending } = useChoices(reference, sibling)
   const [open, setOpen] = useState(false)
+  const isRole = reference.to === "DISCORD_ROLE"
 
+  if (pending && isRole) return typed
   if (pending) return <Skeleton className={multi ? "h-8 w-24" : "h-9 w-full"} />
 
   if (choices.unavailable !== undefined && choices.choices.length === 0) {
@@ -344,6 +361,7 @@ export function ReferencePicker({
           multi={multi}
           clearable={!multi && reference.optional && values.some((value) => value !== "")}
           hideInlineId={isSnowflakeRef}
+          keyboardSearch={isRole}
           action={action === undefined ? undefined : <PickerClose value={() => setOpen(false)}>{action}</PickerClose>}
           onPick={pick}
           onAddAll={(ids) => onChange([...values, ...ids.filter((candidate) => !values.includes(candidate))])}
@@ -359,19 +377,23 @@ export function ReferencePicker({
   if (multi) {
     return (
       <div className="flex flex-wrap items-center gap-1.5">
-        {values.map((value, index) => (
-          <Chip
-            key={`${value}-${index}`}
-            value={value}
-            choice={known(value)}
-            icons={icons}
-            registry={choices.registry}
-            disabled={disabled}
-            onRemove={() => onChange(values.filter((_, at) => at !== index))}
-          />
-        ))}
+        {isRole ? (
+          <div className="w-full">{typed}</div>
+        ) : (
+          values.map((value, index) => (
+            <Chip
+              key={`${value}-${index}`}
+              value={value}
+              choice={known(value)}
+              icons={icons}
+              registry={choices.registry}
+              disabled={disabled}
+              onRemove={() => onChange(values.filter((_, at) => at !== index))}
+            />
+          ))
+        )}
         <Button
-          id={id}
+          id={isRole ? undefined : id}
           type="button"
           variant="outline"
           size="sm"
@@ -389,8 +411,8 @@ export function ReferencePicker({
 
   const value = values[0] ?? ""
   const choice = value === "" ? undefined : known(value)
-  // The people roster is capped at one page, so a Discord user setting keeps manual ID entry alongside the picker.
-  if (reference.to === "DISCORD_USER") {
+  // The roster is capped at one page, and the bot can create roles by name.
+  if (reference.to === "DISCORD_USER" || isRole) {
     return (
       <div className="flex min-w-0 items-center gap-1.5">
         <div className="min-w-0 flex-1">{typed}</div>
@@ -457,6 +479,7 @@ function Options({
   multi,
   clearable,
   hideInlineId = false,
+  keyboardSearch = false,
   action,
   onPick,
   onAddAll,
@@ -469,12 +492,14 @@ function Options({
   multi: boolean
   clearable: boolean
   hideInlineId?: boolean
+  keyboardSearch?: boolean
   action?: ReactNode
   onPick: (choice: Choice) => void
   onAddAll: (ids: string[]) => void
   onClear: () => void
 }) {
   const [query, setQuery] = useState("")
+  const firstResult = useRef<HTMLButtonElement>(null)
   const [namespace, setNamespace] = useState(ALL)
   const [tag, setTag] = useState(ALL)
   const namespaces = useMemo(() => namespacesOf(choices.choices), [choices.choices])
@@ -492,7 +517,21 @@ function Options({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <FilterBar>
-        <SearchField value={query} onValueChange={setQuery} label={t("steward.settings.search-in", { what: label })} />
+        <SearchField
+          value={query}
+          onValueChange={setQuery}
+          label={t("steward.settings.search-in", { what: label })}
+          onKeyDown={
+            keyboardSearch
+              ? (event) => {
+                  if (event.key === "ArrowDown" && firstResult.current) {
+                    event.preventDefault()
+                    firstResult.current.focus()
+                  }
+                }
+              : undefined
+          }
+        />
         {action}
       </FilterBar>
       {/* A tag filters only where it adds a whole tag at once: a picker of one value leaves it out. */}
@@ -561,11 +600,12 @@ function Options({
             {t("steward.settings.none")}
           </button>
         ) : null}
-        {filtered.slice(0, SHOWN).map((choice) => {
+        {filtered.slice(0, SHOWN).map((choice, index) => {
           const on = selected.has(choice.id)
           const option = (
             <button
               key={choice.id}
+              ref={index === 0 ? firstResult : undefined}
               type="button"
               role="option"
               aria-selected={on}

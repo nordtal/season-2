@@ -25,6 +25,8 @@ import {
   type TreeLeaf,
 } from "@/lib/settings-tree"
 import { Empty, Failure, SkeletonText } from "@/components/steward/query-state"
+import { Segmented } from "@/components/steward/segmented"
+import { ServiceTopicsContext } from "@/components/steward/settings-kit/workspace"
 import { Hint } from "@/components/steward/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -85,11 +87,11 @@ export function ServiceSettings({
   const pluginLeaves = useMemo(() => (pluginFiles.data?.files ?? []).map(pluginLeaf), [pluginFiles.data])
   const loading = configs.isPending
 
-  const shown =
-    file ??
-    (wide && !loading
-      ? (topics.map((topic) => topicFile(topic.id))[0] ?? pluginLeaves.find((leaf) => leaf.file.readable)?.id)
-      : undefined)
+  const singleTopicOnly = !loading && topics.length === 1 && pluginLeaves.length === 0
+  const twoItemCompact = !loading && topics.length + pluginLeaves.length === 2 && !singleTopicOnly
+  const defaultItem =
+    topics.map((topic) => topicFile(topic.id))[0] ?? pluginLeaves.find((leaf) => leaf.file.readable)?.id
+  const shown = file ?? (singleTopicOnly || twoItemCompact || (wide && !loading) ? defaultItem : undefined)
   const topic = topicOfFile(shown) ?? (shown ? topics.find((entry) => Object.hasOwn(entry.fields, shown)) : undefined)
   const TopicView = topic ? TOPIC_VIEWS[topic.id] : undefined
   const selectedPlugin = pluginLeaves.find((leaf) => leaf.id === shown)
@@ -116,117 +118,177 @@ export function ServiceSettings({
   const failure = configs.error ?? (isMissing(pluginFiles.error) ? null : pluginFiles.error)
   const isOpen = (id: string) => openedPlugins[id] ?? chain.includes(id)
 
-  return (
-    <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-8">
-      <nav
-        aria-label={t("steward.settings.files")}
-        className={cn(
-          "flex flex-col gap-0.5 lg:sticky lg:top-[calc(var(--content-top,0px)+(--spacing(4)))] lg:-mx-0.5 lg:max-h-settings-workspace lg:overflow-y-auto lg:p-0.5",
-          file !== undefined && "max-lg:hidden",
-        )}
-      >
-        {failure ? <Failure error={failure} /> : null}
-        {loading ? (
-          [0, 1, 2].map((index) => (
-            <div key={index} className="flex h-9 items-center gap-2 px-2">
-              <SkeletonText className="text-sm" width="medium" />
-            </div>
-          ))
-        ) : topics.length === 0 && plugins.length === 0 && !failure ? (
-          <Empty title={t("steward.settings.no-files")} />
-        ) : (
-          <>
-            {SETTINGS_SECTIONS.map(({ id: sectionId, title: sectionTitle }) => {
-              const rows = sectionRows(sectionId, topics, dirtyIds, configs.data ?? [])
-              if (rows.length === 0) return null
-              const heading = t(sectionTitle)
-              return (
-                <section key={sectionId} className="flex flex-col gap-0.5 not-first:mt-3">
-                  <h2 className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{heading}</h2>
-                  {rows.map((row) => (
-                    <FileRow
-                      key={row.id}
-                      item={row.item}
-                      selected={row.id === (topic ? topicFile(topic.id) : shown)}
-                      dirty={row.dirty}
-                      changed={row.changed}
-                      envPinned={row.envPinned}
-                      onSelect={() => onFile(row.id)}
-                    />
-                  ))}
-                </section>
-              )
-            })}
-          </>
-        )}
-        {plugins.length > 0 ? (
-          <section className="flex flex-col gap-0.5 not-first:mt-3">
-            <h2 className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
-              {t("steward.settings.plugin-files")}
-            </h2>
-            <NodeList<PluginFileLeaf>
-              nodes={plugins}
-              isOpen={isOpen}
-              onToggle={(id) => setOpened(pluginsKey(service), id, !isOpen(id))}
-              draftIds={dirtyIds}
-              highlight={null}
-              list
-              branchIcon={branchIcon}
-              renderLeaf={(leaf) => (
-                <FileRow
-                  item={{
-                    label: leaf.value.label,
-                    readable: leaf.value.file.readable,
-                    writable: leaf.value.file.writable,
-                  }}
-                  selected={leaf.id === shown}
-                  dirty={dirtyIds.has(leaf.id)}
-                  icon={
-                    leaf.value.alone ? (
-                      <PluginIcon file={leaf.value.file} />
-                    ) : (
-                      <GearSixIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                    )
-                  }
-                  onSelect={() => onFile(leaf.id)}
-                />
-              )}
-            />
-          </section>
-        ) : null}
-      </nav>
+  const compactItems = useMemo(() => {
+    if (!twoItemCompact) return []
+    const items: { value: string; label: string }[] = topics.map((entry) => ({
+      value: topicFile(entry.id),
+      label: t(entry.title),
+    }))
+    for (const leaf of pluginLeaves) {
+      items.push({ value: leaf.id, label: pluginLabel(leaf.file) })
+    }
+    return items
+  }, [twoItemCompact, topics, pluginLeaves])
 
-      <div className={cn("min-w-0", file === undefined && "max-lg:hidden")}>
+  const activeValue = topic ? topicFile(topic.id) : (shown ?? compactItems[0]?.value ?? "")
+
+  if (singleTopicOnly && topic && TopicView && !failure) {
+    return (
+      <ServiceTopicsContext value={topics}>
         <SettingsService value={service}>
-          {topic && TopicView ? (
-            <>
-              <BackRow label={t(topic.title)} onFile={onFile} />
+          <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
+        </SettingsService>
+      </ServiceTopicsContext>
+    )
+  }
+
+  if (twoItemCompact && !failure) {
+    return (
+      <ServiceTopicsContext value={topics}>
+        <div className="flex flex-col gap-3">
+          <Segmented
+            ariaLabel={t("steward.settings.files")}
+            value={activeValue}
+            options={compactItems}
+            onChange={(next) => onFile(next)}
+          />
+          <SettingsService value={service}>
+            {topic && TopicView ? (
               <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
-            </>
-          ) : selectedPlugin ? (
-            <>
-              <BackRow
-                label={
-                  <>
-                    {pluginLabel(selectedPlugin.file)}
-                    <span className="truncate font-normal text-muted-foreground">{selectedPlugin.file.path}</span>
-                  </>
-                }
-                onFile={onFile}
-              />
+            ) : selectedPlugin ? (
               <PluginFileEditor
                 key={selectedPlugin.id}
                 id={selectedPlugin.id}
                 file={selectedPlugin.file}
                 label={selectedPlugin.label}
               />
+            ) : (
+              <Empty title={t("steward.settings.no-such-file")} />
+            )}
+          </SettingsService>
+        </div>
+      </ServiceTopicsContext>
+    )
+  }
+
+  return (
+    <ServiceTopicsContext value={topics}>
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-8">
+        <nav
+          aria-label={t("steward.settings.files")}
+          className={cn(
+            "flex flex-col gap-0.5 lg:sticky lg:top-[calc(var(--content-top,0px)+(--spacing(4)))] lg:-mx-0.5 lg:max-h-settings-workspace lg:overflow-y-auto lg:p-0.5",
+            file !== undefined && "max-lg:hidden",
+          )}
+        >
+          {failure ? <Failure error={failure} /> : null}
+          {loading ? (
+            [0, 1, 2].map((index) => (
+              <div key={index} className="flex h-9 items-center gap-2 px-2">
+                <SkeletonText className="text-sm" width="medium" />
+              </div>
+            ))
+          ) : topics.length === 0 && plugins.length === 0 && !failure ? (
+            <Empty title={t("steward.settings.no-files")} />
+          ) : (
+            <>
+              {SETTINGS_SECTIONS.map(({ id: sectionId, title: sectionTitle }) => {
+                const rows = sectionRows(sectionId, topics, dirtyIds, configs.data ?? [])
+                if (rows.length === 0) return null
+                const heading = t(sectionTitle)
+                return (
+                  <section key={sectionId} className="flex flex-col gap-0.5 not-first:mt-3">
+                    <h2 className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{heading}</h2>
+                    {rows.map((row) => (
+                      <FileRow
+                        key={row.id}
+                        item={row.item}
+                        selected={row.id === (topic ? topicFile(topic.id) : shown)}
+                        dirty={row.dirty}
+                        changed={row.changed}
+                        envPinned={row.envPinned}
+                        onSelect={() => onFile(row.id)}
+                      />
+                    ))}
+                  </section>
+                )
+              })}
             </>
-          ) : file !== undefined && !loading && !ownService.isPending && !pluginFiles.isLoading ? (
-            <Empty title={t("steward.settings.no-such-file")} />
+          )}
+          {plugins.length > 0 ? (
+            <section className="flex flex-col gap-0.5 not-first:mt-3">
+              <h2 className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+                {t("steward.settings.plugin-files")}
+              </h2>
+              <NodeList<PluginFileLeaf>
+                nodes={plugins}
+                isOpen={isOpen}
+                onToggle={(id) => setOpened(pluginsKey(service), id, !isOpen(id))}
+                draftIds={dirtyIds}
+                highlight={null}
+                list
+                branchIcon={branchIcon}
+                renderLeaf={(leaf) => (
+                  <FileRow
+                    item={{
+                      label: leaf.value.label,
+                      readable: leaf.value.file.readable,
+                      writable: leaf.value.file.writable,
+                    }}
+                    selected={leaf.id === shown}
+                    dirty={dirtyIds.has(leaf.id)}
+                    icon={
+                      leaf.value.alone ? (
+                        <PluginIcon file={leaf.value.file} />
+                      ) : (
+                        <GearSixIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                      )
+                    }
+                    onSelect={() => onFile(leaf.id)}
+                  />
+                )}
+              />
+            </section>
           ) : null}
-        </SettingsService>
+        </nav>
+
+        <div
+          className={cn(
+            "min-w-0 [&_[data-slot=settings-workspace]>header]:max-lg:hidden",
+            file === undefined && "max-lg:hidden",
+          )}
+        >
+          <SettingsService value={service}>
+            {topic && TopicView ? (
+              <>
+                <BackRow label={t(topic.title)} onFile={onFile} />
+                <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
+              </>
+            ) : selectedPlugin ? (
+              <>
+                <BackRow
+                  label={
+                    <>
+                      {pluginLabel(selectedPlugin.file)}
+                      <span className="truncate font-normal text-muted-foreground">{selectedPlugin.file.path}</span>
+                    </>
+                  }
+                  onFile={onFile}
+                />
+                <PluginFileEditor
+                  key={selectedPlugin.id}
+                  id={selectedPlugin.id}
+                  file={selectedPlugin.file}
+                  label={selectedPlugin.label}
+                />
+              </>
+            ) : file !== undefined && !loading && !ownService.isPending && !pluginFiles.isLoading ? (
+              <Empty title={t("steward.settings.no-such-file")} />
+            ) : null}
+          </SettingsService>
+        </div>
       </div>
-    </div>
+    </ServiceTopicsContext>
   )
 }
 

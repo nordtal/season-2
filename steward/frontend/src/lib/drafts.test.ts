@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest"
 import {
   clearDraft,
   clearSavedDraft,
+  draftRevision,
   draftValue,
   hydrateDraftsFromStorage,
   pruneDraftMatches,
@@ -104,5 +105,25 @@ describe("sessionStorage persistence", () => {
 
     expect(draftValue("texts", "smp/welcome")).toBeUndefined()
     expect(draftValue("npc:n1", "draft")).toBeUndefined()
+  })
+
+  it("restores each settings draft with its revision and drops both on an account change", () => {
+    setDraftAccount("admin-1")
+    setDraftValue("smp/tunnel-miner", "time-factor", 3, "r1")
+    setDraftValue("smp/tunnel-miner", "time-factor", 4, "r1")
+    setDraftValue("smp/duels", "enabled", false, "r9")
+    clearSavedDraft("smp/tunnel-miner", { "time-factor": 3 }, { base: "r1", saved: "r2" })
+
+    hydrateDraftsFromStorage()
+
+    expect(draftValue("smp/tunnel-miner", "time-factor")).toBe(4)
+    expect(draftRevision("smp/tunnel-miner")).toBe("r2")
+    expect(draftRevision("smp/duels")).toBe("r9")
+
+    setDraftAccount("admin-2")
+
+    expect(draftValue("smp/tunnel-miner", "time-factor")).toBeUndefined()
+    expect(draftRevision("smp/tunnel-miner")).toBeUndefined()
+    expect(draftRevision("smp/duels")).toBeUndefined()
   })
 })

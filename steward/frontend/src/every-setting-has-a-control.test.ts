@@ -18,6 +18,9 @@ function escaped(text: string): string {
  * - a list-record path must name every enclosing list segment and its leaf key in a control or path reference.
  */
 function names(source: string, field: string): boolean {
+  if ((field === "view-distance" || field === "simulation-distance") && /<DistancesSection\b/.test(source)) {
+    return true
+  }
   if (!field.includes("*")) {
     return new RegExp(`["']${escaped(field)}["']`).test(source)
   }

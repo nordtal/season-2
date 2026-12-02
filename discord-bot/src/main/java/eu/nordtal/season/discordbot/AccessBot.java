@@ -48,6 +48,7 @@ import eu.nordtal.season.discordbot.discord.BotAccessEffects;
 import eu.nordtal.season.discordbot.discord.BotInbox;
 import eu.nordtal.season.discordbot.discord.ChannelList;
 import eu.nordtal.season.discordbot.discord.GuildState;
+import eu.nordtal.season.discordbot.discord.RoleList;
 import eu.nordtal.season.discordbot.discord.RunCards;
 import eu.nordtal.season.discordbot.discord.UpdateFeed;
 import eu.nordtal.season.discordbot.onboarding.Onboarding;
@@ -155,7 +156,8 @@ public class AccessBot implements AutoCloseable {
             Onboarding onboarding,
             BotAccessEffects inboxEffects,
             eu.nordtal.season.discordbot.announce.Announcements announcements,
-            ChannelList channels) {}
+            ChannelList channels,
+            RoleList roleList) {}
 
     public AccessBot() throws InterruptedException, SettingsException {
         final DatabaseSpec databaseConfig = BotSettings.database().get();
@@ -484,8 +486,14 @@ public class AccessBot implements AutoCloseable {
             final LockedRoles lockedRoles) {
         final ChannelList channels =
                 new ChannelList(jda, guildId, GuildChannels.using(database.dataSource()), scheduler.serial());
+        final RoleList roleList = new RoleList(
+                jda,
+                guildId,
+                eu.nordtal.season.database.guild.GuildRoles.using(database.dataSource()),
+                scheduler.serial());
         jda.addEventListener(
                 channels,
+                roleList,
                 guildState,
                 onboarding,
                 onboardingFlow,
@@ -519,7 +527,8 @@ public class AccessBot implements AutoCloseable {
                 onboarding,
                 inboxEffects,
                 announcements,
-                channels);
+                channels,
+                roleList);
     }
 
     private void publishAndReconcile(
@@ -534,6 +543,7 @@ public class AccessBot implements AutoCloseable {
         publishManaged(jda, languages, tiers, messages, documents);
         wiring.guildState().reconcile();
         wiring.channels().publish();
+        wiring.roleList().publish();
         wiring.roles().reconcile();
         wiring.adminRole().reconcile();
         wiring.onboarding().start();

@@ -19,6 +19,7 @@ import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.settings.Environment;
 import eu.nordtal.season.settings.Group;
 import eu.nordtal.season.settings.MemorySettingStore;
+import eu.nordtal.season.settings.network.NetworkSettings;
 import eu.nordtal.season.steward.ErrorHandlers;
 import eu.nordtal.season.steward.WireJson;
 import eu.nordtal.season.steward.config.WebSpec;
@@ -253,6 +254,28 @@ class SettingsApiTest {
         assertEquals("steward/web", body.get("group").getAsString(), answer.body());
         assertEquals(
                 "session-days", body.getAsJsonObject("refusal").get("setting").getAsString());
+    }
+
+    @Test
+    void aBatchRefusalFromACustomValidatorNamesTheGroupAndLeavesTheOtherDraftUnwritten() throws Exception {
+        store.settings("smp").load(EXAMPLE);
+        store.settings("steward").load(NetworkSettings.LANGUAGE_AND_TIME);
+        final String revision = SettingsDocument.revisionOf(List.of());
+        startServer();
+
+        final HttpResponse<String> answer = putBatch("""
+                {"groups":[
+                  {"service":"smp","name":"example","revision":"%s","changes":{"motd":"Hi"}},
+                  {"service":"network","name":"language-and-time","revision":"%s",
+                   "changes":{"default-time-zone":"Invalid/Zone"}}
+                ]}
+                """.formatted(revision, revision));
+
+        assertEquals(422, answer.statusCode(), answer.body());
+        final JsonObject body = JsonParser.parseString(answer.body()).getAsJsonObject();
+        assertEquals("network/language-and-time", body.get("group").getAsString());
+        assertTrue(body.get("error").getAsString().contains("Invalid/Zone"));
+        assertTrue(store.overrides(List.of("smp", "network")).isEmpty());
     }
 
     @Test

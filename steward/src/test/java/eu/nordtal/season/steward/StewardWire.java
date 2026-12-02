@@ -253,6 +253,7 @@ public final class StewardWire {
             Map.entry(ImageResult.State.class, "ImageState"),
             Map.entry(SettingsDocument.Location.class, "ConfigLocation"),
             Map.entry(SettingsDocument.Document.class, "ConfigDocument"),
+            Map.entry(SettingsDocument.EnvOverride.class, "ConfigEnvOverride"),
             Map.entry(SettingsDocument.ChoiceLabels.class, "ConfigChoiceLabels"),
             Map.entry(SettingsApi.Saved.class, "ConfigSaved"),
             Map.entry(SettingsApi.GroupSaveRequest.class, "ConfigGroupSaveRequest"),

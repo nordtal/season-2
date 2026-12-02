@@ -1,7 +1,9 @@
 package eu.nordtal.season.steward.texts;
 
 import eu.nordtal.season.messages.MessageRef;
+import eu.nordtal.season.messages.spec.Arg;
 import eu.nordtal.season.messages.spec.Name;
+import eu.nordtal.season.messages.value.Example;
 
 /** The texts of the System page: infrastructure services, Steward settings and the settings index. */
 @Name("System page")
@@ -33,6 +35,18 @@ public interface SystemPage {
 
     @Name("Changed only filter")
     MessageRef changedOnly();
+
+    @Name("Environment-locked filter")
+    MessageRef envLocked();
+
+    @Name("Setting column")
+    MessageRef setting();
+
+    @Name("Value column")
+    MessageRef value();
+
+    @Name("Embedded operational home")
+    MessageRef embeddedIn(@Arg("page") @Example("Backups") String page);
 
     @Name("Search field")
     MessageRef search();

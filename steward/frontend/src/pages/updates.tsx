@@ -107,7 +107,9 @@ export function UpdatesPage() {
 
       <PlanNotes />
 
-      <UpdateSchedulePanel />
+      <div id="update-schedule" className="scroll-mt-4">
+        <UpdateSchedulePanel />
+      </div>
 
       <RunsTable section="updates" />
     </div>

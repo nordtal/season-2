@@ -26,6 +26,10 @@ public interface SettingStore {
     /** One changed value of a group. {@code value} is JSON text. */
     record Value(String service, String group, String path, String value) {}
 
+    /** One environment override of a group. {@code value} is JSON text, or {@code null} for a secret. */
+    record EnvOverride(
+            String path, String variable, @Nullable String value) {}
+
     /**
      * A group as its process last published it.
      *
@@ -34,6 +38,7 @@ public interface SettingStore {
      * @param environment the paths that the process's environment holds, never their values
      * @param live whether a change applies without a restart
      * @param problem why the process refused the stored values, null if it took them
+     * @param environmentOverrides variable names and non-secret values for environment-pinned paths
      */
     record Group(
             String service,
@@ -43,10 +48,24 @@ public interface SettingStore {
             List<String> environment,
             boolean live,
             @Nullable String problem,
-            Instant published) {
+            Instant published,
+            List<EnvOverride> environmentOverrides) {
 
         public Group {
             environment = List.copyOf(environment);
+            environmentOverrides = List.copyOf(environmentOverrides);
+        }
+
+        public Group(
+                final String service,
+                final String name,
+                final String schema,
+                final String defaults,
+                final List<String> environment,
+                final boolean live,
+                final @Nullable String problem,
+                final Instant published) {
+            this(service, name, schema, defaults, environment, live, problem, published, List.of());
         }
     }
 
@@ -58,11 +77,41 @@ public interface SettingStore {
     /** Publishes the shape and defaults of a group, replaces those of the last start and clears its problem. */
     void publish(String service, String name, String schema, String defaults, List<String> environment, boolean live);
 
+    /** Publishes a group with detailed environment overrides (variable name and non-secret JSON value). */
+    default void publishDetailed(
+            final String service,
+            final String name,
+            final String schema,
+            final String defaults,
+            final List<EnvOverride> environmentOverrides,
+            final boolean live) {
+        publish(
+                service,
+                name,
+                schema,
+                defaults,
+                environmentOverrides.stream().map(EnvOverride::path).toList(),
+                live);
+    }
+
     /** Records why the process refused its stored values. Null clears it. */
     void problem(String service, String name, @Nullable String problem);
 
     /** Records a consumer's environment-locked paths on a shared group and clears its consumer problem. */
     void reportConsumer(String service, String name, String consumer, List<String> environment);
+
+    /** Records a consumer's detailed environment overrides on a shared group and clears its consumer problem. */
+    default void reportConsumerDetailed(
+            final String service,
+            final String name,
+            final String consumer,
+            final List<EnvOverride> environmentOverrides) {
+        reportConsumer(
+                service,
+                name,
+                consumer,
+                environmentOverrides.stream().map(EnvOverride::path).toList());
+    }
 
     /** Records why a consumer refused a shared group's stored values. Null clears it. */
     void consumerProblem(String service, String name, String consumer, @Nullable String problem);

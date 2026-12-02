@@ -1,7 +1,10 @@
+import { Link } from "@tanstack/react-router"
+
 import { FormSection } from "@/components/steward/form-section"
 import { NumberSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
+import { topicFile } from "@/lib/settings-registry"
 import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
 import { ScheduleFields } from "@/components/steward/settings-kit/schedule-fields"
@@ -20,7 +23,20 @@ export function BackupPolicySettings({ title, focus }: TopicViewProps) {
 export function BackupPolicyPanel({ title }: { title: string }) {
   const backup = useSettingGroup("network/backup")
   return (
-    <SettingsWorkspace title={title} groups={[backup]} embedded>
+    <SettingsWorkspace
+      title={title}
+      groups={[backup]}
+      embedded
+      headerActions={
+        <Link
+          to="/system"
+          search={{ tab: "settings", file: topicFile("backup-policy") }}
+          className="text-caption font-medium text-primary-text hover:underline"
+        >
+          {t("steward.settings-kit.edit-all", { topic: t("steward.settings-kit.topic-backup-policy") })}
+        </Link>
+      }
+    >
       <BackupPolicyFields backup={backup} />
     </SettingsWorkspace>
   )

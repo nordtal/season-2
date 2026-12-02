@@ -52,9 +52,9 @@ export function DiscordAccessSettings({ title, focus }: TopicViewProps) {
   return (
     <SettingsWorkspace title={title} groups={[access, bot]} focus={focus}>
       <FormSection title={t("steward.settings-kit.discord-roles")} columns={2}>
-        <TextSetting group={access} path="role-names.access" width="full" />
-        <TextSetting group={access} path="role-names.donor" width="full" />
-        <TextSetting group={access} path="role-names.admin" width="full" />
+        <ReferenceSetting group={access} path="role-names.access" width="full" />
+        <ReferenceSetting group={access} path="role-names.donor" width="full" />
+        <ReferenceSetting group={access} path="role-names.admin" width="full" />
         <ReferenceSetting group={access} path="channels.admin" width="full" />
       </FormSection>
       <FormSection title={t("steward.settings-kit.discord-timers")} columns={2}>
@@ -151,7 +151,7 @@ export function DiscordAccessSettings({ title, focus }: TopicViewProps) {
         >
           <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
             <TextSetting group={access} path={at("tag")} mono width="full" />
-            <TextSetting group={access} path={at("role-name")} width="full" />
+            <ReferenceSetting group={access} path={at("role-name")} width="full" />
             <TextSetting group={access} path={at("emoji")} width="full" />
             <ReferenceSetting group={access} path={at("category")} width="full" />
             <ReferenceSetting group={access} path={at("rules-channel")} width="full" />

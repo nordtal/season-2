@@ -98,6 +98,9 @@ public final class ErrorHandlers {
         if (refused.code() != null) {
             body.put("code", refused.code());
         }
+        if (refused.group() != null) {
+            body.put("group", refused.group());
+        }
         if (refused.retryable()) {
             body.put("retryable", true);
         }

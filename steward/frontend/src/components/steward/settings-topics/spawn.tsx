@@ -8,6 +8,7 @@ import { FormSection } from "@/components/steward/form-section"
 import { AreaEditorPanel, type LiveDraft } from "@/components/steward/game-groups/border-editor"
 import {
   CaptureBlockedNote,
+  CaptureNoticeScope,
   CaptureSessionControls,
   CaptureStartButton,
   captureBlockedBy,
@@ -17,6 +18,7 @@ import { availableWorlds3d, shapesFrom3d, withShapes3d } from "@/components/stew
 import { TakePosition } from "@/components/steward/game-groups/take-position"
 import { ListRow } from "@/components/steward/list-row"
 import { Segmented } from "@/components/steward/segmented"
+import { PositionField } from "@/components/steward/settings-kit/coordinates"
 import {
   NumberBox,
   NumberSetting,
@@ -157,42 +159,25 @@ export function SpawnSettings({ title, focus }: TopicViewProps) {
   const worlds = useSettingGroup("smp/worlds")
   return (
     <SettingsWorkspace title={title} groups={[spawn, exceptions]} focus={focus}>
-      <SpawnPlan spawn={spawn} configuredWorlds={worlds.values} />
-      <FormSection title={spawn.node("nordtal-spawn").label} columns={3}>
-        <ReferenceSetting group={spawn} path="nordtal-spawn.world" width="full" />
-        <NumberSetting group={spawn} path="nordtal-spawn.x" width="full" />
-        <NumberSetting group={spawn} path="nordtal-spawn.y" width="full" />
-        <NumberSetting group={spawn} path="nordtal-spawn.z" width="full" />
-        <NumberSetting
-          group={spawn}
-          path="nordtal-spawn.yaw"
-          width="full"
-          unit={t("steward.settings-kit.unit-degrees")}
-        />
-        <NumberSetting
-          group={spawn}
-          path="nordtal-spawn.pitch"
-          width="full"
-          unit={t("steward.settings-kit.unit-degrees")}
-        />
-        <div className="sm:col-span-2 lg:col-span-3">
-          <TakePosition
-            shape="spot"
-            disabled={!spawn.writable || spawn.environmentOverridden("nordtal-spawn")}
-            onTaken={(taken) => {
-              spawn.write("nordtal-spawn.world", taken.world)
-              spawn.write("nordtal-spawn.x", taken.x)
-              spawn.write("nordtal-spawn.y", taken.y)
-              spawn.write("nordtal-spawn.z", taken.z)
-              spawn.write("nordtal-spawn.yaw", taken.yaw)
-              spawn.write("nordtal-spawn.pitch", taken.pitch)
-            }}
+      <CaptureNoticeScope>
+        <SpawnPlan spawn={spawn} configuredWorlds={worlds.values} />
+        <FormSection title={spawn.node("nordtal-spawn").label} columns={1}>
+          <PositionField
+            group={spawn}
+            world="nordtal-spawn.world"
+            x="nordtal-spawn.x"
+            y="nordtal-spawn.y"
+            z="nordtal-spawn.z"
+            yaw="nordtal-spawn.yaw"
+            pitch="nordtal-spawn.pitch"
+            locked={spawn.environmentOverridden("nordtal-spawn")}
+            bordered={false}
           />
-        </div>
-      </FormSection>
-      <FormSection title={exceptions.node("entries").label} columns={1}>
-        <SpawnExceptions exceptions={exceptions} />
-      </FormSection>
+        </FormSection>
+        <FormSection title={exceptions.node("entries").label} columns={1}>
+          <SpawnExceptions exceptions={exceptions} />
+        </FormSection>
+      </CaptureNoticeScope>
     </SettingsWorkspace>
   )
 }

@@ -1224,15 +1224,21 @@ export type TextArgs = {
   "steward.form.changed": {
     count: Arg["number"]
   }
+  "steward.form.changed-across": {
+    count: Arg["number"]
+    topics: Arg["text"]
+  }
   "steward.form.close": Record<string, never>
   "steward.form.days": Record<string, never>
   "steward.form.discard": Record<string, never>
+  "steward.form.discard-all": Record<string, never>
   "steward.form.done": Record<string, never>
   "steward.form.remove": Record<string, never>
   "steward.form.remove-named": {
     name: Arg["text"]
   }
   "steward.form.save": Record<string, never>
+  "steward.form.save-all": Record<string, never>
   "steward.form.saving": Record<string, never>
   "steward.form.waiting": Record<string, never>
   "steward.form.weekday": {
@@ -2762,11 +2768,13 @@ export type TextArgs = {
   }
   "steward.said.channels-not-published": Record<string, never>
   "steward.said.guild-not-listed": Record<string, never>
+  "steward.said.guild-roles-not-listed": Record<string, never>
   "steward.said.message": Record<string, never>
   "steward.said.no-guild-id": Record<string, never>
   "steward.said.not-announced": {
     language: Arg["text"]
   }
+  "steward.said.roles-not-published": Record<string, never>
   "steward.said.setting": {
     network: Arg["choice"]
     service: Arg["text"]
@@ -2984,6 +2992,9 @@ export type TextArgs = {
   "steward.settings-kit.duplicate": {
     name: Arg["text"]
   }
+  "steward.settings-kit.edit-all": {
+    topic: Arg["text"]
+  }
   "steward.settings-kit.environment": Record<string, never>
   "steward.settings-kit.environment-agent": Record<string, never>
   "steward.settings-kit.environment-bunq": Record<string, never>
@@ -3060,6 +3071,7 @@ export type TextArgs = {
   "steward.settings-kit.reset": {
     setting: Arg["text"]
   }
+  "steward.settings-kit.restart-badge": Record<string, never>
   "steward.settings-kit.restart-band": {
     service: Arg["text"]
   }
@@ -3085,12 +3097,16 @@ export type TextArgs = {
   "steward.settings-kit.spawn-exception-fallback": Record<string, never>
   "steward.settings-kit.spawn-marker": Record<string, never>
   "steward.settings-kit.steward-agent": Record<string, never>
+  "steward.settings-kit.steward-avatars": Record<string, never>
   "steward.settings-kit.steward-bunq": Record<string, never>
+  "steward.settings-kit.steward-discord": Record<string, never>
+  "steward.settings-kit.steward-google-drive": Record<string, never>
   "steward.settings-kit.steward-updates": Record<string, never>
   "steward.settings-kit.steward-updates-at-placeholder": Record<string, never>
   "steward.settings-kit.steward-updates-disabled": Record<string, never>
   "steward.settings-kit.steward-updates-no-day": Record<string, never>
-  "steward.settings-kit.steward-web": Record<string, never>
+  "steward.settings-kit.steward-web-keys": Record<string, never>
+  "steward.settings-kit.steward-web-push": Record<string, never>
   "steward.settings-kit.topic-alerts": Record<string, never>
   "steward.settings-kit.topic-appearance": Record<string, never>
   "steward.settings-kit.topic-awards": Record<string, never>
@@ -3118,6 +3134,7 @@ export type TextArgs = {
   "steward.settings-kit.unit-blocks-per-hour": Record<string, never>
   "steward.settings-kit.unit-blocks-per-second": Record<string, never>
   "steward.settings-kit.unit-blocks-per-second-squared": Record<string, never>
+  "steward.settings-kit.unit-chunks": Record<string, never>
   "steward.settings-kit.unit-days": Record<string, never>
   "steward.settings-kit.unit-degrees": Record<string, never>
   "steward.settings-kit.unit-euros": Record<string, never>
@@ -3154,7 +3171,21 @@ export type TextArgs = {
   "steward.settings.choose-one": Record<string, never>
   "steward.settings.clear-search": Record<string, never>
   "steward.settings.env-override": Record<string, never>
+  "steward.settings.env-override-saved": {
+    variable: Arg["text"]
+    saved: Arg["text"]
+  }
+  "steward.settings.env-override-saved-tip": {
+    variable: Arg["text"]
+    saved: Arg["text"]
+  }
   "steward.settings.env-override-tip": Record<string, never>
+  "steward.settings.env-override-var": {
+    variable: Arg["text"]
+  }
+  "steward.settings.env-override-var-tip": {
+    variable: Arg["text"]
+  }
   "steward.settings.env-pinned-count": {
     count: Arg["number"]
   }
@@ -3266,14 +3297,20 @@ export type TextArgs = {
   "steward.shortcuts.title": Record<string, never>
   "steward.system.changed": Record<string, never>
   "steward.system.changed-only": Record<string, never>
+  "steward.system.embedded-in": {
+    page: Arg["text"]
+  }
+  "steward.system.env-locked": Record<string, never>
   "steward.system.group": Record<string, never>
   "steward.system.home": Record<string, never>
   "steward.system.none": Record<string, never>
   "steward.system.search": Record<string, never>
   "steward.system.service": Record<string, never>
   "steward.system.services": Record<string, never>
+  "steward.system.setting": Record<string, never>
   "steward.system.settings": Record<string, never>
   "steward.system.settings-index": Record<string, never>
+  "steward.system.value": Record<string, never>
   "steward.table.sort-ascending": Record<string, never>
   "steward.table.sort-by": Record<string, never>
   "steward.table.sort-descending": Record<string, never>

@@ -102,6 +102,15 @@ public interface SettingsKit {
     @Name("Restart band")
     MessageRef restartBand(@Arg("service") @Example("SMP") String service);
 
+    @Name("Restart badge")
+    MessageRef restartBadge();
+
+    @Name("Edit all settings link")
+    MessageRef editAll(@Arg("topic") @Example("Backups") String topic);
+
+    @Name("Unit chunks")
+    MessageRef unitChunks();
+
     @Name("Not published")
     MessageRef notPublished(@Arg("service") @Example("SMP") String service);
 
@@ -428,8 +437,20 @@ public interface SettingsKit {
     @Name("Steward updates disabled")
     MessageRef stewardUpdatesDisabled();
 
-    @Name("Steward web")
-    MessageRef stewardWeb();
+    @Name("Steward web and security keys")
+    MessageRef stewardWebKeys();
+
+    @Name("Steward Discord sign-in")
+    MessageRef stewardDiscord();
+
+    @Name("Steward Web Push")
+    MessageRef stewardWebPush();
+
+    @Name("Steward Google Drive backups")
+    MessageRef stewardGoogleDrive();
+
+    @Name("Steward avatars")
+    MessageRef stewardAvatars();
 
     @Name("Steward agent")
     MessageRef stewardAgent();

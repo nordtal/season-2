@@ -52,7 +52,7 @@ export function DiscordOnboardingSettings({ title, focus }: TopicViewProps) {
         <ReferenceSetting group={onboarding} path="channel" width="full" />
         <ReferenceSetting group={onboarding} path="change-language-channel" width="full" />
         <SwitchSetting group={onboarding} path="lock" />
-        <TextSetting group={onboarding} path="lock-role" width="full" />
+        <ReferenceSetting group={onboarding} path="lock-role" width="full" />
       </FormSection>
       <FormSection title={onboarding.node("countries").label} columns={1}>
         <ListInspector

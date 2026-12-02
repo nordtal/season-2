@@ -154,6 +154,62 @@ class SettingStoreIntegrationTest {
     }
 
     @Test
+    void publisherDetailsFollowTheParentPathsAfterRollbackAndConsumerLocksStillApply() {
+        final TestDatabase database = TestDatabase.fresh();
+        final var dataSource = database.dataSourceAs(DatabaseRole.STEWARD);
+        final SettingStore store = SettingStore.using(dataSource);
+        final SettingStore smp = SettingStore.using(database.dataSourceAs(DatabaseRole.SMP));
+        final SettingStore.EnvOverride retained = new SettingStore.EnvOverride("retained", "RETAINED", "42");
+        store.publishDetailed(
+                SettingStore.NETWORK,
+                "season",
+                SCHEMA,
+                "{}",
+                List.of(
+                        retained,
+                        new SettingStore.EnvOverride("removed", "REMOVED", "true"),
+                        new SettingStore.EnvOverride("shared", "PUBLISHER", "1")),
+                true);
+        final SettingStore.EnvOverride consumer = new SettingStore.EnvOverride("shared", "CONSUMER", "2");
+        smp.reportConsumerDetailed(SettingStore.NETWORK, "season", "smp", List.of(consumer));
+
+        Jdbi.create(dataSource)
+                .useHandle(
+                        handle -> handle.execute(
+                                "UPDATE setting_group SET environment = ARRAY['retained'] WHERE service = 'network' AND name = 'season'"));
+
+        final SettingStore.Group group =
+                store.group(SettingStore.NETWORK, "season").orElseThrow();
+        assertEquals(List.of("retained", "shared"), group.environment());
+        assertEquals(List.of(retained, consumer), group.environmentOverrides());
+        assertEquals(
+                group,
+                store.groups().stream()
+                        .filter(item -> item.name().equals("season"))
+                        .findFirst()
+                        .orElseThrow());
+    }
+
+    @Test
+    void invalidEnvironmentJsonCannotBeStoredByPublishersOrConsumers() {
+        final TestDatabase database = TestDatabase.fresh();
+        final SettingStore store = SettingStore.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final SettingStore smp = SettingStore.using(database.dataSourceAs(DatabaseRole.SMP));
+        final List<SettingStore.EnvOverride> invalid = List.of(new SettingStore.EnvOverride("bad", "BAD", "{broken"));
+        store.publish(SettingStore.NETWORK, "season", SCHEMA, "{}", List.of("old"), true);
+
+        assertThrows(
+                UnableToExecuteStatementException.class,
+                () -> store.publishDetailed(SettingStore.NETWORK, "season", SCHEMA, "{}", invalid, true));
+        assertThrows(
+                UnableToExecuteStatementException.class,
+                () -> smp.reportConsumerDetailed(SettingStore.NETWORK, "season", "smp", invalid));
+        assertEquals(
+                List.of("old"),
+                store.group(SettingStore.NETWORK, "season").orElseThrow().environment());
+    }
+
+    @Test
     void metadataChangesSignalSettingMetaAndNotSettings() throws SQLException {
         final TestDatabase database = TestDatabase.fresh();
         final SettingStore steward = SettingStore.using(database.dataSourceAs(DatabaseRole.STEWARD));

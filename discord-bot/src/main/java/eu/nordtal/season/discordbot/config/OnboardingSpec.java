@@ -50,6 +50,7 @@ public interface OnboardingSpec {
     @Name("Lock role")
     @Key("lock-role")
     @NoExplanationNeeded
+    @Refers(Refers.To.DISCORD_ROLE)
     default String lockRole() {
         return "Onboarding";
     }

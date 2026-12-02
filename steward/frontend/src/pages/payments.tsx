@@ -9,12 +9,13 @@ import {
 import type { Icon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { useEffect, useState } from "react"
-import { useLocation, useNavigate } from "@tanstack/react-router"
+import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 
 import type { Payment, PaymentSummary } from "@/lib/api"
 import { count, date, euros, time, NO_VALUE } from "@/lib/format"
+import { topicFile } from "@/lib/settings-registry"
 import { choice, t } from "@/lib/texts"
 import { useDebounced } from "@/lib/use-debounced"
 import { useNow } from "@/lib/use-now"
@@ -551,8 +552,21 @@ function PaymentSettingsPanels({ hash }: { hash: string }) {
 
   return (
     <div id={hash === "payment-settings" ? hash : "prices-and-bunq"}>
-      <SettingsWorkspace title={t("steward.settings-kit.payment-settings")} groups={[prices, steward]} embedded>
-        <div id="prices" className="flex flex-col gap-6">
+      <SettingsWorkspace
+        title={t("steward.settings-kit.payment-settings")}
+        groups={[prices, steward]}
+        embedded
+        headerActions={
+          <Link
+            to="/network"
+            search={{ tab: "settings", file: topicFile("prices") }}
+            className="text-caption font-medium text-primary-text hover:underline"
+          >
+            {t("steward.settings-kit.edit-all", { topic: t("steward.settings-kit.topic-prices") })}
+          </Link>
+        }
+      >
+        <div id="prices" className="flex scroll-mt-4 flex-col gap-6">
           <PricesFields prices={prices} />
         </div>
         <div id={bunqAnchor}>

@@ -200,6 +200,7 @@ describe("useSaveConfig - the revision travels with the change", () => {
     values: {},
     overriddenPaths: [],
     environment: [],
+    environmentOverrides: {},
   }
   const ANSWER = { document: SAVED, reload: { status: "APPLIED", message: { key: "steward.said.message" } } }
 

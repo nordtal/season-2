@@ -206,6 +206,11 @@ class DatabaseRoleIntegrationTest {
         assertAll(guildChannels().stream().map(DatabaseRoleIntegrationTest::check));
     }
 
+    @Test
+    void theBotPublishesTheGuildsRolesAndOnlyStewardReadsThem() {
+        assertAll(guildRoles().stream().map(DatabaseRoleIntegrationTest::check));
+    }
+
     private static List<Case> guildChannels() {
         return List.of(
                 may(
@@ -217,6 +222,19 @@ class DatabaseRoleIntegrationTest {
                 may(DatabaseRole.STEWARD, "SELECT channels FROM guild_channels"),
                 mayNot(DatabaseRole.STEWARD, "UPDATE guild_channels SET channels = '[]' WHERE false"),
                 mayNot(DatabaseRole.SMP, "SELECT channels FROM guild_channels"));
+    }
+
+    private static List<Case> guildRoles() {
+        return List.of(
+                may(
+                        DatabaseRole.DISCORD_BOT,
+                        "INSERT INTO guild_roles (guild_id, roles, published) SELECT '1', '[]', now() WHERE false"
+                                + " ON CONFLICT (guild_id) DO UPDATE SET roles = '[]', published = now()"),
+                mayNot(DatabaseRole.DISCORD_BOT, "SELECT roles FROM guild_roles"),
+                mayNot(DatabaseRole.DISCORD_BOT, "DELETE FROM guild_roles WHERE false"),
+                may(DatabaseRole.STEWARD, "SELECT roles FROM guild_roles"),
+                mayNot(DatabaseRole.STEWARD, "UPDATE guild_roles SET roles = '[]' WHERE false"),
+                mayNot(DatabaseRole.SMP, "SELECT roles FROM guild_roles"));
     }
 
     /** Each server writes its command tree and reads none. Steward only reads. */

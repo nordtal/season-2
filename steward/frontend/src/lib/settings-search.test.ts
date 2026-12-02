@@ -4,6 +4,7 @@ import type { ConfigLocation } from "@/lib/api"
 import { locationOf } from "@/lib/setting-fixtures"
 import {
   breadcrumb,
+  indexSettings,
   rankValue,
   searchValue,
   matchesQuery,
@@ -37,6 +38,7 @@ function location(over: Partial<ConfigLocation> & { path: string; name: string }
     writable: true,
     overrides: {},
     environment: [],
+    environmentOverrides: {},
     ...over,
   }
 }
@@ -241,5 +243,28 @@ describe("rankValue - a name outranks a mention, and a subsequence is not a matc
   it("scores nothing for an empty query - an unopened search is not a match", () => {
     expect(rankValue(donor, "")).toBe(0)
     expect(rankValue(donor, "   ")).toBe(0)
+  })
+})
+
+describe("indexSettings", () => {
+  it("filters env-locked settings and exposes their variable name and active non-secret value", () => {
+    const loc = location({
+      service: "smp",
+      name: "distances",
+      path: "smp/distances",
+      overrides: { "simulation-distance": 8 },
+      environment: ["view-distance"],
+      environmentOverrides: {
+        "view-distance": { variable: "NORDTAL_SMP_DISTANCES_VIEW_DISTANCE", value: 16 },
+      },
+    })
+    const envOnly = indexSettings([loc], { envOnly: true })
+    expect(envOnly.map((hit) => hit.entry.path)).toEqual(["view-distance"])
+    expect(envOnly[0]?.entry.envVariable).toBe("NORDTAL_SMP_DISTANCES_VIEW_DISTANCE")
+    expect(envOnly[0]?.entry.valueText).toBe("16")
+
+    const changedOnly = indexSettings([loc], { changedOnly: true })
+    expect(changedOnly.map((hit) => hit.entry.path)).toEqual(["simulation-distance"])
+    expect(changedOnly[0]?.entry.valueText).toBe("8")
   })
 })

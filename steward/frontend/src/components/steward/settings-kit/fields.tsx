@@ -1,15 +1,16 @@
 import { ArrowCounterClockwiseIcon, PlusIcon, XIcon } from "@/components/ui/icons"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { use, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { ColourControl } from "@/components/steward/colour-control"
 import { Field, type FieldWidth } from "@/components/steward/field"
 import { ReferencePicker } from "@/components/steward/reference-picker"
+import { RestartHoistedContext } from "@/components/steward/settings-kit/restart-context"
 import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { fieldId, type GroupId, type PathsOf, type SettingNode } from "@/lib/setting-groups"
+import { fieldId, isJson, sameJson, type GroupId, type PathsOf, type SettingNode } from "@/lib/setting-groups"
 import type { Json } from "@/lib/setting-rules"
 import type { SettingGroupState } from "@/lib/use-setting-group"
 import { choice, t } from "@/lib/texts"
@@ -283,6 +284,13 @@ function useField<G extends GroupId>(group: SettingGroupState<G>, path: string) 
   }
 }
 
+function formatSavedValue(value: Json | undefined): string {
+  if (value === undefined || value === null) return ""
+  if (typeof value === "string") return value === "" ? '""' : value
+  if (typeof value === "number" || typeof value === "boolean") return String(value)
+  return JSON.stringify(value)
+}
+
 function Shell<G extends GroupId>({
   group,
   path,
@@ -310,22 +318,45 @@ function Shell<G extends GroupId>({
   className?: string
   children: ReactNode
 }) {
+  const restartHoisted = use(RestartHoistedContext)
   const shownLabel = label ?? node.label
+  const envInfo = locked ? group.envOverride(path) : undefined
+  const variable = envInfo?.variable?.trim() || ""
+  const saved = locked ? group.savedValue(path) : undefined
+  const savedText = formatSavedValue(saved)
+  const showSaved =
+    locked &&
+    savedText !== "" &&
+    (envInfo?.value === undefined ||
+      envInfo.value === null ||
+      !isJson(envInfo.value) ||
+      !sameJson(saved, envInfo.value))
   const note = locked
-    ? t("steward.settings.env-override")
-    : group.group.live
+    ? variable
+      ? showSaved
+        ? t("steward.settings.env-override-saved", { variable, saved: savedText })
+        : t("steward.settings.env-override-var", { variable })
+      : t("steward.settings.env-override")
+    : group.group.live || restartHoisted
       ? undefined
       : t("steward.settings.applies-after-restart")
+  const hint = locked
+    ? variable
+      ? showSaved
+        ? t("steward.settings.env-override-saved-tip", { variable, saved: savedText })
+        : t("steward.settings.env-override-var-tip", { variable })
+      : t("steward.settings.env-override-tip")
+    : undefined
   return (
     <Field
       id={id}
       label={shownLabel}
-      hint={locked ? t("steward.settings.env-override-tip") : undefined}
+      hint={hint}
       explanation={node.explanation || undefined}
       note={note}
       unit={unit}
       width={width}
-      changed={changed}
+      changed={changed && !locked}
       error={error}
       action={
         changed && group.writable && !locked ? (

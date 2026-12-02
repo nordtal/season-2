@@ -1,4 +1,5 @@
 import { FormSection } from "@/components/steward/form-section"
+import { Vec3Field } from "@/components/steward/settings-kit/coordinates"
 import { NumberSetting, SelectSetting, SwitchSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
@@ -24,15 +25,11 @@ export function NametagsSettings({ title, focus }: TopicViewProps) {
         <SelectSetting group={group} path="text-alignment" width="full" />
         <TextSetting group={group} path="background" mono width="full" />
       </FormSection>
-      <FormSection title={group.node("offset").label} columns={3}>
-        <NumberSetting group={group} path="offset.x" width="full" />
-        <NumberSetting group={group} path="offset.y" width="full" />
-        <NumberSetting group={group} path="offset.z" width="full" />
+      <FormSection title={group.node("offset").label} columns={1}>
+        <Vec3Field group={group} x="offset.x" y="offset.y" z="offset.z" />
       </FormSection>
-      <FormSection title={group.node("scale").label} columns={3}>
-        <NumberSetting group={group} path="scale.x" width="full" />
-        <NumberSetting group={group} path="scale.y" width="full" />
-        <NumberSetting group={group} path="scale.z" width="full" />
+      <FormSection title={group.node("scale").label} columns={1}>
+        <Vec3Field group={group} x="scale.x" y="scale.y" z="scale.z" />
       </FormSection>
     </SettingsWorkspace>
   )

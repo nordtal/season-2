@@ -45,6 +45,7 @@ export function location(over: Partial<ConfigLocation> & { path: string; name: s
     writable: true,
     overrides: {},
     environment: [],
+    environmentOverrides: {},
     ...over,
   }
 }
@@ -135,6 +136,10 @@ export function backend(
     writable: document.writable,
     overrides: overridesOf(document),
     environment: Array.isArray(document.environment) ? document.environment : [],
+    environmentOverrides:
+      typeof document.environmentOverrides === "object" && document.environmentOverrides !== null
+        ? document.environmentOverrides
+        : {},
   }))
   return vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url: string, init?: RequestInit) => {
     if (url === "/api/setting-groups") return json(listing)

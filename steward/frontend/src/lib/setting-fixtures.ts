@@ -1,4 +1,4 @@
-import type { ConfigChoiceLabels, ConfigDocument, ConfigLocation } from "@/lib/api"
+import type { ConfigChoiceLabels, ConfigDocument, ConfigEnvOverride, ConfigLocation } from "@/lib/api"
 import { settingGroup, type GroupId } from "@/lib/setting-groups"
 import type { JsonObject } from "@/lib/setting-rules"
 
@@ -7,7 +7,12 @@ export function documentOf(
   id: GroupId,
   values: JsonObject = {},
   revision = "r1",
-  extra?: { environment?: string[]; overriddenPaths?: string[]; choiceLabels?: Record<string, ConfigChoiceLabels> },
+  extra?: {
+    environment?: string[]
+    environmentOverrides?: Record<string, ConfigEnvOverride>
+    overriddenPaths?: string[]
+    choiceLabels?: Record<string, ConfigChoiceLabels>
+  },
 ): ConfigDocument {
   const group = settingGroup(id)
   return {
@@ -22,6 +27,7 @@ export function documentOf(
     values: { ...structuredClone(group.defaults), ...values },
     overriddenPaths: extra?.overriddenPaths ?? Object.keys(values),
     environment: extra?.environment ?? [],
+    environmentOverrides: extra?.environmentOverrides ?? {},
     choiceLabels: extra?.choiceLabels,
   }
 }
@@ -31,6 +37,7 @@ export function locationOf(
   id: GroupId,
   overrides: Record<string, unknown> = {},
   environment: string[] = [],
+  environmentOverrides: Record<string, ConfigEnvOverride> = {},
 ): ConfigLocation {
   const group = settingGroup(id)
   return {
@@ -43,5 +50,6 @@ export function locationOf(
     writable: true,
     overrides,
     environment,
+    environmentOverrides,
   }
 }

@@ -1,10 +1,14 @@
 package eu.nordtal.season.steward.settings;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.Strictness;
 import eu.nordtal.season.common.Sha256;
 import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.database.setting.SettingStore;
@@ -16,9 +20,9 @@ import eu.nordtal.season.spec.schema.SchemaNode;
 import eu.nordtal.season.spec.schema.SettingType;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
+import io.javalin.http.BadRequestResponse;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -31,6 +35,9 @@ public final class SettingsDocument {
 
     private static final StewardTexts.Steward.Answer ANSWER =
             StewardTexts.TEXTS.steward().answer();
+
+    private static final Gson ENV_JSON =
+            new GsonBuilder().setStrictness(Strictness.STRICT).create();
 
     private final SettingStore.Group group;
     private final JsonObject schema;
@@ -57,7 +64,9 @@ public final class SettingsDocument {
         }
         overridden.sort(String::compareTo);
         this.overriddenPaths = List.copyOf(overridden);
-        this.environment = new HashSet<>(group.environment());
+        this.environment = group.environment().stream()
+                .filter(path -> envNodeAt(path) != null)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
         this.revision = revisionOf(stored);
     }
 
@@ -76,6 +85,7 @@ public final class SettingsDocument {
                 changed.put(path, held);
             }
         }
+        final Map<String, EnvOverride> envOverrides = envOverridesMap();
         return new Location(
                 group.service(),
                 group.name(),
@@ -86,7 +96,8 @@ public final class SettingsDocument {
                 true,
                 true,
                 changed,
-                group.environment().stream().sorted().toList());
+                environment.stream().sorted().toList(),
+                envOverrides);
     }
 
     /** Returns a fingerprint of the stored rows. A save sends it back, and a change in between is a conflict. */
@@ -99,6 +110,10 @@ public final class SettingsDocument {
                         .append(JsonParser.parseString(value.value()))
                         .append('\n'));
         return Sha256.hex(text.toString());
+    }
+
+    String revision() {
+        return revision;
     }
 
     Document document() {
@@ -116,8 +131,62 @@ public final class SettingsDocument {
                 revision,
                 cleanValues(),
                 overriddenPaths,
-                group.environment().stream().sorted().toList(),
+                environment.stream().sorted().toList(),
+                envOverridesMap(),
                 labels.isEmpty() ? null : labels);
+    }
+
+    /** Returns each environment override with its variable name and non-secret JSON value. */
+    private Map<String, EnvOverride> envOverridesMap() {
+        final Map<String, EnvOverride> out = new LinkedHashMap<>();
+        for (final SettingStore.EnvOverride override : group.environmentOverrides()) {
+            if (!environment.contains(override.path())) {
+                continue;
+            }
+            final JsonObject node = envNodeAt(override.path());
+            if (node != null) {
+                out.put(override.path(), new EnvOverride(override.variable(), envValue(override, node)));
+            }
+        }
+        return Map.copyOf(out);
+    }
+
+    private @Nullable JsonObject envNodeAt(final String path) {
+        JsonObject node = schema;
+        for (final String segment : path.split("\\.", -1)) {
+            if (!"MAP".equals(kindOf(node))
+                    || flag(node, "secret")
+                    || Set.of("__proto__", "constructor", "prototype").contains(segment)
+                    || !(children(node).get(segment) instanceof final JsonObject child)) {
+                return null;
+            }
+            node = child;
+        }
+        return "MAP".equals(kindOf(node)) ? null : node;
+    }
+
+    private @Nullable JsonElement envValue(final SettingStore.EnvOverride override, final JsonObject node) {
+        final String value = override.value();
+        if (value == null || flag(node, "secret")) {
+            return null;
+        }
+        try {
+            final JsonElement parsed = ENV_JSON.fromJson(value, JsonElement.class);
+            if (parsed == null
+                    || !SettingValues.convert(override.path(), node, parsed).equals(parsed)) {
+                return null;
+            }
+            if (parsed instanceof final JsonArray list && !children(node).isEmpty()) {
+                for (final JsonElement item : list) {
+                    if (item instanceof final JsonObject record) {
+                        stripSecrets(node, record);
+                    }
+                }
+            }
+            return parsed;
+        } catch (final JsonParseException | BadRequestResponse | RequestRefused invalid) {
+            return null;
+        }
     }
 
     /** Returns the values with each list entry filled from its template and every secret removed. */
@@ -357,10 +426,19 @@ public final class SettingsDocument {
     }
 
     /**
+     * One environment override: the exact variable name and its active non-secret runtime value.
+     *
+     * @param variable environment variable name, empty if unknown
+     * @param value active runtime value, null for secrets or when unavailable
+     */
+    public record EnvOverride(String variable, @Nullable JsonElement value) {}
+
+    /**
      * Summarizes one setting group for the group list, index and search.
      *
      * @param overrides each value an admin changed by its dotted path, never a secret
      * @param environment dotted paths pinned by a service's environment variables
+     * @param environmentOverrides variable names and non-secret runtime values by dotted path
      */
     public record Location(
             String service,
@@ -372,7 +450,8 @@ public final class SettingsDocument {
             boolean readable,
             boolean writable,
             Map<String, JsonElement> overrides,
-            List<String> environment) {}
+            List<String> environment,
+            Map<String, EnvOverride> environmentOverrides) {}
 
     /** @param revision the fingerprint of the stored rows */
     public record Document(
@@ -388,6 +467,7 @@ public final class SettingsDocument {
             JsonObject values,
             List<String> overriddenPaths,
             List<String> environment,
+            Map<String, EnvOverride> environmentOverrides,
             @Nullable Map<String, ChoiceLabels> choiceLabels) {}
 
     /** Localized choice names and icons resolved from plugin message bundles for one schema path. */

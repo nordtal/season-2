@@ -51,9 +51,8 @@ import { type SourcePort, StepCanvas, type TooLong, parseEdgeId } from "@/compon
 import { NpcEditorWaiting } from "@/components/steward/npc/inspector-chrome"
 import { NpcHeaderActions } from "@/components/steward/npc/header-actions"
 import { requestsOf } from "@/components/steward/npc/preview"
-import { dialogueFieldTarget } from "@/components/steward/npc/dialogue-words"
+import { dialogueFieldTarget, displayDialogueWords, useDialogueWords } from "@/components/steward/npc/dialogue-words"
 import { DialoguePlaythrough } from "@/components/steward/npc/playthrough"
-import { displayDialogueWords, useDialogueWords } from "@/components/steward/npc/dialogue-words"
 import type { IssueTarget } from "@/components/steward/npc/problems"
 import { NpcSettings, useNpcPlaceInput } from "@/components/steward/npc/settings"
 import { NarrowDialogueView } from "@/components/steward/npc/step-list"
@@ -73,9 +72,7 @@ import { PageTabList, PageTabs, useRouteTab } from "@/components/steward/page-ta
  * against the version it was read at, and a draft that equals what is published is no draft.
  */
 
-type Tab = "dialogue" | "settings"
-
-const NPC_TABS: readonly Tab[] = ["dialogue", "settings"]
+const NPC_TABS = ["dialogue", "settings"] as const
 
 /** How long typing rests before texts are measured again. */
 const MEASURE_AFTER_MS = 250
@@ -87,6 +84,7 @@ export function npcTitle(npc: Npc): string {
 
 export function NpcEditor({ id }: { id: string }) {
   const search = useLocation({ select: (location) => location.searchStr })
+  const linkedField = dialogueFieldTarget(search)
   const query = useNpc(id)
   const draft = useNpcDraft(id)
   // An NPC that was never published answers 404 and lives in its draft alone, so a draft shows whatever the read says.
@@ -103,12 +101,11 @@ export function NpcEditor({ id }: { id: string }) {
     >
       {(open) => {
         const npc = draft?.npc ?? open?.published?.npc
-        return open === undefined || npc === undefined ? (
-          <NpcEditorWaiting />
-        ) : (
+        if (open === undefined || npc === undefined) return <NpcEditorWaiting />
+        return (
           <Editor
-            key={id + search}
-            linkedField={dialogueFieldTarget(search)}
+            key={`${id}:${linkedField?.field ?? ""}`}
+            linkedField={linkedField}
             npc={npc}
             base={draft?.base ?? open.published?.version ?? 0}
             published={open.published}

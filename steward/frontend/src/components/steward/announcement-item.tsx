@@ -37,7 +37,7 @@ import {
 } from "@/lib/queries"
 import { choice, t } from "@/lib/texts"
 import { SaveTemplateDialog, ScheduleDialog } from "@/components/steward/announcement-dialogs"
-import { DeliveryPills } from "@/components/steward/announcement-templates"
+import { DeliveryPills, Where } from "@/components/steward/announcement-templates"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import type { PartPath } from "@/lib/document-edit"
 import { DocumentEditor } from "@/components/steward/document-editor"
@@ -788,15 +788,6 @@ function SentItem({
       </div>
     </div>
   )
-}
-
-/** The channels a send posts in, by their names where the guild's list knows them. */
-function Where({ channels }: { channels: Record<string, string> }) {
-  const guild = useGuildChannels()
-  const named = Object.values(channels).map(
-    (id) => `#${guild.data?.entries.find((entry) => entry.id === id)?.name ?? id}`,
-  )
-  return <>{t("steward.announcements.where", { channels: named.join(", ") })}</>
 }
 
 export { DeliveryPills }

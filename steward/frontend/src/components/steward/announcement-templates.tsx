@@ -31,6 +31,7 @@ import {
   useDeleteAnnouncementTemplate,
   useDocumentDrawing,
   useDocumentSaving,
+  useGuildChannels,
   useSaveAnnouncementTemplate,
 } from "@/lib/queries"
 import { t } from "@/lib/texts"
@@ -374,4 +375,13 @@ export function DeliveryPills({ announcement, short }: { announcement: Announcem
       })}
     </ul>
   )
+}
+
+/** The channels a send posts in, by their names where the guild's list knows them. */
+export function Where({ channels }: { channels: Record<string, string> }) {
+  const guild = useGuildChannels()
+  const named = Object.values(channels).map(
+    (id) => `#${guild.data?.entries.find((entry) => entry.id === id)?.name ?? id}`,
+  )
+  return <>{t("steward.announcements.where", { channels: named.join(", ") })}</>
 }

@@ -24,6 +24,8 @@ type RouteTabOptions<T extends string> = {
    * `#hash` for in-page scrolling.
    */
   legacyHashes?: Readonly<Record<string, T | { tab: T; field?: string; keepHash?: boolean }>>
+  /** Other `?tab=` names that open a tab, rewritten to its own name on arrival with the other search keys kept. */
+  aliases?: Readonly<Record<string, T>>
 }
 
 /**
@@ -32,7 +34,7 @@ type RouteTabOptions<T extends string> = {
  */
 export function useRouteTab<T extends string>(
   tabs: readonly T[],
-  { fallback, available, keep, legacyHashes }: RouteTabOptions<T>,
+  { fallback, available, keep, legacyHashes, aliases }: RouteTabOptions<T>,
 ): [T, (next: string) => void] {
   const search: Record<string, unknown> = useSearch({ strict: false })
   const hash = useLocation({ select: (location) => location.hash })
@@ -52,7 +54,8 @@ export function useRouteTab<T extends string>(
   const legacy = typeof anchor === "object" ? anchor.tab : anchor
   const legacyField = typeof anchor === "object" ? anchor.field : undefined
   const keepLegacyHash = typeof anchor === "object" && anchor.keepHash === true
-  const tab = named ?? legacy ?? fallback
+  const aliased = named === undefined && raw !== undefined ? aliases?.[raw] : undefined
+  const tab = named ?? aliased ?? legacy ?? fallback
 
   const latest = useRef({ tabs, search, keep, fallback, replace })
   useEffect(() => {
@@ -74,6 +77,12 @@ export function useRouteTab<T extends string>(
     const opened = legacy === fallback ? {} : { tab: legacy }
     replace(legacyField === undefined ? opened : { ...opened, field: legacyField }, keepLegacyHash ? hash : undefined)
   }, [legacy, legacyField, keepLegacyHash, named, hash, fallback, replace])
+
+  useEffect(() => {
+    if (aliased === undefined) return
+    const { tab: _alias, ...rest } = latest.current.search
+    replace(aliased === fallback ? rest : { ...rest, tab: aliased })
+  }, [aliased, fallback, replace])
 
   /** A tab this page lacks, such as a service without plugins, falls back and replaces the entry. */
   const missing = available !== undefined && !available.includes(tab)

@@ -67,4 +67,17 @@ describe("diffNpcVersions", () => {
       }),
     ])
   })
+  it("names a plate change by colour and symbol and keeps each side's colour for its swatch", () => {
+    const v1 = versionOf(1)
+    const v2 = versionOf(2, { npc: { ...v1.npc!, plate: { colour: "TEAL", icon: "PIN" } } })
+    expect(diffNpcVersions(v2, v1)).toEqual([
+      {
+        field: "Name plate",
+        before: "Blue",
+        after: "Teal, Pin",
+        beforeColour: "BLUE",
+        afterColour: "TEAL",
+      },
+    ])
+  })
 })

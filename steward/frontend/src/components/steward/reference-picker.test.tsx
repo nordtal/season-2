@@ -54,6 +54,8 @@ vi.mock("@/lib/queries", () => ({
 
 const ITEM: ConfigReference = { to: "ITEM", optional: false }
 
+const itemOptions = () => within(screen.getByRole("listbox", { name: "Items" })).getAllByRole("option")
+
 function draw(reference: ConfigReference, values: string[], multi: boolean, service = "smp") {
   const onChange = vi.fn<(values: string[]) => void>()
   render(
@@ -106,6 +108,24 @@ describe("ReferencePicker", () => {
     fireEvent.click(within(list).getByRole("option"))
 
     expect(onChange).toHaveBeenLastCalledWith(["minecraft:oak_log", "minecraft:stone"])
+  })
+
+  it("moves through the options with the arrow keys, back to the search, and picks the first match with Enter", async () => {
+    const onChange = draw(ITEM, [], false)
+
+    fireEvent.click(document.getElementById("field")!)
+    const search = await screen.findByRole("searchbox", { name: "Search Items" })
+    fireEvent.keyDown(search, { key: "ArrowDown" })
+    expect(document.activeElement).toBe(itemOptions()[0])
+    fireEvent.keyDown(itemOptions()[0], { key: "ArrowDown" })
+    expect(document.activeElement).toBe(itemOptions()[1])
+    fireEvent.keyDown(itemOptions()[1], { key: "ArrowUp" })
+    fireEvent.keyDown(itemOptions()[0], { key: "ArrowUp" })
+    expect(document.activeElement).toBe(search)
+
+    fireEvent.change(search, { target: { value: "sto" } })
+    fireEvent.keyDown(search, { key: "Enter" })
+    expect(onChange).toHaveBeenLastCalledWith(["minecraft:stone"])
   })
 
   it("adds a tag's members, never the tag", async () => {

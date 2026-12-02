@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { NpcView } from "@/lib/api"
@@ -274,6 +274,10 @@ describe("the Character tab", () => {
       expect(coord.getAttribute("aria-invalid")).not.toBe("true")
     }
     fireEvent.click(publishButton)
+    const ask = await screen.findByRole("alertdialog", { name: /^Publish / })
+    expect(within(ask).getByText("Position")).toBeDefined()
+    expect(publish).not.toHaveBeenCalled()
+    fireEvent.click(within(ask).getByRole("button", { name: "Publish" }))
     await waitFor(() => expect(publish).toHaveBeenCalledWith(expect.stringContaining('"x":12.5')))
   })
 
@@ -287,5 +291,61 @@ describe("the Character tab", () => {
     fireEvent.click(picker)
     fireEvent.click(await screen.findByRole("option", { name: /^Stone/ }))
     expect(readNpcDraft(npc.id)?.npc.equipment.HAND).toEqual({ item: "minecraft:stone", data: "" })
+  })
+})
+
+function serve(npcs: NpcView[] = NPCS) {
+  const fetched = backend({})
+  const asked: string[] = []
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    asked.push(url)
+    const found = npcs.find((view) => url === `/api/npcs/${view.npc.id}`)
+    if (found) return Promise.resolve(Response.json(found))
+    if (url === "/api/npcs") return Promise.resolve(Response.json(npcs))
+    if (url === "/api/npc-menus" || url === "/api/npc-text/measure") return Promise.resolve(Response.json([]))
+    return fetched(url, init)
+  })
+  return asked
+}
+
+describe("the NPC editor", () => {
+  it.each(["character", "settings"])("opens the Character tab from ?tab=%s", async (tab) => {
+    serve()
+    const { router } = draw(<NpcEditor id={NPCS[0].npc.id} />, `/?tab=${tab}`)
+    const character = await screen.findByRole("tab", { name: "Character" })
+    expect(character.getAttribute("aria-selected")).toBe("true")
+    await waitFor(() => expect(router.state.location.search).toEqual({ tab: "character" }))
+  })
+
+  it("never asks the server for a copy that only lives in this browser", async () => {
+    const asked = serve()
+    const id = "00000000-0000-4000-8000-000000000077"
+    setNpcDraft(id, { npc: { ...NPCS[0].npc, id, name: { en: "Copy", de: "Kopie" } }, base: 0 })
+    try {
+      draw(<NpcEditor id={id} />)
+      expect(await screen.findByRole("heading", { name: "Copy" })).toBeTruthy()
+      expect(asked).not.toContain(`/api/npcs/${id}`)
+      expect(screen.queryByText("This NPC no longer exists.")).toBeNull()
+    } finally {
+      setNpcDraft(id, undefined)
+    }
+  })
+
+  it("puts Play dialogue beside Play on me", async () => {
+    serve()
+    draw(<NpcEditor id={NPCS[0].npc.id} />)
+    const follow = await screen.findByRole("button", { name: "Play dialogue" })
+    expect(follow.nextElementSibling?.textContent).toBe("Play on me")
+  })
+
+  it("flags an NPC that has no German name in the list", async () => {
+    const unnamed = { ...NPCS[1], npc: { ...NPCS[1].npc, name: { en: "Merchant", de: "" } } }
+    serve([NPCS[0], unnamed])
+    draw(<NpcsPage />)
+    const link = await screen.findByRole("link", { name: "Merchant" })
+    expect(within(link.closest("tr")!).getByText("No German name")).toBeTruthy()
+    expect(
+      within(screen.getByRole("link", { name: "Warden Runa" }).closest("tr")!).queryByText("No German name"),
+    ).toBeNull()
   })
 })

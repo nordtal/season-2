@@ -129,6 +129,10 @@ function NpcNameCell({ row }: { row: Row }) {
           <span lang="de" className="truncate text-xs text-muted-foreground">
             {de}
           </span>
+        ) : de === "" ? (
+          <span className="flex">
+            <StatusBadge tone="warn">{t("steward.npcs.no-german-name")}</StatusBadge>
+          </span>
         ) : null}
       </span>
     </div>

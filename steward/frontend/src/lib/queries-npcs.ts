@@ -23,11 +23,13 @@ export function useNpcs(enabled = true) {
 }
 
 /** One NPC as published. A 404 is an NPC that was never published, or one that was deleted. */
-export function useNpc(id: string) {
+/** The published NPC. `enabled` is false for a draft that was never published, which the server does not know. */
+export function useNpc(id: string, enabled = true) {
   return useQuery({
     queryKey: keys.npc(id),
     queryFn: () => api<NpcView>(`/api/npcs/${id}`),
     retry: retryUnless404,
+    enabled,
   })
 }
 

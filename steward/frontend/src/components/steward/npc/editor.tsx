@@ -4,8 +4,7 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
-import { api, ApiError, errorMessage, type CommandAsked, type Npc, type NpcView } from "@/lib/api"
-import { notify } from "@/lib/notify"
+import { ApiError, errorMessage, type Npc, type NpcView } from "@/lib/api"
 import {
   type Language,
   LANGUAGES,
@@ -38,10 +37,9 @@ import {
   usePreviewOpen,
 } from "@/lib/npc-history"
 import { NPCS_PATH } from "@/lib/npc-paths"
-import { finalRun } from "@/lib/queries-commands"
 import { keys } from "@/lib/query-keys"
 import { measureKey, useNpc, useNpcMeasurements, useNpcMenus, usePublishNpc, useRemoveNpc } from "@/lib/queries-npcs"
-import { message, t } from "@/lib/texts"
+import { t } from "@/lib/texts"
 import { useDebounced } from "@/lib/use-debounced"
 import { cn } from "@/lib/utils"
 import { registerKeyListener } from "@/lib/shortcuts"
@@ -49,7 +47,7 @@ import { AskThenAct } from "@/components/steward/ask-then-act"
 import { PageHead } from "@/components/steward/page-head"
 import { type SourcePort, StepCanvas, type TooLong, parseEdgeId } from "@/components/steward/npc/graph"
 import { NpcEditorWaiting } from "@/components/steward/npc/inspector-chrome"
-import { NpcHeaderActions } from "@/components/steward/npc/header-actions"
+import { NpcHeaderActions, NpcStatus } from "@/components/steward/npc/header-actions"
 import { requestsOf } from "@/components/steward/npc/preview"
 import { dialogueFieldTarget, displayDialogueWords, useDialogueWords } from "@/components/steward/npc/dialogue-words"
 import { DialoguePlaythrough } from "@/components/steward/npc/playthrough"
@@ -58,9 +56,9 @@ import { NpcSettings, useNpcPlaceInput } from "@/components/steward/npc/settings
 import { NarrowDialogueView } from "@/components/steward/npc/step-list"
 import { InspectorEmpty, InspectorHeader, InspectorPreview, StepPanel } from "@/components/steward/npc/step-panel"
 import { NpcVersions } from "@/components/steward/npc/versions"
+import { usePlayOnMe } from "@/components/steward/npc/play-on-me"
+import { PublishAsk, PublishConflict } from "@/components/steward/npc/publish-ask"
 import { QueryState } from "@/components/steward/query-state"
-import { StatusBadge } from "@/components/steward/status"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { TabsContent } from "@/components/ui/tabs"
@@ -72,7 +70,10 @@ import { PageTabList, PageTabs, useRouteTab } from "@/components/steward/page-ta
  * against the version it was read at, and a draft that equals what is published is no draft.
  */
 
-const NPC_TABS = ["dialogue", "settings"] as const
+const NPC_TABS = ["dialogue", "character"] as const
+
+/** The tab's earlier name, which old links still use. */
+const NPC_TAB_ALIASES = { settings: "character" } as const
 
 /** How long typing rests before texts are measured again. */
 const MEASURE_AFTER_MS = 250
@@ -85,8 +86,9 @@ export function npcTitle(npc: Npc): string {
 export function NpcEditor({ id }: { id: string }) {
   const search = useLocation({ select: (location) => location.searchStr })
   const linkedField = dialogueFieldTarget(search)
-  const query = useNpc(id)
   const draft = useNpcDraft(id)
+  // A draft that was never published lives in this browser alone, so asking the server for it only answers 404.
+  const query = useNpc(id, draft?.base !== 0)
   // An NPC that was never published answers 404 and lives in its draft alone, so a draft shows whatever the read says.
   const shown = draft ? { published: query.data } : query.data ? { published: query.data } : undefined
   return (
@@ -140,7 +142,10 @@ function Editor({
   const menus = useNpcMenus()
   const publish = usePublishNpc()
   const remove = useRemoveNpc()
-  const [tab, setTab] = useRouteTab(NPC_TABS, { fallback: linkedField?.tab ?? "dialogue" })
+  const [tab, setTab] = useRouteTab(NPC_TABS, {
+    fallback: linkedField?.tab ?? "dialogue",
+    aliases: NPC_TAB_ALIASES,
+  })
   const [picked, setPicked] = useState<string | null>(linkedField?.step ?? npc.dialogue.start)
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null)
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(Boolean(linkedField?.step) && !isDesktop)
@@ -151,12 +156,11 @@ function Editor({
   const [versions, setVersions] = useState(false)
   const [discardOpen, setDiscardOpen] = useState(false)
   const [conflict, setConflict] = useState(false)
-  const [playing, setPlaying] = useState<string | null>(null)
-  const [starting, setStarting] = useState(false)
+  const [publishAsk, setPublishAsk] = useState(false)
+  const playOnMe = usePlayOnMe()
   const [fitSignal, setFitSignal] = useState({ fitAll: false })
   const [panSignal, setPanSignal] = useState(0)
   const [measuredSizes, setMeasuredSizes] = useState<ReadonlyMap<string, NodeSize>>(() => new Map())
-  const play = useRef<string | null>(null)
   const sending = useRef(false)
   // The canvas writes each card's measured size here, so a new or moved step is placed clear of the real cards.
   const [sizes] = useState(() => new Map<string, NodeSize>())
@@ -398,12 +402,12 @@ function Editor({
       if (target.kind === "problem") {
         const item = target.item
         if (item.problem === "name") {
-          setTab("settings")
+          setTab("character")
           focusField(`npc-name:${item.language}`)
           return
         }
         if (item.problem === "place") {
-          setTab("settings")
+          setTab("character")
           focusField("npc-place")
           return
         }
@@ -440,6 +444,16 @@ function Editor({
     [focusField, isDesktop, setTab],
   )
 
+  /** Asks before the draft goes live, with the changes it makes, unless a problem holds it back first. */
+  const askPublish = () => {
+    if (invalidCoordinates) return
+    if (problems.length > 0) {
+      setProblemsOpen(true)
+      return
+    }
+    setPublishAsk(true)
+  }
+
   const send = (version: number) => {
     if (invalidCoordinates) return
     if (problems.length > 0) {
@@ -473,42 +487,9 @@ function Editor({
     )
   }
 
-  const ended = (id: string) => {
-    if (play.current !== id) return false
-    play.current = null
-    setPlaying(null)
-    return true
-  }
-
-  const startPlaying = async () => {
-    if (problems.length > 0) {
-      setProblemsOpen(true)
-      return
-    }
-    setStarting(true)
-    try {
-      const asked = await api<CommandAsked>("/api/npc-preview", { method: "POST", body: { npc, language } })
-      setStarting(false)
-      play.current = asked.id
-      setPlaying(asked.id)
-      const run = await finalRun(client, asked.id)
-      if (!ended(asked.id) || run.status === "DONE" || run.status === "CANCELLED") return
-      if (run.status === "REFUSED" || run.status === "EXPIRED") toast.error(t("steward.answer.take-in-offline"))
-      else toast.error(t("steward.npcs.not-played"), { description: run.result ? message(run.result) : undefined })
-    } catch (error) {
-      setStarting(false)
-      play.current = null
-      setPlaying(null)
-      notify.failed(error, t("steward.npcs.not-played"))
-    }
-  }
-
-  const cancelPlaying = () => {
-    const id = playing
-    if (id === null || !ended(id)) return
-    api<void>(`/api/commands/${id}`, { method: "DELETE" }).catch((error: unknown) =>
-      notify.failed(error, t("steward.npcs.not-played")),
-    )
+  const startPlaying = () => {
+    if (problems.length > 0) setProblemsOpen(true)
+    else void playOnMe.start(npc, language)
   }
 
   // Deterministic hierarchical DAG auto-layout is the default layout so cards never overlap or churn manual x/y.
@@ -571,26 +552,17 @@ function Editor({
     changes: dirty ? 1 : 0,
     errors: [],
     save: () => {
-      if (!publish.isPending) send(base)
+      if (!publish.isPending) askPublish()
     },
     discard: () => setDiscardOpen(true),
   })
-
-  const statusBadge =
-    live === 0 ? (
-      <StatusBadge tone="warn">{t("steward.npcs.draft-unpublished")}</StatusBadge>
-    ) : dirty ? (
-      <StatusBadge tone="warn">{t("steward.npcs.changed")}</StatusBadge>
-    ) : (
-      <Badge variant="secondary">{t("steward.npcs.live", { version: live })}</Badge>
-    )
 
   return (
     <div className="flex flex-col">
       <PageTabs value={tab} onValueChange={setTab}>
         <PageHead
           title={title}
-          state={statusBadge}
+          state={<NpcStatus live={live} dirty={dirty} />}
           back={
             <Button asChild variant="ghost" size="icon-sm">
               <Link {...NPCS_PATH} aria-label={t("steward.npcs.back")}>
@@ -603,8 +575,8 @@ function Editor({
               npc={npc}
               live={live}
               dirty={dirty}
-              playing={playing}
-              starting={starting}
+              playing={playOnMe.playing}
+              starting={playOnMe.starting}
               publishing={publish.isPending}
               invalidCoordinates={invalidCoordinates}
               problems={problems}
@@ -614,9 +586,10 @@ function Editor({
               onSelectIssue={handleSelectIssue}
               onDiscard={() => setDiscardOpen(true)}
               onVersions={() => setVersions(true)}
-              onPlay={() => void startPlaying()}
-              onCancelPlay={cancelPlaying}
-              onPublish={() => send(base)}
+              onPlay={startPlaying}
+              onCancelPlay={playOnMe.cancel}
+              onFollow={() => setFollowing(true)}
+              onPublish={askPublish}
             />
           }
           tabs={
@@ -625,9 +598,6 @@ function Editor({
         />
 
         <TabsContent value="dialogue" className="flex flex-col items-start gap-2 pt-3">
-          <Button type="button" size="sm" variant="outline" onClick={() => setFollowing(true)}>
-            {t("steward.npcs.browser-preview")}
-          </Button>
           {isDesktop ? (
             <div className="flex h-npc-canvas min-h-96 w-full overflow-hidden rounded-lg border bg-background">
               <div className="relative min-w-0 flex-1 overflow-hidden">
@@ -667,6 +637,9 @@ function Editor({
                   onArrange={() => {
                     edit((draft) => inReadingOrder(arranged(draft, sizes)))
                     setFitSignal({ fitAll: false })
+                    toast(t("steward.npcs.arranged"), {
+                      action: { label: t("steward.npcs.undo"), onClick: () => undo() },
+                    })
                   }}
                   onUndo={undo}
                   onRedo={redo}
@@ -708,7 +681,7 @@ function Editor({
           )}
         </TabsContent>
 
-        <TabsContent value="settings" className="mt-4">
+        <TabsContent value="character" className="mt-4">
           <NpcSettings
             npc={npc}
             published={published?.npc}
@@ -718,9 +691,10 @@ function Editor({
             onDelete={async () => {
               if (published) await remove.mutateAsync({ id: npc.id, version: base })
               clearHistory()
+              // Leaving first keeps the editor from reading an NPC that is gone.
+              await navigate({ ...NPCS_PATH, replace: true })
               setNpcDraft(npc.id, undefined)
               toast.success(t("steward.npcs.deleted", { name: title }))
-              await navigate({ ...NPCS_PATH, replace: true })
             }}
           />
         </TabsContent>
@@ -766,35 +740,39 @@ function Editor({
         description={live > 0 ? t("steward.npcs.discard-note", { version: base }) : undefined}
         action={t("steward.npcs.discard")}
         destructive
-        act={() => {
+        act={async () => {
           clearHistory()
           placeInput.reset(published?.npc.place)
+          // An NPC that was never published has nothing left once its draft goes, so the list opens first.
+          if (live === 0) await navigate({ ...NPCS_PATH, replace: true })
           setNpcDraft(npc.id, undefined)
-          if (live === 0) void navigate({ ...NPCS_PATH, replace: true })
         }}
       />
 
-      <AskThenAct
+      <PublishAsk
+        open={publishAsk}
+        onOpenChange={setPublishAsk}
+        npc={npc}
+        name={title}
+        published={published}
+        menus={menus.data ?? []}
+        onPublish={() => send(base)}
+      />
+
+      <PublishConflict
         open={conflict}
         onOpenChange={setConflict}
-        title={t("steward.npcs.conflict", { name: title })}
-        description={t("steward.npcs.conflict-note", { live, read: base })}
-        action={t("steward.npcs.load-live", { live })}
-        act={() => {
+        name={title}
+        live={live}
+        base={base}
+        overwriting={publish.isPending || live === base || invalidCoordinates}
+        onLoadLive={() => {
           clearHistory()
           placeInput.reset(published?.npc.place)
           setNpcDraft(npc.id, undefined)
         }}
-      >
-        <Button
-          type="button"
-          variant="outline"
-          disabled={publish.isPending || live === base || invalidCoordinates}
-          onClick={() => send(live)}
-        >
-          {t("steward.npcs.overwrite", { live })}
-        </Button>
-      </AskThenAct>
+        onOverwrite={() => send(live)}
+      />
     </div>
   )
 }

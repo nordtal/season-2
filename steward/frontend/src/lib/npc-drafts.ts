@@ -2,7 +2,7 @@ import type { Npc } from "@/lib/api"
 import { clearDraft, draftValue, setDraftValue, useDirtyFiles, useDraft } from "@/lib/drafts"
 
 /**
- * The unpublished draft of each NPC, kept beside the other unsaved edits, so it survives a change of page and a reload asks first.
+ * The unpublished draft of each NPC, kept beside the other unsaved edits, so it survives a change of page and a reload.
  */
 
 /** A draft and the version it was read at, 0 for an NPC that was never published. */

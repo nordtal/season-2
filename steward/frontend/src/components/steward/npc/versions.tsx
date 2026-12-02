@@ -1,12 +1,13 @@
 import { CaretRightIcon } from "@/components/ui/icons"
 import { useState } from "react"
 
-import type { Dialogue, Npc, NpcMenu, NpcStep, NpcVersion, Slot } from "@/lib/api"
+import type { Dialogue, Npc, NpcMenu, NpcStep, NpcVersion, PlateColour, Slot } from "@/lib/api"
 import { dateTime } from "@/lib/format"
 import { useNpcMenus, useNpcVersions } from "@/lib/queries-npcs"
-import { t } from "@/lib/texts"
+import { choice, t } from "@/lib/texts"
 import { stepNumbers } from "@/lib/npc"
 import { displayWords, useDialogueWords, type DialogueWords } from "@/components/steward/npc/dialogue-words"
+import { PLATE_RGB } from "@/components/steward/npc/preview"
 import { menuName } from "@/components/steward/npc/step-panel"
 import { cn } from "@/lib/utils"
 import { Actor } from "@/components/steward/entity"
@@ -21,11 +22,13 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
 
-/** One structured change between two consecutive NPC versions. */
+/** One structured change between two consecutive NPC versions, with the plate colour each side shows, if any. */
 export type VersionDiffEntry = {
   field: string
   before?: string
   after?: string
+  beforeColour?: PlateColour
+  afterColour?: PlateColour
 }
 
 const rawWords: DialogueWords = (text) => text
@@ -84,8 +87,10 @@ function placeSummary(npc: Npc): string {
   return `${npc.place.world} (${npc.place.x}, ${npc.place.y}, ${npc.place.z}, yaw ${npc.place.yaw})`
 }
 
+/** The plate as a person reads it, such as "Teal, Pin". */
 function plateSummary(npc: Npc): string {
-  return npc.plate.icon ? `${npc.plate.colour} (${npc.plate.icon})` : npc.plate.colour
+  const colour = t("steward.npcs.plate-colour-of", { colour: choice(npc.plate.colour) })
+  return npc.plate.icon ? `${colour}, ${t("steward.npcs.plate-icon-of", { icon: choice(npc.plate.icon) })}` : colour
 }
 
 /** Computes structured field and dialogue step differences between `previous` and `current`. */
@@ -97,56 +102,75 @@ export function diffNpcVersions(
 ): VersionDiffEntry[] {
   if (current.removal || !previous || previous.removal) return []
   const out: VersionDiffEntry[] = []
-  const prevNpc = previous.npc
-  const nextNpc = current.npc
-  if (prevNpc && nextNpc) {
-    if (prevNpc.name.en !== nextNpc.name.en) {
-      out.push({ field: "English name", before: words(prevNpc.name.en, "en"), after: words(nextNpc.name.en, "en") })
-    }
-    if (prevNpc.name.de !== nextNpc.name.de) {
-      out.push({ field: "German name", before: words(prevNpc.name.de, "de"), after: words(nextNpc.name.de, "de") })
-    }
-    if (placeSummary(prevNpc) !== placeSummary(nextNpc)) {
-      out.push({ field: "Position", before: placeSummary(prevNpc), after: placeSummary(nextNpc) })
-    }
-    if (prevNpc.pose !== nextNpc.pose) {
-      out.push({ field: "Pose", before: prevNpc.pose, after: nextNpc.pose })
-    }
-    if (prevNpc.pitch !== nextNpc.pitch) {
-      out.push({ field: "Pitch", before: String(prevNpc.pitch), after: String(nextNpc.pitch) })
-    }
-    if (plateSummary(prevNpc) !== plateSummary(nextNpc)) {
-      out.push({ field: "Name plate", before: plateSummary(prevNpc), after: plateSummary(nextNpc) })
-    }
-    if (prevNpc.skin !== nextNpc.skin || prevNpc.skinModel !== nextNpc.skinModel) {
-      out.push({
-        field: "Skin",
-        before: prevNpc.skin ? prevNpc.skinModel : "Default",
-        after: nextNpc.skin ? nextNpc.skinModel : "Default",
-      })
-    }
-    if (prevNpc.artwork !== nextNpc.artwork) {
-      out.push({
-        field: "Portrait",
-        before: prevNpc.artwork ? "Own picture" : "Skin face",
-        after: nextNpc.artwork ? "Own picture" : "Skin face",
-      })
-    }
-    const slots: readonly Slot[] = ["HEAD", "CHEST", "LEGS", "FEET", "HAND", "OFF_HAND"]
-    for (const slot of slots) {
-      const beforeItem = prevNpc.equipment[slot]?.item
-      const afterItem = nextNpc.equipment[slot]?.item
-      if (beforeItem !== afterItem) {
-        out.push({ field: `Equipment (${slot})`, before: beforeItem ?? "Empty", after: afterItem ?? "Empty" })
-      }
-    }
-  }
+  if (previous.npc && current.npc) diffFields(previous.npc, current.npc, out, words)
   const prevDialogue = previous.npc?.dialogue ?? previous.dialogue
   const nextDialogue = current.npc?.dialogue ?? current.dialogue
   if (prevDialogue && nextDialogue) {
     diffDialogue(prevDialogue, nextDialogue, out, words, menus)
   }
   return out
+}
+
+/** Every change between the published NPC and a draft of it, as `diffNpcVersions` lists the changes of a version. */
+export function diffNpcs(
+  previous: Npc,
+  current: Npc,
+  words: DialogueWords = rawWords,
+  menus: NpcMenu[] = [],
+): VersionDiffEntry[] {
+  const out: VersionDiffEntry[] = []
+  diffFields(previous, current, out, words)
+  diffDialogue(previous.dialogue, current.dialogue, out, words, menus)
+  return out
+}
+
+function diffFields(prevNpc: Npc, nextNpc: Npc, out: VersionDiffEntry[], words: DialogueWords): void {
+  if (prevNpc.name.en !== nextNpc.name.en) {
+    out.push({ field: "English name", before: words(prevNpc.name.en, "en"), after: words(nextNpc.name.en, "en") })
+  }
+  if (prevNpc.name.de !== nextNpc.name.de) {
+    out.push({ field: "German name", before: words(prevNpc.name.de, "de"), after: words(nextNpc.name.de, "de") })
+  }
+  if (placeSummary(prevNpc) !== placeSummary(nextNpc)) {
+    out.push({ field: "Position", before: placeSummary(prevNpc), after: placeSummary(nextNpc) })
+  }
+  if (prevNpc.pose !== nextNpc.pose) {
+    out.push({ field: "Pose", before: prevNpc.pose, after: nextNpc.pose })
+  }
+  if (prevNpc.pitch !== nextNpc.pitch) {
+    out.push({ field: "Pitch", before: String(prevNpc.pitch), after: String(nextNpc.pitch) })
+  }
+  if (plateSummary(prevNpc) !== plateSummary(nextNpc)) {
+    out.push({
+      field: "Name plate",
+      before: plateSummary(prevNpc),
+      after: plateSummary(nextNpc),
+      beforeColour: prevNpc.plate.colour,
+      afterColour: nextNpc.plate.colour,
+    })
+  }
+  if (prevNpc.skin !== nextNpc.skin || prevNpc.skinModel !== nextNpc.skinModel) {
+    out.push({
+      field: "Skin",
+      before: prevNpc.skin ? prevNpc.skinModel : "Default",
+      after: nextNpc.skin ? nextNpc.skinModel : "Default",
+    })
+  }
+  if (prevNpc.artwork !== nextNpc.artwork) {
+    out.push({
+      field: "Portrait",
+      before: prevNpc.artwork ? "Own picture" : "Skin face",
+      after: nextNpc.artwork ? "Own picture" : "Skin face",
+    })
+  }
+  const slots: readonly Slot[] = ["HEAD", "CHEST", "LEGS", "FEET", "HAND", "OFF_HAND"]
+  for (const slot of slots) {
+    const beforeItem = prevNpc.equipment[slot]?.item
+    const afterItem = nextNpc.equipment[slot]?.item
+    if (beforeItem !== afterItem) {
+      out.push({ field: `Equipment (${slot})`, before: beforeItem ?? "Empty", after: afterItem ?? "Empty" })
+    }
+  }
 }
 
 /**
@@ -252,6 +276,7 @@ export function NpcVersions({
                                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                                   {entry.before !== undefined ? (
                                     <span className="break-words whitespace-pre-wrap text-muted-foreground line-through">
+                                      <Swatch colour={entry.beforeColour} />
                                       {entry.before}
                                     </span>
                                   ) : (
@@ -259,6 +284,7 @@ export function NpcVersions({
                                   )}
                                   {entry.after !== undefined ? (
                                     <span className="break-words whitespace-pre-wrap text-foreground">
+                                      <Swatch colour={entry.afterColour} />
                                       {entry.after}
                                     </span>
                                   ) : (
@@ -279,5 +305,17 @@ export function NpcVersions({
         </QueryState>
       </ResponsiveDialogContent>
     </ResponsiveDialog>
+  )
+}
+
+/** The dot of a plate colour before its name. */
+function Swatch({ colour }: { colour?: PlateColour }) {
+  if (colour === undefined) return null
+  return (
+    <span
+      aria-hidden
+      className="mr-1.5 inline-block size-3 rounded-full align-middle"
+      style={{ background: PLATE_RGB[colour] }}
+    />
   )
 }

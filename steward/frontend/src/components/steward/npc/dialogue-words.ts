@@ -32,7 +32,7 @@ export function dialogueFieldTarget(search: string) {
   const field = params.get("field")
   const language = params.get("lang") === "de" ? "de" : "en"
   if (field === "name")
-    return { tab: "settings", field: `npc-name:${language}`, language, step: undefined, page: undefined } as const
+    return { tab: "character", field: `npc-name:${language}`, language, step: undefined, page: undefined } as const
   const match = field?.match(/^steps\/([^/]+)\/(pages|answers)\/(\d+)$/)
   if (!match) return undefined
   const [, step, group, index] = match

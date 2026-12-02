@@ -44,21 +44,39 @@ const EMPTY_FILL: Fill = (name) => `{${name}}`
 const EMPTY_TONES: Tones = {}
 const EMPTY_KINDS: Record<string, string[]> = {}
 
+/**
+ * Puts the keyboard focus back on the moved item's own button after a move, as the list re-renders under it: the
+ * button of the same direction, or the other one where the item reached the end of the list.
+ */
+function focusMoved(group: string, index: number, direction: "up" | "down", total: number) {
+  const edge = direction === "up" ? index === 0 : index === total - 1
+  const wanted = `${group}:${index}:${edge ? (direction === "up" ? "down" : "up") : direction}`
+  requestAnimationFrame(() =>
+    document.querySelector<HTMLButtonElement>(`[data-reorder="${CSS.escape(wanted)}"]`)?.focus(),
+  )
+}
+
 function ReorderButtons({
+  group,
+  index,
+  total,
   upLabel,
   downLabel,
-  canUp,
-  canDown,
-  onUp,
-  onDown,
+  onMove,
 }: {
+  /** Names the list, such as `page:<step>`, so the focus finds the moved item's buttons. */
+  group: string
+  index: number
+  total: number
   upLabel: string
   downLabel: string
-  canUp: boolean
-  canDown: boolean
-  onUp: () => void
-  onDown: () => void
+  onMove: (from: number, to: number) => void
 }) {
+  const move = (direction: "up" | "down") => {
+    const to = direction === "up" ? index - 1 : index + 1
+    onMove(index, to)
+    focusMoved(group, to, direction, total)
+  }
   return (
     <>
       <Hint tip={upLabel}>
@@ -67,9 +85,10 @@ function ReorderButtons({
           variant="ghost"
           size="icon-xs"
           className="tap-target shrink-0"
-          disabled={!canUp}
+          disabled={index === 0}
           aria-label={upLabel}
-          onClick={onUp}
+          data-reorder={`${group}:${index}:up`}
+          onClick={() => move("up")}
         >
           <CaretUpIcon aria-hidden />
         </Button>
@@ -80,9 +99,10 @@ function ReorderButtons({
           variant="ghost"
           size="icon-xs"
           className="tap-target shrink-0"
-          disabled={!canDown}
+          disabled={index === total - 1}
           aria-label={downLabel}
-          onClick={onDown}
+          data-reorder={`${group}:${index}:down`}
+          onClick={() => move("down")}
         >
           <CaretDownIcon aria-hidden />
         </Button>
@@ -334,7 +354,7 @@ function AnswerInput({
   const warningId = `${id}-warning`
   const text = answer.text[language]
   return (
-    <>
+    <div className="flex min-w-0 flex-col gap-1">
       <Label htmlFor={id} className="text-xs font-normal text-muted-foreground">
         {t("steward.npcs.language", { language })}
       </Label>
@@ -363,11 +383,11 @@ function AnswerInput({
         />
       </div>
       {wide ? (
-        <p id={warningId} role="status" className="col-start-2 text-xs text-warning">
+        <p id={warningId} role="status" className="text-xs text-warning">
           {t("steward.npcs.cut-width")}
         </p>
       ) : null}
-    </>
+    </div>
   )
 }
 
@@ -414,12 +434,12 @@ function AnswerCard({
         <div className="flex items-center gap-0.5">
           {total > 1 ? (
             <ReorderButtons
+              group={`answer:${step.id}`}
+              index={index}
+              total={total}
               upLabel={t("steward.npcs.move-answer-up", { index: index + 1 })}
               downLabel={t("steward.npcs.move-answer-down", { index: index + 1 })}
-              canUp={index > 0}
-              canDown={index < total - 1}
-              onUp={() => edit((draft) => moveAnswer(draft, step.id, index, index - 1))}
-              onDown={() => edit((draft) => moveAnswer(draft, step.id, index, index + 1))}
+              onMove={(from, to) => edit((draft) => moveAnswer(draft, step.id, from, to))}
             />
           ) : null}
           <Hint tip={t("steward.npcs.remove-answer", { index: index + 1 })}>
@@ -436,7 +456,7 @@ function AnswerCard({
           </Hint>
         </div>
       </div>
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5">
+      <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
         <AnswerInput
           step={step}
           answer={answer}
@@ -455,6 +475,8 @@ function AnswerCard({
           edit={edit}
           onQuickNext={onQuickNext}
         />
+      </div>
+      <div className="flex flex-col gap-1">
         <span className="text-xs text-muted-foreground">{t("steward.npcs.leads-to")}</span>
         <ThenPicker
           label={t("steward.npcs.answer-then", { index: index + 1 })}
@@ -567,17 +589,14 @@ export function StepPanel({
                 </span>
                 <div className="flex items-center gap-0.5">
                   <ReorderButtons
+                    group={`page:${step.id}`}
+                    index={pageIndex}
+                    total={step.pages.length}
                     upLabel={t("steward.npcs.move-page-up", { index: pageIndex + 1 })}
                     downLabel={t("steward.npcs.move-page-down", { index: pageIndex + 1 })}
-                    canUp={pageIndex > 0}
-                    canDown={pageIndex < step.pages.length - 1}
-                    onUp={() => {
-                      edit((draft) => movePage(draft, step.id, pageIndex, pageIndex - 1))
-                      onSelectPage(pageIndex - 1)
-                    }}
-                    onDown={() => {
-                      edit((draft) => movePage(draft, step.id, pageIndex, pageIndex + 1))
-                      onSelectPage(pageIndex + 1)
+                    onMove={(from, to) => {
+                      edit((draft) => movePage(draft, step.id, from, to))
+                      onSelectPage(to)
                     }}
                   />
                   <Hint tip={t("steward.npcs.remove-page", { index: pageIndex + 1 })}>

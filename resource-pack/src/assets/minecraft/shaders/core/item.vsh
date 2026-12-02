@@ -51,41 +51,52 @@ layout(location = 9) out vec2 wallGround;
 // nordtal: x = 1 at the panel's upper end and 0 at its lower end, y = x times the upper end's height,
 // z = 1 - x times the lower end's, so a fragment divides both heights out again.
 layout(location = 10) out vec3 wallSpan;
-// nordtal: wall dimension look ID (WALL_NONE for non-wall items) and atlas origin of its 128x128 LUT tile.
-layout(location = 11) flat out int wallLookId;
-layout(location = 12) flat out ivec2 wallLutOrigin;
+// nordtal: x = wall dimension look ID (WALL_NONE for non-wall items), yz = atlas origin of its 128x128 LUT tile.
+layout(location = 11) flat out ivec3 wallMeta;
 
 void main() {
     // nordtal: identify fallback strips (dropped off-screen) and field strip slivers (widened to 1 block) first.
     ivec3 channel = ivec3(round(Color.rgb * 255.0));
     bool fallbackTint = wallIsFallbackTint(channel);
-    ivec2 atlas = textureSize(Sampler0, 0);
-    vec2 corner = UV0 * vec2(atlas);
-    wallLookId = WALL_NONE;
-    wallLutOrigin = ivec2(0);
+    int wallLookId = WALL_NONE;
+    ivec2 wallLutOrigin = ivec2(0);
     float wallUpper = 0.0;
-    int v = gl_VertexIndex & 3;
-    int interiorIdx = ((v & 2) != 0 ? 0 : 1) | (((v + 1) & 2) != 0 ? 0 : 2);
-    for (int step = 0; step < 4; step++) {
-        int i = interiorIdx ^ step;
-        ivec2 at = clamp(ivec2(floor(corner + vec2(i & 1, i >> 1) - 0.5)), ivec2(0), atlas - 1);
-        vec4 texel = texelFetch(Sampler0, at, 0);
-        if (fallbackTint) {
-            if (wallIsFallback(channel, texel)) {
-                // nordtal: this shader draws the wall itself, so the fallback's face goes at no fragment cost
-                gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-                return;
-            }
-        } else {
-            int look = wallLook(texel);
-            if (look != WALL_NONE) {
-                wallUpper = texel.a > WALL_UPPER ? 1.0 : 0.0;
-                wallLookId = look;
-                wallLutOrigin = at - ivec2((1 - (i & 1)) * (WALL_LUT_SIZE - 1), (1 - (i >> 1)) * (WALL_LUT_SIZE - 1));
-                break;
+    // nordtal: field strips glow at full light, so no other item needs the four corner fetches
+    if (fallbackTint || UV2 == ivec2(240)) {
+        ivec2 atlas = textureSize(Sampler0, 0);
+        vec2 corner = UV0 * vec2(atlas);
+        int v = gl_VertexIndex & 3;
+        int interiorIdx = ((v & 2) != 0 ? 0 : 1) | (((v + 1) & 2) != 0 ? 0 : 2);
+        ivec2 interior = clamp(ivec2(floor(corner + vec2(interiorIdx & 1, interiorIdx >> 1) - 0.5)), ivec2(0), atlas - 1);
+        for (int step = 0; step < 4; step++) {
+            int i = interiorIdx ^ step;
+            ivec2 at = clamp(ivec2(floor(corner + vec2(i & 1, i >> 1) - 0.5)), ivec2(0), atlas - 1);
+            vec4 texel = texelFetch(Sampler0, at, 0);
+            if (fallbackTint) {
+                if (wallIsFallback(channel, texel)) {
+                    // nordtal: this shader draws the wall itself, so the fallback's face goes at no fragment cost
+                    texCoord0 = vec2(0.0);
+                    vertexColor = vec4(0.0);
+                    wallMeta = ivec3(WALL_NONE, 0, 0);
+                    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+                    return;
+                }
+            } else {
+                int look = wallLook(texel);
+                if (look != WALL_NONE) {
+                    // nordtal: a marker of a neighbouring sprite lies outside the tile this vertex samples
+                    ivec2 origin = at - ivec2((1 - (i & 1)) * (WALL_LUT_SIZE - 1), (1 - (i >> 1)) * (WALL_LUT_SIZE - 1));
+                    if (all(greaterThanEqual(interior, origin)) && all(lessThan(interior, origin + WALL_LUT_SIZE))) {
+                        wallUpper = texel.a > WALL_UPPER ? 1.0 : 0.0;
+                        wallLookId = look;
+                        wallLutOrigin = origin;
+                        break;
+                    }
+                }
             }
         }
     }
+    wallMeta = ivec3(wallLookId, wallLutOrigin);
 
     // nordtal: the wall's horizontal tangent has one sign for both faces, so both sides share one world pattern.
     vec2 tangent = vec2(-Normal.z, Normal.x);

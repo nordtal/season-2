@@ -40,20 +40,16 @@ bool wallIsFallbackTint(ivec3 channel) {
         || channel == WALL_PARTICLE_END_TINT;
 }
 
-bool wallIsBodyCorner(vec4 texel, vec3 marker, float solidAlpha) {
-    bool okAlpha = (texel.a > 0.002 && texel.a < WALL_UPPER) || abs(texel.a - solidAlpha) < 0.0019;
-    return okAlpha && all(lessThan(abs(texel.rgb - marker), vec3(0.0019)));
-}
-
 // core/item.vsh drops every vertex that carries both a fallback tint and its matching lane-corner marker.
 bool wallIsFallback(ivec3 channel, vec4 texel) {
+    bool thin = texel.a > 0.002 && texel.a < WALL_UPPER;
     if (channel == WALL_FALLBACK_TINT) {
-        return wallIsBodyCorner(texel, WALL_FB_FIELD, 148.0 / 255.0)
-            || wallIsBodyCorner(texel, WALL_FB_NETHER, 146.0 / 255.0)
-            || wallIsBodyCorner(texel, WALL_FB_END, 146.0 / 255.0);
+        bool fieldAlpha = thin || abs(texel.a - 148.0 / 255.0) < 0.0019;
+        bool otherAlpha = thin || abs(texel.a - 146.0 / 255.0) < 0.0019;
+        return (fieldAlpha && wallIsMarker(texel, WALL_FB_FIELD))
+            || (otherAlpha && (wallIsMarker(texel, WALL_FB_NETHER) || wallIsMarker(texel, WALL_FB_END)));
     }
-    return texel.a > 0.002 && texel.a < WALL_UPPER
-        && all(lessThan(abs(texel.rgb - WALL_FB_PARTICLE), vec3(0.0019)));
+    return thin && all(lessThan(abs(texel.rgb - WALL_FB_PARTICLE), vec3(0.0019)));
 }
 
 // Which wall the texel marks: WALL_NONE for a texel of any other item.

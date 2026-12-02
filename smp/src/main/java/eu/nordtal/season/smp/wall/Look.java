@@ -10,9 +10,9 @@ import org.bukkit.World;
 enum Look {
     /** The snow wall: a band on the ground that rises to the build limit while the player flies. */
     FIELD("border/field"),
-    /** The Nether's wall: muted red blocks with glowing seams and embers on the ground band and flight rise. */
+    /** The Nether's wall: crimson-amber haze and rising embers on the ground band and flight rise. */
     NETHER("border/nether"),
-    /** The End's wall: muted purple blocks with stationary stars and motes on the ground band and flight rise. */
+    /** The End's wall: lavender nebula veil with stars and drifting motes on the ground band and flight rise. */
     END("border/end"),
     PIXEL("border/pixel");
 
@@ -56,24 +56,39 @@ enum Look {
         return model + "_strip_" + width;
     }
 
-    /** The item model of a grounded shader-pack fallback strip {@code width} columns wide (1, 2, 4 or 8). */
-    String fallbackGroundModel(final int width) {
-        return fallbackGroundModel(width, false);
+    /** Grounded fallback strip model for depth, tier, width, UV phase and mirror flag. */
+    String fallbackGroundModel(
+            final int depth, final int tier, final int width, final int phase, final boolean mirror) {
+        return model + "_fb_ground_d" + depth + "_t" + tier + variantSuffix(width, phase, mirror);
     }
 
-    /** The item model of a grounded fallback strip, omitting particles beyond the particle fade distance. */
-    String fallbackGroundModel(final int width, final boolean far) {
-        return model + (far ? "_fb_ground_far_" : "_fb_ground_") + width;
+    /** Grounded fallback model with the shared boundary alpha tiers of an aligned chunk. */
+    String fallbackGroundRampModel(final int depth, final Strips.Fade fade, final int width, final int phase) {
+        return model + "_fb_ground_d" + depth + "_" + fade.suffix() + variantSuffix(width, phase, fade.mirrored());
     }
 
-    /** The item model of a floating shader-pack fallback strip {@code width} columns wide (1, 2, 4 or 8). */
-    String fallbackFloatModel(final int width) {
-        return model + "_fb_float_" + width;
+    /** Floating fallback strip with a left, right, double or absent lateral fade. */
+    String fallbackFloatModel(
+            final int tier, final int width, final int phase, final boolean leftEdge, final boolean rightEdge) {
+        final String shape = leftEdge && rightEdge ? "_cap" : leftEdge ? "_left" : rightEdge ? "_right" : "";
+        return model + "_fb_float" + shape + "_t" + tier + variantSuffix(width, phase, false);
     }
 
-    /** The item model of a 96-block flight fallback segment {@code width} columns wide, plain or top-faded. */
-    String fallbackSkyModel(final int width, final boolean top) {
-        return model + (top ? "_fb_sky_top_" : "_fb_sky_") + width;
+    /** Flight fallback segment model with a flat tier or a shared boundary ramp. */
+    String fallbackSkyModel(final Strips.Fade fade, final int width, final int phase, final boolean top) {
+        return model
+                + (top ? "_fb_sky_top_" : "_fb_sky_")
+                + fade.suffix()
+                + variantSuffix(width, phase, fade.mirrored());
+    }
+
+    /** The item model of the Overworld flight snowfall overlay for {@code width} and {@code phase}. */
+    static String fallbackSkySnowModel(final int width, final int phase) {
+        return "border/field_fb_sky_snow" + variantSuffix(width, phase, false);
+    }
+
+    private static String variantSuffix(final int width, final int phase, final boolean mirror) {
+        return "_" + width + (phase > 0 ? "_p" + phase : "") + (mirror ? "_m" : "");
     }
 
     /** The item model, in the namespace {@code nordtal}, of a pixel panel this far from the player. */

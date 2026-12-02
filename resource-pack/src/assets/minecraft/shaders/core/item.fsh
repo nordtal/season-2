@@ -35,8 +35,7 @@ layout(location = 7) in vec4 wallCoord;      // nordtal, from item.vsh
 layout(location = 8) in vec3 wallView;       // nordtal, from item.vsh
 layout(location = 9) in vec2 wallGround;     // nordtal, from item.vsh
 layout(location = 10) in vec3 wallSpan;      // nordtal, from item.vsh
-layout(location = 11) flat in int wallLookId;     // nordtal, from item.vsh
-layout(location = 12) flat in ivec2 wallLutOrigin; // nordtal, from item.vsh
+layout(location = 11) flat in ivec3 wallMeta;     // nordtal, from item.vsh: look ID, LUT tile origin
 
 #ifndef OIT_ALPHA_ONLY
 layout(location = 0) out vec4 fragColor;
@@ -66,7 +65,7 @@ const float WALL_NEAR_END = 6.0;            // farther than this it shows its no
 // 128x128 tile lookup in Sampler0: R = white noise, G = smooth value noise #1, B = smooth value noise #2.
 // Alpha holds the panel-end marker (1/255 or 2/255) and is never read as noise.
 vec3 wallLut(ivec2 p) {
-    return texelFetch(Sampler0, wallLutOrigin + (p & ivec2(WALL_LUT_SIZE - 1)), 0).rgb;
+    return texelFetch(Sampler0, wallMeta.yz + (p & ivec2(WALL_LUT_SIZE - 1)), 0).rgb;
 }
 
 // Distance-faded two-octave body mottling via two LUT fetches (G and B hold 8-texel-per-cell smooth noise).
@@ -152,7 +151,8 @@ float wallFlakes(vec2 texel, float gameTime, float lane, float cell, float share
     float across = texel.x + float((seed * 7) & 15);
     float laneAt = floor(across / lane);
     float flakes = wallLane(across, texel.y, laneAt, gameTime, lane, cell, share, kind, pace, seed);
-    if (kind == 1 && across - laneAt * lane < 3.0) {
+    // A lane gives 0 or 1, so a second lane cannot raise a 1.
+    if (kind == 1 && flakes < 1.0 && across - laneAt * lane < 3.0) {
         flakes = max(flakes, wallLane(across, texel.y, laneAt - 1.0, gameTime, lane, cell, share, kind, pace, seed));
     }
     return flakes;
@@ -163,14 +163,15 @@ float wallSnow(vec2 texel, float gameTime, float away) {
     float snow = 0.0;
     float nearW = 1.0 - smoothstep(28.0, 48.0, away);
     if (nearW > 0.005) {
-        snow = max(snow, wallFlakes(texel, gameTime, 16.0, 18.0, 0.56, 1, 1.4, 31) * nearW);
+        snow = wallFlakes(texel, gameTime, 16.0, 18.0, 0.56, 1, 1.4, 31) * nearW;
     }
+    // A layer adds at most its weight, so it is skipped once the snow already reaches that.
     float midW = 1.0 - smoothstep(18.0, 32.0, away);
-    if (midW > 0.005) {
+    if (midW > 0.005 && snow < midW) {
         snow = max(snow, wallFlakes(texel, gameTime, 16.0, 8.0, 0.65, 0, 1.0, 32) * midW);
     }
     float farW = 1.0 - smoothstep(12.0, 22.0, away);
-    if (farW > 0.005) {
+    if (farW > 0.005 && snow < 0.5 * farW) {
         snow = max(snow, 0.5 * wallFlakes(texel, gameTime, 16.0, 7.0, 0.70, 0, 0.65, 33) * farW);
     }
     return snow;
@@ -316,6 +317,7 @@ vec4 wallField(
         return vec4(WALL_FLAKE, max(a1, a2));
     }
 
+    float minDepth = min(act1 && depth1 > 0.001 ? depth1 : WALL_TOP, act2 && depth2 > 0.001 ? depth2 : WALL_TOP);
     float own = 0.5;
     float own2 = 0.5;
     float own3 = 0.5;
@@ -323,13 +325,17 @@ vec4 wallField(
     float bright = 0.0;
     if (columns > 0.005) {
         vec3 c0 = wallLut(ivec2(qi.x * 19 + 13, (qi.x >> 7) * 37 + 19));
-        vec3 c1 = wallLut(ivec2(qi.x * 29 + 67, (qi.x >> 7) * 43 + 83));
         float kind = c0.r;
-        own = c1.r;
         own2 = clamp((c0.g - 0.15) / 0.70, 0.0, 1.0);
-        own3 = clamp((c1.b - 0.15) / 0.70, 0.0, 1.0);
         gap = (kind < WALL_GAPS ? 1.0 : 0.0) * columns;
         bright = (kind > 1.0 - WALL_BRIGHT ? 1.0 : 0.0) * columns;
+        // Deep in the body every turn ends above the depth, so solid is 1, no ray rises and own and own3 go unread
+        // unless a pulse climbs within 40 blocks.
+        if (minDepth < WALL_TOP - 0.001 || away < 40.0) {
+            vec3 c1 = wallLut(ivec2(qi.x * 29 + 67, (qi.x >> 7) * 43 + 83));
+            own = c1.r;
+            own3 = clamp((c1.b - 0.15) / 0.70, 0.0, 1.0);
+        }
     }
 
     float turn = mix(WALL_BODY_HIGH, WALL_BODY_LOW, mix(0.5, own3, columns));
@@ -337,7 +343,6 @@ vec4 wallField(
     float solid2 = act2 && depth2 > 0.001 ? wallEase(turn, turn + WALL_BODY_LENGTH, depth2) : 0.0;
     float minSolid = min(act1 && depth1 > 0.001 ? solid1 : 1.0, act2 && depth2 > 0.001 ? solid2 : 1.0);
     float maxSolid = max(solid1, solid2);
-    float minDepth = min(act1 && depth1 > 0.001 ? depth1 : WALL_TOP, act2 && depth2 > 0.001 ? depth2 : WALL_TOP);
 
     // Curtain waves: under OIT_TRANSMITTANCE, deep solid body alpha does not depend on fold.
     float fold = 0.5;
@@ -534,7 +539,7 @@ vec4 wallNetherField(vec4 coord, vec3 view, float fromTop, float fromBottom, flo
         vec2 up = vec2(t.at.x, -t.at.y);
         float nearE = wallFlakes(up, gameTime, 16.0, 26.0, 0.30, 1, 0.9, 41) * emberW;
         float farW = 1.0 - smoothstep(24.0, 44.0, away);
-        float farE = farW > 0.005 ? wallFlakes(up, gameTime, 16.0, 12.0, 0.40, 0, 0.6, 42) * farW : 0.0;
+        float farE = farW > 0.005 && nearE < farW ? wallFlakes(up, gameTime, 16.0, 12.0, 0.40, 0, 0.6, 42) * farW : 0.0;
         float embers = max(nearE, farE);
         if (embers > 0.005) {
             float lit = smoothstep(0.42, 0.66, wallLut(ivec2(floor(vec2(middle.x * 0.4, middle.y * 0.2857 + gameTime * 1024.0))) + ivec2(17, 61)).g);
@@ -850,10 +855,11 @@ vec4 calculateFinalColor(vec4 color, bool wall, float fogReach) {
 
 void main() {
     // nordtal: identify wall fragments by flat vertex look ID and atlas tile bounds without fetching Sampler0
+    int wallLookId = wallMeta.x;
     ivec2 pixel = ivec2(floor(texCoord0 * vec2(textureSize(Sampler0, 0))));
     bool wall = wallLookId != WALL_NONE
-        && all(greaterThanEqual(pixel, wallLutOrigin))
-        && all(lessThan(pixel, wallLutOrigin + WALL_LUT_SIZE));
+        && all(greaterThanEqual(pixel, wallMeta.yz))
+        && all(lessThan(pixel, wallMeta.yz + WALL_LUT_SIZE));
     vec4 color;
 
     if (wall) {

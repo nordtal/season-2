@@ -102,26 +102,18 @@ final class Band {
         return look == Look.FIELD ? OVERWORLD_ABOVE : ABOVE;
     }
 
-    /**
-     * How far a grounded field panel reaches below its upper end, in blocks.
-     * The fallback of a shader pack stretches with the panel, so one height keeps its wall and snow at one scale.
-     */
-    static double depth(final Look look) {
-        return above(look) + BELOW + Grounds.MAX_RISE;
-    }
+    /** Vertical margin added to cave, unknown and float bands so 1-block feet hysteresis never clips the shader. */
+    static final double HYSTERESIS_MARGIN = 2;
 
     /**
-     * Grounded vertical bounds of one field panel: from {@link #BELOW} under the foot in the Nether, bounded elsewhere.
-     * In open-sky worlds, spans at least {@link #depth(Look)} below its top and covers nearby cave or floating bands.
+     * Grounded vertical bounds of one field panel: {@code [foot - BELOW, top]} over known ground outside caves.
+     * Cave, unknown and floating bands include {@link #HYSTERESIS_MARGIN} so 1-block feet hysteresis stays exact.
      */
     static Range groundedRange(final Look look, final Ground ground, final double feetY, final double distance) {
         final double above = above(look);
         final double floorFeet = Math.floor(feetY);
         if (ground.equals(Ground.UNKNOWN)) {
-            if (look == Look.NETHER) {
-                return new Range(floorFeet - BELOW, floorFeet + above);
-            }
-            return below(look, floorFeet + above, floorFeet - BELOW);
+            return new Range(floorFeet - BELOW - HYSTERESIS_MARGIN, floorFeet + above + HYSTERESIS_MARGIN);
         }
         // Round seam rise up to whole blocks so the shader-pack fallback stays aligned with the world's block grid.
         final double seamUp = Math.ceil(Math.max(0, Math.max(ground.left(), ground.right())) * 0.5);
@@ -130,17 +122,12 @@ final class Band {
             return new Range(ground.foot() - BELOW, top);
         }
         if (feetY < ground.foot() - 2.0 && distance <= CAVE_FAR) {
-            return below(look, floorFeet + above, floorFeet - BELOW);
+            return new Range(floorFeet - BELOW - HYSTERESIS_MARGIN, floorFeet + above + HYSTERESIS_MARGIN);
         }
         if (feetY > ground.foot() + FLOAT_START && distance <= FLOAT_FAR) {
-            top = Math.max(top, floorFeet + above);
+            top = Math.max(top, floorFeet + above + HYSTERESIS_MARGIN);
         }
-        return below(look, top, ground.foot() - BELOW);
-    }
-
-    /** The range from {@code top} down to {@code bottom}, and at least {@link #depth(Look)} tall. */
-    private static Range below(final Look look, final double top, final double bottom) {
-        return new Range(Math.min(bottom, top - depth(look)), top);
+        return new Range(ground.foot() - BELOW, top);
     }
 
     /** The skyward vertical bounds of a field panel stretched up to the build limit. */
@@ -240,10 +227,10 @@ final class Band {
 
     /** The view range that reaches from the anchor to the farthest camera below it, at the lowest entity distance. */
     static float viewRange(final int minHeight, final int maxHeight) {
-        final double down = anchor(maxHeight) - minHeight + CAMERA;
+        final double vertical = (maxHeight - minHeight) + OVER + CAMERA;
         final double along = reach(Look.FIELD);
         // The client draws an entity up to its view range times 64 blocks, times the entity distance of at least half.
-        return (float) Math.ceil(Math.hypot(down, along) / 32);
+        return (float) Math.ceil(Math.hypot(vertical, along) / 32);
     }
 
     /** The heights from {@code bottom} to {@code top} that the field's panels cover, in blocks. */

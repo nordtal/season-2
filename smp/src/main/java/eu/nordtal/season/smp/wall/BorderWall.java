@@ -594,7 +594,7 @@ public final class BorderWall implements Listener {
         }
         pearls.removeIf(pearl -> !pearl.isValid());
         pearls.forEach(this::bounce);
-        players.forEach(player -> display.stretch(walls, player));
+        players.forEach(player -> display.tick(walls, player));
         final Set<UUID> seen = new HashSet<>();
         for (final Player player : players) {
             final Entity moving = Push.root(player);

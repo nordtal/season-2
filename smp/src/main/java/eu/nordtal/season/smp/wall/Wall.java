@@ -262,7 +262,8 @@ final class Wall {
                 final double pz = z + sign * normal[1] * INSET;
                 // Orient yaw so (-sin(yaw), cos(yaw)) always points inward.
                 final float orientedYaw = left ? yaw : (yaw + 180f) % 360f;
-                final Panel panel = new Panel(px, pz, orientedYaw, i, edgeSeed);
+                // Local positive X opposes the edge direction unless yaw is reversed to face inward.
+                final Panel panel = new Panel(px, pz, orientedYaw, i, edgeSeed, !left);
                 cells.computeIfAbsent(
                                 key(
                                         Math.floorDiv((int) Math.floor(px), CELL),

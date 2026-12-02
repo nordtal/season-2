@@ -224,6 +224,14 @@ describe("ReferencePicker", () => {
     expect(option.querySelector("svg")).toBeTruthy()
   })
 
+  it("draws the generic item icon for an item while the game gives no icons", async () => {
+    draw(ITEM, [], false)
+
+    fireEvent.click(screen.getByRole("button", { name: "none" }))
+    const option = within(await screen.findByRole("listbox", { name: "Items" })).getByRole("option", { name: /Stone/ })
+    expect(option.firstElementChild?.querySelector("svg")).toBeTruthy()
+  })
+
   it("falls back to typing, with the reason, where nothing can be listed", () => {
     channels = {
       available: false,

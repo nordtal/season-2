@@ -97,9 +97,9 @@ export function Mark({
     return <TERM_ICON.voiceChannel aria-hidden className="size-4 shrink-0 text-muted-foreground" />
   if (choice.channel === "text")
     return <TERM_ICON.textChannel aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-  // A value with neither an icon nor a registry draws no mark rather than an empty square.
-  if (icons === undefined || (choice.icon === undefined && registry === undefined)) return null
-  if (choice.icon === undefined && registry !== undefined) {
+  if (choice.icon !== undefined && icons !== undefined) return <GameIcon icons={icons} item={choice.icon} size={size} />
+  // A value of a registry without its own icon, or before the icons load, draws the registry's generic mark.
+  if (registry !== undefined) {
     const Generic = GENERIC[registry] ?? TERM_ICON.item
     return (
       <span aria-hidden className="flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
@@ -107,7 +107,8 @@ export function Mark({
       </span>
     )
   }
-  return <GameIcon icons={icons} item={choice.icon} size={size} />
+  // A value with neither a drawable icon nor a registry draws no mark rather than an empty square.
+  return null
 }
 
 function Chip({

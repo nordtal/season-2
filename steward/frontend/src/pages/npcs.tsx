@@ -4,7 +4,8 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
-import { api, errorMessage, type CommandAsked, type Npc, type NpcView } from "@/lib/api"
+import { api, type CommandAsked, type Npc, type NpcView } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import { blankNpc, duplicateNpcDraft } from "@/lib/npc"
 import { npcPath } from "@/lib/npc-paths"
 import { readNpcDraft, setNpcDraft, useNpcDraft, useNpcDraftIds } from "@/lib/npc-drafts"
@@ -399,7 +400,7 @@ function NpcList() {
       if (run.status === "REFUSED" || run.status === "EXPIRED") toast.error(t("steward.answer.take-in-offline"))
       else toast.error(t("steward.npcs.not-played"), { description: run.result ? message(run.result) : undefined })
     } catch (error) {
-      toast.error(t("steward.npcs.not-played"), { description: errorMessage(error) })
+      notify.failed(error, t("steward.npcs.not-played"))
     }
   }
 

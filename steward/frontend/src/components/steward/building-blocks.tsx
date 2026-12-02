@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { toast } from "sonner"
 
 import type { AdminBlock, AdminBlockDraft, MessageArg, Parameter, TranslationBlock } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import { clearSavedDraft, setDraftValue, useDraft } from "@/lib/drafts"
 import { languageName } from "@/lib/language-names"
 import { ENGLISH, type Language } from "@/lib/message-text"
@@ -287,7 +288,7 @@ export function AdminBlockEditor({
         {
           onSuccess: () => {
             clearSavedDraft(ADMIN_BLOCKS_FILE, { [draftKey]: storedEntry })
-            toast.success(t("steward.texts.block-saved", { block: fullKey }))
+            notify.saved(t("steward.texts.block-saved", { block: fullKey }))
             onSaved(fullKey)
             onDone?.()
           },

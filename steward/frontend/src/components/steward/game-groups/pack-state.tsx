@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
-import { errorMessage, type PackStatus } from "@/lib/api"
+import { type PackStatus } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import { bytes, dateTime, time } from "@/lib/format"
 import { useAskForRun, useBuildPackAgain, usePackStatus } from "@/lib/queries"
 import { t } from "@/lib/texts"
@@ -80,8 +81,7 @@ function PackRow({ status }: { status: PackStatus }) {
             onClick={() =>
               again.mutate(undefined, {
                 onSuccess: () => toast.success(t("steward.game.pack-again-sent")),
-                onError: (error) =>
-                  toast.error(t("steward.game.pack-again-failed"), { description: errorMessage(error) }),
+                onError: (error) => notify.failed(error, t("steward.game.pack-again-failed")),
               })
             }
           >

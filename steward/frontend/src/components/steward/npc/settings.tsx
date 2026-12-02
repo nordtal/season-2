@@ -2,15 +2,8 @@ import { CopyIcon, TrashIcon, UploadSimpleIcon, XIcon } from "@/components/ui/ic
 import { useId, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
-import {
-  errorMessage,
-  type Npc,
-  type NpcPlace,
-  type NpcSkinUploaded,
-  type PlateColour,
-  type Pose,
-  type Slot,
-} from "@/lib/api"
+import { type Npc, type NpcPlace, type NpcSkinUploaded, type PlateColour, type Pose, type Slot } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import { type Language, LONGEST_NAME } from "@/lib/npc"
 import { ARTWORK, SKIN_SIDE, readPicture, readSkin } from "@/lib/npc-skin"
 import { artworkAddress, measureKey, useCopySkin, useUploadArtwork, useUploadSkin } from "@/lib/queries-npcs"
@@ -338,7 +331,7 @@ function Items({ npc, edit }: { npc: Npc; edit: Edit }) {
 
 /** Shows why the server refused a skin, which its sentence says in full. */
 function refused(error: unknown) {
-  toast.error(errorMessage(error))
+  notify.failed(error)
 }
 
 function Skin({ npc, published, edit }: { npc: Npc; published: Npc | undefined; edit: Edit }) {

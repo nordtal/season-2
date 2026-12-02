@@ -2,9 +2,9 @@ import { useMemo, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { DownloadIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { toast } from "sonner"
 
-import { api, errorMessage, type Backup, type Run, type RunArchive } from "@/lib/api"
+import { api, type Backup, type Run, type RunArchive } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import {
   archived,
   archiveMatches,
@@ -215,7 +215,7 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
     try {
       await triggerArchiveDownload(file)
     } catch (failure) {
-      toast.error(errorMessage(failure))
+      notify.failed(failure)
     } finally {
       setDownloading(null)
     }
@@ -493,7 +493,7 @@ function BackupDownload({ file }: { file: string }) {
     try {
       await triggerArchiveDownload(file)
     } catch (failure) {
-      toast.error(errorMessage(failure))
+      notify.failed(failure)
     } finally {
       setChecking(false)
     }

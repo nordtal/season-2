@@ -20,6 +20,7 @@ import {
   useTemplateDraft,
 } from "@/lib/announcement-drafts"
 import { draftFromTemplate, same, TEMPLATE, viewFor } from "@/lib/announcements"
+import { notify } from "@/lib/notify"
 import { documentOf } from "@/lib/documents"
 import { advanceContentDraftRevision, contentDraftRevision, editContentDraft } from "@/lib/content-draft-revisions"
 import { clearSavedDraft, DOCUMENTS_FILE, useDraft } from "@/lib/drafts"
@@ -123,7 +124,7 @@ export function TemplateItem({
       {
         onSuccess: () => {
           clearSavedAnnouncementDraft(templateDraftKey(entry.id), stored)
-          toast.success(t("steward.announcements.template-saved"))
+          notify.saved(t("steward.announcements.template-saved"))
         },
       },
     )

@@ -1,6 +1,5 @@
 import { GearIcon, SignOutIcon } from "@/components/ui/icons"
 import { useState } from "react"
-import { toast } from "sonner"
 
 import { AuthenticatorAppDialogs, AuthenticatorAppRow, useAuthenticatorActions } from "@/app/authenticator-app"
 import { NotificationsDialog, useNotificationActions } from "@/app/notifications"
@@ -9,8 +8,8 @@ import { StepUpHolding, UserAvatar, signOutSession } from "@/app/user-menu"
 import { PageHead } from "@/components/steward/page-head"
 import { QueryState, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
-import { errorMessage } from "@/lib/api"
 import { NO_VALUE } from "@/lib/format"
+import { notify } from "@/lib/notify"
 import { useMe, useWebPushDevices } from "@/lib/queries"
 import { t } from "@/lib/texts"
 
@@ -29,7 +28,7 @@ export function AccountPage() {
     try {
       await signOutSession()
     } catch (error) {
-      toast.error(errorMessage(error))
+      notify.failed(error)
     } finally {
       setSigningOut(false)
     }

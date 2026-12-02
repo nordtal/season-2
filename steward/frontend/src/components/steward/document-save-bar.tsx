@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type RefObject } from "react
 import { toast } from "sonner"
 
 import { ApiError, errorMessage, type Document, type DocumentProblem, type DocumentView } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import type { PartPath } from "@/lib/document-edit"
 import type { Language } from "@/lib/message-text"
 import { useDocumentDrawing, useGameAction, useSaveDocument } from "@/lib/queries"
@@ -143,7 +144,7 @@ export function DocumentSaveBar({
             onSaveProblems?.([])
             if (onSaved) onSaved(sent, revisionOfDocument(saved, view.declaration))
             else onDraft(undefined)
-            toast.success(t("steward.document-editor.saved", { document: name }))
+            notify.saved(t("steward.document-editor.saved", { document: name }))
             onDone?.()
           },
           onError: () => {

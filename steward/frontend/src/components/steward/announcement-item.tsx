@@ -10,6 +10,7 @@ import { useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
 import type { AnnouncementCreated, AnnouncementView, Document, DocumentValue, DocumentView } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import {
   announcementDraftKey,
   clearSavedAnnouncementDraft,
@@ -253,7 +254,7 @@ function DraftItem({
     clearSavedAnnouncementDraft(announcementDraftKey(announcement.id), stored)
     return revision
   }
-  const saveNow = () => void saved().then(() => toast.success(t("steward.announcements.saved")))
+  const saveNow = () => void saved().then(() => notify.saved(t("steward.announcements.saved")))
   useAnnouncementScope(changed && !scheduled, () => !busy && saveNow(), discard)
   const openSchedule = () => {
     schedule.reset()

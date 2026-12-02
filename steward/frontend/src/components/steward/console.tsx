@@ -10,10 +10,9 @@ import { Hint } from "@/components/steward/status"
 import { ShortcutKeys } from "@/components/steward/kbd"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { useLayoutEffect, useMemo, useRef, useState } from "react"
-import { toast } from "sonner"
 
-import { errorMessage } from "@/lib/api"
 import { continuesPrevious, parseLogLine } from "@/lib/log-line"
+import { notify } from "@/lib/notify"
 import type { Level, ParsedLine } from "@/lib/log-line"
 import { complete, suggest } from "@/lib/command-tree"
 import type { Word } from "@/lib/command-tree"
@@ -424,7 +423,7 @@ function ConsoleLine({ name, offline }: { name: string; offline?: "going" | "gon
             setCommand("")
           },
           onError: (error) => {
-            toast.error(t("steward.service-page.not-sent"), { description: errorMessage(error) })
+            notify.failed(error, t("steward.service-page.not-sent"))
           },
         })
       }}

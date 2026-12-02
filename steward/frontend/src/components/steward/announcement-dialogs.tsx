@@ -1,7 +1,7 @@
 import { useId, useState } from "react"
-import { toast } from "sonner"
 
 import type { Document } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import { dateTime, relative } from "@/lib/format"
 import { useCreateAnnouncementTemplate } from "@/lib/queries"
 import { t } from "@/lib/texts"
@@ -154,7 +154,7 @@ export function SaveTemplateDialog({
       { name: trimmed, document },
       {
         onSuccess: () => {
-          toast.success(t("steward.announcements.template-saved"))
+          notify.saved(t("steward.announcements.template-saved"))
           onOpenChange(false)
         },
       },

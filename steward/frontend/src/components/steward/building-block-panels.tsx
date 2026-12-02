@@ -1,9 +1,9 @@
 import { CaretRightIcon } from "@/components/ui/icons"
 import { Link } from "@tanstack/react-router"
 import { useCallback, useState, type ReactNode } from "react"
-import { toast } from "sonner"
 
 import type { AdminBlock, Impact, MessageChanges, Usage } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import { titleOf } from "@/lib/announcements"
 import { dateTime } from "@/lib/format"
 import type { Language } from "@/lib/message-text"
@@ -320,7 +320,7 @@ export function AdminBlockVersions({
                   { key: blockKey, id: version.id, revision },
                   {
                     onSuccess: () => {
-                      toast.success(t("steward.texts.block-saved", { block: blockKey }))
+                      notify.saved(t("steward.texts.block-saved", { block: blockKey }))
                       onRestored?.()
                     },
                   },

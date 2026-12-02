@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
 import { ApiError, errorMessage } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import type { AvailableChange, PluginHit, ServicePlugin } from "@/lib/api"
 import { count } from "@/lib/format"
 import {
@@ -521,8 +522,7 @@ function InstallButton({ hit, install }: { hit: PluginHit; install: ReturnType<t
                 toast.success(t("steward.service-page.plugin-added", { title: hit.title }), {
                   description: t("steward.service-page.arrives", { file: answer.fileName }),
                 }),
-              onError: (error) =>
-                toast.error(t("steward.service-page.not-added"), { description: errorMessage(error) }),
+              onError: (error) => notify.failed(error, t("steward.service-page.not-added")),
             },
           )
         }

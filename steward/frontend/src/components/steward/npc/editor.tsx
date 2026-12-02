@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { api, ApiError, errorMessage, type CommandAsked, type Npc, type NpcView } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import {
   type Language,
   LANGUAGES,
@@ -501,7 +502,7 @@ function Editor({
       setStarting(false)
       play.current = null
       setPlaying(null)
-      toast.error(t("steward.npcs.not-played"), { description: errorMessage(error) })
+      notify.failed(error, t("steward.npcs.not-played"))
     }
   }
 
@@ -509,7 +510,7 @@ function Editor({
     const id = playing
     if (id === null || !ended(id)) return
     api<void>(`/api/commands/${id}`, { method: "DELETE" }).catch((error: unknown) =>
-      toast.error(t("steward.npcs.not-played"), { description: errorMessage(error) }),
+      notify.failed(error, t("steward.npcs.not-played")),
     )
   }
 

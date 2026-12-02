@@ -32,6 +32,7 @@ import {
   type PartPath,
 } from "@/lib/document-edit"
 import { documentNamed, languagesOf } from "@/lib/documents"
+import { notify } from "@/lib/notify"
 import { ENGLISH, type Language } from "@/lib/message-text"
 import { useDocumentDrawing, useDocuments, useGameAction, useSaveDocument } from "@/lib/queries"
 import { choice, t } from "@/lib/texts"
@@ -39,7 +40,6 @@ import { useDebounced } from "@/lib/use-debounced"
 import { useDraftScope } from "@/lib/draft-scope"
 import { DOCUMENTS_FILE } from "@/lib/drafts"
 import { cn } from "@/lib/utils"
-import { toast } from "sonner"
 import { RequestIcon } from "@/components/steward/game-actions"
 import { PinnedRow } from "@/components/steward/settings-view"
 import { Failure } from "@/components/steward/query-state"
@@ -179,7 +179,7 @@ export function DocumentEditor({
       {
         onSuccess: (saved) => {
           onSaved?.(draft, revisionOfDocument(saved, view.declaration))
-          toast.success(t("steward.document-editor.saved", { document: name }))
+          notify.saved(t("steward.document-editor.saved", { document: name }))
         },
       },
     )

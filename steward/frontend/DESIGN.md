@@ -156,6 +156,8 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
   dots for navigation and target-page problem cues. A run, a run stage, an artefact resolve status or a payment
   status renders as `<Status domain value>`, whose tone comes from `statusOf(domain, value)`. An unknown value is
   neutral and never green. `CountBadge` shows the item count beside a list heading or a filter trigger.
+- **Toasts** (`lib/notify.ts`): `notify.saved(title, note?)` reports a change that took effect and
+  `notify.failed(error, title?)` reports a failure with the error's message below the action's name.
 - **Segmented** (`components/steward/segmented.tsx`): compact option group with a clear selected state.
 - **ListRow** (`components/steward/list-row.tsx`): 32 px selectable row for lists.
 - **Toolbar** (`components/steward/toolbar.tsx`): compact control strip. Icon-only buttons live in toolbars

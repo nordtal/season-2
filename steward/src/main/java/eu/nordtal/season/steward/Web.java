@@ -274,7 +274,7 @@ public final class Web {
         this.inventories = new Inventories(data, games, ctx -> account(ctx).orElseThrow(), Waiting.on(clock));
         this.admins = AdminTree.using(data.dataSource());
         this.announcements = announcementsOf(config, data, stack, clock);
-        this.npcs = npcsOf(data, commands, ctx -> account(ctx).orElseThrow(), texts.messages());
+        this.npcs = npcsOf(data, stack, commands, ctx -> account(ctx).orElseThrow(), texts.messages());
         this.access = new AccessApi(data, ctx -> account(ctx).orElseThrow());
         this.roster = new RosterRoutes(
                 data, admins, texts.messages(), ctx -> account(ctx).orElseThrow());
@@ -378,6 +378,7 @@ public final class Web {
     /** The NPC editor's routes, which preview a draft through the SMP's inbox. */
     private static NpcApi npcsOf(
             final Data data,
+            final StackApi stack,
             final CommandApi commands,
             final Function<Context, DiscordAuth.Account> accounts,
             final Messages texts) {
@@ -387,7 +388,23 @@ public final class Web {
                 NpcSkins.mojang(),
                 accounts,
                 commands::previewNpc,
-                texts);
+                texts,
+                stack::plainText,
+                discordId -> resolveActorName(data, discordId));
+    }
+
+    private static @Nullable String resolveActorName(final Data data, final String discordId) {
+        try {
+            return data.access()
+                    .personOf(eu.nordtal.season.common.id.DiscordId.of(discordId))
+                    .map(person -> person.discordDisplayName() != null
+                                    && !person.discordDisplayName().isBlank()
+                            ? person.discordDisplayName()
+                            : person.discordUsername())
+                    .orElse(null);
+        } catch (final RuntimeException ignored) {
+            return null;
+        }
     }
 
     /** The announcement routes, which check a draft against the bot's announcement document. */

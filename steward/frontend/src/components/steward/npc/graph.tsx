@@ -52,6 +52,8 @@ import {
 } from "@/components/steward/npc/canvas-toolbar"
 import {
   CanvasInteractionContext,
+  CanvasObstaclesContext,
+  type ObstacleRect,
   type SourcePort,
   StepEdge,
   type StepFlowNode,
@@ -685,6 +687,14 @@ function StepCanvasInner({
   )
 
   const interactionValue = useMemo(() => ({ hoverTarget, connectingFrom }), [connectingFrom, hoverTarget])
+  const obstacleRects = useMemo<ObstacleRect[]>(
+    () =>
+      dialogue.steps.map((step) => {
+        const size = sizeOf(step, sizes)
+        return { id: step.id, x: step.x, y: step.y, width: size.width, height: size.height }
+      }),
+    [dialogue.steps, sizes],
+  )
   const ariaLabelConfig = useMemo(
     () => ({
       "node.a11yDescription.default": t("steward.npcs.node-hint"),
@@ -695,83 +705,85 @@ function StepCanvasInner({
 
   return (
     <CanvasInteractionContext.Provider value={interactionValue}>
-      <div
-        ref={containerRef}
-        tabIndex={-1}
-        className="npc-flow relative size-full outline-none"
-        role="group"
-        aria-label={t("steward.npcs.graph")}
-        onKeyDownCapture={handleCanvasKeyDownCapture}
-        onKeyDown={handleCanvasKeyDown}
-      >
-        <CanvasToolbar
-          toolbarRef={toolbarRef}
-          language={language}
-          canUndo={canUndo}
-          canRedo={canRedo}
-          onAddStep={onAddStep}
-          onArrange={onArrange}
-          onUndo={onUndo}
-          onRedo={onRedo}
-          onLanguage={onLanguage}
-          onFit={() => fitFreeArea(true, true)}
-          leastZoom={leastZoom}
-        />
-        <ReactFlow
-          nodes={syncedFlowNodes}
-          edges={readyEdges}
-          nodeTypes={NODE_TYPES}
-          edgeTypes={EDGE_TYPES}
-          minZoom={leastZoom}
-          maxZoom={MAX_ZOOM}
-          translateExtent={translateExtent}
-          autoPanOnConnect={false}
-          panOnDrag
-          panOnScroll
-          zoomOnScroll={false}
-          zoomOnPinch
-          zoomOnDoubleClick={false}
-          nodesDraggable
-          nodesConnectable
-          elementsSelectable
-          edgesFocusable={false}
-          ariaLabelConfig={ariaLabelConfig}
-          deleteKeyCode={null}
-          connectionLineStyle={{ stroke: "var(--primary)", strokeWidth: 2 }}
-          proOptions={{ hideAttribution: true }}
-          onNodesChange={handleNodesChange}
-          onNodeClick={(_event, node) => {
-            onSelectEdge(null)
-            onSelect(node.id)
-          }}
-          onNodeDragStop={(_event, node) => {
-            onPlace(node.id, node.position.x, node.position.y)
-            onSelectEdge(null)
-            onSelect(node.id)
-          }}
-          onEdgeClick={(_event, edge) => {
-            onSelect(null)
-            onSelectEdge(edge.id)
-          }}
-          onConnect={handleConnect}
-          onConnectStart={handleConnectStart}
-          onConnectEnd={handleConnectEnd}
-          onPaneClick={handlePaneClick}
+      <CanvasObstaclesContext.Provider value={obstacleRects}>
+        <div
+          ref={containerRef}
+          tabIndex={-1}
+          className="npc-flow relative size-full outline-none"
+          role="group"
+          aria-label={t("steward.npcs.graph")}
+          onKeyDownCapture={handleCanvasKeyDownCapture}
+          onKeyDown={handleCanvasKeyDown}
         >
-          <Background variant={BackgroundVariant.Dots} gap={24} size={1} />
-        </ReactFlow>
-        {startGhost ? (
-          <div
-            data-start-ghost
-            aria-hidden="true"
-            className="pointer-events-none absolute z-20 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-sm border border-primary bg-popover px-2 py-1 text-xs font-medium text-popover-foreground shadow-md"
-            style={{ left: startGhost.x, top: startGhost.y }}
+          <CanvasToolbar
+            toolbarRef={toolbarRef}
+            language={language}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onAddStep={onAddStep}
+            onArrange={onArrange}
+            onUndo={onUndo}
+            onRedo={onRedo}
+            onLanguage={onLanguage}
+            onFit={() => fitFreeArea(true, true)}
+            leastZoom={leastZoom}
+          />
+          <ReactFlow
+            nodes={syncedFlowNodes}
+            edges={readyEdges}
+            nodeTypes={NODE_TYPES}
+            edgeTypes={EDGE_TYPES}
+            minZoom={leastZoom}
+            maxZoom={MAX_ZOOM}
+            translateExtent={translateExtent}
+            autoPanOnConnect={false}
+            panOnDrag
+            panOnScroll
+            zoomOnScroll={false}
+            zoomOnPinch
+            zoomOnDoubleClick={false}
+            nodesDraggable={false}
+            nodesConnectable
+            elementsSelectable
+            edgesFocusable={false}
+            ariaLabelConfig={ariaLabelConfig}
+            deleteKeyCode={null}
+            connectionLineStyle={{ stroke: "var(--primary)", strokeWidth: 2 }}
+            proOptions={{ hideAttribution: true }}
+            onNodesChange={handleNodesChange}
+            onNodeClick={(_event, node) => {
+              onSelectEdge(null)
+              onSelect(node.id)
+            }}
+            onNodeDragStop={(_event, node) => {
+              onPlace(node.id, node.position.x, node.position.y)
+              onSelectEdge(null)
+              onSelect(node.id)
+            }}
+            onEdgeClick={(_event, edge) => {
+              onSelect(null)
+              onSelectEdge(edge.id)
+            }}
+            onConnect={handleConnect}
+            onConnectStart={handleConnectStart}
+            onConnectEnd={handleConnectEnd}
+            onPaneClick={handlePaneClick}
           >
-            <TERM_ICON.start aria-hidden className="size-3 shrink-0 text-primary" />
-            {t("steward.npcs.start")}
-          </div>
-        ) : null}
-      </div>
+            <Background variant={BackgroundVariant.Dots} gap={24} size={1} />
+          </ReactFlow>
+          {startGhost ? (
+            <div
+              data-start-ghost
+              aria-hidden="true"
+              className="pointer-events-none absolute z-20 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-sm border border-primary bg-popover px-2 py-1 text-xs font-medium text-popover-foreground shadow-md"
+              style={{ left: startGhost.x, top: startGhost.y }}
+            >
+              <TERM_ICON.start aria-hidden className="size-3 shrink-0 text-primary" />
+              {t("steward.npcs.start")}
+            </div>
+          ) : null}
+        </div>
+      </CanvasObstaclesContext.Provider>
     </CanvasInteractionContext.Provider>
   )
 }

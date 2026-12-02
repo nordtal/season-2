@@ -51,6 +51,12 @@ export function thenOf(step: NpcStep): Then {
   return step.next === undefined ? { to: "end" } : { to: "step", step: step.next }
 }
 
+/** What follows an answer: a direct menu hand-off, another step, or the end of the dialogue. */
+export function answerThenOf(answer: NpcAnswer): Then {
+  if (answer.menu !== undefined) return { to: "menu", menu: answer.menu }
+  return answer.next === undefined ? { to: "end" } : { to: "step", step: answer.next }
+}
+
 const NO_WORDS: Words = { de: "", en: "" }
 
 /** A new NPC: no name, no position, and one empty step to start with. */
@@ -65,6 +71,40 @@ export function blankNpc(id: string): Npc {
     dialogue: { start: "step-1", steps: [{ id: "step-1", x: MARGIN, y: MARGIN, pages: [NO_WORDS], answers: [] }] },
     skinModel: "CLASSIC",
     plate: { colour: "BLUE" },
+  }
+}
+
+function uniqueCopyName(base: string, suffix: string, existing: ReadonlySet<string>): string {
+  const trimmed = base.trim()
+  const make = (tag: string) => {
+    const maxBase = Math.max(0, LONGEST_NAME - tag.length)
+    const head = trimmed.length > maxBase ? trimmed.slice(0, maxBase).trimEnd() : trimmed
+    return `${head}${tag}`
+  }
+  const first = make(suffix)
+  if (!existing.has(first.toLowerCase())) return first
+  for (let index = 2; index < 100; index++) {
+    const candidate = make(`${suffix.slice(0, -1)} ${index})`)
+    if (!existing.has(candidate.toLowerCase())) return candidate
+  }
+  return first
+}
+
+/**
+ * Builds an unpublished copy of `source` with a fresh id, unique copy name, and cleared position so it never stacks on
+ * the original live NPC.
+ */
+export function duplicateNpcDraft(source: Npc, id: string, existing: readonly Npc[]): Npc {
+  const enNames = new Set(existing.map((npc) => npc.name.en.trim().toLowerCase()))
+  const deNames = new Set(existing.map((npc) => npc.name.de.trim().toLowerCase()))
+  return {
+    ...source,
+    id,
+    name: {
+      en: uniqueCopyName(source.name.en, " (Copy)", enNames),
+      de: uniqueCopyName(source.name.de, " (Kopie)", deNames),
+    },
+    place: { world: "", x: 0, y: 0, z: 0, yaw: 0 },
   }
 }
 
@@ -118,6 +158,17 @@ export function removePage(npc: Npc, id: string, pageIndex: number): Npc {
   )
 }
 
+/** Moves an explicit page from `from` to `to` within a step. */
+export function movePage(npc: Npc, id: string, from: number, to: number): Npc {
+  return editStep(npc, id, (step) => {
+    if (from === to || from < 0 || to < 0 || from >= step.pages.length || to >= step.pages.length) return step
+    const pages = [...step.pages]
+    const [moved] = pages.splice(from, 1)
+    pages.splice(to, 0, moved)
+    return { ...step, pages }
+  })
+}
+
 /** Sets what follows a step's text. A step with answers keeps them, since its answers say what follows. */
 export function setThen(npc: Npc, id: string, then: Then): Npc {
   return editStep(npc, id, (step) => {
@@ -138,23 +189,39 @@ export function setAnswerText(npc: Npc, id: string, index: number, language: Lan
   return editAnswer(npc, id, index, (answer) => ({ ...answer, text: { ...answer.text, [language]: text } }))
 }
 
-/** Sets where an answer leads; an answer leads to a step or ends the dialogue. */
+/** Sets where an answer leads: a step, a direct menu hand-off, or the end of the dialogue. */
 export function setAnswerThen(npc: Npc, id: string, index: number, then: Then): Npc {
-  return editAnswer(npc, id, index, (answer) =>
-    then.to === "step" ? { text: answer.text, next: then.step } : { text: answer.text },
-  )
+  return editAnswer(npc, id, index, (answer) => {
+    if (then.to === "menu") return { text: answer.text, menu: then.menu }
+    return then.to === "step" ? { text: answer.text, next: then.step } : { text: answer.text }
+  })
+}
+
+/** Moves an answer from `from` to `to` within a step. */
+export function moveAnswer(npc: Npc, id: string, from: number, to: number): Npc {
+  return editStep(npc, id, (step) => {
+    if (from === to || from < 0 || to < 0 || from >= step.answers.length || to >= step.answers.length) return step
+    const answers = [...step.answers]
+    const [moved] = answers.splice(from, 1)
+    answers.splice(to, 0, moved)
+    return { ...step, answers }
+  })
 }
 
 /**
- * Adds an empty answer. The first answer takes over the step its text went on to, and a menu the step opened goes,
- * because a step with answers has neither.
+ * Adds an empty answer. The first answer takes over the step's next step or menu hand-off, because a step with answers
+ * carries its branching on the answers themselves.
  */
 export function addAnswer(npc: Npc, id: string): Npc {
   return editStep(npc, id, (step) => {
     if (step.answers.length >= MOST_ANSWERS) return step
-    const { next, menu: _menu, ...rest } = step
+    const { next, menu, ...rest } = step
     const answer: NpcAnswer =
-      step.answers.length === 0 && next !== undefined ? { text: NO_WORDS, next } : { text: NO_WORDS }
+      step.answers.length === 0 && menu !== undefined
+        ? { text: NO_WORDS, menu }
+        : step.answers.length === 0 && next !== undefined
+          ? { text: NO_WORDS, next }
+          : { text: NO_WORDS }
     return { ...rest, answers: [...step.answers, answer] }
   })
 }
@@ -164,6 +231,7 @@ export function removeAnswer(npc: Npc, id: string, index: number): Npc {
   return editStep(npc, id, (step) => {
     const answers = step.answers.filter((_, at) => at !== index)
     const last = step.answers.length === 1 ? step.answers[0] : undefined
+    if (last?.menu !== undefined) return { ...step, answers, menu: last.menu }
     return last?.next === undefined ? { ...step, answers } : { ...step, answers, next: last.next }
   })
 }
@@ -177,10 +245,10 @@ export type NodeSize = { width: number; height: number }
 export type NodeSizes = ReadonlyMap<string, NodeSize>
 
 /** The canvas: every step is a card of one width, and its height follows from its rows when unmeasured. */
-export const NODE_WIDTH = 224
+export const NODE_WIDTH = 272
 export const MARGIN = 24
-export const GAP_X = 40
-export const GAP_Y = 24
+export const GAP_X = 64
+export const GAP_Y = 28
 const HEADER_HEIGHT = 44
 const BODY_HEIGHT = 85
 const LEAST_BODY_HEIGHT = 35
@@ -328,7 +396,11 @@ export function deleteStep(npc: Npc, id: string): Npc {
   const steps = npc.dialogue.steps
     .filter((step) => step.id !== id)
     .map((step) => {
-      const answers = step.answers.map((answer) => (answer.next === id ? { text: answer.text } : answer))
+      const answers = step.answers.map((answer) => {
+        if (answer.next !== id) return answer
+        const { next: _next, ...rest } = answer
+        return rest
+      })
       if (step.next !== id) return { ...step, answers }
       const { next: _next, ...rest } = step
       return { ...rest, answers }
@@ -389,6 +461,7 @@ export type Problem =
   | { problem: "step-tall"; language: Language; step: string; page: number; limit: number }
   | { problem: "answer-text"; language: Language; step: string; answer: number }
   | { problem: "menu-unknown"; step: string; menu: string }
+  | { problem: "answer-menu-unknown"; step: string; answer: number; menu: string }
 
 /** Non-blocking warnings shown in the second group of the problems list. */
 export type Warning =
@@ -414,7 +487,7 @@ export function problemsOf(npc: Npc, measured?: Map<string, NpcTextMeasurement>,
         if (page[language].trim() === "") {
           problems.push({ problem: "step-text", language, step: step.id, page: index })
         } else {
-          const check = measured?.get(measureKey({ text: page[language], kind: "BODY", answers }))
+          const check = measured?.get(measureKey({ text: page[language], kind: "BODY", answers, language }))
           if (check !== undefined && check.lines.length > check.lineLimit) {
             problems.push({ problem: "step-tall", language, step: step.id, page: index, limit: check.lineLimit })
           }
@@ -426,6 +499,9 @@ export function problemsOf(npc: Npc, measured?: Map<string, NpcTextMeasurement>,
         if (answer.text[language].trim() === "") {
           problems.push({ problem: "answer-text", language, step: step.id, answer: answerIndex })
         }
+      }
+      if (answer.menu !== undefined && menuKeys !== undefined && !menuKeys.has(answer.menu)) {
+        problems.push({ problem: "answer-menu-unknown", step: step.id, answer: answerIndex, menu: answer.menu })
       }
     })
     if (step.answers.length === 0 && step.menu !== undefined && menuKeys !== undefined && !menuKeys.has(step.menu)) {
@@ -444,7 +520,7 @@ export function warningsOf(npc: Npc, measured?: Map<string, NpcTextMeasurement>)
       const answers = index === step.pages.length - 1 ? step.answers.length : 0
       for (const language of LANGUAGES) {
         if (page[language].trim() === "") continue
-        const check = measured?.get(measureKey({ text: page[language], kind: "BODY", answers }))
+        const check = measured?.get(measureKey({ text: page[language], kind: "BODY", answers, language }))
         if (check !== undefined && !check.fits && check.lines.length <= check.lineLimit) {
           warnings.push({ warning: "step-wide", language, step: step.id, page: index })
         }
@@ -453,7 +529,7 @@ export function warningsOf(npc: Npc, measured?: Map<string, NpcTextMeasurement>)
     step.answers.forEach((answer, answerIndex) => {
       for (const language of LANGUAGES) {
         if (answer.text[language].trim() === "") continue
-        const check = measured?.get(measureKey({ text: answer.text[language], kind: "ANSWER", answers: 0 }))
+        const check = measured?.get(measureKey({ text: answer.text[language], kind: "ANSWER", answers: 0, language }))
         if (check !== undefined && !check.fits) {
           warnings.push({ warning: "answer-wide", language, step: step.id, answer: answerIndex })
         }
@@ -499,17 +575,110 @@ export function overlapping(dialogue: Dialogue, sizes?: NodeSizes): boolean {
 }
 
 /**
- * Arranges every step: a column per number of steps from the start, each column from the top in the order a player
- * meets its steps. The steps nothing leads to stand in the first column, under the start.
+ * Deterministic hierarchical DAG auto-layout: breaks cycles from `start`, assigns longest-path columns so forward edges
+ * flow left-to-right, orders each column by parent barycenter with reading-order tie-breaking, and places unlinked
+ * steps cleanly below the main graph with zero overlaps.
  */
 export function arranged(npc: Npc, sizes?: NodeSizes): Npc {
-  const bottoms = new Map<number, number>()
-  const places = new Map<string, Point>()
-  for (const { step, depth } of ordered(npc.dialogue)) {
-    const y = bottoms.get(depth) ?? MARGIN
-    places.set(step.id, { x: MARGIN + depth * (NODE_WIDTH + GAP_X), y })
-    bottoms.set(depth, y + sizeOf(step, sizes).height + GAP_Y)
+  const entries = ordered(npc.dialogue)
+  const readingRank = new Map(entries.map((entry, index) => [entry.step.id, index]))
+  const byId = new Map(npc.dialogue.steps.map((step) => [step.id, step]))
+  const linkedSteps = entries.filter((entry) => entry.linked).map((entry) => entry.step)
+  const unlinkedSteps = entries.filter((entry) => !entry.linked).map((entry) => entry.step)
+
+  // Step 1: DFS from start to classify back-edges and collect DAG edges.
+  const visiting = new Set<string>()
+  const visited = new Set<string>()
+  const dagChildren = new Map<string, string[]>()
+  const dagParents = new Map<string, string[]>()
+  for (const step of linkedSteps) {
+    dagChildren.set(step.id, [])
+    dagParents.set(step.id, [])
   }
+  const dfs = (id: string) => {
+    const step = byId.get(id)
+    if (!step) return
+    visiting.add(id)
+    visited.add(id)
+    for (const nextId of followers(step)) {
+      if (!byId.has(nextId)) continue
+      if (visiting.has(nextId)) continue
+      dagChildren.get(id)?.push(nextId)
+      dagParents.get(nextId)?.push(id)
+      if (!visited.has(nextId)) dfs(nextId)
+    }
+    visiting.delete(id)
+  }
+  if (byId.has(npc.dialogue.start)) dfs(npc.dialogue.start)
+
+  // Step 2: Longest-path layering (Kahn's topological sort on DAG edges).
+  const inDegree = new Map<string, number>()
+  const column = new Map<string, number>()
+  for (const step of linkedSteps) {
+    inDegree.set(step.id, dagParents.get(step.id)?.length ?? 0)
+    column.set(step.id, 0)
+  }
+  const queue = linkedSteps.filter((step) => (inDegree.get(step.id) ?? 0) === 0).map((step) => step.id)
+  for (let head = 0; head < queue.length; head++) {
+    const current = queue[head]
+    const currentCol = column.get(current) ?? 0
+    for (const child of dagChildren.get(current) ?? []) {
+      column.set(child, Math.max(column.get(child) ?? 0, currentCol + 1))
+      const remaining = (inDegree.get(child) ?? 1) - 1
+      inDegree.set(child, remaining)
+      if (remaining === 0) queue.push(child)
+    }
+  }
+
+  // Step 3: Group by column and place left-to-right with barycenter ordering.
+  const columns = new Map<number, NpcStep[]>()
+  for (const step of linkedSteps) {
+    const col = column.get(step.id) ?? 0
+    const bucket = columns.get(col)
+    if (bucket) bucket.push(step)
+    else columns.set(col, [step])
+  }
+  const places = new Map<string, Point>()
+  const sortedCols = [...columns.keys()].toSorted((a, b) => a - b)
+  let maxBottom = MARGIN
+  for (const col of sortedCols) {
+    const bucket = columns.get(col) ?? []
+    const barycenter = (step: NpcStep): number => {
+      const parents = (dagParents.get(step.id) ?? []).filter((p) => places.has(p))
+      if (parents.length === 0) return readingRank.get(step.id) ?? 0
+      const sum = parents.reduce((acc, parentId) => {
+        const pt = places.get(parentId)!
+        const parentStep = byId.get(parentId)!
+        return acc + pt.y + sizeOf(parentStep, sizes).height / 2
+      }, 0)
+      return sum / parents.length
+    }
+    bucket.sort((a, b) => barycenter(a) - barycenter(b) || (readingRank.get(a.id) ?? 0) - (readingRank.get(b.id) ?? 0))
+    const x = MARGIN + col * (NODE_WIDTH + GAP_X)
+    let y = MARGIN
+    for (const step of bucket) {
+      const h = sizeOf(step, sizes).height
+      const parents = (dagParents.get(step.id) ?? []).filter((p) => places.has(p))
+      if (parents.length > 0) {
+        const desiredY = Math.round(barycenter(step) - h / 2)
+        if (desiredY > y) y = desiredY
+      }
+      places.set(step.id, { x, y })
+      y += h + GAP_Y
+      if (y > maxBottom) maxBottom = y
+    }
+  }
+
+  // Step 4: Place unlinked steps in a clean row below the main graph.
+  if (unlinkedSteps.length > 0) {
+    const unlinkedY = linkedSteps.length > 0 ? maxBottom + GAP_Y : MARGIN
+    let unlinkedX = MARGIN
+    for (const step of unlinkedSteps) {
+      places.set(step.id, { x: unlinkedX, y: unlinkedY })
+      unlinkedX += sizeOf(step, sizes).width + GAP_X
+    }
+  }
+
   return withSteps(
     npc,
     npc.dialogue.steps.map((step) => ({ ...step, ...places.get(step.id) })),

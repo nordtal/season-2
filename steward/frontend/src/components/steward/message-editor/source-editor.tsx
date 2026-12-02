@@ -39,6 +39,11 @@ export type SourceEditorProps = {
   label: string
   language?: string
   disabled?: boolean
+  compact?: boolean
+  singleLine?: boolean
+  focusField?: string
+  onFocus?: () => void
+  onQuickNext?: () => void
   /** Controls drawn at the end of the tool row. */
   trailing?: ReactNode
 }
@@ -62,6 +67,11 @@ export function SourceEditor({
   label,
   language = "en",
   disabled,
+  compact,
+  singleLine,
+  focusField,
+  onFocus,
+  onQuickNext,
   trailing,
 }: SourceEditorProps) {
   const area = useRef<HTMLTextAreaElement>(null)
@@ -128,21 +138,37 @@ export function SourceEditor({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (candidates.length === 0) return
-    if (event.key === "ArrowDown") {
+    if (candidates.length > 0) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault()
+        setCompletionIndex((activeCompletion + 1) % candidates.length)
+        return
+      }
+      if (event.key === "ArrowUp") {
+        event.preventDefault()
+        setCompletionIndex((activeCompletion - 1 + candidates.length) % candidates.length)
+        return
+      }
+      if (event.key === "Enter" || event.key === "Tab") {
+        event.preventDefault()
+        acceptCandidate(candidates[activeCompletion])
+        return
+      }
+      if (event.key === "Escape") {
+        event.preventDefault()
+        event.stopPropagation()
+        event.nativeEvent.stopPropagation()
+        setDismissedAt(caret)
+        return
+      }
+    }
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && onQuickNext) {
       event.preventDefault()
-      setCompletionIndex((activeCompletion + 1) % candidates.length)
-    } else if (event.key === "ArrowUp") {
+      onQuickNext()
+      return
+    }
+    if (singleLine && event.key === "Enter") {
       event.preventDefault()
-      setCompletionIndex((activeCompletion - 1 + candidates.length) % candidates.length)
-    } else if (event.key === "Enter" || event.key === "Tab") {
-      event.preventDefault()
-      acceptCandidate(candidates[activeCompletion])
-    } else if (event.key === "Escape") {
-      event.preventDefault()
-      event.stopPropagation()
-      event.nativeEvent.stopPropagation()
-      setDismissedAt(caret)
     }
   }
 
@@ -176,7 +202,7 @@ export function SourceEditor({
         {can.glyph ? (
           <GlyphMenu glyphs={glyphs} disabled={disabled} onPick={(name) => replaceSelection(() => `<glyph:${name}>`)} />
         ) : null}
-        {can.breaks ? (
+        {can.breaks && !singleLine ? (
           <BreakButton
             disabled={disabled}
             onPress={() => replaceSelection(() => (format === "MINIMESSAGE" ? "<newline>" : "\n"))}
@@ -199,21 +225,30 @@ export function SourceEditor({
         <pre
           ref={under}
           aria-hidden
-          className={cn(MONO, "pointer-events-none m-0 min-h-24 px-2.5 py-2 break-words whitespace-pre-wrap")}
+          className={cn(
+            MONO,
+            compact ? (singleLine ? "min-h-8 px-2 py-1" : "min-h-10 px-2 py-1") : "min-h-24 px-2.5 py-2",
+            "pointer-events-none m-0 break-words whitespace-pre-wrap",
+          )}
         >
           {pieces}
           {"\n"}
         </pre>
         <textarea
           ref={area}
+          lang={language}
           aria-label={label}
           data-slot="input-group-control"
+          data-focus-field={focusField}
           value={text}
           disabled={disabled}
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"
-          onFocus={(event) => setCaret(event.currentTarget.selectionStart)}
+          onFocus={(event) => {
+            setCaret(event.currentTarget.selectionStart)
+            onFocus?.()
+          }}
           onBlur={() => setCaret(null)}
           onClick={(event) => {
             setCaret(event.currentTarget.selectionStart)
@@ -223,7 +258,8 @@ export function SourceEditor({
           onKeyUp={(event) => setCaret(event.currentTarget.selectionStart)}
           onKeyDown={handleKeyDown}
           onChange={(event) => {
-            onChange(event.target.value)
+            const next = singleLine ? event.target.value.replace(/\s*\n\s*/g, " ") : event.target.value
+            onChange(next)
             setCaret(event.target.selectionStart)
             setDismissedAt(null)
             setCompletionIndex(0)
@@ -233,7 +269,8 @@ export function SourceEditor({
           }}
           className={cn(
             MONO,
-            "absolute inset-0 h-full w-full resize-none overflow-hidden bg-transparent px-2.5 py-2 break-words whitespace-pre-wrap text-transparent caret-foreground outline-none",
+            compact ? "px-2 py-1" : "px-2.5 py-2",
+            "absolute inset-0 h-full w-full resize-none overflow-hidden bg-transparent break-words whitespace-pre-wrap text-transparent caret-foreground outline-none",
             "selection:bg-primary/25 selection:text-transparent",
           )}
         />

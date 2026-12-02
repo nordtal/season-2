@@ -1,4 +1,5 @@
 import { CaretRightIcon } from "@/components/ui/icons"
+import { Link } from "@tanstack/react-router"
 import { useCallback, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
@@ -6,6 +7,7 @@ import type { AdminBlock, DocumentDrawing, MessageChanges, Usage } from "@/lib/a
 import { titleOf } from "@/lib/announcements"
 import { dateTime } from "@/lib/format"
 import type { Language } from "@/lib/message-text"
+import { npcPath } from "@/lib/npc-paths"
 import {
   useAnnouncements,
   useMessageChanges,
@@ -221,7 +223,15 @@ export function BlockUsageInspector({
 }) {
   const itemIds = [...uses.texts, ...uses.documents, ...uses.blocks]
   const announcementTemplates = uses.announcementTemplates ?? []
-  if (itemIds.length === 0 && uses.announcements.length === 0 && announcementTemplates.length === 0) return null
+  const npcUses = uses.npcs ?? []
+  if (
+    itemIds.length === 0 &&
+    uses.announcements.length === 0 &&
+    announcementTemplates.length === 0 &&
+    npcUses.length === 0
+  ) {
+    return null
+  }
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
       <span className="text-caption text-muted-foreground">{t("steward.texts.used-in")}</span>
@@ -245,6 +255,13 @@ export function BlockUsageInspector({
                 {resolveLabel(id)}
               </button>
             )}
+          </li>
+        ))}
+        {npcUses.map((npc) => (
+          <li key={`npc-${npc.id}`}>
+            <Link {...npcPath(npc.id)} className={USAGE_CHIP_CLASS}>
+              {npc.name}
+            </Link>
           </li>
         ))}
         {uses.announcements.map((id) => (

@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.BiFunction;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -40,6 +41,7 @@ public final class DialogueRun {
     private final Locale locale;
     private final Feel feel;
     private final Labels labels;
+    private final BiFunction<Locale, String, String> textResolver;
     private final @Nullable String skipped;
     private final List<Effect> pending = new ArrayList<>();
 
@@ -90,11 +92,26 @@ public final class DialogueRun {
             final @Nullable String skipped,
             final boolean ticked,
             final boolean shiftDown) {
+        this(dialogue, speaker, locale, feel, labels, (lang, text) -> text, skipped, ticked, shiftDown);
+    }
+
+    /** Starts the dialogue of {@code speaker}, resolving building blocks in texts through {@code textResolver}. */
+    public DialogueRun(
+            final Dialogue dialogue,
+            final Speaker speaker,
+            final Locale locale,
+            final Feel feel,
+            final Labels labels,
+            final BiFunction<Locale, String, String> textResolver,
+            final @Nullable String skipped,
+            final boolean ticked,
+            final boolean shiftDown) {
         this.dialogue = Objects.requireNonNull(dialogue, "dialogue");
         this.speaker = Objects.requireNonNull(speaker, "speaker");
         this.locale = Objects.requireNonNull(locale, "locale");
         this.feel = Objects.requireNonNull(feel, "feel");
         this.labels = Objects.requireNonNull(labels, "labels");
+        this.textResolver = Objects.requireNonNull(textResolver, "textResolver");
         this.skipped = skipped;
         this.ticked = ticked;
         this.shiftDown = shiftDown;
@@ -147,12 +164,17 @@ public final class DialogueRun {
             }
             pending.add(new Effect.Sound(Effect.Cue.ANSWER));
             release();
-            goOn(step.answers().get(selected).next());
+            final Dialogue.Answer chosen = step.answers().get(selected);
+            if (chosen.menu() != null) {
+                handOff(chosen.menu());
+            } else {
+                goOn(chosen.next());
+            }
         } else if (step.handsOff()) {
             if (!debounced()) {
                 return;
             }
-            handOff();
+            handOff(Objects.requireNonNull(step.menu(), "menu"));
         } else {
             if (!debounced()) {
                 return;
@@ -298,8 +320,7 @@ public final class DialogueRun {
         return page == pages.size() - 1;
     }
 
-    private void handOff() {
-        final String menu = Objects.requireNonNull(step.menu(), "menu");
+    private void handOff(final String menu) {
         release();
         phase = Phase.HANDED_OFF;
         bars = 0;
@@ -359,7 +380,7 @@ public final class DialogueRun {
     private List<String> answers() {
         return step.answers().stream()
                 .limit(Dialogue.MOST_ANSWERS)
-                .map(answer -> answer.text().in(locale))
+                .map(answer -> textResolver.apply(locale, answer.text().in(locale)))
                 .toList();
     }
 
@@ -373,7 +394,8 @@ public final class DialogueRun {
             final boolean lastWithAnswers =
                     i == explicit.size() - 1 && !shown.answers().isEmpty();
             final int limit = lastWithAnswers ? DialogueScreen.QUESTION_LINES : DialogueScreen.SPEAK_LINES;
-            wrapped.add(DialogueScreen.fit(explicit.get(i).in(locale), limit));
+            wrapped.add(DialogueScreen.fit(
+                    textResolver.apply(locale, explicit.get(i).in(locale)), limit));
         }
         return List.copyOf(wrapped);
     }

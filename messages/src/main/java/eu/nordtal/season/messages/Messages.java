@@ -603,6 +603,19 @@ public final class Messages {
         return PlainText.of(prepared.pieces(), prepared.language(), prepared.zone(), prepared.words());
     }
 
+    /** Renders a plain-text template with building blocks and environment values, falling back on syntax errors. */
+    public String formatPlain(final Viewer viewer, final String text, final String source) {
+        if (!text.contains("{")) {
+            return text;
+        }
+        try {
+            final Prepared prepared = prepare(viewer, text, Map.of(), Map.of(), TextFormat.PLAIN, source);
+            return PlainText.of(prepared.pieces(), prepared.language(), prepared.zone(), prepared.words());
+        } catch (final RuntimeException unreadable) {
+            return text;
+        }
+    }
+
     private Words words(final Viewer reader) {
         final Locale language = reader.language();
         final ZoneId zone = Objects.requireNonNull(reader.zone(), "zone");

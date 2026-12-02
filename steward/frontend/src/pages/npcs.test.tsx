@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { NpcView } from "@/lib/api"
+import { readNpcDraft, setNpcDraft } from "@/lib/npc-drafts"
 import { NpcsPage } from "@/pages/npcs"
 import { backend, draw } from "@/pages/access.fixtures"
 
@@ -51,7 +52,7 @@ const NPCS: NpcView[] = [
 ]
 
 describe("NpcsPage", () => {
-  it("collapses equal EN/DE names to one line, filters by search, and hides dialogue defaults behind its tab", async () => {
+  it("collapses equal EN/DE names to one line, filters by search, and keeps dialogue defaults in the drawer", async () => {
     const fetched = backend({})
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
       if (url === "/api/npcs") {
@@ -76,7 +77,41 @@ describe("NpcsPage", () => {
     expect(screen.getByText("Merchant")).toBeTruthy()
   })
 
-  it("duplicates an NPC through POST /api/npcs/{id}/duplicate", async () => {
+  it("opens dialogue defaults and focuses the requested field when the URL changes", async () => {
+    const fetched = backend({})
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (url === "/api/npcs") return Promise.resolve(Response.json([]))
+      if (url === "/api/setting-groups/network/npc-dialogue") {
+        return Promise.resolve(
+          Response.json({
+            service: "network",
+            name: "npc-dialogue",
+            live: true,
+            readable: true,
+            writable: true,
+            revision: "rev-1",
+            values: {},
+            overriddenPaths: [],
+            environment: [],
+            environmentOverrides: {},
+          }),
+        )
+      }
+      return fetched(url, init)
+    })
+    const { router } = draw(<NpcsPage />)
+
+    expect(await screen.findByRole("button", { name: "Dialogue defaults" })).toBeTruthy()
+    act(() => router.history.push("/?tab=defaults&field=network%2Fnpc-dialogue%3Atyping-speed"))
+
+    expect(await screen.findByRole("dialog", { name: "Dialogue defaults" })).toBeTruthy()
+    const field = await screen.findByLabelText("Typing speed (characters per second)")
+    await waitFor(() => expect(document.activeElement).toBe(field))
+  })
+
+  it("duplicates an NPC as an unpublished draft with cleared position and opens it", async () => {
+    const draftId = "00000000-0000-4000-8000-000000000099"
+    const uuidSpy = vi.spyOn(crypto, "randomUUID").mockReturnValue(draftId)
     const fetched = backend({})
     const calls: { url: string; method: string }[] = []
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
@@ -87,36 +122,29 @@ describe("NpcsPage", () => {
           headers: { "content-type": "application/json" },
         })
       }
-      if (url === "/api/npcs/00000000-0000-0000-0000-000000000001/duplicate" && init?.method === "POST") {
-        return new Response(
-          JSON.stringify({
-            version: 1,
-            npc: {
-              ...NPCS[0].npc,
-              id: "00000000-0000-0000-0000-000000000003",
-              name: { en: "Warden Runa (Copy)", de: "Warden Runa (Kopie)" },
-            },
-          }),
-          { status: 201, headers: { "content-type": "application/json" } },
-        )
-      }
       return fetched(url, init)
     })
 
-    draw(<NpcsPage />)
+    try {
+      draw(<NpcsPage />)
 
-    const trigger = await screen.findByRole("button", { name: "Actions for Warden Runa" })
-    fireEvent.pointerDown(trigger)
-    fireEvent.click(trigger)
-    const duplicate = await screen.findByRole("menuitem", { name: "Duplicate" })
-    fireEvent.click(duplicate)
+      const trigger = await screen.findByRole("button", { name: "Actions for Warden Runa" })
+      fireEvent.pointerDown(trigger)
+      fireEvent.click(trigger)
+      const duplicate = await screen.findByRole("menuitem", { name: "Duplicate" })
+      fireEvent.click(duplicate)
 
-    await waitFor(() =>
-      expect(calls).toContainEqual({
-        url: "/api/npcs/00000000-0000-0000-0000-000000000001/duplicate",
-        method: "POST",
-      }),
-    )
+      await waitFor(() => {
+        const draft = readNpcDraft(draftId)
+        expect(draft?.base).toBe(0)
+        expect(draft?.npc.name.en).toBe("Warden Runa (Copy)")
+        expect(draft?.npc.place.world).toBe("")
+      })
+      expect(calls.some((call) => call.method === "POST")).toBe(false)
+    } finally {
+      setNpcDraft(draftId, undefined)
+      uuidSpy.mockRestore()
+    }
   })
 
   it("moves DOM focus with keyboard row selection so Enter opens the highlighted NPC", async () => {

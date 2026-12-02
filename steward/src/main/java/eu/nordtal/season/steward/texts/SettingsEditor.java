@@ -67,9 +67,6 @@ public interface SettingsEditor {
             @Arg("rule") @Example("most-entries") SettingRule rule,
             @Arg("value") @Example("5") String value);
 
-    @Name("Not saved yet")
-    MessageRef notSaved();
-
     @Name("No worlds reported")
     MessageRef noWorlds(@Arg("service") @Example("smp") String service);
 

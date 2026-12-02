@@ -84,6 +84,11 @@ export type VisualEditorProps = {
    */
   around?: Style
   disabled?: boolean
+  compact?: boolean
+  singleLine?: boolean
+  focusField?: string
+  onFocus?: () => void
+  onQuickNext?: () => void
   /** Controls drawn at the end of the tool row. */
   trailing?: ReactNode
 }
@@ -108,6 +113,11 @@ export function VisualEditor({
   pound,
   around,
   disabled,
+  compact,
+  singleLine,
+  focusField,
+  onFocus,
+  onQuickNext,
   trailing,
 }: VisualEditorProps) {
   const root = useRef<HTMLDivElement>(null)
@@ -332,8 +342,9 @@ export function VisualEditor({
     }
     const onPaste = (event: ClipboardEvent) => {
       event.preventDefault()
-      const text = event.clipboardData?.getData("text/plain") ?? ""
-      insertAt(textRuns(text, can.breaks && !nested), currentRange(element, runs) ?? last.current)
+      const raw = event.clipboardData?.getData("text/plain") ?? ""
+      const text = singleLine ? raw.replace(/\s*\n\s*/g, " ") : raw
+      insertAt(textRuns(text, can.breaks && !nested && !singleLine), currentRange(element, runs) ?? last.current)
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (candidates.length > 0) {
@@ -358,6 +369,15 @@ export function VisualEditor({
           setDismissedAt(range.from)
           return
         }
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && onQuickNext) {
+        event.preventDefault()
+        onQuickNext()
+        return
+      }
+      if (singleLine && event.key === "Enter") {
+        event.preventDefault()
+        return
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
         event.preventDefault()
@@ -419,7 +439,7 @@ export function VisualEditor({
         {pound === undefined ? null : (
           <NumberButton disabled={disabled} onPress={() => insertAt([{ kind: "raw", source: "#", style: {} }])} />
         )}
-        {can.breaks && !nested ? (
+        {can.breaks && !nested && !singleLine ? (
           <BreakButton disabled={disabled} onPress={() => insertAt([{ kind: "break", style: {} }])} />
         ) : null}
         <ValueStyleMenu styles={styles} value={value?.run.s} disabled={disabled} onChange={restyleValue} />
@@ -456,19 +476,29 @@ export function VisualEditor({
           key={generation}
           ref={root}
           role="textbox"
+          lang={language}
           aria-label={label}
-          aria-multiline={can.breaks}
+          aria-multiline={can.breaks && !singleLine}
           contentEditable={!disabled}
           aria-disabled={disabled || undefined}
           suppressContentEditableWarning
           spellCheck={false}
           data-slot="input-group-control"
+          data-focus-field={focusField}
           data-empty={empty || undefined}
           data-placeholder={t("steward.message-editor.empty")}
-          onFocus={() => setFocused(true)}
+          onFocus={() => {
+            setFocused(true)
+            onFocus?.()
+          }}
           onBlur={() => setFocused(false)}
           className={cn(
-            "min-h-12 w-full min-w-0 px-2.5 py-2 break-words whitespace-pre-wrap outline-none",
+            compact
+              ? singleLine
+                ? "min-h-8 px-2 py-1"
+                : "min-h-10 max-h-36 overflow-y-auto px-2 py-1"
+              : "min-h-12 px-2.5 py-2",
+            "w-full min-w-0 break-words whitespace-pre-wrap outline-none",
             "data-[empty]:before:text-muted-foreground data-[empty]:before:content-[attr(data-placeholder)]",
             nested && "rounded-md",
             format === "MINIMESSAGE" && "font-mono",

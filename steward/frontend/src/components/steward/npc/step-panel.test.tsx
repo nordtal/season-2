@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -6,6 +7,11 @@ import { blankNpc, problemsOf, warningsOf } from "@/lib/npc"
 import { measureKey } from "@/lib/queries-npcs"
 import { DialoguePreview } from "@/components/steward/npc/preview"
 import { InspectorHeader, StepPanel, ThenPicker } from "@/components/steward/npc/step-panel"
+
+function withClient(ui: React.ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
+}
 
 const menus: NpcMenu[] = [
   { key: "objectives", hint: { en: "Open objectives", de: "German objectives hint" } },
@@ -124,7 +130,7 @@ describe("step validation and preview consistency", () => {
     }
     const measured = new Map<string, NpcTextMeasurement>([
       [
-        measureKey({ text: en, kind: "BODY", answers: 1 }),
+        measureKey({ text: en, kind: "BODY", answers: 1, language: "en" }),
         {
           lines: ["Welcome to Nordtal Harbor!", "Check your gear."],
           fitted: ["Welcome to Nordtal Harbor!", "Check your gear."],
@@ -135,7 +141,7 @@ describe("step validation and preview consistency", () => {
         },
       ],
       [
-        measureKey({ text: de, kind: "BODY", answers: 1 }),
+        measureKey({ text: de, kind: "BODY", answers: 1, language: "de" }),
         {
           lines: ["German harbor greeting line."],
           fitted: ["German harbor greeting line."],
@@ -146,17 +152,17 @@ describe("step validation and preview consistency", () => {
         },
       ],
       [
-        measureKey({ text: "Continue", kind: "ANSWER", answers: 0 }),
+        measureKey({ text: "Continue", kind: "ANSWER", answers: 0, language: "en" }),
         { lines: ["Continue"], fitted: ["Continue"], width: 50, room: 213, lineLimit: 1, fits: true },
       ],
       [
-        measureKey({ text: "German continue", kind: "ANSWER", answers: 0 }),
+        measureKey({ text: "German continue", kind: "ANSWER", answers: 0, language: "de" }),
         { lines: ["German continue"], fitted: ["German continue"], width: 72, room: 213, lineLimit: 1, fits: true },
       ],
     ])
 
     const step = npc.dialogue.steps[0]
-    const { container } = render(
+    const { container } = withClient(
       <>
         <StepPanel
           npc={npc}

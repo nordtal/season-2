@@ -16,6 +16,7 @@ import {
   useTranslationBlocks,
   useTranslationSearch,
 } from "@/lib/queries"
+import { useNpcs } from "@/lib/queries-npcs"
 import { NETWORK_MAP, queryResult } from "@/lib/query-fixtures"
 import { documents, view } from "@/pages/translations.fixtures"
 import { locationOf } from "@/lib/setting-fixtures"
@@ -47,8 +48,13 @@ vi.mock("@/lib/queries", () => ({
   useMessageExamples: vi.fn<typeof useMessageExamples>(),
 }))
 
+vi.mock("@/lib/queries-npcs", () => ({
+  useNpcs: vi.fn<typeof useNpcs>(),
+}))
+
 beforeEach(() => {
   vi.mocked(useRuns).mockReturnValue(queryResult([]))
+  vi.mocked(useNpcs).mockReturnValue(queryResult([]))
   vi.mocked(useConfigs).mockReturnValue(queryResult([]))
   oneBundle([])
   vi.mocked(useTopology).mockReturnValue(queryResult(NETWORK_MAP))
@@ -66,6 +72,7 @@ afterEach(() => {
   window.innerWidth = 1024
   navigateSpy.mockClear()
   vi.mocked(useRuns).mockReset()
+  vi.mocked(useNpcs).mockReset()
   vi.mocked(useConfigs).mockReset()
   vi.mocked(useMessageTexts).mockReset()
   vi.mocked(useTopology).mockReset()
@@ -350,6 +357,18 @@ describe("CommandPalette - finding a setting", () => {
     expect(navigateSpy).toHaveBeenCalledWith({
       to: "/network",
       search: { tab: "settings", file: "topic:season", field: "network/players:max-players" },
+    })
+  })
+
+  it("selecting an NPC setting hit opens dialogue defaults at that field", async () => {
+    oneGroup(locationOf("network/npc-dialogue"))
+
+    await search("typing speed")
+    fireEvent.click(await screen.findByText("Typing speed (characters per second)"))
+
+    expect(navigateSpy).toHaveBeenCalledWith({
+      to: "/npcs",
+      search: { tab: "defaults", field: "network/npc-dialogue:typing-speed" },
     })
   })
 

@@ -99,9 +99,6 @@ public interface GameTexts {
     @Name("Remove question")
     MessageRef removeAsk(@Arg("name") @Example("Mine 64 diamonds") String name);
 
-    @Name("Keep")
-    MessageRef keep();
-
     @Name("Remove it")
     MessageRef removeIt();
 
@@ -143,9 +140,6 @@ public interface GameTexts {
 
     @Name("Numbered area")
     MessageRef areaNumbered(@Arg("index") @Example("2") int index);
-
-    @Name("No world")
-    MessageRef noWorld();
 
     @Name("Take my position")
     MessageRef takePosition();
@@ -194,12 +188,6 @@ public interface GameTexts {
 
     @Name("Corner")
     MessageRef corner(@Arg("index") @Example("1") int index);
-
-    @Name("Height")
-    MessageRef height();
-
-    @Name("Span")
-    MessageRef span(@Arg("from") @Example("64") String from, @Arg("to") @Example("80") String to);
 
     @Name("Waiting for game")
     MessageRef captureWaiting();

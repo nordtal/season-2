@@ -74,7 +74,7 @@ export function isCanvasShortcutTarget(target: EventTarget | null): boolean {
 /** Every text of the NPC as the panel measures it: the names, and each step's text and answers, in both languages. */
 export function everyNpcText(npc: Npc): NpcTextMeasureRequest[] {
   return LANGUAGES.flatMap((language) => [
-    { text: npc.name[language], kind: "NAME" as const, answers: 0 },
+    { text: npc.name[language], kind: "NAME" as const, answers: 0, language },
     ...npc.dialogue.steps.flatMap((step) => requestsOf(npc, step, language).slice(1)),
   ]).filter((request) => request.text !== "")
 }

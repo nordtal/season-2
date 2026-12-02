@@ -80,6 +80,8 @@ public final class StackServer {
                 DocumentStore.using(database),
                 eu.nordtal.season.database.announce.AnnouncementBook.using(database),
                 SettingStore.using(database),
+                null,
+                eu.nordtal.season.database.npc.NpcStore.using(database)::npcs,
                 ServerTrial.NONE,
                 java.util.Optional::empty,
                 clock,

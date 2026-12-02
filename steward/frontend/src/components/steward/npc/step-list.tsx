@@ -118,11 +118,18 @@ export function StepList({
                         >
                           {text || t("steward.npcs.no-text")}
                         </span>
-                        <span className="shrink-0 text-muted-foreground tnum">
-                          {nextNum !== undefined
-                            ? t("steward.npcs.step-number", { number: nextNum })
-                            : t("steward.npcs.end")}
-                        </span>
+                        {answer.menu !== undefined ? (
+                          <span className="inline-flex max-w-28 shrink-0 items-center gap-1 text-muted-foreground">
+                            <ArrowSquareOutIcon aria-hidden className="size-3 shrink-0" />
+                            <span className="truncate">{menuName(menus, answer.menu)}</span>
+                          </span>
+                        ) : (
+                          <span className="shrink-0 text-muted-foreground tnum">
+                            {nextNum !== undefined
+                              ? t("steward.npcs.step-number", { number: nextNum })
+                              : t("steward.npcs.end")}
+                          </span>
+                        )}
                       </div>
                     )
                   })}

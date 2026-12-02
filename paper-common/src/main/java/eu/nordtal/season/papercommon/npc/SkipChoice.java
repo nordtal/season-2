@@ -4,6 +4,7 @@ import eu.nordtal.season.database.npc.Dialogue;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /** Decides whether a right-click on an NPC plays its dialogue or opens the menu the player skips to. */
@@ -28,11 +29,12 @@ public final class SkipChoice {
         UNSKIP
     }
 
-    /** Returns the menus {@code dialogue} hands to. */
+    /** Returns the menus {@code dialogue} hands to, from both steps and direct answer hand-offs. */
     public static Set<String> menus(final Dialogue dialogue) {
         return dialogue.steps().stream()
-                .map(Dialogue.Step::menu)
-                .filter(Objects::nonNull)
+                .flatMap(step -> Stream.concat(
+                        Stream.ofNullable(step.menu()),
+                        step.answers().stream().map(Dialogue.Answer::menu).filter(Objects::nonNull)))
                 .collect(Collectors.toUnmodifiableSet());
     }
 

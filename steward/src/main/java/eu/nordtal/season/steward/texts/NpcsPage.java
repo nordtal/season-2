@@ -166,6 +166,12 @@ public interface NpcsPage {
     @Name("Unknown menu problem")
     MessageRef problemMenuUnknown(@Arg("number") @Example("2") int number, @Arg("menu") @Example("wheel") String menu);
 
+    @Name("Unknown answer menu problem")
+    MessageRef problemAnswerMenuUnknown(
+            @Arg("number") @Example("2") int number,
+            @Arg("index") @Example("1") int index,
+            @Arg("menu") @Example("wheel") String menu);
+
     @Name("Unlinked step warning")
     MessageRef warningUnlinked(@Arg("number") @Example("3") int number);
 
@@ -304,6 +310,12 @@ public interface NpcsPage {
     @Name("Remove a page")
     MessageRef removePage(@Arg("index") @Example("2") int index);
 
+    @Name("Move a page up")
+    MessageRef movePageUp(@Arg("index") @Example("2") int index);
+
+    @Name("Move a page down")
+    MessageRef movePageDown(@Arg("index") @Example("1") int index);
+
     @Name("Page too tall")
     MessageRef tooTall(@Arg("limit") @Example("6") int limit);
 
@@ -349,6 +361,12 @@ public interface NpcsPage {
     @Name("Remove an answer")
     MessageRef removeAnswer(@Arg("index") @Example("2") int index);
 
+    @Name("Move an answer up")
+    MessageRef moveAnswerUp(@Arg("index") @Example("2") int index);
+
+    @Name("Move an answer down")
+    MessageRef moveAnswerDown(@Arg("index") @Example("1") int index);
+
     @Name("Start here")
     MessageRef startHere();
 
@@ -387,6 +405,9 @@ public interface NpcsPage {
 
     @Name("Remove an item")
     MessageRef removeItem(@Arg("slot") Npc.Slot slot);
+
+    @Name("Pick an item from the catalogue")
+    MessageRef pickItem();
 
     @Name("Skin")
     MessageRef skin();
@@ -485,9 +506,6 @@ public interface NpcsPage {
     @Name("Deleted")
     MessageRef deleted(@Arg("name") @Example("Warden Runa") String name);
 
-    @Name("Page tab")
-    MessageRef pageTab(@Arg("tab") PageTab tab);
-
     @Name("Search NPCs")
     MessageRef search();
 
@@ -509,8 +527,20 @@ public interface NpcsPage {
     @Name("Duplicate NPC")
     MessageRef duplicate();
 
-    @Name("Duplicated")
-    MessageRef duplicated(@Arg("name") @Example("Warden Runa (Copy)") String name);
+    @Name("Duplicated draft")
+    MessageRef duplicatedDraft(@Arg("name") @Example("Warden Runa (Copy)") String name);
+
+    @Name("Dialogue defaults")
+    MessageRef dialogueDefaults();
+
+    @Name("Version changes")
+    MessageRef versionChanges();
+
+    @Name("No version changes")
+    MessageRef versionNoChanges();
+
+    @Name("Initial version")
+    MessageRef versionInitial();
 
     @Name("No matching NPCs")
     MessageRef noMatch();
@@ -523,12 +553,6 @@ public interface NpcsPage {
 
     @Name("Shortcut: open selected NPC")
     MessageRef shortcutListOpen();
-
-    /** A tab of the NPCs overview page. */
-    enum PageTab {
-        LIST,
-        DEFAULTS
-    }
 
     /** A tab of the editor. */
     enum Tab {

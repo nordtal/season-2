@@ -44,6 +44,11 @@ export const CanvasInteractionContext = createContext<CanvasInteraction>({
   connectingFrom: null,
 })
 
+export type ObstacleRect = { id: string; x: number; y: number; width: number; height: number }
+
+/** Measured node rectangles used by `StepEdge` for obstacle-aware routing so edges never cross step cards or titles. */
+export const CanvasObstaclesContext = createContext<readonly ObstacleRect[]>([])
+
 export type StepNodeData = {
   step: NpcStep
   number: number
@@ -261,11 +266,12 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
         {hasAnswers ? (
           step.answers.map((answer, index) => {
             const text = answer.text[language].trim()
-            const open = answer.next === undefined
+            const hasMenu = answer.menu !== undefined
+            const open = !hasMenu && answer.next === undefined
             return (
               <div
                 key={index}
-                data-row-kind="answer"
+                data-row-kind={hasMenu ? "action" : "answer"}
                 className="flex min-h-8 items-center justify-between gap-1.5 rounded-md bg-secondary py-1 pr-1 pl-2 text-npc-body leading-snug text-secondary-foreground"
               >
                 <span className="flex size-5 shrink-0 items-center justify-center rounded-sm border border-input bg-control text-sm font-medium text-muted-foreground tnum">
@@ -278,13 +284,22 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
                   wrap
                   className={cn(text === "" && "text-muted-foreground")}
                 />
-                {open ? (
+                {hasMenu ? (
+                  <span className="inline-flex max-w-28 shrink-0 items-center gap-1 rounded-sm bg-control px-1.5 py-0.5 text-xs font-medium text-foreground">
+                    <ArrowSquareOutIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+                    <span className="truncate">{menuName(menus, answer.menu!)}</span>
+                  </span>
+                ) : open ? (
                   <>
                     <span className="sr-only">, </span>
                     <span className="shrink-0 text-sm text-muted-foreground">{t("steward.npcs.end")}</span>
                   </>
                 ) : null}
-                <OutputPort id={`answer-${index}`} open={open} onAdd={() => onAddLinked(step.id, index)} />
+                <OutputPort
+                  id={`answer-${index}`}
+                  open={open || hasMenu}
+                  onAdd={hasMenu ? undefined : () => onAddLinked(step.id, index)}
+                />
               </div>
             )
           })
@@ -338,7 +353,34 @@ function roundedPath(points: ReadonlyArray<readonly [number, number]>, radius = 
   return parts.join(" ")
 }
 
-/** Smooth bezier forward edge, or a compact orthogonal loop for back-links and self-links. */
+const OBSTACLE_PAD = 14
+const LANE_CLEARANCE = 22
+
+function horizontalHitsObstacle(minX: number, maxX: number, minY: number, maxY: number, rect: ObstacleRect): boolean {
+  return (
+    rect.x - OBSTACLE_PAD < maxX &&
+    rect.x + rect.width + OBSTACLE_PAD > minX &&
+    rect.y - OBSTACLE_PAD < maxY &&
+    rect.y + rect.height + OBSTACLE_PAD > minY
+  )
+}
+
+function clearLaneY(
+  obstacles: readonly ObstacleRect[],
+  minX: number,
+  maxX: number,
+  preferredY: number,
+  preferTop: boolean,
+): number {
+  const spanning = obstacles.filter((rect) => rect.x - OBSTACLE_PAD < maxX && rect.x + rect.width + OBSTACLE_PAD > minX)
+  if (spanning.length === 0) return preferredY
+  const minTop = Math.min(...spanning.map((rect) => rect.y)) - LANE_CLEARANCE
+  const maxBottom = Math.max(...spanning.map((rect) => rect.y + rect.height)) + LANE_CLEARANCE
+  if (preferTop) return Math.min(preferredY, minTop)
+  return Math.abs(preferredY - minTop) <= Math.abs(maxBottom - preferredY) ? minTop : maxBottom
+}
+
+/** Smooth bezier forward edge when clear, or an obstacle-aware orthogonal path avoiding every step card and title. */
 export function StepEdge(props: EdgeProps<StepFlowEdge>) {
   const {
     id,
@@ -354,22 +396,25 @@ export function StepEdge(props: EdgeProps<StepFlowEdge>) {
     data,
     markerEnd,
   } = props
+  const obstacles = useContext(CanvasObstaclesContext)
   const highlighted = selected || data?.highlighted === true
   let edgePath: string
   if (source === target) {
-    const stub = 20
-    const topY = targetY - 34
+    const stub = 24
+    const laneY = clearLaneY(obstacles, targetX - stub, sourceX + stub, targetY - 34, true)
     edgePath = roundedPath([
       [sourceX, sourceY],
       [sourceX + stub, sourceY],
-      [sourceX + stub, topY],
-      [targetX - stub, topY],
+      [sourceX + stub, laneY],
+      [targetX - stub, laneY],
       [targetX - stub, targetY],
       [targetX, targetY],
     ])
   } else if (targetX <= sourceX + 24) {
     const stub = 24
-    const laneY = Math.min(sourceY, targetY) - 40
+    const minX = Math.min(sourceX, targetX) - stub
+    const maxX = Math.max(sourceX, targetX) + stub
+    const laneY = clearLaneY(obstacles, minX, maxX, Math.min(sourceY, targetY) - 40, true)
     edgePath = roundedPath([
       [sourceX, sourceY],
       [sourceX + stub, sourceY],
@@ -379,7 +424,26 @@ export function StepEdge(props: EdgeProps<StepFlowEdge>) {
       [targetX, targetY],
     ])
   } else {
-    ;[edgePath] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition })
+    const intermediate = obstacles.filter(
+      (rect) =>
+        rect.id !== source &&
+        rect.id !== target &&
+        horizontalHitsObstacle(sourceX + 8, targetX - 8, Math.min(sourceY, targetY), Math.max(sourceY, targetY), rect),
+    )
+    if (intermediate.length > 0) {
+      const stub = 24
+      const laneY = clearLaneY(obstacles, sourceX + stub, targetX - stub, (sourceY + targetY) / 2, false)
+      edgePath = roundedPath([
+        [sourceX, sourceY],
+        [sourceX + stub, sourceY],
+        [sourceX + stub, laneY],
+        [targetX - stub, laneY],
+        [targetX - stub, targetY],
+        [targetX, targetY],
+      ])
+    } else {
+      ;[edgePath] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition })
+    }
   }
   return (
     <BaseEdge

@@ -1,8 +1,12 @@
 package eu.nordtal.season.steward.npc;
 
+import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.messagerendering.text.DialogueRoom;
 import eu.nordtal.season.messagerendering.text.Letters;
 import java.util.List;
+import java.util.Locale;
+import java.util.function.BiFunction;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Measures an NPC text exactly as the dialogue panel draws it.
@@ -27,7 +31,14 @@ public final class NpcTextMeasure {
     }
 
     /** A text to measure; for a body, {@code answers} says whether the page holds six lines or four. */
-    public record Request(String text, Kind kind, int answers) {}
+    public record Request(
+            String text, Kind kind, int answers, @Nullable String language) {
+
+        /** Creates a measurement request in the default language. */
+        public Request(final String text, final Kind kind, final int answers) {
+            this(text, kind, answers, null);
+        }
+    }
 
     /**
      * What the panel draws of a text, and whether it fits.
@@ -43,6 +54,11 @@ public final class NpcTextMeasure {
     }
 
     public static Measurement measure(final Request request) {
+        return measure(request, (locale, text) -> text);
+    }
+
+    /** Measures {@code request} after resolving any building blocks through {@code resolver}. */
+    public static Measurement measure(final Request request, final BiFunction<Locale, String, String> resolver) {
         if (request == null || request.text() == null || request.kind() == null) {
             throw new IllegalArgumentException("a text measurement names its text and kind");
         }
@@ -52,13 +68,16 @@ public final class NpcTextMeasure {
         if (request.answers() < 0 || request.answers() > 3) {
             throw new IllegalArgumentException("a panel holds at most 3 answers");
         }
+        final Locale locale = request.language() == null || request.language().isBlank()
+                ? Locales.DEFAULT
+                : Locales.parse(request.language());
+        final String resolved = resolver.apply(locale, request.text());
         final int room = switch (request.kind()) {
             case NAME -> DialogueRoom.NAME;
             case BODY -> DialogueRoom.BODY;
             case ANSWER -> DialogueRoom.LABEL;
         };
-        final List<String> lines =
-                request.kind() == Kind.BODY ? DialogueRoom.wrap(request.text()) : List.of(request.text());
+        final List<String> lines = request.kind() == Kind.BODY ? DialogueRoom.wrap(resolved) : List.of(resolved);
         final int width = lines.stream()
                 .mapToInt(line ->
                         request.kind() == Kind.BODY ? Letters.visibleWidth(line) : Letters.boldVisibleWidth(line))
@@ -68,9 +87,9 @@ public final class NpcTextMeasure {
                 ? 1
                 : request.answers() == 0 ? DialogueRoom.SPEAK_LINES : DialogueRoom.QUESTION_LINES;
         final List<String> fitted = switch (request.kind()) {
-            case BODY -> DialogueRoom.fit(request.text(), limit);
-            case NAME -> List.of(Letters.boldCut(request.text(), DialogueRoom.NAME));
-            case ANSWER -> List.of(Letters.boldCut(request.text(), DialogueRoom.LABEL));
+            case BODY -> DialogueRoom.fit(resolved, limit);
+            case NAME -> List.of(Letters.boldCut(resolved, DialogueRoom.NAME));
+            case ANSWER -> List.of(Letters.boldCut(resolved, DialogueRoom.LABEL));
         };
         final boolean fits = width <= room && lines.size() <= limit;
         return new Measurement(lines, fitted, width, room, limit, fits);

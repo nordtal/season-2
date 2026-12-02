@@ -326,6 +326,7 @@ public final class Steward {
                 eu.nordtal.season.database.announce.AnnouncementBook.using(database.dataSource()),
                 settings,
                 eu.nordtal.season.database.pack.PublishedPackStore.using(database.dataSource()),
+                eu.nordtal.season.database.npc.NpcStore.using(database.dataSource())::npcs,
                 new InboxTrial(data.smp(), data.hungerGames(), Waiting.on(CLOCK)),
                 () -> activeMode(data),
                 CLOCK,

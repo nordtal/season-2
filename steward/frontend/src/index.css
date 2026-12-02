@@ -206,7 +206,7 @@
   /* The NPC dialogue workspace: full viewport below the editor head, docked inspector and step card widths. */
   --spacing-npc-canvas: calc(var(--app-height) - var(--content-top, 0px) - var(--content-bottom, 1.5rem) - 8rem);
   --spacing-npc-inspector: 25rem;
-  --spacing-npc-node: 14rem;
+  --spacing-npc-node: 17rem;
 
   /* A settings topic's frame: the viewport below the page head and its tabs. */
   --spacing-settings-workspace: calc(

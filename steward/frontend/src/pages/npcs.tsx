@@ -1,17 +1,15 @@
-import { fieldId } from "@/lib/setting-groups"
 import { CopyIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { api, errorMessage, type CommandAsked, type Npc, type NpcView } from "@/lib/api"
-import { blankNpc } from "@/lib/npc"
+import { blankNpc, duplicateNpcDraft } from "@/lib/npc"
 import { npcPath } from "@/lib/npc-paths"
 import { readNpcDraft, setNpcDraft, useNpcDraft, useNpcDraftIds } from "@/lib/npc-drafts"
 import { finalRun } from "@/lib/queries-commands"
-import { useDuplicateNpc, useNpcs, useRemoveNpc } from "@/lib/queries-npcs"
-import { onPendingJump, takePendingJump } from "@/lib/settings-search"
+import { useNpcs, useRemoveNpc } from "@/lib/queries-npcs"
 import { useShortcut } from "@/lib/shortcuts"
 import { message, t } from "@/lib/texts"
 import { cutOff } from "@/lib/utils"
@@ -23,16 +21,23 @@ import { NpcHead } from "@/components/steward/npc/preview"
 import { PageHead } from "@/components/steward/page-head"
 import { QueryState, SkeletonText } from "@/components/steward/query-state"
 import { RowActions as SharedRowActions, type RowAction } from "@/components/steward/row-actions"
+import { focusField } from "@/components/steward/settings-kit/workspace"
 import { SettingsService } from "@/components/steward/reference-picker"
-import { DIALOGUE_FILE, NETWORK } from "@/components/steward/settings"
+import { NETWORK } from "@/components/steward/settings"
 import { NpcDialogueSettings } from "@/components/steward/settings-topics/npc-dialogue"
 import { Hint, StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { hasOpenMenuOrListbox } from "@/components/steward/translations-preview-pane"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+  ResponsiveDialogTrigger,
+} from "@/components/ui/responsive-dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 /** A row of the list: a published NPC, or the draft of one that was never published. */
 type Row = { id: string; npc: Npc; view?: NpcView; changed: boolean }
@@ -143,14 +148,12 @@ function NpcRowActions({
   onPlay,
   onDuplicate,
   onDelete,
-  duplicating,
 }: {
   row: Row
   onEdit: (id: string) => void
   onPlay: (npc: Npc) => void
-  onDuplicate: (id: string) => void
+  onDuplicate: (row: Row) => void
   onDelete: (row: Row) => void
-  duplicating: boolean
 }) {
   const title = npcTitle(row.npc)
   const actions: RowAction[] = [
@@ -168,15 +171,14 @@ function NpcRowActions({
             icon: <TERM_ICON.start aria-hidden />,
             onSelect: () => onPlay(row.npc),
           },
-          {
-            key: "duplicate",
-            label: t("steward.npcs.duplicate"),
-            icon: <CopyIcon aria-hidden />,
-            disabled: duplicating,
-            onSelect: () => onDuplicate(row.id),
-          },
         ]
       : []),
+    {
+      key: "duplicate",
+      label: t("steward.npcs.duplicate"),
+      icon: <CopyIcon aria-hidden />,
+      onSelect: () => onDuplicate(row),
+    },
     {
       key: "delete",
       label: t("steward.npcs.delete"),
@@ -188,35 +190,16 @@ function NpcRowActions({
   return <SharedRowActions label={t("steward.npcs.actions-of", { name: title })} actions={actions} size="sm" />
 }
 
-/** The NPCs route (`/npcs`): PageHead with Create NPC, tabbed NPC list and shared dialogue defaults. */
+/** The NPCs route with its dialogue defaults drawer and NPC list. */
 export function NpcsPage() {
   const navigate = useNavigate()
   const search = useSearch({ strict: false })
-  const tab: PageTab = "tab" in search && search.tab === "defaults" ? "defaults" : "list"
-  const focus = "field" in search && typeof search.field === "string" ? search.field : undefined
+  const defaultsOpen = "tab" in search && search.tab === "defaults"
+  const focus = defaultsOpen && "field" in search && typeof search.field === "string" ? search.field : undefined
 
-  const selectTab = (next: PageTab) => {
-    void navigate({
-      to: "/npcs",
-      search: next === "list" ? {} : { tab: next },
-      replace: true,
-    })
+  const handleDefaultsChange = (open: boolean) => {
+    void navigate({ to: "/npcs", search: open ? { tab: "defaults" } : {}, replace: true })
   }
-
-  useEffect(() => {
-    const land = () => {
-      const jump = takePendingJump(DIALOGUE_FILE)
-      if (jump) {
-        void navigate({
-          to: "/npcs",
-          search: { tab: "defaults", field: fieldId(jump.file, jump.path) },
-          replace: true,
-        })
-      }
-    }
-    land()
-    return onPendingJump(land)
-  }, [navigate])
 
   const create = () => {
     const id = crypto.randomUUID()
@@ -225,41 +208,44 @@ export function NpcsPage() {
   }
 
   return (
-    <Tabs
-      value={tab}
-      onValueChange={(next) => {
-        if (next === "list" || next === "defaults") selectTab(next)
-      }}
-      className="flex flex-col gap-6"
-    >
-      <PageHead
-        title={t("steward.npcs.title")}
-        actions={
-          <Button type="button" size="sm" onClick={create}>
-            <PlusIcon aria-hidden />
-            {t("steward.npcs.create")}
-          </Button>
-        }
-        tabs={
-          <TabsList variant="line">
-            <TabsTrigger value="list" className="px-3">
-              <TERM_ICON.npc aria-hidden />
-              {t("steward.npcs.page-tab", { tab: "list" })}
-            </TabsTrigger>
-            <TabsTrigger value="defaults" className="px-3">
-              <TERM_ICON.settings aria-hidden />
-              {t("steward.npcs.page-tab", { tab: "defaults" })}
-            </TabsTrigger>
-          </TabsList>
-        }
-      />
-      <TabsContent value="list" className="mt-0">
+    <ResponsiveDialog open={defaultsOpen} onOpenChange={handleDefaultsChange}>
+      <div className="flex flex-col gap-6">
+        <PageHead
+          title={t("steward.npcs.title")}
+          actions={
+            <>
+              <ResponsiveDialogTrigger asChild>
+                <Button type="button" variant="outline" size="sm">
+                  <TERM_ICON.settings aria-hidden />
+                  {t("steward.npcs.dialogue-defaults")}
+                </Button>
+              </ResponsiveDialogTrigger>
+              <Button type="button" size="sm" onClick={create}>
+                <PlusIcon aria-hidden />
+                {t("steward.npcs.create")}
+              </Button>
+            </>
+          }
+        />
         <NpcList />
-      </TabsContent>
-      <TabsContent value="defaults" className="mt-0">
-        <DialogueSettings focus={focus} />
-      </TabsContent>
-    </Tabs>
+      </div>
+      <ResponsiveDialogContent
+        className="sm:max-w-2xl"
+        aria-describedby={undefined}
+        onOpenAutoFocus={(event) => {
+          if (focus === undefined) return
+          focusField(focus)
+          if (document.activeElement?.id === focus) event.preventDefault()
+        }}
+      >
+        <ResponsiveDialogHeader>
+          <ResponsiveDialogTitle>{t("steward.npcs.dialogue-defaults")}</ResponsiveDialogTitle>
+        </ResponsiveDialogHeader>
+        <div className="max-h-list overflow-y-auto">
+          <DialogueSettings focus={focus} />
+        </div>
+      </ResponsiveDialogContent>
+    </ResponsiveDialog>
   )
 }
 
@@ -285,7 +271,6 @@ function NpcList() {
   const drafts = useNpcDraftIds()
   const navigate = useNavigate()
   const client = useQueryClient()
-  const duplicate = useDuplicateNpc()
   const remove = useRemoveNpc()
   const searchRef = useRef<HTMLInputElement>(null)
   const rowLinks = useRef(new Map<string, HTMLAnchorElement>())
@@ -418,11 +403,16 @@ function NpcList() {
     }
   }
 
-  const duplicateNpc = (id: string) => {
-    duplicate.mutate(id, {
-      onSuccess: (view) => toast.success(t("steward.npcs.duplicated", { name: npcTitle(view.npc) })),
-      onError: (error) => toast.error(errorMessage(error)),
-    })
+  const duplicateNpc = (row: Row) => {
+    const id = crypto.randomUUID()
+    const draft = duplicateNpcDraft(
+      row.npc,
+      id,
+      allRows.map((entry) => entry.npc),
+    )
+    setNpcDraft(id, { npc: draft, base: 0 })
+    toast.success(t("steward.npcs.duplicated-draft", { name: npcTitle(draft) }))
+    void navigate(npcPath(id))
   }
 
   const confirmDelete = async () => {
@@ -500,7 +490,6 @@ function NpcList() {
           onPlay={(npc) => void playNpc(npc)}
           onDuplicate={duplicateNpc}
           onDelete={setDeleting}
-          duplicating={duplicate.isPending}
         />
       ),
     },

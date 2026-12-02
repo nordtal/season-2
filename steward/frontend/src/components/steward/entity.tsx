@@ -47,6 +47,8 @@ export type EntityProps = {
   kind?: EntityKind
   /** Known person summary, avoiding a roster fetch when the caller already has it. */
   person?: EntityPerson
+  /** Server-resolved display name used when the roster page does not contain this person. */
+  fallbackName?: string
   /** Steward itself acted, such as the nightly clock. */
   system?: boolean
   interactive?: boolean
@@ -55,7 +57,7 @@ export type EntityProps = {
 }
 
 /** An unknown identifier shows a question mark and does not pass for a name. */
-export function Entity({ id, kind, person, system, interactive, face, className }: EntityProps) {
+export function Entity({ id, kind, person, fallbackName, system, interactive, face, className }: EntityProps) {
   /**
    * It looks the name up only when the identifier is neither a Discord id nor a UUID, the one case the shape cannot settle.
    */
@@ -97,7 +99,7 @@ export function Entity({ id, kind, person, system, interactive, face, className 
         interactive={interactive}
         discordId={resolved === "discord" ? value : known?.discordId}
         discordUsername={known?.discordUsername}
-        discordDisplayName={known?.discordDisplayName}
+        discordDisplayName={known?.discordDisplayName ?? fallbackName}
         discordAvatarUrl={known?.discordAvatarUrl}
         mcUuid={resolved === "minecraft" ? value : known?.minecraftUuid}
         mcName={known?.mcName}
@@ -137,8 +139,18 @@ export function Entity({ id, kind, person, system, interactive, face, className 
   )
 }
 
-export function Actor({ kind, id, className }: { kind: ActorKind; id: string; className?: string }) {
-  if (kind === "PERSON" && id) return <Entity id={id} kind="discord" className={className} />
+export function Actor({
+  kind,
+  id,
+  name,
+  className,
+}: {
+  kind: ActorKind
+  id: string
+  name?: string
+  className?: string
+}) {
+  if (kind === "PERSON" && id) return <Entity id={id} kind="discord" fallbackName={name} className={className} />
   // Someone at the host's terminal, whom no record names.
   if (kind === "HOST") return <span className={cn("text-sm", className)}>{t("steward.identity.host")}</span>
   if (kind === "BOT") return <Entity id="discord-bot" kind="service" className={className} />

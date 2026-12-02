@@ -168,6 +168,7 @@ describe("admin building blocks workspace", () => {
             blocks: [],
             announcements: [7],
             announcementTemplates: [3],
+            npcs: [],
           },
         },
       ],
@@ -204,7 +205,7 @@ describe("admin building blocks workspace", () => {
             parameters: [],
             texts,
             examples: texts,
-            uses: { texts: [], documents: [], blocks: [], announcements: [], announcementTemplates: [] },
+            uses: { texts: [], documents: [], blocks: [], announcements: [], announcementTemplates: [], npcs: [] },
           }
           catalog = { ...catalog, blocks: [...catalog.blocks.filter((b) => b.key !== key), created] }
           return new Response(JSON.stringify(catalog), {
@@ -347,7 +348,14 @@ describe("admin building blocks workspace", () => {
           parameters: [],
           texts: { en: "See nordtal.eu", de: "Siehe nordtal.eu" },
           examples: { en: "See nordtal.eu", de: "Siehe nordtal.eu" },
-          uses: { texts: ["smp/custom-ref"], documents: [], blocks: [], announcements: [], announcementTemplates: [] },
+          uses: {
+            texts: ["smp/custom-ref"],
+            documents: [],
+            blocks: [],
+            announcements: [],
+            announcementTemplates: [],
+            npcs: [],
+          },
         },
       ],
     }

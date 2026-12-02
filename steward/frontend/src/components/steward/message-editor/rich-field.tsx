@@ -33,7 +33,13 @@ export function RichField({
   language,
   revision,
   invalid,
+  warning,
   disabled,
+  compact,
+  singleLine,
+  focusField,
+  onFocus,
+  onQuickNext,
   start,
   end,
 }: {
@@ -53,7 +59,16 @@ export function RichField({
   /** Changes when the field shows another text, such as another language or variant, so the caret starts anew. */
   revision: string
   invalid?: boolean
+  warning?: boolean
   disabled?: boolean
+  /** Compact density for tight inspectors such as NPC dialogue steps. */
+  compact?: boolean
+  /** Keeps the field to one line without line breaks (e.g. NPC dialogue answers). */
+  singleLine?: boolean
+  /** Value for `data-focus-field` on the editable control. */
+  focusField?: string
+  onFocus?: () => void
+  onQuickNext?: () => void
   /** The controls at the start of the field's bottom row. */
   start?: ReactNode
   /** The controls at the end of the field's bottom row. */
@@ -79,6 +94,11 @@ export function RichField({
     label,
     language,
     disabled,
+    compact,
+    singleLine,
+    focusField,
+    onFocus,
+    onQuickNext,
   }
   // The switch between as it looks and as written ends the tool row, so the bottom row exists only for `start` and `end`.
   const looks = (
@@ -110,7 +130,13 @@ export function RichField({
   )
   return (
     <>
-      <InputGroup className={cn("h-auto flex-col items-stretch", invalid && "border-destructive")}>
+      <InputGroup
+        className={cn(
+          "h-auto flex-col items-stretch",
+          invalid && "border-destructive",
+          !invalid && warning && "border-warning",
+        )}
+      >
         {visual ? (
           <VisualEditor key={revision} {...common} runs={runs} onChange={setRuns} trailing={looks} />
         ) : (

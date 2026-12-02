@@ -308,7 +308,9 @@ function Editor({
   const handleQuickNext = useCallback(() => {
     if (!selectedStep) return
     if (selectedStep.answers.length > 0) {
-      const openIndex = selectedStep.answers.findIndex((answer) => answer.next === undefined)
+      const openIndex = selectedStep.answers.findIndex(
+        (answer) => answer.next === undefined && answer.menu === undefined,
+      )
       if (openIndex >= 0) handleAddLinked(selectedStep.id, openIndex)
       else handleAddStepToolbar()
       return
@@ -409,6 +411,8 @@ function Editor({
           focusField(`step-text:${item.step}:${item.page}:${item.language}`)
         } else if (item.problem === "answer-text") {
           focusField(`answer-text:${item.step}:${item.answer}:${item.language}`)
+        } else if (item.problem === "answer-menu-unknown") {
+          focusField(`answer-then:${item.step}:${item.answer}`)
         } else {
           focusField(`step-then:${item.step}`)
         }
@@ -500,10 +504,8 @@ function Editor({
     )
   }
 
-  const displayDialogue = useMemo(
-    () => (overlapping(npc.dialogue, measuredSizes) ? arranged(npc, measuredSizes).dialogue : npc.dialogue),
-    [npc, measuredSizes],
-  )
+  // Deterministic hierarchical DAG auto-layout is the default layout so cards never overlap or churn manual x/y.
+  const displayDialogue = useMemo(() => arranged(npc, measuredSizes).dialogue, [npc, measuredSizes])
   const live = published?.version ?? 0
   const selectedNumber = selectedStep ? (stepNumbers(npc.dialogue).get(selectedStep.id) ?? 1) : 1
 

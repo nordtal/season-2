@@ -17,6 +17,7 @@ const SECTIONS = new Set([
   "services",
   "npcs",
   "translations",
+  "announcements",
   "users",
   "payments",
   "updates",

@@ -1,4 +1,5 @@
-import type { AnnouncementView, Document, DocumentPart, DocumentView } from "@/lib/api"
+import type { AnnouncementDraft, AnnouncementView, Document, DocumentItem, DocumentPart, DocumentView } from "@/lib/api"
+import type { DocumentText } from "@/lib/documents"
 import type { AnnouncementTargets } from "@/lib/announcement-targets"
 import { ENGLISH, type Language } from "@/lib/message-text"
 
@@ -23,6 +24,32 @@ export function defaultChannels(targets: AnnouncementTargets | null): Record<str
       .filter((language) => language.channel !== "")
       .map((language) => [language.tag, language.channel]),
   )
+}
+
+/** Copies an announcement template into the languages configured for the network. */
+export function draftFromTemplate(
+  document: Document,
+  channels: Record<string, string>,
+  languages: readonly string[],
+): AnnouncementDraft {
+  const allowed = new Set(languages.length > 0 ? languages : [ENGLISH])
+  const filter = <T>(values: Record<string, T>): Record<string, T> =>
+    Object.fromEntries(Object.entries(values).filter(([tag]) => allowed.has(tag)))
+  const text = (value: DocumentText | undefined) => value && filter(value)
+  const item = (entry: DocumentItem): DocumentItem => ({
+    ...entry,
+    label: text(entry.label),
+    placeholder: text(entry.placeholder),
+    option: text(entry.option),
+  })
+  const part = (entry: DocumentPart): DocumentPart => ({
+    ...entry,
+    parts: entry.parts?.map(part),
+    lines: entry.lines?.map((line) => ({ ...line, text: filter(line.text) })),
+    button: entry.button && item(entry.button),
+    items: entry.items?.map(item),
+  })
+  return { document: { parts: document.parts.map(part) }, channels: filter(channels) }
 }
 
 export function channelsOf(announcement: AnnouncementView): Record<string, string> {

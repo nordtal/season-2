@@ -75,7 +75,7 @@ class AnnouncementsApiTest extends WebTestSupport {
     }
 
     @Test
-    void aDraftWithAMalformedChannelOrLanguageIsRefused() throws Exception {
+    void aDraftWithAMalformedChannelOrUnconfiguredLanguageIsRefused() throws Exception {
         final long before = count("SELECT count(*) FROM announcement");
         assertEquals(400, post("/api/announcements", "not json").statusCode());
         assertEquals(
@@ -86,7 +86,39 @@ class AnnouncementsApiTest extends WebTestSupport {
                 400,
                 post("/api/announcements", "{\"document\": {\"parts\": []}, \"channels\": {\"en\": \"#news\"}}")
                         .statusCode());
+        final HttpResponse<String> unconfiguredChannel =
+                post("/api/announcements", draftJson(HELLO, Map.of("fr", "222")));
+        assertEquals(400, unconfiguredChannel.statusCode(), unconfiguredChannel.body());
+        assertTrue(
+                unconfiguredChannel.body().contains("Language fr is not configured in network language settings."),
+                unconfiguredChannel.body());
+        final Document frenchDoc = Document.decode("""
+                {"parts": [{"type": "TEXT", "lines": [{"text": {"en": "Hello", "fr": "Bonjour"}}]}]}""");
+        final HttpResponse<String> unconfiguredDoc =
+                post("/api/announcements", draftJson(frenchDoc, Map.of("en", "222")));
+        assertEquals(400, unconfiguredDoc.statusCode(), unconfiguredDoc.body());
+        assertTrue(
+                unconfiguredDoc.body().contains("Language fr is not configured in network language settings."),
+                unconfiguredDoc.body());
+        final HttpResponse<String> unconfiguredTemplate =
+                post("/api/announcement-templates", "{\"name\": \"French\", \"document\": " + frenchDoc.json() + "}");
+        assertEquals(400, unconfiguredTemplate.statusCode(), unconfiguredTemplate.body());
+        assertTrue(
+                unconfiguredTemplate.body().contains("Language fr is not configured in network language settings."),
+                unconfiguredTemplate.body());
         assertEquals(before, count("SELECT count(*) FROM announcement"), "a refused draft was written");
+    }
+
+    @Test
+    void aMissingLineTextIsRefusedForDraftsAndTemplates() throws Exception {
+        final String document = """
+                {"parts": [{"type": "TEXT", "lines": [{}]}]}""";
+        final HttpResponse<String> draft =
+                post("/api/announcements", "{\"document\": " + document + ", \"channels\": {\"en\": \"222\"}}");
+        assertEquals(400, draft.statusCode(), draft.body());
+        final HttpResponse<String> template =
+                post("/api/announcement-templates", "{\"name\": \"Update\", \"document\": " + document + "}");
+        assertEquals(400, template.statusCode(), template.body());
     }
 
     @Test
@@ -233,6 +265,7 @@ class AnnouncementsApiTest extends WebTestSupport {
                     Map::of,
                     List::of,
                     Map::of,
+                    () -> "",
                     Clock.fixed(now, ZoneOffset.UTC),
                     notifications::incrementAndGet);
 

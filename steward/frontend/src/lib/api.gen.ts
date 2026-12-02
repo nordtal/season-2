@@ -299,6 +299,7 @@ export type AnnouncementList = {
   templates: AnnouncementTemplateView[]
   languages: string[]
   defaultChannels: Record<string, string>
+  guildId?: string
   template?: DocumentView
   globals: Record<string, DocumentValue>
 }

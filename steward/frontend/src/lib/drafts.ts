@@ -2,8 +2,12 @@ import { useSyncExternalStore } from "react"
 import { shapedAs } from "@/lib/api"
 
 /**
- * Unsaved edits of the settings and texts, one record per file, and which tree branches are open. They live at module level, so a draft survives a tab switch and not a reload.
+ * Unsaved edits of settings, texts, documents, building blocks, announcements and NPCs, persisted in `sessionStorage`
+ * so drafts survive route switches and reloads, plus which tree branches are open.
  */
+const STORAGE_KEY = "steward.drafts.v1"
+let account: string | undefined
+
 const drafts = new Map<string, Record<string, unknown>>()
 const opened = new Map<string, Record<string, boolean>>()
 const listeners = new Set<() => void>()
@@ -11,9 +15,50 @@ let dirty: string[] = []
 
 const NOTHING: Record<string, never> = Object.freeze({})
 
-function changed() {
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function readStorage(): Map<string, Record<string, unknown>> {
+  const restored = new Map<string, Record<string, unknown>>()
+  if (typeof window === "undefined" || account === undefined) return restored
+  try {
+    const raw = window.sessionStorage.getItem(STORAGE_KEY)
+    if (!raw) return restored
+    const parsed: unknown = JSON.parse(raw)
+    if (!isPlainRecord(parsed) || parsed.account !== account || !isPlainRecord(parsed.drafts)) return restored
+    for (const [file, entries] of Object.entries(parsed.drafts)) {
+      if (isPlainRecord(entries) && Object.keys(entries).length > 0) {
+        restored.set(file, entries)
+      }
+    }
+  } catch {
+    // Corrupted or unavailable storage falls back to an empty draft store.
+  }
+  return restored
+}
+
+function writeStorage() {
+  if (typeof window === "undefined") return
+  try {
+    if (account === undefined || drafts.size === 0) {
+      window.sessionStorage.removeItem(STORAGE_KEY)
+    } else {
+      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ account, drafts: Object.fromEntries(drafts) }))
+    }
+  } catch {
+    // Ignore storage quota or privacy-mode failures; in-memory drafts still hold for the session.
+  }
+}
+
+function notify() {
   dirty = [...drafts.keys()]
   listeners.forEach((listener) => listener())
+}
+
+function changed() {
+  writeStorage()
+  notify()
 }
 
 function subscribe(listener: () => void) {
@@ -125,11 +170,33 @@ export function useDirtyFiles(): string[] {
 
 export function setOpened(file: string, branch: string, open: boolean) {
   opened.set(file, { ...opened.get(file), [branch]: open })
-  changed()
+  notify()
 }
 
 export function useOpened(file: string): Record<string, boolean> {
   return useSyncExternalStore(subscribe, () => opened.get(file) ?? NOTHING)
+}
+
+/** Reloads the in-memory draft map from `sessionStorage`, for tests simulating a browser reload. */
+export function hydrateDraftsFromStorage() {
+  drafts.clear()
+  for (const [file, entries] of readStorage()) {
+    drafts.set(file, entries)
+  }
+  notify()
+}
+
+/** Restores this account's drafts after sign-in and clears the store on sign-out or account changes. */
+export function setDraftAccount(next: string | undefined) {
+  if (next === undefined) {
+    account = undefined
+    resetDrafts()
+  } else if (account !== next) {
+    account = next
+    opened.clear()
+    hydrateDraftsFromStorage()
+    writeStorage()
+  }
 }
 
 export function resetDrafts() {

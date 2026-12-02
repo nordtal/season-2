@@ -24,15 +24,15 @@ import {
   BlockUsageInspector,
   customBlockItemsOf,
   PackagedBlockVersions,
+  useAdminBlockDrafts,
 } from "@/components/steward/building-blocks"
+import { useAnnouncementUsageLabels } from "@/components/steward/building-block-panels"
 import { DocumentEditor } from "@/components/steward/document-editor"
 import { DocumentSendButton, type DocumentSaveHandle } from "@/components/steward/document-save-bar"
 import { EmptyState } from "@/components/steward/empty-state"
 import { OpenBlock } from "@/components/steward/message-editor/preview"
 import { ShortTextEditor } from "@/components/steward/message-editor/short-text-editor"
-import { Segmented } from "@/components/steward/segmented"
 import type { Highlight, Target } from "@/components/steward/settings-view"
-import { SplitView } from "@/components/steward/split-view"
 import { useTextsModel } from "@/components/steward/texts"
 import {
   documentFor,
@@ -55,21 +55,15 @@ import {
   openState,
   TranslationsPreviewPane,
   TranslationsSaveBar,
+  TranslationsWorkspaceShell,
   useSearchFocus,
   useTranslationsShortcuts,
+  type MobileScreen,
 } from "@/components/steward/translations-preview-pane"
 import { Button } from "@/components/ui/button"
-import {
-  ResponsiveDialog,
-  ResponsiveDialogContent,
-  ResponsiveDialogHeader,
-  ResponsiveDialogTitle,
-} from "@/components/ui/responsive-dialog"
 
 /** Where the page stands: the area listed and the document or text open, each by its id. */
 export type TranslationsState = { area?: string; document?: string; text?: string }
-
-type MobileScreen = "LIST" | "EDITOR" | "PREVIEW"
 
 const NO_USES: BlockUses = { texts: [], documents: [], announcements: [], announcementTemplates: [] }
 
@@ -85,6 +79,8 @@ export function TranslationsView({
   state,
   onState,
   target,
+  onOpenAnnouncement,
+  onOpenTemplate,
 }: {
   texts: MessageTexts
   documents: DocumentList | undefined
@@ -93,6 +89,8 @@ export function TranslationsView({
   state: TranslationsState
   onState: (next: TranslationsState, options?: { replace?: boolean }) => void
   target: Target | null
+  onOpenAnnouncement?: (id: number) => void
+  onOpenTemplate?: (id: number | "base") => void
 }) {
   const model = useTextsModel(texts, documents, service)
   const [language, setLanguage] = useState<Language>(ENGLISH)
@@ -124,6 +122,8 @@ export function TranslationsView({
   const focusPartSeq = useRef(0)
   const jumpToDocPart = useCallback((path: PartPath) => setDocFocusPart({ path, seq: ++focusPartSeq.current }), [])
   const blocksCatalog = useTranslationBlocks()
+  const adminBlockDrafts = useAdminBlockDrafts()
+  const adminBlockDraftKeys = useMemo(() => new Set(Object.keys(adminBlockDrafts)), [adminBlockDrafts])
   const areas = useMemo(() => areasOf(model.nodes), [model.nodes])
   const { languagesOf, draft, draftIds, drafts, shared } = model
 
@@ -178,8 +178,18 @@ export function TranslationsView({
         }),
       ),
     )
-    return [...packagedItems, ...customBlockItemsOf(blocksCatalog.data?.blocks, areas, languages)]
-  }, [areas, blocksCatalog.data?.blocks, draft, draftIds, drafts, languages, languagesOf, shared.fallenBack])
+    return [...packagedItems, ...customBlockItemsOf(blocksCatalog.data?.blocks, areas, languages, adminBlockDraftKeys)]
+  }, [
+    adminBlockDraftKeys,
+    areas,
+    blocksCatalog.data?.blocks,
+    draft,
+    draftIds,
+    drafts,
+    languages,
+    languagesOf,
+    shared.fallenBack,
+  ])
 
   const stewardCount = useMemo(() => allItems.filter((item) => item.surface === "STEWARD").length, [allItems])
   const scopedItems = useMemo(
@@ -510,6 +520,8 @@ export function TranslationsView({
       blocksCatalog.data?.blocks.find((b) => b.key === key)?.uses ?? { ...(texts.uses[key] ?? NO_USES), blocks: [] }
     )
   }
+  const openBlockUsage = open ? fullUsageOf(open) : undefined
+  const { resolveAnnouncementLabel, resolveTemplateLabel } = useAnnouncementUsageLabels(openBlockUsage, language)
 
   const listNode = (
     <TranslationsList
@@ -563,7 +575,7 @@ export function TranslationsView({
         languages={languages}
         openTextLanguages={openTextLanguages}
         previewLanguage={previewLanguage}
-        adminBlockDraft={adminBlockDraft?.key === open.id ? adminBlockDraft.draft : undefined}
+        adminBlockDraft={adminBlockDraft?.key === open.id ? adminBlockDraft.draft : adminBlockDrafts[open.id]?.draft}
         onLanguage={setLanguage}
         openBlock={openBlock}
       />
@@ -632,17 +644,29 @@ export function TranslationsView({
           saveHandleRef={blockSaveRef}
           resolveLabel={resolveUsageLabel}
           onOpenId={openById}
+          resolveAnnouncementLabel={resolveAnnouncementLabel}
+          resolveTemplateLabel={resolveTemplateLabel}
+          onOpenAnnouncement={onOpenAnnouncement}
+          onOpenTemplate={onOpenTemplate}
         />
       ) : (
         (() => {
-          const openUsage = fullUsageOf(open)
+          const openUsage = openBlockUsage
           const scrollAndBar = (
             <>
               <div data-slot="translations-editor-scroll" className="@container min-h-0 flex-1 overflow-y-auto p-4">
                 <div className="flex min-w-0 flex-col gap-4">
                   {model.notices}
                   {openUsage ? (
-                    <BlockUsageInspector uses={openUsage} resolveLabel={resolveUsageLabel} onOpenId={openById} />
+                    <BlockUsageInspector
+                      uses={openUsage}
+                      resolveLabel={resolveUsageLabel}
+                      onOpenId={openById}
+                      resolveAnnouncementLabel={resolveAnnouncementLabel}
+                      resolveTemplateLabel={resolveTemplateLabel}
+                      onOpenAnnouncement={onOpenAnnouncement}
+                      onOpenTemplate={onOpenTemplate}
+                    />
                   ) : null}
                   <OpenBlock value={openBlock}>
                     {(() => {
@@ -660,6 +684,7 @@ export function TranslationsView({
                             externalProblems={docSaveProblems}
                             focusPart={docFocusPart}
                             hideActions
+                            onSaved={(snapshot) => model.clearDocumentDraftIfUnchanged(open.id, snapshot)}
                             onDraft={(next) => {
                               setDocSaveProblems([])
                               model.setDocumentDraft(
@@ -740,60 +765,20 @@ export function TranslationsView({
   )
 
   return (
-    <div className="flex h-translations-workspace min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-background">
-      {isPhone ? (
-        <>
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3 py-2">
-            <Segmented
-              value={mobileScreen}
-              onChange={setMobileScreen}
-              ariaLabel={t("steward.shell.page", { page: "translations" })}
-              fullWidth
-              options={[
-                { value: "LIST", label: t("steward.texts.open-list") },
-                { value: "EDITOR", label: t("steward.texts.editor"), disabled: !open && !creatingBlock },
-                { value: "PREVIEW", label: t("steward.texts.preview"), disabled: !open || creatingBlock },
-              ]}
-            />
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {mobileScreen === "LIST" ? listNode : mobileScreen === "EDITOR" ? editorPaneContent : previewPaneContent}
-          </div>
-        </>
-      ) : (
-        <SplitView
-          className="min-h-0 flex-1"
-          sidebar={
-            isDrawerList ? undefined : isTogglePreview && previewOpen && previewPaneContent ? (
-              <div className="flex h-full min-h-0 w-translations-preview flex-col">{previewPaneContent}</div>
-            ) : (
-              <div className="flex h-full min-h-0 w-translations-list flex-col">{listNode}</div>
-            )
-          }
-          inspector={
-            previewPaneContent && (!isTogglePreview || (isDrawerList && previewOpen)) ? (
-              <div className="flex h-80 min-h-0 w-full flex-col lg:h-full lg:w-translations-preview">
-                {previewPaneContent}
-              </div>
-            ) : undefined
-          }
-        >
-          {editorPaneContent}
-        </SplitView>
-      )}
-
-      {!isPhone && isDrawerList ? (
-        <ResponsiveDialog open={listDrawerOpen} onOpenChange={setListDrawerOpen}>
-          <ResponsiveDialogContent showCloseButton={true} className="flex h-list flex-col gap-0 p-0 sm:max-w-md">
-            <ResponsiveDialogHeader className="border-b border-border px-3 py-2.5 pr-10 text-left">
-              <ResponsiveDialogTitle className="text-label font-medium">
-                {t("steward.shell.page", { page: "translations" })}
-              </ResponsiveDialogTitle>
-            </ResponsiveDialogHeader>
-            <div className="min-h-0 flex-1">{listNode}</div>
-          </ResponsiveDialogContent>
-        </ResponsiveDialog>
-      ) : null}
-    </div>
+    <TranslationsWorkspaceShell
+      isPhone={isPhone}
+      isDrawerList={isDrawerList}
+      isTogglePreview={isTogglePreview}
+      previewOpen={previewOpen}
+      listDrawerOpen={listDrawerOpen}
+      onListDrawerOpenChange={setListDrawerOpen}
+      mobileScreen={mobileScreen}
+      onMobileScreenChange={setMobileScreen}
+      hasEditor={Boolean(open) || creatingBlock}
+      hasPreview={Boolean(open) && !creatingBlock}
+      listNode={listNode}
+      editorNode={editorPaneContent}
+      previewNode={previewPaneContent}
+    />
   )
 }

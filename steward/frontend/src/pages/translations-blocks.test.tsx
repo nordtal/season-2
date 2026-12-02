@@ -249,14 +249,45 @@ describe("admin building blocks workspace", () => {
             { status: 200, headers: { "Content-Type": "application/json" } },
           )
         }
+        if (input === "/api/announcements" && (!init?.method || init.method === "GET")) {
+          return new Response(
+            JSON.stringify({
+              drafts: [
+                {
+                  id: 7,
+                  document: {
+                    parts: [{ type: "TEXT", lines: [{ text: { en: "Summer launch", de: "Sommerstart" } }] }],
+                  },
+                  changed: "2026-11-30T10:00:00Z",
+                  targets: [],
+                },
+              ],
+              sent: [],
+              templates: [
+                {
+                  id: 3,
+                  name: "Weekly update",
+                  document: { parts: [] },
+                  changed: "2026-11-29T10:00:00Z",
+                },
+              ],
+              languages: ["en", "de"],
+              defaultChannels: {},
+              globals: {},
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          )
+        }
         return base(input, init)
       }),
     )
 
     draw(<Page />)
     const retry = await openItem("Retry line", /^Building blocks/)
-    expect(within(retry).getByText("Announcement #7")).toBeTruthy()
-    expect(within(retry).getByText("Template #3")).toBeTruthy()
+    const announcementLink = await within(retry).findByRole("link", { name: "Summer launch" })
+    expect(announcementLink.getAttribute("href")).toBe("/announcements?announcement=7")
+    const templateLink = await within(retry).findByRole("link", { name: "Weekly update" })
+    expect(templateLink.getAttribute("href")).toBe("/announcements?template=3")
     expect(within(retry).getByText("Used 4 times")).toBeTruthy()
     expect(within(retry).getByRole<HTMLButtonElement>("button", { name: "Delete block" }).disabled).toBe(true)
 
@@ -328,6 +359,35 @@ describe("admin building blocks workspace", () => {
             status: 200,
             headers: { "Content-Type": "application/json" },
           })
+        }
+        if (input === "/api/announcements" && (!init?.method || init.method === "GET")) {
+          return new Response(
+            JSON.stringify({
+              drafts: [
+                {
+                  id: 7,
+                  document: {
+                    parts: [{ type: "TEXT", lines: [{ text: { en: "Summer launch", de: "Sommerstart" } }] }],
+                  },
+                  changed: "2026-11-30T10:00:00Z",
+                  targets: [],
+                },
+              ],
+              sent: [],
+              templates: [
+                {
+                  id: 3,
+                  name: "Weekly update",
+                  document: { parts: [] },
+                  changed: "2026-11-29T10:00:00Z",
+                },
+              ],
+              languages: ["en", "de"],
+              defaultChannels: {},
+              globals: {},
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          )
         }
         return base(input, init)
       }),

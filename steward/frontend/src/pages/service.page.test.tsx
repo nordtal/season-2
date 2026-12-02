@@ -86,6 +86,11 @@ function draw(url: string) {
       component: ServicePage,
       validateSearch: serviceSearch,
     }),
+    createRoute({
+      getParentRoute: () => root,
+      path: "/announcements",
+      component: () => <div>Announcements destination</div>,
+    }),
   ])
   const router = createRouter({ routeTree, history })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -136,21 +141,21 @@ describe("ServicePage - the head and the tabs", () => {
     expect(tipOf(badge)).toContain("docker socket refused")
   })
 
-  it("gives the bot an Announcements tab, and no other service", async () => {
+  it("omits Announcements from discord-bot tabs and redirects legacy announcement links to /announcements", async () => {
     vi.stubGlobal("EventSource", SilentEventSource)
     vi.stubGlobal("fetch", backend(row("discord-bot", { hasPlugins: false })))
     draw("/services/discord-bot")
 
-    const tab = await screen.findByRole("tab", { name: /announcements/i })
-    const tabs = screen.getAllByRole("tab").map((each) => each.textContent)
-    expect(tabs.indexOf(tab.textContent)).toBe(tabs.length - 1)
-    expect(screen.queryByText("Write announcement")).toBeNull()
-
-    cleanup()
-    vi.stubGlobal("fetch", backend(row("smp", { hasPlugins: true })))
-    draw("/services/smp")
     expect(await screen.findByRole("tab", { name: /console/i })).toBeTruthy()
     expect(screen.queryByRole("tab", { name: /announcements/i })).toBeNull()
+
+    cleanup()
+    vi.stubGlobal("fetch", backend(row("discord-bot", { hasPlugins: false })))
+    const router = draw("/services/discord-bot?tab=announcements&announcement=7")
+
+    expect(await screen.findByText("Announcements destination")).toBeTruthy()
+    expect(router.state.location.pathname).toBe("/announcements")
+    expect(router.state.location.search).toEqual({ announcement: 7 })
   })
 
   it("gives postgres Console alone and no online line", async () => {

@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router"
 import { useState } from "react"
 
 import { api } from "@/lib/api"
+import { setDraftAccount } from "@/lib/drafts"
 import { useEndStepUp } from "@/lib/queries"
 import { useNow } from "@/lib/use-now"
 import type { Me } from "@/lib/api"
@@ -14,6 +15,7 @@ import { NO_VALUE } from "@/lib/format"
 /** Ends the current session and returns to the sign-in screen. */
 export async function signOutSession(): Promise<void> {
   await api<void>("/auth/logout", { method: "POST" })
+  setDraftAccount(undefined)
   window.location.assign("/")
 }
 

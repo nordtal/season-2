@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -63,6 +64,7 @@ public final class Announcements {
     private final Supplier<Map<String, Value>> globals;
     private final Supplier<List<String>> languages;
     private final Supplier<Map<String, String>> defaultChannels;
+    private final Supplier<String> guildId;
     private final Clock clock;
     private final Runnable onChange;
 
@@ -73,6 +75,7 @@ public final class Announcements {
      * @param globals returns the global document placeholder examples
      * @param languages returns the network's configured language tags
      * @param defaultChannels returns the default announcement channel per language from {@code discord-bot/access}
+     * @param guildId returns the configured Discord guild id, or blank when unconfigured
      * @param onChange runs after any announcement draft, schedule, template or send mutation
      */
     public Announcements(
@@ -84,6 +87,7 @@ public final class Announcements {
             final Supplier<Map<String, Value>> globals,
             final Supplier<List<String>> languages,
             final Supplier<Map<String, String>> defaultChannels,
+            final Supplier<String> guildId,
             final Clock clock,
             final Runnable onChange) {
         this.book = book;
@@ -94,6 +98,7 @@ public final class Announcements {
         this.globals = globals;
         this.languages = languages;
         this.defaultChannels = defaultChannels;
+        this.guildId = guildId;
         this.clock = clock;
         this.onChange = onChange;
     }
@@ -105,6 +110,7 @@ public final class Announcements {
             List<AnnouncementTemplateView> templates,
             List<String> languages,
             Map<String, String> defaultChannels,
+            @Nullable String guildId,
             DocumentsApi.@Nullable DocumentView template,
             Map<String, Value> globals) {}
 
@@ -160,12 +166,14 @@ public final class Announcements {
         } catch (final RuntimeException unavailable) {
             log.warn("announcement template document unavailable: cause={}", unavailable.getMessage());
         }
+        final String rawGuildId = guildId.get();
         ctx.json(new AnnouncementList(
                 all.stream().filter(one -> one.sent() == null).toList(),
                 all.stream().filter(one -> one.sent() != null).toList(),
                 savedTemplates,
                 languages.get(),
                 defaultChannels.get(),
+                rawGuildId == null || rawGuildId.isBlank() ? null : rawGuildId.strip(),
                 doc,
                 globals.get()));
     }
@@ -432,7 +440,7 @@ public final class Announcements {
         }
     }
 
-    /** Reads a draft's body, refusing a malformed one, a bad tag or channel, and a document the bot refuses. */
+    /** Reads a draft body, refusing bad channels, unconfigured languages, or documents the bot refuses. */
     private AnnouncementDraft draftOf(final Context ctx) {
         final AnnouncementDraft draft;
         try {
@@ -443,13 +451,18 @@ public final class Announcements {
         if (draft == null || draft.document() == null || draft.channels() == null) {
             throw new RequestRefused(400, ANSWER.empty());
         }
+        final Set<String> allowed = configuredLanguages();
         for (final Map.Entry<String, String> channel : draft.channels().entrySet()) {
             if (!Locales.isValidTag(channel.getKey())
                     || channel.getValue() == null
                     || !CHANNEL.matcher(channel.getValue()).matches()) {
                 throw new RequestRefused(400, ANSWER.notJson());
             }
+            if (!allowed.contains(channel.getKey())) {
+                throw new RequestRefused(400, ANSWER.announcementLanguage(channel.getKey()));
+            }
         }
+        checkDocumentLanguages(draft.document(), allowed);
         check.accept(draft.document());
         return draft;
     }
@@ -464,8 +477,25 @@ public final class Announcements {
         if (draft == null || draft.name() == null || draft.name().isBlank() || draft.document() == null) {
             throw new RequestRefused(400, ANSWER.empty());
         }
+        checkDocumentLanguages(draft.document(), configuredLanguages());
         check.accept(draft.document());
         return draft;
+    }
+
+    private Set<String> configuredLanguages() {
+        final List<String> configured = languages.get();
+        return configured.isEmpty() ? Set.of(Locales.DEFAULT_TAG) : Set.copyOf(configured);
+    }
+
+    private static void checkDocumentLanguages(final Document document, final Set<String> allowed) {
+        if (document.texts().contains(null)) {
+            throw new RequestRefused(400, ANSWER.notJson());
+        }
+        for (final String language : document.languages()) {
+            if (!allowed.contains(language)) {
+                throw new RequestRefused(400, ANSWER.announcementLanguage(language));
+            }
+        }
     }
 
     /** Returns the status of one language's line for the browser: a line the bot did not post or edit failed. */

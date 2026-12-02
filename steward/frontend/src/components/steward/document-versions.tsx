@@ -1,4 +1,4 @@
-import { CaretRightIcon } from "@/components/ui/icons"
+import { CaretRightIcon, XIcon } from "@/components/ui/icons"
 import { useState, type ReactNode } from "react"
 
 import type { Document, DocumentProblem, DocumentView } from "@/lib/api"
@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils"
 import { Actor } from "@/components/steward/entity"
 import { DocumentPreview, PAUSE_MS } from "@/components/steward/message-editor/document-preview"
 import { Failure } from "@/components/steward/query-state"
+import { StatusBadge } from "@/components/steward/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
@@ -31,12 +32,63 @@ export function ComponentCount({ view, draft, language }: { view: DocumentView; 
   )
 }
 
-/** The packaged document beside the admin's, when a release changed the packaged one after the admin saved. */
-export function Outdated({ view, language }: { view: DocumentView; language: Language }) {
+/** Compact dismissible banner shown when a release updated the packaged document after the admin saved. */
+export function Outdated({
+  view,
+  language,
+  busy = false,
+  onResetToPackaged,
+  onKeepVersion,
+}: {
+  view: DocumentView
+  language: Language
+  busy?: boolean
+  onResetToPackaged?: () => void
+  onKeepVersion?: () => void
+}) {
+  const [dismissed, setDismissed] = useState(false)
+  const [comparing, setComparing] = useState(false)
+  if (dismissed) return null
   return (
-    <>
+    <section
+      aria-label={t("steward.document-editor.outdated")}
+      className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-card p-3"
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <StatusBadge tone="warn">{t("steward.document-editor.outdated")}</StatusBadge>
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            aria-expanded={comparing}
+            onClick={() => setComparing((open) => !open)}
+          >
+            {comparing ? t("steward.document-editor.hide-comparison") : t("steward.document-editor.compare-packaged")}
+          </Button>
+          {onResetToPackaged ? (
+            <Button type="button" variant="outline" size="xs" disabled={busy} onClick={onResetToPackaged}>
+              {t("steward.document-editor.reset-packaged")}
+            </Button>
+          ) : null}
+          {onKeepVersion ? (
+            <Button type="button" variant="secondary" size="xs" disabled={busy} onClick={onKeepVersion}>
+              {t("steward.document-editor.keep-version")}
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t("steward.document-editor.dismiss")}
+            onClick={() => setDismissed(true)}
+          >
+            <XIcon aria-hidden />
+          </Button>
+        </div>
+      </div>
       {view.adapted.length > 0 ? (
-        <ul aria-label={t("steward.document-editor.adaptations")} className="flex flex-col gap-1 text-xs">
+        <ul aria-label={t("steward.document-editor.adaptations")} className="flex flex-col gap-1 text-caption">
           {view.adapted.map(({ change, subject }) => (
             <li key={change + subject} className="flex flex-wrap gap-x-2 text-warning">
               <span>{t("steward.document-editor.adapted", { change: choice(change) })}</span>
@@ -46,22 +98,29 @@ export function Outdated({ view, language }: { view: DocumentView; language: Lan
           ))}
         </ul>
       ) : null}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
-        {(
-          [
-            ["packaged", view.packaged],
-            ["saved", view.written ?? view.packaged],
-          ] as const
-        ).map(([version, document]) => (
-          <div key={version} className="flex min-w-0 flex-col gap-1">
-            <h4 className="text-xs font-medium text-muted-foreground">
-              {t("steward.document-editor.version", { version })}
-            </h4>
-            <DocumentPreview declaration={view.declaration} game={view.game} document={document} language={language} />
-          </div>
-        ))}
-      </div>
-    </>
+      {comparing ? (
+        <div className="grid grid-cols-1 gap-3 border-t border-border pt-2 sm:grid-cols-2 lg:grid-cols-1">
+          {(
+            [
+              ["packaged", view.packaged],
+              ["saved", view.written ?? view.packaged],
+            ] as const
+          ).map(([version, document]) => (
+            <div key={version} className="flex min-w-0 flex-col gap-1">
+              <h4 className="text-caption font-medium text-muted-foreground">
+                {t("steward.document-editor.version", { version })}
+              </h4>
+              <DocumentPreview
+                declaration={view.declaration}
+                game={view.game}
+                document={document}
+                language={language}
+              />
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </section>
   )
 }
 

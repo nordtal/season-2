@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { toast } from "sonner"
 
 import type { AdminBlock, AdminBlockDraft, MessageArg, Parameter, TranslationBlock } from "@/lib/api"
+import { clearSavedDraft, setDraftValue, useDraft } from "@/lib/drafts"
 import { languageName } from "@/lib/language-names"
 import { ENGLISH, type Language } from "@/lib/message-text"
 import {
@@ -55,6 +56,29 @@ const PARAMETER_KINDS = [
 const KEY_PREFIX = "snippets."
 const ADMIN_BLOCK_KEY = /^snippets\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*)*$/
 const ADMIN_BLOCK_MAX_KEY = 64
+export const ADMIN_BLOCKS_FILE = "translation-blocks"
+const NEW_BLOCK_DRAFT_KEY = "__new__"
+
+type StoredAdminBlockDraft = {
+  slug?: string
+  draft: AdminBlockDraft
+}
+
+function isStoredAdminBlockDraft(value: unknown): value is StoredAdminBlockDraft {
+  if (typeof value !== "object" || value === null || !("draft" in value)) return false
+  const draft = value.draft
+  if (typeof draft !== "object" || draft === null || !("name" in draft) || !("texts" in draft)) return false
+  return typeof draft.name === "string" && typeof draft.texts === "object" && draft.texts !== null
+}
+
+function isAdminBlockDraftRecord(value: unknown): value is Record<string, StoredAdminBlockDraft> {
+  return typeof value === "object" && value !== null && Object.values(value).every(isStoredAdminBlockDraft)
+}
+
+/** Returns all unsaved admin building block drafts keyed by block key (or `__new__` for the new-block form). */
+export function useAdminBlockDrafts(): Record<string, StoredAdminBlockDraft> {
+  return useDraft<StoredAdminBlockDraft>(ADMIN_BLOCKS_FILE, isAdminBlockDraftRecord)
+}
 
 type ParameterRow = Parameter & { id: number }
 
@@ -100,6 +124,10 @@ export function AdminBlockEditor({
   saveHandleRef,
   resolveLabel,
   onOpenId,
+  resolveAnnouncementLabel,
+  resolveTemplateLabel,
+  onOpenAnnouncement,
+  onOpenTemplate,
 }: {
   /** Undefined when creating a new standalone admin block. */
   block: TranslationBlock | undefined
@@ -114,26 +142,51 @@ export function AdminBlockEditor({
   saveHandleRef?: RefObject<DocumentSaveHandle | null>
   resolveLabel: (id: string) => string
   onOpenId: (id: string) => void
+  resolveAnnouncementLabel?: (id: number) => string
+  resolveTemplateLabel?: (id: number) => string
+  onOpenAnnouncement?: (id: number) => void
+  onOpenTemplate?: (id: number | "base") => void
 }) {
   const isNew = block === undefined
   const orderedLanguages = useMemo(() => [...new Set([ENGLISH, ...languages])], [languages])
-  const [slug, setSlug] = useState("")
-  const [draft, setDraft] = useState<AdminBlockDraft>(() =>
-    block ? draftFromBlock(block, orderedLanguages) : emptyDraft(orderedLanguages),
+  const draftKey = isNew ? NEW_BLOCK_DRAFT_KEY : block.key
+  const storedDrafts = useAdminBlockDrafts()
+  const storedEntry = storedDrafts[draftKey]
+  const baseline = useMemo(
+    () => (block ? draftFromBlock(block, orderedLanguages) : emptyDraft(orderedLanguages)),
+    [block, orderedLanguages],
   )
-  const [paramRows, setParamRows] = useState<ParameterRow[]>(() => (block ? withParamIds(block.parameters) : []))
+  const slug = isNew ? (storedEntry?.slug ?? "") : ""
+  const draft = storedEntry?.draft ?? baseline
+  const [paramRows, setParamRows] = useState<ParameterRow[]>(() => withParamIds(draft.parameters ?? []))
   const [touched, setTouched] = useState({ key: false, name: false, english: false })
   const [submitted, setSubmitted] = useState(false)
-  const [syncedBlock, setSyncedBlock] = useState(block)
-  if (block !== syncedBlock) {
-    setSyncedBlock(block)
-    setDraft(block ? draftFromBlock(block, orderedLanguages) : emptyDraft(orderedLanguages))
-    setParamRows(block ? withParamIds(block.parameters) : [])
-    setSlug("")
+  const [syncedKey, setSyncedKey] = useState(draftKey)
+  if (draftKey !== syncedKey) {
+    setSyncedKey(draftKey)
+    setParamRows(withParamIds(draft.parameters ?? []))
     setTouched({ key: false, name: false, english: false })
     setSubmitted(false)
   }
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const save = useSaveTranslationBlock()
+
+  const persistDraft = useCallback(
+    (nextDraft: AdminBlockDraft, nextSlug = slug) => {
+      const dirty = isNew
+        ? nextSlug.trim() !== "" ||
+          nextDraft.name.trim() !== "" ||
+          (nextDraft.parameters ?? []).length > 0 ||
+          Object.values(nextDraft.texts).some((value) => value.trim() !== "")
+        : JSON.stringify(nextDraft) !== JSON.stringify(baseline)
+      if (!dirty && !save.isPending) {
+        setDraftValue(ADMIN_BLOCKS_FILE, draftKey, undefined)
+      } else {
+        setDraftValue(ADMIN_BLOCKS_FILE, draftKey, isNew ? { slug: nextSlug, draft: nextDraft } : { draft: nextDraft })
+      }
+    },
+    [baseline, draftKey, isNew, slug, save.isPending],
+  )
 
   const onDraftChangeRef = useRef(onDraftChange)
   useEffect(() => {
@@ -143,16 +196,14 @@ export function AdminBlockEditor({
   const syntax = useMessageSyntax()
   const examples = useMessageExamples()
   const words = useWords()
-  const save = useSaveTranslationBlock()
   const remove = useDeleteTranslationBlock()
 
   const fullKey = isNew ? `${KEY_PREFIX}${slug.trim().toLowerCase()}` : block.key
-  const baseline = useMemo(
-    () => (block ? draftFromBlock(block, orderedLanguages) : emptyDraft(orderedLanguages)),
-    [block, orderedLanguages],
-  )
   const changed = isNew
-    ? slug.trim() !== "" || draft.name.trim() !== "" || Object.values(draft.texts).some((value) => value.trim() !== "")
+    ? slug.trim() !== "" ||
+      draft.name.trim() !== "" ||
+      (draft.parameters ?? []).length > 0 ||
+      Object.values(draft.texts).some((value) => value.trim() !== "")
     : JSON.stringify(draft) !== JSON.stringify(baseline)
 
   useEffect(() => {
@@ -204,10 +255,10 @@ export function AdminBlockEditor({
 
   const syncParameters = (rows: ParameterRow[]) => {
     setParamRows(rows)
-    setDraft((current) => ({
-      ...current,
+    persistDraft({
+      ...draft,
       parameters: rows.map(({ name, kind, example }) => ({ name, kind, example })),
-    }))
+    })
   }
   const updateParameter = (id: number, next: Parameter) =>
     syncParameters(paramRows.map((row) => (row.id === id ? { ...next, id } : row)))
@@ -230,6 +281,7 @@ export function AdminBlockEditor({
         { key: fullKey, draft },
         {
           onSuccess: () => {
+            clearSavedDraft(ADMIN_BLOCKS_FILE, { [draftKey]: storedEntry })
             toast.success(t("steward.texts.block-saved", { block: fullKey }))
             onSaved(fullKey)
             onDone?.()
@@ -237,7 +289,7 @@ export function AdminBlockEditor({
         },
       )
     },
-    [canSave, save, fullKey, draft, onSaved],
+    [canSave, save, fullKey, draft, draftKey, storedEntry, onSaved],
   )
 
   useEffect(() => {
@@ -260,7 +312,17 @@ export function AdminBlockEditor({
     <div className="flex min-h-0 flex-1 flex-col">
       <div data-slot="translations-editor-scroll" className="@container min-h-0 flex-1 overflow-y-auto p-4">
         <div className="flex min-w-0 flex-col gap-4">
-          {block ? <BlockUsageInspector uses={block.uses} resolveLabel={resolveLabel} onOpenId={onOpenId} /> : null}
+          {block ? (
+            <BlockUsageInspector
+              uses={block.uses}
+              resolveLabel={resolveLabel}
+              onOpenId={onOpenId}
+              resolveAnnouncementLabel={resolveAnnouncementLabel}
+              resolveTemplateLabel={resolveTemplateLabel}
+              onOpenAnnouncement={onOpenAnnouncement}
+              onOpenTemplate={onOpenTemplate}
+            />
+          ) : null}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-1">
@@ -278,7 +340,7 @@ export function AdminBlockEditor({
                       className="font-mono text-caption"
                       onBlur={() => setTouched((current) => ({ ...current, key: true }))}
                       onChange={(event) => {
-                        setSlug(event.target.value)
+                        persistDraft(draft, event.target.value)
                         if (event.target.value !== "") setTouched((current) => ({ ...current, key: true }))
                       }}
                     />
@@ -309,7 +371,7 @@ export function AdminBlockEditor({
                 value={draft.name}
                 aria-invalid={showNameError ? true : undefined}
                 onBlur={() => setTouched((current) => ({ ...current, name: true }))}
-                onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
+                onChange={(event) => persistDraft({ ...draft, name: event.target.value })}
               />
               {showNameError ? (
                 <p role="alert" className="text-caption text-destructive">
@@ -351,10 +413,10 @@ export function AdminBlockEditor({
                     text={value}
                     stored={storedValue}
                     onText={(next) =>
-                      setDraft((current) => ({
-                        ...current,
-                        texts: { ...current.texts, [lang]: next },
-                      }))
+                      persistDraft({
+                        ...draft,
+                        texts: { ...draft.texts, [lang]: next },
+                      })
                     }
                     format="PLAIN"
                     args={blockArgs}
@@ -475,9 +537,9 @@ export function AdminBlockEditor({
         saving={save.isPending}
         error={visibleError}
         onDiscard={() => {
+          setDraftValue(ADMIN_BLOCKS_FILE, draftKey, undefined)
           if (isNew) onCancelCreate?.()
           else {
-            setDraft(baseline)
             setParamRows(block ? withParamIds(block.parameters) : [])
             setTouched({ key: false, name: false, english: false })
             setSubmitted(false)
@@ -516,6 +578,7 @@ export function AdminBlockEditor({
           act={() => {
             remove.mutate(block.key, {
               onSuccess: () => {
+                setDraftValue(ADMIN_BLOCKS_FILE, block.key, undefined)
                 setConfirmDelete(false)
                 toast.success(t("steward.texts.block-deleted", { block: block.key }))
                 onDeleted?.()
@@ -533,6 +596,7 @@ export function customBlockItemsOf(
   blocks: readonly TranslationBlock[] | undefined,
   areas: readonly Area[],
   languages: readonly Language[],
+  draftKeys?: ReadonlySet<string>,
 ): WorkspaceItem[] {
   const customBlocks = (blocks ?? []).filter((block) => block.custom)
   if (customBlocks.length === 0) return []
@@ -561,7 +625,7 @@ export function customBlockItemsOf(
       surface: "VALUES",
       services: [],
       itemKind: "BLOCK",
-      status: { changed: false, missing, identical, fallenBack: false, draft: false },
+      status: { changed: false, missing, identical, fallenBack: false, draft: Boolean(draftKeys?.has(block.key)) },
       haystack: [block.key, block.name, ...Object.values(block.texts), valuesArea.label, customSection.label]
         .join("\n")
         .toLowerCase(),

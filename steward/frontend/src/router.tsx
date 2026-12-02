@@ -4,6 +4,7 @@ import { NotFoundPage } from "@/app/not-found"
 import { Shell } from "@/app/shell"
 import { AccessPage } from "@/pages/access"
 import { AccountPage } from "@/pages/account"
+import { AnnouncementsPage, announcementsSearch } from "@/pages/announcements"
 import { BackupRunDetailPage, BackupsPage } from "@/pages/backups"
 import { JournalPage } from "@/pages/journal"
 import { NpcDetailPage, NpcsPage, npcsSearch } from "@/pages/npcs"
@@ -53,6 +54,12 @@ const routes = [
     path: "/translations",
     component: TranslationsPage,
     validateSearch: translationsSearch,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/announcements",
+    component: AnnouncementsPage,
+    validateSearch: announcementsSearch,
   }),
   createRoute({ getParentRoute: () => rootRoute, path: "/users", component: AccessPage }),
   createRoute({

@@ -12,7 +12,7 @@ import type {
 } from "@/lib/api"
 import { announceSave } from "@/lib/announce-save"
 import { withGlobalArgs } from "@/lib/documents"
-import { draftValue, setDraftValue, useDraft } from "@/lib/drafts"
+import { clearSavedDraft, draftValue, setDraftValue, useDraft } from "@/lib/drafts"
 import {
   currentOf,
   ENGLISH,
@@ -250,12 +250,7 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
     takeOverOf,
     takingOver: takeOver.isPending,
     setDocumentDraft: (id: string, next: Document | undefined) => setDraftValue(DOCUMENTS_FILE, id, next),
-    clearDocumentDraftIfUnchanged: (id: string, sent: Document) => {
-      const latest = draftValue(DOCUMENTS_FILE, id)
-      if (latest === undefined || JSON.stringify(latest) === JSON.stringify(sent)) {
-        setDraftValue(DOCUMENTS_FILE, id, undefined)
-      }
-    },
+    clearDocumentDraftIfUnchanged: (id: string, sent: Document) => clearSavedDraft(DOCUMENTS_FILE, { [id]: sent }),
     languagesOf: (bundle: string) => languages.get(bundle) ?? [ENGLISH],
     submit,
     save,

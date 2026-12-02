@@ -41,6 +41,8 @@ export function TranslationsPage() {
       onService={(next) => void navigate({ search: (kept) => ({ ...kept, service: next }), replace: true })}
       state={state}
       onState={onState}
+      onOpenAnnouncement={(id) => void navigate({ to: "/announcements", search: { announcement: id } })}
+      onOpenTemplate={(id) => void navigate({ to: "/announcements", search: { template: id } })}
     />
   )
 }
@@ -54,11 +56,15 @@ export function Translations({
   onService,
   state,
   onState,
+  onOpenAnnouncement,
+  onOpenTemplate,
 }: {
   service: string | undefined
   onService: (service: string | undefined) => void
   state: TranslationsState
   onState: (next: TranslationsState, options?: { replace?: boolean }) => void
+  onOpenAnnouncement?: (id: number) => void
+  onOpenTemplate?: (id: number | "base") => void
 }) {
   const texts = useMessageTexts()
   const documents = useDocuments()
@@ -91,6 +97,8 @@ export function Translations({
             state={state}
             onState={onState}
             target={target}
+            onOpenAnnouncement={onOpenAnnouncement}
+            onOpenTemplate={onOpenTemplate}
           />
         )}
       </QueryState>

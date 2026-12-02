@@ -6,10 +6,11 @@ import { navigation } from "@/app/navigation"
 const NAVIGATION = navigation()
 
 describe("primary navigation", () => {
-  it("keeps Hunger Games and its navigation chord out of the 13-row sidebar", () => {
+  it("keeps Hunger Games and its navigation chord out of the 14-row sidebar and includes Announcements", () => {
     const entries = NAVIGATION.flatMap((group) => group.entries)
 
-    expect(entries).toHaveLength(13)
+    expect(entries).toHaveLength(14)
+    expect(entries.some((entry) => entry.id === "announcements" && entry.to === "/announcements")).toBe(true)
     expect(entries.some((entry) => entry.id === "service-hunger-games")).toBe(false)
     expect(entries.some((entry) => entry.shortcut === "g h")).toBe(false)
   })

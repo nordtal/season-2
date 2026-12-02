@@ -167,4 +167,16 @@ public interface AnnouncementsPage {
 
     @Name("Delivery error")
     MessageRef deliveryError(@Arg("error") eu.nordtal.season.database.inbox.BotRequest.DeliveryError error);
+
+    @Name("Base template")
+    MessageRef baseTemplate();
+
+    @Name("Template")
+    MessageRef template();
+
+    @Name("Open in Discord")
+    MessageRef openInDiscord();
+
+    @Name("Target channels")
+    MessageRef channels();
 }

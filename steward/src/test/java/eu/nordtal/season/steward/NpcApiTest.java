@@ -139,7 +139,7 @@ class NpcApiTest extends WebTestSupport {
             final HttpResponse<String> restored = post(http, leaf + "/versions/" + first + "/restore", "");
             assertEquals(400, restored.statusCode(), restored.body());
             assertTrue(restored.body().contains("German"), restored.body());
-            assertEquals(200, put(leaf, blockWithGerman("Willkommen.")).statusCode());
+            assertEquals(200, put(leaf, blockWithGerman("Hi.")).statusCode());
         } finally {
             delete(http, npcs(id));
             delete(http, nested);

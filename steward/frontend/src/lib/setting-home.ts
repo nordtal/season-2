@@ -31,7 +31,11 @@ function withField<T extends object>(search: T, field: string | undefined): T & 
 
 function pageTarget(page: SettingPage, field: string | undefined): SettingTarget {
   if (page === "npcs") {
-    return { label: t("steward.shell.page", { page }), to: "/npcs", search: withField({ tab: "defaults" as const }, field) }
+    return {
+      label: t("steward.shell.page", { page }),
+      to: "/npcs",
+      search: withField({ tab: "defaults" as const }, field),
+    }
   }
   if (page === "payments") {
     return {
@@ -41,7 +45,11 @@ function pageTarget(page: SettingPage, field: string | undefined): SettingTarget
     }
   }
   if (page === "journal") {
-    return { label: t("steward.shell.page", { page }), to: "/journal", search: withField({ tab: "alerts" as const }, field) }
+    return {
+      label: t("steward.shell.page", { page }),
+      to: "/journal",
+      search: withField({ tab: "alerts" as const }, field),
+    }
   }
   return {
     label: t("steward.shell.page", { page: "operations" }),

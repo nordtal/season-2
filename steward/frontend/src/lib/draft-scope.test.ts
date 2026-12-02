@@ -31,7 +31,7 @@ describe("draftPlaces", () => {
     )
     expect(places).toEqual([
       { file: "steward/steward", label: "Prices & bunq", href: "/payments", changes: 1 },
-      { file: "steward/steward", label: "Update schedule", href: "/updates", changes: 1 },
+      { file: "steward/steward", label: "Update schedule", href: "/operations", changes: 1 },
       { file: "steward/steward", label: "Agent and runtime", href: "/system", changes: 1 },
     ])
   })

@@ -442,7 +442,7 @@ describe("CommandPalette - finding a setting", () => {
     await search("disk budget")
     fireEvent.click(await screen.findByText("Disk budget"))
     expect(navigateSpy).toHaveBeenLastCalledWith({
-      to: "/backups",
+      to: "/operations",
       search: { tab: "storage", field: "network/backup:budget-percent" },
     })
 
@@ -479,8 +479,8 @@ describe("CommandPalette - finding a setting", () => {
     const updateAt = hits.find((hit) => hit.getAttribute("data-value")?.includes("update.at"))
     fireEvent.click(nonNull(updateAt ?? null, "the update time hit"))
     expect(navigateSpy).toHaveBeenLastCalledWith({
-      to: "/updates",
-      search: { field: "steward/steward:update.at" },
+      to: "/operations",
+      search: { tab: "storage", field: "steward/steward:update.at" },
     })
   })
 

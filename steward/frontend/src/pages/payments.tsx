@@ -8,11 +8,8 @@ import {
 } from "@/components/ui/icons"
 import type { Icon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
-<<<<<<< HEAD
 import { useState } from "react"
 import { Link } from "@tanstack/react-router"
-=======
->>>>>>> 87e3f7f37 (feat(steward): keep list search, filters, order and page in the url)
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 

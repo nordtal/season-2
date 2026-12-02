@@ -138,6 +138,7 @@ describe("the settings sidebar", () => {
     window.innerWidth = 390
     window.history.replaceState({ __TSR_index: 4 }, "")
     const historyBack = vi.spyOn(window.history, "back").mockImplementation(() => {})
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
     try {
       vi.stubGlobal(
         "fetch",
@@ -155,10 +156,44 @@ describe("the settings sidebar", () => {
       fireEvent.click(back)
 
       expect(historyBack).not.toHaveBeenCalled()
+      expect(scrollTo).toHaveBeenCalledWith(0, 0)
       expect(screen.queryByRole("button", { name: "Back to files" })).toBeNull()
     } finally {
       window.innerWidth = previousWidth
       historyBack.mockRestore()
+      scrollTo.mockRestore()
+    }
+  })
+
+  it("resets the shell scroll viewport to top when returning via Back to files on mobile", async () => {
+    const previousWidth = window.innerWidth
+    window.innerWidth = 390
+    try {
+      vi.stubGlobal(
+        "fetch",
+        backend({
+          "smp/wheel": documentOf("smp/wheel"),
+          "smp/milestones": documentOf("smp/milestones"),
+          "smp/border": documentOf("smp/border"),
+        }),
+      )
+
+      draw(
+        <div data-slot="scroll-area-viewport" data-testid="shell-viewport">
+          <Settings service="smp" />
+        </div>,
+      )
+
+      const viewport = screen.getByTestId("shell-viewport")
+      fireEvent.click(await screen.findByRole("button", { name: "Wheel" }))
+      const back = await screen.findByRole("button", { name: "Back to files" })
+      viewport.scrollTop = 420
+      fireEvent.click(back)
+
+      expect(viewport.scrollTop).toBe(0)
+      expect(screen.queryByRole("button", { name: "Back to files" })).toBeNull()
+    } finally {
+      window.innerWidth = previousWidth
     }
   })
 })

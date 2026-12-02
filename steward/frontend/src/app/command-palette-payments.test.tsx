@@ -80,6 +80,9 @@ describe("CommandPalette - payment hit metadata", () => {
     fireEvent.change(input, { target: { value: "NT-ABC1" } })
 
     expect(await screen.findByText("NT-ABC1")).toBeTruthy()
-    expect(screen.getByText(/Mika • €5\.00 • open/)).toBeTruthy()
+    const metadata = screen.getByText(/Mika • €5\.00 • open/)
+    expect(metadata).toBeTruthy()
+    expect(metadata.closest('[data-slot="command-shortcut"]')).toBeNull()
+    expect(metadata.className).not.toMatch(/\bhidden\b/)
   })
 })

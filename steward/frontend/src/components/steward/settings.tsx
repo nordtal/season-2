@@ -323,7 +323,12 @@ function BackRow({ label, onFile }: { label: ReactNode; onFile: (file: string | 
         variant="ghost"
         size="icon-sm"
         aria-label={t("steward.settings.back-to-files")}
-        onClick={() => onFile(undefined)}
+        onClick={(event) => {
+          const page = event.currentTarget.closest<HTMLElement>('[data-slot="scroll-area-viewport"]')
+          onFile(undefined)
+          if (page) page.scrollTop = 0
+          else window.scrollTo(0, 0)
+        }}
       >
         <ArrowLeftIcon aria-hidden />
       </Button>

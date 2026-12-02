@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useLocation, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 
 import { PageHead } from "@/components/steward/page-head"
@@ -66,6 +66,7 @@ export function OperationsHub() {
   const navigate = useNavigate({ from: "/operations" })
   const [restoreOpen, setRestoreOpen] = useState(false)
   const [restoreTarget, setRestoreTarget] = useState("")
+  const storageRef = useRef<HTMLDivElement>(null)
   const [routeTab, setTab] = useRouteTab(TABS, {
     fallback: "available",
     keep: { runs: ["kind"], backups: ARCHIVE_FILTERS, storage: ["google"] },
@@ -78,7 +79,11 @@ export function OperationsHub() {
 
   useEffect(() => {
     if (tab !== "storage" || field !== undefined || !STORAGE_ANCHORS.has(hash)) return undefined
+    let cancelled = false
+    let frame = 0
+
     const scrollToSection = () => {
+      if (cancelled) return
       const target = document.getElementById(hash)
       if (!target) return
       const viewport = target.closest<HTMLElement>('[data-slot="scroll-area-viewport"]')
@@ -92,9 +97,44 @@ export function OperationsHub() {
       }
       target.scrollIntoView({ block: "start" })
     }
+
+    const scheduleScroll = () => {
+      if (cancelled) return
+      window.cancelAnimationFrame(frame)
+      frame = window.requestAnimationFrame(scrollToSection)
+    }
+
     scrollToSection()
-    const frame = window.requestAnimationFrame(scrollToSection)
-    return () => window.cancelAnimationFrame(frame)
+    scheduleScroll()
+
+    const mutationObserver = new MutationObserver(scheduleScroll)
+    mutationObserver.observe(storageRef.current ?? document.body, { childList: true, subtree: true })
+
+    const resizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(scheduleScroll) : null
+    if (resizeObserver && storageRef.current) {
+      resizeObserver.observe(storageRef.current)
+    }
+
+    const stop = () => {
+      cancelled = true
+      window.cancelAnimationFrame(frame)
+      mutationObserver.disconnect()
+      resizeObserver?.disconnect()
+    }
+
+    // Stop re-aligning once cold-load queries settle or the user scrolls.
+    const timeout = window.setTimeout(stop, 4000)
+    window.addEventListener("wheel", stop, { passive: true, once: true })
+    window.addEventListener("touchmove", stop, { passive: true, once: true })
+    window.addEventListener("pointerdown", stop, { passive: true, once: true })
+
+    return () => {
+      window.clearTimeout(timeout)
+      window.removeEventListener("wheel", stop)
+      window.removeEventListener("touchmove", stop)
+      window.removeEventListener("pointerdown", stop)
+      stop()
+    }
   }, [tab, hash, field])
 
   const headState = tab === "available" ? <AvailableOperationsState /> : <OperationsAlertsState />
@@ -164,7 +204,7 @@ export function OperationsHub() {
           }}
         />
       </TabsContent>
-      <TabsContent value="storage" className="flex flex-col gap-6">
+      <TabsContent value="storage" ref={storageRef} className="flex flex-col gap-6">
         <div id="update-schedule" className="scroll-mt-4">
           <UpdateScheduleSettings title={t("steward.settings-kit.steward-updates")} focus={field} embedded />
         </div>

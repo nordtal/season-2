@@ -209,6 +209,52 @@ describe("ServicePage - the head and the tabs", () => {
     expect(await screen.findByRole("alertdialog", { name: /Update.*SMP/i })).toBeTruthy()
   })
 
+  it("keeps service-scoped Update in the Plugins toolbar during an incident only when a plugin is outdated", async () => {
+    vi.stubGlobal("EventSource", SilentEventSource)
+    const base = backend(row("smp", { hasPlugins: true, state: "exited", drift: "UP_TO_DATE" }))
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      switch (urlOf(input)) {
+        case "/api/updates/available":
+          return Promise.resolve(
+            json(200, {
+              changes: [{ service: "smp", artifact: "Chunky", status: "OUTDATED", work: true, held: false }],
+            }),
+          )
+        case "/api/services/smp/plugins":
+          return Promise.resolve(json(200, { mounted: true, plugins: [] }))
+        default:
+          return base(input, init)
+      }
+    })
+    draw("/services/smp?tab=plugins")
+
+    const header = within(await screen.findByRole("banner"))
+    expect(await header.findByText("plugin update available")).toBeTruthy()
+    expect(header.queryByRole("button", { name: "Update" })).toBeNull()
+
+    const plugins = within(screen.getByRole("tabpanel", { name: "Plugins" }))
+    const update = await plugins.findByRole("button", { name: "Update" })
+    fireEvent.click(update)
+    expect(await screen.findByRole("alertdialog", { name: /Update.*SMP/i })).toBeTruthy()
+
+    cleanup()
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      switch (urlOf(input)) {
+        case "/api/updates/available":
+          return Promise.resolve(json(200, { changes: [] }))
+        case "/api/services/smp/plugins":
+          return Promise.resolve(json(200, { mounted: true, plugins: [] }))
+        default:
+          return base(input, init)
+      }
+    })
+    draw("/services/smp?tab=plugins")
+
+    await screen.findByRole("region", { name: "Service incident" })
+    const cleanPlugins = within(screen.getByRole("tabpanel", { name: "Plugins" }))
+    expect(cleanPlugins.queryByRole("button", { name: "Update" })).toBeNull()
+  })
+
   it("shows the full incident report on Console and a compact summary with link on Settings", async () => {
     vi.stubGlobal("EventSource", SilentEventSource)
     const stoppedSmp = row("smp", { state: "exited", health: undefined })

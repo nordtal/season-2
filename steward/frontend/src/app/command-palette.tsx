@@ -341,13 +341,15 @@ export function CommandPalette() {
                       setOpen(false)
                       void navigate({ to: "/payments", search: { q: payment.reference } })
                     }}
-                    className="min-h-control gap-2.5"
+                    className="min-h-control items-start gap-2.5 py-1.5 sm:items-center"
                   >
-                    <TERM_ICON.payments aria-hidden className="size-4 text-muted-foreground" />
-                    <span className="min-w-0 flex-1 truncate">{payment.reference}</span>
-                    <CommandShortcut className="max-w-3/5 truncate text-xs tracking-normal text-muted-foreground">
-                      {detail}
-                    </CommandShortcut>
+                    <TERM_ICON.payments aria-hidden className="mt-0.5 size-4 text-muted-foreground sm:mt-0" />
+                    <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                      <span className="truncate">{payment.reference}</span>
+                      <span className="truncate text-xs text-muted-foreground group-data-selected/command-item:text-foreground sm:max-w-3/5">
+                        {detail}
+                      </span>
+                    </span>
                   </CommandItem>
                 )
               })}

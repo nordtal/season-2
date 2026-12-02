@@ -244,6 +244,32 @@ describe("BackupsPage - the backup settings panel", () => {
     scrollIntoView.mockRestore()
   })
 
+  it("scrolls to #backup-settings again once storage settings finish loading asynchronously", async () => {
+    let releaseConfig!: () => void
+    const configGate = new Promise<void>((resolve) => {
+      releaseConfig = resolve
+    })
+    const base = backend({})
+    vi.stubGlobal("fetch", async (url: string, init?: { method?: string; body?: string }) => {
+      if (url === `/api/setting-groups/${FILE}`) {
+        await configGate
+      }
+      return base(url, init)
+    })
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView")
+    draw("?tab=storage#backup-settings")
+
+    await waitFor(() => expect(document.getElementById("backup-settings")).not.toBeNull())
+    await new Promise((resolve) => window.requestAnimationFrame(() => resolve(undefined)))
+    scrollIntoView.mockClear()
+
+    releaseConfig()
+    await screen.findByLabelText(/^Daily/)
+
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled())
+    scrollIntoView.mockRestore()
+  })
+
   it("hoists Backups actions into OperationsHub PageHead without a redundant nested sub-header", async () => {
     vi.stubGlobal("fetch", backend({}))
     draw("?tab=backups")

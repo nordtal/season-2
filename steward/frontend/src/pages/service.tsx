@@ -308,7 +308,21 @@ function ServiceView({
       </TabsContent>
 
       <TabsContent value="plugins" className="flex flex-col gap-6">
-        <ServicePlugins service={name} onOpenFile={(fileId) => onFile(fileId)} />
+        <ServicePlugins
+          service={name}
+          onOpenFile={(fileId) => onFile(fileId)}
+          updateAction={
+            incident && pluginUpdate ? (
+              <AskButton
+                kind="UPDATE"
+                services={[name]}
+                label={t("steward.operations.ask", { kind: "update" })}
+                variant="default"
+                size="sm"
+              />
+            ) : undefined
+          }
+        />
       </TabsContent>
     </PageTabs>
   )

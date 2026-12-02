@@ -79,7 +79,16 @@ export function DialoguePlaythrough({
         if (!open) onClose()
       }}
     >
-      <ResponsiveDialogContent className="sm:max-w-lg" aria-describedby={undefined} onKeyDown={onKeyDown}>
+      <ResponsiveDialogContent
+        className="sm:max-w-lg"
+        aria-describedby={undefined}
+        onKeyDown={onKeyDown}
+        onOpenAutoFocus={(event) => {
+          // The step picker would take the first focus and swallow Space and Enter, which continue the dialogue.
+          event.preventDefault()
+          if (event.target instanceof HTMLElement) event.target.focus({ preventScroll: true })
+        }}
+      >
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>{t("steward.npcs.browser-preview")}</ResponsiveDialogTitle>
         </ResponsiveDialogHeader>

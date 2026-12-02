@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { DialoguePlaythrough } from "@/components/steward/npc/playthrough"
@@ -47,7 +47,7 @@ describe("DialoguePlaythrough", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open stations" }))
     expect(screen.getByRole("status").textContent).toBe("Opens the travel stations")
   })
-  it("continues with Space or Enter, picks answers by number and names the step it is on", () => {
+  it("continues with Space or Enter, picks answers by number and names the step it is on", async () => {
     const npc = {
       ...blankNpc("00000000-0000-0000-0000-000000000001"),
       dialogue: {
@@ -68,12 +68,13 @@ describe("DialoguePlaythrough", () => {
     const dialog = screen.getByRole("dialog")
     const picker = screen.getByRole("combobox", { name: /start here/i })
     expect(picker.textContent).toBe("Step 1")
+    await waitFor(() => expect(document.activeElement).toBe(dialog))
 
-    fireEvent.keyDown(dialog, { key: " " })
+    fireEvent.keyDown(document.activeElement!, { key: " " })
     expect(picker.textContent).toBe("Step 2")
-    fireEvent.keyDown(dialog, { key: "Enter" })
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" })
     expect(screen.getByRole("button", { name: "Leave" })).toBeTruthy()
-    fireEvent.keyDown(dialog, { key: "2" })
+    fireEvent.keyDown(document.activeElement!, { key: "2" })
     expect(screen.getByRole("status").textContent).toBe("End")
   })
 })

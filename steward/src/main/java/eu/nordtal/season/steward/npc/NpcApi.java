@@ -15,7 +15,6 @@ import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.steward.auth.DiscordAuth;
 import eu.nordtal.season.steward.auth.Gate;
-import eu.nordtal.season.steward.game.GameActions;
 import eu.nordtal.season.steward.journal.Journaled;
 import eu.nordtal.season.steward.journal.Journaling;
 import eu.nordtal.season.steward.journal.Unjournaled;
@@ -70,10 +69,10 @@ public final class NpcApi {
     private final Function<String, @Nullable String> actorNames;
     private final Supplier<Optional<Set<String>>> smpItems;
 
-    /** Sends a checked draft to the admin's own player and returns the name of the request to follow. */
+    /** Sends a checked draft to the admin's own player and answers with the request to follow. */
     @FunctionalInterface
     public interface Previewer {
-        String show(Context ctx, Npc npc, String language);
+        void show(Context ctx, Npc npc, String language);
     }
 
     public NpcApi(
@@ -264,7 +263,7 @@ public final class NpcApi {
             throw new BadRequestResponse("a preview plays in en or de");
         }
         final Npc npc = checked(preview.npc());
-        GameActions.answer(ctx, previewer.show(ctx, npc, language));
+        previewer.show(ctx, npc, language);
     }
 
     /** {@code POST /api/npc-skins?model=CLASSIC|SLIM}: stores an uploaded 64 by 64 PNG as a skin. */

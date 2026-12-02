@@ -388,7 +388,7 @@ public final class Web {
                 NpcMenuStore.using(data.dataSource()),
                 NpcSkins.mojang(),
                 accounts,
-                commands::previewNpc,
+                (ctx, npc, language) -> GameActions.answer(ctx, commands.previewNpc(ctx, npc, language)),
                 texts,
                 stack::plainText,
                 discordId -> resolveActorName(data, discordId),

@@ -646,9 +646,12 @@ class MessagesApiIntegrationTest {
                 GSON.fromJson(get("/api/messages"), JsonObject.class).getAsJsonObject("uses");
 
         final JsonObject expected = GSON.fromJson("""
-                {"terms.access":{"texts":["smp/welcome"],"documents":["smp/notice"],"blocks":[],"announcements":[],"announcementTemplates":[],"npcs":[]},
-                 "terms.network":{"texts":[],"documents":[],"blocks":["terms.whole"],"announcements":[],"announcementTemplates":[],"npcs":[]},
-                 "terms.whole":{"texts":[],"documents":[],"blocks":[],"announcements":[],"announcementTemplates":[],"npcs":[]}}
+                {"terms.access":{"texts":["smp/welcome"],"documents":["smp/notice"],"blocks":[],"announcements":[],"announcementTemplates":[],"npcs":[],
+                   "places":[{"consumer":"TEXT","id":"smp/welcome","path":"variants/0","language":"en"},
+                             {"consumer":"DOCUMENT","id":"smp/notice","path":"parts/0/lines/0/variants/0","language":"en"}]},
+                 "terms.network":{"texts":[],"documents":[],"blocks":["terms.whole"],"announcements":[],"announcementTemplates":[],"npcs":[],
+                   "places":[{"consumer":"BLOCK","id":"terms.whole","path":"variants/0","language":"en"}]},
+                 "terms.whole":{"texts":[],"documents":[],"blocks":[],"announcements":[],"announcementTemplates":[],"npcs":[],"places":[]}}
                 """, JsonObject.class);
         expected.entrySet().forEach(entry -> assertEquals(entry.getValue(), uses.get(entry.getKey()), entry.getKey()));
     }

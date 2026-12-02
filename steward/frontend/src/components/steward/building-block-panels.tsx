@@ -1,13 +1,12 @@
 import { CaretRightIcon } from "@/components/ui/icons"
-import { Link } from "@tanstack/react-router"
+import { useRouter } from "@tanstack/react-router"
 import { useCallback, useState, type ReactNode } from "react"
 
-import type { AdminBlock, Impact, MessageChanges, Usage } from "@/lib/api"
+import type { AdminBlock, Consumer, MessageChanges, Usage, UsePlace } from "@/lib/api"
 import { notify } from "@/lib/notify"
-import { titleOf } from "@/lib/announcements"
+import { TEMPLATE_ID, titleOf } from "@/lib/announcements"
 import { dateTime } from "@/lib/format"
 import type { Language } from "@/lib/message-text"
-import { npcPath } from "@/lib/npc-paths"
 import {
   useAnnouncements,
   useMessageChanges,
@@ -36,14 +35,15 @@ export function blockUseCount(uses: Usage): number {
   )
 }
 
-function impactHref(item: Impact): string | undefined {
-  const search = new URLSearchParams({ field: item.path, lang: item.language })
-  if (item.consumer === "NPC") return `/npcs/${encodeURIComponent(item.id)}?${search}`
-  if (item.consumer === "ANNOUNCEMENT" || item.consumer === "TEMPLATE") {
-    search.set(item.consumer === "ANNOUNCEMENT" ? "announcement" : "template", item.id)
+/** Where a link to one field of a user of a block lands, when the user lives outside the Translations page. */
+export function placeHref(place: Pick<UsePlace, "consumer" | "id" | "path" | "language">): string | undefined {
+  const search = new URLSearchParams({ field: place.path, lang: place.language })
+  if (place.consumer === "NPC") return `/npcs/${encodeURIComponent(place.id)}?${search}`
+  if (place.consumer === "ANNOUNCEMENT" || place.consumer === "TEMPLATE") {
+    search.set(place.consumer === "ANNOUNCEMENT" ? "announcement" : "template", place.id)
     return `/announcements?${search}`
   }
-  if (item.consumer === "DOCUMENT" && item.id === "discord/announcement") {
+  if (place.consumer === "DOCUMENT" && place.id === TEMPLATE_ID) {
     search.set("template", "base")
     return `/announcements?${search}`
   }
@@ -51,8 +51,16 @@ function impactHref(item: Impact): string | undefined {
 }
 
 /** Shows the rendered effect of a block edit on each field that uses it. */
-export function BlockImpactDiff({ payload }: { payload: MessageChanges | { adminBlock: AdminBlock } | null }) {
-  const impact = useMessageChanges(payload)
+export function BlockImpactDiff({
+  payload,
+  impact: given,
+}: {
+  payload: MessageChanges | { adminBlock: AdminBlock } | null
+  /** The answer the caller already reads for `payload`, so its save guard and this panel show the same. */
+  impact?: ReturnType<typeof useMessageChanges>
+}) {
+  const own = useMessageChanges(given ? null : payload)
+  const impact = given ?? own
   if (!payload) return null
   const data = impact.data
   const items = data?.impacts ?? []
@@ -71,7 +79,7 @@ export function BlockImpactDiff({ payload }: { payload: MessageChanges | { admin
       {items.length > 0 ? (
         <ul className="flex flex-col divide-y border-t">
           {items.map((item) => {
-            const href = impactHref(item)
+            const href = placeHref(item)
             return (
               <li
                 key={`${item.consumer}/${item.id}/${item.path}/${item.language}`}
@@ -124,10 +132,6 @@ function ImpactIssues({ issues }: { issues: string[] }) {
 const USAGE_CHIP_CLASS =
   "inline-flex items-center rounded-md border border-border bg-control px-1.5 py-0.5 text-caption text-foreground transition-colors hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 
-function announcementHref(param: "announcement" | "template", value: number | "base"): string {
-  return `/announcements?${param}=${value}`
-}
-
 /** Resolves human titles for announcements and templates referenced in `BlockUsageInspector`. */
 export function useAnnouncementUsageLabels(uses: Usage | undefined, language: Language) {
   const needed = Boolean(uses && (uses.announcements.length > 0 || (uses.announcementTemplates?.length ?? 0) > 0))
@@ -150,95 +154,93 @@ export function useAnnouncementUsageLabels(uses: Usage | undefined, language: La
   return { resolveAnnouncementLabel, resolveTemplateLabel }
 }
 
-/** Usage inspector showing clickable deep-links with human titles for every user of a building block. */
+/** A chip that opens one user of a block at the field that uses it, in that field's language. */
+function UsageLink({ place, fallback, children }: { place?: UsePlace; fallback: string; children: ReactNode }) {
+  const router = useRouter()
+  return (
+    <a
+      href={(place && placeHref(place)) ?? fallback}
+      lang={place?.language}
+      className={USAGE_CHIP_CLASS}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
+        event.preventDefault()
+        void router.navigate({ href: event.currentTarget.getAttribute("href") ?? fallback })
+      }}
+    >
+      {children}
+    </a>
+  )
+}
+
+/**
+ * Usage inspector showing a chip with a human title for every user of a building block. Each chip opens its user at
+ * the first field that uses the block, in that field's language, as the links of the impact panel do.
+ */
 export function BlockUsageInspector({
   uses,
   resolveLabel,
   onOpenId,
   resolveAnnouncementLabel,
   resolveTemplateLabel,
-  onOpenAnnouncement,
-  onOpenTemplate,
 }: {
   uses: Usage
   resolveLabel: (id: string) => string
-  onOpenId: (id: string) => void
+  /** Opens a text, document or block of the Translations page, in `language` when one is known. */
+  onOpenId: (id: string, language?: Language) => void
   resolveAnnouncementLabel?: (id: number) => string
   resolveTemplateLabel?: (id: number) => string
-  onOpenAnnouncement?: (id: number) => void
-  onOpenTemplate?: (id: number | "base") => void
 }) {
-  const itemIds = [...uses.texts, ...uses.documents, ...uses.blocks]
+  const places = uses.places ?? []
+  const placeOf = (consumer: Consumer, id: string) =>
+    places.find((place) => place.consumer === consumer && place.id === id)
+  const items: { consumer: Consumer; id: string }[] = [
+    ...uses.texts.map((id) => ({ consumer: "TEXT" as const, id })),
+    ...uses.documents.map((id) => ({ consumer: "DOCUMENT" as const, id })),
+    ...uses.blocks.map((id) => ({ consumer: "BLOCK" as const, id })),
+  ]
   const announcementTemplates = uses.announcementTemplates ?? []
   const npcUses = uses.npcs ?? []
-  if (
-    itemIds.length === 0 &&
-    uses.announcements.length === 0 &&
-    announcementTemplates.length === 0 &&
-    npcUses.length === 0
-  ) {
-    return null
-  }
+  if (blockUseCount(uses) === 0) return null
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
       <span className="text-caption text-muted-foreground">{t("steward.texts.used-in")}</span>
       <ul aria-label={t("steward.texts.used-in")} className="flex flex-wrap items-center gap-1">
-        {itemIds.map((id) => (
-          <li key={id}>
-            {id === "discord/announcement" ? (
-              <a
-                href={announcementHref("template", "base")}
-                onClick={(event) => {
-                  if (!onOpenTemplate) return
-                  event.preventDefault()
-                  onOpenTemplate("base")
-                }}
-                className={USAGE_CHIP_CLASS}
-              >
-                {t("steward.announcements.base-template")}
-              </a>
-            ) : (
-              <button type="button" onClick={() => onOpenId(id)} className={USAGE_CHIP_CLASS}>
-                {resolveLabel(id)}
-              </button>
-            )}
-          </li>
-        ))}
+        {items.map(({ consumer, id }) => {
+          const place = placeOf(consumer, id)
+          return (
+            <li key={`${consumer}-${id}`}>
+              {id === TEMPLATE_ID ? (
+                <UsageLink place={place} fallback="/announcements?template=base">
+                  {t("steward.announcements.base-template")}
+                </UsageLink>
+              ) : (
+                <button type="button" onClick={() => onOpenId(id, place?.language)} className={USAGE_CHIP_CLASS}>
+                  {resolveLabel(id)}
+                </button>
+              )}
+            </li>
+          )
+        })}
         {npcUses.map((npc) => (
           <li key={`npc-${npc.id}`}>
-            <Link {...npcPath(npc.id)} className={USAGE_CHIP_CLASS}>
+            <UsageLink place={placeOf("NPC", npc.id)} fallback={`/npcs/${encodeURIComponent(npc.id)}`}>
               {npc.name}
-            </Link>
+            </UsageLink>
           </li>
         ))}
         {uses.announcements.map((id) => (
           <li key={`announcement-${id}`}>
-            <a
-              href={announcementHref("announcement", id)}
-              onClick={(event) => {
-                if (!onOpenAnnouncement) return
-                event.preventDefault()
-                onOpenAnnouncement(id)
-              }}
-              className={USAGE_CHIP_CLASS}
-            >
+            <UsageLink place={placeOf("ANNOUNCEMENT", String(id))} fallback={`/announcements?announcement=${id}`}>
               {resolveAnnouncementLabel ? resolveAnnouncementLabel(id) : t("steward.texts.block-announcement", { id })}
-            </a>
+            </UsageLink>
           </li>
         ))}
         {announcementTemplates.map((id) => (
           <li key={`template-${id}`}>
-            <a
-              href={announcementHref("template", id)}
-              onClick={(event) => {
-                if (!onOpenTemplate) return
-                event.preventDefault()
-                onOpenTemplate(id)
-              }}
-              className={USAGE_CHIP_CLASS}
-            >
+            <UsageLink place={placeOf("TEMPLATE", String(id))} fallback={`/announcements?template=${id}`}>
               {resolveTemplateLabel ? resolveTemplateLabel(id) : t("steward.texts.block-announcement-template", { id })}
-            </a>
+            </UsageLink>
           </li>
         ))}
       </ul>

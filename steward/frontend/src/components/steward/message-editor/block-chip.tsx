@@ -262,7 +262,7 @@ export function BlockChip({
               setOpen(true)
             }}
             className={cn(
-              "mx-px inline-flex cursor-pointer items-center gap-1 rounded-full border border-input bg-control px-1.5 align-baseline text-inline leading-normal whitespace-nowrap text-foreground transition-colors hover:bg-control-hover",
+              "mx-px inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1 overflow-hidden rounded-full border border-input bg-control px-1.5 align-baseline text-inline leading-normal whitespace-nowrap text-foreground transition-colors hover:bg-control-hover",
               "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
             )}
             style={{ textShadow: "none" }}
@@ -270,8 +270,10 @@ export function BlockChip({
             <span aria-hidden className="shrink-0 text-primary-text">
               @
             </span>
-            <span className="max-w-40 truncate font-sans">{preview || parsed.key}</span>
-            {bindingSummary ? <span className="font-mono text-muted-foreground">{bindingSummary}</span> : null}
+            <span className="max-w-40 min-w-0 truncate font-sans">{preview || parsed.key}</span>
+            {bindingSummary ? (
+              <span className="max-w-24 min-w-0 truncate font-mono text-muted-foreground">{bindingSummary}</span>
+            ) : null}
           </button>
         </PopoverTrigger>
       </Hint>

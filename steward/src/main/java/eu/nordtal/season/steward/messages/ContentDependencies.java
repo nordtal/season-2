@@ -119,14 +119,15 @@ public final class ContentDependencies {
                 .map(MessageEntry::key)
                 .forEach(keys::add);
         for (final String key : keys) {
-            final Set<Owner> owners = fields.stream()
+            final Map<Owner, Field> firstFields = new java.util.LinkedHashMap<>();
+            fields.stream()
                     .filter(field -> (field.owner().kind() != Consumer.BLOCK
                                     || !field.owner().id().equals(key))
                             && field.references().stream()
                                     .anyMatch(ref ->
                                             reaches(ref, key, renderer, field.language(), new LinkedHashSet<>())))
-                    .map(Field::owner)
-                    .collect(Collectors.toCollection(LinkedHashSet::new));
+                    .forEach(field -> firstFields.putIfAbsent(field.owner(), field));
+            final Set<Owner> owners = firstFields.keySet();
             result.put(
                     key,
                     new TranslationBlocksApi.Usage(
@@ -143,6 +144,10 @@ public final class ContentDependencies {
                                     .filter(owner -> owner.kind() == Consumer.NPC)
                                     .map(owner -> new TranslationBlocksApi.NpcUse(
                                             java.util.UUID.fromString(owner.id()), owner.label()))
+                                    .toList(),
+                            firstFields.values().stream()
+                                    .map(field -> new TranslationBlocksApi.UsePlace(
+                                            field.owner().kind(), field.owner().id(), field.path(), field.language()))
                                     .toList()));
         }
         return result;

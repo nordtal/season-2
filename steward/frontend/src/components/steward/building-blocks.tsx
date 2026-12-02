@@ -1,5 +1,5 @@
 import { PlusIcon, TrashIcon } from "@/components/ui/icons"
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from "react"
 import { toast } from "sonner"
 
 import type { AdminBlock, AdminBlockDraft, MessageArg, Parameter, TranslationBlock } from "@/lib/api"
@@ -9,6 +9,7 @@ import { languageName } from "@/lib/language-names"
 import { ENGLISH, type Language } from "@/lib/message-text"
 import {
   useDeleteTranslationBlock,
+  useMessageChanges,
   useMessageExamples,
   useMessageSyntax,
   useSaveTranslationBlock,
@@ -116,6 +117,29 @@ function draftFromBlock(block: TranslationBlock, languages: readonly Language[])
 }
 
 /**
+ * Why a block edit may not be saved yet: its effect on the content that uses it is still being read, or it breaks a
+ * field the impact panel lists, named by its user and language. Null when the save may go ahead.
+ */
+export function blockedSave(
+  checked: boolean,
+  impact: Pick<ReturnType<typeof useMessageChanges>, "data" | "isFetching" | "isPlaceholderData">,
+): string | null {
+  if (!checked) return null
+  if (impact.data === undefined || impact.isFetching || impact.isPlaceholderData) {
+    return t("steward.texts.block-checking")
+  }
+  const own = impact.data.issues[0]
+  if (own !== undefined) return t("steward.texts.block-broken", { issue: own })
+  const broken = impact.data.impacts.find((item) => item.issues.length > 0)
+  if (broken === undefined) return null
+  return t("steward.texts.block-breaks", {
+    consumer: broken.label,
+    language: broken.language.toUpperCase(),
+    issue: broken.issues[0] ?? "",
+  })
+}
+
+/**
  * Unified editor for creating or editing an admin-defined building block (`snippets.*`) with EN/DE RichField inputs,
  * inline validation, optional placeholders, live impact diff, usage inspector, version history, and delete.
  */
@@ -133,8 +157,6 @@ export function AdminBlockEditor({
   onOpenId,
   resolveAnnouncementLabel,
   resolveTemplateLabel,
-  onOpenAnnouncement,
-  onOpenTemplate,
 }: {
   /** Undefined when creating a new standalone admin block. */
   block: TranslationBlock | undefined
@@ -148,11 +170,9 @@ export function AdminBlockEditor({
   onSaveAndNext?: () => void
   saveHandleRef?: RefObject<DocumentSaveHandle | null>
   resolveLabel: (id: string) => string
-  onOpenId: (id: string) => void
+  onOpenId: (id: string, language?: Language) => void
   resolveAnnouncementLabel?: (id: number) => string
   resolveTemplateLabel?: (id: number) => string
-  onOpenAnnouncement?: (id: number) => void
-  onOpenTemplate?: (id: number | "base") => void
 }) {
   const isNew = block === undefined
   const orderedLanguages = useMemo(() => [...new Set([ENGLISH, ...languages])], [languages])
@@ -233,7 +253,7 @@ export function AdminBlockEditor({
   const firstError = keyError ?? nameError ?? englishError
   const visibleError =
     (showKeyError ? keyError : null) ?? (showNameError ? nameError : null) ?? (showEnglishError ? englishError : null)
-  const canSave = firstError === null && changed && !save.isPending
+  const canSaveFields = firstError === null && changed && !save.isPending
 
   const blockArgs = useMemo<MessageArg[]>(
     () =>
@@ -277,8 +297,13 @@ export function AdminBlockEditor({
   const removeParameter = (id: number) => syncParameters(paramRows.filter((row) => row.id !== id))
   const addParameter = () => syncParameters([...paramRows, { id: nextParamId++, name: "", kind: "text", example: "" }])
 
-  const inUse = block !== undefined && blockUseCount(block.uses) > 0
+  const useCount = block === undefined ? 0 : blockUseCount(block.uses)
+  const inUse = useCount > 0
+  const inUseId = useId()
+  const impact = useMessageChanges(impactPayload)
+  const saveBlock = blockedSave(impactPayload !== null, impact)
 
+  const canSave = canSaveFields && saveBlock === null
   const submit = useCallback(
     (onDone?: () => void) => {
       setSubmitted(true)
@@ -325,8 +350,6 @@ export function AdminBlockEditor({
               onOpenId={onOpenId}
               resolveAnnouncementLabel={resolveAnnouncementLabel}
               resolveTemplateLabel={resolveTemplateLabel}
-              onOpenAnnouncement={onOpenAnnouncement}
-              onOpenTemplate={onOpenTemplate}
             />
           ) : null}
 
@@ -510,7 +533,7 @@ export function AdminBlockEditor({
             ) : null}
           </section>
 
-          <BlockImpactDiff payload={impactPayload} />
+          <BlockImpactDiff payload={impactPayload} impact={impact} />
 
           {block ? <AdminBlockVersions blockKey={block.key} revision={block.revision ?? undefined} /> : null}
 
@@ -518,21 +541,23 @@ export function AdminBlockEditor({
           {remove.error ? <Failure error={remove.error} write /> : null}
 
           {block ? (
-            <div className="flex items-center justify-end pt-2">
-              <Hint tip={inUse ? t("steward.texts.block-in-use") : t("steward.texts.block-delete")}>
-                <span>
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    size="sm"
-                    disabled={inUse || remove.isPending}
-                    onClick={() => setConfirmDelete(true)}
-                  >
-                    <TrashIcon aria-hidden />
-                    {t("steward.texts.block-delete")}
-                  </Button>
-                </span>
-              </Hint>
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+              {inUse ? (
+                <p id={inUseId} className="text-caption text-muted-foreground">
+                  {t("steward.texts.block-in-use", { count: useCount })}
+                </p>
+              ) : null}
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={inUse || remove.isPending}
+                aria-describedby={inUse ? inUseId : undefined}
+                onClick={() => setConfirmDelete(true)}
+              >
+                <TrashIcon aria-hidden />
+                {t("steward.texts.block-delete")}
+              </Button>
             </div>
           ) : null}
         </div>
@@ -542,7 +567,7 @@ export function AdminBlockEditor({
         scope={{ files: [ADMIN_BLOCKS_FILE], label: t("steward.shell.page", { page: "translations" }) }}
         changes={changed ? 1 : 0}
         saving={save.isPending}
-        error={visibleError}
+        error={visibleError ?? (changed ? saveBlock : null)}
         onDiscard={() => {
           setDraftValue(ADMIN_BLOCKS_FILE, draftKey, undefined)
           if (isNew) onCancelCreate?.()
@@ -678,17 +703,25 @@ export function AdminBlockPreview({
   language: Language
 }) {
   const catalog = useTranslationBlocks()
+  const missing = language !== ENGLISH && ((draft ?? block).texts[language] ?? "").trim() === ""
   const rendered = useMemo(() => {
     if (draft) {
-      const own = draft.texts[language]
-      const raw = (own && own.trim() !== "" ? own : draft.texts[ENGLISH]) ?? ""
+      const raw = (missing ? draft.texts[ENGLISH] : draft.texts[language]) ?? ""
       return renderBlockDraft(raw, draft.parameters ?? [], catalog.data?.blocks ?? [], language)
     }
-    return block.examples[language] ?? block.examples[ENGLISH] ?? block.texts[language] ?? block.texts[ENGLISH] ?? ""
-  }, [block, draft, catalog.data?.blocks, language])
+    const shown = missing ? ENGLISH : language
+    return (
+      [block.examples[shown], block.texts[shown], block.examples[ENGLISH], block.texts[ENGLISH]].find(Boolean) ?? ""
+    )
+  }, [block, draft, catalog.data?.blocks, language, missing])
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
+      {missing ? (
+        <p role="status" className="text-caption text-warning">
+          {t("steward.texts.block-missing-language", { language: languageName(language) })}
+        </p>
+      ) : null}
       <div className="flex flex-col gap-1 rounded-md border border-border bg-card p-3">
         <span className="font-mono text-caption text-muted-foreground">{`{@${block.key}}`}</span>
         <p className="text-body break-words whitespace-pre-wrap text-foreground">{rendered}</p>

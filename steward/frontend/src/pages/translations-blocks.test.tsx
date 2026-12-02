@@ -49,6 +49,7 @@ const fixture = listing(
         npcs: [],
         announcements: [],
         announcementTemplates: [],
+        places: [],
       },
       "terms.network": {
         texts: ["smp/welcome"],
@@ -57,8 +58,17 @@ const fixture = listing(
         npcs: [],
         announcements: [],
         announcementTemplates: [],
+        places: [],
       },
-      "terms.spare": { texts: [], documents: [], blocks: [], npcs: [], announcements: [], announcementTemplates: [] },
+      "terms.spare": {
+        texts: [],
+        documents: [],
+        blocks: [],
+        npcs: [],
+        announcements: [],
+        announcementTemplates: [],
+        places: [],
+      },
     },
   },
 )
@@ -177,6 +187,14 @@ describe("admin building blocks workspace", () => {
             blocks: [],
             announcements: [],
             announcementTemplates: [],
+            places: [
+              {
+                consumer: "NPC",
+                id: "00000000-0000-0000-0000-000000000001",
+                path: "steps/s1/answers/0",
+                language: "de",
+              },
+            ],
             npcs: [{ id: "00000000-0000-0000-0000-000000000001", name: "Runa" }],
           },
         },
@@ -190,7 +208,16 @@ describe("admin building blocks workspace", () => {
     drawWithRouter(<Page />)
     const editor = await openItem("NPC greeting", /^Building blocks/)
     expect(within(editor).getByText("Used once")).toBeTruthy()
-    expect(within(editor).getByRole<HTMLButtonElement>("button", { name: "Delete block" }).disabled).toBe(true)
+    const remove = within(editor).getByRole<HTMLButtonElement>("button", { name: "Delete block" })
+    expect(remove.disabled).toBe(true)
+    expect(remove.getAttribute("aria-describedby")).toBeTruthy()
+    expect(document.getElementById(remove.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
+      "Used in 1 place. Remove that reference before deleting.",
+    )
+    const npc = within(within(editor).getByRole("list", { name: "Used in" })).getByRole("link", { name: "Runa" })
+    expect(npc.getAttribute("href")).toBe(
+      "/npcs/00000000-0000-0000-0000-000000000001?field=steps%2Fs1%2Fanswers%2F0&lang=de",
+    )
   })
 
   it("creates a standalone custom block, shows announcement usage, impact diff and version history", async () => {
@@ -213,6 +240,10 @@ describe("admin building blocks workspace", () => {
             blocks: [],
             announcements: [7],
             announcementTemplates: [3],
+            places: [
+              { consumer: "ANNOUNCEMENT", id: "7", path: "parts/0/lines/0", language: "de" },
+              { consumer: "TEMPLATE", id: "3", path: "parts/1", language: "en" },
+            ],
             npcs: [],
           },
         },
@@ -250,7 +281,15 @@ describe("admin building blocks workspace", () => {
             parameters: [],
             texts,
             examples: texts,
-            uses: { texts: [], documents: [], blocks: [], announcements: [], announcementTemplates: [], npcs: [] },
+            uses: {
+              texts: [],
+              documents: [],
+              blocks: [],
+              announcements: [],
+              announcementTemplates: [],
+              npcs: [],
+              places: [],
+            },
           }
           catalog = { ...catalog, blocks: [...catalog.blocks.filter((b) => b.key !== key), created] }
           return new Response(JSON.stringify(catalog), {
@@ -334,9 +373,11 @@ describe("admin building blocks workspace", () => {
     draw(<Page />)
     const retry = await openItem("Retry line", /^Building blocks/)
     const announcementLink = await within(retry).findByRole("link", { name: "Summer launch" })
-    expect(announcementLink.getAttribute("href")).toBe("/announcements?announcement=7")
+    expect(announcementLink.getAttribute("href")).toBe(
+      "/announcements?field=parts%2F0%2Flines%2F0&lang=de&announcement=7",
+    )
     const templateLink = await within(retry).findByRole("link", { name: "Weekly update" })
-    expect(templateLink.getAttribute("href")).toBe("/announcements?template=3")
+    expect(templateLink.getAttribute("href")).toBe("/announcements?field=parts%2F1&lang=en&template=3")
     expect(within(retry).getByText("Used 4 times")).toBeTruthy()
     expect(within(retry).getByRole<HTMLButtonElement>("button", { name: "Delete block" }).disabled).toBe(true)
 
@@ -402,6 +443,7 @@ describe("admin building blocks workspace", () => {
             blocks: [],
             announcements: [],
             announcementTemplates: [],
+            places: [],
             npcs: [],
           },
         },

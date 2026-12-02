@@ -160,7 +160,22 @@ public interface TranslationsPage {
     MessageRef blockSaved(@Arg("block") @Example("snippets.notice") String block);
 
     @Name("Building block in use")
-    MessageRef blockInUse();
+    MessageRef blockInUse(@Arg("count") @Example("3") int count);
+
+    @Name("Building block uses being checked")
+    MessageRef blockChecking();
+
+    @Name("Building block edit breaks a user")
+    MessageRef blockBreaks(
+            @Arg("consumer") @Example("Welcome") String consumer,
+            @Arg("language") @Example("DE") String language,
+            @Arg("issue") @Example("{name} is not a placeholder of this text.") String issue);
+
+    @Name("Building block edit is broken")
+    MessageRef blockBroken(@Arg("issue") @Example("snippets.notice includes itself in en.") String issue);
+
+    @Name("Building block missing in a language")
+    MessageRef blockMissingLanguage(@Arg("language") @Example("Deutsch") String language);
 
     @Name("Building block key invalid")
     MessageRef blockKeyInvalid();

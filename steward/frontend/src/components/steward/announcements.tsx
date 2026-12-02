@@ -1,3 +1,4 @@
+import { DraftDot } from "@/components/steward/draft-dot"
 import { EyeIcon, EyeSlashIcon, LayoutIcon, ListIcon, PlusIcon } from "@/components/ui/icons"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
@@ -22,27 +23,16 @@ import { EmptyState } from "@/components/steward/empty-state"
 import { SearchField } from "@/components/steward/filter-bar"
 import { DocumentPreview, FrozenDiscordPreview } from "@/components/steward/message-editor/document-preview"
 import { Failure, QueryState } from "@/components/steward/query-state"
-import { Segmented } from "@/components/steward/segmented"
-import { SplitView } from "@/components/steward/split-view"
-import { StatusBadge } from "@/components/steward/status"
+import { CountBadge, StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { useMaxWidth } from "@/components/steward/translations-list"
-import { Badge } from "@/components/ui/badge"
+import { Workspace, useWorkspaceLayout, type WorkspaceScreen } from "@/components/steward/workspace"
 import { Button } from "@/components/ui/button"
-import {
-  ResponsiveDialog,
-  ResponsiveDialogContent,
-  ResponsiveDialogHeader,
-  ResponsiveDialogTitle,
-} from "@/components/ui/responsive-dialog"
 
 /** Which announcement or template is open in the Announcements workspace. */
 export type AnnouncementSelection =
   | { kind: "announcement"; id: number }
   | { kind: "template"; id: number }
   | { kind: "base" }
-
-type MobileScreen = "LIST" | "EDITOR" | "PREVIEW"
 
 const DEFAULT_LANGUAGES = [ENGLISH]
 
@@ -100,12 +90,11 @@ function AnnouncementsView({
 }) {
   const { drafts, sent, templates, defaultChannels, guildId, template, globals } = list
   const languages = list.languages.length > 0 ? list.languages : DEFAULT_LANGUAGES
-  const isPhone = useMaxWidth(767)
-  const isDrawerList = useMaxWidth(1023)
-  const isTogglePreview = useMaxWidth(1279)
+  const layout = useWorkspaceLayout()
+  const { phone: isPhone, drawerList: isDrawerList, togglePreview: isTogglePreview } = layout
   const [previewOpen, setPreviewOpen] = useState(false)
   const [listDrawerOpen, setListDrawerOpen] = useState(false)
-  const [mobileTab, setMobileTab] = useState<{ key: string | undefined; screen: MobileScreen }>()
+  const [mobileTab, setMobileTab] = useState<{ key: string | undefined; screen: WorkspaceScreen }>()
   const editorPane = useRef<HTMLDivElement>(null)
   const focusEditor = useRef<string | undefined>(undefined)
   const [localSelection, setLocalSelection] = useState<AnnouncementSelection>()
@@ -260,9 +249,7 @@ function AnnouncementsView({
             <section aria-label={t("steward.announcements.drafts")} className="flex flex-col gap-1">
               <div className="flex items-center gap-2 px-2 py-1">
                 <h3 className="text-caption font-medium text-muted-foreground">{t("steward.announcements.drafts")}</h3>
-                <Badge variant="secondary" className="h-4 px-1.5 text-badge tabular-nums">
-                  {drafts.length}
-                </Badge>
+                <CountBadge count={drafts.length} />
               </div>
               {drafts.length === 0 ? (
                 <p className="px-2 py-1 text-caption text-muted-foreground">{t("steward.announcements.no-drafts")}</p>
@@ -284,7 +271,7 @@ function AnnouncementsView({
                               <span className="truncate text-label">
                                 <Highlighted words={title(draft)} query={query} />
                               </span>
-                              {isDirty ? <DraftDot /> : null}
+                              {isDirty ? <AnnouncementDraftDot /> : null}
                             </span>
                             <span className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
                               <span>{t("steward.announcements.changed", { time: relative(draft.changed) })}</span>
@@ -309,9 +296,7 @@ function AnnouncementsView({
                 <h3 className="text-caption font-medium text-muted-foreground">
                   {t("steward.announcements.templates")}
                 </h3>
-                <Badge variant="secondary" className="h-4 px-1.5 text-badge tabular-nums">
-                  {templates.length + (template ? 1 : 0)}
-                </Badge>
+                <CountBadge count={templates.length + (template ? 1 : 0)} />
               </div>
               {!showBaseTemplate && filteredTemplates.length === 0 ? (
                 <p className="px-2 py-1 text-caption text-muted-foreground">
@@ -328,7 +313,7 @@ function AnnouncementsView({
                             <span className="truncate text-label">
                               <Highlighted words={template.declaration.title} query={query} />
                             </span>
-                            {baseTemplateDraft !== undefined ? <DraftDot /> : null}
+                            {baseTemplateDraft !== undefined ? <AnnouncementDraftDot /> : null}
                           </span>
                           <span className="text-caption text-muted-foreground">
                             {t("steward.announcements.base-template")}
@@ -351,7 +336,7 @@ function AnnouncementsView({
                               <span className="truncate text-label">
                                 <Highlighted words={entry.name} query={query} />
                               </span>
-                              {isDirty ? <DraftDot /> : null}
+                              {isDirty ? <AnnouncementDraftDot /> : null}
                             </span>
                             <span className="text-caption text-muted-foreground">
                               {t("steward.announcements.changed", { time: relative(entry.changed) })}
@@ -369,9 +354,7 @@ function AnnouncementsView({
               <section aria-label={t("steward.announcements.sent")} className="flex flex-col gap-1">
                 <div className="flex flex-wrap items-center gap-2 px-2 py-1">
                   <h3 className="text-caption font-medium text-muted-foreground">{t("steward.announcements.sent")}</h3>
-                  <Badge variant="secondary" className="h-4 px-1.5 text-badge tabular-nums">
-                    {sent.length}
-                  </Badge>
+                  <CountBadge count={sent.length} />
                   {notEverywhere > 0 ? (
                     <StatusBadge tone="down">
                       {t("steward.announcements.not-everywhere", { count: notEverywhere })}
@@ -395,7 +378,7 @@ function AnnouncementsView({
                                 <span className="truncate text-label">
                                   <Highlighted words={title(each)} query={query} />
                                 </span>
-                                {isDirty ? <DraftDot /> : null}
+                                {isDirty ? <AnnouncementDraftDot /> : null}
                               </span>
                               <span className="text-caption text-muted-foreground tabular-nums">
                                 {dateTime(each.sent)}
@@ -524,85 +507,26 @@ function AnnouncementsView({
     ) : null
 
   return (
-    <div className="flex h-translations-workspace min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-background">
-      {isPhone ? (
-        <>
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3 py-2">
-            <Segmented
-              value={mobileScreen}
-              onChange={(screen) => setMobileTab({ key: openKey, screen })}
-              ariaLabel={t("steward.announcements.tab")}
-              fullWidth
-              options={[
-                { value: "LIST", label: t("steward.texts.open-list") },
-                { value: "EDITOR", label: t("steward.texts.editor"), disabled: !resolved },
-                { value: "PREVIEW", label: t("steward.texts.preview"), disabled: !previewPaneContent },
-              ]}
-            />
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {mobileScreen === "LIST" ? (
-              listNode
-            ) : mobileScreen === "EDITOR" ? (
-              <div
-                ref={editorPane}
-                role="region"
-                aria-label={t("steward.texts.editor")}
-                tabIndex={-1}
-                className="flex min-h-0 flex-1 flex-col"
-              >
-                {editorPaneContent}
-              </div>
-            ) : (
-              previewPaneContent
-            )}
-          </div>
-        </>
-      ) : (
-        <SplitView
-          className="min-h-0 flex-1"
-          sidebar={
-            isDrawerList ? undefined : isTogglePreview && previewOpen && previewPaneContent ? (
-              <div className="flex h-full min-h-0 w-translations-preview flex-col">{previewPaneContent}</div>
-            ) : (
-              <div className="flex h-full min-h-0 w-translations-list flex-col">{listNode}</div>
-            )
-          }
-          inspector={
-            previewPaneContent && (!isTogglePreview || (isDrawerList && previewOpen)) ? (
-              <div className="flex h-80 min-h-0 w-full flex-col lg:h-full lg:w-translations-preview">
-                {previewPaneContent}
-              </div>
-            ) : undefined
-          }
-        >
-          {editorPaneContent}
-        </SplitView>
-      )}
-
-      {!isPhone && isDrawerList ? (
-        <ResponsiveDialog open={listDrawerOpen} onOpenChange={setListDrawerOpen}>
-          <ResponsiveDialogContent showCloseButton={true} className="flex h-list flex-col gap-0 p-0 sm:max-w-md">
-            <ResponsiveDialogHeader className="border-b border-border px-3 py-2.5 pr-10 text-left">
-              <ResponsiveDialogTitle className="text-label font-medium">
-                {t("steward.announcements.tab")}
-              </ResponsiveDialogTitle>
-            </ResponsiveDialogHeader>
-            <div className="min-h-0 flex-1">{listNode}</div>
-          </ResponsiveDialogContent>
-        </ResponsiveDialog>
-      ) : null}
-    </div>
+    <Workspace
+      title={t("steward.announcements.tab")}
+      layout={layout}
+      screen={mobileScreen}
+      onScreenChange={(screen) => setMobileTab({ key: openKey, screen })}
+      previewOpen={previewOpen}
+      listDrawerOpen={listDrawerOpen}
+      onListDrawerOpenChange={setListDrawerOpen}
+      list={listNode}
+      editor={editorPaneContent}
+      preview={previewPaneContent}
+      hasEditor={Boolean(resolved)}
+      hasPreview={Boolean(previewPaneContent)}
+      editorRef={editorPane}
+    />
   )
 }
 
-function DraftDot() {
-  return (
-    <span
-      aria-label={t("steward.texts.status", { status: choice("DRAFT") })}
-      className="size-1.5 shrink-0 rounded-full bg-primary"
-    />
-  )
+function AnnouncementDraftDot() {
+  return <DraftDot label={t("steward.texts.status", { status: choice("DRAFT") })} />
 }
 
 function ListButton({

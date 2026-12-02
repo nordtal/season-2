@@ -2,14 +2,8 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
-import {
-  api,
-  errorMessage,
-  type CaptureReadiness,
-  type CommandAsked,
-  type CommandRun,
-  type ConfigEntry,
-} from "@/lib/api"
+import { api, type CaptureReadiness, type CommandAsked, type CommandRun, type ConfigEntry } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import { finalRun } from "@/lib/queries-commands"
 import { keys } from "@/lib/query-keys"
 import { message, t } from "@/lib/texts"
@@ -72,7 +66,7 @@ export function blockedBy(taker: CaptureReadiness | undefined): string | null {
 
 function withdraw(id: string) {
   api<void>(`/api/commands/${id}`, { method: "DELETE" }).catch((error: unknown) =>
-    toast.error(t("steward.game.take-position-failed"), { description: errorMessage(error) }),
+    notify.failed(error, t("steward.game.take-position-failed")),
   )
 }
 
@@ -140,11 +134,11 @@ export function TakePosition({
           if (current.current !== asked.id) return
           current.current = null
           setWaiting(null)
-          toast.error(t("steward.game.take-position-failed"), { description: errorMessage(error) })
+          notify.failed(error, t("steward.game.take-position-failed"))
         },
       )
     } catch (error) {
-      toast.error(t("steward.game.take-position-failed"), { description: errorMessage(error) })
+      notify.failed(error, t("steward.game.take-position-failed"))
       void client.invalidateQueries({ queryKey: keys.captureReadiness })
     } finally {
       if (!gone.current) setAsking(false)

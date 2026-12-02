@@ -1,0 +1,122 @@
+import { useCallback, useEffect, useRef, type ComponentType, type ReactNode, type SVGProps } from "react"
+import { useLocation, useRouter, useSearch } from "@tanstack/react-router"
+
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { cn } from "@/lib/utils"
+
+/** One tab of a page: its `?tab=` value, its label and the icon of its term. */
+export type PageTab<T extends string> = {
+  value: T
+  label: ReactNode
+  icon?: ComponentType<SVGProps<SVGSVGElement>>
+}
+
+type RouteTabOptions<T extends string> = {
+  /** The tab a page opens on, which the URL never names. */
+  fallback: T
+  /** The tabs this page has now, once known. A link to another tab falls back and replaces the entry. */
+  available?: readonly T[]
+  /** The search keys that survive a switch to a tab, such as the open settings `file`. */
+  keep?: Partial<Record<T, readonly string[]>>
+  /**
+   * Old `#hash` anchors that still open a tab, rewritten to `?tab=` on arrival. An anchor that led to one setting is
+   * rewritten to `?field=` as well, so the page still scrolls to that control.
+   */
+  legacyHashes?: Readonly<Record<string, T | { tab: T; field: string }>>
+}
+
+/**
+ * The open tab of a page as its `?tab=` search value, one of `tabs`. Switching replaces the history entry and drops
+ * every other search key but the ones `keep` names for the next tab.
+ */
+export function useRouteTab<T extends string>(
+  tabs: readonly T[],
+  { fallback, available, keep, legacyHashes }: RouteTabOptions<T>,
+): [T, (next: string) => void] {
+  const search: Record<string, unknown> = useSearch({ strict: false })
+  const hash = useLocation({ select: (location) => location.hash })
+  const pathname = useLocation({ select: (location) => location.pathname })
+  const router = useRouter()
+  /** Every page's own search type differs, so this writes the URL through the router's own serializer. */
+  const replace = useCallback(
+    (next: Record<string, unknown>) => router.history.replace(pathname + router.options.stringifySearch(next)),
+    [router, pathname],
+  )
+  const raw = typeof search.tab === "string" ? search.tab : undefined
+  const named = tabs.find((each) => each === raw)
+  const anchor = legacyHashes?.[hash]
+  const legacy = typeof anchor === "object" ? anchor.tab : anchor
+  const legacyField = typeof anchor === "object" ? anchor.field : undefined
+  const tab = named ?? legacy ?? fallback
+
+  const latest = useRef({ tabs, search, keep, fallback, replace })
+  useEffect(() => {
+    latest.current = { tabs, search, keep, fallback, replace }
+  })
+  /** Stable, so an editor may name it in its own callbacks' dependencies. */
+  const select = useCallback((value: string) => {
+    const { tabs: all, search: now, keep: kept, fallback: home, replace: write } = latest.current
+    const next = all.find((each) => each === value)
+    if (next === undefined) return
+    const carried: Record<string, unknown> = {}
+    for (const key of kept?.[next] ?? []) if (now[key] !== undefined) carried[key] = now[key]
+    write(next === home ? carried : { ...carried, tab: next })
+  }, [])
+
+  useEffect(() => {
+    if (legacy === undefined) return
+    const opened = legacy === fallback ? {} : { tab: legacy }
+    replace(legacyField === undefined ? opened : { ...opened, field: legacyField })
+  }, [legacy, legacyField, fallback, replace])
+
+  /** A tab this page lacks, such as a service without plugins, falls back and replaces the entry. */
+  const missing = available !== undefined && !available.includes(tab)
+  useEffect(() => {
+    if (missing) replace({})
+  }, [missing, replace])
+
+  return [tab, select]
+}
+
+/** The `?field=` of the page: the id of the settings control a link leads to. */
+export function useRouteField(): string | undefined {
+  const search: Record<string, unknown> = useSearch({ strict: false })
+  return typeof search.field === "string" && search.field !== "" ? search.field : undefined
+}
+
+/** The page's tab root: wraps the head and every `TabsContent` so the strip and the panels share one state. */
+export function PageTabs({
+  value,
+  onValueChange,
+  className,
+  children,
+}: {
+  value: string
+  onValueChange: (next: string) => void
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <Tabs value={value} onValueChange={onValueChange} className={cn("gap-2", className)}>
+      {children}
+    </Tabs>
+  )
+}
+
+/** The underlined tab strip that `PageHead` draws below its title. */
+export function PageTabList<T extends string>({ tabs }: { tabs: readonly PageTab<T>[] }) {
+  return (
+    <TabsList variant="line" className="max-sm:flex-wrap max-sm:justify-start max-sm:data-[variant=line]:h-auto">
+      {tabs.map(({ value, label, icon: Icon }) => (
+        <TabsTrigger
+          key={value}
+          value={value}
+          className="px-2 max-sm:h-8 max-sm:flex-none sm:px-3 [&_svg]:max-sm:hidden"
+        >
+          {Icon ? <Icon aria-hidden /> : null}
+          {label}
+        </TabsTrigger>
+      ))}
+    </TabsList>
+  )
+}

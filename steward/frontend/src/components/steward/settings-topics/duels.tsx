@@ -11,7 +11,7 @@ import { TakeInButton } from "@/components/steward/game-groups/take-in"
 import { AreaPlanEditor, starterCorners } from "@/components/steward/settings-kit/area-plan-editor"
 import { PositionField } from "@/components/steward/settings-kit/coordinates"
 import { NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
-import { MasterDetailEditor } from "@/components/steward/settings-kit/master-detail-editor"
+import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
 import {
   extentOf,
   type PlanMarker,
@@ -463,7 +463,8 @@ function DuelKits({ duels }: { duels: SettingGroupState<"smp/duels"> }) {
   }
 
   return (
-    <MasterDetailEditor
+    <ListInspector
+      sticky
       id={fieldId(duels.id, "duel-kits")}
       label={duels.node("duel-kits").label}
       rows={rows}
@@ -565,6 +566,6 @@ function DuelKits({ duels }: { duels: SettingGroupState<"smp/duels"> }) {
           )}
         </div>
       ) : null}
-    </MasterDetailEditor>
+    </ListInspector>
   )
 }

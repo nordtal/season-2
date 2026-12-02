@@ -29,6 +29,11 @@ const NO_WAITING_SHAPE = new Map<string, string>([
       " skeleton rows of their own shape, and HealthDot in components/steward/status.tsx draws its own.",
   ],
   [
+    "components/steward/document-save-bar.tsx",
+    "It draws its SaveBar only for a draft the admin already has, and its drawing only adds the draft's problems to" +
+      " it. Nothing here waits to draw.",
+  ],
+  [
     "components/steward/recreate.tsx",
     "useAskForRun is a mutation, and useAgent only gates the button, whose title says when its state is not" +
       " known yet. Nothing here waits to draw.",

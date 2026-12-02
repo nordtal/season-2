@@ -4,18 +4,19 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
-import { api, errorMessage, type CommandAsked, type Npc, type NpcView } from "@/lib/api"
+import { api, type CommandAsked, type Npc, type NpcView } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import { blankNpc, duplicateNpcDraft } from "@/lib/npc"
 import { npcPath } from "@/lib/npc-paths"
 import { readNpcDraft, setNpcDraft, useNpcDraft, useNpcDraftIds } from "@/lib/npc-drafts"
 import { finalRun } from "@/lib/queries-commands"
 import { useNpcs, useRemoveNpc } from "@/lib/queries-npcs"
-import { useShortcut } from "@/lib/shortcuts"
 import { message, t } from "@/lib/texts"
 import { cutOff } from "@/lib/utils"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { DataTable, type Column, type Sort } from "@/components/steward/data-table"
-import { FilterBar, SearchField } from "@/components/steward/filter-bar"
+import { FilterBar, FilterChoice, FilterMenu, SearchField } from "@/components/steward/filter-bar"
+import { listSearch, useListState, type ListSearch } from "@/lib/list-state"
 import { NpcEditor, npcTitle } from "@/components/steward/npc/editor"
 import { NpcHead } from "@/components/steward/npc/preview"
 import { PageHead } from "@/components/steward/page-head"
@@ -27,7 +28,6 @@ import { NETWORK } from "@/components/steward/settings"
 import { NpcDialogueSettings } from "@/components/steward/settings-topics/npc-dialogue"
 import { Hint, StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { hasOpenMenuOrListbox } from "@/components/steward/translations-preview-pane"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -37,7 +37,6 @@ import {
   ResponsiveDialogTitle,
   ResponsiveDialogTrigger,
 } from "@/components/ui/responsive-dialog"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 /** A row of the list: a published NPC, or the draft of one that was never published. */
 type Row = { id: string; npc: Npc; view?: NpcView; changed: boolean }
@@ -45,12 +44,18 @@ type Row = { id: string; npc: Npc; view?: NpcView; changed: boolean }
 type PageTab = "list" | "defaults"
 
 /** What `/npcs` keeps in its URL. The list is the default and is never written. */
-export function npcsSearch(raw: Record<string, unknown>): { tab?: PageTab; field?: string } {
-  if (raw.tab !== "defaults") return {}
-  return typeof raw.field === "string" && raw.field !== "" ? { tab: "defaults", field: raw.field } : { tab: "defaults" }
-}
+/** The list's one filter in the URL: the world an NPC stands in. */
+const NPC_FILTERS = ["world"] as const
 
-const ALL_WORLDS = "__all__"
+const BY_NAME: Sort = { key: "name", descending: false }
+
+export function npcsSearch(raw: Record<string, unknown>): { tab?: PageTab; field?: string } & ListSearch<"world"> {
+  const list = listSearch(raw, NPC_FILTERS)
+  if (raw.tab !== "defaults") return list
+  return typeof raw.field === "string" && raw.field !== ""
+    ? { ...list, tab: "defaults", field: raw.field }
+    : { ...list, tab: "defaults" }
+}
 
 function Coordinate({ axis, value }: { axis: string; value: number }) {
   return (
@@ -81,15 +86,7 @@ function compareRows(a: Row, b: Row, sort: Sort): number {
 }
 
 /** Keeps one row live with any browser draft edited in another tab. */
-function NpcNameCell({
-  row,
-  linkRef,
-  onFocus,
-}: {
-  row: Row
-  linkRef?: (element: HTMLAnchorElement | null) => void
-  onFocus?: () => void
-}) {
+function NpcNameCell({ row }: { row: Row }) {
   const draft = useNpcDraft(row.id)
   const npc = draft?.npc ?? row.npc
   const title = npcTitle(npc)
@@ -120,13 +117,9 @@ function NpcNameCell({
           }
         >
           <Link
-            ref={linkRef}
             {...npcPath(npc.id)}
             onPointerEnter={checkCut}
-            onFocus={() => {
-              checkCut()
-              onFocus?.()
-            }}
+            onFocus={checkCut}
             className="truncate rounded-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {title}
@@ -255,16 +248,6 @@ export function NpcDetailPage() {
   return <NpcEditor key={id} id={id} />
 }
 
-const INTERACTIVE_ENTER =
-  'button, a, input, select, textarea, [role="button"], [role="menuitem"], [role="option"], [role="tab"]'
-
-function isNpcListEnterTarget(target: EventTarget | null): boolean {
-  if (hasOpenMenuOrListbox(target)) return false
-  if (target === null || target === document.body || target === document.documentElement) return true
-  if (!(target instanceof HTMLElement)) return false
-  return target.closest(INTERACTIVE_ENTER) === null
-}
-
 /** Every NPC of the game, and drafts of unpublished ones, with search, world filter, sorting and keyboard navigation. */
 function NpcList() {
   const npcs = useNpcs()
@@ -273,11 +256,10 @@ function NpcList() {
   const client = useQueryClient()
   const remove = useRemoveNpc()
   const searchRef = useRef<HTMLInputElement>(null)
-  const rowLinks = useRef(new Map<string, HTMLAnchorElement>())
-  const [query, setQuery] = useState("")
-  const [world, setWorld] = useState(ALL_WORLDS)
-  const [sort, setSort] = useState<Sort>({ key: "name", descending: false })
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const listRef = useRef<HTMLElement>(null)
+  const list = useListState({ filters: NPC_FILTERS, sort: BY_NAME })
+  const { q: query, sort } = list
+  const world = list.filter("world")
   const [deleting, setDeleting] = useState<Row | null>(null)
 
   const open = (id: string) => void navigate(npcPath(id))
@@ -310,86 +292,12 @@ function NpcList() {
     const needle = query.trim().toLowerCase()
     return allRows
       .filter((row) => {
-        if (world !== ALL_WORLDS && row.npc.place.world.trim() !== world) return false
+        if (world !== "" && row.npc.place.world.trim() !== world) return false
         if (needle !== "" && !haystackOf(row.npc).includes(needle)) return false
         return true
       })
       .toSorted((a, b) => compareRows(a, b, sort))
   }, [allRows, query, world, sort])
-
-  const activeId = useMemo(() => {
-    if (visibleRows.length === 0) return null
-    if (selectedId && visibleRows.some((row) => row.id === selectedId)) return selectedId
-    return null
-  }, [selectedId, visibleRows])
-
-  const selectRow = (id: string) => {
-    setSelectedId(id)
-    rowLinks.current.get(id)?.focus()
-  }
-
-  const moveSelection = (delta: number) => {
-    if (visibleRows.length === 0) return
-    const current = activeId ? visibleRows.findIndex((row) => row.id === activeId) : -1
-    const next =
-      current < 0
-        ? delta > 0
-          ? 0
-          : visibleRows.length - 1
-        : Math.max(0, Math.min(visibleRows.length - 1, current + delta))
-    selectRow(visibleRows[next].id)
-  }
-
-  useShortcut({
-    id: "npcs.search",
-    keys: "/",
-    label: t("steward.npcs.shortcut-search"),
-    scope: "List",
-    when: (event) => !hasOpenMenuOrListbox(event.target),
-    run: () => searchRef.current?.focus(),
-  })
-  useShortcut({
-    id: "npcs.next",
-    keys: "ArrowDown",
-    label: t("steward.npcs.shortcut-list-nav"),
-    scope: "List",
-    when: (event) => !hasOpenMenuOrListbox(event.target),
-    run: () => moveSelection(1),
-  })
-  useShortcut({
-    id: "npcs.prev",
-    keys: "ArrowUp",
-    label: t("steward.npcs.shortcut-list-nav"),
-    scope: "List",
-    when: (event) => !hasOpenMenuOrListbox(event.target),
-    run: () => moveSelection(-1),
-  })
-  useShortcut({
-    id: "npcs.next-j",
-    keys: "j",
-    label: t("steward.npcs.shortcut-list-nav"),
-    scope: "List",
-    when: (event) => !hasOpenMenuOrListbox(event.target),
-    run: () => moveSelection(1),
-  })
-  useShortcut({
-    id: "npcs.prev-k",
-    keys: "k",
-    label: t("steward.npcs.shortcut-list-nav"),
-    scope: "List",
-    when: (event) => !hasOpenMenuOrListbox(event.target),
-    run: () => moveSelection(-1),
-  })
-  useShortcut({
-    id: "npcs.open",
-    keys: "Enter",
-    label: t("steward.npcs.shortcut-list-open"),
-    scope: "List",
-    when: (event) => activeId !== null && isNpcListEnterTarget(event.target),
-    run: () => {
-      if (activeId) open(activeId)
-    },
-  })
 
   const playNpc = async (npc: Npc) => {
     try {
@@ -399,7 +307,7 @@ function NpcList() {
       if (run.status === "REFUSED" || run.status === "EXPIRED") toast.error(t("steward.answer.take-in-offline"))
       else toast.error(t("steward.npcs.not-played"), { description: run.result ? message(run.result) : undefined })
     } catch (error) {
-      toast.error(t("steward.npcs.not-played"), { description: errorMessage(error) })
+      notify.failed(error, t("steward.npcs.not-played"))
     }
   }
 
@@ -433,16 +341,7 @@ function NpcList() {
       sortKey: "name",
       phone: { line: 1, side: "wide" },
       waiting: <SkeletonText width="long" className="max-w-40" />,
-      render: (row) => (
-        <NpcNameCell
-          row={row}
-          linkRef={(element) => {
-            if (element) rowLinks.current.set(row.id, element)
-            else rowLinks.current.delete(row.id)
-          }}
-          onFocus={() => setSelectedId(row.id)}
-        />
-      ),
+      render: (row) => <NpcNameCell row={row} />,
     },
     {
       head: t("steward.npcs.place"),
@@ -496,22 +395,22 @@ function NpcList() {
   ]
 
   return (
-    <section className="flex flex-col gap-4">
+    <section ref={listRef} className="flex flex-col gap-4">
       <FilterBar>
         <SearchField
           inputRef={searchRef}
           value={query}
-          onValueChange={setQuery}
+          onValueChange={list.setQ}
           shortcut="/"
           label={t("steward.npcs.search")}
           placeholder={t("steward.npcs.search-hint")}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
-              if (query !== "") setQuery("")
+              if (query !== "") list.setQ("")
               else searchRef.current?.blur()
             } else if (event.key === "ArrowDown" && visibleRows.length > 0) {
               event.preventDefault()
-              selectRow(visibleRows[0].id)
+              listRef.current?.querySelector<HTMLElement>("tbody tr a[href]")?.focus()
             } else if (event.key === "Enter" && visibleRows.length > 0) {
               event.preventDefault()
               open(visibleRows[0].id)
@@ -519,19 +418,14 @@ function NpcList() {
           }}
         />
         {worlds.length > 0 ? (
-          <Select value={world} onValueChange={setWorld}>
-            <SelectTrigger aria-label={t("steward.npcs.world-filter")} className="w-40">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_WORLDS}>{t("steward.npcs.all-worlds")}</SelectItem>
-              {worlds.map((name) => (
-                <SelectItem key={name} value={name}>
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <FilterMenu active={list.active}>
+            <FilterChoice
+              label={t("steward.npcs.world-filter")}
+              value={world}
+              onValueChange={(next) => list.setFilter("world", next)}
+              options={worlds.map((name) => ({ value: name, label: name }))}
+            />
+          </FilterMenu>
         ) : null}
       </FilterBar>
 
@@ -546,10 +440,10 @@ function NpcList() {
             rows={views === undefined ? undefined : visibleRows}
             rowKey={(row) => row.id}
             waiting={4}
-            selectedKey={activeId}
             sort={sort}
-            onSortChange={setSort}
+            onSortChange={list.setSort}
             onRowClick={(row) => open(row.id)}
+            keyboard={{ searchRef }}
           />
         )}
       </QueryState>

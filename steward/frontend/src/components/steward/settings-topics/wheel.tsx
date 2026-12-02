@@ -10,7 +10,7 @@ import { TakeInButton } from "@/components/steward/game-groups/take-in"
 import { TakePosition } from "@/components/steward/game-groups/take-position"
 import { NumberBox, NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { ListEditor } from "@/components/steward/settings-kit/list-editor"
-import { MasterDetailEditor } from "@/components/steward/settings-kit/master-detail-editor"
+import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { ReferencePicker } from "@/components/steward/reference-picker"
@@ -194,7 +194,8 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
     )
   }
   return (
-    <MasterDetailEditor
+    <ListInspector
+      sticky
       id={fieldId(wheel.id, "wheel-prizes")}
       label={wheel.node("wheel-prizes").label}
       rows={rows}
@@ -285,6 +286,6 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
         <TextSetting group={wheel} path={at("structure")} mono width="full" className="col-span-2" />
         <TextSetting group={wheel} path={at("data")} mono width="full" className="col-span-2" />
       </div>
-    </MasterDetailEditor>
+    </ListInspector>
   )
 }

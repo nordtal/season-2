@@ -252,6 +252,7 @@ describe("the Character tab", () => {
     const { publish } = openCharacter()
     const character = await screen.findByRole("tab", { name: "Character" })
     fireEvent.mouseDown(character, { button: 0 })
+    await screen.findByRole("textbox", { name: "X" })
     const publishButton = screen.getByRole<HTMLButtonElement>("button", { name: "Publish" })
     expect(publishButton.disabled).toBe(false)
     for (const label of ["X", "Y", "Z", "Facing"]) {
@@ -261,9 +262,11 @@ describe("the Character tab", () => {
       expect(publishButton.disabled).toBe(true)
     }
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Dialogue" }), { button: 0 })
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "X" })).toBeNull())
     fireEvent.click(publishButton)
     expect(publish).not.toHaveBeenCalled()
     fireEvent.mouseDown(character, { button: 0 })
+    await screen.findByRole("textbox", { name: "X" })
     for (const label of ["X", "Y", "Z", "Facing"]) {
       const coord = screen.getByRole<HTMLInputElement>("textbox", { name: label })
       expect(coord.value).toBe("oops")

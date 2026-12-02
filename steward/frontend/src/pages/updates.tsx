@@ -18,14 +18,14 @@ import { Panel } from "@/components/steward/panel"
 import { RowActions } from "@/components/steward/row-actions"
 import { RunRail } from "@/components/steward/run-rail"
 import { Stat } from "@/components/steward/stat"
-import { AlertCue, AlertsUnavailableBadge, AvailableBadge, Tip } from "@/components/steward/status"
+import { AlertCue, AlertsUnavailableBadge, Status, Tip } from "@/components/steward/status"
 import { Failure, QueryState, Skeleton } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/steward/data-table"
 import { AskButton } from "@/pages/operations"
 
 /**
- * The updates page: a header, three numbers and the lists. `update.at` is empty by default and schedules the same request that the button writes.
+ * The updates panel: a header, three numbers and the lists. `update.at` is empty by default and schedules the same request that the button writes.
  */
 export function AvailableOperations() {
   const available = useAvailable()
@@ -256,7 +256,7 @@ function Available() {
                     end: true,
                     phone: { line: 1, side: "end" },
                     waiting: <Skeleton className="ml-auto h-5 w-20 rounded-full" />,
-                    render: (change) => <AvailableBadge status={change.status} />,
+                    render: (change) => <Status domain="artifact" value={change.status} />,
                   },
                 ]}
               />

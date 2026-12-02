@@ -530,9 +530,6 @@ public interface NpcsPage {
     @Name("World filter")
     MessageRef worldFilter();
 
-    @Name("All worlds")
-    MessageRef allWorlds();
-
     @Name("Row actions for an NPC")
     MessageRef actionsOf(@Arg("name") @Example("Warden Runa") String name);
 
@@ -559,15 +556,6 @@ public interface NpcsPage {
 
     @Name("No matching NPCs")
     MessageRef noMatch();
-
-    @Name("Shortcut: focus search")
-    MessageRef shortcutSearch();
-
-    @Name("Shortcut: move list selection")
-    MessageRef shortcutListNav();
-
-    @Name("Shortcut: open selected NPC")
-    MessageRef shortcutListOpen();
 
     /** A tab of the editor. */
     enum Tab {

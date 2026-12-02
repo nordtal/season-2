@@ -1,7 +1,8 @@
 import { ArrowDownIcon, ArrowUpIcon } from "@/components/ui/icons"
-import { useEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react"
+import { useEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react"
 import { cn } from "@/lib/utils"
 
+import { useListKeyboard } from "@/lib/list-keyboard"
 import { t } from "@/lib/texts"
 import { SkeletonText } from "@/components/steward/query-state"
 import { Hint } from "@/components/steward/status"
@@ -60,7 +61,8 @@ function lines<T>(columns: Column<T>[], row?: T): number {
 /**
  * Every list in Steward. Below `--container-rows` each row is a card whose values sit in the slots their columns name.
  *
- * While `rows` is undefined it draws `waiting` rows of each column's `waiting`.
+ * While `rows` is undefined it draws `waiting` rows of each column's `waiting`. The page's one main list sets
+ * `keyboard`, so `J` and `K` walk its rows, `Enter` opens the selected one and `/` focuses `keyboard.searchRef`.
  */
 export function DataTable<T>({
   columns,
@@ -71,6 +73,7 @@ export function DataTable<T>({
   selectedKey,
   sort,
   onSortChange,
+  keyboard,
 }: {
   columns: Column<T>[]
   rows: T[] | undefined
@@ -80,20 +83,31 @@ export function DataTable<T>({
   selectedKey?: string | number | null
   sort?: Sort
   onSortChange?: (sort: Sort) => void
+  keyboard?: { searchRef?: RefObject<HTMLInputElement | null> }
 }) {
   const cardLines: CSSProperties & { "--phone-lines": number } = { "--phone-lines": lines(columns) }
   // The pointer that pressed last, as the tooltip reads it: a click itself does not say so in every browser.
   const pressedBy = useRef("")
   const selectedRowRef = useRef<HTMLTableRowElement | null>(null)
+  const [keyed, setKeyed] = useListKeyboard({
+    rows,
+    rowKey,
+    onOpen: (row) => onRowClick?.(row),
+    searchRef: keyboard?.searchRef,
+    enabled: keyboard !== undefined && onRowClick !== undefined,
+    onSelect: () => (focusSelected.current = true),
+  })
+  /** A key moved the selection, so the row takes the focus once it renders as selected. */
+  const focusSelected = useRef(false)
+  const shownKey = selectedKey ?? keyed
   useEffect(() => {
-    if (
-      selectedKey !== undefined &&
-      selectedKey !== null &&
-      typeof selectedRowRef.current?.scrollIntoView === "function"
-    ) {
-      selectedRowRef.current.scrollIntoView({ block: "nearest" })
-    }
-  }, [selectedKey])
+    const row = selectedRowRef.current
+    if (shownKey === null || row === null) return
+    if (typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest" })
+    if (!focusSelected.current) return
+    focusSelected.current = false
+    ;(row.querySelector<HTMLElement>("a[href]") ?? row).focus()
+  }, [shownKey])
   const sortableColumns = columns.filter(
     (column): column is Column<T> & { sortKey: string } => column.sortKey !== undefined,
   )
@@ -154,7 +168,7 @@ export function DataTable<T>({
               ))
             : rows.map((row) => {
                 const key = rowKey(row)
-                const selected = selectedKey !== undefined && selectedKey !== null && key === selectedKey
+                const selected = shownKey !== null && key === shownKey
                 const rowCardLines: CSSProperties & { "--phone-lines": number } = {
                   "--phone-lines": lines(columns, row),
                 }
@@ -165,6 +179,8 @@ export function DataTable<T>({
                     style={rowCardLines}
                     aria-selected={selected || undefined}
                     data-selected={selected ? "" : undefined}
+                    tabIndex={keyboard && selected ? -1 : undefined}
+                    onFocus={keyboard ? () => setKeyed(key) : undefined}
                     className={cn(onRowClick && "cursor-pointer", selected && "bg-control")}
                     onPointerDown={onRowClick ? (event) => (pressedBy.current = event.pointerType) : undefined}
                     onClick={

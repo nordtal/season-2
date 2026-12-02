@@ -129,6 +129,15 @@ public interface ServicePage {
     @Name("Recreate title")
     MessageRef recreateTitle(@Arg("service") @Example("smp") String service);
 
+    @Name("Restart pending")
+    MessageRef restartPending();
+
+    @Name("Restart pending detail")
+    MessageRef restartPendingDetail(@Arg("service") @Example("SMP") String service);
+
+    @Name("Apply and restart")
+    MessageRef applyAndRestart();
+
     @Name("Agent silent")
     MessageRef agentSilent();
 

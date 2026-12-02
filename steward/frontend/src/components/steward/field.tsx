@@ -2,7 +2,7 @@ import { InfoIcon } from "@/components/ui/icons"
 import { cloneElement, isValidElement, useId, type ReactNode } from "react"
 
 import { Hint } from "@/components/steward/status"
-import { t } from "@/lib/texts"
+import { DraftDot } from "@/components/steward/draft-dot"
 import { cn } from "@/lib/utils"
 
 export type FieldWidth = "xs" | "sm" | "md" | "lg" | "full"
@@ -88,9 +88,7 @@ export function Field({
         <label htmlFor={fieldId} className="truncate text-label font-medium text-foreground">
           {label}
         </label>
-        {changed ? (
-          <span aria-label={t("steward.settings.changed")} className="size-1.5 shrink-0 rounded-full bg-primary" />
-        ) : null}
+        {changed ? <DraftDot /> : null}
         {hint ? (
           <Hint tip={hint}>
             <span

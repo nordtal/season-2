@@ -16,7 +16,7 @@ import { SearchField } from "@/components/steward/filter-bar"
 import { ListRow } from "@/components/steward/list-row"
 import type { MessageDraft } from "@/components/steward/message-editor/message-editor"
 import { Segmented } from "@/components/steward/segmented"
-import { DraftDot } from "@/components/steward/settings-view"
+import { DraftDot } from "@/components/steward/draft-dot"
 import { ServiceName } from "@/components/steward/service-name"
 import { Hint, StatusBadge } from "@/components/steward/status"
 import { SERVICE_ICON, TERM_ICON } from "@/components/steward/term-icons"
@@ -728,21 +728,4 @@ export function liveDraftStatus(
 
 export function documentFor(model: TextsModel, card: PageCard & { kind: "document" }): Document {
   return model.drafts[documentId(card.view.declaration)] ?? documentOf(card.view)
-}
-
-/** Tracks a media query. Using `max-width` keeps jsdom (where `matchMedia` always returns false) on desktop layout. */
-export function useMaxWidth(maxPx: number): boolean {
-  const query = `(max-width: ${maxPx}px)`
-  const [matches, setMatches] = useState(() =>
-    typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(query).matches : false,
-  )
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined
-    const media = window.matchMedia(query)
-    const update = () => setMatches(media.matches)
-    update()
-    media.addEventListener("change", update)
-    return () => media.removeEventListener("change", update)
-  }, [query])
-  return matches
 }

@@ -10,6 +10,7 @@ import { useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
 import type { AnnouncementCreated, AnnouncementView, Document, DocumentValue, DocumentView } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import {
   announcementDraftKey,
   clearSavedAnnouncementDraft,
@@ -17,6 +18,7 @@ import {
   setAnnouncementDraft,
   setSentAnnouncementDraft,
   useAnnouncementDraft,
+  useAnnouncementScope,
   useSentAnnouncementDraft,
 } from "@/lib/announcement-drafts"
 import { channelsOf, missing, same, titleOf, viewFor } from "@/lib/announcements"
@@ -35,7 +37,7 @@ import {
 } from "@/lib/queries"
 import { choice, t } from "@/lib/texts"
 import { SaveTemplateDialog, ScheduleDialog } from "@/components/steward/announcement-dialogs"
-import { DeliveryPills } from "@/components/steward/announcement-templates"
+import { DeliveryPills, Where } from "@/components/steward/announcement-templates"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import type { PartPath } from "@/lib/document-edit"
 import { DocumentEditor } from "@/components/steward/document-editor"
@@ -252,6 +254,8 @@ function DraftItem({
     clearSavedAnnouncementDraft(announcementDraftKey(announcement.id), stored)
     return revision
   }
+  const saveNow = () => void saved().then(() => notify.saved(t("steward.announcements.saved")))
+  useAnnouncementScope(changed && !scheduled, () => !busy && saveNow(), discard)
   const openSchedule = () => {
     schedule.reset()
     setScheduling(true)
@@ -297,7 +301,7 @@ function DraftItem({
                   onSaveTemplate={() => onSaveTemplate(document)}
                   onDuplicate={onDuplicate}
                   onDiscard={discard}
-                  onSave={() => void saved().then(() => toast.success(t("steward.announcements.saved")))}
+                  onSave={saveNow}
                   onSchedule={openSchedule}
                   onCancelSchedule={cancelSchedule}
                   onSend={() => setAsking(true)}
@@ -337,7 +341,7 @@ function DraftItem({
                   onSaveTemplate={() => onSaveTemplate(document)}
                   onDuplicate={onDuplicate}
                   onDiscard={discard}
-                  onSave={() => void saved().then(() => toast.success(t("steward.announcements.saved")))}
+                  onSave={saveNow}
                   onSchedule={openSchedule}
                   onCancelSchedule={cancelSchedule}
                   onSend={() => setAsking(true)}
@@ -784,15 +788,6 @@ function SentItem({
       </div>
     </div>
   )
-}
-
-/** The channels a send posts in, by their names where the guild's list knows them. */
-function Where({ channels }: { channels: Record<string, string> }) {
-  const guild = useGuildChannels()
-  const named = Object.values(channels).map(
-    (id) => `#${guild.data?.entries.find((entry) => entry.id === id)?.name ?? id}`,
-  )
-  return <>{t("steward.announcements.where", { channels: named.join(", ") })}</>
 }
 
 export { DeliveryPills }

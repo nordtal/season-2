@@ -71,9 +71,9 @@ async function sections(page: Page): Promise<Record<string, string[]>> {
 }
 
 const NORDTAL_SECTIONS: Record<string, string[]> = {
-  World: ["Border", "Spawn", "Worlds and distances"],
-  Play: ["Duels", "Gameplay"],
-  Rewards: ["Awards", "Milestones", "Wheel"],
+  World: ["Worlds and distances", "Border", "Spawn"],
+  Play: ["Gameplay", "Duels"],
+  Rewards: ["Milestones", "Awards", "Wheel"],
   Appearance: ["Nametags"],
 }
 

@@ -13,15 +13,17 @@ import {
   type DocumentView,
 } from "@/lib/api"
 import {
+  ANNOUNCEMENTS_FILE,
   clearSavedAnnouncementDraft,
   setTemplateDraft,
   templateDraftKey,
   useTemplateDraft,
 } from "@/lib/announcement-drafts"
 import { draftFromTemplate, same, TEMPLATE, viewFor } from "@/lib/announcements"
+import { notify } from "@/lib/notify"
 import { documentOf } from "@/lib/documents"
 import { advanceContentDraftRevision, contentDraftRevision, editContentDraft } from "@/lib/content-draft-revisions"
-import { clearSavedDraft, useDraft } from "@/lib/drafts"
+import { clearSavedDraft, DOCUMENTS_FILE, useDraft } from "@/lib/drafts"
 import { dateTime } from "@/lib/format"
 import { languageName } from "@/lib/language-names"
 import type { Language } from "@/lib/message-text"
@@ -29,6 +31,7 @@ import {
   useDeleteAnnouncementTemplate,
   useDocumentDrawing,
   useDocumentSaving,
+  useGuildChannels,
   useSaveAnnouncementTemplate,
 } from "@/lib/queries"
 import { t } from "@/lib/texts"
@@ -45,7 +48,6 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
-const DOCUMENTS_FILE = "documents"
 const BASE_DOCUMENT_ID = `${TEMPLATE.namespace}/${TEMPLATE.name}`
 
 function isDocumentRecord(value: unknown): value is Record<string, Document> {
@@ -123,7 +125,7 @@ export function TemplateItem({
       {
         onSuccess: () => {
           clearSavedAnnouncementDraft(templateDraftKey(entry.id), stored)
-          toast.success(t("steward.announcements.template-saved"))
+          notify.saved(t("steward.announcements.template-saved"))
         },
       },
     )
@@ -190,6 +192,7 @@ export function TemplateItem({
       </div>
 
       <SaveBar
+        scope={{ files: [ANNOUNCEMENTS_FILE], label: t("steward.shell.page", { page: "announcements" }) }}
         changes={changed ? 1 : 0}
         saving={save.isPending}
         error={changed && trimmedName === "" ? t("steward.texts.block-name-required") : undefined}
@@ -372,4 +375,13 @@ export function DeliveryPills({ announcement, short }: { announcement: Announcem
       })}
     </ul>
   )
+}
+
+/** The channels a send posts in, by their names where the guild's list knows them. */
+export function Where({ channels }: { channels: Record<string, string> }) {
+  const guild = useGuildChannels()
+  const named = Object.values(channels).map(
+    (id) => `#${guild.data?.entries.find((entry) => entry.id === id)?.name ?? id}`,
+  )
+  return <>{t("steward.announcements.where", { channels: named.join(", ") })}</>
 }

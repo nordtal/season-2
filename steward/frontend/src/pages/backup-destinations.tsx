@@ -2,7 +2,8 @@ import { useEffect, useRef } from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { toast } from "sonner"
 
-import { errorMessage, type BackupAccount, type BackupDestinations, type BackupSeries } from "@/lib/api"
+import { type BackupAccount, type BackupDestinations, type BackupSeries } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import { bytes } from "@/lib/format"
 import {
   useAlerts,
@@ -109,8 +110,8 @@ function SeriesCopy({ series, accounts }: { series: BackupSeries; accounts: Back
         onValueChange={(value) =>
           choose
             .mutateAsync({ series: series.series, accountId: value === NONE ? null : value })
-            .then(() => toast.success(t("steward.backups.destination-saved")))
-            .catch((failure: unknown) => toast.error(errorMessage(failure)))
+            .then(() => notify.saved(t("steward.backups.destination-saved")))
+            .catch((failure: unknown) => notify.failed(failure))
         }
       >
         <SelectTrigger id={id} className="w-full">
@@ -169,7 +170,7 @@ function Accounts({ destinations }: { destinations: BackupDestinations }) {
             connect
               .mutateAsync()
               .then((start) => window.location.assign(start.authorizeUrl))
-              .catch((failure: unknown) => toast.error(errorMessage(failure)))
+              .catch((failure: unknown) => notify.failed(failure))
           }
         >
           {t("steward.backups.connect")}
@@ -230,7 +231,7 @@ function RecoveryButton({ accountId, series }: { accountId: string; series: stri
         recovery
           .mutateAsync({ accountId, series })
           .then((file) => save(file.name, file.text))
-          .catch((failure: unknown) => toast.error(errorMessage(failure)))
+          .catch((failure: unknown) => notify.failed(failure))
       }
     >
       {t("steward.backups.recovery", { series })}

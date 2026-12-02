@@ -1,7 +1,7 @@
 import type { ConfigLocation } from "@/lib/api"
 import type { Language } from "@/lib/message-text"
 import { isGroupId, leafPaths, nodeAt, settingGroup, valueAt, type SettingNode } from "@/lib/setting-groups"
-import { topicOfGroup } from "@/lib/settings-registry"
+import { topicOfField } from "@/lib/settings-registry"
 import { t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 
@@ -72,8 +72,6 @@ export function indexSettings(
   for (const location of locations) {
     if (!isGroupId(location.path)) continue
     const group = settingGroup(location.path)
-    const topic = topicOfGroup(location.path)
-    const topicTitle = topic ? t(topic.title) : undefined
     const matchesService = rankValue(searchValue(location.service, serviceTitle(location.service)), query) > 0
     const pinned = new Set(location.environment)
     const envOverrides = location.environmentOverrides ?? {}
@@ -99,7 +97,7 @@ export function indexSettings(
         envVariable: envInfo?.variable || undefined,
         changed,
         trail: trailOf(group.schema, path),
-        topicTitle,
+        topicTitle: topicTitleOf(location.path, path),
       }
       if (!query || matchesService || matchesQuery(entry, query)) hits.push({ kind: "config", location, entry })
     }
@@ -107,10 +105,30 @@ export function indexSettings(
   return hits
 }
 
+/** The palette's settings filters: a token typed before the query narrows the hits to changed or pinned settings. */
+export const SETTINGS_FILTERS = [
+  { token: "is:changed", label: "steward.shell.changed-settings" },
+  { token: "is:env", label: "steward.shell.environment-settings" },
+] as const
+
+/** Splits what was typed into the palette into its settings filters and the text that remains. */
+export function parseSettingsQuery(query: string): { text: string; changedOnly: boolean; envOnly: boolean } {
+  const words = query.trim().split(/\s+/)
+  const changedOnly = words.includes("is:changed")
+  const envOnly = words.includes("is:env")
+  const text = words.filter((word) => word !== "is:changed" && word !== "is:env").join(" ")
+  return { text, changedOnly, envOnly }
+}
+
 /** Finds the settings of the listed groups. A setting's value is its group's change, else its default. */
 export function searchAcross(locations: readonly ConfigLocation[], query: string): ConfigSettingsHit[] {
   if (!query.trim()) return []
   return indexSettings(locations, { query })
+}
+
+function topicTitleOf(group: string, path: string): string | undefined {
+  const topic = topicOfField(group, path)
+  return topic ? t(topic.title) : undefined
 }
 
 function trailOf(schema: SettingNode, path: string): string[] {
@@ -176,36 +194,9 @@ export function rankHits(hits: ConfigSettingsHit[], query: string): ConfigSettin
   )
 }
 
-export type PendingJump = { file: string; path: string }
-
-/**
- * A module-level map, because the palette and the service page that it opens are never mounted together.
- */
-const pendingJumps = new Map<string, PendingJump>()
-
-/** Subscribers, because a jump to an open page remounts nothing. */
-const jumpSubscribers = new Set<() => void>()
-
-export function setPendingJump(service: string, jump: PendingJump): void {
-  pendingJumps.set(service, jump)
-  jumpSubscribers.forEach((subscriber) => subscriber())
-}
-
-/** Notifies `listener` on every config jump. The caller filters by service. */
-export function onPendingJump(listener: () => void): () => void {
-  jumpSubscribers.add(listener)
-  return () => jumpSubscribers.delete(listener)
-}
-
-export function takePendingJump(service: string): PendingJump | undefined {
-  const jump = pendingJumps.get(service)
-  pendingJumps.delete(service)
-  return jump
-}
-
 export type PendingTextJump = { id: string; language: Language }
 
-/** One slot, because there is one Translations page. It is kept apart from {@link PendingJump}. */
+/** One slot, because there is one Translations page. */
 let pendingTextJump: PendingTextJump | undefined
 
 /** Subscribers, because the Translations page may already be open. */

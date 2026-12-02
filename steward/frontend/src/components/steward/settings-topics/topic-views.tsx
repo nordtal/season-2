@@ -16,11 +16,13 @@ import { MilestonesSettings } from "@/components/steward/settings-topics/milesto
 import { NametagsSettings } from "@/components/steward/settings-topics/nametags"
 import { NpcDialogueSettings } from "@/components/steward/settings-topics/npc-dialogue"
 import { PrestigeSettings } from "@/components/steward/settings-topics/prestige"
-import { PricesSettings } from "@/components/steward/settings-topics/prices"
+import { PaymentSettings } from "@/components/steward/settings-topics/payments"
 import { ProxyGateSettings } from "@/components/steward/settings-topics/proxy-gate"
 import { SeasonSettings } from "@/components/steward/settings-topics/season"
 import { SpawnSettings } from "@/components/steward/settings-topics/spawn"
-import { StewardServiceSettings } from "@/components/steward/settings-topics/steward-service"
+import { StewardAgentSettings } from "@/components/steward/settings-topics/steward-agent"
+import { StewardWebSettings } from "@/components/steward/settings-topics/steward-web"
+import { UpdateScheduleSettings } from "@/components/steward/settings-topics/update-schedule"
 import { WheelSettings } from "@/components/steward/settings-topics/wheel"
 import { WorldsSettings } from "@/components/steward/settings-topics/worlds"
 import type { TopicId } from "@/lib/settings-registry"
@@ -29,6 +31,8 @@ export type TopicViewProps = {
   title: string
   /** The id of the control a link opened the topic for. */
   focus?: string
+  /** Draws the topic in the flow of its home page instead of the Settings tab's fixed frame. */
+  embedded?: boolean
 }
 
 /** The dedicated UI of every topic of the registry. A topic without one does not compile. */
@@ -46,7 +50,7 @@ export const TOPIC_VIEWS: Record<TopicId, ComponentType<TopicViewProps>> = {
   "hunger-games": HungerGamesSettings,
   season: SeasonSettings,
   languages: LanguagesSettings,
-  prices: PricesSettings,
+  payments: PaymentSettings,
   prestige: PrestigeSettings,
   appearance: AppearanceSettings,
   "proxy-gate": ProxyGateSettings,
@@ -55,5 +59,7 @@ export const TOPIC_VIEWS: Record<TopicId, ComponentType<TopicViewProps>> = {
   "discord-onboarding": DiscordOnboardingSettings,
   alerts: AlertsSettings,
   "backup-policy": BackupPolicySettings,
-  "steward-service": StewardServiceSettings,
+  "steward-web": StewardWebSettings,
+  "steward-agent": StewardAgentSettings,
+  updates: UpdateScheduleSettings,
 }

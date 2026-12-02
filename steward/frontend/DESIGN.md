@@ -11,7 +11,9 @@ and on a spacing step off the scale. A token of Tailwind's default theme counts 
 
 - **Personality**: a quiet, dense console for one admin. Mouse and keyboard work on equal terms.
 - **Foundation**: dark only, on neutral near-black. `primary` is the brand blue and the one accent.
-- **Desktop first**: designed at 1280 to 1440 px. Every view reflows cleanly at 1024, 768 and 390 px. A narrow
+- **Desktop first**: designed at 1280 to 1440 px. Every view reflows cleanly at 1024, 768 and 390 px. `useTier()` in
+  `lib/viewport.ts` is the one width a script reads: `phone` below 768 px, `tablet` below 1024, `laptop` below 1280,
+  `desktop` below 1600 and `wide` from 1600. A narrow
   view may hide a secondary column or docked preview, and never drops a function. _(reflow rules checked in
   `reflows-to-a-phone.test.ts`)_
 - **Frame and sheet**: the shell frame holds the sidebar in the darkest tone. The workspace sits on it as one
@@ -36,7 +38,7 @@ every 4px up to 24px, every 8px up to 48px, then 64, 80, 96 and 128px. `SPACING_
 - One component keeps to few steps: one for its padding, one between its parts.
 - `row` and `control` are 32 px with a fine pointer, raised to 40 px for a coarse pointer. `cell` is the
   horizontal padding of a table cell.
-- `sidebar` is 15 rem wide. `rail` is 3.5 rem wide. `page-head` and `savebar` are 3 rem tall. On Translations, the sidebar collapses to the icon rail below 1600 px (`app/frames.tsx`, `ui/sidebar.tsx`, `hooks/use-mobile.ts`) so the three panes keep room on 1280 to 1440 px screens.
+- `sidebar` is 15 rem wide. `rail` is 3.5 rem wide. `page-head` and `savebar` are 3 rem tall. On Translations, the sidebar collapses to the icon rail below 1600 px (`app/frames.tsx`, `ui/sidebar.tsx`) so the three panes keep room on 1280 to 1440 px screens.
 - Field widths follow the value they hold: `field-xs` (6 rem), `field-sm` (10 rem), `field-md` (16 rem),
   `field-lg` (24 rem) or full width. A unit sits as a suffix inside the field. Labels sit above fields in
   one style, aligned on the section's grid.
@@ -45,7 +47,7 @@ every 4px up to 24px, every 8px up to 48px, then 64, 80, 96 and 128px. `SPACING_
 - `list` is the height of a scrolling list inside a page, dialog or drawer.
 - `npc-canvas`, `npc-inspector` and `npc-node` size the NPC dialogue workspace below its head.
 - `settings-workspace` is the height of a settings topic's frame below the page head and its tabs.
-- `translations-workspace`, `translations-list` and `translations-preview` size the Translations three-pane workspace.
+- `translations-workspace`, `translations-list` and `translations-preview` size the three-pane `Workspace` of Translations and Announcements.
 
 ## Surfaces
 
@@ -121,26 +123,48 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
 - **PageHead** (`components/steward/page-head.tsx`): one 48 px row with title, object state and actions (at
   most one primary), plus an optional underlined tab strip row. Every route uses it. _(checked in
   `one-page-head.test.ts`)_
+- **PageTabs** (`components/steward/page-tabs.tsx`): a page's tabs. `useRouteTab` keeps the open tab in `?tab=`,
+  leaves the default tab out of the URL and turns an old `#anchor` into its tab. `PageTabList` draws the strip in
+  `PageHead`.
 - **SplitView** and **Inspector** (`components/steward/split-view.tsx`, `components/steward/inspector.tsx`):
   a list or canvas beside a docked panel that edits the selection in place.
+- **Workspace** (`components/steward/workspace.tsx`): the list, editor and preview of Translations and
+  Announcements. `useWorkspaceLayout` docks all three from `desktop`, moves the preview into the list's column on
+  a `laptop`, puts the list into a drawer on a `tablet` and shows one pane at a time on a `phone`.
 - **Field** and **FormSection** (`components/steward/field.tsx`, `components/steward/form-section.tsx`):
   label, control, hint, default marker and error on one shared section grid so columns align across rows.
-- **SaveBar** (`components/steward/save-bar.tsx`): docked 48 px footer bar for drafts showing change count,
-  Discard, Save (`Ctrl+S`), and blocking errors with a jump to the field.
+- **SaveBar** (`components/steward/save-bar.tsx`): the one docked 48 px footer bar of every draft (settings,
+  translations, documents, building blocks and plugin files) showing change count, Discard, Save and blocking errors
+  with a jump to the field. It registers the draft through `useDraftScope` (`lib/draft-scope.ts`), as the NPC editor and
+  an announcement do for their own buttons, and the shell's one `Ctrl+S` saves the scope changed last.
+- **DraftDot** (`components/steward/draft-dot.tsx`): the one mark of an unsaved draft, on a field, a list row and the
+  sidebar entry of the page that holds it. `Ctrl+K` lists every unsaved draft under Unsaved.
+- **Restart pending**: a saved setting or plugin file that waits for its service to restart marks the service page's
+  head until the service starts again, beside an Apply and restart button that starts a Recreate run.
 - **Settings kit** (`components/steward/settings-kit/`): what a settings topic is built from.
   `SettingsWorkspace` frames a topic with its title, a restart band and one `SaveBar` for every group it
   edits. The bound fields of `fields.tsx` read and write one typed value through `useSettingGroup`.
   `ListEditor` edits a list of records in place, `ListInspector` puts a list beside the fields of its
   selection, and `PlanView` draws world coordinates top-down with corners that move by drag or arrow keys.
-  Every field of a group is registered in `lib/settings-registry.ts`. _(checked in
-  `every-setting-has-a-control.test.ts`)_
+  Every field of a group is registered in `lib/settings-registry.ts` under exactly one topic. _(checked in
+  `every-setting-has-a-control.test.ts`)_ A topic has one home: its service's Settings tab, or the operational page
+  where its effect shows (`home`), such as prices on Payments and alert thresholds on the Journal. `TOPICS` lists the
+  topics in the order an admin reaches for them, which orders each Settings sidebar. `Ctrl+K` finds every setting, and
+  `is:changed` or `is:env` narrows it to changed or environment-pinned ones.
 - **EmptyState** (`components/steward/empty-state.tsx`): one line of text and an optional action, with no
   dashed box. _(checked in `one-empty-state.test.ts`)_
 - **Badge** (`components/ui/badge.tsx`) and **StatusBadge** (`components/steward/status.tsx`): `StatusBadge`
   renders a small dot plus the word across four tones (`down` red, `warn` amber, `ok` and `idle` muted grey)
   with no translucent tinted fill or coloured border. `AlertDot` and `AlertCue` share the same red and amber
-  dots for navigation and target-page problem cues.
+  dots for navigation and target-page problem cues. A run, a run stage, an artefact resolve status or a payment
+  status renders as `<Status domain value>`, whose tone comes from `statusOf(domain, value)`. An unknown value is
+  neutral and never green. `CountBadge` shows the item count beside a list heading or a filter trigger.
+- **Toasts** (`lib/notify.ts`): `notify.saved(title, note?)` reports a change that took effect and
+  `notify.failed(error, title?)` reports a failure with the error's message below the action's name.
 - **Segmented** (`components/steward/segmented.tsx`): compact option group with a clear selected state.
+- **Lists** (`lib/list-state.ts`, `components/steward/filter-bar.tsx`): a list keeps its search, filters, order
+  and page in the URL through `useListState`, whose keys the route keeps with `listSearch`. Its filters sit in one
+  `FilterMenu` beside the `SearchField`, and a change of either goes back to the first page.
 - **ListRow** (`components/steward/list-row.tsx`): 32 px selectable row for lists.
 - **Toolbar** (`components/steward/toolbar.tsx`): compact control strip. Icon-only buttons live in toolbars
   or row action slots and always carry a `Hint` naming the action and shortcut.
@@ -164,14 +188,14 @@ the build. _(checked in `shortcuts-are-listed.test.ts`)_
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `Ctrl/Cmd + K`                          | Open command palette                                                                                                |
 | `Ctrl/Cmd + B`                          | Toggle sidebar and icon rail                                                                                        |
-| `G` then a letter                       | Go to a sidebar page                                                                                                |
-| `Ctrl/Cmd + S`                          | Save the active draft (`SaveBar`)                                                                                   |
+| `G` then a letter                       | Go to a sidebar page, `G H` to the Hunger Games                                                                     |
+| `Ctrl/Cmd + S`                          | Save the draft changed last, or jump to its first error                                                             |
 | `Ctrl/Cmd + F`                          | Find in the service console                                                                                         |
 | `Ctrl/Cmd + Enter`                      | Save and open the next filtered item on Translations                                                                |
-| `/`                                     | Focus the Translations or NPCs search field                                                                         |
-| `ArrowDown`, `ArrowUp`, `J`, `K`        | Move selection in the Translations or NPCs list                                                                     |
+| `/`                                     | Focus the search field of Translations or of the page's main list                                                   |
+| `ArrowDown`, `ArrowUp`, `J`, `K`        | Move selection in Translations or in the main list, a `DataTable` with `keyboard` (NPCs, Users)                     |
 | `Ctrl/Cmd + Z`, `Shift`, `Ctrl/Cmd + Y` | Undo and redo in the NPC dialogue editor                                                                            |
-| `Delete`, `Backspace`, `Enter`          | Delete or edit the selected step in NPC dialogue; `Enter` opens the selected NPC or focuses the Translations editor |
+| `Delete`, `Backspace`, `Enter`          | Delete or edit the selected step in NPC dialogue; `Enter` opens the selected row or focuses the Translations editor |
 | `Escape`                                | Clear selection or cancel a drag in NPC dialogue; return to the search field or clear search on Translations        |
 | Arrow keys, with `Shift` for ten blocks | Move the focused corner in a `PlanView`                                                                             |
 | `Insert`, `Delete`                      | Add or remove a corner in a `PlanView`                                                                              |

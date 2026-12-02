@@ -32,13 +32,14 @@ import {
   type PartPath,
 } from "@/lib/document-edit"
 import { documentNamed, languagesOf } from "@/lib/documents"
+import { notify } from "@/lib/notify"
 import { ENGLISH, type Language } from "@/lib/message-text"
 import { useDocumentDrawing, useDocuments, useGameAction, useSaveDocument } from "@/lib/queries"
 import { choice, t } from "@/lib/texts"
 import { useDebounced } from "@/lib/use-debounced"
-import { useShortcut } from "@/lib/shortcuts"
+import { useDraftScope } from "@/lib/draft-scope"
+import { DOCUMENTS_FILE } from "@/lib/drafts"
 import { cn } from "@/lib/utils"
-import { toast } from "sonner"
 import { RequestIcon } from "@/components/steward/game-actions"
 import { PinnedRow } from "@/components/steward/settings-view"
 import { Failure } from "@/components/steward/query-state"
@@ -124,7 +125,7 @@ export function DocumentEditor({
   renderActions?: (refused: boolean, preview?: { label: string; disabled: boolean; onSend: () => void }) => ReactNode
   /** Hides the standalone preview icon button below `sm` when `renderActions` folds it into an overflow menu. */
   foldPreviewOnPhone?: boolean
-  /** Omits the inline action bar and Mod+S shortcut when the workspace docks a `DocumentSaveBar` outside the scroll pane. */
+  /** Omits the inline action bar and its draft scope when the workspace docks a `DocumentSaveBar` outside the scroll pane. */
   hideActions?: boolean
   /** Clears the draft snapshot that was open when a save, reset or restore began. */
   onSaved?: (snapshot: Document, revision: string | undefined) => void
@@ -178,25 +179,22 @@ export function DocumentEditor({
       {
         onSuccess: (saved) => {
           onSaved?.(draft, revisionOfDocument(saved, view.declaration))
-          toast.success(t("steward.document-editor.saved", { document: name }))
+          notify.saved(t("steward.document-editor.saved", { document: name }))
         },
       },
     )
   }
 
-  useShortcut(
-    {
-      id: "document.save",
-      keys: "Mod+S",
-      label: t("steward.document-editor.save"),
-      scope: "Editor",
-      allowInInput: true,
-      run: () => {
-        if (changed && !refused && !save.isPending) submit()
-      },
+  useDraftScope({
+    files: [DOCUMENTS_FILE],
+    label: name,
+    changes: !hideActions && !renderActions && changed ? 1 : 0,
+    errors: refused ? problems.filter((problem) => problem.error).map((problem) => problem.text) : [],
+    save: () => {
+      if (changed && !refused && !save.isPending) submit()
     },
-    !hideActions && !renderActions && changed,
-  )
+    discard: () => onDraft(undefined),
+  })
 
   const sendPreview = () =>
     send.mutate({

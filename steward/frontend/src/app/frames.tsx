@@ -1,10 +1,11 @@
+import { useSaveShortcut } from "@/lib/draft-scope"
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router"
 import { ListIcon, MagnifyingGlassIcon, SidebarIcon, XIcon } from "@/components/ui/icons"
 import { createContext, useEffect, useRef, useState, type Ref } from "react"
 
 import { NavList } from "@/app/app-sidebar"
 import { useCrumbs, useDocumentTitle } from "@/app/breadcrumbs"
-import { navigation } from "@/app/navigation"
+import { navigation, useNavigation } from "@/app/navigation"
 import { StewardMark } from "@/app/steward-mark"
 import { UserMenu } from "@/app/user-menu"
 import { ActiveRunStrip } from "@/components/steward/active-run-strip"
@@ -33,14 +34,15 @@ const MOTION = "duration-200 ease-out motion-reduce:duration-0"
 export function AppFrame({ me }: { me: Me }) {
   const nav = useNav()
   const pathname = useRouterState({ select: (state) => state.location.pathname })
-  const { setCompactBelow } = useSidebar()
+  const { setCompactThrough } = useSidebar()
   useDocumentTitle(useCrumbs())
   useNavigationShortcuts()
+  useSaveShortcut()
 
   useEffect(() => {
-    setCompactBelow(pathname === "/translations" || pathname === "/announcements" ? 1600 : 1024)
-    return () => setCompactBelow(1024)
-  }, [pathname, setCompactBelow])
+    setCompactThrough(pathname === "/translations" || pathname === "/announcements" ? "desktop" : "tablet")
+    return () => setCompactThrough("tablet")
+  }, [pathname, setCompactThrough])
 
   useShortcut(
     {
@@ -55,16 +57,21 @@ export function AppFrame({ me }: { me: Me }) {
 
   return (
     <div className="relative flex h-(--app-height) w-full bg-frame">
+      <SkipLink />
       {nav.isMobile ? <PhoneFrame me={me} nav={nav} /> : <DesktopFrame me={me} nav={nav} />}
     </div>
   )
 }
 
+const HUNGER_GAMES_ENTRY = "service-hunger-games"
+
 function useNavigationShortcuts() {
   const navigate = useNavigate()
+  // The Hunger Games entry, and so its chord, exists only while the service runs.
+  const hungerGames = useNavigation().some((group) => group.entries.some((entry) => entry.id === HUNGER_GAMES_ENTRY))
   useEffect(() => {
     const cleanups: (() => void)[] = []
-    for (const group of navigation()) {
+    for (const group of navigation(hungerGames ? [{ service: "hunger-games" }] : undefined)) {
       for (const entry of group.entries) {
         if (!entry.shortcut) continue
         cleanups.push(
@@ -81,7 +88,7 @@ function useNavigationShortcuts() {
     return () => {
       for (const cleanup of cleanups) cleanup()
     }
-  }, [navigate])
+  }, [navigate, hungerGames])
 }
 
 type Nav = ReturnType<typeof useNav>
@@ -257,13 +264,82 @@ function PhoneFrame({ me, nav }: { me: Me; nav: Nav }) {
   )
 }
 
+const CONTENT_ID = "content"
+
 function Content({ className }: { className: string }) {
+  const pathname = useRouterState({ select: (state) => (state.resolvedLocation ?? state.location).pathname })
+  const shown = useRef<string | undefined>(undefined)
+  /**
+   * A new page takes the focus to its title once the title renders, unless the page put the focus on one of its own
+   * controls first. The control that opened the page, such as a list row, does not count as the page's own.
+   */
+  useEffect(() => {
+    const before = shown.current
+    shown.current = pathname
+    if (before === undefined || before === pathname) return undefined
+    const main = document.getElementById(CONTENT_ID)
+    if (!main) return undefined
+    const opener = document.activeElement
+    const settle = () => {
+      const active = document.activeElement
+      if (active instanceof HTMLElement && active !== opener && active !== main && main.contains(active)) return true
+      const title = main.querySelector<HTMLElement>("h1")
+      if (!title) return false
+      focusTitle(title)
+      return true
+    }
+    if (settle()) return undefined
+    const observer = new MutationObserver(() => {
+      if (settle()) observer.disconnect()
+    })
+    observer.observe(main, { childList: true, subtree: true })
+    const timer = window.setTimeout(() => observer.disconnect(), TITLE_WAIT_MS)
+    return () => {
+      observer.disconnect()
+      window.clearTimeout(timer)
+    }
+  }, [pathname])
   return (
     <ScrollArea className="min-h-0 flex-1">
-      <main className={cn("mx-auto w-full max-w-page pb-(--content-bottom)", className)}>
+      <main
+        id={CONTENT_ID}
+        tabIndex={-1}
+        className={cn("mx-auto w-full max-w-page pb-(--content-bottom) outline-none", className)}
+      >
         <Outlet />
       </main>
     </ScrollArea>
+  )
+}
+
+/** How long a new page may take to render its title before the focus stops waiting for it. */
+const TITLE_WAIT_MS = 5000
+
+/** Moves the focus to the page's title, or to the page itself when it has none. */
+function focusPageTitle() {
+  const main = document.getElementById(CONTENT_ID)
+  const title = main?.querySelector<HTMLElement>("h1") ?? main
+  if (title) focusTitle(title)
+}
+
+function focusTitle(title: HTMLElement) {
+  if (title.id !== CONTENT_ID) title.tabIndex = -1
+  title.focus({ preventScroll: true })
+}
+
+/** The first stop of the keyboard: a link, hidden until it has the focus, that jumps past the navigation. */
+function SkipLink() {
+  return (
+    <a
+      href={`#${CONTENT_ID}`}
+      onClick={(event) => {
+        event.preventDefault()
+        focusPageTitle()
+      }}
+      className="sr-only rounded-md bg-popover px-3 py-2 text-body text-popover-foreground shadow-md focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50"
+    >
+      {t("steward.shell.skip-to-content")}
+    </a>
   )
 }
 

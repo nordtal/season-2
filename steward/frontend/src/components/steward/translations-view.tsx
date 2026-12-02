@@ -9,6 +9,7 @@ import { useTranslationBlocks, useTranslationSearch } from "@/lib/queries"
 import { servicePlace } from "@/lib/services"
 import { isBuildingBlock } from "@/lib/text-places"
 import { t } from "@/lib/texts"
+import { Workspace, useWorkspaceLayout, type WorkspaceScreen } from "@/components/steward/workspace"
 import { areasOf, hitItemId, untranslated } from "@/lib/translation-items"
 import {
   AdminBlockEditor,
@@ -36,7 +37,6 @@ import {
   statusFlagsOf,
   Trail,
   TranslationsList,
-  useMaxWidth,
   type ListFilters,
   type WorkspaceItem,
 } from "@/components/steward/translations-list"
@@ -47,10 +47,8 @@ import {
   openState,
   TranslationsPreviewPane,
   TranslationsSaveBar,
-  TranslationsWorkspaceShell,
   useSearchFocus,
   useTranslationsShortcuts,
-  type MobileScreen,
 } from "@/components/steward/translations-preview-pane"
 import { Button } from "@/components/ui/button"
 
@@ -94,12 +92,11 @@ export function TranslationsView({
     kind: undefined,
     status: undefined,
   })
-  const isPhone = useMaxWidth(767)
-  const isDrawerList = useMaxWidth(1023)
-  const isTogglePreview = useMaxWidth(1279)
+  const layout = useWorkspaceLayout()
+  const { phone: isPhone, drawerList: isDrawerList, togglePreview: isTogglePreview } = layout
   const [previewOpen, setPreviewOpen] = useState(false)
   const [listDrawerOpen, setListDrawerOpen] = useState(false)
-  const [mobileScreen, setMobileScreen] = useState<MobileScreen>("LIST")
+  const [mobileScreen, setMobileScreen] = useState<WorkspaceScreen>("LIST")
   const searchInputRef = useRef<HTMLInputElement>(null)
   const listContainerRef = useRef<HTMLDivElement>(null)
   const editorPaneRef = useRef<HTMLDivElement>(null)
@@ -756,20 +753,19 @@ export function TranslationsView({
   )
 
   return (
-    <TranslationsWorkspaceShell
-      isPhone={isPhone}
-      isDrawerList={isDrawerList}
-      isTogglePreview={isTogglePreview}
+    <Workspace
+      title={t("steward.shell.page", { page: "translations" })}
+      layout={layout}
       previewOpen={previewOpen}
       listDrawerOpen={listDrawerOpen}
       onListDrawerOpenChange={setListDrawerOpen}
-      mobileScreen={mobileScreen}
-      onMobileScreenChange={setMobileScreen}
+      screen={mobileScreen}
+      onScreenChange={setMobileScreen}
       hasEditor={Boolean(open) || creatingBlock}
       hasPreview={Boolean(open) && !creatingBlock}
-      listNode={listNode}
-      editorNode={editorPaneContent}
-      previewNode={previewPaneContent}
+      list={listNode}
+      editor={editorPaneContent}
+      preview={previewPaneContent}
     />
   )
 }

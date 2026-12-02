@@ -1,9 +1,9 @@
 import { CaretRightIcon } from "@/components/ui/icons"
 import { Link } from "@tanstack/react-router"
 import { useCallback, useState, type ReactNode } from "react"
-import { toast } from "sonner"
 
 import type { AdminBlock, Impact, MessageChanges, Usage } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import { titleOf } from "@/lib/announcements"
 import { dateTime } from "@/lib/format"
 import type { Language } from "@/lib/message-text"
@@ -20,6 +20,7 @@ import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 import { Actor } from "@/components/steward/entity"
 import { Failure } from "@/components/steward/query-state"
+import { CountBadge } from "@/components/steward/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
@@ -60,11 +61,7 @@ export function BlockImpactDiff({ payload }: { payload: MessageChanges | { admin
     <section aria-label={t("steward.texts.block-impact")} className="flex min-w-0 flex-col gap-2 rounded-md border p-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-label font-medium text-foreground">{t("steward.texts.block-impact")}</h3>
-        {data ? (
-          <Badge variant="outline" className="h-4 px-1.5 text-badge tabular-nums text-muted-foreground">
-            {items.length}
-          </Badge>
-        ) : null}
+        {data ? <CountBadge count={items.length} muted /> : null}
       </div>
       {impact.error ? <Failure error={impact.error} /> : null}
       {data && items.length === 0 && problems.length === 0 ? (
@@ -323,7 +320,7 @@ export function AdminBlockVersions({
                   { key: blockKey, id: version.id, revision },
                   {
                     onSuccess: () => {
-                      toast.success(t("steward.texts.block-saved", { block: blockKey }))
+                      notify.saved(t("steward.texts.block-saved", { block: blockKey }))
                       onRestored?.()
                     },
                   },

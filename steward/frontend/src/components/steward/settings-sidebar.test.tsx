@@ -46,7 +46,7 @@ describe("the settings sidebar", () => {
     }
   })
 
-  it("groups topics by purpose instead of save or restart", async () => {
+  it("groups topics by purpose, in the order an admin reaches for them", async () => {
     vi.stubGlobal(
       "fetch",
       backend({
@@ -65,8 +65,8 @@ describe("the settings sidebar", () => {
       Array.from(nav.querySelectorAll("h2, button")).map((node) => `${node.tagName} ${node.textContent?.trim()}`),
     ).toEqual([
       "H2 World",
-      "BUTTON Border",
       "BUTTON Worlds and distances",
+      "BUTTON Border",
       "H2 Play",
       "BUTTON Gameplay",
       "H2 Rewards",

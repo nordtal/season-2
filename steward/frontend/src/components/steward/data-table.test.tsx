@@ -87,3 +87,30 @@ describe("DataTable card-mode grid and row focus clearance", () => {
     expect(countCell?.hasAttribute("data-labelled")).toBe(true)
   })
 })
+
+describe("DataTable keyboard", () => {
+  it("walks the rows with J and K and opens the selected one with Enter", () => {
+    const onRowClick = vi.fn<(item: Item) => void>()
+    render(<DataTable columns={COLUMNS} rows={ROWS} rowKey={(item) => item.id} onRowClick={onRowClick} keyboard={{}} />)
+
+    fireEvent.keyDown(document.body, { key: "j" })
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "j" })
+    const beta = screen.getByText("Beta").closest("tr")
+    expect(beta?.hasAttribute("data-selected")).toBe(true)
+    expect(document.activeElement).toBe(beta)
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "k" })
+    expect(screen.getByText("Alpha").closest("tr")?.hasAttribute("data-selected")).toBe(true)
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Enter" })
+    expect(onRowClick).toHaveBeenCalledWith(ROWS[0])
+  })
+
+  it("leaves the keys alone on a table that is not the page's main list", () => {
+    const onRowClick = vi.fn<(item: Item) => void>()
+    render(<DataTable columns={COLUMNS} rows={ROWS} rowKey={(item) => item.id} onRowClick={onRowClick} />)
+
+    fireEvent.keyDown(document.body, { key: "j" })
+    expect(document.querySelector("[data-selected]")).toBeNull()
+  })
+})

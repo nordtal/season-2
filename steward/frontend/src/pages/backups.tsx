@@ -2,9 +2,9 @@ import { useMemo, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { DownloadIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { toast } from "sonner"
 
-import { api, errorMessage, type Backup, type Run, type RunArchive } from "@/lib/api"
+import { api, type Backup, type Run, type RunArchive } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import {
   archived,
   archiveMatches,
@@ -33,16 +33,25 @@ import { Button } from "@/components/ui/button"
 import { AskButton, savedCount } from "@/pages/operations"
 import { DataTable } from "@/components/steward/data-table"
 import { BackupDestinationsPanel } from "@/pages/backup-destinations"
-import { BackupPolicyPanel } from "@/components/steward/settings-topics/backup-policy"
+import { BackupPolicySettings } from "@/components/steward/settings-topics/backup-policy"
 
-import { FilterBar } from "@/components/steward/filter-bar"
+import { FilterBar, FilterChoice, FilterMenu } from "@/components/steward/filter-bar"
+import { listSearch, useListState, type ListSearch } from "@/lib/list-state"
 const INITIAL_ARCHIVE_GROUPS = 3
 
-type BackupsSearch = { tab?: "runs" | "storage"; google?: string }
+/** The archive list's filters in the URL: what an archive holds and where its copy is. */
+export const ARCHIVE_FILTERS = ["subject", "copy"] as const
+
+type BackupsSearch = { tab?: "runs" | "storage"; google?: string; field?: string } & ListSearch<"subject" | "copy">
 
 export function backupsSearch(search: Record<string, unknown>): BackupsSearch {
   const tab = search.tab === "runs" || search.tab === "storage" ? search.tab : undefined
-  return { tab, google: typeof search.google === "string" ? search.google : undefined }
+  return {
+    ...listSearch(search, ARCHIVE_FILTERS),
+    tab,
+    google: typeof search.google === "string" ? search.google : undefined,
+    field: typeof search.field === "string" && search.field !== "" ? search.field : undefined,
+  }
 }
 
 /** Lists the archives and their backup and restore actions. */
@@ -84,10 +93,10 @@ export function BackupArchives() {
   )
 }
 
-export function BackupStorage() {
+export function BackupStorage({ focus }: { focus?: string }) {
   return (
     <div id="backup-settings" className="flex scroll-mt-4 flex-col gap-6">
-      <BackupPolicyPanel title={t("steward.settings-kit.backup-settings")} />
+      <BackupPolicySettings title={t("steward.settings-kit.topic-backup-policy")} focus={focus} embedded />
       <BackupDestinationsPanel />
     </div>
   )
@@ -191,15 +200,9 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
   const lock = useRunLock()
   const [downloading, setDownloading] = useState<string | null>(null)
   const [showAll, setShowAll] = useState(false)
-  const [subject, setSubject] = useState("")
-  const [storage, setStorage] = useState("")
-  const filters = [
-    { value: "database", label: t("steward.backups.database-filter"), chosen: subject, choose: setSubject },
-    { value: "smp", label: serviceTitle("smp"), chosen: subject, choose: setSubject },
-    { value: "hunger-games", label: serviceTitle("hunger-games"), chosen: subject, choose: setSubject },
-    { value: "offsite", label: t("steward.backups.offsite"), chosen: storage, choose: setStorage },
-    { value: "local", label: t("steward.backups.local-only"), chosen: storage, choose: setStorage },
-  ]
+  const list = useListState({ filters: ARCHIVE_FILTERS })
+  const subject = list.filter("subject")
+  const storage = list.filter("copy")
   const groups = useMemo(
     () => groupBackupsByRun((backups.data ?? []).filter((archive) => archiveMatches(archive, subject, storage))),
     [backups.data, subject, storage],
@@ -211,7 +214,7 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
     try {
       await triggerArchiveDownload(file)
     } catch (failure) {
-      toast.error(errorMessage(failure))
+      notify.failed(failure)
     } finally {
       setDownloading(null)
     }
@@ -220,21 +223,33 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
   return (
     <div className="flex flex-col gap-3">
       <FilterBar>
-        {filters.map(({ value, label, chosen, choose }) => (
-          <Button
-            key={value}
-            type="button"
-            size="sm"
-            variant={chosen === value ? "default" : "outline"}
-            aria-pressed={chosen === value}
-            onClick={() => {
-              choose(chosen === value ? "" : value)
+        <FilterMenu active={list.active}>
+          <FilterChoice
+            label={t("steward.backups.contents-filter")}
+            value={subject}
+            onValueChange={(next) => {
+              list.setFilter("subject", next)
               setShowAll(false)
             }}
-          >
-            {label}
-          </Button>
-        ))}
+            options={[
+              { value: "database", label: t("steward.backups.database-filter") },
+              { value: "smp", label: serviceTitle("smp") },
+              { value: "hunger-games", label: serviceTitle("hunger-games") },
+            ]}
+          />
+          <FilterChoice
+            label={t("steward.backups.copy-filter")}
+            value={storage}
+            onValueChange={(next) => {
+              list.setFilter("copy", next)
+              setShowAll(false)
+            }}
+            options={[
+              { value: "offsite", label: t("steward.backups.offsite") },
+              { value: "local", label: t("steward.backups.local-only") },
+            ]}
+          />
+        </FilterMenu>
       </FilterBar>
       <QueryState
         query={backups}
@@ -489,7 +504,7 @@ function BackupDownload({ file }: { file: string }) {
     try {
       await triggerArchiveDownload(file)
     } catch (failure) {
-      toast.error(errorMessage(failure))
+      notify.failed(failure)
     } finally {
       setChecking(false)
     }

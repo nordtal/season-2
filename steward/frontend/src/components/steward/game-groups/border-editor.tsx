@@ -3,7 +3,8 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
-import { api, errorMessage, type CommandAsked, type CommandRun } from "@/lib/api"
+import { api, type CommandAsked, type CommandRun } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import { finalRun } from "@/lib/queries-commands"
 import { keys } from "@/lib/query-keys"
 import { message, t } from "@/lib/texts"
@@ -141,7 +142,7 @@ export function AreaEditorPanel({
       void client.invalidateQueries({ queryKey: keys.captureReadiness })
       toast.error(t("steward.game.area-draft-failed"), { description: done.result ? message(done.result) : undefined })
     } catch (error) {
-      toast.error(t("steward.game.area-draft-failed"), { description: errorMessage(error) })
+      notify.failed(error, t("steward.game.area-draft-failed"))
     } finally {
       setBusy(false)
     }

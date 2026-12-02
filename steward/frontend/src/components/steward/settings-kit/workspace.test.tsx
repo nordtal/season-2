@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { toast } from "sonner"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -13,6 +13,7 @@ import {
 } from "@/components/steward/settings-kit/workspace"
 import type { ConfigDocument, GameData } from "@/lib/api"
 import { clearDraft, draftValue, setDraftValue } from "@/lib/drafts"
+import { requestFieldJump } from "@/lib/field-jump"
 import { words } from "@/lib/query-fixtures"
 import { keys } from "@/lib/query-keys"
 import { fieldId, settingGroup } from "@/lib/setting-groups"
@@ -59,6 +60,7 @@ afterEach(() => {
   clearDraft("smp/tunnel-miner")
   clearDraft("network/language-and-time")
   clearDraft("network/prestige")
+  clearDraft("steward/steward")
 })
 
 /** A batch save payload of one change to `service/name`. */
@@ -259,6 +261,44 @@ describe("SettingsWorkspace", () => {
       expect.objectContaining({ body: expect.stringContaining('"revision":"original"') }),
     )
     expect(draftValue(id, "time-zone")).toBe("UTC")
+  })
+
+  it("saves and discards only the fields of a shared group that the Settings tab's own topics own", async () => {
+    const id = "steward/steward"
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    queryClient.setQueryData(keys.config(id), doc("steward", "steward"))
+    setDraftValue(id, "bunq.poll-interval-seconds", 60, "rev-1")
+    setDraftValue(id, "update.at", "04:00", "rev-1")
+    setDraftValue(id, "http-timeout-seconds", 9, "rev-1")
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(json({ error: "Not saved." }, 409)))
+    vi.stubGlobal("fetch", fetch)
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ServiceTopicsContext
+          value={TOPICS.filter((topic) => topic.id === "steward-web" || topic.id === "steward-agent")}
+        >
+          <SettingsWorkspace
+            title="Web"
+            groups={[dirtyGroup({ id: "steward/web", group: settingGroup("steward/web"), changes: 0 })]}
+          >
+            <div>Controls</div>
+          </SettingsWorkspace>
+        </ServiceTopicsContext>
+      </QueryClientProvider>,
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Save all" }))
+    await screen.findByRole("alert")
+    const sent = fetch.mock.calls[0]?.[1]?.body
+    const body = typeof sent === "string" ? sent : ""
+    expect(body).toContain("http-timeout-seconds")
+    expect(body).not.toContain("bunq")
+    expect(body).not.toContain("update.at")
+
+    fireEvent.click(screen.getByRole("button", { name: "Discard all" }))
+    expect(draftValue(id, "http-timeout-seconds")).toBeUndefined()
+    expect(draftValue(id, "bunq.poll-interval-seconds")).toBe(60)
+    expect(draftValue(id, "update.at")).toBe("04:00")
   })
 
   it("shows a failed off-topic document fetch and keeps the draft for retry", async () => {
@@ -587,6 +627,35 @@ describe("SettingsWorkspace", () => {
     focusField(lockedInput.id)
     const field = lockedInput.closest('[data-slot="field"]')
     expect(field?.getAttribute("data-field-highlight")).toBe("true")
+  })
+
+  it("highlights the focused control again on a second jump to the same control", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(json(doc("smp", "tunnel-miner", { values: { "time-factor": 3 } })))),
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const id = fieldId("smp/tunnel-miner", "time-factor")
+    function Focused() {
+      const group = useSettingGroup("smp/tunnel-miner")
+      return (
+        <SettingsWorkspace title="Gameplay" groups={[group]} focus={id}>
+          <NumberSetting group={group} path="time-factor" />
+        </SettingsWorkspace>
+      )
+    }
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Focused />
+      </QueryClientProvider>,
+    )
+    const input = await screen.findByDisplayValue("3")
+    const field = input.closest('[data-slot="field"]')
+    await waitFor(() => expect(field?.getAttribute("data-field-highlight")).toBe("true"))
+    field?.removeAttribute("data-field-highlight")
+
+    act(() => requestFieldJump())
+    await waitFor(() => expect(field?.getAttribute("data-field-highlight")).toBe("true"))
   })
 
   it.each([false, true])("centres a phone field and its note above the sticky SaveBar (locked: %s)", (locked) => {

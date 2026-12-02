@@ -8,7 +8,7 @@ import { Compartment, EditorState, type Extension } from "@codemirror/state"
 import { EditorView, keymap, lineNumbers } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
 
-import { useWide } from "@/components/steward/settings-view"
+import { atMost, useTier } from "@/lib/viewport"
 import { t } from "@/lib/texts"
 
 /** Whether the editor parses this file's syntax by extension. */
@@ -90,7 +90,7 @@ export function CodeEditor({
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView>(null)
   const wrap = useRef(new Compartment())
-  const wide = useWide()
+  const wide = !atMost(useTier(), "tablet")
   // The editor is made once per file and reads these at its own pace, so neither recreates it.
   const latest = useRef({ value, onChange, onErrors, wide })
 

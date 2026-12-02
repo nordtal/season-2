@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from "react"
+import { useCallback, useEffect, useRef, type RefObject } from "react"
 import { ListIcon } from "@/components/ui/icons"
 import type { AdminBlockDraft, DocumentProblem } from "@/lib/api"
 import type { PartPath } from "@/lib/document-edit"
 import { setDraftValue } from "@/lib/drafts"
 import { documentOf } from "@/lib/documents"
 import { ENGLISH, type Language } from "@/lib/message-text"
+import { hasOpenMenuOrListbox } from "@/lib/list-keyboard"
 import { useShortcut } from "@/lib/shortcuts"
 import { t } from "@/lib/texts"
 import { isBuildingBlock } from "@/lib/text-places"
@@ -17,19 +18,11 @@ import { DocumentPreview } from "@/components/steward/message-editor/document-pr
 import { OpenBlock } from "@/components/steward/message-editor/preview"
 import { ShortTextPreview } from "@/components/steward/message-editor/short-text-editor"
 import { SaveBar } from "@/components/steward/save-bar"
-import { Segmented } from "@/components/steward/segmented"
-import { SplitView } from "@/components/steward/split-view"
 import { Hint } from "@/components/steward/status"
 import { TEXTS_FILE, type TextsModel } from "@/components/steward/texts"
 import { documentFor, type WorkspaceItem } from "@/components/steward/translations-list"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  ResponsiveDialog,
-  ResponsiveDialogContent,
-  ResponsiveDialogHeader,
-  ResponsiveDialogTitle,
-} from "@/components/ui/responsive-dialog"
 
 /** The key of a building block item, or undefined for other items. */
 export function blockKey(item: {
@@ -55,26 +48,6 @@ export function inEnglishOnly(item: { card?: Item["card"] }): boolean {
 /** The language edited for `item`, clamped to English for English-only documents. */
 export function editedIn(item: { card?: Item["card"] }, language: Language): Language {
   return inEnglishOnly(item) ? ENGLISH : language
-}
-
-/** Whether a floating menu, listbox, select or popover is currently open or owns `eventTarget`. */
-export function hasOpenMenuOrListbox(eventTarget: EventTarget | null): boolean {
-  if (
-    typeof document !== "undefined" &&
-    document.querySelector(
-      '[role="listbox"], [role="menu"], [data-slot="select-content"], [data-slot="dropdown-menu-content"], [data-slot="popover-content"]',
-    ) !== null
-  ) {
-    return true
-  }
-  return (
-    eventTarget instanceof HTMLElement &&
-    Boolean(
-      eventTarget.closest(
-        '[role="listbox"], [role="menu"], [role="combobox"][aria-expanded="true"], [aria-haspopup][aria-expanded="true"]',
-      ),
-    )
-  )
 }
 
 /** Whether Enter on `eventTarget` should move focus into the open item's editor instead of activating a control. */
@@ -217,6 +190,7 @@ export function TranslationsSaveBar({
   if (open.card.kind === "text") {
     return (
       <SaveBar
+        scope={{ files: [TEXTS_FILE], label: t("steward.shell.page", { page: "translations" }) }}
         changes={openDraftCount}
         saving={model.save.isPending}
         error={shortTextError?.message}
@@ -428,94 +402,5 @@ export function NewBlockPane({
         onOpenId={onOpenId}
       />
     </article>
-  )
-}
-
-export type MobileScreen = "LIST" | "EDITOR" | "PREVIEW"
-
-/** Responsive three-pane shell shared by Translations: SplitView on desktop, drawer on tablet, segmented on phone. */
-export function TranslationsWorkspaceShell({
-  isPhone,
-  isDrawerList,
-  isTogglePreview,
-  previewOpen,
-  listDrawerOpen,
-  onListDrawerOpenChange,
-  mobileScreen,
-  onMobileScreenChange,
-  hasEditor,
-  hasPreview,
-  listNode,
-  editorNode,
-  previewNode,
-}: {
-  isPhone: boolean
-  isDrawerList: boolean
-  isTogglePreview: boolean
-  previewOpen: boolean
-  listDrawerOpen: boolean
-  onListDrawerOpenChange: (open: boolean) => void
-  mobileScreen: MobileScreen
-  onMobileScreenChange: (screen: MobileScreen) => void
-  hasEditor: boolean
-  hasPreview: boolean
-  listNode: ReactNode
-  editorNode: ReactNode
-  previewNode: ReactNode
-}) {
-  return (
-    <div className="flex h-translations-workspace min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-background">
-      {isPhone ? (
-        <>
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3 py-2">
-            <Segmented
-              value={mobileScreen}
-              onChange={onMobileScreenChange}
-              ariaLabel={t("steward.shell.page", { page: "translations" })}
-              fullWidth
-              options={[
-                { value: "LIST", label: t("steward.texts.open-list") },
-                { value: "EDITOR", label: t("steward.texts.editor"), disabled: !hasEditor },
-                { value: "PREVIEW", label: t("steward.texts.preview"), disabled: !hasPreview },
-              ]}
-            />
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {mobileScreen === "LIST" ? listNode : mobileScreen === "EDITOR" ? editorNode : previewNode}
-          </div>
-        </>
-      ) : (
-        <SplitView
-          className="min-h-0 flex-1"
-          sidebar={
-            isDrawerList ? undefined : isTogglePreview && previewOpen && previewNode ? (
-              <div className="flex h-full min-h-0 w-translations-preview flex-col">{previewNode}</div>
-            ) : (
-              <div className="flex h-full min-h-0 w-translations-list flex-col">{listNode}</div>
-            )
-          }
-          inspector={
-            previewNode && (!isTogglePreview || (isDrawerList && previewOpen)) ? (
-              <div className="flex h-80 min-h-0 w-full flex-col lg:h-full lg:w-translations-preview">{previewNode}</div>
-            ) : undefined
-          }
-        >
-          {editorNode}
-        </SplitView>
-      )}
-
-      {!isPhone && isDrawerList ? (
-        <ResponsiveDialog open={listDrawerOpen} onOpenChange={onListDrawerOpenChange}>
-          <ResponsiveDialogContent showCloseButton={true} className="flex h-list flex-col gap-0 p-0 sm:max-w-md">
-            <ResponsiveDialogHeader className="border-b border-border px-3 py-2.5 pr-10 text-left">
-              <ResponsiveDialogTitle className="text-label font-medium">
-                {t("steward.shell.page", { page: "translations" })}
-              </ResponsiveDialogTitle>
-            </ResponsiveDialogHeader>
-            <div className="min-h-0 flex-1">{listNode}</div>
-          </ResponsiveDialogContent>
-        </ResponsiveDialog>
-      ) : null}
-    </div>
   )
 }

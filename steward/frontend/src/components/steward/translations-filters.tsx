@@ -6,7 +6,7 @@ import { choice, t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 import type { ListFilters, StatusFilter } from "@/components/steward/translations-list"
 import { ServiceName } from "@/components/steward/service-name"
-import { Badge } from "@/components/ui/badge"
+import { CountBadge } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Switch } from "@/components/ui/switch"
@@ -94,11 +94,7 @@ export function TranslationsFilterPopover({
         >
           <FunnelSimpleIcon aria-hidden />
           <span>{t("steward.texts.filters")}</span>
-          {facetCount > 0 ? (
-            <Badge variant="outline" className="h-4 px-1 text-badge tabular-nums text-foreground">
-              {facetCount}
-            </Badge>
-          ) : null}
+          {facetCount > 0 ? <CountBadge count={facetCount} /> : null}
         </Button>
       </PopoverTrigger>
       <PopoverContent
@@ -110,9 +106,7 @@ export function TranslationsFilterPopover({
           <label className="flex cursor-pointer items-center justify-between gap-2 text-caption text-foreground select-none">
             <span className="flex items-center gap-1.5">
               <span>{t("steward.texts.steward-scope")}</span>
-              <Badge variant="outline" className="h-4 px-1 text-badge tabular-nums text-muted-foreground">
-                {stewardCount}
-              </Badge>
+              <CountBadge count={stewardCount} muted />
             </span>
             <Switch
               size="sm"

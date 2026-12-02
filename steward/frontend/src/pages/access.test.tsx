@@ -182,20 +182,25 @@ describe("AccessPage - pagination filters the whole roster before it pages", () 
     "holds 21 matches over two pages of at most 20, without the second page vanishing from the search",
     { timeout: 15_000 },
     async () => {
-      vi.stubGlobal("fetch", backend({ people: manyMatches }))
+      vi.stubGlobal(
+        "fetch",
+        backend({
+          people: () => [...manyMatches(), person({ discordId: "800000000000000000", discordUsername: "bystander" })],
+        }),
+      )
       draw(<AccessPage />)
 
-      await screen.findAllByText("searchable-0")
+      await screen.findByText("1 to 20 of 22 users")
 
       fireEvent.change(screen.getByLabelText(/filter/i), { target: { value: "searchable" } })
 
-      await waitFor(() => expect(document.querySelectorAll("tbody tr")).toHaveLength(20))
-      expect(screen.getByText("1 to 20 of 21 users")).toBeTruthy()
+      await screen.findByText("1 to 20 of 21 users")
+      expect(document.querySelectorAll("tbody tr")).toHaveLength(20)
 
       fireEvent.click(screen.getByRole("button", { name: /next/i }))
 
-      await waitFor(() => expect(document.querySelectorAll("tbody tr")).toHaveLength(1))
-      expect(screen.getByText("21 to 21 of 21 users")).toBeTruthy()
+      await screen.findByText("21 to 21 of 21 users")
+      expect(document.querySelectorAll("tbody tr")).toHaveLength(1)
     },
   )
 })

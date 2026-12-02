@@ -31,7 +31,8 @@ import type { TopicViewProps } from "@/components/steward/settings-topics/topic-
 import { Hint } from "@/components/steward/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { api, errorMessage, type CommandAsked, type CommandRun, type SpawnExceptionBlock } from "@/lib/api"
+import { api, type CommandAsked, type CommandRun, type SpawnExceptionBlock } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import { askUntilDone, finalRun, RunNotDone } from "@/lib/queries-commands"
 import { keys } from "@/lib/query-keys"
 import { fieldId } from "@/lib/setting-groups"
@@ -392,7 +393,7 @@ function SpawnExceptions({ exceptions }: { exceptions: SettingGroupState<"smp/sp
             : error.message
         toast.error(t("steward.game.spawn-exceptions-capture-failed"), { description })
       } else {
-        toast.error(t("steward.game.spawn-exceptions-capture-failed"), { description: errorMessage(error) })
+        notify.failed(error, t("steward.game.spawn-exceptions-capture-failed"))
       }
     } finally {
       setPending(null)

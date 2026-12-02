@@ -1,5 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { resetDrafts, setDraftValue } from "@/lib/drafts"
 
 import { CommandPalette } from "@/app/command-palette"
 import { GERMAN_BACKUP_SYNONYM } from "@/app/run-search-terms"
@@ -22,7 +23,7 @@ import { useNpcs } from "@/lib/queries-npcs"
 import { NETWORK_MAP, queryResult } from "@/lib/query-fixtures"
 import { documents, view } from "@/pages/translations.fixtures"
 import { locationOf } from "@/lib/setting-fixtures"
-import { takePendingJump, takePendingTextJump } from "@/lib/settings-search"
+import { takePendingTextJump } from "@/lib/settings-search"
 import type {
   MessageEntry,
   MessageTexts,
@@ -197,6 +198,19 @@ function twoServicesWithTheSameSetting() {
   vi.mocked(useConfigs).mockReturnValue(queryResult([locationOf("smp/distances"), locationOf("limbo/distances")]))
 }
 
+describe("CommandPalette - unsaved drafts", () => {
+  it("lists every unsaved draft first and opens the page that edits it", async () => {
+    setDraftValue("smp/border", "start-border-diameter", 400)
+    render(<CommandPalette />)
+    ctrlK(document.body)
+
+    const group = await screen.findByRole("group", { name: "Unsaved (1)" })
+    fireEvent.click(within(group).getByText("Border"))
+    expect(navigateSpy).toHaveBeenCalledWith({ to: "/services/smp" })
+    resetDrafts()
+  })
+})
+
 describe("CommandPalette - Ctrl+K", () => {
   it("opens on Ctrl+K when nobody is typing", async () => {
     render(<CommandPalette />)
@@ -217,28 +231,34 @@ describe("CommandPalette - Ctrl+K", () => {
     expect(searchInput()).toBeNull()
   })
 
-  it.each(["INPUT", "TEXTAREA", "SELECT"])(
-    "does not open while somebody is typing into a %s - the console line keeps its Ctrl+K",
-    (tag) => {
-      render(<CommandPalette />)
-      const field = document.createElement(tag.toLowerCase())
-      document.body.append(field)
-      ctrlK(field)
-      expect(searchInput()).toBeNull()
-      field.remove()
-    },
-  )
-
-  it("does not open from a contenteditable either", () => {
+  it.each(["INPUT", "TEXTAREA", "SELECT"])("opens from inside a focused %s", async (tag) => {
     render(<CommandPalette />)
-    const field = document.createElement("div")
-    field.contentEditable = "true"
-    // jsdom does not derive `isContentEditable` from the attribute, so the test sets it directly.
-    Object.defineProperty(field, "isContentEditable", { value: true })
+    const field = document.createElement(tag.toLowerCase())
+    document.body.append(field)
+    ctrlK(field)
+    await waitFor(() => expect(searchInput()).not.toBeNull())
+    field.remove()
+  })
+
+  it("leaves Ctrl+K to a field that handles it itself", () => {
+    render(<CommandPalette />)
+    const field = document.createElement("input")
+    field.addEventListener("keydown", (event) => event.preventDefault())
     document.body.append(field)
     ctrlK(field)
     expect(searchInput()).toBeNull()
     field.remove()
+  })
+
+  it("opens right after Escape closed a dialog that is still animating out", async () => {
+    render(<CommandPalette />)
+    const closing = document.createElement("div")
+    closing.setAttribute("role", "dialog")
+    closing.setAttribute("data-state", "closed")
+    document.body.append(closing)
+    ctrlK(document.body)
+    await waitFor(() => expect(searchInput()).not.toBeNull())
+    closing.remove()
   })
 
   it("closes again on Ctrl+K in its own input, which is the one typing that counts", async () => {
@@ -404,17 +424,17 @@ describe("CommandPalette - finding a setting", () => {
 
     expect(navigateSpy).toHaveBeenCalledWith({
       to: "/system",
-      search: { tab: "settings", file: "topic:steward-service", field: "steward/web:public-url" },
+      search: { tab: "settings", file: "topic:steward-web", field: "steward/web:public-url" },
     })
   })
 
-  it("routes alerts and backup-policy hits to /system and game-service hits to /services/$name", async () => {
+  it("routes each setting to its one home: alerts to Journal, backups to Backups, games to their service", async () => {
     oneGroup(locationOf("steward/alerts"))
     await search("disk usage")
     fireEvent.click(await screen.findByText("Disk usage"))
     expect(navigateSpy).toHaveBeenLastCalledWith({
-      to: "/system",
-      search: { tab: "settings", file: "topic:alerts", field: "steward/alerts:disk-percent" },
+      to: "/journal",
+      search: { tab: "alerts", field: "steward/alerts:disk-percent" },
     })
 
     cleanup()
@@ -422,8 +442,8 @@ describe("CommandPalette - finding a setting", () => {
     await search("disk budget")
     fireEvent.click(await screen.findByText("Disk budget"))
     expect(navigateSpy).toHaveBeenLastCalledWith({
-      to: "/system",
-      search: { tab: "settings", file: "topic:backup-policy", field: "network/backup:budget-percent" },
+      to: "/operations",
+      search: { tab: "storage", field: "network/backup:budget-percent" },
     })
 
     cleanup()
@@ -437,7 +457,7 @@ describe("CommandPalette - finding a setting", () => {
     })
   })
 
-  it('searching "alerts" returns both Journal and Alerts settings and routes Alerts hits to /system', async () => {
+  it('searching "alerts" returns both Journal and Alerts settings and routes Alerts hits to the Journal', async () => {
     oneGroup(locationOf("steward/alerts"))
     await search("alerts")
 
@@ -447,9 +467,29 @@ describe("CommandPalette - finding a setting", () => {
     fireEvent.click(diskHit)
 
     expect(navigateSpy).toHaveBeenCalledWith({
-      to: "/system",
-      search: { tab: "settings", file: "topic:alerts", field: "steward/alerts:disk-percent" },
+      to: "/journal",
+      search: { tab: "alerts", field: "steward/alerts:disk-percent" },
     })
+  })
+
+  it("splits one group between homes: the bunq poll on Payments, the update time on Updates", async () => {
+    oneGroup(locationOf("steward/steward"))
+    await search("update")
+    const hits = await screen.findAllByRole("option")
+    const updateAt = hits.find((hit) => hit.getAttribute("data-value")?.includes("update.at"))
+    fireEvent.click(nonNull(updateAt ?? null, "the update time hit"))
+    expect(navigateSpy).toHaveBeenLastCalledWith({
+      to: "/operations",
+      search: { tab: "storage", field: "steward/steward:update.at" },
+    })
+  })
+
+  it("lists only changed or pinned settings after a filter token", async () => {
+    oneGroup(locationOf("steward/alerts", { "disk-percent": 70 }))
+    await search("is:changed")
+    expect(await screen.findByText("Disk usage")).toBeTruthy()
+    expect(screen.queryByText("Memory usage")).toBeNull()
+    expect(screen.queryByRole("option", { name: "Journal" })).toBeNull()
   })
 })
 
@@ -614,7 +654,6 @@ describe("CommandPalette - finding a translation", () => {
 
     expect(navigateSpy).toHaveBeenCalledWith({ to: "/translations", search: {} })
     expect(takePendingTextJump()).toEqual({ id: "smp/grave.decay.announce", language: "de" })
-    expect(takePendingJump("smp")).toBeUndefined()
   })
 
   it("finds a document by its title and opens it in the language of the hit", async () => {

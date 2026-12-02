@@ -12,7 +12,7 @@ import { ApiError } from "@/lib/api"
 import type { Me } from "@/lib/api"
 import { useLiveStream } from "@/lib/live"
 import { useMe } from "@/lib/queries"
-import { useIsMobile } from "@/hooks/use-mobile"
+import { useTier } from "@/lib/viewport"
 import { Failure } from "@/components/steward/query-state"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { Toaster } from "@/components/ui/sonner"
@@ -24,7 +24,7 @@ export { breadcrumbsFor } from "@/app/breadcrumbs"
 /** Its height is `--app-height`, which `lib/app-frame.ts` measures. */
 export function Shell() {
   const me = useMe()
-  const isMobile = useIsMobile()
+  const isMobile = useTier() === "phone"
 
   /** Draws nothing until `/api/me` answers, so no sidebar of pages that answer 401 flashes up. */
   if (me.isPending) return <SignInPage loading />

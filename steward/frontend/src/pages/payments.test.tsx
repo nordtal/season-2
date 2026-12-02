@@ -389,7 +389,7 @@ describe("PaymentsPage - scoped payment settings panel", () => {
     setDraftValue("steward/steward", "http-timeout-seconds", 45)
     draw(<PaymentsPage />, "/payments#prices-and-bunq")
 
-    const panel = within(await screen.findByRole("region", { name: "Prices and bunq" }))
+    const panel = within(await screen.findByRole("region", { name: "Prices & bunq" }))
     const pollInput = asInput(await panel.findByLabelText(/^Poll interval/))
     expect(panel.queryByRole("button", { name: "Save" })).toBeNull()
 
@@ -404,5 +404,29 @@ describe("PaymentsPage - scoped payment settings panel", () => {
     await waitFor(() => expect(sent).toBeTruthy())
     expect(changesOf(sent)).toEqual({ "bunq.poll-interval-seconds": 90 })
     expect(draftValue("steward/steward", "http-timeout-seconds")).toBe(45)
+  })
+
+  it("still leads an old #bunq-polling link to the poll interval after it rewrites the link to ?tab=settings", async () => {
+    const stewardDoc = documentOf(
+      "steward/steward",
+      { "http-timeout-seconds": 15, bunq: { "poll-interval-seconds": 60, "recent-payment-count": 50 } },
+      "rev-1",
+    )
+    const base = backend({ payments: () => [] })
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) => {
+        if (url === "/api/setting-groups/network/prices")
+          return Response.json(documentOf("network/prices", {}, "rev-1"))
+        if (url === "/api/setting-groups/steward/steward") return Response.json(stewardDoc)
+        return base(url, init)
+      }),
+    )
+    const { router } = draw(<PaymentsPage />, "/payments#bunq-polling")
+
+    const poll = asInput(await screen.findByLabelText(/^Poll interval/))
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ tab: "settings" }))
+    expect(router.state.location.search).toMatchObject({ field: "steward/steward:bunq.poll-interval-seconds" })
+    await waitFor(() => expect(poll.closest("[data-field-highlight]")).not.toBeNull())
   })
 })

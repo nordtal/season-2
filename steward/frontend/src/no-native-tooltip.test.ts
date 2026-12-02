@@ -13,7 +13,7 @@ const source = path.resolve(path.dirname(fileURLToPath(import.meta.url)))
 const OWN_TITLE = new Map<string, string>([
   ["AlertsSettings", "the topic's heading"],
   ["AskThenAct", "the dialog's heading"],
-  ["BackupPolicyPanel", "the panel's heading"],
+  ["BackupPolicySettings", "the topic's heading"],
   ["CommandDialog", "the dialog's hidden heading"],
   ["CountDialog", "the dialog's heading"],
   ["Empty", "the empty state's line"],
@@ -22,10 +22,13 @@ const OWN_TITLE = new Map<string, string>([
   ["Inspector", "the inspector's heading"],
   ["NpcDialogueSettings", "the topic's heading"],
   ["PageHead", "the page's heading"],
+  ["PaymentSettings", "the topic's heading"],
   ["Panel", "the panel's heading"],
   ["RouterCard", "the card's heading"],
   ["SettingsWorkspace", "the topic's heading"],
   ["TopicView", "the topic's heading"],
+  ["UpdateScheduleSettings", "the topic's heading"],
+  ["Workspace", "the phone switch's name and the list drawer's heading"],
 ])
 
 function sourceFiles(directory: string): string[] {

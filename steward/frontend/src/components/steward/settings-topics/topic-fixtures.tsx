@@ -1,3 +1,4 @@
+import { useSaveShortcut } from "@/lib/draft-scope"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, render } from "@testing-library/react"
 import type { ReactNode } from "react"
@@ -123,9 +124,18 @@ export function draw(node: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <TooltipProvider>{node}</TooltipProvider>
+      <TooltipProvider>
+        <SaveShortcut />
+        {node}
+      </TooltipProvider>
     </QueryClientProvider>,
   )
+}
+
+/** The shell's Ctrl+S, which saves the topic's SaveBar. */
+function SaveShortcut() {
+  useSaveShortcut()
+  return null
 }
 
 export function savebar(): HTMLElement {

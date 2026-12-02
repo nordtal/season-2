@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { api, ApiError, errorMessage, type CommandAsked, type Npc, type NpcView } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import {
   type Language,
   LANGUAGES,
@@ -27,12 +28,12 @@ import {
   stepOf,
   warningsOf,
 } from "@/lib/npc"
+import { atMost, useTier } from "@/lib/viewport"
 import { readNpcDraft, setNpcDraft, useNpcDraft } from "@/lib/npc-drafts"
 import {
   everyNpcText,
   isCanvasShortcutTarget,
   isEditableElement,
-  useIsDesktopCanvas,
   useNpcHistory,
   usePreviewOpen,
 } from "@/lib/npc-history"
@@ -50,9 +51,8 @@ import { type SourcePort, StepCanvas, type TooLong, parseEdgeId } from "@/compon
 import { NpcEditorWaiting } from "@/components/steward/npc/inspector-chrome"
 import { NpcHeaderActions } from "@/components/steward/npc/header-actions"
 import { requestsOf } from "@/components/steward/npc/preview"
-import { dialogueFieldTarget } from "@/components/steward/npc/dialogue-words"
+import { dialogueFieldTarget, displayDialogueWords, useDialogueWords } from "@/components/steward/npc/dialogue-words"
 import { DialoguePlaythrough } from "@/components/steward/npc/playthrough"
-import { displayDialogueWords, useDialogueWords } from "@/components/steward/npc/dialogue-words"
 import type { IssueTarget } from "@/components/steward/npc/problems"
 import { NpcSettings, useNpcPlaceInput } from "@/components/steward/npc/settings"
 import { NarrowDialogueView } from "@/components/steward/npc/step-list"
@@ -63,14 +63,16 @@ import { StatusBadge } from "@/components/steward/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { TabsContent } from "@/components/ui/tabs"
+import { useDraftScope } from "@/lib/draft-scope"
+import { PageTabList, PageTabs, useRouteTab } from "@/components/steward/page-tabs"
 
 /**
  * The editor of one NPC. Every change goes into a browser draft with undo history; Publish sends the whole draft
  * against the version it was read at, and a draft that equals what is published is no draft.
  */
 
-type Tab = "dialogue" | "settings"
+const NPC_TABS = ["dialogue", "settings"] as const
 
 /** How long typing rests before texts are measured again. */
 const MEASURE_AFTER_MS = 250
@@ -82,6 +84,7 @@ export function npcTitle(npc: Npc): string {
 
 export function NpcEditor({ id }: { id: string }) {
   const search = useLocation({ select: (location) => location.searchStr })
+  const linkedField = dialogueFieldTarget(search)
   const query = useNpc(id)
   const draft = useNpcDraft(id)
   // An NPC that was never published answers 404 and lives in its draft alone, so a draft shows whatever the read says.
@@ -98,12 +101,11 @@ export function NpcEditor({ id }: { id: string }) {
     >
       {(open) => {
         const npc = draft?.npc ?? open?.published?.npc
-        return open === undefined || npc === undefined ? (
-          <NpcEditorWaiting />
-        ) : (
+        if (open === undefined || npc === undefined) return <NpcEditorWaiting />
+        return (
           <Editor
-            key={id + search}
-            linkedField={dialogueFieldTarget(search)}
+            key={`${id}:${linkedField?.field ?? ""}`}
+            linkedField={linkedField}
             npc={npc}
             base={draft?.base ?? open.published?.version ?? 0}
             published={open.published}
@@ -131,12 +133,14 @@ function Editor({
 }) {
   const client = useQueryClient()
   const navigate = useNavigate()
-  const isDesktop = useIsDesktopCanvas()
+  const tier = useTier()
+  /** A tablet uses the narrow step list instead of a cramped canvas. */
+  const isDesktop = !atMost(tier, "tablet")
   const [following, setFollowing] = useState(false)
   const menus = useNpcMenus()
   const publish = usePublishNpc()
   const remove = useRemoveNpc()
-  const [tab, setTab] = useState<Tab>(linkedField?.tab ?? "dialogue")
+  const [tab, setTab] = useRouteTab(NPC_TABS, { fallback: linkedField?.tab ?? "dialogue" })
   const [picked, setPicked] = useState<string | null>(linkedField?.step ?? npc.dialogue.start)
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null)
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(Boolean(linkedField?.step) && !isDesktop)
@@ -433,7 +437,7 @@ function Editor({
         focusField(`answer-text:${item.step}:${item.answer}:${item.language}`)
       }
     },
-    [focusField, isDesktop],
+    [focusField, isDesktop, setTab],
   )
 
   const send = (version: number) => {
@@ -495,7 +499,7 @@ function Editor({
       setStarting(false)
       play.current = null
       setPlaying(null)
-      toast.error(t("steward.npcs.not-played"), { description: errorMessage(error) })
+      notify.failed(error, t("steward.npcs.not-played"))
     }
   }
 
@@ -503,7 +507,7 @@ function Editor({
     const id = playing
     if (id === null || !ended(id)) return
     api<void>(`/api/commands/${id}`, { method: "DELETE" }).catch((error: unknown) =>
-      toast.error(t("steward.npcs.not-played"), { description: errorMessage(error) }),
+      notify.failed(error, t("steward.npcs.not-played")),
     )
   }
 
@@ -561,6 +565,17 @@ function Editor({
     <InspectorEmpty npc={npc} />
   )
 
+  useDraftScope({
+    files: [`npc:${npc.id}`],
+    label: title,
+    changes: dirty ? 1 : 0,
+    errors: [],
+    save: () => {
+      if (!publish.isPending) send(base)
+    },
+    discard: () => setDiscardOpen(true),
+  })
+
   const statusBadge =
     live === 0 ? (
       <StatusBadge tone="warn">{t("steward.npcs.draft-unpublished")}</StatusBadge>
@@ -572,11 +587,7 @@ function Editor({
 
   return (
     <div className="flex flex-col">
-      <Tabs
-        value={tab}
-        onValueChange={(value) => setTab(value === "settings" ? "settings" : "dialogue")}
-        className="gap-2"
-      >
+      <PageTabs value={tab} onValueChange={setTab}>
         <PageHead
           title={title}
           state={statusBadge}
@@ -609,14 +620,7 @@ function Editor({
             />
           }
           tabs={
-            <TabsList variant="line">
-              <TabsTrigger value="dialogue" className="px-3">
-                {t("steward.npcs.tab", { tab: "dialogue" })}
-              </TabsTrigger>
-              <TabsTrigger value="settings" className="px-3">
-                {t("steward.npcs.tab", { tab: "settings" })}
-              </TabsTrigger>
-            </TabsList>
+            <PageTabList tabs={NPC_TABS.map((value) => ({ value, label: t("steward.npcs.tab", { tab: value }) }))} />
           }
         />
 
@@ -720,7 +724,7 @@ function Editor({
             }}
           />
         </TabsContent>
-      </Tabs>
+      </PageTabs>
 
       {following ? (
         <DialoguePlaythrough

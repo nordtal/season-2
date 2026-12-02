@@ -20,6 +20,7 @@ import { CONTROL, PhoneBarSlot } from "@/app/frames"
 import { Button } from "@/components/ui/button"
 import { FilterBar, SearchField } from "@/components/steward/filter-bar"
 import { t } from "@/lib/texts"
+import { DraftDot } from "@/components/steward/draft-dot"
 
 export type Target = { file: string; id: string; language?: Language; seq: number }
 
@@ -30,24 +31,6 @@ export type FileItem = {
   writable: boolean
   location: ConfigLocation
   editor?: string
-}
-
-export function useWide(): boolean {
-  const query = "(min-width: 64rem)"
-  const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia?.(query).matches)
-  useEffect(() => {
-    const media = window.matchMedia?.(query)
-    if (!media) return undefined
-    const update = () => setWide(media.matches)
-    update()
-    media.addEventListener("change", update)
-    return () => media.removeEventListener("change", update)
-  }, [])
-  return wide
-}
-
-export function DraftDot() {
-  return <span aria-label={t("steward.settings.changed")} className="size-1.5 shrink-0 rounded-full bg-primary" />
 }
 
 export type Highlight = { id: string; seq: number; language?: Language }

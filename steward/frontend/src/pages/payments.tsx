@@ -8,14 +8,13 @@ import {
 } from "@/components/ui/icons"
 import type { Icon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { useEffect, useState } from "react"
-import { Link, useLocation, useNavigate } from "@tanstack/react-router"
+import { useState } from "react"
+import { Link, useLocation } from "@tanstack/react-router"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 
 import type { Payment, PaymentSummary } from "@/lib/api"
 import { count, date, euros, time, NO_VALUE } from "@/lib/format"
-import { topicFile } from "@/lib/settings-registry"
 import { choice, t } from "@/lib/texts"
 import { useDebounced } from "@/lib/use-debounced"
 import { useNow } from "@/lib/use-now"
@@ -33,12 +32,10 @@ import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { FormSection } from "@/components/steward/form-section"
-import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
-import { PricesFields } from "@/components/steward/settings-topics/prices"
-import { BUNQ_PATHS, BunqFields } from "@/components/steward/settings-topics/steward-service"
-import { useSettingGroup } from "@/lib/use-setting-group"
+import { TabsContent } from "@/components/ui/tabs"
+import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
+import { PaymentSettings } from "@/components/steward/settings-topics/payments"
+import { homeSearch } from "@/lib/setting-home"
 
 const PAYMENTS_PAGE_SIZE = 50
 
@@ -372,42 +369,50 @@ type StatusChip = "" | "OVERDUE" | Payment["status"]
 /**
  * Payment requests with full-table SQL totals, server-side status and search filters, and cursor pagination.
  */
-export function paymentsSearch(search: Record<string, unknown>) {
-  return { q: typeof search.q === "string" ? search.q : undefined }
-}
-
 export function PaymentsPage() {
   const q = useLocation({ select: (location) => paymentsSearch(location.search).q })
-  const hash = useLocation({ select: (location) => location.hash })
-  const navigate = useNavigate()
-  const settings = ["prices-and-bunq", "payment-settings", "prices", "bunq", "bunq-polling"].includes(hash)
+  const field = useRouteField()
+  const [tab, setTab] = useRouteTab(PAYMENTS_TABS, { fallback: "requests", legacyHashes: LEGACY_SETTINGS_HASHES })
   return (
-    <Tabs
-      value={settings ? "prices-and-bunq" : "requests"}
-      onValueChange={(tab) => void navigate({ hash: tab === "requests" ? "" : tab, hashScrollIntoView: false })}
-      className="gap-6"
-    >
+    <PageTabs value={tab} onValueChange={setTab} className="gap-6">
       <PageHead
         title={t("steward.payments.title")}
         tabs={
-          <TabsList variant="line">
-            <TabsTrigger value="requests" className="px-3">
-              {t("steward.payments.requests")}
-            </TabsTrigger>
-            <TabsTrigger value="prices-and-bunq" className="px-3">
-              {t("steward.payments.prices-and-bunq")}
-            </TabsTrigger>
-          </TabsList>
+          <PageTabList
+            tabs={[
+              { value: "requests", label: t("steward.payments.requests") },
+              { value: "settings", label: t("steward.payments.prices-and-bunq") },
+            ]}
+          />
         }
       />
       <TabsContent value="requests">
         <PaymentRequests key={q ?? ""} initialQuery={q ?? ""} />
       </TabsContent>
-      <TabsContent value="prices-and-bunq">
-        <PaymentSettingsPanels hash={hash} />
+      <TabsContent value="settings">
+        <PaymentSettings title={t("steward.payments.prices-and-bunq")} focus={field} embedded />
       </TabsContent>
-    </Tabs>
+    </PageTabs>
   )
+}
+
+type PaymentsTab = "requests" | "settings"
+
+const PAYMENTS_TABS: readonly PaymentsTab[] = ["requests", "settings"]
+
+const LEGACY_SETTINGS_HASHES: Readonly<Record<string, PaymentsTab>> = {
+  "prices-and-bunq": "settings",
+  "payment-settings": "settings",
+  prices: "settings",
+  bunq: "settings",
+  "bunq-polling": "settings",
+}
+
+/** What `/payments` keeps in its URL: the open tab, search query and the setting a link leads to. */
+export function paymentsSearch(search: Record<string, unknown>): { tab?: "settings"; field?: string; q?: string } {
+  const answer: { tab?: "settings"; field?: string; q?: string } = homeSearch(search, "settings")
+  if (typeof search.q === "string" && search.q !== "") answer.q = search.q
+  return answer
 }
 
 function PaymentRequests({ initialQuery }: { initialQuery: string }) {
@@ -588,47 +593,6 @@ function PaymentRequests({ initialQuery }: { initialQuery: string }) {
           )
         }}
       </QueryState>
-    </div>
-  )
-}
-
-function PaymentSettingsPanels({ hash }: { hash: string }) {
-  const prices = useSettingGroup("network/prices")
-  const steward = useSettingGroup("steward/steward", { paths: BUNQ_PATHS })
-  const loading = prices.loading || steward.loading
-  const bunqAnchor = hash === "bunq-polling" ? hash : "bunq"
-
-  useEffect(() => {
-    if (!loading && (hash === "prices" || hash === bunqAnchor)) {
-      document.getElementById(hash)?.scrollIntoView?.({ block: "start" })
-    }
-  }, [hash, bunqAnchor, loading])
-
-  return (
-    <div id={hash === "payment-settings" ? hash : "prices-and-bunq"}>
-      <SettingsWorkspace
-        title={t("steward.settings-kit.payment-settings")}
-        groups={[prices, steward]}
-        embedded
-        headerActions={
-          <Link
-            to="/network"
-            search={{ tab: "settings", file: topicFile("prices") }}
-            className="text-caption font-medium text-primary-text hover:underline"
-          >
-            {t("steward.settings-kit.edit-all", { topic: t("steward.settings-kit.topic-prices") })}
-          </Link>
-        }
-      >
-        <div id="prices" className="flex scroll-mt-4 flex-col gap-6">
-          <PricesFields prices={prices} />
-        </div>
-        <div id={bunqAnchor}>
-          <FormSection title={t("steward.settings-kit.bunq-polling")} columns={2}>
-            <BunqFields steward={steward} />
-          </FormSection>
-        </div>
-      </SettingsWorkspace>
     </div>
   )
 }

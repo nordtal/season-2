@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import type { ConfigLocation } from "@/lib/api"
 import { locationOf } from "@/lib/setting-fixtures"
 import {
+  parseSettingsQuery,
   breadcrumb,
   indexSettings,
   rankValue,
@@ -10,9 +11,7 @@ import {
   matchesQuery,
   onPendingTextJump,
   searchAcross,
-  setPendingJump,
   setPendingTextJump,
-  takePendingJump,
   takePendingTextJump,
   type SearchableSetting,
 } from "@/lib/settings-search"
@@ -150,21 +149,11 @@ describe("searchAcross", () => {
   })
 })
 
-describe("pending jump", () => {
-  it("hands a jump to the one read that follows, then forgets it", () => {
-    setPendingJump("steward", { file: "steward/steward", path: "agent.base-url" })
-    expect(takePendingJump("steward")).toEqual({
-      file: "steward/steward",
-      path: "agent.base-url",
-    })
-    expect(takePendingJump("steward")).toBeUndefined()
-  })
-
-  it("keeps jumps for different services apart", () => {
-    setPendingJump("steward", { file: "steward/steward", path: "a" })
-    setPendingJump("discord-bot", { file: "discord-bot/steward.yml", path: "b" })
-    expect(takePendingJump("discord-bot")?.path).toBe("b")
-    expect(takePendingJump("steward")?.path).toBe("a")
+describe("parseSettingsQuery", () => {
+  it("takes the filter tokens out of the text", () => {
+    expect(parseSettingsQuery("is:changed  border ")).toEqual({ text: "border", changedOnly: true, envOnly: false })
+    expect(parseSettingsQuery("is:env")).toEqual({ text: "", changedOnly: false, envOnly: true })
+    expect(parseSettingsQuery("public url")).toEqual({ text: "public url", changedOnly: false, envOnly: false })
   })
 })
 
@@ -173,13 +162,6 @@ describe("pending text jump", () => {
     setPendingTextJump({ id: "smp/grave.decay.announce", language: "en" })
     expect(takePendingTextJump()).toEqual({ id: "smp/grave.decay.announce", language: "en" })
     expect(takePendingTextJump()).toBeUndefined()
-  })
-
-  it("is apart from the config jump - neither is taken as the other", () => {
-    setPendingJump("smp", { file: "smp/steward.yml", path: "grave.decay.enabled" })
-    setPendingTextJump({ id: "smp/grave.decay.announce", language: "en" })
-    expect(takePendingJump("smp")).toEqual({ file: "smp/steward.yml", path: "grave.decay.enabled" })
-    expect(takePendingTextJump()).toEqual({ id: "smp/grave.decay.announce", language: "en" })
   })
 
   it("notifies a subscriber immediately - the same-page case, where nothing navigates", () => {

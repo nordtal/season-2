@@ -1,7 +1,7 @@
 import { PlusIcon } from "@/components/ui/icons"
 
 import { FormSection } from "@/components/steward/form-section"
-import { CurrencyInput, CurrencySetting, NumberBox } from "@/components/steward/settings-kit/fields"
+import { CurrencyInput, CurrencySetting, NumberBox, NumberSetting } from "@/components/steward/settings-kit/fields"
 import { ListEditor } from "@/components/steward/settings-kit/list-editor"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
@@ -10,18 +10,28 @@ import { fieldId } from "@/lib/setting-groups"
 import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
 
-/** Access price tiers and donation threshold. */
-export function PricesSettings({ title, focus }: TopicViewProps) {
+const BUNQ_PATHS = ["bunq.poll-interval-seconds", "bunq.recent-payment-count"] as const
+
+/** Access price tiers, the donation threshold and how Steward reads bunq, on the Payments page. */
+export function PaymentSettings({ title, focus, embedded }: TopicViewProps) {
   const prices = useSettingGroup("network/prices")
+  const steward = useSettingGroup("steward/steward", { paths: BUNQ_PATHS })
   return (
-    <SettingsWorkspace title={title} groups={[prices]} focus={focus}>
+    <SettingsWorkspace title={title} groups={[prices, steward]} focus={focus} embedded={embedded}>
       <PricesFields prices={prices} />
+      <FormSection title={t("steward.settings-kit.bunq-polling")} columns={2}>
+        <NumberSetting
+          group={steward}
+          path="bunq.poll-interval-seconds"
+          unit={t("steward.settings-kit.unit-seconds")}
+        />
+        <NumberSetting group={steward} path="bunq.recent-payment-count" />
+      </FormSection>
     </SettingsWorkspace>
   )
 }
 
-/** Reusable Prices fields shared between Network settings and the inline Payments panel. */
-export function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> }) {
+function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> }) {
   const tiers = prices.get("tiers")
   const disabled = !prices.writable || prices.environmentOverridden("tiers")
   const tiersExplanation = prices.node("tiers").explanation

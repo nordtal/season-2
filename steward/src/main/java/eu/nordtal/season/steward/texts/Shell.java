@@ -67,6 +67,12 @@ public interface Shell {
     @Name("Settings")
     MessageRef settings();
 
+    @Name("Changed settings filter")
+    MessageRef changedSettings();
+
+    @Name("Environment settings filter")
+    MessageRef environmentSettings();
+
     @Name("Run hit")
     MessageRef runHit(@Arg("run") @Example("42") int run, @Arg("kind") @Example("Update") String kind);
 

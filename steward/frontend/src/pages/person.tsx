@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react"
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
+import { Link, useParams } from "@tanstack/react-router"
 import { ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CopyIcon, PencilSimpleIcon } from "@/components/ui/icons"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
@@ -18,7 +18,8 @@ import { TERM_ICON } from "@/components/steward/term-icons"
 import { Hint, StatusBadge, Tip, type Tone } from "@/components/steward/status"
 import { DataTable } from "@/components/steward/data-table"
 import { Button } from "@/components/ui/button"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { TabsContent } from "@/components/ui/tabs"
+import { PageTabList, PageTabs, useRouteTab } from "@/components/steward/page-tabs"
 import {
   AccessBadge,
   LinkBadge,
@@ -58,8 +59,10 @@ export function PersonPage() {
 
 type PersonTab = "periods" | "inventories" | "payments" | "journal"
 
+const PERSON_TABS: readonly PersonTab[] = ["periods", "inventories", "payments", "journal"]
+
 function isPersonTab(value: unknown): value is PersonTab {
-  return value === "periods" || value === "inventories" || value === "payments" || value === "journal"
+  return PERSON_TABS.some((tab) => tab === value)
 }
 
 /** What `/users/$id` keeps in its URL. Periods is the default and is never written. */
@@ -71,10 +74,10 @@ export function personSearch(raw: Record<string, unknown>): { tab?: PersonTab } 
 function PersonView({ detail }: { detail: PersonDetail }) {
   const { person } = detail
   const now = useNow()
-  const navigate = useNavigate()
-  const search = useSearch({ from: "/users/$id" })
-  const rawTab = search.tab ?? "periods"
-  const tab: PersonTab = rawTab === "inventories" && !person.minecraftUuid ? "periods" : rawTab
+  const [tab, setTab] = useRouteTab(PERSON_TABS, {
+    fallback: "periods",
+    available: person.minecraftUuid ? PERSON_TABS : PERSON_TABS.filter((each) => each !== "inventories"),
+  })
   const payments = usePersonPayments(person.discordId)
 
   function copyDiscordId() {
@@ -86,19 +89,7 @@ function PersonView({ detail }: { detail: PersonDetail }) {
   }
 
   return (
-    <Tabs
-      value={tab}
-      onValueChange={(next) => {
-        if (!isPersonTab(next)) return
-        void navigate({
-          to: "/users/$id",
-          params: { id: person.discordId },
-          search: next === "periods" ? {} : { tab: next },
-          replace: true,
-        })
-      }}
-      className="flex flex-col gap-6"
-    >
+    <PageTabs value={tab} onValueChange={setTab} className="flex flex-col gap-6">
       <PageHead
         title={personName(person)}
         back={
@@ -131,22 +122,16 @@ function PersonView({ detail }: { detail: PersonDetail }) {
           />
         }
         tabs={
-          <TabsList variant="line">
-            <TabsTrigger value="periods" className="px-3">
-              {t("steward.people.periods")}
-            </TabsTrigger>
-            {person.minecraftUuid ? (
-              <TabsTrigger value="inventories" className="px-3">
-                {t("steward.people.inventories")}
-              </TabsTrigger>
-            ) : null}
-            <TabsTrigger value="payments" className="px-3">
-              {t("steward.payments.title")}
-            </TabsTrigger>
-            <TabsTrigger value="journal" className="px-3">
-              {t("steward.journal.title")}
-            </TabsTrigger>
-          </TabsList>
+          <PageTabList
+            tabs={[
+              { value: "periods", label: t("steward.people.periods") },
+              ...(person.minecraftUuid
+                ? [{ value: "inventories" as const, label: t("steward.people.inventories") }]
+                : []),
+              { value: "payments", label: t("steward.payments.title") },
+              { value: "journal", label: t("steward.journal.title") },
+            ]}
+          />
         }
       />
 
@@ -180,7 +165,7 @@ function PersonView({ detail }: { detail: PersonDetail }) {
           empty={t("steward.people.no-entry")}
         />
       </TabsContent>
-    </Tabs>
+    </PageTabs>
   )
 }
 

@@ -44,10 +44,15 @@ let cachedSnapshot: ShortcutInfo[] = []
 let attached = false
 let pendingPrefix: { key: string; at: number } | null = null
 
-/** Returns whether a modal dialog, sheet, drawer or command palette is currently open. */
+/**
+ * Returns whether a modal dialog, sheet, drawer or command palette is open. One that `Escape` just closed stays in the
+ * page while it animates out, marked `data-state="closed"`, and counts as shut.
+ */
 export function hasOpenModal(): boolean {
   if (typeof document === "undefined") return false
-  return document.querySelector(MODAL_SELECTOR) !== null
+  return [...document.querySelectorAll(MODAL_SELECTOR)].some(
+    (element) => element.closest('[data-state="closed"]') === null,
+  )
 }
 
 function notify() {

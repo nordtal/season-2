@@ -231,18 +231,20 @@ describe("BackupsPage - the backup settings panel", () => {
     vi.stubGlobal("fetch", backend({}))
     const { history } = draw("?tab=storage#backup-settings")
 
-    expect((await screen.findByRole("region", { name: "Backup settings" })).closest("#backup-settings")).toBeTruthy()
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Backups" }), { button: 0 })
+    expect((await screen.findByRole("region", { name: "Backup schedule" })).closest("#backup-settings")).toBeTruthy()
+    await waitFor(() => expect(history.location.search).toBe("?tab=storage"))
+    expect(history.location.hash).toBe("")
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Available" }), { button: 0 })
 
-    await waitFor(() => expect(history.location.hash).toBe(""))
-    expect(screen.queryByRole("region", { name: "Backup settings" })).toBeNull()
+    await waitFor(() => expect(history.location.search).toBe(""))
+    expect(screen.queryByRole("region", { name: "Backup schedule" })).toBeNull()
   })
 
   it("reads schedule and retention out of network/backup", async () => {
     vi.stubGlobal("fetch", backend({}))
     draw("?tab=storage")
 
-    const panel = within(await screen.findByRole("region", { name: "Backup settings" }))
+    const panel = within(await screen.findByRole("region", { name: "Backup schedule" }))
     expect(asInput(await panel.findByLabelText(/^Daily/)).value).toBe("14")
     const preview = await panel.findByText(/^Next run: /)
     expect(preview.textContent).toContain("4:45")
@@ -267,7 +269,7 @@ describe("BackupsPage - the backup settings panel", () => {
     )
     draw("?tab=storage")
 
-    const panel = within(await screen.findByRole("region", { name: "Backup settings" }))
+    const panel = within(await screen.findByRole("region", { name: "Backup schedule" }))
     fireEvent.change(asInput(await panel.findByLabelText(/^Daily/)), { target: { value: "7" } })
     fireEvent.click(panel.getByRole("button", { name: "Save" }))
 
@@ -279,7 +281,7 @@ describe("BackupsPage - the backup settings panel", () => {
     vi.stubGlobal("fetch", backend({}))
     draw("?tab=storage")
 
-    const panel = within(await screen.findByRole("region", { name: "Backup settings" }))
+    const panel = within(await screen.findByRole("region", { name: "Backup schedule" }))
     fireEvent.click(await panel.findByRole("button", { name: "Mon" }))
     expect(panel.queryByText("Nightly backups will not run until you select a day.")).toBeNull()
 
@@ -307,7 +309,7 @@ describe("BackupsPage - the backup settings panel", () => {
     )
     draw("?tab=storage")
 
-    const panel = within(await screen.findByRole("region", { name: "Backup settings" }))
+    const panel = within(await screen.findByRole("region", { name: "Backup schedule" }))
     expect(await panel.findByText("Nightly backups will not run until you select a day.")).toBeTruthy()
   })
 })

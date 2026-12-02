@@ -6,7 +6,7 @@ import { AccessPage } from "@/pages/access"
 import { AccountPage } from "@/pages/account"
 import { AnnouncementsPage, announcementsSearch } from "@/pages/announcements"
 import { backupsSearch } from "@/pages/backups"
-import { JournalPage } from "@/pages/journal"
+import { JournalPage, journalSearch } from "@/pages/journal"
 import { NpcDetailPage, NpcsPage, npcsSearch } from "@/pages/npcs"
 import { OperationsHub, RunDetailPage, operationsSearch } from "@/pages/operations-hub"
 import { OverviewPage } from "@/pages/overview"
@@ -27,7 +27,12 @@ const rootRoute = createRootRoute({
 
 const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: "/", component: OverviewPage }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/journal", component: JournalPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/journal",
+    component: JournalPage,
+    validateSearch: journalSearch,
+  }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/network",
@@ -84,9 +89,12 @@ const routes = [
     getParentRoute: () => rootRoute,
     path: "/updates",
     beforeLoad: ({ location }) => {
+      const search = location.search as Record<string, unknown>
+      const field = typeof search.field === "string" && search.field !== "" ? search.field : undefined
+      const storage = location.hash === "update-schedule" || field !== undefined
       throw redirect({
         to: "/operations",
-        search: { tab: location.hash === "update-schedule" ? "storage" : undefined },
+        search: { tab: storage ? "storage" : undefined, field },
         hash: location.hash,
         replace: true,
       })
@@ -97,13 +105,14 @@ const routes = [
     path: "/backups",
     validateSearch: backupsSearch,
     beforeLoad: ({ search, location }) => {
-      const storage = search.tab === "storage" || search.google || location.hash === "backup-settings"
+      const storage = search.tab === "storage" || search.google || search.field || location.hash === "backup-settings"
       throw redirect({
         to: "/operations",
         search: {
           tab: storage ? "storage" : search.tab === "runs" ? "runs" : "backups",
           kind: search.tab === "runs" ? "BACKUP" : undefined,
           google: search.google,
+          field: search.field,
         },
         hash: location.hash,
         replace: true,

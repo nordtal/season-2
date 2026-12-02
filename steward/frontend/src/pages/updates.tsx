@@ -25,7 +25,7 @@ import { DataTable } from "@/components/steward/data-table"
 import { AskButton } from "@/pages/operations"
 
 /**
- * The updates page: a header, three numbers and the lists. `update.at` is empty by default and schedules the same request that the button writes.
+ * The updates panel: a header, three numbers and the lists. `update.at` is empty by default and schedules the same request that the button writes.
  */
 export function AvailableOperations() {
   const available = useAvailable()

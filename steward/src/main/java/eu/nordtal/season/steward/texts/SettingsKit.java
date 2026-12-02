@@ -51,9 +51,6 @@ public interface SettingsKit {
     @Name("Topic languages")
     MessageRef topicLanguages();
 
-    @Name("Topic prices")
-    MessageRef topicPrices();
-
     @Name("Topic prestige")
     MessageRef topicPrestige();
 
@@ -75,8 +72,11 @@ public interface SettingsKit {
     @Name("Topic backup policy")
     MessageRef topicBackupPolicy();
 
-    @Name("Topic Steward service")
-    MessageRef topicStewardService();
+    @Name("Topic Steward web and integrations")
+    MessageRef topicStewardWeb();
+
+    @Name("Topic Steward agent and runtime")
+    MessageRef topicStewardAgent();
 
     @Name("Section world")
     MessageRef sectionWorld();
@@ -104,9 +104,6 @@ public interface SettingsKit {
 
     @Name("Restart badge")
     MessageRef restartBadge();
-
-    @Name("Edit all settings link")
-    MessageRef editAll(@Arg("topic") @Example("Backups") String topic);
 
     @Name("Unit chunks")
     MessageRef unitChunks();
@@ -256,9 +253,6 @@ public interface SettingsKit {
 
     @Name("Appearance sounds")
     MessageRef appearanceSounds();
-
-    @Name("Backup settings")
-    MessageRef backupSettings();
 
     @Name("Backup schedule")
     MessageRef backupSchedule();
@@ -416,9 +410,6 @@ public interface SettingsKit {
     @Name("Spawn exception fallback")
     MessageRef spawnExceptionFallback();
 
-    @Name("Steward bunq")
-    MessageRef stewardBunq();
-
     @Name("Steward updates")
     MessageRef stewardUpdates();
 
@@ -449,6 +440,9 @@ public interface SettingsKit {
     @Name("Steward agent")
     MessageRef stewardAgent();
 
+    @Name("Steward runtime")
+    MessageRef stewardRuntime();
+
     @Name("Wheel no blocks")
     MessageRef wheelNoBlocks();
 
@@ -460,9 +454,6 @@ public interface SettingsKit {
 
     @Name("Wheel prize fallback")
     MessageRef wheelPrizeFallback();
-
-    @Name("Payment settings")
-    MessageRef paymentSettings();
 
     @Name("bunq polling")
     MessageRef bunqPolling();

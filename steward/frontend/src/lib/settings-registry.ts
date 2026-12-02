@@ -3,7 +3,7 @@
  * `every-setting-has-a-control.test.ts` compares it with `settings.gen.json`, so a new field without a control fails
  * the build.
  */
-import { fieldId, type GroupId } from "@/lib/setting-groups"
+import { isGroupId, type GroupId } from "@/lib/setting-groups"
 import type { PlainTextKey } from "@/lib/texts"
 
 export type TopicId =
@@ -20,7 +20,7 @@ export type TopicId =
   | "hunger-games"
   | "season"
   | "languages"
-  | "prices"
+  | "payments"
   | "prestige"
   | "appearance"
   | "proxy-gate"
@@ -29,11 +29,16 @@ export type TopicId =
   | "discord-onboarding"
   | "alerts"
   | "backup-policy"
-  | "steward-service"
+  | "steward-web"
+  | "steward-agent"
+  | "updates"
+
+/** An operational page that is the one home of a topic, where the topic's effect shows. */
+export type SettingPage = "payments" | "backups" | "updates" | "journal" | "npcs"
 
 export type SettingsSection = "world" | "play" | "rewards" | "appearance" | "season" | "service"
 
-/** Purpose groups for the Settings sidebar, ordered by what an admin looks for. */
+/** Purpose groups for the Settings sidebar. A service lists them in the order of its first topic in each. */
 export const SETTINGS_SECTIONS: readonly { id: SettingsSection; title: PlainTextKey }[] = [
   { id: "world", title: "steward.settings-kit.section-world" },
   { id: "play", title: "steward.settings-kit.section-play" },
@@ -45,53 +50,168 @@ export const SETTINGS_SECTIONS: readonly { id: SettingsSection; title: PlainText
 
 export type SettingsTopic = {
   id: TopicId
-  /** The service whose Settings tab lists the topic. */
+  /** The service whose Settings tab lists the topic, unless the topic has a `home`. */
   service: string
   /** The purpose group in the Settings sidebar that holds the topic. */
   section: SettingsSection
+  /** The operational page that edits the topic instead of a Settings tab. */
+  home?: SettingPage
   title: PlainTextKey
   /** The file under `src/` that draws the topic, in which the guard looks for each field's control. */
   source: string
-  /** Each group the topic edits with the fields it has a control for, a list's record fields under `list.*`. */
+  /**
+   * Each group the topic edits with the fields it has a control for, a list's record fields under `list.*`. Topics may
+   * share a group, and each field belongs to one topic.
+   */
   fields: Partial<Record<GroupId, readonly string[]>>
 }
 
+/** Every topic, in the order an admin reaches for it, which orders each Settings sidebar and picks its first topic. */
 export const TOPICS: readonly SettingsTopic[] = [
   {
-    id: "gameplay",
-    service: "smp",
-    section: "play",
-    title: "steward.settings-kit.topic-gameplay",
-    source: "components/steward/settings-topics/gameplay.tsx",
+    id: "season",
+    service: "network",
+    section: "season",
+    title: "steward.settings-kit.topic-season",
+    source: "components/steward/settings-topics/season.tsx",
     fields: {
-      "smp/deaths-and-graves": ["death-penalty", "death-penalty-listed", "death-causes-listed", "grave-max-age-hours"],
-      "smp/rails": [
-        "acceleration",
-        "top-speed",
-        "station-width",
-        "junction-switch",
-        "crawl-speed",
-        "spawn-station.*.world",
-        "spawn-station.*.x",
-        "spawn-station.*.y",
-        "spawn-station.*.z",
-      ],
-      "smp/tunnel-miner": ["time-factor"],
-      "smp/boards": ["boards.*.kind", "boards.*.world", "boards.*.x", "boards.*.y", "boards.*.z", "boards.*.yaw"],
+      "network/season": ["number", "name", "server-address", "discord-invite"],
+      "network/players": ["max-players", "command-allowlist"],
     },
   },
   {
-    id: "awards",
-    service: "smp",
-    section: "rewards",
-    title: "steward.settings-kit.topic-awards",
-    source: "components/steward/settings-topics/awards.tsx",
+    id: "languages",
+    service: "network",
+    section: "season",
+    title: "steward.settings-kit.topic-languages",
+    source: "components/steward/settings-topics/languages.tsx",
     fields: {
-      "smp/advancement-awards": [
-        "advancement-awards.*.advancement",
-        "advancement-awards.*.aura",
-        "advancement-awards.*.spins",
+      "network/language-and-time": ["default-language", "languages", "default-time-zone"],
+    },
+  },
+  {
+    id: "appearance",
+    service: "network",
+    section: "appearance",
+    title: "steward.settings-kit.topic-appearance",
+    source: "components/steward/settings-topics/appearance.tsx",
+    fields: {
+      "network/colours": ["good", "bad", "warn", "neutral", "muted", "accent", "brand", "emphasis", "faint"],
+      "network/sounds": [
+        "small-success.key",
+        "small-success.volume",
+        "small-success.pitch",
+        "big-success.key",
+        "big-success.volume",
+        "big-success.pitch",
+        "refused.key",
+        "refused.volume",
+        "refused.pitch",
+        "loss.key",
+        "loss.volume",
+        "loss.pitch",
+        "surface-open.key",
+        "surface-open.volume",
+        "surface-open.pitch",
+        "surface-close.key",
+        "surface-close.volume",
+        "surface-close.pitch",
+        "select.key",
+        "select.volume",
+        "select.pitch",
+        "travel.key",
+        "travel.volume",
+        "travel.pitch",
+        "countdown-tick.key",
+        "countdown-tick.volume",
+        "countdown-tick.pitch",
+        "network-event.key",
+        "network-event.volume",
+        "network-event.pitch",
+        "staging.key",
+        "staging.volume",
+        "staging.pitch",
+        "reclaimed.key",
+        "reclaimed.volume",
+        "reclaimed.pitch",
+        "switch.key",
+        "switch.volume",
+        "switch.pitch",
+        "pop.key",
+        "pop.volume",
+        "pop.pitch",
+        "departure.key",
+        "departure.volume",
+        "departure.pitch",
       ],
+    },
+  },
+  {
+    id: "prestige",
+    service: "network",
+    section: "rewards",
+    title: "steward.settings-kit.topic-prestige",
+    source: "components/steward/settings-topics/prestige.tsx",
+    fields: {
+      "network/prestige": [
+        "admin",
+        "hours.tier-01",
+        "hours.tier-02",
+        "hours.tier-03",
+        "hours.tier-04",
+        "hours.tier-05",
+        "hours.tier-06",
+        "hours.tier-07",
+        "hours.tier-08",
+        "hours.tier-09",
+        "hours.tier-10",
+        "hours.tier-11",
+        "hours.tier-12",
+        "hours.tier-13",
+        "colours.tier-01",
+        "colours.tier-02",
+        "colours.tier-03",
+        "colours.tier-04",
+        "colours.tier-05",
+        "colours.tier-06",
+        "colours.tier-07",
+        "colours.tier-08",
+        "colours.tier-09",
+        "colours.tier-10",
+        "colours.tier-11",
+        "colours.tier-12",
+        "colours.tier-13",
+      ],
+    },
+  },
+  {
+    id: "proxy-gate",
+    service: "proxy",
+    section: "service",
+    title: "steward.settings-kit.topic-proxy-gate",
+    source: "components/steward/settings-topics/proxy-gate.tsx",
+    fields: {
+      "proxy/gate": [
+        "link-code-ttl-minutes",
+        "fallback-cache-window-minutes",
+        "expiry-warning-lead-minutes",
+        "playtime-flush-interval-seconds",
+        "limbo-sweep-interval-seconds",
+        "limbo-ready-grace-seconds",
+      ],
+      "proxy/queue": ["smp-interval-seconds"],
+      "proxy/pack": ["enabled", "force", "apply-timeout-seconds"],
+    },
+  },
+  {
+    id: "worlds",
+    service: "smp",
+    section: "world",
+    title: "steward.settings-kit.topic-worlds",
+    source: "components/steward/settings-topics/worlds.tsx",
+    fields: {
+      "smp/worlds": ["world-nordtal", "world-nether", "world-end", "extra-worlds", "required-datapacks"],
+      "smp/distances": ["view-distance", "simulation-distance"],
     },
   },
   {
@@ -153,6 +273,29 @@ export const TOPICS: readonly SettingsTopic[] = [
         "entries.*.reset-seconds",
         "entries.*.icon-side",
       ],
+    },
+  },
+  {
+    id: "gameplay",
+    service: "smp",
+    section: "play",
+    title: "steward.settings-kit.topic-gameplay",
+    source: "components/steward/settings-topics/gameplay.tsx",
+    fields: {
+      "smp/deaths-and-graves": ["death-penalty", "death-penalty-listed", "death-causes-listed", "grave-max-age-hours"],
+      "smp/rails": [
+        "acceleration",
+        "top-speed",
+        "station-width",
+        "junction-switch",
+        "crawl-speed",
+        "spawn-station.*.world",
+        "spawn-station.*.x",
+        "spawn-station.*.y",
+        "spawn-station.*.z",
+      ],
+      "smp/tunnel-miner": ["time-factor"],
+      "smp/boards": ["boards.*.kind", "boards.*.world", "boards.*.x", "boards.*.y", "boards.*.z", "boards.*.yaw"],
     },
   },
   {
@@ -231,6 +374,20 @@ export const TOPICS: readonly SettingsTopic[] = [
     },
   },
   {
+    id: "awards",
+    service: "smp",
+    section: "rewards",
+    title: "steward.settings-kit.topic-awards",
+    source: "components/steward/settings-topics/awards.tsx",
+    fields: {
+      "smp/advancement-awards": [
+        "advancement-awards.*.advancement",
+        "advancement-awards.*.aura",
+        "advancement-awards.*.spins",
+      ],
+    },
+  },
+  {
     id: "wheel",
     service: "smp",
     section: "rewards",
@@ -248,17 +405,6 @@ export const TOPICS: readonly SettingsTopic[] = [
         "wheel-prizes.*.data",
         "wheel-prizes.*.structure",
       ],
-    },
-  },
-  {
-    id: "worlds",
-    service: "smp",
-    section: "world",
-    title: "steward.settings-kit.topic-worlds",
-    source: "components/steward/settings-topics/worlds.tsx",
-    fields: {
-      "smp/worlds": ["world-nordtal", "world-nether", "world-end", "extra-worlds", "required-datapacks"],
-      "smp/distances": ["view-distance", "simulation-distance"],
     },
   },
   {
@@ -285,17 +431,6 @@ export const TOPICS: readonly SettingsTopic[] = [
         "scale.y",
         "scale.z",
       ],
-    },
-  },
-  {
-    id: "limbo",
-    service: "limbo",
-    section: "world",
-    title: "steward.settings-kit.topic-limbo",
-    source: "components/steward/settings-topics/limbo.tsx",
-    fields: {
-      "limbo/config": ["world-name", "spawn-y", "title-refresh-seconds", "blindness"],
-      "limbo/distances": ["view-distance", "simulation-distance"],
     },
   },
   {
@@ -337,158 +472,14 @@ export const TOPICS: readonly SettingsTopic[] = [
     },
   },
   {
-    id: "season",
-    service: "network",
-    section: "season",
-    title: "steward.settings-kit.topic-season",
-    source: "components/steward/settings-topics/season.tsx",
+    id: "limbo",
+    service: "limbo",
+    section: "world",
+    title: "steward.settings-kit.topic-limbo",
+    source: "components/steward/settings-topics/limbo.tsx",
     fields: {
-      "network/season": ["number", "name", "server-address", "discord-invite"],
-      "network/players": ["max-players", "command-allowlist"],
-    },
-  },
-  {
-    id: "languages",
-    service: "network",
-    section: "season",
-    title: "steward.settings-kit.topic-languages",
-    source: "components/steward/settings-topics/languages.tsx",
-    fields: {
-      "network/language-and-time": ["default-language", "languages", "default-time-zone"],
-    },
-  },
-  {
-    id: "prices",
-    service: "network",
-    section: "season",
-    title: "steward.settings-kit.topic-prices",
-    source: "components/steward/settings-topics/prices.tsx",
-    fields: {
-      "network/prices": ["tiers.*.days", "tiers.*.price-cents", "donation-cents"],
-    },
-  },
-  {
-    id: "prestige",
-    service: "network",
-    section: "rewards",
-    title: "steward.settings-kit.topic-prestige",
-    source: "components/steward/settings-topics/prestige.tsx",
-    fields: {
-      "network/prestige": [
-        "admin",
-        "hours.tier-01",
-        "hours.tier-02",
-        "hours.tier-03",
-        "hours.tier-04",
-        "hours.tier-05",
-        "hours.tier-06",
-        "hours.tier-07",
-        "hours.tier-08",
-        "hours.tier-09",
-        "hours.tier-10",
-        "hours.tier-11",
-        "hours.tier-12",
-        "hours.tier-13",
-        "colours.tier-01",
-        "colours.tier-02",
-        "colours.tier-03",
-        "colours.tier-04",
-        "colours.tier-05",
-        "colours.tier-06",
-        "colours.tier-07",
-        "colours.tier-08",
-        "colours.tier-09",
-        "colours.tier-10",
-        "colours.tier-11",
-        "colours.tier-12",
-        "colours.tier-13",
-      ],
-    },
-  },
-  {
-    id: "appearance",
-    service: "network",
-    section: "appearance",
-    title: "steward.settings-kit.topic-appearance",
-    source: "components/steward/settings-topics/appearance.tsx",
-    fields: {
-      "network/colours": ["good", "bad", "warn", "neutral", "muted", "accent", "brand", "emphasis", "faint"],
-      "network/sounds": [
-        "small-success.key",
-        "small-success.volume",
-        "small-success.pitch",
-        "big-success.key",
-        "big-success.volume",
-        "big-success.pitch",
-        "refused.key",
-        "refused.volume",
-        "refused.pitch",
-        "loss.key",
-        "loss.volume",
-        "loss.pitch",
-        "surface-open.key",
-        "surface-open.volume",
-        "surface-open.pitch",
-        "surface-close.key",
-        "surface-close.volume",
-        "surface-close.pitch",
-        "select.key",
-        "select.volume",
-        "select.pitch",
-        "travel.key",
-        "travel.volume",
-        "travel.pitch",
-        "countdown-tick.key",
-        "countdown-tick.volume",
-        "countdown-tick.pitch",
-        "network-event.key",
-        "network-event.volume",
-        "network-event.pitch",
-        "staging.key",
-        "staging.volume",
-        "staging.pitch",
-        "reclaimed.key",
-        "reclaimed.volume",
-        "reclaimed.pitch",
-        "switch.key",
-        "switch.volume",
-        "switch.pitch",
-        "pop.key",
-        "pop.volume",
-        "pop.pitch",
-        "departure.key",
-        "departure.volume",
-        "departure.pitch",
-      ],
-    },
-  },
-  {
-    id: "proxy-gate",
-    service: "proxy",
-    section: "service",
-    title: "steward.settings-kit.topic-proxy-gate",
-    source: "components/steward/settings-topics/proxy-gate.tsx",
-    fields: {
-      "proxy/gate": [
-        "link-code-ttl-minutes",
-        "fallback-cache-window-minutes",
-        "expiry-warning-lead-minutes",
-        "playtime-flush-interval-seconds",
-        "limbo-sweep-interval-seconds",
-        "limbo-ready-grace-seconds",
-      ],
-      "proxy/queue": ["smp-interval-seconds"],
-      "proxy/pack": ["enabled", "force", "apply-timeout-seconds"],
-    },
-  },
-  {
-    id: "npc-dialogue",
-    service: "npcs",
-    section: "play",
-    title: "steward.npcs.dialogue-settings",
-    source: "components/steward/settings-topics/npc-dialogue.tsx",
-    fields: {
-      "network/npc-dialogue": ["typing-speed", "zoom", "end-distance", "end-angle", "tick-pitch"],
+      "limbo/config": ["world-name", "spawn-y", "title-refresh-seconds", "blindness"],
+      "limbo/distances": ["view-distance", "simulation-distance"],
     },
   },
   {
@@ -542,19 +533,54 @@ export const TOPICS: readonly SettingsTopic[] = [
     },
   },
   {
-    id: "alerts",
+    id: "steward-web",
     service: "steward",
     section: "service",
-    title: "steward.settings-kit.topic-alerts",
-    source: "components/steward/settings-topics/alerts.tsx",
+    title: "steward.settings-kit.topic-steward-web",
+    source: "components/steward/settings-topics/steward-web.tsx",
     fields: {
-      "steward/alerts": ["disk-percent", "memory-percent", "backup-age-hours"],
+      "steward/web": [
+        "public-url",
+        "discord.client-id",
+        "discord.guild-id",
+        "discord.root-id",
+        "session-days",
+        "avatars.minecraft-head-base-url",
+        "webauthn.relying-party-id",
+        "web-push.public-key",
+        "web-push.subject",
+        "google-drive.client-id",
+      ],
+    },
+  },
+  {
+    id: "steward-agent",
+    service: "steward",
+    section: "service",
+    title: "steward.settings-kit.topic-steward-agent",
+    source: "components/steward/settings-topics/steward-agent.tsx",
+    fields: {
+      "steward/steward": ["http-timeout-seconds"],
+      "steward-agent/runs": ["http-timeout-seconds", "download-timeout-seconds", "bootstrap", "mojang-assets"],
+    },
+  },
+  {
+    id: "payments",
+    service: "network",
+    section: "season",
+    home: "payments",
+    title: "steward.payments.prices-and-bunq",
+    source: "components/steward/settings-topics/payments.tsx",
+    fields: {
+      "network/prices": ["tiers.*.days", "tiers.*.price-cents", "donation-cents"],
+      "steward/steward": ["bunq.poll-interval-seconds", "bunq.recent-payment-count"],
     },
   },
   {
     id: "backup-policy",
     service: "steward",
     section: "service",
+    home: "backups",
     title: "steward.settings-kit.topic-backup-policy",
     source: "components/steward/settings-topics/backup-policy.tsx",
     fields: {
@@ -573,32 +599,36 @@ export const TOPICS: readonly SettingsTopic[] = [
     },
   },
   {
-    id: "steward-service",
+    id: "updates",
     service: "steward",
     section: "service",
-    title: "steward.settings-kit.topic-steward-service",
-    source: "components/steward/settings-topics/steward-service.tsx",
+    home: "updates",
+    title: "steward.settings-kit.steward-updates",
+    source: "components/steward/settings-topics/update-schedule.tsx",
     fields: {
-      "steward/steward": [
-        "http-timeout-seconds",
-        "bunq.poll-interval-seconds",
-        "bunq.recent-payment-count",
-        "update.at",
-        "update.days",
-      ],
-      "steward/web": [
-        "public-url",
-        "discord.client-id",
-        "discord.guild-id",
-        "discord.root-id",
-        "session-days",
-        "avatars.minecraft-head-base-url",
-        "webauthn.relying-party-id",
-        "web-push.public-key",
-        "web-push.subject",
-        "google-drive.client-id",
-      ],
-      "steward-agent/runs": ["http-timeout-seconds", "download-timeout-seconds", "bootstrap", "mojang-assets"],
+      "steward/steward": ["update.at", "update.days"],
+    },
+  },
+  {
+    id: "alerts",
+    service: "steward",
+    section: "service",
+    home: "journal",
+    title: "steward.settings-kit.topic-alerts",
+    source: "components/steward/settings-topics/alerts.tsx",
+    fields: {
+      "steward/alerts": ["disk-percent", "memory-percent", "backup-age-hours"],
+    },
+  },
+  {
+    id: "npc-dialogue",
+    service: "npcs",
+    section: "play",
+    home: "npcs",
+    title: "steward.npcs.dialogue-settings",
+    source: "components/steward/settings-topics/npc-dialogue.tsx",
+    fields: {
+      "network/npc-dialogue": ["typing-speed", "zoom", "end-distance", "end-angle", "tick-pitch"],
     },
   },
 ]
@@ -614,16 +644,25 @@ export function topicOfFile(file: string | undefined): SettingsTopic | undefined
   return file?.startsWith(TOPIC_FILE) ? TOPICS.find((topic) => topicFile(topic.id) === file) : undefined
 }
 
-/** The topic that edits the group `service/name`. */
+/** The first topic that edits the group `service/name`. */
 export function topicOfGroup(group: string): SettingsTopic | undefined {
   return TOPICS.find((topic) => Object.hasOwn(topic.fields, group))
 }
 
-export function topicsOf(service: string): SettingsTopic[] {
-  return TOPICS.filter((topic) => topic.service === service)
+/** The topic that edits `path` of `group`, matching a list's record fields through their `*` segments. */
+export function topicOfField(group: string, path: string): SettingsTopic | undefined {
+  if (!isGroupId(group)) return undefined
+  const pattern = path.replace(/\.\d+(?=\.|$)/g, ".*")
+  return (
+    TOPICS.find((topic) =>
+      (topic.fields[group] ?? []).some(
+        (field) => field === pattern || pattern.startsWith(`${field}.`) || field.startsWith(`${pattern}.`),
+      ),
+    ) ?? topicOfGroup(group)
+  )
 }
 
-/** The `?file=` and `?field=` that open the control of `path` of a group in its topic. */
-export function topicLink(topic: SettingsTopic, group: string, path: string): { file: string; field: string } {
-  return { file: topicFile(topic.id), field: fieldId(group, path) }
+/** The topics a service's Settings tab lists: every topic of the service without a home of its own. */
+export function topicsOf(service: string): SettingsTopic[] {
+  return TOPICS.filter((topic) => topic.service === service && topic.home === undefined)
 }

@@ -34,7 +34,8 @@ import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-s
 import { RowActions, type RowAction } from "@/components/steward/row-actions"
 import { MetricChart, type MetricReading, RangeSelect, type Range } from "@/components/steward/metric-chart"
 import { Button } from "@/components/ui/button"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { TabsContent } from "@/components/ui/tabs"
+import { PageTabList, PageTabs, useRouteTab } from "@/components/steward/page-tabs"
 import { choice, since, t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 import { IncidentBanner } from "@/components/steward/incident-banner"
@@ -90,9 +91,7 @@ export function networkSearch(search: Record<string, unknown>): NetworkSearch {
 
 type Tab = "console" | "router" | "settings" | "plugins"
 
-function isTab(value: string): value is Tab {
-  return value === "console" || value === "router" || value === "settings" || value === "plugins"
-}
+const TABS: readonly Tab[] = ["console", "router", "settings", "plugins"]
 
 /** Returns which tabs this service has, or `undefined` until they are known. */
 export function useServiceTabs(name: string, gateFirst = false): Tab[] | undefined {
@@ -132,20 +131,8 @@ export function NetworkPage() {
       heading={t("steward.shell.page", { page: "network" })}
       defaultTab="router"
       gateFirst
-      tab={search.tab ?? "router"}
       file={search.file}
       field={search.field}
-      onTab={(next, previousFile) =>
-        void navigate({
-          search:
-            next === "router"
-              ? {}
-              : next === "settings"
-                ? { tab: "settings", file: previousFile }
-                : { tab: next === "console" ? "console" : "plugins" },
-          replace: true,
-        })
-      }
       onFile={(file, replace) =>
         void navigate({ search: file ? { tab: "settings", file } : { tab: "settings" }, replace })
       }
@@ -175,20 +162,8 @@ export function ServicePage() {
       heading={serviceTitle(name)}
       defaultTab="console"
       gateFirst={false}
-      tab={search.tab && isTab(search.tab) ? search.tab : "console"}
       file={search.file}
       field={search.field}
-      onTab={(next, previousFile) =>
-        void navigate({
-          search:
-            next === "console"
-              ? {}
-              : next === "settings"
-                ? { tab: "settings", file: previousFile }
-                : { tab: next === "router" ? "router" : "plugins" },
-          replace: true,
-        })
-      }
       onFile={(file, replace) =>
         void navigate({ search: file ? { tab: "settings", file } : { tab: "settings" }, replace })
       }
@@ -201,20 +176,16 @@ function ServiceView({
   heading,
   defaultTab,
   gateFirst,
-  tab,
   file,
   field,
-  onTab,
   onFile,
 }: {
   name: string
   heading: string
   defaultTab: Tab
   gateFirst: boolean
-  tab: Tab
   file: string | undefined
   field: string | undefined
-  onTab: (next: Tab, previousFile: string | undefined) => void
   onFile: (file: string | undefined, replace?: boolean) => void
 }) {
   const service = useService(name)
@@ -231,6 +202,7 @@ function ServiceView({
       current.health === "unhealthy" ||
       serviceAlerts.some((alert) => alert.type === "service"))
   const tabs = useServiceTabs(name, gateFirst)
+  const [tab, setTab] = useRouteTab(TABS, { fallback: defaultTab, available: tabs, keep: { settings: ["file"] } })
   const available = useAvailable(service.data?.hasPlugins === true)
   const pluginUpdate =
     service.data?.hasPlugins === true &&
@@ -240,43 +212,22 @@ function ServiceView({
     ) === true
   const { run } = useRunLock()
 
-  /**
-   * A tab that the service lacks goes back to its default tab and replaces the entry, so Back skips it.
-   */
-  useEffect(() => {
-    if (tabs && !tabs.includes(tab)) {
-      onTab(defaultTab, undefined)
-    }
-  }, [tabs, tab, defaultTab, onTab])
-
   const tabStrip = tabs ? (
-    <TabsList variant="line">
-      {tabs.map((each) => (
-        <TabsTrigger key={each} value={each} className="px-2 sm:px-3 [&_svg]:max-sm:hidden">
-          {each === "router" ? (
-            <>
-              <TERM_ICON.router aria-hidden />
-              {gateFirst ? t("steward.shell.gate") : t("steward.router.tab")}
-            </>
-          ) : each === "console" ? (
-            <>
-              <TERM_ICON.console aria-hidden />
-              {t("steward.service-page.console")}
-            </>
-          ) : each === "settings" ? (
-            <>
-              <TERM_ICON.settings aria-hidden />
-              {t("steward.service-page.settings")}
-            </>
-          ) : (
-            <>
-              <TERM_ICON.plugins aria-hidden />
-              {t("steward.service-page.plugins")}
-            </>
-          )}
-        </TabsTrigger>
-      ))}
-    </TabsList>
+    <PageTabList
+      tabs={tabs.map((each) =>
+        each === "router"
+          ? {
+              value: each,
+              icon: TERM_ICON.router,
+              label: gateFirst ? t("steward.shell.gate") : t("steward.router.tab"),
+            }
+          : each === "console"
+            ? { value: each, icon: TERM_ICON.console, label: t("steward.service-page.console") }
+            : each === "settings"
+              ? { value: each, icon: TERM_ICON.settings, label: t("steward.service-page.settings") }
+              : { value: each, icon: TERM_ICON.plugins, label: t("steward.service-page.plugins") },
+      )}
+    />
   ) : (
     <div className="flex h-8 items-center gap-2">
       <Skeleton className="h-5 w-20" />
@@ -285,10 +236,10 @@ function ServiceView({
   )
 
   return (
-    <Tabs
+    <PageTabs
       value={tab}
-      onValueChange={(next) => isTab(next) && onTab(next, file)}
-      className={cn("gap-2", tab === "console" && "flex min-h-settings-workspace flex-col")}
+      onValueChange={setTab}
+      className={cn(tab === "console" && "flex min-h-settings-workspace flex-col")}
     >
       <PageHead
         title={heading}
@@ -354,11 +305,11 @@ function ServiceView({
       <TabsContent value="plugins" className="flex flex-col gap-6">
         <ServicePlugins
           service={name}
-          onOpenFile={(fileId) => onTab("settings", fileId)}
+          onOpenFile={(fileId) => onFile(fileId)}
           updateAction={pluginUpdate ? <AskButton kind="UPDATE" services={[name]} size="sm" /> : undefined}
         />
       </TabsContent>
-    </Tabs>
+    </PageTabs>
   )
 }
 

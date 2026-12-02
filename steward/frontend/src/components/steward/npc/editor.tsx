@@ -63,7 +63,8 @@ import { StatusBadge } from "@/components/steward/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { TabsContent } from "@/components/ui/tabs"
+import { PageTabList, PageTabs, useRouteTab } from "@/components/steward/page-tabs"
 
 /**
  * The editor of one NPC. Every change goes into a browser draft with undo history; Publish sends the whole draft
@@ -71,6 +72,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
  */
 
 type Tab = "dialogue" | "settings"
+
+const NPC_TABS: readonly Tab[] = ["dialogue", "settings"]
 
 /** How long typing rests before texts are measured again. */
 const MEASURE_AFTER_MS = 250
@@ -138,7 +141,7 @@ function Editor({
   const menus = useNpcMenus()
   const publish = usePublishNpc()
   const remove = useRemoveNpc()
-  const [tab, setTab] = useState<Tab>(linkedField?.tab ?? "dialogue")
+  const [tab, setTab] = useRouteTab(NPC_TABS, { fallback: linkedField?.tab ?? "dialogue" })
   const [picked, setPicked] = useState<string | null>(linkedField?.step ?? npc.dialogue.start)
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null)
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(Boolean(linkedField?.step) && !isDesktop)
@@ -435,7 +438,7 @@ function Editor({
         focusField(`answer-text:${item.step}:${item.answer}:${item.language}`)
       }
     },
-    [focusField, isDesktop],
+    [focusField, isDesktop, setTab],
   )
 
   const send = (version: number) => {
@@ -574,11 +577,7 @@ function Editor({
 
   return (
     <div className="flex flex-col">
-      <Tabs
-        value={tab}
-        onValueChange={(value) => setTab(value === "settings" ? "settings" : "dialogue")}
-        className="gap-2"
-      >
+      <PageTabs value={tab} onValueChange={setTab}>
         <PageHead
           title={title}
           state={statusBadge}
@@ -611,14 +610,7 @@ function Editor({
             />
           }
           tabs={
-            <TabsList variant="line">
-              <TabsTrigger value="dialogue" className="px-3">
-                {t("steward.npcs.tab", { tab: "dialogue" })}
-              </TabsTrigger>
-              <TabsTrigger value="settings" className="px-3">
-                {t("steward.npcs.tab", { tab: "settings" })}
-              </TabsTrigger>
-            </TabsList>
+            <PageTabList tabs={NPC_TABS.map((value) => ({ value, label: t("steward.npcs.tab", { tab: value }) }))} />
           }
         />
 
@@ -722,7 +714,7 @@ function Editor({
             }}
           />
         </TabsContent>
-      </Tabs>
+      </PageTabs>
 
       {following ? (
         <DialoguePlaythrough

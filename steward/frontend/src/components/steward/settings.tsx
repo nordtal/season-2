@@ -1,5 +1,5 @@
 import { ArrowLeftIcon, CaretRightIcon, FolderIcon, GearSixIcon, LockIcon } from "@/components/ui/icons"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
@@ -8,6 +8,7 @@ import { setOpened, useDirtyFiles, useOpened } from "@/lib/drafts"
 import { useConfigs, usePluginFiles, useService } from "@/lib/queries"
 import {
   SETTINGS_SECTIONS,
+  TOPICS,
   topicFile,
   topicOfFile,
   topicsOf,
@@ -15,7 +16,7 @@ import {
   type SettingsTopic,
   type TopicId,
 } from "@/lib/settings-registry"
-import { effectiveChangedCount, onPendingJump, takePendingJump } from "@/lib/settings-search"
+import { effectiveChangedCount } from "@/lib/settings-search"
 import {
   ancestorsOf,
   pluginFileId,
@@ -70,17 +71,14 @@ export function ServiceSettings({
   const dirty = useDirtyFiles()
   const wide = !atMost(useTier(), "tablet")
   const [target, setTarget] = useState<Target | null>(null)
-  const report = useRef(onFile)
-  useLayoutEffect(() => {
-    report.current = onFile
-  })
 
-  /** A topic is listed once the service has published one of its groups. */
+  /** A topic is listed once the service has published one of its groups, in the registry's order. */
   const topics = useMemo(
     () =>
       [service, ...(also ? [also] : [])]
         .flatMap(topicsOf)
-        .filter((entry) => (configs.data ?? []).some((location) => Object.hasOwn(entry.fields, location.path))),
+        .filter((entry) => (configs.data ?? []).some((location) => Object.hasOwn(entry.fields, location.path)))
+        .toSorted((one, other) => TOPICS.indexOf(one) - TOPICS.indexOf(other)),
     [service, also, configs.data],
   )
   const ownService = useService(service)
@@ -104,18 +102,6 @@ export function ServiceSettings({
     for (const branch of chain) setOpened(pluginsKey(service), branch, true)
   }, [chain, service])
   const dirtyIds = useMemo(() => new Set(dirty), [dirty])
-
-  useEffect(() => {
-    const land = () => {
-      const config = takePendingJump(service) ?? (also ? takePendingJump(also) : undefined)
-      if (config) {
-        setTarget({ file: config.file, id: config.path, seq: ++jumps })
-        report.current(config.file)
-      }
-    }
-    land()
-    return onPendingJump(land)
-  }, [service, also])
 
   const failure = configs.error ?? (isMissing(pluginFiles.error) ? null : pluginFiles.error)
   const isOpen = (id: string) => openedPlugins[id] ?? chain.includes(id)
@@ -204,7 +190,7 @@ export function ServiceSettings({
               <Empty title={t("steward.settings.no-files")} />
             ) : (
               <>
-                {SETTINGS_SECTIONS.map(({ id: sectionId, title: sectionTitle }) => {
+                {sectionsInOrder(topics).map(({ id: sectionId, title: sectionTitle }) => {
                   const rows = sectionRows(sectionId, topics, dirtyIds, configs.data ?? [])
                   if (rows.length === 0) return null
                   const heading = t(sectionTitle)
@@ -395,7 +381,14 @@ function sectionRows(
         envPinned: matched.reduce((sum, location) => sum + location.environment.length, 0),
       }
     })
-    .toSorted((a, b) => a.item.label.localeCompare(b.item.label))
+}
+
+/** The sidebar's sections, each placed where its first topic falls in the registry's order. */
+function sectionsInOrder(topics: readonly SettingsTopic[]): typeof SETTINGS_SECTIONS {
+  const first = (section: SettingsSection) => topics.findIndex((topic) => topic.section === section)
+  return SETTINGS_SECTIONS.filter((section) => first(section.id) >= 0).toSorted(
+    (one, other) => first(one.id) - first(other.id),
+  )
 }
 
 function FileRow({

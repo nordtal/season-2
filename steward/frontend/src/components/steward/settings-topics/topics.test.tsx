@@ -7,7 +7,7 @@ import { BackupPolicySettings } from "@/components/steward/settings-topics/backu
 import { BorderSettings } from "@/components/steward/settings-topics/border"
 import { GameplaySettings } from "@/components/steward/settings-topics/gameplay"
 import { PrestigeSettings } from "@/components/steward/settings-topics/prestige"
-import { PricesSettings } from "@/components/steward/settings-topics/prices"
+import { PaymentSettings } from "@/components/steward/settings-topics/payments"
 import { WorldsSettings } from "@/components/steward/settings-topics/worlds"
 import { backend, draw, json, OPEN, resetTopics, savebar } from "@/components/steward/settings-topics/topic-fixtures"
 import { TextSetting } from "@/components/steward/settings-kit/fields"
@@ -424,7 +424,7 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
 
   it("edits Prices in decimal Euros, stores integer cents, and shows the tier-retirement warning", async () => {
     const puts = backend()
-    draw(<PricesSettings title="Prices" />)
+    draw(<PaymentSettings title="Prices" />)
 
     expect(await screen.findByText("Changing 'days' on an entry retires that tier.")).toBeTruthy()
     const table = screen.getByRole("table", { name: "Tiers" })

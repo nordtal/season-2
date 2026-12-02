@@ -123,6 +123,9 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
 - **PageHead** (`components/steward/page-head.tsx`): one 48 px row with title, object state and actions (at
   most one primary), plus an optional underlined tab strip row. Every route uses it. _(checked in
   `one-page-head.test.ts`)_
+- **PageTabs** (`components/steward/page-tabs.tsx`): a page's tabs. `useRouteTab` keeps the open tab in `?tab=`,
+  leaves the default tab out of the URL and turns an old `#anchor` into its tab. `PageTabList` draws the strip in
+  `PageHead`.
 - **SplitView** and **Inspector** (`components/steward/split-view.tsx`, `components/steward/inspector.tsx`):
   a list or canvas beside a docked panel that edits the selection in place.
 - **Field** and **FormSection** (`components/steward/field.tsx`, `components/steward/form-section.tsx`):
@@ -134,8 +137,11 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
   edits. The bound fields of `fields.tsx` read and write one typed value through `useSettingGroup`.
   `ListEditor` edits a list of records in place, `ListInspector` puts a list beside the fields of its
   selection, and `PlanView` draws world coordinates top-down with corners that move by drag or arrow keys.
-  Every field of a group is registered in `lib/settings-registry.ts`. _(checked in
-  `every-setting-has-a-control.test.ts`)_
+  Every field of a group is registered in `lib/settings-registry.ts` under exactly one topic. _(checked in
+  `every-setting-has-a-control.test.ts`)_ A topic has one home: its service's Settings tab, or the operational page
+  where its effect shows (`home`), such as prices on Payments and alert thresholds on the Journal. `TOPICS` lists the
+  topics in the order an admin reaches for them, which orders each Settings sidebar. `Ctrl+K` finds every setting, and
+  `is:changed` or `is:env` narrows it to changed or environment-pinned ones.
 - **EmptyState** (`components/steward/empty-state.tsx`): one line of text and an optional action, with no
   dashed box. _(checked in `one-empty-state.test.ts`)_
 - **Badge** (`components/ui/badge.tsx`) and **StatusBadge** (`components/steward/status.tsx`): `StatusBadge`

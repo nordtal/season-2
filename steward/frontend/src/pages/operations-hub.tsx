@@ -1,12 +1,13 @@
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router"
 
 import { PageHead } from "@/components/steward/page-head"
+import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
 import { RunsTable } from "@/components/steward/runs-table"
-import { UpdateSchedulePanel } from "@/components/steward/settings-topics/steward-service"
+import { UpdateScheduleSettings } from "@/components/steward/settings-topics/update-schedule"
 import { runKind } from "@/components/steward/status"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { TabsContent } from "@/components/ui/tabs"
 import type { UpdateKind } from "@/lib/api.gen"
 import { t } from "@/lib/texts"
 import { BackupArchives, BackupStorage, RunArchives } from "@/pages/backups"
@@ -34,6 +35,7 @@ type OperationsSearch = {
   tab?: (typeof TABS)[number]
   kind?: (typeof KINDS)[number]
   google?: string
+  field?: string
 }
 
 export function operationsSearch(search: Record<string, unknown>): OperationsSearch {
@@ -41,27 +43,34 @@ export function operationsSearch(search: Record<string, unknown>): OperationsSea
     tab: TABS.find((tab) => tab === search.tab),
     kind: KINDS.find((kind) => kind === search.kind),
     google: typeof search.google === "string" ? search.google : undefined,
+    field: typeof search.field === "string" && search.field !== "" ? search.field : undefined,
   }
 }
 
 export function OperationsHub() {
-  const { tab, kind, google } = useSearch({ from: "/operations" })
+  const { tab: searchTab, kind, google } = useSearch({ from: "/operations" })
+  const field = useRouteField()
   const navigate = useNavigate({ from: "/operations" })
+  const [routeTab, setTab] = useRouteTab(TABS, {
+    fallback: "available",
+    keep: { runs: ["kind"], storage: ["google"] },
+    legacyHashes: { "backup-settings": "storage", "update-schedule": "storage" },
+  })
+  const tab = google && searchTab === undefined ? "storage" : routeTab
+
   return (
-    <Tabs
-      value={tab ?? "available"}
-      onValueChange={(value) => void navigate({ search: operationsSearch({ tab: value, kind, google }), hash: "" })}
-      className="flex flex-col gap-4"
-    >
+    <PageTabs value={tab} onValueChange={setTab} className="flex flex-col gap-4">
       <PageHead
         title={t("steward.operations.title")}
         tabs={
-          <TabsList variant="line" className="max-sm:flex-wrap max-sm:justify-start max-sm:data-[variant=line]:h-auto">
-            <TabsTrigger value="available">{t("steward.operations.available")}</TabsTrigger>
-            <TabsTrigger value="runs">{t("steward.backups.runs")}</TabsTrigger>
-            <TabsTrigger value="backups">{t("steward.backups.title")}</TabsTrigger>
-            <TabsTrigger value="storage">{t("steward.backups.schedule-storage")}</TabsTrigger>
-          </TabsList>
+          <PageTabList
+            tabs={[
+              { value: "available", label: t("steward.operations.available") },
+              { value: "runs", label: t("steward.backups.runs") },
+              { value: "backups", label: t("steward.backups.title") },
+              { value: "storage", label: t("steward.backups.schedule-storage") },
+            ]}
+          />
         }
       />
       <TabsContent value="available">
@@ -94,11 +103,11 @@ export function OperationsHub() {
       </TabsContent>
       <TabsContent value="storage" className="flex flex-col gap-6">
         <div id="update-schedule" className="scroll-mt-4">
-          <UpdateSchedulePanel />
+          <UpdateScheduleSettings title={t("steward.settings-kit.steward-updates")} focus={field} embedded />
         </div>
-        <BackupStorage />
+        <BackupStorage focus={field} />
       </TabsContent>
-    </Tabs>
+    </PageTabs>
   )
 }
 

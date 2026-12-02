@@ -64,37 +64,26 @@ function names(source: string, field: string): boolean {
 }
 
 describe("every setting has a control", () => {
-  const registered = new Map(TOPICS.flatMap((topic) => Object.keys(topic.fields).map((group) => [group, topic])))
-
-  it("assigns each setting group to at most one topic in settings-registry.ts", () => {
+  it("gives each field of a setting group to exactly one topic in settings-registry.ts", () => {
     const owners = new Map<string, string[]>()
     for (const topic of TOPICS) {
-      for (const group of Object.keys(topic.fields)) {
-        const list = owners.get(group) ?? []
-        list.push(topic.id)
-        owners.set(group, list)
+      for (const [group, fields] of Object.entries(topic.fields)) {
+        for (const field of fields ?? []) {
+          const key = `${group}:${field}`
+          owners.set(key, [...(owners.get(key) ?? []), topic.id])
+        }
       }
     }
-    const duplicates = [...owners.entries()].filter(([, list]) => list.length > 1)
-    expect(duplicates).toEqual([])
+    expect([...owners.entries()].filter(([, list]) => list.length > 1)).toEqual([])
   })
 
-  it("puts every setting group in exactly one hand-crafted topic with no generated-form fallback", () => {
-    const homeless = GROUP_IDS.filter((group) => !registered.has(group))
-    expect(homeless).toEqual([])
-    const claimed = TOPICS.flatMap((topic) => Object.keys(topic.fields))
-    expect(claimed).toEqual([...new Set(claimed)])
-  })
-
-  it("registers every field of a topic's groups, and no field the spec lacks", () => {
-    for (const topic of TOPICS) {
-      for (const group of GROUP_IDS) {
-        const fields = topic.fields[group]
-        if (fields === undefined) continue
-        expect([...fields].toSorted(), `${topic.id} ${group}`).toEqual(
-          fieldPaths(settingGroup(group).schema).toSorted(),
-        )
-      }
+  it("registers every field of every setting group, and no field the spec lacks", () => {
+    for (const group of GROUP_IDS) {
+      const claimed = TOPICS.flatMap((topic) => topic.fields[group] ?? [])
+      expect({ group, claimed: claimed.toSorted() }).toEqual({
+        group,
+        claimed: fieldPaths(settingGroup(group).schema).toSorted(),
+      })
     }
   })
 

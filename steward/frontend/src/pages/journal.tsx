@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import type { ReactNode } from "react"
-import { Link, useLocation, useNavigate } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
 import { CheckIcon } from "@/components/ui/icons"
 import { cn } from "@/lib/utils"
 
@@ -23,6 +23,8 @@ import { Panel } from "@/components/steward/panel"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Segmented, type SegmentedOption } from "@/components/steward/segmented"
 import { AlertsSettings } from "@/components/steward/settings-topics/alerts"
+import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
+import { homeSearch } from "@/lib/setting-home"
 import { RunStatus, StatusBadge, runKind, runStatus } from "@/components/steward/status"
 import { TERM_ICON, type Glyph } from "@/components/steward/term-icons"
 import { serviceGlyph } from "@/components/steward/service-name"
@@ -30,7 +32,7 @@ import { serviceTitle } from "@/lib/words"
 import { When } from "@/components/steward/when"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { TabsContent } from "@/components/ui/tabs"
 
 const FILL: Record<AlertLevel, string> = {
   ok: "bg-muted-foreground/45",
@@ -602,37 +604,41 @@ const WINDOW_OPTIONS: readonly SegmentedOption<WindowChoice>[] = [
 
 /** The journal: what is open now, structured filters and search, and the stream of entries, alerts and runs by day. */
 export function JournalPage() {
-  const hash = useLocation({ select: (location) => location.hash })
-  const navigate = useNavigate()
+  const field = useRouteField()
+  const [tab, setTab] = useRouteTab(JOURNAL_TABS, {
+    fallback: "stream",
+    legacyHashes: { "alert-thresholds": "alerts" },
+  })
   return (
-    <Tabs
-      value={hash === "alert-thresholds" ? "alert-thresholds" : "stream"}
-      onValueChange={(tab) => void navigate({ hash: tab === "stream" ? "" : tab, hashScrollIntoView: false })}
-      className="max-w-page gap-6"
-    >
+    <PageTabs value={tab} onValueChange={setTab} className="max-w-page gap-6">
       <PageHead
         title={t("steward.journal.title")}
         tabs={
-          <TabsList variant="line">
-            <TabsTrigger value="stream" className="px-3">
-              {t("steward.journal.stream")}
-            </TabsTrigger>
-            <TabsTrigger value="alert-thresholds" className="px-3">
-              {t("steward.settings-kit.alerts-thresholds")}
-            </TabsTrigger>
-          </TabsList>
+          <PageTabList
+            tabs={[
+              { value: "stream", label: t("steward.journal.stream") },
+              { value: "alerts", label: t("steward.settings-kit.alerts-thresholds") },
+            ]}
+          />
         }
       />
       <TabsContent value="stream">
         <JournalStreamTab />
       </TabsContent>
-      <TabsContent value="alert-thresholds">
-        <div id="alert-thresholds">
-          <AlertsSettings title={t("steward.settings-kit.alerts-thresholds")} embedded />
-        </div>
+      <TabsContent value="alerts">
+        <AlertsSettings title={t("steward.settings-kit.alerts-thresholds")} focus={field} embedded />
       </TabsContent>
-    </Tabs>
+    </PageTabs>
   )
+}
+
+type JournalTab = "stream" | "alerts"
+
+const JOURNAL_TABS: readonly JournalTab[] = ["stream", "alerts"]
+
+/** What `/journal` keeps in its URL: the open tab and the setting a link leads to. */
+export function journalSearch(search: Record<string, unknown>): { tab?: "alerts"; field?: string } {
+  return homeSearch(search, "alerts")
 }
 
 function JournalStreamTab() {

@@ -389,7 +389,7 @@ describe("PaymentsPage - scoped payment settings panel", () => {
     setDraftValue("steward/steward", "http-timeout-seconds", 45)
     draw(<PaymentsPage />, "/payments#prices-and-bunq")
 
-    const panel = within(await screen.findByRole("region", { name: "Prices and bunq" }))
+    const panel = within(await screen.findByRole("region", { name: "Prices & bunq" }))
     const pollInput = asInput(await panel.findByLabelText(/^Poll interval/))
     expect(panel.queryByRole("button", { name: "Save" })).toBeNull()
 

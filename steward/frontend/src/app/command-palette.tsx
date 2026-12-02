@@ -28,19 +28,20 @@ import { runPath } from "@/lib/run-path"
 import { dateTime } from "@/lib/format"
 import { useConfigs, usePluginFilesOf, useRuns, useServices, useTranslationSearch } from "@/lib/queries"
 import { Skeleton, SkeletonText } from "@/components/steward/query-state"
-import { topicLink, topicOfGroup } from "@/lib/settings-registry"
+import { topicOfField } from "@/lib/settings-registry"
 import {
   breadcrumb,
   entryHaystack,
+  indexSettings,
+  parseSettingsQuery,
   rankHits,
   rankValue,
-  searchAcross,
   searchValue,
-  setPendingJump,
+  SETTINGS_FILTERS,
 } from "@/lib/settings-search"
 import { TranslationHits } from "@/app/translation-hits"
-import { DIALOGUE_FILE, NETWORK_PAGE } from "@/components/steward/settings"
-import { settingHome } from "@/lib/setting-home"
+import { NETWORK_PAGE } from "@/components/steward/settings"
+import { openSettingHome, settingHome } from "@/lib/setting-home"
 import { pluginFileId, pluginLabel } from "@/lib/settings-tree"
 import { runKind, runStatus } from "@/components/steward/status"
 import { hasOpenModal, useShortcut } from "@/lib/shortcuts"
@@ -130,10 +131,12 @@ export function CommandPalette() {
     search.trim().length > 0 &&
     (configs.isPending || translations.isPending || pluginFiles.some((query) => query.isPending))
 
+  const settingsQuery = React.useMemo(() => parseSettingsQuery(search), [search])
   const settingsHits = React.useMemo(() => {
-    if (!search.trim()) return []
-    return rankHits(searchAcross(locations, search), search)
-  }, [locations, search])
+    const { text, changedOnly, envOnly } = settingsQuery
+    if (!text && !changedOnly && !envOnly) return []
+    return rankHits(indexSettings(locations, { query: text, changedOnly, envOnly }), text)
+  }, [locations, settingsQuery])
 
   const pluginHits = React.useMemo(
     () =>
@@ -165,7 +168,8 @@ export function CommandPalette() {
     scope: "Global",
     allowInInput: true,
     allowInModal: true,
-    when: (event) => openRef.current || (!hasOpenModal() && !isEditable(event.target)),
+    // Works from inside a field too, unless the field claimed the keys for itself first.
+    when: (event) => openRef.current || (!hasOpenModal() && !event.defaultPrevented),
     run: () => setOpen((previous) => !previous),
   })
 
@@ -177,9 +181,13 @@ export function CommandPalette() {
       description={t("steward.shell.jump")}
       label={t("steward.shell.search-label")}
       // Ranks a name above a mention, and keeps the server's translation hits, already ranked, below the rest.
-      filter={(value, query, keywords) =>
-        value.startsWith("translation-") ? 0.2 : rankValue(keywords?.join("\n") ?? value, query)
-      }
+      filter={(value, query, keywords) => {
+        const parsed = parseSettingsQuery(query)
+        if (parsed.changedOnly || parsed.envOnly) return value.startsWith("setting-") ? 1 : 0
+        if (value.startsWith("settings-filter-"))
+          return query.trim() ? rankValue(keywords?.join("\n") ?? value, query) : 1
+        return value.startsWith("translation-") ? 0.2 : rankValue(keywords?.join("\n") ?? value, query)
+      }}
       // Applies to the dialog only. On a phone the sheet is full width at the bottom edge.
       className="sm:top-1/5 sm:w-[calc(100%-(--spacing(8)))] sm:max-w-2xl sm:translate-y-0"
     >
@@ -324,6 +332,22 @@ export function CommandPalette() {
             })}
           </CommandGroup>
         ) : null}
+        <CommandSeparator />
+        <CommandGroup heading={t("steward.shell.settings")}>
+          {SETTINGS_FILTERS.map((filter) => (
+            <CommandItem
+              key={filter.token}
+              value={`settings-filter-${filter.token}`}
+              keywords={[searchValue(t(filter.label), filter.token)]}
+              onSelect={() => setSearch(`${filter.token} `)}
+              className="min-h-control gap-2.5"
+            >
+              <TERM_ICON.settings aria-hidden className="size-4 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate">{t(filter.label)}</span>
+              <CommandShortcut className="text-muted-foreground/70">{filter.token}</CommandShortcut>
+            </CommandItem>
+          ))}
+        </CommandGroup>
         {npcs.length > 0 ? (
           <>
             <CommandSeparator />
@@ -430,7 +454,7 @@ export function CommandPalette() {
               ))}
               {settingsHits.slice(0, MAX_SETTINGS_HITS).map((hit) => {
                 const service = hit.location.service || "steward"
-                const topic = topicOfGroup(hit.location.path)
+                const topic = topicOfField(hit.location.path, hit.entry.path)
                 const group = topic ? t(topic.title) : fileTitle(hit.location.name)
                 return (
                   <CommandItem
@@ -439,29 +463,7 @@ export function CommandPalette() {
                     keywords={[entryHaystack(hit.entry)]}
                     onSelect={() => {
                       setOpen(false)
-                      const jump = { file: hit.location.path, path: hit.entry.path }
-                      const home = settingHome(hit.location, jump.file === DIALOGUE_FILE ? jump.path : undefined)
-                      if (home.to === "/npcs") {
-                        void navigate({ to: home.to, search: home.search })
-                        return
-                      }
-                      const target = topic
-                        ? { tab: "settings" as const, ...topicLink(topic, hit.location.path, hit.entry.path) }
-                        : home.search
-                      if (!topic) setPendingJump(service, jump)
-                      if (home.to === "/network") {
-                        void navigate({ to: "/network", search: target })
-                        return
-                      }
-                      if (home.to === "/system") {
-                        void navigate({ to: "/system", search: target })
-                        return
-                      }
-                      void navigate({
-                        to: "/services/$name",
-                        params: home.params,
-                        search: target,
-                      })
+                      openSettingHome(navigate, settingHome(hit.location, hit.entry.path))
                     }}
                     className="min-h-control items-start gap-2.5 py-1.5"
                   >
@@ -495,10 +497,4 @@ function HitDetail({ where, text }: { where?: string; text: string | null | unde
       {[where, short].filter(Boolean).join(" ")}
     </CommandShortcut>
   )
-}
-
-function isEditable(target: EventTarget | null) {
-  if (!(target instanceof HTMLElement)) return false
-  if (target.isContentEditable) return true
-  return ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
 }

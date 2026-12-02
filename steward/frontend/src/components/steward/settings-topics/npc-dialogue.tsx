@@ -6,7 +6,7 @@ import { useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
 
 /** Shared dialogue pacing, camera zoom, and exit thresholds for every NPC. */
-export function NpcDialogueSettings({ title, focus, embedded = false }: TopicViewProps & { embedded?: boolean }) {
+export function NpcDialogueSettings({ title, focus, embedded = false }: TopicViewProps) {
   const dialogue = useSettingGroup("network/npc-dialogue")
   return (
     <SettingsWorkspace title={title} groups={[dialogue]} focus={focus} embedded={embedded} hideHeader={embedded}>

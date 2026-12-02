@@ -1,16 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import type { ConfigLocation } from "@/lib/api"
-import { embeddedHomes } from "@/lib/setting-home"
-import { indexSettings } from "@/lib/settings-search"
-import { changedCount, indexRows, settingHome } from "@/pages/system"
+import { settingHome } from "@/lib/setting-home"
+import { TOPICS, topicsOf } from "@/lib/settings-registry"
 
-function location(
-  service: string,
-  name: string,
-  overrides: Record<string, unknown> = {},
-  environment: string[] = [],
-): ConfigLocation {
+function location(service: string, name: string): ConfigLocation {
   return {
     service,
     name,
@@ -19,117 +13,60 @@ function location(
     live: true,
     readable: true,
     writable: true,
-    overrides,
-    environment,
+    overrides: {},
+    environment: [],
     environmentOverrides: {},
   }
 }
 
 describe("settingHome", () => {
-  it("links every pilot topic group to its topic instead of its raw group path", () => {
-    expect(settingHome(location("smp", "border"))).toEqual({
-      label: "SMP",
-      to: "/services/$name",
-      params: { name: "smp" },
-      search: { tab: "settings", file: "topic:border" },
-    })
+  it("links every game group to its topic on its service's Settings tab", () => {
     expect(settingHome(location("smp", "custom-border"))).toEqual({
       label: "SMP",
       to: "/services/$name",
       params: { name: "smp" },
       search: { tab: "settings", file: "topic:border" },
     })
-    expect(settingHome(location("smp", "advancement-awards"))).toEqual({
-      label: "SMP",
-      to: "/services/$name",
-      params: { name: "smp" },
-      search: { tab: "settings", file: "topic:awards" },
-    })
     for (const name of ["deaths-and-graves", "rails", "tunnel-miner", "boards"]) {
-      expect(settingHome(location("smp", name))).toEqual({
-        label: "SMP",
-        to: "/services/$name",
-        params: { name: "smp" },
-        search: { tab: "settings", file: "topic:gameplay" },
-      })
+      expect(settingHome(location("smp", name)).search).toEqual({ tab: "settings", file: "topic:gameplay" })
     }
   })
 
-  it("links every remaining setting group to its dedicated topic", () => {
-    expect(settingHome(location("smp", "worlds"))).toEqual({
-      label: "SMP",
-      to: "/services/$name",
-      params: { name: "smp" },
-      search: { tab: "settings", file: "topic:worlds" },
+  it("links each group with an operational home to that page and no Settings tab", () => {
+    expect(settingHome(location("network", "prices"), "donation-cents")).toMatchObject({
+      to: "/payments",
+      search: { tab: "settings", field: "network/prices:donation-cents" },
     })
-  })
-})
-
-describe("indexRows", () => {
-  const groups = [
-    location("smp", "worlds", { "world-nether": "underworld" }),
-    location("smp", "border"),
-    location("steward", "web"),
-  ]
-
-  it("lists every group while nothing narrows it", () => {
-    expect(indexRows(groups, "", false)).toEqual(groups)
-  })
-
-  it("keeps only groups with a changed value when asked", () => {
-    expect(indexRows(groups, "", true).map((row) => row.path)).toEqual(["smp/worlds"])
-  })
-
-  it("finds a group by the label of a setting it holds", () => {
-    expect(indexRows(groups, "public url", false).map((row) => row.path)).toEqual(["steward/web"])
-  })
-
-  it("finds a group by its service's name", () => {
-    expect(indexRows(groups, "steward", false).map((row) => row.path)).toEqual(["steward/web"])
-  })
-
-  it("finds a group by a nested group it holds and by a setting's path", () => {
-    expect(indexRows([location("smp", "border")], "border centre", false)).toHaveLength(1)
-    expect(indexRows(groups, "world-nether", false).map((row) => row.path)).toEqual(["smp/worlds"])
-  })
-
-  it("applies both at once", () => {
-    expect(indexRows(groups, "border", true)).toEqual([])
-  })
-
-  it("excludes environment-pinned paths from the changed count and changed-only filter", () => {
-    const pinnedOnly = location("steward", "web", { "public-url": "https://old.example" }, ["public-url"])
-    const mixed = location("smp", "worlds", { "world-nether": "underworld", "world-end": "void" }, ["world-end"])
-    expect(changedCount(pinnedOnly)).toBe(0)
-    expect(changedCount(mixed)).toBe(1)
-    expect(indexRows([pinnedOnly, mixed], "", true).map((row) => row.path)).toEqual(["smp/worlds"])
-  })
-})
-
-describe("individual settings in the index", () => {
-  it.each(["discord-bot", "Discord bot"])("matches the service name %s", (query) => {
-    const bot = location("discord-bot", "access", {}, ["role-names.admin"])
-    const hits = indexSettings([bot, location("smp", "worlds")], { query })
-    expect(hits.length).toBeGreaterThan(0)
-    expect(hits.every((hit) => hit.location === bot)).toBe(true)
-  })
-
-  it("opens the dialogue defaults tab and names the control to focus", () => {
+    expect(settingHome(location("network", "backup"))).toMatchObject({ to: "/operations", search: { tab: "storage" } })
+    expect(settingHome(location("steward", "alerts"))).toMatchObject({ to: "/journal", search: { tab: "alerts" } })
     expect(settingHome(location("network", "npc-dialogue"), "typing-speed")).toMatchObject({
       to: "/npcs",
       search: { tab: "defaults", field: "network/npc-dialogue:typing-speed" },
     })
   })
 
-  it("links embedded homes to their panels", () => {
-    expect(embeddedHomes("network/backup")).toMatchObject([
-      { to: "/operations", search: { tab: "storage" }, hash: "backup-settings" },
-    ])
-    expect(embeddedHomes("steward/alerts")).toMatchObject([{ to: "/journal", hash: "alert-thresholds" }])
-    expect(embeddedHomes("network/prices")).toMatchObject([{ to: "/payments", hash: "prices" }])
-    expect(embeddedHomes("steward/steward")).toMatchObject([
-      { to: "/operations", search: { tab: "storage" }, hash: "update-schedule" },
-      { to: "/payments", hash: "prices" },
-    ])
+  it("sends each field of a shared group to the topic that edits it", () => {
+    const steward = location("steward", "steward")
+    expect(settingHome(steward, "update.days")).toMatchObject({ to: "/operations", search: { tab: "storage" } })
+    expect(settingHome(steward, "bunq.recent-payment-count")).toMatchObject({ to: "/payments" })
+    expect(settingHome(steward, "http-timeout-seconds")).toMatchObject({
+      to: "/system",
+      search: { tab: "settings", file: "topic:steward-agent" },
+    })
+  })
+})
+
+describe("topicsOf", () => {
+  it("lists no topic that lives on an operational page", () => {
+    const listed = TOPICS.flatMap((topic) => topicsOf(topic.service))
+    expect(listed.filter((topic) => topic.home !== undefined)).toEqual([])
+  })
+
+  it("opens the network on its season before its rewards", () => {
+    expect(topicsOf("network")[0]?.id).toBe("season")
+  })
+
+  it("splits Steward's own settings into web and agent", () => {
+    expect(topicsOf("steward").map((topic) => topic.id)).toEqual(["steward-web", "steward-agent"])
   })
 })

@@ -33,16 +33,20 @@ import { Button } from "@/components/ui/button"
 import { AskButton, savedCount } from "@/pages/operations"
 import { DataTable } from "@/components/steward/data-table"
 import { BackupDestinationsPanel } from "@/pages/backup-destinations"
-import { BackupPolicyPanel } from "@/components/steward/settings-topics/backup-policy"
+import { BackupPolicySettings } from "@/components/steward/settings-topics/backup-policy"
 
 import { FilterBar } from "@/components/steward/filter-bar"
 const INITIAL_ARCHIVE_GROUPS = 3
 
-type BackupsSearch = { tab?: "runs" | "storage"; google?: string }
+type BackupsSearch = { tab?: "runs" | "storage"; google?: string; field?: string }
 
 export function backupsSearch(search: Record<string, unknown>): BackupsSearch {
   const tab = search.tab === "runs" || search.tab === "storage" ? search.tab : undefined
-  return { tab, google: typeof search.google === "string" ? search.google : undefined }
+  return {
+    tab,
+    google: typeof search.google === "string" ? search.google : undefined,
+    field: typeof search.field === "string" && search.field !== "" ? search.field : undefined,
+  }
 }
 
 /** Lists the archives and their backup and restore actions. */
@@ -84,10 +88,10 @@ export function BackupArchives() {
   )
 }
 
-export function BackupStorage() {
+export function BackupStorage({ focus }: { focus?: string }) {
   return (
     <div id="backup-settings" className="flex scroll-mt-4 flex-col gap-6">
-      <BackupPolicyPanel title={t("steward.settings-kit.backup-settings")} />
+      <BackupPolicySettings title={t("steward.settings-kit.topic-backup-policy")} focus={focus} embedded />
       <BackupDestinationsPanel />
     </div>
   )

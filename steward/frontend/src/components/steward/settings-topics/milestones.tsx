@@ -13,7 +13,7 @@ import {
   TextSetting,
   type RecordPath,
 } from "@/components/steward/settings-kit/fields"
-import { MasterDetailEditor } from "@/components/steward/settings-kit/master-detail-editor"
+import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { Hint, StatusBadge } from "@/components/steward/status"
@@ -61,7 +61,7 @@ function budgetSums(objectives: ObjectiveRow[]) {
   return { aura, spins }
 }
 
-/** Live milestone track progress and Reset track, plus the master-detail track editor linked to custom-border polygons. */
+/** Live milestone track progress and Reset track, plus the sticky list inspector track editor linked to custom-border polygons. */
 export function MilestonesSettings({ title, focus }: TopicViewProps) {
   const milestones = useSettingGroup("smp/milestones")
   const border = useSettingGroup("smp/custom-border")
@@ -176,7 +176,8 @@ function MilestonesList({
 
   return (
     <>
-      <MasterDetailEditor
+      <ListInspector
+        sticky
         id={fieldId(milestones.id, "milestones")}
         label={milestones.node("milestones").label}
         rows={rows}
@@ -315,7 +316,7 @@ function MilestonesList({
             disabled={disabled}
           />
         ) : null}
-      </MasterDetailEditor>
+      </ListInspector>
       <AskThenAct
         open={pendingRemoval !== null}
         onOpenChange={(open) => {

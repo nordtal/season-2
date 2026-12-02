@@ -249,8 +249,15 @@ describe("ReferencePicker", () => {
     roles = ROLES
     const onChange = draw({ to: "DISCORD_ROLE", optional: false }, ["Access"], false)
 
-    fireEvent.click(screen.getByRole("button", { name: "Access" }))
-    fireEvent.click(await screen.findByRole("option", { name: "Admin" }))
+    expect(screen.getByText("typed")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Search Items" }))
+    const search = await screen.findByRole("searchbox", { name: "Search Items" })
+    fireEvent.change(search, { target: { value: "adm" } })
+    fireEvent.keyDown(search, { key: "ArrowDown" })
+    const admin = screen.getByRole("option", { name: "Admin" })
+    expect(document.activeElement).toBe(admin)
+    // The browser activates the focused option on Enter.
+    fireEvent.click(admin)
     expect(onChange).toHaveBeenLastCalledWith(["Admin"])
 
     cleanup()

@@ -3,6 +3,7 @@ import type { Language } from "@/lib/message-text"
 import { isGroupId, leafPaths, nodeAt, settingGroup, valueAt, type SettingNode } from "@/lib/setting-groups"
 import { topicOfGroup } from "@/lib/settings-registry"
 import { t } from "@/lib/texts"
+import { serviceTitle } from "@/lib/words"
 
 /**
  * Settings search for the command palette over `settings.gen.json` and the changed values of the group list. Secrets
@@ -73,6 +74,7 @@ export function indexSettings(
     const group = settingGroup(location.path)
     const topic = topicOfGroup(location.path)
     const topicTitle = topic ? t(topic.title) : undefined
+    const matchesService = rankValue(searchValue(location.service, serviceTitle(location.service)), query) > 0
     const pinned = new Set(location.environment)
     const envOverrides = location.environmentOverrides ?? {}
     for (const path of leafPaths(group.schema)) {
@@ -99,7 +101,7 @@ export function indexSettings(
         trail: trailOf(group.schema, path),
         topicTitle,
       }
-      if (!query || matchesQuery(entry, query)) hits.push({ kind: "config", location, entry })
+      if (!query || matchesService || matchesQuery(entry, query)) hits.push({ kind: "config", location, entry })
     }
   }
   return hits

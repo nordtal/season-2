@@ -136,17 +136,25 @@ export function valuesOf(group: SettingGroup, document: ConfigDocument): JsonObj
 /** Returns `values` with `value` at the dotted path of a leaf. */
 export function put(values: JsonObject, path: string, value: Json): JsonObject {
   const segments = path.split(".")
+  if (segments.some((segment) => segment === "__proto__" || segment === "constructor" || segment === "prototype")) {
+    return values
+  }
   let object = values
   for (const segment of segments.slice(0, -1)) {
-    const nested = object[segment]
-    if (typeof nested === "object" && nested !== null && !Array.isArray(nested)) object = nested
+    const nested = Object.hasOwn(object, segment) ? object[segment] : undefined
+    if (isJsonObject(nested)) object = nested
     else {
       const made: JsonObject = {}
-      object[segment] = made
+      Object.defineProperty(object, segment, { value: made, writable: true, enumerable: true, configurable: true })
       object = made
     }
   }
-  object[segments.at(-1) ?? path] = value
+  Object.defineProperty(object, segments.at(-1) ?? path, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  })
   return values
 }
 

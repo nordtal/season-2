@@ -16,6 +16,7 @@ public final class RequestRefused extends RuntimeException {
     private final int status;
     private final transient MessageRef why;
     private final @Nullable String code;
+    private final @Nullable String group;
     private final boolean retryable;
     private final @Nullable Duration retryAfter;
     private final @Nullable transient List<?> problems;
@@ -31,19 +32,19 @@ public final class RequestRefused extends RuntimeException {
      */
     public RequestRefused(
             final int status, final MessageRef why, final @Nullable String code, final boolean retryable) {
-        this(status, why, code, retryable, null, null);
+        this(status, why, code, retryable, null, null, null);
     }
 
     /** Refuses a document save or preview with every structured {@link DocumentCheck.Problem}. */
     public static RequestRefused withProblems(
             final int status, final MessageRef why, final List<DocumentCheck.Problem> problems) {
-        return new RequestRefused(status, why, null, false, null, List.copyOf(problems));
+        return new RequestRefused(status, why, null, false, null, List.copyOf(problems), null);
     }
 
     /** Refuses a request with a code and a list of structured validation problems. */
     public static RequestRefused withStructuredProblems(
             final int status, final MessageRef why, final String code, final List<?> problems) {
-        return new RequestRefused(status, why, code, false, null, List.copyOf(problems));
+        return new RequestRefused(status, why, code, false, null, List.copyOf(problems), null);
     }
 
     private RequestRefused(
@@ -52,7 +53,8 @@ public final class RequestRefused extends RuntimeException {
             final @Nullable String code,
             final boolean retryable,
             final @Nullable Duration retryAfter,
-            final @Nullable List<?> problems) {
+            final @Nullable List<?> problems,
+            final @Nullable String group) {
         super(why.key(), null, false, false);
         this.status = status;
         this.why = Objects.requireNonNull(why, "why");
@@ -60,6 +62,7 @@ public final class RequestRefused extends RuntimeException {
         this.retryable = retryable;
         this.retryAfter = retryAfter;
         this.problems = problems;
+        this.group = group;
     }
 
     /**
@@ -71,7 +74,16 @@ public final class RequestRefused extends RuntimeException {
             final int status, final Duration wait, final Function<Duration, MessageRef> why) {
         final long seconds = Math.max(1, wait.toSeconds() + (wait.toNanosPart() > 0 ? 1 : 0));
         final Duration rounded = Duration.ofSeconds(seconds);
-        return new RequestRefused(status, why.apply(rounded), null, false, rounded, null);
+        return new RequestRefused(status, why.apply(rounded), null, false, rounded, null, null);
+    }
+
+    /** Names the setting group whose changes caused this refusal. */
+    public RequestRefused inSettingGroup(final String service, final String name) {
+        return new RequestRefused(status, why, code, retryable, retryAfter, problems, service + "/" + name);
+    }
+
+    public @Nullable String group() {
+        return group;
     }
 
     public int status() {

@@ -145,6 +145,48 @@ class SettingsDocumentTest {
     }
 
     @Test
+    void unknownPathsAndInvalidValuesAreIgnoredInEnvironmentMetadata() throws Exception {
+        store.settings("smp").load(EXAMPLE);
+        final SettingStore.Group schema = store.group("smp", "example").orElseThrow();
+        store.publishDetailed(
+                "smp",
+                "example",
+                schema.schema(),
+                schema.defaults(),
+                List.of(
+                        new SettingStore.EnvOverride("max-players", "MAX", "\"42\""),
+                        new SettingStore.EnvOverride("motd", "MOTD", "{broken"),
+                        new SettingStore.EnvOverride("allowlist", "ALLOW", "[12]"),
+                        new SettingStore.EnvOverride("stages", "STAGES", "[{\"key\":\"first\"}]"),
+                        new SettingStore.EnvOverride("stages.key", "KEY", "\"first\""),
+                        new SettingStore.EnvOverride("unknown", "UNKNOWN", "\"secret\""),
+                        new SettingStore.EnvOverride("__proto__.guard", "PROTOTYPE", "true")),
+                true);
+        final SettingStore.Group group = store.group("smp", "example").orElseThrow();
+        final SettingsDocument settings = SettingsDocument.of(group, List.of(), NAMES::get);
+        final SettingsDocument.Document doc = settings.document();
+
+        assertEquals(List.of("allowlist", "max-players", "motd", "stages"), doc.environment());
+        assertEquals(doc.environment(), settings.location().environment());
+        assertEquals(doc.environmentOverrides(), settings.location().environmentOverrides());
+        assertEquals(
+                "MAX",
+                Objects.requireNonNull(doc.environmentOverrides().get("max-players"))
+                        .variable());
+        for (final String path : List.of("max-players", "motd", "allowlist")) {
+            assertNull(
+                    Objects.requireNonNull(doc.environmentOverrides().get(path)).value(), path);
+        }
+        assertEquals(
+                "[{\"key\":\"first\"}]",
+                Objects.requireNonNull(Objects.requireNonNull(
+                                        doc.environmentOverrides().get("stages"))
+                                .value())
+                        .toString());
+        assertEquals(4, doc.environmentOverrides().size());
+    }
+
+    @Test
     void aSaveOnAStaleRevisionWritesNothing() throws Exception {
         final String read = document().document().revision();
         store.set("smp", "example", "motd", "changed in between");

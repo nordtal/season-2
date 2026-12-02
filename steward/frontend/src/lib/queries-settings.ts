@@ -60,11 +60,17 @@ export function useConfigs(enabled = true) {
   })
 }
 
-export function useConfig(file: string, enabled = true) {
-  return useQuery({
+export function configDocumentOptions(file: string) {
+  return {
     queryKey: keys.config(file),
     queryFn: () => api<ConfigDocument>(`/api/setting-groups/${encodePath(file)}`),
     ...live("SETTINGS"),
+  }
+}
+
+export function useConfig(file: string, enabled = true) {
+  return useQuery({
+    ...configDocumentOptions(file),
     enabled: enabled && Boolean(file),
   })
 }

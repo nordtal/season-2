@@ -18,6 +18,7 @@ export function SaveBar({
   saving = false,
   error,
   saveError,
+  saveErrorTopic,
   onJumpToError,
   onDiscard,
   onSave,
@@ -35,6 +36,7 @@ export function SaveBar({
   error?: string | null
   /** A failed save that names no field, shown without blocking a retry. */
   saveError?: string | null
+  saveErrorTopic?: string
   onJumpToError?: () => void
   onDiscard: () => void
   onSave: () => void
@@ -76,8 +78,8 @@ export function SaveBar({
         className,
       )}
     >
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="shrink-0 whitespace-nowrap text-label font-medium text-foreground tnum">
+      <div className="flex min-w-0 grow basis-full flex-wrap items-center gap-x-3 gap-y-1 sm:basis-0">
+        <span className="min-w-0 break-words text-label font-medium text-foreground tnum">
           {summaryLabel ?? t("steward.form.changed", { count: changes })}
         </span>
         {error ? (
@@ -94,13 +96,15 @@ export function SaveBar({
               {error}
             </span>
           )
-        ) : saveError ? (
-          <span role="alert" className="min-w-0 break-words text-label text-destructive">
-            {saveError}
-          </span>
+        ) : null}
+        {saveError ? (
+          <div role="alert" className="min-w-0 break-words text-label text-destructive">
+            {saveErrorTopic ? <div className="font-medium">{saveErrorTopic}</div> : null}
+            <div>{saveError}</div>
+          </div>
         ) : null}
       </div>
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={onDiscard}>
           {discardLabel}
         </Button>

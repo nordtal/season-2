@@ -71,10 +71,10 @@ function SettingHomeLink({
   const home = settingHome(location, fieldPath)
   const text = label ?? groupTitle(location)
   const cls =
-    "truncate rounded-sm font-medium text-foreground outline-none hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring"
+    "min-w-0 max-w-full truncate rounded-sm font-medium text-foreground outline-none hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring"
   if (home.to === "/npcs") {
     return (
-      <Link to="/npcs" className={cls}>
+      <Link to="/npcs" search={home.search} className={cls}>
         {text}
       </Link>
     )
@@ -140,11 +140,11 @@ const INDEX_COLUMNS: Column<ConfigLocation>[] = [
     phone: { line: 1, side: "start" },
     waiting: <SkeletonText width="long" />,
     render: (row) => (
-      <span className="inline-flex min-w-0 items-center gap-2">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
         <SettingHomeLink location={row} />
         {row.environment.length > 0 ? (
           <Hint tip={t("steward.settings.env-pinned-count", { count: row.environment.length })}>
-            <Badge variant="outline" className="shrink-0 font-normal text-muted-foreground">
+            <Badge variant="outline" className="max-w-full truncate font-normal text-muted-foreground">
               {t("steward.settings.env-short")}
             </Badge>
           </Hint>
@@ -171,6 +171,7 @@ const INDEX_COLUMNS: Column<ConfigLocation>[] = [
             <Link
               key={page.to}
               to={page.to}
+              hash={page.hash}
               onClick={(event) => event.stopPropagation()}
               className="text-caption text-primary-text hover:underline"
             >
@@ -194,11 +195,11 @@ const SETTING_INDEX_COLUMNS: Column<ConfigSettingsHit>[] = [
   {
     head: t("steward.system.setting"),
     grow: true,
-    phone: { line: 1, side: "start" },
+    phone: { line: 1, side: "wide" },
     waiting: <SkeletonText width="long" />,
     render: (row) => (
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="inline-flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 max-sm:flex-col max-sm:items-start">
           <SettingHomeLink location={row.location} fieldPath={row.entry.path} label={row.entry.label} />
           {row.entry.environmentOverridden ? (
             <Hint
@@ -208,7 +209,7 @@ const SETTING_INDEX_COLUMNS: Column<ConfigSettingsHit>[] = [
                   : t("steward.settings.env-override-tip")
               }
             >
-              <Badge variant="outline" className="shrink-0 font-normal text-muted-foreground">
+              <Badge variant="outline" className="max-w-full truncate font-normal text-muted-foreground">
                 {row.entry.envVariable || t("steward.settings.env-short")}
               </Badge>
             </Hint>
@@ -276,7 +277,7 @@ export function SystemPage() {
 
   const openSetting = (row: ConfigLocation, fieldPath?: string) => {
     const home = settingHome(row, fieldPath)
-    if (home.to === "/npcs") void navigate({ to: "/npcs" })
+    if (home.to === "/npcs") void navigate({ to: "/npcs", search: home.search })
     else if (home.to === "/network") void navigate({ to: "/network", search: home.search })
     else if (home.to === "/system") void navigate({ to: "/system", search: home.search })
     else void navigate({ to: "/services/$name", params: home.params, search: home.search })

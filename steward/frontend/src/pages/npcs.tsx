@@ -1,3 +1,4 @@
+import { fieldId } from "@/lib/setting-groups"
 import { CopyIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
@@ -25,7 +26,6 @@ import { RowActions as SharedRowActions, type RowAction } from "@/components/ste
 import { SettingsService } from "@/components/steward/reference-picker"
 import { DIALOGUE_FILE, NETWORK } from "@/components/steward/settings"
 import { NpcDialogueSettings } from "@/components/steward/settings-topics/npc-dialogue"
-import type { Target } from "@/components/steward/settings-view"
 import { Hint, StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { hasOpenMenuOrListbox } from "@/components/steward/translations-preview-pane"
@@ -40,8 +40,9 @@ type Row = { id: string; npc: Npc; view?: NpcView; changed: boolean }
 type PageTab = "list" | "defaults"
 
 /** What `/npcs` keeps in its URL. The list is the default and is never written. */
-export function npcsSearch(raw: Record<string, unknown>): { tab?: PageTab } {
-  return raw.tab === "defaults" ? { tab: "defaults" } : {}
+export function npcsSearch(raw: Record<string, unknown>): { tab?: PageTab; field?: string } {
+  if (raw.tab !== "defaults") return {}
+  return typeof raw.field === "string" && raw.field !== "" ? { tab: "defaults", field: raw.field } : { tab: "defaults" }
 }
 
 const ALL_WORLDS = "__all__"
@@ -187,15 +188,12 @@ function NpcRowActions({
   return <SharedRowActions label={t("steward.npcs.actions-of", { name: title })} actions={actions} size="sm" />
 }
 
-/** Counts the palette's jumps, so the same hit twice lands twice. */
-let jumps = 0
-
 /** The NPCs route (`/npcs`): PageHead with Create NPC, tabbed NPC list and shared dialogue defaults. */
 export function NpcsPage() {
   const navigate = useNavigate()
   const search = useSearch({ strict: false })
   const tab: PageTab = "tab" in search && search.tab === "defaults" ? "defaults" : "list"
-  const [jumpTarget, setJumpTarget] = useState<Target | null>(null)
+  const focus = "field" in search && typeof search.field === "string" ? search.field : undefined
 
   const selectTab = (next: PageTab) => {
     void navigate({
@@ -209,8 +207,11 @@ export function NpcsPage() {
     const land = () => {
       const jump = takePendingJump(DIALOGUE_FILE)
       if (jump) {
-        void navigate({ to: "/npcs", search: { tab: "defaults" }, replace: true })
-        setJumpTarget({ file: jump.file, id: jump.path, seq: ++jumps })
+        void navigate({
+          to: "/npcs",
+          search: { tab: "defaults", field: fieldId(jump.file, jump.path) },
+          replace: true,
+        })
       }
     }
     land()
@@ -256,7 +257,7 @@ export function NpcsPage() {
         <NpcList />
       </TabsContent>
       <TabsContent value="defaults" className="mt-0">
-        <DialogueSettings target={jumpTarget} />
+        <DialogueSettings focus={focus} />
       </TabsContent>
     </Tabs>
   )
@@ -580,10 +581,10 @@ function NpcList() {
 }
 
 /** How a dialogue types, zooms and ends, for every NPC on every server. A palette hit on one of them lands here. */
-function DialogueSettings({ target }: { target: Target | null }) {
+function DialogueSettings({ focus }: { focus?: string }) {
   return (
     <SettingsService value={NETWORK}>
-      <NpcDialogueSettings title={t("steward.npcs.dialogue-settings")} focus={target?.id} />
+      <NpcDialogueSettings title={t("steward.npcs.dialogue-settings")} focus={focus} />
     </SettingsService>
   )
 }

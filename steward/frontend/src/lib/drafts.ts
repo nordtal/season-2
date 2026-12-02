@@ -9,6 +9,7 @@ const STORAGE_KEY = "steward.drafts.v1"
 let account: string | undefined
 
 const drafts = new Map<string, Record<string, unknown>>()
+const revisions = new Map<string, string>()
 const opened = new Map<string, Record<string, boolean>>()
 const listeners = new Set<() => void>()
 let dirty: string[] = []
@@ -19,23 +20,24 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-function readStorage(): Map<string, Record<string, unknown>> {
-  const restored = new Map<string, Record<string, unknown>>()
-  if (typeof window === "undefined" || account === undefined) return restored
+function restoreDrafts() {
+  if (typeof window === "undefined" || account === undefined) return
   try {
     const raw = window.sessionStorage.getItem(STORAGE_KEY)
-    if (!raw) return restored
+    if (!raw) return
     const parsed: unknown = JSON.parse(raw)
-    if (!isPlainRecord(parsed) || parsed.account !== account || !isPlainRecord(parsed.drafts)) return restored
+    if (!isPlainRecord(parsed) || parsed.account !== account || !isPlainRecord(parsed.drafts)) return
+    const storedRevisions = isPlainRecord(parsed.revisions) ? parsed.revisions : NOTHING
     for (const [file, entries] of Object.entries(parsed.drafts)) {
       if (isPlainRecord(entries) && Object.keys(entries).length > 0) {
-        restored.set(file, entries)
+        drafts.set(file, entries)
+        const revision = storedRevisions[file]
+        if (typeof revision === "string") revisions.set(file, revision)
       }
     }
   } catch {
     // Corrupted or unavailable storage falls back to an empty draft store.
   }
-  return restored
 }
 
 function writeStorage() {
@@ -44,7 +46,10 @@ function writeStorage() {
     if (account === undefined || drafts.size === 0) {
       window.sessionStorage.removeItem(STORAGE_KEY)
     } else {
-      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ account, drafts: Object.fromEntries(drafts) }))
+      window.sessionStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ account, drafts: Object.fromEntries(drafts), revisions: Object.fromEntries(revisions) }),
+      )
     }
   } catch {
     // Ignore storage quota or privacy-mode failures; in-memory drafts still hold for the session.
@@ -58,6 +63,9 @@ function notify() {
 }
 
 function changed() {
+  for (const file of revisions.keys()) {
+    if (!drafts.has(file)) revisions.delete(file)
+  }
   writeStorage()
   notify()
 }
@@ -69,10 +77,13 @@ function subscribe(listener: () => void) {
   }
 }
 
-export function setDraftValue(file: string, key: string, value: unknown) {
+export function setDraftValue(file: string, key: string, value: unknown, revision?: string) {
   const next = { ...drafts.get(file) }
   if (value === undefined) delete next[key]
-  else next[key] = value
+  else {
+    if (!drafts.has(file) && revision !== undefined) revisions.set(file, revision)
+    next[key] = value
+  }
   if (Object.keys(next).length === 0) drafts.delete(file)
   else drafts.set(file, next)
   changed()
@@ -119,8 +130,17 @@ function sameDraftValue(a: unknown, b: unknown): boolean {
   )
 }
 
+/** The document revision the group held when its first unsaved edit was made. */
+export function draftRevision(file: string): string | undefined {
+  return revisions.get(file)
+}
+
 /** Drops each entry of `saved` from `file`'s draft that still holds the saved value, keeping edits typed during a save. */
-export function clearSavedDraft(file: string, saved: Record<string, unknown>) {
+export function clearSavedDraft(
+  file: string,
+  saved: Record<string, unknown>,
+  revision?: { base: string; saved: string },
+) {
   const current = drafts.get(file)
   if (current === undefined) return
   let removed = false
@@ -131,9 +151,13 @@ export function clearSavedDraft(file: string, saved: Record<string, unknown>) {
       removed = true
     }
   }
-  if (!removed) return
+  const sameBase = revision !== undefined && revisions.get(file) === revision.base
+  if (!removed && !sameBase) return
   if (Object.keys(next).length === 0) drafts.delete(file)
-  else drafts.set(file, next)
+  else {
+    drafts.set(file, next)
+    if (sameBase) revisions.set(file, revision.saved)
+  }
   changed()
 }
 
@@ -188,9 +212,8 @@ export function useOpened(file: string): Record<string, boolean> {
 /** Reloads the in-memory draft map from `sessionStorage`, for tests simulating a browser reload. */
 export function hydrateDraftsFromStorage() {
   drafts.clear()
-  for (const [file, entries] of readStorage()) {
-    drafts.set(file, entries)
-  }
+  revisions.clear()
+  restoreDrafts()
   notify()
 }
 

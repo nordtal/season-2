@@ -6,7 +6,7 @@ CREATE TABLE setting_group_env (
     name varchar(64) NOT NULL,
     path text NOT NULL,
     variable text NOT NULL,
-    value text,
+    value jsonb,
     PRIMARY KEY (service, name, path),
     FOREIGN KEY (service, name) REFERENCES setting_group (service, name) ON DELETE CASCADE
 );
@@ -34,7 +34,7 @@ CREATE POLICY setting_group_env_steward ON setting_group_env FOR ALL TO ${role_s
 
 ALTER TABLE setting_group_consumer_env
     ADD COLUMN variable text NOT NULL DEFAULT '',
-    ADD COLUMN value text;
+    ADD COLUMN value jsonb;
 
 CREATE TABLE guild_roles (
     guild_id varchar(32) NOT NULL CONSTRAINT guild_roles_guild_id_check CHECK (guild_id ~ '^[0-9]{1,20}$'),

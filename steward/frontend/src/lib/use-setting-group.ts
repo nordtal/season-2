@@ -10,7 +10,7 @@ import {
   type ConfigSaved,
 } from "@/lib/api"
 import { announceSave } from "@/lib/announce-save"
-import { clearDraft, clearSavedDraft, pruneDraftMatches, setDraftValue, useDraft } from "@/lib/drafts"
+import { clearDraft, clearSavedDraft, draftRevision, pruneDraftMatches, setDraftValue, useDraft } from "@/lib/drafts"
 import { useConfig, useSaveConfig } from "@/lib/queries"
 import { keys } from "@/lib/query-keys"
 import {
@@ -70,7 +70,7 @@ export type SavableGroup = {
   batchPayload: () => { request: ConfigGroupSaveRequest; snapshot: Record<string, Json> } | null
   /** Marks a batch save attempt as completed or failed for this group. */
   onBatchStarted: (snapshot: Record<string, Json>) => void
-  onBatchSuccess: (saved: ConfigSaved, snapshot: Record<string, Json>) => void
+  onBatchSuccess: (saved: ConfigSaved, snapshot: Record<string, Json>, revision: string) => void
   onBatchError: (error: Error | null) => void
 }
 
@@ -140,21 +140,20 @@ export function useSettingGroup<G extends GroupId>(
     () => (document ? valuesOf(group, document) : structuredClone(group.defaults)),
     [group, document],
   )
+  const skipped = useMemo(() => new Set(document?.environment ?? []), [document])
   const values = useMemo(() => {
     const merged: JsonObject = structuredClone(stored)
     for (const [path, value] of Object.entries(draft)) put(merged, path, value)
     const envOverrides = document?.environmentOverrides
     if (envOverrides) {
       for (const [path, override] of Object.entries(envOverrides)) {
-        if (override.value !== undefined && override.value !== null && isJson(override.value)) {
+        if (skipped.has(path) && override.value !== null && isJson(override.value)) {
           put(merged, path, override.value)
         }
       }
     }
     return merged
-  }, [stored, draft, document?.environmentOverrides])
-
-  const skipped = useMemo(() => new Set(document?.environment ?? []), [document])
+  }, [stored, draft, skipped, document?.environmentOverrides])
   const savingNow = mutation.isPending || batchSaving
   const activeError = mutation.error ?? batchError
   const currentDraft = JSON.stringify(draft)
@@ -175,9 +174,14 @@ export function useSettingGroup<G extends GroupId>(
 
   const set = useCallback(
     (path: string, value: Json) => {
-      setDraftValue(id, path, !savingNow && sameJson(valueAt(stored, path), value) ? undefined : value)
+      setDraftValue(
+        id,
+        path,
+        !savingNow && sameJson(valueAt(stored, path), value) ? undefined : value,
+        document?.revision,
+      )
     },
-    [id, stored, savingNow],
+    [id, stored, savingNow, document?.revision],
   )
   const unread = useCallback((path: string, problem: string | null) => {
     setUnread((before) => {
@@ -265,11 +269,12 @@ export function useSettingGroup<G extends GroupId>(
       if (document === undefined || changes === 0) return
       const label = t("steward.settings.settings-saved", { count: changes })
       const saving = structuredClone(draft)
+      const revision = draftRevision(id) ?? document.revision
       setBatchError(null)
       setSent(JSON.stringify(saving))
-      void mutation.mutateAsync({ revision: document.revision, changes: saving }).then(
+      void mutation.mutateAsync({ revision, changes: saving }).then(
         (saved) => {
-          clearSavedDraft(id, saving)
+          clearSavedDraft(id, saving, { base: revision, saved: saved.document.revision })
           setRestartDue(saved.reload.status === "RESTART_REQUIRED")
           announceSave(label, saved.reload)
         },
@@ -293,7 +298,7 @@ export function useSettingGroup<G extends GroupId>(
         request: {
           service: document.service,
           name: document.name,
-          revision: document.revision,
+          revision: draftRevision(id) ?? document.revision,
           changes: snapshot,
         },
       }
@@ -304,9 +309,9 @@ export function useSettingGroup<G extends GroupId>(
       setBatchSaving(true)
       setSent(JSON.stringify(snapshot))
     },
-    onBatchSuccess: (saved, snapshot) => {
+    onBatchSuccess: (saved, snapshot, revision) => {
       setBatchSaving(false)
-      clearSavedDraft(id, snapshot)
+      clearSavedDraft(id, snapshot, { base: revision, saved: saved.document.revision })
       setRestartDue(saved.reload.status === "RESTART_REQUIRED")
     },
     onBatchError: (error) => {

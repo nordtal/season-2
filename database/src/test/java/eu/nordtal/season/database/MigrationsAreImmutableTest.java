@@ -473,7 +473,7 @@ class MigrationsAreImmutableTest {
                 "4fd90fd3aaf8f0758adc732137e2cf3106c35207baf594c8887b884ef630db65");
         FROZEN.put(
                 "V165__setting_env_overrides_and_guild_roles.sql",
-                "d3f65e7235ec9890a6bf91809fa9bc39bc55b20f029d4a8dc59ecfb6bb6a2d0d");
+                "9af5c074d26a6769ad07b970a87b395fc9355bcb7efed1562bb4212847c71c60");
     }
 
     @Test

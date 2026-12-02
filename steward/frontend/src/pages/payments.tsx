@@ -566,7 +566,7 @@ function PaymentSettingsPanels({ hash }: { hash: string }) {
           </Link>
         }
       >
-        <div id="prices" className="flex flex-col gap-6">
+        <div id="prices" className="flex scroll-mt-4 flex-col gap-6">
           <PricesFields prices={prices} />
         </div>
         <div id={bunqAnchor}>

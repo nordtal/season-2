@@ -4,11 +4,13 @@ import { toast } from "sonner"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { NumberSetting, StringListSetting } from "@/components/steward/settings-kit/fields"
-import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
+import { ServiceTopicsContext, SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { ConfigDocument, GameData } from "@/lib/api"
 import { clearDraft, draftValue, setDraftValue } from "@/lib/drafts"
 import { words } from "@/lib/query-fixtures"
+import { keys } from "@/lib/query-keys"
 import { fieldId, settingGroup } from "@/lib/setting-groups"
+import { TOPICS } from "@/lib/settings-registry"
 import { useSettingGroup, type SavableGroup } from "@/lib/use-setting-group"
 
 const GAME: GameData = {
@@ -107,6 +109,18 @@ function BatchForm() {
   )
 }
 
+function drawWithOffTopicDraft(queryClient: QueryClient) {
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ServiceTopicsContext value={TOPICS.filter((topic) => topic.id === "gameplay" || topic.id === "languages")}>
+        <SettingsWorkspace title="Gameplay" groups={[dirtyGroup({ changes: 0 })]}>
+          <div>Controls</div>
+        </SettingsWorkspace>
+      </ServiceTopicsContext>
+    </QueryClientProvider>,
+  )
+}
+
 describe("SettingsWorkspace", () => {
   it("clips its frame without creating a scroll container that traps the sticky SaveBar below 1024 px", () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -188,6 +202,57 @@ describe("SettingsWorkspace", () => {
 
     await waitFor(() => expect(languages.onBatchError).toHaveBeenCalledWith(expect.any(Error)))
     expect(tunnel.onBatchError).toHaveBeenCalledWith(null)
+  })
+
+  it("saves an off-topic draft at its original revision and shows the failing topic and field", async () => {
+    const id = "network/language-and-time"
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    queryClient.setQueryData(keys.config(id), doc("network", "language-and-time", { revision: "new" }))
+    setDraftValue(id, "languages", [], "original")
+    setDraftValue(id, "time-zone", "UTC", "new")
+    const fetch = vi.fn<typeof globalThis.fetch>(() =>
+      Promise.resolve(
+        json(
+          {
+            error: "Not saved.",
+            code: "SETTINGS_REFUSED",
+            refusal: { setting: "languages", entries: [], rule: "REQUIRED", value: null },
+            group: id,
+          },
+          422,
+        ),
+      ),
+    )
+    vi.stubGlobal("fetch", fetch)
+    drawWithOffTopicDraft(queryClient)
+
+    fireEvent.click(screen.getByRole("button", { name: "Save all" }))
+
+    const alert = await screen.findByRole("alert")
+    expect(alert.firstElementChild?.textContent).toBe("Languages and time")
+    expect(alert.lastElementChild?.textContent).toMatch(/Languages/i)
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/setting-groups",
+      expect.objectContaining({ body: expect.stringContaining('"revision":"original"') }),
+    )
+    expect(draftValue(id, "time-zone")).toBe("UTC")
+  })
+
+  it("shows a failed off-topic document fetch and keeps the draft for retry", async () => {
+    const id = "network/language-and-time"
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    setDraftValue(id, "time-zone", "UTC", "original")
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(json({ error: "Document unavailable" }, 503)))
+    vi.stubGlobal("fetch", fetch)
+    drawWithOffTopicDraft(queryClient)
+
+    fireEvent.click(screen.getByRole("button", { name: "Save all" }))
+
+    const alert = await screen.findByRole("alert")
+    expect(alert.firstElementChild?.textContent).toBe("Languages and time")
+    expect(alert.lastElementChild?.textContent).toBe("Document unavailable")
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(draftValue(id, "time-zone")).toBe("UTC")
   })
 
   it("shows a Refused notice when a group's document carries a startup problem", () => {

@@ -188,7 +188,10 @@ describe("UpdatesPage - its own schedule", () => {
       "fetch",
       backend({
         put: () =>
-          json(200, { ...stewardConfig(), reload: { status: "RESTART_REQUIRED", message: words("Restart steward.") } }),
+          json(200, {
+            ...configSaved(stewardConfig()),
+            reload: { status: "RESTART_REQUIRED", message: words("Restart steward.") },
+          }),
       }),
     )
     draw()

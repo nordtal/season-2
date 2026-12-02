@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 
 import type { ConfigLocation } from "@/lib/api"
+import { embeddedHomes } from "@/lib/setting-home"
+import { indexSettings } from "@/lib/settings-search"
 import { changedCount, indexRows, settingHome } from "@/pages/system"
 
 function location(
@@ -101,5 +103,31 @@ describe("indexRows", () => {
     expect(changedCount(pinnedOnly)).toBe(0)
     expect(changedCount(mixed)).toBe(1)
     expect(indexRows([pinnedOnly, mixed], "", true).map((row) => row.path)).toEqual(["smp/worlds"])
+  })
+})
+
+describe("individual settings in the index", () => {
+  it.each(["discord-bot", "Discord bot"])("matches the service name %s", (query) => {
+    const bot = location("discord-bot", "access", {}, ["role-names.admin"])
+    const hits = indexSettings([bot, location("smp", "worlds")], { query })
+    expect(hits.length).toBeGreaterThan(0)
+    expect(hits.every((hit) => hit.location === bot)).toBe(true)
+  })
+
+  it("opens the dialogue defaults tab and names the control to focus", () => {
+    expect(settingHome(location("network", "npc-dialogue"), "typing-speed")).toMatchObject({
+      to: "/npcs",
+      search: { tab: "defaults", field: "network/npc-dialogue:typing-speed" },
+    })
+  })
+
+  it("links embedded homes to their panels", () => {
+    expect(embeddedHomes("network/backup")).toMatchObject([{ to: "/backups", hash: "backup-settings" }])
+    expect(embeddedHomes("steward/alerts")).toMatchObject([{ to: "/journal", hash: "alert-thresholds" }])
+    expect(embeddedHomes("network/prices")).toMatchObject([{ to: "/payments", hash: "prices" }])
+    expect(embeddedHomes("steward/steward")).toMatchObject([
+      { to: "/updates", hash: "update-schedule" },
+      { to: "/payments", hash: "prices" },
+    ])
   })
 })

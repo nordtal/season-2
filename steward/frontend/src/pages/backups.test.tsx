@@ -224,6 +224,17 @@ afterEach(() => {
 const rowOf = async (file: string) => asElement((await screen.findByText(file)).closest("tr"))
 
 describe("BackupsPage - the backup settings panel", () => {
+  it("opens the storage tab from a backup settings link and allows switching tabs", async () => {
+    vi.stubGlobal("fetch", backend({}))
+    const { history } = draw("#backup-settings")
+
+    expect((await screen.findByRole("region", { name: "Backup settings" })).closest("#backup-settings")).toBeTruthy()
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Archives" }), { button: 0 })
+
+    await waitFor(() => expect(history.location.hash).toBe(""))
+    expect(screen.queryByRole("region", { name: "Backup settings" })).toBeNull()
+  })
+
   it("reads schedule and retention out of network/backup", async () => {
     vi.stubGlobal("fetch", backend({}))
     draw("?tab=storage")

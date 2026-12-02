@@ -251,6 +251,9 @@ public final class SettingsApi {
             final SettingStore.Group group = store.group(item.service(), item.name())
                     .orElseThrow(() -> new RequestRefused(404, ANSWER.noSettings(item.service(), item.name())));
             final SettingsDocument document = documentOf(group);
+            if (!document.revision().equals(item.revision())) {
+                throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()));
+            }
             final Map<String, @Nullable String> rows;
             final JsonObject merged;
             try {
@@ -263,19 +266,16 @@ public final class SettingsApi {
             pending.put(group.service() + "/" + group.name(), merged);
         }
         for (final Prepared entry : prepared) {
-            GroupChecks.check(entry.group(), entry.merged(), store, pending);
+            try {
+                GroupChecks.check(entry.group(), entry.merged(), store, pending);
+            } catch (final RequestRefused refused) {
+                throw refused.inSettingGroup(
+                        entry.group().service(), entry.group().name());
+            }
         }
         final List<ServerTrial.Verdict> verdicts = new ArrayList<>(prepared.size());
         for (final Prepared entry : prepared) {
-            final ServerTrial.Verdict verdict =
-                    trial.ask(entry.group().service(), changeOf(entry.group(), entry.rows()), actor);
-            if (verdict.kind() == ServerTrial.Verdict.Kind.REFUSED) {
-                throw verdict.refusal() == null
-                        ? new RequestRefused(422, ANSWER.settingsRefused(""))
-                        : SettingsRefusal.ofServer(verdict.refusal())
-                                .inGroup(entry.group().service(), entry.group().name());
-            }
-            verdicts.add(verdict);
+            verdicts.add(trialForBatch(entry.group(), entry.rows(), actor));
         }
         final List<SettingStore.BatchChange> batch = prepared.stream()
                 .map(entry -> new SettingStore.BatchChange(
@@ -298,6 +298,17 @@ public final class SettingsApi {
             saved.add(new Saved(documentOf(now).document(), outcomeOf(now, unchecked)));
         }
         return new BatchSaved(saved);
+    }
+
+    private ServerTrial.Verdict trialForBatch(
+            final SettingStore.Group group, final Map<String, @Nullable String> rows, final Actor actor) {
+        final ServerTrial.Verdict verdict = trial.ask(group.service(), changeOf(group, rows), actor);
+        if (verdict.kind() == ServerTrial.Verdict.Kind.REFUSED) {
+            throw verdict.refusal() == null
+                    ? new RequestRefused(422, ANSWER.settingsRefused("")).inSettingGroup(group.service(), group.name())
+                    : SettingsRefusal.ofServer(verdict.refusal()).inGroup(group.service(), group.name());
+        }
+        return verdict;
     }
 
     private static SettingsChange changeOf(final SettingStore.Group group, final Map<String, @Nullable String> rows) {

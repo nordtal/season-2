@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
+import { Link, useLocation, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { DownloadIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { toast } from "sonner"
@@ -52,6 +52,7 @@ export function backupsSearch(search: Record<string, unknown>): BackupsSearch {
  */
 export function BackupsPage() {
   const search = useSearch({ from: "/backups" })
+  const hash = useLocation({ select: (location) => location.hash })
   const navigate = useNavigate({ from: "/backups" })
   const alerts = useAlerts()
   const alertsUnavailable = alertsUnavailableCause(alerts)
@@ -65,9 +66,13 @@ export function BackupsPage() {
 
   return (
     <Tabs
-      value={search.tab ?? (search.google ? "storage" : "archives")}
+      value={search.tab ?? (search.google || hash === "backup-settings" ? "storage" : "archives")}
       onValueChange={(tab) =>
-        void navigate({ search: { tab: tab === "runs" || tab === "storage" ? tab : undefined }, replace: true })
+        void navigate({
+          search: { tab: tab === "runs" || tab === "storage" ? tab : undefined },
+          hash: "",
+          replace: true,
+        })
       }
       className="flex flex-col gap-2"
     >
@@ -110,7 +115,7 @@ export function BackupsPage() {
       <TabsContent value="runs">
         <RunsTable section="backups" />
       </TabsContent>
-      <TabsContent value="storage" className="flex flex-col gap-6">
+      <TabsContent id="backup-settings" value="storage" className="flex scroll-mt-4 flex-col gap-6">
         <BackupPolicyPanel title={t("steward.settings-kit.backup-settings")} />
         <BackupDestinationsPanel />
       </TabsContent>

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query"
-import { createContext, use, useEffect, useId, useMemo, type ReactNode } from "react"
+import { createContext, use, useEffect, useId, useMemo, useState, type ReactNode } from "react"
 
 import { EmptyState } from "@/components/steward/empty-state"
 import { Failure, SkeletonText } from "@/components/steward/query-state"
@@ -9,10 +9,11 @@ import { RestartHoistedContext } from "@/components/steward/settings-kit/restart
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { announceSave } from "@/lib/announce-save"
-import { api, ApiError, type ConfigDocument, type ConfigGroupSaveRequest } from "@/lib/api"
-import { clearDraft, clearSavedDraft, useAllDrafts } from "@/lib/drafts"
-import { useSaveConfigBatch } from "@/lib/queries-settings"
-import { keys } from "@/lib/query-keys"
+import { ApiError, errorMessage, type ConfigGroupSaveRequest } from "@/lib/api"
+import { clearDraft, clearSavedDraft, draftRevision, useAllDrafts } from "@/lib/drafts"
+import { configDocumentOptions, useSaveConfigBatch } from "@/lib/queries-settings"
+import { isGroupId, settingGroup } from "@/lib/setting-groups"
+import { refusalOf, worded } from "@/lib/setting-rules"
 import type { SettingsTopic } from "@/lib/settings-registry"
 import { combined, type SavableGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
@@ -21,6 +22,11 @@ import { serviceTitle } from "@/lib/words"
 
 /** All settings topics on the active service, used to surface cross-topic unsaved changes in SaveBar. */
 export const ServiceTopicsContext = createContext<readonly SettingsTopic[]>([])
+
+function topicName(topics: readonly SettingsTopic[], groupId: string): string {
+  const topic = topics.find((item) => Object.hasOwn(item.fields, groupId))
+  return topic ? t(topic.title) : groupId
+}
 
 /** Moves the keyboard to the control with `id` and brings it into view. */
 export function focusField(id: string | undefined) {
@@ -64,6 +70,8 @@ export function SettingsWorkspace({
   const failure = groups.find((group) => group.failure !== null)?.failure ?? null
   const missing = failure instanceof ApiError && failure.status === 404
   const batch = useSaveConfigBatch()
+  const [savingAll, setSavingAll] = useState(false)
+  const [saveAllError, setSaveAllError] = useState<{ message: string; topic?: string } | null>(null)
   const draft = combined(groups)
   const refused = groups.filter((group) => group.document?.problem)
   const restarting = [...new Set(groups.filter((group) => group.restartDue).map((group) => group.group.service))]
@@ -103,11 +111,13 @@ export function SettingsWorkspace({
   const totalChanges = draft.changes + crossTopic.otherChanges
 
   const discardAll = () => {
+    setSaveAllError(null)
     draft.discard()
     for (const item of crossTopic.otherGroups) clearDraft(item.groupId)
   }
 
-  const saveAll = () => {
+  const saveAll = async () => {
+    setSaveAllError(null)
     const entries = groups
       .map((group) => {
         const payload = group.batchPayload()
@@ -119,53 +129,77 @@ export function SettingsWorkspace({
       entries[0].group.save()
       return
     }
-    void (async () => {
+
+    setSavingAll(true)
+    const offTopic = crossTopic.otherGroups.map(({ groupId, draft: held }) => ({
+      groupId,
+      revision: draftRevision(groupId),
+      snapshot: structuredClone(held),
+    }))
+    try {
       const extraEntries: { groupId: string; request: ConfigGroupSaveRequest; snapshot: Record<string, unknown> }[] = []
-      for (const item of crossTopic.otherGroups) {
-        const doc = await queryClient.ensureQueryData({
-          queryKey: keys.config(item.groupId),
-          queryFn: () => api<ConfigDocument>(`/api/setting-groups/${item.groupId}`),
-        })
-        const snapshot = structuredClone(item.draft)
-        extraEntries.push({
-          groupId: item.groupId,
-          snapshot,
-          request: {
-            service: doc.service,
-            name: doc.name,
-            revision: doc.revision,
-            changes: snapshot,
-          },
-        })
-      }
-      const totalSaved =
-        entries.reduce((sum, entry) => sum + Object.keys(entry.snapshot).length, 0) +
-        extraEntries.reduce((sum, entry) => sum + Object.keys(entry.snapshot).length, 0)
-      const label = t("steward.settings.settings-saved", { count: totalSaved })
-      entries.forEach((entry) => entry.group.onBatchStarted(entry.snapshot))
-      const requests = [...entries.map((entry) => entry.request), ...extraEntries.map((entry) => entry.request)]
-      void batch.mutateAsync(requests).then(
-        (result) => {
-          entries.forEach((entry, index) => {
-            const saved = result.groups[index]
-            if (saved) entry.group.onBatchSuccess(saved, entry.snapshot)
+      for (const { groupId, revision, snapshot } of offTopic) {
+        try {
+          const doc = await queryClient.ensureQueryData(configDocumentOptions(groupId))
+          if (revision === undefined) {
+            setSaveAllError({
+              message: t("steward.answer.settings-changed", { service: doc.service, group: doc.name }),
+            })
+            return
+          }
+          extraEntries.push({
+            groupId,
+            snapshot,
+            request: { service: doc.service, name: doc.name, revision, changes: snapshot },
           })
-          extraEntries.forEach((entry) => clearSavedDraft(entry.groupId, entry.snapshot))
-          const restart = result.groups.find((item) => item.reload.status === "RESTART_REQUIRED")
-          const reload = (restart ?? result.groups[0])?.reload
-          if (reload !== undefined) announceSave(label, reload)
-        },
-        (error: unknown) => {
-          const err = error instanceof Error ? error : new Error(String(error))
-          const named = error instanceof ApiError ? error.body?.group : undefined
-          const refusalGroup = typeof named === "string" ? named : null
-          const matching = refusalGroup ? entries.filter((entry) => entry.group.id === refusalGroup) : []
-          const target =
-            matching.length > 0 ? new Set(matching) : entries.length > 0 ? new Set([entries[0]]) : new Set()
-          entries.forEach((entry) => entry.group.onBatchError(target.has(entry) ? err : null))
-        },
-      )
-    })()
+        } catch (error) {
+          setSaveAllError({ topic: topicName(serviceTopics, groupId), message: errorMessage(error) })
+          return
+        }
+      }
+      const requests = [...entries, ...extraEntries].map((entry) => entry.request)
+      const totalSaved = requests.reduce((sum, entry) => sum + Object.keys(entry.changes).length, 0)
+      entries.forEach((entry) => entry.group.onBatchStarted(entry.snapshot))
+      try {
+        const result = await batch.mutateAsync(requests)
+        const savedByGroup = new Map(result.groups.map((saved) => [saved.document.path, saved]))
+        entries.forEach((entry) => {
+          const saved = savedByGroup.get(entry.group.id)
+          if (saved) entry.group.onBatchSuccess(saved, entry.snapshot, entry.request.revision)
+        })
+        extraEntries.forEach((entry) => {
+          const saved = savedByGroup.get(entry.groupId)
+          if (saved) {
+            clearSavedDraft(entry.groupId, entry.snapshot, {
+              base: entry.request.revision,
+              saved: saved.document.revision,
+            })
+          }
+        })
+        const restart = result.groups.find((item) => item.reload.status === "RESTART_REQUIRED")
+        const reload = (restart ?? result.groups[0])?.reload
+        if (reload !== undefined) announceSave(t("steward.settings.settings-saved", { count: totalSaved }), reload)
+      } catch (error) {
+        const err = error instanceof Error ? error : new Error(String(error))
+        const named = error instanceof ApiError ? error.body?.group : undefined
+        const refusalGroup = typeof named === "string" ? named : null
+        const current = entries.find((entry) => entry.group.id === refusalGroup)
+        entries.forEach((entry) => entry.group.onBatchError(entry === current ? err : null))
+        if (current === undefined) {
+          const refusal = refusalOf(error)
+          const message =
+            refusal !== null && refusalGroup !== null && isGroupId(refusalGroup)
+              ? worded(settingGroup(refusalGroup).schema, refusal)
+              : errorMessage(error)
+          setSaveAllError({
+            message,
+            topic: refusalGroup === null ? undefined : topicName(serviceTopics, refusalGroup),
+          })
+        }
+      }
+    } finally {
+      setSavingAll(false)
+    }
   }
 
   useEffect(() => {
@@ -254,12 +288,13 @@ export function SettingsWorkspace({
               })
             : undefined
         }
-        saving={draft.saving || batch.isPending}
+        saving={draft.saving || savingAll}
         error={draft.error}
-        saveError={draft.saveError}
+        saveError={saveAllError?.message ?? draft.saveError}
+        saveErrorTopic={saveAllError?.topic}
         onJumpToError={draft.errorField === undefined ? undefined : () => focusField(draft.errorField)}
         onDiscard={discardAll}
-        onSave={saveAll}
+        onSave={() => void saveAll()}
         saveLabel={hasCrossTopic ? t("steward.form.save-all") : undefined}
         discardLabel={hasCrossTopic ? t("steward.form.discard-all") : undefined}
         className={embedded ? undefined : "max-lg:sticky max-lg:bottom-0 max-lg:z-20"}

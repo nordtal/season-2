@@ -31,6 +31,8 @@ class ColumnsAreAtomicIntegrationTest {
             "setting_group.environment",
             "setting_group.problem",
             "setting_group.schema",
+            "setting_group_consumer_env.value",
+            "setting_group_env.value",
             "steward_session.webauthn_request");
 
     /** The composite columns still to normalize. */

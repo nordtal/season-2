@@ -6,7 +6,7 @@ import { t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 
 export type SettingTarget =
-  | { label: string; to: "/npcs" }
+  | { label: string; to: "/npcs"; search: { tab: "defaults"; field?: string } }
   | { label: string; to: "/network"; search: { tab: "settings"; file: string; field?: string } }
   | { label: string; to: "/system"; search: { tab: "settings"; file: string; field?: string } }
   | {
@@ -18,38 +18,39 @@ export type SettingTarget =
 
 export type EmbeddedHome = {
   label: string
+  hash: string
   to: "/payments" | "/backups" | "/updates" | "/journal"
 }
 
 /** Returns the operational pages that also embed controls for `groupPath`. */
 export function embeddedHomes(groupPath: string): EmbeddedHome[] {
   if (groupPath === "network/prices") {
-    return [{ label: t("steward.shell.page", { page: "payments" }), to: "/payments" }]
+    return [{ label: t("steward.shell.page", { page: "payments" }), to: "/payments", hash: "prices" }]
   }
   if (groupPath === "network/backup") {
-    return [{ label: t("steward.shell.page", { page: "backups" }), to: "/backups" }]
+    return [{ label: t("steward.shell.page", { page: "backups" }), to: "/backups", hash: "backup-settings" }]
   }
   if (groupPath === "steward/steward") {
     return [
-      { label: t("steward.shell.page", { page: "updates" }), to: "/updates" },
-      { label: t("steward.shell.page", { page: "payments" }), to: "/payments" },
+      { label: t("steward.shell.page", { page: "updates" }), to: "/updates", hash: "update-schedule" },
+      { label: t("steward.shell.page", { page: "payments" }), to: "/payments", hash: "prices" },
     ]
   }
   if (groupPath === "steward/alerts") {
-    return [{ label: t("steward.shell.page", { page: "journal" }), to: "/journal" }]
+    return [{ label: t("steward.shell.page", { page: "journal" }), to: "/journal", hash: "alert-thresholds" }]
   }
   return []
 }
 
 /** Returns the route, label and default settings file (and optional field) that open a setting group or field. */
 export function settingHome(location: ConfigLocation, fieldPath?: string): SettingTarget {
+  const field = fieldPath ? fieldId(location.path, fieldPath) : undefined
   if (location.path === DIALOGUE_FILE) {
-    return { label: t("steward.shell.page", { page: "npcs" }), to: "/npcs" }
+    return { label: t("steward.shell.page", { page: "npcs" }), to: "/npcs", search: { tab: "defaults", field } }
   }
   const service = location.service || "steward"
   const topic = topicOfGroup(location.path)
   const file = topic ? topicFile(topic.id) : location.path
-  const field = fieldPath ? fieldId(location.path, fieldPath) : undefined
   const search = field ? { tab: "settings" as const, file, field } : { tab: "settings" as const, file }
   if (location.path === "network/backup") {
     return {

@@ -87,7 +87,7 @@ final class JdbiSettingStore implements SettingStore {
         for (final EnvOverride override : overrides) {
             handle.createUpdate("""
                             INSERT INTO setting_group_env (service, name, path, variable, value)
-                            VALUES (:service, :name, :path, :variable, :value)
+                            VALUES (:service, :name, :path, :variable, CAST(:value AS jsonb))
                             ON CONFLICT (service, name, path) DO UPDATE
                                 SET variable = excluded.variable, value = excluded.value""")
                     .bind("service", service)
@@ -153,7 +153,7 @@ final class JdbiSettingStore implements SettingStore {
             for (final EnvOverride override : environmentOverrides) {
                 handle.createUpdate("""
                                 INSERT INTO setting_group_consumer_env (service, name, consumer, path, variable, value)
-                                VALUES (:service, :name, :consumer, :path, :variable, :value)
+                                VALUES (:service, :name, :consumer, :path, :variable, CAST(:value AS jsonb))
                                 ON CONFLICT (service, name, consumer, path) DO UPDATE
                                     SET variable = excluded.variable, value = excluded.value""")
                         .bind("service", service)
@@ -228,16 +228,21 @@ final class JdbiSettingStore implements SettingStore {
         if (groups.isEmpty()) {
             return groups;
         }
+        final Map<String, List<String>> publishedPaths = new java.util.HashMap<>();
+        groups.forEach(group -> publishedPaths.put(group.service() + "/" + group.name(), group.environment()));
         final Map<String, Map<String, EnvOverride>> overridesByGroup = new java.util.HashMap<>();
-        handle.createQuery("SELECT service, name, path, variable, value FROM setting_group_env"
+        handle.createQuery("SELECT service, name, path, variable, value::text AS value FROM setting_group_env"
                         + " ORDER BY service, name, path")
                 .map((rows, ctx) -> Map.entry(
                         rows.getString("service") + "/" + rows.getString("name"),
                         new EnvOverride(rows.getString("path"), rows.getString("variable"), rows.getString("value"))))
+                .filter(entry -> publishedPaths
+                        .getOrDefault(entry.getKey(), List.of())
+                        .contains(entry.getValue().path()))
                 .forEach(entry -> overridesByGroup
                         .computeIfAbsent(entry.getKey(), ignored -> new java.util.TreeMap<>())
                         .put(entry.getValue().path(), entry.getValue()));
-        handle.createQuery("SELECT service, name, path, variable, value FROM setting_group_consumer_env"
+        handle.createQuery("SELECT service, name, path, variable, value::text AS value FROM setting_group_consumer_env"
                         + " ORDER BY service, name, path, consumer")
                 .map((rows, ctx) -> Map.entry(
                         rows.getString("service") + "/" + rows.getString("name"),

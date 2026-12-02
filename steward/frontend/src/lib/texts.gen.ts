@@ -664,12 +664,14 @@ export type TextArgs = {
   "steward.account.open": Record<string, never>
   "steward.account.security": Record<string, never>
   "steward.announcements.ask": Record<string, never>
+  "steward.announcements.base-template": Record<string, never>
   "steward.announcements.changed": {
     time: Arg["text"]
   }
   "steward.announcements.channel": {
     language: Arg["text"]
   }
+  "steward.announcements.channels": Record<string, never>
   "steward.announcements.compose": Record<string, never>
   "steward.announcements.compose-unavailable": Record<string, never>
   "steward.announcements.delete": Record<string, never>
@@ -702,6 +704,7 @@ export type TextArgs = {
   "steward.announcements.not-posted": {
     language: Arg["text"]
   }
+  "steward.announcements.open-in-discord": Record<string, never>
   "steward.announcements.posted": {
     language: Arg["text"]
   }
@@ -730,6 +733,7 @@ export type TextArgs = {
     time: Arg["text"]
   }
   "steward.announcements.tab": Record<string, never>
+  "steward.announcements.template": Record<string, never>
   "steward.announcements.template-deleted": Record<string, never>
   "steward.announcements.template-name": Record<string, never>
   "steward.announcements.template-saved": Record<string, never>
@@ -744,6 +748,9 @@ export type TextArgs = {
   }
   "steward.answer.agent-unconfigured": Record<string, never>
   "steward.answer.already-admin": Record<string, never>
+  "steward.answer.announcement-language": {
+    language: Arg["text"]
+  }
   "steward.answer.announcement-not-editable": Record<string, never>
   "steward.answer.announcement-schedule-past": Record<string, never>
   "steward.answer.announcement-scheduled": Record<string, never>
@@ -1134,6 +1141,7 @@ export type TextArgs = {
   }
   "steward.document-editor.changed": Record<string, never>
   "steward.document-editor.code": Record<string, never>
+  "steward.document-editor.compare-packaged": Record<string, never>
   "steward.document-editor.components": {
     count: Arg["number"]
     most: Arg["number"]
@@ -1143,12 +1151,15 @@ export type TextArgs = {
   }
   "steward.document-editor.constant": Record<string, never>
   "steward.document-editor.discard": Record<string, never>
+  "steward.document-editor.dismiss": Record<string, never>
   "steward.document-editor.english-only": Record<string, never>
   "steward.document-editor.english-only-note": Record<string, never>
   "steward.document-editor.error-count": {
     count: Arg["number"]
   }
+  "steward.document-editor.hide-comparison": Record<string, never>
   "steward.document-editor.image": Record<string, never>
+  "steward.document-editor.keep-version": Record<string, never>
   "steward.document-editor.label": Record<string, never>
   "steward.document-editor.language": Record<string, never>
   "steward.document-editor.link": Record<string, never>
@@ -1164,6 +1175,7 @@ export type TextArgs = {
   "steward.document-editor.preview-paused": Record<string, never>
   "steward.document-editor.remove": Record<string, never>
   "steward.document-editor.required": Record<string, never>
+  "steward.document-editor.reset-packaged": Record<string, never>
   "steward.document-editor.restore": Record<string, never>
   "steward.document-editor.save": Record<string, never>
   "steward.document-editor.saved": {

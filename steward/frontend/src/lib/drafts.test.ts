@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it } from "vitest"
 
-import { clearDraft, clearSavedDraft, draftValue, pruneDraftMatches, resetDrafts, setDraftValue } from "@/lib/drafts"
+import {
+  clearDraft,
+  clearSavedDraft,
+  draftValue,
+  hydrateDraftsFromStorage,
+  pruneDraftMatches,
+  resetDrafts,
+  setDraftValue,
+} from "@/lib/drafts"
 
 afterEach(() => {
   resetDrafts()
@@ -64,5 +72,24 @@ describe("pruneDraftMatches", () => {
     expect(draftValue("steward/steward", "update.at")).toBeUndefined()
     expect(draftValue("steward/steward", "update.days")).toEqual(["MONDAY"])
     expect(draftValue("steward/steward", "http-timeout-seconds")).toBe(15)
+  })
+})
+
+describe("sessionStorage persistence", () => {
+  it("persists drafts across simulated reloads and removes storage when cleared", () => {
+    setDraftValue("texts", "smp/welcome", { en: ["Updated welcome"] })
+    setDraftValue("npc:n1", "draft", { npc: { id: "n1" }, base: 2 })
+
+    hydrateDraftsFromStorage()
+
+    expect(draftValue("texts", "smp/welcome")).toEqual({ en: ["Updated welcome"] })
+    expect(draftValue("npc:n1", "draft")).toEqual({ npc: { id: "n1" }, base: 2 })
+
+    clearDraft("texts")
+    clearDraft("npc:n1")
+    hydrateDraftsFromStorage()
+
+    expect(draftValue("texts", "smp/welcome")).toBeUndefined()
+    expect(draftValue("npc:n1", "draft")).toBeUndefined()
   })
 })

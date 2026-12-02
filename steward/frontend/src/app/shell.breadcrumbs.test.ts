@@ -36,6 +36,7 @@ describe("breadcrumbsFor", () => {
 
   it.each([
     ["/translations", "Translations"],
+    ["/announcements", "Announcements"],
     ["/network", "Network"],
     ["/system", "System"],
     ["/account", "Account"],

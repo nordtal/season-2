@@ -586,8 +586,76 @@ describe("an open document", { timeout: 15_000 }, () => {
     expect(asked[0]).toMatchObject({ declaration: { name: "tab-footer", shape: "TAB_LIST" }, language: "en" })
   })
 
-  it("shows the packaged and the saved version side by side when a release changed the packaged one", async () => {
+  it("excludes discord/announcement from Translations because it lives under Announcements", async () => {
+    const announcementDoc = view(
+      { name: "announcement", title: "Write announcement", area: "Announcements" },
+      { parts: [{ type: "TEXT", lines: [{ text: { en: "Base" } }] }] },
+    )
+    vi.stubGlobal(
+      "fetch",
+      backend(texts, undefined, { documents: documents([announcementDoc, contribution]), render: rendered }),
+    )
+    draw(<Page />)
+
+    expect(await screen.findByRole("button", { name: "Contribution" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Write announcement" })).toBeNull()
+  })
+
+  it("collapses Release updated into a compact banner with compare and keep actions", async () => {
     const written = { parts: [{ type: "TEXT" as const, lines: [{ text: { en: "Old access" } }] }] }
+    const saved: Document[] = []
+    vi.stubGlobal(
+      "fetch",
+      backend(texts, undefined, {
+        documents: documents([{ ...contribution, written, outdated: true }, modal]),
+        render: rendered,
+        saveDocument: (_, document) => {
+          saved.push(document)
+          return documents([{ ...contribution, written: document, outdated: false }, modal])
+        },
+      }),
+    )
+    draw(<Page />)
+
+    const editor = await openContribution()
+    const card = screen.getByRole("article", { name: "Contribution" })
+    expect(within(card).getByText("Changed")).toBeTruthy()
+    const banner = within(editor).getByRole("region", { name: "Release updated" })
+    expect(within(banner).queryByRole("heading", { name: "Packaged" })).toBeNull()
+    expect(within(banner).queryByRole("heading", { name: "Saved" })).toBeNull()
+
+    fireEvent.click(within(banner).getByRole("button", { name: "Compare with packaged" }))
+    expect(within(banner).getByRole("heading", { name: "Packaged" })).toBeTruthy()
+    expect(within(banner).getByRole("heading", { name: "Saved" })).toBeTruthy()
+
+    fireEvent.click(within(banner).getByRole("button", { name: "Keep my version" }))
+    await waitFor(() => expect(saved).toEqual([written]))
+    await waitFor(() => expect(within(editor).queryByRole("region", { name: "Release updated" })).toBeNull())
+  })
+
+  it("resets to packaged or dismisses the Release updated banner", async () => {
+    const written = { parts: [{ type: "TEXT" as const, lines: [{ text: { en: "Old access" } }] }] }
+    const reset: string[] = []
+    vi.stubGlobal(
+      "fetch",
+      backend(texts, undefined, {
+        documents: documents([{ ...contribution, written, outdated: true }, modal]),
+        render: rendered,
+        resetDocument: (path) => {
+          reset.push(path)
+          return documents([contribution, modal])
+        },
+      }),
+    )
+    draw(<Page />)
+
+    const editor = await openContribution()
+    const banner = within(editor).getByRole("region", { name: "Release updated" })
+    fireEvent.click(within(banner).getByRole("button", { name: "Reset to packaged" }))
+    await waitFor(() => expect(reset).toEqual(["discord/contribution"]))
+    await waitFor(() => expect(within(editor).queryByRole("region", { name: "Release updated" })).toBeNull())
+
+    cleanup()
     vi.stubGlobal(
       "fetch",
       backend(texts, undefined, {
@@ -596,13 +664,10 @@ describe("an open document", { timeout: 15_000 }, () => {
       }),
     )
     draw(<Page />)
-
-    const editor = await openContribution()
-    const card = screen.getByRole("article", { name: "Contribution" })
-    expect(within(card).getByText("Changed")).toBeTruthy()
-    expect(within(card).getByText("Release updated")).toBeTruthy()
-    expect(within(editor).getByRole("heading", { name: "Packaged" })).toBeTruthy()
-    expect(within(editor).getByRole("heading", { name: "Saved" })).toBeTruthy()
+    const editor2 = await openContribution()
+    const banner2 = within(editor2).getByRole("region", { name: "Release updated" })
+    fireEvent.click(within(banner2).getByRole("button", { name: "Dismiss" }))
+    expect(within(editor2).queryByRole("region", { name: "Release updated" })).toBeNull()
   })
 
   it("names each change a release made to the saved document", async () => {

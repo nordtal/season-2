@@ -247,7 +247,15 @@ export function DocumentEditor({
 
   const body = (
     <>
-      {view.outdated ? <Outdated view={view} language={language} /> : null}
+      {view.outdated ? (
+        <Outdated
+          view={view}
+          language={language}
+          busy={save.isPending}
+          onResetToPackaged={() => submit(null)}
+          onKeepVersion={() => submit(view.written ?? draft)}
+        />
+      ) : null}
       {/* A problem in no part, or in a part the draft no longer has. */}
       <ProblemList problems={problems.filter((problem) => draft.parts[problem.part[0] ?? -1] === undefined)} />
       <Parts parts={draft.parts} path={[]} context={context} />
@@ -258,12 +266,9 @@ export function DocumentEditor({
       {actionBar ? <PinnedRow>{actionBar}</PinnedRow> : null}
     </>
   )
-
-  if (hideActions) {
-    return <div className="flex min-w-0 flex-col gap-3">{body}</div>
-  }
-
-  return (
+  return hideActions ? (
+    <div className="flex min-w-0 flex-col gap-3">{body}</div>
+  ) : (
     <section aria-label={name} className="flex min-w-0 flex-col gap-3">
       {body}
     </section>

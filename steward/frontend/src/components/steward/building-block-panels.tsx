@@ -1,11 +1,13 @@
 import { CaretRightIcon } from "@/components/ui/icons"
-import { useState, type ReactNode } from "react"
+import { useCallback, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
 import type { AdminBlock, DocumentDrawing, MessageChanges, Usage } from "@/lib/api"
+import { titleOf } from "@/lib/announcements"
 import { dateTime } from "@/lib/format"
 import type { Language } from "@/lib/message-text"
 import {
+  useAnnouncements,
   useMessageChanges,
   useMessageVersions,
   useRestoreTranslationBlockVersion,
@@ -170,15 +172,52 @@ export function BlockImpactDiff({ payload }: { payload: MessageChanges | { admin
   )
 }
 
-/** Usage inspector showing every text, document, building block, and announcement referencing a block. */
+const USAGE_CHIP_CLASS =
+  "inline-flex items-center rounded-md border border-border bg-control px-1.5 py-0.5 text-caption text-foreground transition-colors hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+
+function announcementHref(param: "announcement" | "template", value: number | "base"): string {
+  return `/announcements?${param}=${value}`
+}
+
+/** Resolves human titles for announcements and templates referenced in `BlockUsageInspector`. */
+export function useAnnouncementUsageLabels(uses: Usage | undefined, language: Language) {
+  const needed = Boolean(uses && (uses.announcements.length > 0 || (uses.announcementTemplates?.length ?? 0) > 0))
+  const announcements = useAnnouncements(needed)
+  const resolveAnnouncementLabel = useCallback(
+    (id: number) => {
+      const all = [...(announcements.data?.drafts ?? []), ...(announcements.data?.sent ?? [])]
+      const found = all.find((each) => each.id === id)
+      return (found ? titleOf(found.document, language) : "") || t("steward.texts.block-announcement", { id })
+    },
+    [announcements.data, language],
+  )
+  const resolveTemplateLabel = useCallback(
+    (id: number) => {
+      const found = announcements.data?.templates.find((each) => each.id === id)
+      return found?.name || t("steward.texts.block-announcement-template", { id })
+    },
+    [announcements.data],
+  )
+  return { resolveAnnouncementLabel, resolveTemplateLabel }
+}
+
+/** Usage inspector showing clickable deep-links with human titles for every user of a building block. */
 export function BlockUsageInspector({
   uses,
   resolveLabel,
   onOpenId,
+  resolveAnnouncementLabel,
+  resolveTemplateLabel,
+  onOpenAnnouncement,
+  onOpenTemplate,
 }: {
   uses: Usage
   resolveLabel: (id: string) => string
   onOpenId: (id: string) => void
+  resolveAnnouncementLabel?: (id: number) => string
+  resolveTemplateLabel?: (id: number) => string
+  onOpenAnnouncement?: (id: number) => void
+  onOpenTemplate?: (id: number | "base") => void
 }) {
   const itemIds = [...uses.texts, ...uses.documents, ...uses.blocks]
   const announcementTemplates = uses.announcementTemplates ?? []
@@ -189,27 +228,53 @@ export function BlockUsageInspector({
       <ul aria-label={t("steward.texts.used-in")} className="flex flex-wrap items-center gap-1">
         {itemIds.map((id) => (
           <li key={id}>
-            <button
-              type="button"
-              onClick={() => onOpenId(id)}
-              className="rounded-md border border-border bg-control px-1.5 py-0.5 text-caption text-foreground transition-colors hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              {resolveLabel(id)}
-            </button>
+            {id === "discord/announcement" ? (
+              <a
+                href={announcementHref("template", "base")}
+                onClick={(event) => {
+                  if (!onOpenTemplate) return
+                  event.preventDefault()
+                  onOpenTemplate("base")
+                }}
+                className={USAGE_CHIP_CLASS}
+              >
+                {t("steward.announcements.base-template")}
+              </a>
+            ) : (
+              <button type="button" onClick={() => onOpenId(id)} className={USAGE_CHIP_CLASS}>
+                {resolveLabel(id)}
+              </button>
+            )}
           </li>
         ))}
         {uses.announcements.map((id) => (
           <li key={`announcement-${id}`}>
-            <Badge variant="outline" className="h-5 px-1.5 text-caption tabular-nums text-muted-foreground">
-              {t("steward.texts.block-announcement", { id })}
-            </Badge>
+            <a
+              href={announcementHref("announcement", id)}
+              onClick={(event) => {
+                if (!onOpenAnnouncement) return
+                event.preventDefault()
+                onOpenAnnouncement(id)
+              }}
+              className={USAGE_CHIP_CLASS}
+            >
+              {resolveAnnouncementLabel ? resolveAnnouncementLabel(id) : t("steward.texts.block-announcement", { id })}
+            </a>
           </li>
         ))}
         {announcementTemplates.map((id) => (
           <li key={`template-${id}`}>
-            <Badge variant="outline" className="h-5 px-1.5 text-caption tabular-nums text-muted-foreground">
-              {t("steward.texts.block-announcement-template", { id })}
-            </Badge>
+            <a
+              href={announcementHref("template", id)}
+              onClick={(event) => {
+                if (!onOpenTemplate) return
+                event.preventDefault()
+                onOpenTemplate(id)
+              }}
+              className={USAGE_CHIP_CLASS}
+            >
+              {resolveTemplateLabel ? resolveTemplateLabel(id) : t("steward.texts.block-announcement-template", { id })}
+            </a>
           </li>
         ))}
       </ul>

@@ -91,6 +91,12 @@ export function useCreateAnnouncementTemplate() {
   )
 }
 
+export function useSaveAnnouncementTemplate() {
+  return useAnnouncementWrite(({ id, draft }: { id: number; draft: AnnouncementTemplateDraft }) =>
+    api<void>(`/api/announcement-templates/${id}`, { method: "PUT", body: draft }),
+  )
+}
+
 export function useDeleteAnnouncementTemplate() {
   return useAnnouncementWrite((id: number) => api<void>(`/api/announcement-templates/${id}`, { method: "DELETE" }))
 }

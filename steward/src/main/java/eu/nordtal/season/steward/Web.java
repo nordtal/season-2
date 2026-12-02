@@ -271,8 +271,7 @@ public final class Web {
         this.games = new GameActions(data.dataSource(), commands, trackNames(stack, clock));
         this.inventories = new Inventories(data, games, ctx -> account(ctx).orElseThrow(), Waiting.on(clock));
         this.admins = AdminTree.using(data.dataSource());
-        this.announcements = announcementsOf(
-                data, stack, ctx -> account(ctx).orElseThrow(), admins, clock, () -> live.ring(Topic.ANNOUNCEMENTS));
+        this.announcements = announcementsOf(config, data, stack, clock);
         this.npcs = npcsOf(data, commands, ctx -> account(ctx).orElseThrow(), texts.messages());
         this.access = new AccessApi(data, ctx -> account(ctx).orElseThrow());
         this.roster = new RosterRoutes(
@@ -390,16 +389,11 @@ public final class Web {
     }
 
     /** The announcement routes, which check a draft against the bot's announcement document. */
-    private static Announcements announcementsOf(
-            final Data data,
-            final StackApi stack,
-            final Function<Context, DiscordAuth.Account> accounts,
-            final AdminTree admins,
-            final Clock clock,
-            final Runnable onChange) {
+    private Announcements announcementsOf(
+            final WebSpec config, final Data data, final StackApi stack, final Clock clock) {
         return new Announcements(
                 AnnouncementBook.using(data.dataSource()),
-                accounts,
+                ctx -> account(ctx).orElseThrow(),
                 admins::isAdmin,
                 document -> stack.documents()
                         .check(Announcements.TEMPLATE_NAMESPACE, Announcements.TEMPLATE_NAME, document),
@@ -407,8 +401,9 @@ public final class Web {
                 () -> stack.documents().globals(),
                 () -> stack.documents().networkLanguages(),
                 stack::announcementChannels,
+                () -> config.discord().guildId(),
                 clock,
-                onChange);
+                () -> live.ring(Topic.ANNOUNCEMENTS));
     }
 
     /** Maps each topic of the live stream to the lightweight version or read that backs it. */

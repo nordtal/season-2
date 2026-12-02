@@ -28,7 +28,7 @@ export type NavGroup = {
   entries: NavEntry[]
 }
 
-/** The 13-row task sidebar: top, Network, Content, People, System. */
+/** The 14-row task sidebar: top, Network, Content, People, System. */
 export function navigation(): NavGroup[] {
   return [
     {
@@ -112,7 +112,7 @@ export function navigation(): NavGroup[] {
           icon: serviceGlyph("discord-bot"),
           service: "discord-bot",
           shortcut: "g d",
-          keywords: ["discord", "discord-bot", "bot", "announcements", "console", "settings"],
+          keywords: ["discord", "discord-bot", "bot", "console", "settings"],
         },
       ],
     },
@@ -137,6 +137,15 @@ export function navigation(): NavGroup[] {
           icon: TERM_ICON.translations,
           shortcut: "g t",
           keywords: ["translations", "texts", "messages", "language", "wording", "german"],
+        },
+        {
+          id: "announcements",
+          label: t("steward.shell.page", { page: "announcements" }),
+          to: "/announcements",
+          note: t("steward.shell.note", { page: "announcements" }),
+          icon: TERM_ICON.announcement,
+          shortcut: "g w",
+          keywords: ["announcements", "discord", "broadcast", "templates", "drafts", "schedule"],
         },
       ],
     },

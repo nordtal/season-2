@@ -1,57 +1,73 @@
-import { LayoutIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
-import { useCallback, useEffect, useState } from "react"
-import { toast } from "sonner"
+import { EyeIcon, EyeSlashIcon, LayoutIcon, ListIcon, PlusIcon } from "@/components/ui/icons"
+import { useCallback, useEffect, useMemo, useState } from "react"
 
-import type { AnnouncementList, AnnouncementTemplateView, AnnouncementView } from "@/lib/api"
+import type { AnnouncementList, AnnouncementView, Document } from "@/lib/api"
+import {
+  announcementDraftKey,
+  sentAnnouncementDraftKey,
+  templateDraftKey,
+  useAnnouncementDraftMap,
+} from "@/lib/announcement-drafts"
 import { FALLBACK_LANGUAGES } from "@/lib/announcement-targets"
 import { matches, missing, titleOf } from "@/lib/announcements"
+import { documentOf } from "@/lib/documents"
 import { dateTime, relative } from "@/lib/format"
 import { ENGLISH, type Language } from "@/lib/message-text"
-import { useAnnouncements, useCreateAnnouncement, useDeleteAnnouncementTemplate } from "@/lib/queries"
-import { t } from "@/lib/texts"
+import { useAnnouncements, useCreateAnnouncement } from "@/lib/queries"
+import { choice, t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 import { AnnouncementItem, DeliveryPills } from "@/components/steward/announcement-item"
-import { AskThenAct } from "@/components/steward/ask-then-act"
+import { BaseTemplateItem, TemplateItem, useBaseTemplateDraft } from "@/components/steward/announcement-templates"
+import { LanguageToggle } from "@/components/steward/document-fields"
+import { EmptyState } from "@/components/steward/empty-state"
 import { SearchField } from "@/components/steward/filter-bar"
-import { Empty, Failure, QueryState } from "@/components/steward/query-state"
+import { DocumentPreview } from "@/components/steward/message-editor/document-preview"
+import { Failure, QueryState } from "@/components/steward/query-state"
+import { Segmented } from "@/components/steward/segmented"
+import { SplitView } from "@/components/steward/split-view"
 import { StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { useMaxWidth } from "@/components/steward/translations-list"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+} from "@/components/ui/responsive-dialog"
+
+/** Which announcement or template is open in the Announcements workspace. */
+export type AnnouncementSelection =
+  | { kind: "announcement"; id: number }
+  | { kind: "template"; id: number }
+  | { kind: "base" }
+
+type MobileScreen = "LIST" | "EDITOR" | "PREVIEW"
+
+function sameSelection(a: AnnouncementSelection | undefined, b: AnnouncementSelection | undefined): boolean {
+  if (a === b) return true
+  if (!a || !b || a.kind !== b.kind) return false
+  if (a.kind === "base" && b.kind === "base") return true
+  return "id" in a && "id" in b && a.id === b.id
+}
 
 /**
- * The bot's announcements: drafts, scheduled drafts, saved templates and searchable sent announcements beside the
- * bilingual editor. Never downloads `/api/documents`.
+ * Three-pane Announcements workspace: Drafts, Templates (including the base `discord/announcement` template) and Sent
+ * announcements beside the bilingual editor and a docked live Discord preview.
  */
 export function Announcements({
-  selectedId,
-  onSelectId,
+  selected,
+  onSelect,
 }: {
-  selectedId?: number
-  onSelectId?: (id: number | undefined, replace?: boolean) => void
+  selected?: AnnouncementSelection
+  onSelect?: (next: AnnouncementSelection | undefined, replace?: boolean) => void
 } = {}) {
   const announcements = useAnnouncements()
   return (
     <QueryState query={announcements} rows={4}>
       {(list) => (
-        <AnnouncementsView
-          list={list}
-          fetching={announcements.isFetching}
-          selectedId={selectedId}
-          onSelectId={onSelectId}
-        />
+        <AnnouncementsView list={list} fetching={announcements.isFetching} selected={selected} onSelect={onSelect} />
       )}
     </QueryState>
   )
@@ -60,251 +76,471 @@ export function Announcements({
 function AnnouncementsView({
   list,
   fetching,
-  selectedId,
-  onSelectId,
+  selected,
+  onSelect,
 }: {
   list: AnnouncementList
   fetching: boolean
-  selectedId?: number
-  onSelectId?: (id: number | undefined, replace?: boolean) => void
+  selected?: AnnouncementSelection
+  onSelect?: (next: AnnouncementSelection | undefined, replace?: boolean) => void
 }) {
-  const { drafts, sent, templates, defaultChannels, template, globals } = list
+  const { drafts, sent, templates, defaultChannels, guildId, template, globals } = list
   const languages = list.languages.length > 0 ? list.languages : FALLBACK_LANGUAGES
-  const isNarrow = useMaxWidth(1023)
-  const [localOpen, setLocalOpen] = useState<number>()
-  const open = onSelectId ? selectedId : localOpen
+  const isPhone = useMaxWidth(767)
+  const isDrawerList = useMaxWidth(1023)
+  const isTogglePreview = useMaxWidth(1279)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [listDrawerOpen, setListDrawerOpen] = useState(false)
+  const [mobileScreen, setMobileScreen] = useState<MobileScreen>("LIST")
+  const [localSelection, setLocalSelection] = useState<AnnouncementSelection>()
+  const open = onSelect ? selected : localSelection
   const setOpen = useCallback(
-    (next: number | undefined, replace?: boolean) => {
-      if (onSelectId) onSelectId(next, replace)
-      else setLocalOpen(next)
+    (next: AnnouncementSelection | undefined, replace?: boolean) => {
+      if (onSelect) onSelect(next, replace)
+      else setLocalSelection(next)
     },
-    [onSelectId],
+    [onSelect],
   )
   const [language, setLanguage] = useState<Language>(ENGLISH)
   const [query, setQuery] = useState("")
-  const [deletingTemplate, setDeletingTemplate] = useState<AnnouncementTemplateView>()
   const create = useCreateAnnouncement()
-  const deleteTemplate = useDeleteAnnouncementTemplate()
-  const exact = [...drafts, ...sent].find((each) => each.id === open)
-  const item = exact ?? (isNarrow ? undefined : (drafts[0] ?? sent[0]))
-  const activeId = item?.id
+  const draftMap = useAnnouncementDraftMap()
+  const baseTemplateDraft = useBaseTemplateDraft()
+
+  const exactAnnouncement =
+    open?.kind === "announcement" ? [...drafts, ...sent].find((each) => each.id === open.id) : undefined
+  const exactTemplate = open?.kind === "template" ? templates.find((each) => each.id === open.id) : undefined
+  const exactBase = open?.kind === "base" && template ? template : undefined
+
+  const resolved = useMemo<AnnouncementSelection | undefined>(() => {
+    if (exactAnnouncement) return { kind: "announcement", id: exactAnnouncement.id }
+    if (exactTemplate) return { kind: "template", id: exactTemplate.id }
+    if (exactBase) return { kind: "base" }
+    if (isPhone) return undefined
+    if (drafts[0] !== undefined) return { kind: "announcement", id: drafts[0].id }
+    if (sent[0] !== undefined) return { kind: "announcement", id: sent[0].id }
+    if (templates[0] !== undefined) return { kind: "template", id: templates[0].id }
+    return template ? { kind: "base" } : undefined
+  }, [exactAnnouncement, exactTemplate, exactBase, isPhone, drafts, sent, templates, template])
 
   useEffect(() => {
-    if (!onSelectId || isNarrow || activeId === undefined || activeId === selectedId) return
-    if (selectedId !== undefined && fetching) return
-    onSelectId(activeId, true)
-  }, [onSelectId, isNarrow, activeId, selectedId, fetching])
-  const found = sent.filter((each) => matches(each.document, query))
+    if (!onSelect || isPhone || resolved === undefined || sameSelection(resolved, selected)) return
+    if (selected !== undefined && fetching) return
+    onSelect(resolved, true)
+  }, [onSelect, isPhone, resolved, selected, fetching])
+
+  const activeAnnouncement =
+    resolved?.kind === "announcement" ? [...drafts, ...sent].find((each) => each.id === resolved.id) : undefined
+  const activeTemplate = resolved?.kind === "template" ? templates.find((each) => each.id === resolved.id) : undefined
+  const activeBase = resolved?.kind === "base" && template ? template : undefined
+
+  const selectItem = (next: AnnouncementSelection) => {
+    setOpen(next)
+    setListDrawerOpen(false)
+    setMobileScreen("EDITOR")
+  }
+
+  const trimmedQuery = query.trim().toLowerCase()
+  const filteredDrafts = drafts.filter((each) => matches(each.document, query))
+  const filteredTemplates = templates.filter(
+    (entry) => trimmedQuery === "" || entry.name.toLowerCase().includes(trimmedQuery) || matches(entry.document, query),
+  )
+  const showBaseTemplate =
+    Boolean(template) &&
+    (trimmedQuery === "" ||
+      template!.declaration.title.toLowerCase().includes(trimmedQuery) ||
+      t("steward.announcements.base-template").toLowerCase().includes(trimmedQuery) ||
+      matches(documentOf(template!), query))
+  const filteredSent = sent.filter((each) => matches(each.document, query))
   const notEverywhere = sent.filter((each) => missing(each).length > 0).length
-  const nothing = drafts.length === 0 && sent.length === 0
+  const nothing = drafts.length === 0 && sent.length === 0 && templates.length === 0 && !template
   const title = (each: AnnouncementView) => titleOf(each.document, language) || t("steward.announcements.untitled")
 
   const startNew = (
-    from = template ? (template.written ?? template.packaged) : undefined,
+    from: Document | undefined = template ? documentOf(template) : undefined,
     channels = defaultChannels,
   ) => {
     if (!from) return
-    create.mutate({ document: from, channels }, { onSuccess: (made) => setOpen(made.id) })
+    create.mutate(
+      { document: from, channels },
+      {
+        onSuccess: (made) => selectItem({ kind: "announcement", id: made.id }),
+      },
+    )
   }
 
-  return (
-    <div className="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
-      <div className={cn("flex min-w-0 flex-col gap-4", item && "max-lg:hidden")}>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
+  const previewDocument: Document | undefined = activeAnnouncement
+    ? activeAnnouncement.sent
+      ? (draftMap[sentAnnouncementDraftKey(activeAnnouncement.id)]?.document ?? activeAnnouncement.document)
+      : (draftMap[announcementDraftKey(activeAnnouncement.id)]?.document ?? activeAnnouncement.document)
+    : activeTemplate
+      ? (draftMap[templateDraftKey(activeTemplate.id)]?.document ?? activeTemplate.document)
+      : activeBase
+        ? (baseTemplateDraft ?? documentOf(activeBase))
+        : undefined
+
+  const headerControls = (
+    <>
+      {!isPhone && isDrawerList ? (
+        <Button type="button" variant="outline" size="xs" onClick={() => setListDrawerOpen(true)}>
+          <ListIcon aria-hidden />
+          {t("steward.texts.open-list")}
+        </Button>
+      ) : null}
+    </>
+  )
+
+  const previewToggleButton =
+    !isPhone && isTogglePreview ? (
+      <Button type="button" variant="outline" size="xs" onClick={() => setPreviewOpen((shown) => !shown)}>
+        {previewOpen ? <EyeSlashIcon aria-hidden /> : <EyeIcon aria-hidden />}
+        {t("steward.texts.preview")}
+      </Button>
+    ) : null
+
+  const listNode = (
+    <div className="flex h-full min-h-0 flex-col bg-background">
+      <div className="flex shrink-0 flex-col gap-2 border-b border-border p-3">
+        <div className="flex min-w-0 items-center gap-2">
           <Button
             type="button"
-            variant={item ? "outline" : "default"}
+            size="sm"
+            className="flex-1"
+            variant={resolved ? "outline" : "default"}
             disabled={!template || create.isPending}
             onClick={() => startNew()}
           >
             <PlusIcon aria-hidden />
             {t("steward.announcements.compose")}
           </Button>
-          {template ? (
-            <TemplatesMenu
-              templates={templates}
-              disabled={create.isPending}
-              onUse={(entry) => startNew(entry.document, defaultChannels)}
-              onDelete={(entry) => setDeletingTemplate(entry)}
-            />
-          ) : null}
         </div>
+        <SearchField value={query} onValueChange={setQuery} label={t("steward.announcements.search")} />
         {!template ? (
-          <p className="text-sm text-muted-foreground" role="status">
+          <p className="text-caption text-muted-foreground" role="status">
             {t("steward.announcements.compose-unavailable")}
           </p>
         ) : null}
         {create.error ? <Failure error={create.error} write /> : null}
-        {deleteTemplate.error ? <Failure error={deleteTemplate.error} write /> : null}
-        {nothing ? null : (
-          <section aria-label={t("steward.announcements.drafts")} className="flex flex-col gap-2">
-            <h3 className="flex items-center gap-2 px-1 text-sm font-medium">
-              {t("steward.announcements.drafts")}
-              <Badge variant="secondary" className="tabular-nums">
-                {drafts.length}
-              </Badge>
-            </h3>
-            {drafts.length === 0 ? (
-              <p className="px-1 text-sm text-muted-foreground">{t("steward.announcements.no-drafts")}</p>
-            ) : (
-              <ul className="flex flex-col rounded-md border border-border">
-                {drafts.map((draft) => (
-                  <li key={draft.id} className="border-b border-border last:border-b-0">
-                    <ListButton current={activeId === draft.id} onClick={() => setOpen(draft.id)}>
-                      <TERM_ICON.announcement aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="truncate text-sm">{title(draft)}</span>
-                        <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                          <span>{t("steward.announcements.changed", { time: relative(draft.changed) })}</span>
-                          {draft.scheduledAt ? (
-                            <span className="inline-flex items-center gap-1 tabular-nums">
-                              <TERM_ICON.schedule aria-hidden className="size-3" />
-                              {t("steward.announcements.scheduled-at", { time: dateTime(draft.scheduledAt) })}
-                            </span>
-                          ) : null}
-                        </span>
-                      </span>
-                    </ListButton>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
-        {sent.length === 0 ? null : (
-          <section aria-label={t("steward.announcements.sent")} className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-2 px-1">
-              <h3 className="text-sm font-medium">{t("steward.announcements.sent")}</h3>
-              <Badge variant="secondary" className="tabular-nums">
-                {sent.length}
-              </Badge>
-              {notEverywhere > 0 ? (
-                <StatusBadge tone="down">
-                  {t("steward.announcements.not-everywhere", { count: notEverywhere })}
-                </StatusBadge>
-              ) : null}
-            </div>
-            <div className="flex min-w-0">
-              <SearchField value={query} onValueChange={setQuery} label={t("steward.announcements.search")} />
-            </div>
-            {found.length === 0 ? (
-              <p className="px-1 text-sm text-muted-foreground">{t("steward.announcements.no-match")}</p>
-            ) : (
-              <ul className="flex flex-col rounded-md border border-border">
-                {found.map((each) => (
-                  <li key={each.id} className="border-b border-border last:border-b-0">
-                    <ListButton current={activeId === each.id} onClick={() => setOpen(each.id)}>
-                      <span className="flex min-w-0 flex-1 flex-col gap-1">
-                        <span className="truncate text-sm">
-                          <Highlighted words={title(each)} query={query} />
-                        </span>
-                        <span className="text-xs text-muted-foreground tabular-nums">{dateTime(each.sent)}</span>
-                      </span>
-                      <DeliveryPills announcement={each} short />
-                    </ListButton>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
-        {nothing ? <Empty title={t("steward.announcements.empty")} /> : null}
       </div>
 
-      {item && template ? (
-        <AnnouncementItem
-          key={item.id}
-          announcement={item}
-          template={template}
-          globals={globals}
-          languages={languages}
-          language={language}
-          onLanguage={setLanguage}
-          heading={title(item)}
-          onBack={() => setOpen(undefined)}
-          onOpened={(id) => setOpen(id)}
-        />
-      ) : (
-        <div className="max-lg:hidden">
-          <Empty title={t("steward.announcements.none-open")} />
-        </div>
-      )}
-      <AskThenAct
-        open={Boolean(deletingTemplate)}
-        onOpenChange={(next) => {
-          if (!next) setDeletingTemplate(undefined)
+      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        {nothing ? (
+          <div className="p-4">
+            <EmptyState title={t("steward.announcements.empty")} />
+          </div>
+        ) : (
+          <div className="flex flex-col gap-4">
+            <section aria-label={t("steward.announcements.drafts")} className="flex flex-col gap-1">
+              <div className="flex items-center gap-2 px-2 py-1">
+                <h3 className="text-caption font-medium text-muted-foreground">{t("steward.announcements.drafts")}</h3>
+                <Badge variant="secondary" className="h-4 px-1.5 text-badge tabular-nums">
+                  {drafts.length}
+                </Badge>
+              </div>
+              {drafts.length === 0 ? (
+                <p className="px-2 py-1 text-caption text-muted-foreground">{t("steward.announcements.no-drafts")}</p>
+              ) : filteredDrafts.length === 0 ? (
+                <p className="px-2 py-1 text-caption text-muted-foreground">{t("steward.announcements.no-match")}</p>
+              ) : (
+                <ul className="flex flex-col gap-0.5">
+                  {filteredDrafts.map((draft) => {
+                    const isDirty = draftMap[announcementDraftKey(draft.id)] !== undefined
+                    return (
+                      <li key={draft.id}>
+                        <ListButton
+                          current={resolved?.kind === "announcement" && resolved.id === draft.id}
+                          onClick={() => selectItem({ kind: "announcement", id: draft.id })}
+                        >
+                          <TERM_ICON.announcement aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span className="flex items-center gap-1.5">
+                              <span className="truncate text-label">
+                                <Highlighted words={title(draft)} query={query} />
+                              </span>
+                              {isDirty ? <DraftDot /> : null}
+                            </span>
+                            <span className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+                              <span>{t("steward.announcements.changed", { time: relative(draft.changed) })}</span>
+                              {draft.scheduledAt ? (
+                                <span className="inline-flex items-center gap-1 tabular-nums">
+                                  <TERM_ICON.schedule aria-hidden className="size-3" />
+                                  {t("steward.announcements.scheduled-at", { time: dateTime(draft.scheduledAt) })}
+                                </span>
+                              ) : null}
+                            </span>
+                          </span>
+                        </ListButton>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </section>
+
+            <section aria-label={t("steward.announcements.templates")} className="flex flex-col gap-1">
+              <div className="flex items-center gap-2 px-2 py-1">
+                <h3 className="text-caption font-medium text-muted-foreground">
+                  {t("steward.announcements.templates")}
+                </h3>
+                <Badge variant="secondary" className="h-4 px-1.5 text-badge tabular-nums">
+                  {templates.length + (template ? 1 : 0)}
+                </Badge>
+              </div>
+              {!showBaseTemplate && filteredTemplates.length === 0 ? (
+                <p className="px-2 py-1 text-caption text-muted-foreground">
+                  {trimmedQuery ? t("steward.announcements.no-match") : t("steward.announcements.no-templates")}
+                </p>
+              ) : (
+                <ul className="flex flex-col gap-0.5">
+                  {showBaseTemplate && template ? (
+                    <li>
+                      <ListButton current={resolved?.kind === "base"} onClick={() => selectItem({ kind: "base" })}>
+                        <LayoutIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="flex items-center gap-1.5">
+                            <span className="truncate text-label">
+                              <Highlighted words={template.declaration.title} query={query} />
+                            </span>
+                            {baseTemplateDraft !== undefined ? <DraftDot /> : null}
+                          </span>
+                          <span className="text-caption text-muted-foreground">
+                            {t("steward.announcements.base-template")}
+                          </span>
+                        </span>
+                      </ListButton>
+                    </li>
+                  ) : null}
+                  {filteredTemplates.map((entry) => {
+                    const isDirty = draftMap[templateDraftKey(entry.id)] !== undefined
+                    return (
+                      <li key={entry.id}>
+                        <ListButton
+                          current={resolved?.kind === "template" && resolved.id === entry.id}
+                          onClick={() => selectItem({ kind: "template", id: entry.id })}
+                        >
+                          <LayoutIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span className="flex items-center gap-1.5">
+                              <span className="truncate text-label">
+                                <Highlighted words={entry.name} query={query} />
+                              </span>
+                              {isDirty ? <DraftDot /> : null}
+                            </span>
+                            <span className="text-caption text-muted-foreground">
+                              {t("steward.announcements.changed", { time: relative(entry.changed) })}
+                            </span>
+                          </span>
+                        </ListButton>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </section>
+
+            {sent.length === 0 ? null : (
+              <section aria-label={t("steward.announcements.sent")} className="flex flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-2 px-2 py-1">
+                  <h3 className="text-caption font-medium text-muted-foreground">{t("steward.announcements.sent")}</h3>
+                  <Badge variant="secondary" className="h-4 px-1.5 text-badge tabular-nums">
+                    {sent.length}
+                  </Badge>
+                  {notEverywhere > 0 ? (
+                    <StatusBadge tone="down">
+                      {t("steward.announcements.not-everywhere", { count: notEverywhere })}
+                    </StatusBadge>
+                  ) : null}
+                </div>
+                {filteredSent.length === 0 ? (
+                  <p className="px-2 py-1 text-caption text-muted-foreground">{t("steward.announcements.no-match")}</p>
+                ) : (
+                  <ul className="flex flex-col gap-0.5">
+                    {filteredSent.map((each) => {
+                      const isDirty = draftMap[sentAnnouncementDraftKey(each.id)] !== undefined
+                      return (
+                        <li key={each.id}>
+                          <ListButton
+                            current={resolved?.kind === "announcement" && resolved.id === each.id}
+                            onClick={() => selectItem({ kind: "announcement", id: each.id })}
+                          >
+                            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                              <span className="flex items-center gap-1.5">
+                                <span className="truncate text-label">
+                                  <Highlighted words={title(each)} query={query} />
+                                </span>
+                                {isDirty ? <DraftDot /> : null}
+                              </span>
+                              <span className="text-caption text-muted-foreground tabular-nums">
+                                {dateTime(each.sent)}
+                              </span>
+                            </span>
+                            <DeliveryPills announcement={each} short />
+                          </ListButton>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </section>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+
+  const editorPaneContent =
+    activeAnnouncement && template ? (
+      <AnnouncementItem
+        key={`announcement-${activeAnnouncement.id}`}
+        announcement={activeAnnouncement}
+        template={template}
+        globals={globals}
+        guildId={guildId}
+        languages={languages}
+        language={language}
+        onLanguage={setLanguage}
+        heading={title(activeAnnouncement)}
+        onBack={() => {
+          setOpen(undefined)
+          setMobileScreen("LIST")
         }}
-        title={t("steward.announcements.delete-template")}
-        description={
-          deletingTemplate ? t("steward.announcements.delete-template-ask", { name: deletingTemplate.name }) : undefined
+        onOpened={(id) => selectItem({ kind: "announcement", id })}
+        headerActions={
+          <>
+            {headerControls}
+            {previewToggleButton}
+          </>
         }
-        action={t("steward.announcements.delete-template")}
-        destructive
-        act={async () => {
-          if (!deletingTemplate) return
-          await deleteTemplate.mutateAsync(deletingTemplate.id)
-          toast.success(t("steward.announcements.template-deleted"))
-        }}
       />
+    ) : activeTemplate && template ? (
+      <TemplateItem
+        key={`template-${activeTemplate.id}`}
+        entry={activeTemplate}
+        template={template}
+        globals={globals}
+        languages={languages}
+        language={language}
+        onLanguage={setLanguage}
+        creating={create.isPending}
+        onUseTemplate={(doc) => startNew(doc, defaultChannels)}
+        onDeleted={() => {
+          setOpen(undefined)
+          setMobileScreen("LIST")
+        }}
+        headerActions={
+          <>
+            {headerControls}
+            {previewToggleButton}
+          </>
+        }
+      />
+    ) : activeBase ? (
+      <BaseTemplateItem
+        key="base-template"
+        template={activeBase}
+        globals={globals}
+        languages={languages}
+        language={language}
+        onLanguage={setLanguage}
+        creating={create.isPending}
+        onUseTemplate={(doc) => startNew(doc, defaultChannels)}
+        headerActions={
+          <>
+            {headerControls}
+            {previewToggleButton}
+          </>
+        }
+      />
+    ) : (
+      <div className="flex h-full flex-1 items-center justify-center p-6">
+        <EmptyState title={t("steward.announcements.none-open")} />
+      </div>
+    )
+
+  const previewPaneContent =
+    template && previewDocument ? (
+      <div data-slot="announcements-preview-pane" className="flex h-full min-h-0 flex-col bg-background">
+        <div className="flex h-page-head shrink-0 items-center justify-between gap-2 border-b border-border px-4">
+          <span className="text-label font-medium text-foreground">{t("steward.texts.live-preview")}</span>
+          <LanguageToggle languages={languages} language={language} onLanguage={setLanguage} />
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <DocumentPreview
+            declaration={template.declaration}
+            game={false}
+            document={previewDocument}
+            language={language}
+          />
+        </div>
+      </div>
+    ) : null
+
+  return (
+    <div className="flex h-translations-workspace min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-background">
+      {isPhone ? (
+        <>
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3 py-2">
+            <Segmented
+              value={mobileScreen}
+              onChange={setMobileScreen}
+              ariaLabel={t("steward.announcements.tab")}
+              fullWidth
+              options={[
+                { value: "LIST", label: t("steward.texts.open-list") },
+                { value: "EDITOR", label: t("steward.texts.editor"), disabled: !resolved },
+                { value: "PREVIEW", label: t("steward.texts.preview"), disabled: !previewPaneContent },
+              ]}
+            />
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            {mobileScreen === "LIST" ? listNode : mobileScreen === "EDITOR" ? editorPaneContent : previewPaneContent}
+          </div>
+        </>
+      ) : (
+        <SplitView
+          className="min-h-0 flex-1"
+          sidebar={
+            isDrawerList ? undefined : isTogglePreview && previewOpen && previewPaneContent ? (
+              <div className="flex h-full min-h-0 w-translations-preview flex-col">{previewPaneContent}</div>
+            ) : (
+              <div className="flex h-full min-h-0 w-translations-list flex-col">{listNode}</div>
+            )
+          }
+          inspector={
+            previewPaneContent && (!isTogglePreview || (isDrawerList && previewOpen)) ? (
+              <div className="flex h-80 min-h-0 w-full flex-col lg:h-full lg:w-translations-preview">
+                {previewPaneContent}
+              </div>
+            ) : undefined
+          }
+        >
+          {editorPaneContent}
+        </SplitView>
+      )}
+
+      {!isPhone && isDrawerList ? (
+        <ResponsiveDialog open={listDrawerOpen} onOpenChange={setListDrawerOpen}>
+          <ResponsiveDialogContent showCloseButton={true} className="flex h-list flex-col gap-0 p-0 sm:max-w-md">
+            <ResponsiveDialogHeader className="border-b border-border px-3 py-2.5 pr-10 text-left">
+              <ResponsiveDialogTitle className="text-label font-medium">
+                {t("steward.announcements.tab")}
+              </ResponsiveDialogTitle>
+            </ResponsiveDialogHeader>
+            <div className="min-h-0 flex-1">{listNode}</div>
+          </ResponsiveDialogContent>
+        </ResponsiveDialog>
+      ) : null}
     </div>
   )
 }
 
-function TemplatesMenu({
-  templates,
-  disabled,
-  onUse,
-  onDelete,
-}: {
-  templates: AnnouncementTemplateView[]
-  disabled: boolean
-  onUse: (entry: AnnouncementTemplateView) => void
-  onDelete: (entry: AnnouncementTemplateView) => void
-}) {
+function DraftDot() {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button type="button" variant="outline" disabled={disabled}>
-          <LayoutIcon aria-hidden />
-          {t("steward.announcements.templates")}
-          {templates.length > 0 ? (
-            <Badge variant="secondary" className="tabular-nums">
-              {templates.length}
-            </Badge>
-          ) : null}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64">
-        <DropdownMenuLabel>{t("steward.announcements.use-template")}</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {templates.length === 0 ? (
-          <div className="px-2 py-2 text-xs text-muted-foreground">{t("steward.announcements.no-templates")}</div>
-        ) : (
-          <>
-            {templates.map((entry) => (
-              <DropdownMenuItem key={entry.id} onSelect={() => onUse(entry)}>
-                <span className="truncate">{entry.name}</span>
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger className="text-destructive">
-                <TrashIcon aria-hidden />
-                {t("steward.announcements.delete-template")}
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="w-56">
-                {templates.map((entry) => (
-                  <DropdownMenuItem key={`delete-${entry.id}`} variant="destructive" onSelect={() => onDelete(entry)}>
-                    <TrashIcon aria-hidden />
-                    <span className="truncate">{entry.name}</span>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <span
+      aria-label={t("steward.texts.status", { status: choice("DRAFT") })}
+      className="size-1.5 shrink-0 rounded-full bg-primary"
+    />
   )
 }
 
@@ -323,7 +559,7 @@ function ListButton({
       aria-current={current || undefined}
       onClick={onClick}
       className={cn(
-        "flex w-full min-w-0 items-center gap-2 p-3 text-left outline-none hover:bg-control focus-visible:ring-2 focus-visible:ring-ring",
+        "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-2 text-left outline-none hover:bg-control focus-visible:ring-2 focus-visible:ring-ring",
         current && "bg-control",
       )}
     >

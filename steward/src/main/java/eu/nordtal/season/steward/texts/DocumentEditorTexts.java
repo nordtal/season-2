@@ -112,6 +112,21 @@ public interface DocumentEditorTexts {
     @Name("Release changed")
     MessageRef outdated();
 
+    @Name("Compare with packaged")
+    MessageRef comparePackaged();
+
+    @Name("Hide comparison")
+    MessageRef hideComparison();
+
+    @Name("Reset to packaged")
+    MessageRef resetPackaged();
+
+    @Name("Keep my version")
+    MessageRef keepVersion();
+
+    @Name("Dismiss")
+    MessageRef dismiss();
+
     @Name("Packaged and saved")
     MessageRef version(@Arg("version") Version version);
 

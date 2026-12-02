@@ -79,11 +79,16 @@ function firstService(view: DocumentView): string {
 }
 
 /**
- * Returns the documents of `service`, or all of them, then each of `texts` as a card of its own. Within an area a
- * document several servers share comes first, then each server's own in the order of the service filter.
+ * Returns the documents of `service`, or all of them (excluding `discord/announcement`, which lives under
+ * Announcements), then each of `texts` as a card of its own. Within an area a document several servers share comes
+ * first, then each server's own in the order of the service filter.
  */
 export function pageCards(texts: readonly MessageText[], views: readonly DocumentView[], service?: string): PageCard[] {
-  const shown = views.filter((view) => service === undefined || view.services.includes(service))
+  const shown = views.filter(
+    (view) =>
+      !(view.declaration.namespace === "discord" && view.declaration.name === "announcement") &&
+      (service === undefined || view.services.includes(service)),
+  )
   const areas = [...new Set(shown.map((view) => view.declaration.area))]
   return [
     ...shown

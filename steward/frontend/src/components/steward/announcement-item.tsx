@@ -1,15 +1,21 @@
 import {
-  ArrowLeftIcon,
+  ArrowSquareOutIcon,
   CopyIcon,
   LayoutIcon,
   PaperPlaneTiltIcon,
   PencilSimpleIcon,
   TrashIcon,
 } from "@/components/ui/icons"
-import { useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
 import type { AnnouncementView, Document, DocumentValue, DocumentView } from "@/lib/api"
+import {
+  setAnnouncementDraft,
+  setSentAnnouncementDraft,
+  useAnnouncementDraft,
+  useSentAnnouncementDraft,
+} from "@/lib/announcement-drafts"
 import { channelsOf, missing, same, titleOf, viewFor } from "@/lib/announcements"
 import { dateTime } from "@/lib/format"
 import { languageName } from "@/lib/language-names"
@@ -25,11 +31,10 @@ import {
 } from "@/lib/queries"
 import { choice, t } from "@/lib/texts"
 import { SaveTemplateDialog, ScheduleDialog } from "@/components/steward/announcement-dialogs"
+import { DeliveryPills } from "@/components/steward/announcement-templates"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { DocumentEditor } from "@/components/steward/document-editor"
-import { LanguageToggle } from "@/components/steward/document-fields"
 import { RequestIcon } from "@/components/steward/game-actions"
-import { DocumentPreview } from "@/components/steward/message-editor/document-preview"
 import { Failure } from "@/components/steward/query-state"
 import { ReferencePicker } from "@/components/steward/reference-picker"
 import { RowActions, type RowAction } from "@/components/steward/row-actions"
@@ -41,27 +46,31 @@ import { Label } from "@/components/ui/label"
 
 const CHANNEL = { to: "DISCORD_TEXT_CHANNEL", optional: true } as const
 
-/** One announcement: a draft with bilingual editing and scheduling, or a sent one that can be edited live on Discord. */
+/** One announcement: a draft with bilingual editing and scheduling, or a sent one with target links and live Discord edits. */
 export function AnnouncementItem({
   announcement,
   template,
   globals,
+  guildId,
   languages,
   language,
   onLanguage,
   heading,
   onBack,
   onOpened,
+  headerActions,
 }: {
   announcement: AnnouncementView
   template: DocumentView
   globals: Record<string, DocumentValue>
+  guildId?: string
   languages: string[]
   language: Language
   onLanguage: (language: Language) => void
   heading: string
   onBack: () => void
   onOpened: (id: number) => void
+  headerActions?: ReactNode
 }) {
   const [savingTemplate, setSavingTemplate] = useState(false)
   const [templateDoc, setTemplateDoc] = useState<Document>(announcement.document)
@@ -82,32 +91,20 @@ export function AnnouncementItem({
   }
 
   return (
-    <article aria-label={heading} className="flex min-w-0 flex-col gap-4">
-      <div className="flex min-w-0 flex-col gap-1.5">
+    <article aria-label={heading} className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">
+      <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
-          <Hint tip={t("steward.announcements.tab")}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={t("steward.announcements.tab")}
-              className="-ml-2 lg:hidden"
-              onClick={onBack}
-            >
-              <ArrowLeftIcon aria-hidden />
-            </Button>
-          </Hint>
-          <h2 className="min-w-0 flex-1 truncate text-heading font-semibold">{heading}</h2>
-          <LanguageToggle languages={languages} language={language} onLanguage={onLanguage} />
+          {headerActions}
+          <h2 className="min-w-0 flex-1 truncate text-heading font-semibold text-foreground">{heading}</h2>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {announcement.sent ? (
             <>
-              <span className="text-xs text-muted-foreground tabular-nums">
+              <span className="text-caption text-muted-foreground tabular-nums">
                 {t("steward.announcements.sent-at", { time: dateTime(announcement.sent) })}
               </span>
               {latestEdit ? (
-                <span className="text-xs text-muted-foreground tabular-nums">
+                <span className="text-caption text-muted-foreground tabular-nums">
                   {t("steward.announcements.edited-at", { time: dateTime(latestEdit) })}
                 </span>
               ) : null}
@@ -125,12 +122,17 @@ export function AnnouncementItem({
           )}
         </div>
       </div>
-      {duplicate.error ? <Failure error={duplicate.error} write /> : null}
+      {duplicate.error ? (
+        <div className="px-4 pt-3">
+          <Failure error={duplicate.error} write />
+        </div>
+      ) : null}
       {announcement.sent ? (
         <SentItem
           announcement={announcement}
           template={template}
           globals={globals}
+          guildId={guildId}
           languages={languages}
           language={language}
           onLanguage={onLanguage}
@@ -191,35 +193,45 @@ function DraftItem({
   onSaveTemplate: (doc: Document) => void
   onDeleted: () => void
 }) {
-  const [document, setDocument] = useState<Document>(announcement.document)
-  const [channels, setChannels] = useState<Record<string, string>>(() => channelsOf(announcement))
-  const [prevScheduledAt, setPrevScheduledAt] = useState(announcement.scheduledAt)
+  const stored = useAnnouncementDraft(announcement.id)
+  const serverChannels = channelsOf(announcement)
+  const document = stored?.document ?? announcement.document
+  const channels = stored?.channels ?? serverChannels
   const [asking, setAsking] = useState(false)
   const [scheduling, setScheduling] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  if (announcement.scheduledAt !== prevScheduledAt) {
-    setPrevScheduledAt(announcement.scheduledAt)
-    if (announcement.scheduledAt) {
-      setDocument(announcement.document)
-      setChannels(channelsOf(announcement))
+
+  // Clear local draft edits when an announcement transitions to scheduled externally.
+  useEffect(() => {
+    if (announcement.scheduledAt && stored !== undefined) {
+      setAnnouncementDraft(announcement.id, undefined)
     }
-  }
+  }, [announcement.id, announcement.scheduledAt, stored])
+
   const save = useSaveAnnouncement()
   const remove = useDeleteAnnouncement()
   const send = useSendAnnouncement()
   const schedule = useScheduleAnnouncement()
   const view = viewFor(template, announcement.document)
   const scheduled = Boolean(announcement.scheduledAt)
-  const changed = !same(document, announcement.document) || !same(channels, channelsOf(announcement))
+  const changed = !same(document, announcement.document) || !same(channels, serverChannels)
   const shown = [...new Set([...languages, ...Object.keys(channels)])]
   const busy = save.isPending || send.isPending || remove.isPending || schedule.isPending || duplicating
   const canSend = Object.keys(channels).length > 0
 
-  const discard = () => {
-    setDocument(announcement.document)
-    setChannels(channelsOf(announcement))
+  const updateDraft = (nextDocument: Document, nextChannels: Record<string, string>) => {
+    if (same(nextDocument, announcement.document) && same(nextChannels, serverChannels)) {
+      setAnnouncementDraft(announcement.id, undefined)
+    } else {
+      setAnnouncementDraft(announcement.id, { document: nextDocument, channels: nextChannels })
+    }
   }
-  const saved = () => save.mutateAsync({ id: announcement.id, draft: { document, channels } })
+
+  const discard = () => setAnnouncementDraft(announcement.id, undefined)
+  const saved = async () => {
+    await save.mutateAsync({ id: announcement.id, draft: { document, channels } })
+    setAnnouncementDraft(announcement.id, undefined)
+  }
   const openSchedule = () => {
     schedule.reset()
     setScheduling(true)
@@ -232,83 +244,84 @@ function DraftItem({
   }
 
   return (
-    <>
-      <DocumentPreview declaration={view.declaration} game={false} document={document} language={language} />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {shown.map((tag) => (
-          <ChannelField
-            key={tag}
-            tag={tag}
-            channel={channels[tag] ?? ""}
-            disabled={busy || scheduled}
-            onChange={(channel) =>
-              setChannels((current) => {
-                const next = { ...current }
-                if (channel === "") delete next[tag]
-                else next[tag] = channel
-                return next
-              })
-            }
-          />
-        ))}
-      </div>
-      {scheduled ? (
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <DraftActions
-              scheduled
-              refused={false}
-              busy={busy}
-              changed={false}
-              canSend={canSend}
-              send={send}
-              onDelete={() => setDeleting(true)}
-              onSaveTemplate={() => onSaveTemplate(document)}
-              onDuplicate={onDuplicate}
-              onDiscard={discard}
-              onSave={() => void saved().then(() => toast.success(t("steward.announcements.saved")))}
-              onSchedule={openSchedule}
-              onCancelSchedule={cancelSchedule}
-              onSend={() => setAsking(true)}
-            />
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="@container min-h-0 flex-1 overflow-y-auto p-4">
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {shown.map((tag) => (
+              <ChannelField
+                key={tag}
+                tag={tag}
+                channel={channels[tag] ?? ""}
+                disabled={busy || scheduled}
+                onChange={(channel) => {
+                  const next = { ...channels }
+                  if (channel === "") delete next[tag]
+                  else next[tag] = channel
+                  updateDraft(document, next)
+                }}
+              />
+            ))}
           </div>
-          <p className="text-xs text-muted-foreground">{t("steward.announcements.scheduled-locked")}</p>
-        </div>
-      ) : (
-        <DocumentEditor
-          view={view}
-          draft={document}
-          language={language}
-          languages={languages}
-          globals={globals}
-          onActiveLanguage={onLanguage}
-          onDraft={(next) => (next ? setDocument(next) : discard())}
-          foldPreviewOnPhone
-          renderActions={(refused, preview) => (
-            <DraftActions
-              scheduled={false}
-              refused={refused}
-              busy={busy}
-              changed={changed}
-              canSend={canSend}
-              send={send}
-              preview={preview}
-              onDelete={() => setDeleting(true)}
-              onSaveTemplate={() => onSaveTemplate(document)}
-              onDuplicate={onDuplicate}
-              onDiscard={discard}
-              onSave={() => void saved().then(() => toast.success(t("steward.announcements.saved")))}
-              onSchedule={openSchedule}
-              onCancelSchedule={cancelSchedule}
-              onSend={() => setAsking(true)}
+          {scheduled ? (
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <DraftActions
+                  scheduled
+                  refused={false}
+                  busy={busy}
+                  changed={false}
+                  canSend={canSend}
+                  send={send}
+                  onDelete={() => setDeleting(true)}
+                  onSaveTemplate={() => onSaveTemplate(document)}
+                  onDuplicate={onDuplicate}
+                  onDiscard={discard}
+                  onSave={() => void saved().then(() => toast.success(t("steward.announcements.saved")))}
+                  onSchedule={openSchedule}
+                  onCancelSchedule={cancelSchedule}
+                  onSend={() => setAsking(true)}
+                />
+              </div>
+              <p className="text-caption text-muted-foreground">{t("steward.announcements.scheduled-locked")}</p>
+            </div>
+          ) : (
+            <DocumentEditor
+              view={view}
+              draft={document}
+              language={language}
+              languages={languages}
+              globals={globals}
+              onActiveLanguage={onLanguage}
+              onDraft={(next) => (next ? updateDraft(next, channels) : discard())}
+              foldPreviewOnPhone
+              renderActions={(refused, preview) => (
+                <DraftActions
+                  scheduled={false}
+                  refused={refused}
+                  busy={busy}
+                  changed={changed}
+                  canSend={canSend}
+                  send={send}
+                  preview={preview}
+                  onDelete={() => setDeleting(true)}
+                  onSaveTemplate={() => onSaveTemplate(document)}
+                  onDuplicate={onDuplicate}
+                  onDiscard={discard}
+                  onSave={() => void saved().then(() => toast.success(t("steward.announcements.saved")))}
+                  onSchedule={openSchedule}
+                  onCancelSchedule={cancelSchedule}
+                  onSend={() => setAsking(true)}
+                />
+              )}
             />
           )}
-        />
-      )}
-      {save.error && !scheduling ? <Failure error={save.error} write /> : null}
-      {remove.error ? <Failure error={remove.error} write /> : null}
-      {schedule.error && !scheduling ? <Failure error={schedule.error} write /> : null}
-      {send.error && !asking ? <Failure error={send.error} write /> : null}
+          {save.error && !scheduling ? <Failure error={save.error} write /> : null}
+          {remove.error ? <Failure error={remove.error} write /> : null}
+          {schedule.error && !scheduling ? <Failure error={schedule.error} write /> : null}
+          {send.error && !asking ? <Failure error={send.error} write /> : null}
+        </div>
+      </div>
 
       <AskThenAct
         open={asking}
@@ -353,13 +366,14 @@ function DraftItem({
         act={() =>
           remove.mutateAsync(announcement.id, {
             onSuccess: () => {
+              setAnnouncementDraft(announcement.id, undefined)
               toast.success(t("steward.announcements.deleted"))
               onDeleted()
             },
           })
         }
       />
-    </>
+    </div>
   )
 }
 
@@ -548,6 +562,7 @@ function SentItem({
   announcement,
   template,
   globals,
+  guildId,
   languages,
   language,
   onLanguage,
@@ -558,6 +573,7 @@ function SentItem({
   announcement: AnnouncementView
   template: DocumentView
   globals: Record<string, DocumentValue>
+  guildId?: string
   languages: string[]
   language: Language
   onLanguage: (language: Language) => void
@@ -565,10 +581,12 @@ function SentItem({
   onDuplicate: () => void
   onSaveTemplate: (doc: Document) => void
 }) {
-  const [editing, setEditing] = useState(false)
-  const [document, setDocument] = useState<Document>(announcement.document)
+  const storedEdit = useSentAnnouncementDraft(announcement.id)
+  const [editing, setEditing] = useState(() => storedEdit !== undefined)
+  const document = storedEdit?.document ?? announcement.document
   const edit = useEditSentAnnouncement()
   const send = useSendAnnouncement()
+  const guild = useGuildChannels()
   const open = missing(announcement)
   const channels = channelsOf(announcement)
   const view = viewFor(template, announcement.document)
@@ -576,11 +594,20 @@ function SentItem({
   const canEditSent = announcement.targets.some((target) => Boolean(target.discordMessageId))
   const errors = announcement.targets.filter((target) => target.lastError)
 
+  const updateEdit = (next: Document | undefined) => {
+    if (!next || same(next, announcement.document)) {
+      setSentAnnouncementDraft(announcement.id, undefined)
+    } else {
+      setSentAnnouncementDraft(announcement.id, { document: next })
+    }
+  }
+
   const submitEdit = () => {
     edit.mutate(
       { id: announcement.id, draft: { document, channels } },
       {
         onSuccess: () => {
+          setSentAnnouncementDraft(announcement.id, undefined)
           toast.success(t("steward.announcements.updated-discord"))
           setEditing(false)
         },
@@ -589,95 +616,129 @@ function SentItem({
   }
 
   return (
-    <>
-      <DocumentPreview
-        declaration={template.declaration}
-        game={false}
-        document={editing ? document : announcement.document}
-        language={language}
-      />
-      {errors.length > 0 ? (
-        <ul className="flex flex-col gap-1 rounded-md border border-border p-3 text-xs text-destructive">
-          {errors.map((target) => (
-            <li key={target.language}>
-              {languageName(target.language)}:{" "}
-              {target.lastError ? t("steward.announcements.delivery-error", { error: choice(target.lastError) }) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {send.error ? <Failure error={send.error} write /> : null}
-      {edit.error ? <Failure error={edit.error} write /> : null}
-      {editing ? (
-        <DocumentEditor
-          view={view}
-          draft={document}
-          language={language}
-          languages={languages}
-          globals={globals}
-          onActiveLanguage={onLanguage}
-          onDraft={(next) => (next ? setDocument(next) : setDocument(announcement.document))}
-          renderActions={(refused) => (
-            <span className="ml-auto flex flex-wrap items-center gap-2">
+    <div className="@container min-h-0 flex-1 overflow-y-auto p-4">
+      <div className="flex min-w-0 flex-col gap-4">
+        {announcement.targets.length > 0 ? (
+          <section aria-label={t("steward.announcements.channels")} className="flex min-w-0 flex-col gap-2">
+            <h3 className="text-label font-medium text-foreground">{t("steward.announcements.channels")}</h3>
+            <ul className="flex flex-col divide-y divide-border rounded-md border border-border bg-card">
+              {announcement.targets.map((target) => {
+                const channelName =
+                  guild.data?.entries.find((entry) => entry.id === target.channel)?.name ?? target.channel
+                const jumpUrl =
+                  guildId && target.discordMessageId
+                    ? `https://discord.com/channels/${guildId}/${target.channel}/${target.discordMessageId}`
+                    : undefined
+                return (
+                  <li
+                    key={target.language}
+                    className="flex min-h-row flex-wrap items-center gap-2 px-3 py-1.5 text-label"
+                  >
+                    <span className="font-medium text-foreground">{languageName(target.language)}</span>
+                    <span className="text-caption text-muted-foreground">#{channelName}</span>
+                    <span className="flex-1" />
+                    {jumpUrl ? (
+                      <a
+                        href={jumpUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-caption text-primary-text underline-offset-4 hover:underline"
+                      >
+                        {t("steward.announcements.open-in-discord")}
+                        <ArrowSquareOutIcon aria-hidden className="size-3.5" />
+                      </a>
+                    ) : null}
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        ) : null}
+
+        {errors.length > 0 ? (
+          <ul className="flex flex-col gap-1 rounded-md border border-border p-3 text-caption text-destructive">
+            {errors.map((target) => (
+              <li key={target.language}>
+                {languageName(target.language)}:{" "}
+                {target.lastError
+                  ? t("steward.announcements.delivery-error", { error: choice(target.lastError) })
+                  : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {send.error ? <Failure error={send.error} write /> : null}
+        {edit.error ? <Failure error={edit.error} write /> : null}
+        {editing ? (
+          <DocumentEditor
+            view={view}
+            draft={document}
+            language={language}
+            languages={languages}
+            globals={globals}
+            onActiveLanguage={onLanguage}
+            onDraft={updateEdit}
+            renderActions={(refused) => (
+              <span className="ml-auto flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={edit.isPending}
+                  onClick={() => {
+                    setSentAnnouncementDraft(announcement.id, undefined)
+                    setEditing(false)
+                  }}
+                >
+                  {t("steward.document-editor.discard")}
+                </Button>
+                <Button type="button" disabled={!changed || refused || edit.isPending} onClick={submitEdit}>
+                  <RequestIcon request={edit} icon={PencilSimpleIcon} />
+                  {t("steward.announcements.update-discord")}
+                </Button>
+              </span>
+            )}
+          />
+        ) : (
+          <div className="flex flex-col items-end gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => onSaveTemplate(announcement.document)}>
+                <LayoutIcon aria-hidden />
+                {t("steward.announcements.save-template")}
+              </Button>
+              <Button type="button" variant="outline" disabled={duplicating} onClick={onDuplicate}>
+                <CopyIcon aria-hidden />
+                {t("steward.announcements.duplicate")}
+              </Button>
               <Button
                 type="button"
-                variant="ghost"
-                disabled={edit.isPending}
+                variant="secondary"
+                disabled={!canEditSent}
                 onClick={() => {
-                  setDocument(announcement.document)
-                  setEditing(false)
+                  setEditing(true)
                 }}
               >
-                {t("steward.document-editor.discard")}
+                <PencilSimpleIcon aria-hidden />
+                {t("steward.announcements.edit-sent")}
               </Button>
-              <Button type="button" disabled={!changed || refused || edit.isPending} onClick={submitEdit}>
-                <RequestIcon request={edit} icon={PencilSimpleIcon} />
-                {t("steward.announcements.update-discord")}
-              </Button>
-            </span>
-          )}
-        />
-      ) : (
-        <div className="flex flex-col items-end gap-2">
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => onSaveTemplate(announcement.document)}>
-              <LayoutIcon aria-hidden />
-              {t("steward.announcements.save-template")}
-            </Button>
-            <Button type="button" variant="outline" disabled={duplicating} onClick={onDuplicate}>
-              <CopyIcon aria-hidden />
-              {t("steward.announcements.duplicate")}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={!canEditSent}
-              onClick={() => {
-                setDocument(announcement.document)
-                setEditing(true)
-              }}
-            >
-              <PencilSimpleIcon aria-hidden />
-              {t("steward.announcements.edit-sent")}
-            </Button>
-            {open.length > 0 ? (
-              <Button
-                type="button"
-                aria-invalid={send.isError || undefined}
-                disabled={send.isPending}
-                onClick={() => send.mutate(announcement.id)}
-              >
-                <RequestIcon request={send} icon={TERM_ICON.announcement} />
-                {t("steward.announcements.retry", { languages: open.map(languageName).join(", ") })}
-              </Button>
+              {open.length > 0 ? (
+                <Button
+                  type="button"
+                  aria-invalid={send.isError || undefined}
+                  disabled={send.isPending}
+                  onClick={() => send.mutate(announcement.id)}
+                >
+                  <RequestIcon request={send} icon={TERM_ICON.announcement} />
+                  {t("steward.announcements.retry", { languages: open.map(languageName).join(", ") })}
+                </Button>
+              ) : null}
+            </div>
+            {!canEditSent ? (
+              <p className="text-caption text-muted-foreground">{t("steward.announcements.edit-unavailable")}</p>
             ) : null}
           </div>
-          {!canEditSent ? (
-            <p className="text-xs text-muted-foreground">{t("steward.announcements.edit-unavailable")}</p>
-          ) : null}
-        </div>
-      )}
-    </>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -725,27 +786,4 @@ function Where({ channels }: { channels: Record<string, string> }) {
   return <>{t("steward.announcements.where", { channels: named.join(", ") })}</>
 }
 
-/** One calm dot-plus-word status per language of a sent announcement: posted, posting, or not posted. */
-export function DeliveryPills({ announcement, short }: { announcement: AnnouncementView; short?: boolean }) {
-  return (
-    <ul className="flex shrink-0 flex-wrap gap-2">
-      {announcement.targets.map((target) => {
-        const name = languageName(target.language)
-        const [label, tone] =
-          target.delivery === "POSTED"
-            ? [t("steward.announcements.posted", { language: name }), "ok" as const]
-            : target.delivery === "SENDING" || target.delivery === "UNSENT"
-              ? [t("steward.announcements.posting", { language: name }), "idle" as const]
-              : [t("steward.announcements.not-posted", { language: name }), "down" as const]
-        const tip = target.lastError ? `${label}: ${target.lastError}` : short ? label : undefined
-        return (
-          <li key={target.language}>
-            <Hint tip={tip}>
-              <StatusBadge tone={tone}>{short ? target.language.toUpperCase() : label}</StatusBadge>
-            </Hint>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
+export { DeliveryPills }

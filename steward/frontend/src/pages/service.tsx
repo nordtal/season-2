@@ -11,7 +11,6 @@ import { NETWORK, NETWORK_PAGE, ServiceSettings } from "@/components/steward/set
 import { RouterTab } from "@/components/steward/router/router-tab"
 import { ServicePlugins } from "@/components/steward/plugins"
 import { HungerGamesActions } from "@/components/steward/game-actions"
-import { Announcements } from "@/components/steward/announcements"
 import { PageHead } from "@/components/steward/page-head"
 import { Stat } from "@/components/steward/stat"
 import { RecreateButton, useRecreateGate } from "@/components/steward/recreate"
@@ -87,16 +86,10 @@ export function networkSearch(search: Record<string, unknown>): NetworkSearch {
   return answer
 }
 
-type Tab = "console" | "router" | "settings" | "plugins" | "announcements"
+type Tab = "console" | "router" | "settings" | "plugins"
 
 function isTab(value: string): value is Tab {
-  return (
-    value === "console" ||
-    value === "router" ||
-    value === "settings" ||
-    value === "plugins" ||
-    value === "announcements"
-  )
+  return value === "console" || value === "router" || value === "settings" || value === "plugins"
 }
 
 /** Returns which tabs this service has, or `undefined` until they are known. */
@@ -123,7 +116,6 @@ export function useServiceTabs(name: string, gateFirst = false): Tab[] | undefin
     "console",
     ...(router ? (["router"] as const) : []),
     ...(settings ? (["settings"] as const) : []),
-    ...(name === "discord-bot" ? (["announcements"] as const) : []),
     ...(service.data?.hasPlugins ? (["plugins"] as const) : []),
   ]
 }
@@ -164,16 +156,26 @@ export function ServicePage() {
   const { name } = useParams({ from: "/services/$name" })
   const search = useSearch({ from: "/services/$name" })
   const navigate = useNavigate({ from: "/services/$name" })
+  const redirectToAnnouncements = name === "discord-bot" && search.tab === "announcements"
+
+  useEffect(() => {
+    if (!redirectToAnnouncements) return
+    void navigate({
+      to: "/announcements",
+      search: search.announcement !== undefined ? { announcement: search.announcement } : {},
+      replace: true,
+    })
+  }, [redirectToAnnouncements, navigate, search.announcement])
+
   return (
     <ServiceView
       name={name}
       heading={serviceTitle(name)}
       defaultTab="console"
       gateFirst={false}
-      tab={search.tab ?? "console"}
+      tab={search.tab && isTab(search.tab) ? search.tab : "console"}
       file={search.file}
       field={search.field}
-      announcement={search.announcement}
       onTab={(next, previousFile) =>
         void navigate({
           search:
@@ -181,18 +183,12 @@ export function ServicePage() {
               ? {}
               : next === "settings"
                 ? { tab: "settings", file: previousFile }
-                : { tab: next === "router" || next === "announcements" ? next : "plugins" },
+                : { tab: next === "router" ? "router" : "plugins" },
           replace: true,
         })
       }
       onFile={(file, replace) =>
         void navigate({ search: file ? { tab: "settings", file } : { tab: "settings" }, replace })
-      }
-      onAnnouncement={(announcement, replace) =>
-        void navigate({
-          search: announcement !== undefined ? { tab: "announcements", announcement } : { tab: "announcements" },
-          replace,
-        })
       }
     />
   )
@@ -206,10 +202,8 @@ function ServiceView({
   tab,
   file,
   field,
-  announcement,
   onTab,
   onFile,
-  onAnnouncement,
 }: {
   name: string
   heading: string
@@ -218,10 +212,8 @@ function ServiceView({
   tab: Tab
   file: string | undefined
   field: string | undefined
-  announcement?: number
   onTab: (next: Tab, previousFile: string | undefined) => void
   onFile: (file: string | undefined, replace?: boolean) => void
-  onAnnouncement?: (announcement: number | undefined, replace?: boolean) => void
 }) {
   const service = useService(name)
   const alerts = useAlerts()
@@ -258,11 +250,6 @@ function ServiceView({
             <>
               <TERM_ICON.settings aria-hidden />
               {t("steward.service-page.settings")}
-            </>
-          ) : each === "announcements" ? (
-            <>
-              <TERM_ICON.announcement aria-hidden />
-              {t("steward.announcements.tab")}
             </>
           ) : (
             <>
@@ -336,12 +323,6 @@ function ServiceView({
           field={field}
           onFile={onFile}
         />
-      </TabsContent>
-
-      <TabsContent value="announcements" className="flex flex-col gap-6">
-        {tabs?.includes("announcements") ? (
-          <Announcements selectedId={announcement} onSelectId={onAnnouncement} />
-        ) : null}
       </TabsContent>
 
       <TabsContent value="plugins" className="flex flex-col gap-6">

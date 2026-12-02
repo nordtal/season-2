@@ -284,12 +284,13 @@ export function PaymentsTable({
       render: (payment) => (
         <div className="flex items-center justify-end gap-2">
           {payment.shareUrl ? (
-            <Button asChild variant="ghost" size="icon-sm">
-              <a href={payment.shareUrl} target="_blank" rel="noreferrer" title={t("steward.payments.tab")}>
-                <ArrowSquareOutIcon aria-hidden />
-                <span className="sr-only">{t("steward.payments.tab")}</span>
-              </a>
-            </Button>
+            <Hint tip={t("steward.payments.tab")}>
+              <Button asChild variant="ghost" size="icon-sm">
+                <a href={payment.shareUrl} target="_blank" rel="noreferrer" aria-label={t("steward.payments.tab")}>
+                  <ArrowSquareOutIcon aria-hidden />
+                </a>
+              </Button>
+            </Hint>
           ) : payment.status !== "OPEN" ? (
             <Hint tip={t("steward.payments.no-tab")}>
               <span className="text-xs text-muted-foreground">{NO_VALUE}</span>

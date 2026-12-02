@@ -3,6 +3,7 @@ package eu.nordtal.season.steward.stack;
 import eu.nordtal.season.database.JournalDetail;
 import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.internalapi.agent.AgentWire;
+import eu.nordtal.season.steward.EditorialWrites;
 import eu.nordtal.season.steward.auth.Gate;
 import eu.nordtal.season.steward.journal.Journaled;
 import eu.nordtal.season.steward.journal.Journaling;
@@ -28,6 +29,8 @@ public final class Routes {
      * The setting groups, as service/name, whose save needs a step-up.
      * They decide what the stack runs, Steward's sign-in, and the pack every player's client downloads.
      */
+    @SuppressWarnings("StringConcatToTextBlock") // Error Prone 2.53.0 crashes on this existing set during incremental
+    // compilation.
     private static final Set<String> FRESH_KEY_GROUPS = Set.of(
             "steward/steward",
             "steward/web",
@@ -40,11 +43,12 @@ public final class Routes {
 
     private Routes() {}
 
-    static void register(final StackApi api, final JavalinConfig config, final Caller caller) {
+    static void register(
+            final StackApi api, final JavalinConfig config, final Caller caller, final EditorialWrites editorial) {
         serviceRoutes(api, config, caller);
         consoleRoute(api, config, caller);
-        messageRoutes(api, config, caller);
-        documentRoutes(api, config, caller);
+        messageRoutes(api, config, caller, editorial);
+        documentRoutes(api, config, caller, editorial);
         settingRoutes(api, config, caller);
         hostRoutes(api, config, caller);
         pluginRoutes(api, config, caller);
@@ -139,7 +143,8 @@ public final class Routes {
     }
 
     /** Registers the routes for message bundles and the search over every translation. */
-    private static void messageRoutes(final StackApi api, final JavalinConfig config, final Caller caller) {
+    private static void messageRoutes(
+            final StackApi api, final JavalinConfig config, final Caller caller, final EditorialWrites editorial) {
         config.routes.get("/api/messages", api.messages::list, Gate.KEY_HELD);
         config.routes.get("/api/message-versions", api.messages::versions, Gate.KEY_HELD);
         config.routes.get("/api/message-fallbacks", api.messages::fallbacks, Gate.KEY_HELD);
@@ -150,49 +155,50 @@ public final class Routes {
                 "/api/message-changes", api.messages::blockChanges, Gate.KEY_HELD, Unjournaled.SHOWN_TO_ONESELF);
         config.routes.put(
                 "/api/messages",
-                ctx -> {
+                editorial.lock(ctx -> {
                     for (final String bundle : api.messages.save(ctx, caller.actor(ctx))) {
                         Journaling.line(ctx, new JournalDetail.MessagesSaved(bundle));
                     }
-                },
+                }),
                 Gate.KEY_HELD,
                 Journaled.as(JournalAction.SAVE_MESSAGES));
         config.routes.get("/api/translation-search", api.translationSearch::serve, Gate.KEY_HELD);
         config.routes.get("/api/translation-blocks", api.translationBlocks::list, Gate.KEY_HELD);
         config.routes.put(
                 "/api/translation-blocks/{key}",
-                ctx -> Journaling.line(
-                        ctx, new JournalDetail.MessagesSaved(api.translationBlocks.save(ctx, caller.actor(ctx)))),
+                editorial.lock(ctx -> Journaling.line(
+                        ctx, new JournalDetail.MessagesSaved(api.translationBlocks.save(ctx, caller.actor(ctx))))),
                 Gate.KEY_HELD,
                 Journaled.as(JournalAction.SAVE_MESSAGES));
         config.routes.delete(
                 "/api/translation-blocks/{key}",
-                ctx -> Journaling.line(
-                        ctx, new JournalDetail.MessagesSaved(api.translationBlocks.remove(ctx, caller.actor(ctx)))),
+                editorial.lock(ctx -> Journaling.line(
+                        ctx, new JournalDetail.MessagesSaved(api.translationBlocks.remove(ctx, caller.actor(ctx))))),
                 Gate.KEY_HELD,
                 Journaled.as(JournalAction.SAVE_MESSAGES));
         config.routes.get("/api/translation-blocks/{key}/versions", api.translationBlocks::versions, Gate.KEY_HELD);
         config.routes.post(
                 "/api/translation-blocks/{key}/versions/{id}/restore",
-                ctx -> Journaling.line(
-                        ctx, new JournalDetail.MessagesSaved(api.translationBlocks.restore(ctx, caller.actor(ctx)))),
+                editorial.lock(ctx -> Journaling.line(
+                        ctx, new JournalDetail.MessagesSaved(api.translationBlocks.restore(ctx, caller.actor(ctx))))),
                 Gate.KEY_HELD,
                 Journaled.as(JournalAction.SAVE_MESSAGES));
     }
 
     /** Registers the routes for Discord and game documents. */
-    private static void documentRoutes(final StackApi api, final JavalinConfig config, final Caller caller) {
+    private static void documentRoutes(
+            final StackApi api, final JavalinConfig config, final Caller caller, final EditorialWrites editorial) {
         config.routes.get("/api/documents", api.documents::list, Gate.KEY_HELD);
         config.routes.put(
                 "/api/documents/{namespace}/{name}",
-                ctx -> Journaling.line(
-                        ctx, new JournalDetail.MessagesSaved(api.documents.save(ctx, caller.actor(ctx)))),
+                editorial.lock(ctx -> Journaling.line(
+                        ctx, new JournalDetail.MessagesSaved(api.documents.save(ctx, caller.actor(ctx))))),
                 Gate.KEY_HELD,
                 Journaled.as(JournalAction.SAVE_MESSAGES));
         config.routes.delete(
                 "/api/documents/{namespace}/{name}",
-                ctx -> Journaling.line(
-                        ctx, new JournalDetail.MessagesSaved(api.documents.reset(ctx, caller.actor(ctx)))),
+                editorial.lock(ctx -> Journaling.line(
+                        ctx, new JournalDetail.MessagesSaved(api.documents.reset(ctx, caller.actor(ctx))))),
                 Gate.KEY_HELD,
                 Journaled.as(JournalAction.SAVE_MESSAGES));
         config.routes.get("/api/documents/{namespace}/{name}/versions", api.documents::versions, Gate.KEY_HELD);

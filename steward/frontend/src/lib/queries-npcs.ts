@@ -13,7 +13,7 @@ import {
 } from "@/lib/api"
 import { live } from "@/lib/live"
 import { LONGEST_TEXT } from "@/lib/npc"
-import { retryUnless404 } from "@/lib/queries-settings"
+import { retryUnless404, useTranslationBlocks } from "@/lib/queries-settings"
 import { keys } from "@/lib/query-keys"
 
 /** The NPC editor's hooks, one per endpoint. */
@@ -63,8 +63,9 @@ export function useNpcMeasurements(requests: NpcTextMeasureRequest[]) {
       requests.map((request) => [measureKey(request), { ...request, text: request.text.slice(0, LONGEST_TEXT) }]),
     ).values(),
   ]
+  const renderingRevision = useTranslationBlocks().data?.renderingRevision
   return useQuery({
-    queryKey: keys.npcMeasure(JSON.stringify(unique)),
+    queryKey: [...keys.npcMeasure(JSON.stringify(unique)), renderingRevision],
     queryFn: async () => {
       const measured = new Map<string, NpcTextMeasurement>()
       for (let at = 0; at < unique.length; at += MEASURED_AT_ONCE) {
@@ -100,8 +101,9 @@ export function usePublishNpc() {
 export function useRemoveNpc() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) => api<void>(`/api/npcs/${id}`, { method: "DELETE" }),
-    onSuccess: (_, id) => {
+    mutationFn: ({ id, version }: { id: string; version: number }) =>
+      api<void>(`/api/npcs/${id}`, { method: "DELETE", headers: { "If-Match": String(version) } }),
+    onSuccess: (_, { id }) => {
       client.removeQueries({ queryKey: keys.npc(id) })
       void client.invalidateQueries({ queryKey: keys.npcs, exact: true })
       void client.invalidateQueries({ queryKey: ["journal"] })

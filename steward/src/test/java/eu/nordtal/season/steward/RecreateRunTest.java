@@ -13,6 +13,11 @@ import org.junit.jupiter.api.Test;
  */
 class RecreateRunTest extends WebTestSupport {
 
+    @org.junit.jupiter.api.BeforeAll
+    static void installAnnouncementTemplate() throws Exception {
+        installAnnouncementFixture();
+    }
+
     @Test
     void aRecreateIsEnteredAsARunAndNeverSentToTheAgent() throws Exception {
         final HttpResponse<String> accepted = post("/api/updates", "{\"kind\":\"RECREATE\",\"services\":[\"smp\"]}");
@@ -99,12 +104,18 @@ class RecreateRunTest extends WebTestSupport {
     private void assertAnnouncementAndRecreateNameTheirAsker(final HttpClient browser, final String snowflake)
             throws Exception {
         // 1. An announcement: the request and its journal line are one transaction, so an overflow loses both.
-        final long draft = eu.nordtal.season.database.announce.AnnouncementBook.using(WebFixture.postgres.dataSource())
-                .create(
-                        eu.nordtal.season.messages.document.Document.decode(
-                                "{\"parts\": [{\"type\": \"TEXT\", \"lines\": [{\"text\": {\"en\": \"Tonight\"}}]}]}"),
-                        java.util.Map.of("en", "222", "de", "111"));
-        final HttpResponse<String> asked = post(browser, "/api/announcements/" + draft + "/send", "");
+        final var announcements =
+                eu.nordtal.season.database.announce.AnnouncementBook.using(WebFixture.postgres.dataSource());
+        final long draft = announcements.create(
+                eu.nordtal.season.messages.document.Document.decode(
+                        "{\"parts\": [{\"type\": \"TEXT\", \"lines\": [{\"text\": {\"en\": \"Tonight\"}}]}]}"),
+                java.util.Map.of("en", "222", "de", "111"));
+        final HttpResponse<String> asked = mutate(
+                browser,
+                "POST",
+                "/api/announcements/" + draft + "/send",
+                "",
+                announcements.find(draft).orElseThrow().changed().toString());
         assertEquals(202, asked.statusCode(), asked.body());
         assertEquals(
                 2,

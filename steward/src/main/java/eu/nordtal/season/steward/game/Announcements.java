@@ -1,5 +1,6 @@
 package eu.nordtal.season.steward.game;
 
+import com.google.gson.JsonObject;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.common.json.Json;
@@ -12,6 +13,7 @@ import eu.nordtal.season.database.inbox.Schedule;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.messages.document.Value;
+import eu.nordtal.season.steward.EditorialRevision;
 import eu.nordtal.season.steward.auth.DiscordAuth;
 import eu.nordtal.season.steward.messages.DocumentsApi;
 import eu.nordtal.season.steward.texts.RequestRefused;
@@ -67,6 +69,8 @@ public final class Announcements {
     private final Supplier<String> guildId;
     private final Clock clock;
     private final Runnable onChange;
+    private final Function<AnnouncementBook.Announcement, AnnouncementBook.@Nullable DeliveryDraft> freeze;
+    private final Function<Document, String> deliverySource;
 
     /**
      * @param isAdmin checks whether a Discord id still holds active admin status
@@ -90,6 +94,36 @@ public final class Announcements {
             final Supplier<String> guildId,
             final Clock clock,
             final Runnable onChange) {
+        this(
+                book,
+                accounts,
+                isAdmin,
+                check,
+                template,
+                globals,
+                languages,
+                defaultChannels,
+                guildId,
+                clock,
+                onChange,
+                _ -> null,
+                _ -> "");
+    }
+
+    public Announcements(
+            final AnnouncementBook book,
+            final Function<Context, DiscordAuth.Account> accounts,
+            final Predicate<DiscordId> isAdmin,
+            final Consumer<Document> check,
+            final Supplier<Optional<DocumentsApi.DocumentView>> template,
+            final Supplier<Map<String, Value>> globals,
+            final Supplier<List<String>> languages,
+            final Supplier<Map<String, String>> defaultChannels,
+            final Supplier<String> guildId,
+            final Clock clock,
+            final Runnable onChange,
+            final Function<AnnouncementBook.Announcement, AnnouncementBook.@Nullable DeliveryDraft> freeze,
+            final Function<Document, String> deliverySource) {
         this.book = book;
         this.accounts = accounts;
         this.isAdmin = isAdmin;
@@ -101,6 +135,8 @@ public final class Announcements {
         this.guildId = guildId;
         this.clock = clock;
         this.onChange = onChange;
+        this.freeze = freeze;
+        this.deliverySource = deliverySource;
     }
 
     /** The answer to {@code GET /api/announcements}, with inline templates and default channels. */
@@ -122,7 +158,9 @@ public final class Announcements {
             @Nullable Instant sent,
             @Nullable Instant scheduledAt,
             @Nullable Actor scheduledBy,
-            List<AnnouncementTarget> targets) {}
+            List<AnnouncementTarget> targets,
+            @Nullable Map<String, JsonObject> frozenPreviews,
+            @Nullable Boolean sourceChanged) {}
 
     /** One language of an announcement, its channel, Discord message id, delivery state and last error. */
     public record AnnouncementTarget(
@@ -146,7 +184,10 @@ public final class Announcements {
     public record AnnouncementSchedule(@Nullable Instant scheduledAt) {}
 
     /** The body of a new or changed announcement: its document and the channel of each language, by tag. */
-    public record AnnouncementDraft(Document document, Map<String, String> channels) {}
+    public record AnnouncementDraft(
+            Document document,
+            Map<String, String> channels,
+            @Nullable Long sourceTemplate) {}
 
     /** The answer to a new or duplicated draft. */
     public record AnnouncementCreated(long id) {}
@@ -156,8 +197,7 @@ public final class Announcements {
 
     /** {@code GET /api/announcements} answers every announcement, template, default channel and inline template doc. */
     public void list(final Context ctx) {
-        final List<AnnouncementView> all =
-                book.all().stream().map(Announcements::view).toList();
+        final List<AnnouncementView> all = book.all().stream().map(this::view).toList();
         final List<AnnouncementTemplateView> savedTemplates =
                 book.templates().stream().map(Announcements::templateView).toList();
         DocumentsApi.@Nullable DocumentView doc = null;
@@ -183,7 +223,7 @@ public final class Announcements {
         final AnnouncementDraft draft = draftOf(ctx);
         final long id;
         try {
-            id = book.create(draft.document(), draft.channels());
+            id = book.create(draft.document(), draft.channels(), draft.sourceTemplate());
         } catch (final IllegalArgumentException missing) {
             throw new RequestRefused(
                     400, ANSWER.documentRefused("discord/announcement", String.valueOf(missing.getMessage())));
@@ -204,18 +244,18 @@ public final class Announcements {
             throw new RequestRefused(409, ANSWER.announcementScheduled());
         }
         final AnnouncementDraft draft = draftOf(ctx);
-        final boolean changed;
+        final Optional<Instant> changed;
         try {
-            changed = book.change(id, draft.document(), draft.channels());
+            changed = book.change(id, draft.document(), draft.channels(), EditorialRevision.time(ctx));
         } catch (final IllegalArgumentException missing) {
             throw new RequestRefused(
                     400, ANSWER.documentRefused("discord/announcement", String.valueOf(missing.getMessage())));
         }
-        if (!changed) {
+        if (changed.isEmpty()) {
             throw refusal(id);
         }
         onChange.run();
-        ctx.status(204);
+        ctx.header("ETag", "\"%s\"".formatted(changed.get())).status(204);
     }
 
     /** {@code POST /api/announcements/{id}/edit} edits a sent announcement in place on Discord. */
@@ -230,8 +270,12 @@ public final class Announcements {
         final AnnouncementBook.Sent edited;
         try {
             edited = book.editSent(
-                            id, draft.document(), accounts.apply(ctx).actor(), Schedule.within(CommandApi.PATIENCE))
-                    .orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
+                            id,
+                            draft.document(),
+                            accounts.apply(ctx).actor(),
+                            Schedule.within(CommandApi.PATIENCE),
+                            EditorialRevision.time(ctx))
+                    .orElseThrow(EditorialRevision::changed);
         } catch (final IllegalArgumentException missing) {
             throw new RequestRefused(
                     400, ANSWER.documentRefused("discord/announcement", String.valueOf(missing.getMessage())));
@@ -250,7 +294,7 @@ public final class Announcements {
     /** {@code DELETE /api/announcements/{id}} deletes a draft. A sent one is a 409. */
     public void delete(final Context ctx) {
         final long id = idOf(ctx);
-        if (!book.delete(id)) {
+        if (!book.delete(id, EditorialRevision.time(ctx))) {
             throw refusal(id);
         }
         onChange.run();
@@ -282,8 +326,9 @@ public final class Announcements {
         if (body == null) {
             throw new RequestRefused(400, ANSWER.empty());
         }
+        final Instant expected = EditorialRevision.time(ctx);
         if (body.scheduledAt() == null) {
-            if (!book.unschedule(id)) {
+            if (!book.unschedule(id, expected)) {
                 throw refusal(id);
             }
             onChange.run();
@@ -296,7 +341,7 @@ public final class Announcements {
         if (!body.scheduledAt().isAfter(clock.instant())) {
             throw new RequestRefused(400, ANSWER.announcementSchedulePast());
         }
-        if (!book.schedule(id, body.scheduledAt(), accounts.apply(ctx).actor())) {
+        if (!book.schedule(id, body.scheduledAt(), accounts.apply(ctx).actor(), expected, this::freezeDelivery)) {
             throw refusal(id);
         }
         onChange.run();
@@ -323,13 +368,13 @@ public final class Announcements {
         final AnnouncementTemplateDraft draft = templateDraftOf(ctx);
         final boolean updated;
         try {
-            updated = book.changeTemplate(id, draft.name(), draft.document());
+            updated = book.changeTemplate(id, draft.name(), draft.document(), EditorialRevision.time(ctx));
         } catch (final IllegalArgumentException invalid) {
             throw new RequestRefused(
                     400, ANSWER.documentRefused("discord/announcement", String.valueOf(invalid.getMessage())));
         }
         if (!updated) {
-            throw new RequestRefused(404, ANSWER.noAnnouncementTemplate(id));
+            throw templateRefusal(id);
         }
         onChange.run();
         ctx.status(204);
@@ -338,8 +383,8 @@ public final class Announcements {
     /** {@code DELETE /api/announcement-templates/{id}} removes a saved template. */
     public void deleteTemplate(final Context ctx) {
         final long id = idOf(ctx);
-        if (!book.deleteTemplate(id)) {
-            throw new RequestRefused(404, ANSWER.noAnnouncementTemplate(id));
+        if (!book.deleteTemplate(id, EditorialRevision.time(ctx))) {
+            throw templateRefusal(id);
         }
         onChange.run();
         ctx.status(204);
@@ -357,8 +402,13 @@ public final class Announcements {
             throw new RequestRefused(400, ANSWER.noAnnouncementChannel());
         }
         final AnnouncementBook.Sent sent = book.send(
-                        id, accounts.apply(ctx).actor(), Schedule.within(CommandApi.PATIENCE))
-                .orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
+                        id,
+                        accounts.apply(ctx).actor(),
+                        Schedule.within(CommandApi.PATIENCE),
+                        EditorialRevision.time(ctx),
+                        false,
+                        this::freezeDelivery)
+                .orElseThrow(EditorialRevision::changed);
         onChange.run();
         final Map<String, String> ids = new LinkedHashMap<>();
         sent.request()
@@ -373,7 +423,7 @@ public final class Announcements {
         for (final AnnouncementBook.Due due : book.dueScheduled(clock.instant())) {
             final @Nullable DiscordId scheduler = due.scheduledBy().person();
             if (scheduler == null || !isAdmin.test(scheduler)) {
-                if (book.unscheduleIf(due.id(), due.scheduledAt(), due.scheduledBy())) {
+                if (book.unscheduleIf(due)) {
                     changed = true;
                     log.warn(
                             "scheduled announcement unscheduled because scheduler is not an active admin:"
@@ -383,14 +433,13 @@ public final class Announcements {
                 }
                 continue;
             }
-            final Optional<AnnouncementBook.Sent> sent =
-                    book.send(due.id(), due.scheduledBy(), Schedule.within(CommandApi.PATIENCE));
+            final Optional<AnnouncementBook.Sent> sent = dispatch(due);
             if (sent.isPresent() && sent.get().request().isPresent()) {
                 dispatched++;
                 changed = true;
                 log.info("scheduled announcement dispatched: announcement={} actor={}", due.id(), due.scheduledBy());
             } else if (sent.isEmpty()) {
-                if (book.unscheduleIf(due.id(), due.scheduledAt(), due.scheduledBy())) {
+                if (book.unscheduleIf(due)) {
                     changed = true;
                     log.warn("scheduled announcement had no channels, schedule cleared: announcement={}", due.id());
                 }
@@ -402,14 +451,38 @@ public final class Announcements {
         return dispatched;
     }
 
-    private RequestRefused refusal(final long id) {
-        return book.find(id)
-                .map(found -> new RequestRefused(
-                        409, found.sent() != null ? ANSWER.announcementSent() : ANSWER.announcementScheduled()))
-                .orElseGet(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
+    private Optional<AnnouncementBook.Sent> dispatch(final AnnouncementBook.Due due) {
+        try {
+            return book.dispatch(due, Schedule.within(CommandApi.PATIENCE), this::freezeDelivery);
+        } catch (final RequestRefused refused) {
+            log.warn("scheduled announcement could not be rendered: announcement={}", due.id());
+            return Optional.empty();
+        }
     }
 
-    private static AnnouncementView view(final AnnouncementBook.Announcement announcement) {
+    private RuntimeException refusal(final long id) {
+        return book.find(id).isPresent()
+                ? EditorialRevision.changed()
+                : new RequestRefused(404, ANSWER.noAnnouncement(id));
+    }
+
+    private RuntimeException templateRefusal(final long id) {
+        return book.templates().stream().anyMatch(template -> template.id() == id)
+                ? EditorialRevision.changed()
+                : new RequestRefused(404, ANSWER.noAnnouncementTemplate(id));
+    }
+
+    private AnnouncementView view(final AnnouncementBook.Announcement announcement) {
+        final AnnouncementBook.@Nullable FrozenDelivery approved =
+                announcement.scheduledAt() == null || announcement.deliveryRevision() == null
+                        ? null
+                        : book.deliveryRevision(announcement.deliveryRevision()).orElse(null);
+        final Map<String, JsonObject> previews = new LinkedHashMap<>();
+        if (approved != null) {
+            approved.targets()
+                    .forEach(target -> previews.put(
+                            target.language(), Json.tree(target.payload()).getAsJsonObject()));
+        }
         return new AnnouncementView(
                 announcement.id(),
                 announcement.document(),
@@ -425,7 +498,30 @@ public final class Announcements {
                                 target.discordMessageId(),
                                 target.editedAt(),
                                 target.lastError()))
-                        .toList());
+                        .toList(),
+                approved == null ? null : previews,
+                approved == null
+                        ? null
+                        : !approved.source()
+                                .equals(deliverySource.apply(announcement.document()) + templateSource(announcement)));
+    }
+
+    private AnnouncementBook.@Nullable DeliveryDraft freezeDelivery(final AnnouncementBook.Announcement announcement) {
+        final AnnouncementBook.@Nullable DeliveryDraft draft = freeze.apply(announcement);
+        return draft == null
+                ? null
+                : new AnnouncementBook.DeliveryDraft(draft.source() + templateSource(announcement), draft.payloads());
+    }
+
+    private String templateSource(final AnnouncementBook.Announcement announcement) {
+        final @Nullable Long id = announcement.sourceTemplate();
+        return id == null
+                ? ""
+                : book.templates().stream()
+                        .filter(template -> template.id() == id)
+                        .findFirst()
+                        .map(template -> "/" + id + "/" + template.changed())
+                        .orElse("/" + id + "/deleted");
     }
 
     private static AnnouncementTemplateView templateView(final AnnouncementBook.Template template) {

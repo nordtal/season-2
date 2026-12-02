@@ -123,6 +123,15 @@ public interface AnnouncementsPage {
     @Name("Scheduled draft edit note")
     MessageRef scheduledLocked();
 
+    @Name("Scheduled source part")
+    MessageRef scheduledSourcePart();
+
+    @Name("Frozen delivery")
+    MessageRef deliveryFrozen();
+
+    @Name("Changed delivery source")
+    MessageRef deliverySourceChanged();
+
     @Name("Edit sent")
     MessageRef editSent();
 

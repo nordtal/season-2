@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonParser;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.database.DatabaseRole;
@@ -130,6 +131,83 @@ class AnnouncementBookIntegrationTest {
     }
 
     @Test
+    void retryAfterEditingAPartialSendFreezesTheEditedDocument() {
+        final TestDatabase database = TestDatabase.fresh();
+        final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final var botSource = database.dataSourceAs(DatabaseRole.DISCORD_BOT);
+        final AnnouncementBook asBot = AnnouncementBook.using(botSource);
+        final Inbox<BotRequest> bot = Inbox.over(botSource, BotRequest.TABLE);
+        final long id = steward.create(HELLO, channels("de", "111", "en", "222"));
+        final AnnouncementBook.Sent sent = steward.send(id, ADMIN, WITHIN, null, false, row -> {
+                    assertEquals(HELLO, row.document());
+                    return new AnnouncementBook.DeliveryDraft(
+                            "original", Map.of("de", "{\"content\":\"Hallo\"}", "en", "{\"content\":\"Hello\"}"));
+                })
+                .orElseThrow();
+        final long request = sent.request().orElseThrow();
+        assertEquals(request, bot.claim().orElseThrow().id());
+        final List<BotRequest.PostAnnouncement.Posted> results = List.of(
+                new BotRequest.PostAnnouncement.Posted("de", false, null, BotRequest.DeliveryError.MISSING_PERMISSIONS),
+                new BotRequest.PostAnnouncement.Posted("en", true, "9900112233", null));
+        asBot.posted(id, results);
+        bot.settle(request, Outcome.done(new BotRequest.PostAnnouncement.Answer(results)));
+        assertEquals("original", asBot.delivery(id).orElseThrow().source());
+
+        assertEquals(
+                List.of("en"),
+                steward.editSent(id, BYE, ADMIN, WITHIN).orElseThrow().languages());
+        final AnnouncementBook.Sent retry = steward.send(id, ADMIN, WITHIN, null, false, row -> {
+                    assertEquals(BYE, row.document());
+                    return new AnnouncementBook.DeliveryDraft(
+                            "edited", Map.of("de", "{\"content\":\"Tschüss\"}", "en", "{\"content\":\"Bye\"}"));
+                })
+                .orElseThrow();
+
+        assertEquals(List.of("de"), retry.languages());
+        final AnnouncementBook.FrozenDelivery delivery = asBot.delivery(id).orElseThrow();
+        assertEquals("edited", delivery.source());
+        final AnnouncementBook.FrozenTarget target = delivery.targets().getFirst();
+        assertEquals("de", target.language());
+        assertEquals("111", target.channel());
+        assertEquals(
+                "Tschüss",
+                JsonParser.parseString(target.payload())
+                        .getAsJsonObject()
+                        .get("content")
+                        .getAsString());
+    }
+
+    @Test
+    void dispatchRequiresTheObservedScheduleEvenAfterReplacingItWithTheSameTimeAndActor() {
+        final TestDatabase database = TestDatabase.fresh();
+        final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final long id = steward.create(HELLO, channels("en", "222"));
+        final Instant dueAt = Instant.parse("2026-12-01T12:00:00Z");
+        final var pending = Schedule.within(Duration.ofMinutes(1));
+
+        assertTrue(steward.schedule(id, dueAt, ADMIN));
+        final AnnouncementBook.Due observed = steward.dueScheduled(dueAt).getFirst();
+        assertTrue(steward.unschedule(id));
+        assertTrue(steward.schedule(
+                id,
+                dueAt,
+                ADMIN,
+                steward.find(id).orElseThrow().changed(),
+                row -> new AnnouncementBook.DeliveryDraft("approved", Map.of("en", "{\"content\":\"Hello\"}"))));
+
+        assertTrue(steward.dispatch(observed, pending, _ -> null).isEmpty());
+        assertFalse(steward.unscheduleIf(observed));
+        final AnnouncementBook.Due replacement = steward.dueScheduled(dueAt).getFirst();
+        assertTrue(steward.dispatch(replacement, pending, _ -> {
+                    throw new AssertionError("A scheduled delivery is already approved");
+                })
+                .orElseThrow()
+                .request()
+                .isPresent());
+        assertEquals("approved", steward.delivery(id).orElseThrow().source());
+    }
+
+    @Test
     void schedulingDuplicatingAndTemplatesWorkAsExpected() {
         final TestDatabase database = TestDatabase.fresh();
         final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
@@ -142,7 +220,8 @@ class AnnouncementBookIntegrationTest {
         assertEquals(due, scheduled.scheduledAt());
         assertEquals(ADMIN, scheduled.scheduledBy());
         assertEquals(List.of(), steward.dueScheduled(due.minusSeconds(1)));
-        assertEquals(List.of(new AnnouncementBook.Due(draftId, due, ADMIN)), steward.dueScheduled(due));
+        assertEquals(
+                List.of(new AnnouncementBook.Due(draftId, due, ADMIN, scheduled.changed())), steward.dueScheduled(due));
 
         assertTrue(steward.unschedule(draftId));
         assertNull(steward.find(draftId).orElseThrow().scheduledAt());

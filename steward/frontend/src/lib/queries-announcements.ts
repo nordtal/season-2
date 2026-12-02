@@ -19,7 +19,7 @@ export function useAnnouncements(enabled = true) {
   return useQuery({
     queryKey: keys.announcements,
     queryFn: () => api<AnnouncementList>("/api/announcements"),
-    ...live("ANNOUNCEMENTS", "REQUESTS"),
+    ...live("ANNOUNCEMENTS", "REQUESTS", "CONTENT"),
     enabled,
   })
 }
@@ -41,21 +41,37 @@ export function useCreateAnnouncement() {
   )
 }
 
-/** Saves a draft (204). */
+type AnnouncementRevision = { id: number; revision: string }
+
+function ifMatch(revision: string) {
+  return { "If-Match": revision }
+}
+
+/** Saves a draft and returns the revision written by this request. */
 export function useSaveAnnouncement() {
-  return useAnnouncementWrite(({ id, draft }: { id: number; draft: AnnouncementDraft }) =>
-    api<void>(`/api/announcements/${id}`, { method: "PUT", body: draft }),
-  )
+  return useAnnouncementWrite(async ({ id, draft, revision }: AnnouncementRevision & { draft: AnnouncementDraft }) => {
+    let saved = revision
+    await api<void>(`/api/announcements/${id}`, {
+      method: "PUT",
+      body: draft,
+      headers: ifMatch(revision),
+      onHeaders: (headers) => {
+        saved = headers.get("ETag") ?? saved
+      },
+    })
+    return saved
+  })
 }
 
 /** Edits a sent announcement in place on Discord (202) and awaits every channel edit. */
 export function useEditSentAnnouncement() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, draft }: { id: number; draft: AnnouncementDraft }) => {
+    mutationFn: async ({ id, draft, revision }: AnnouncementRevision & { draft: AnnouncementDraft }) => {
       const asked = await api<AnnouncementsAsked>(`/api/announcements/${id}/edit`, {
         method: "POST",
         body: draft,
+        headers: ifMatch(revision),
       })
       void client.invalidateQueries({ queryKey: keys.announcements })
       const runs = await Promise.allSettled(Object.values(asked.ids).map((line) => doneRun(client, line)))
@@ -70,7 +86,9 @@ export function useEditSentAnnouncement() {
 }
 
 export function useDeleteAnnouncement() {
-  return useAnnouncementWrite((id: number) => api<void>(`/api/announcements/${id}`, { method: "DELETE" }))
+  return useAnnouncementWrite(({ id, revision }: AnnouncementRevision) =>
+    api<void>(`/api/announcements/${id}`, { method: "DELETE", headers: ifMatch(revision) }),
+  )
 }
 
 export function useDuplicateAnnouncement() {
@@ -80,8 +98,8 @@ export function useDuplicateAnnouncement() {
 }
 
 export function useScheduleAnnouncement() {
-  return useAnnouncementWrite(({ id, schedule }: { id: number; schedule: AnnouncementSchedule }) =>
-    api<void>(`/api/announcements/${id}/schedule`, { method: "PUT", body: schedule }),
+  return useAnnouncementWrite(({ id, schedule, revision }: AnnouncementRevision & { schedule: AnnouncementSchedule }) =>
+    api<void>(`/api/announcements/${id}/schedule`, { method: "PUT", body: schedule, headers: ifMatch(revision) }),
   )
 }
 
@@ -92,13 +110,15 @@ export function useCreateAnnouncementTemplate() {
 }
 
 export function useSaveAnnouncementTemplate() {
-  return useAnnouncementWrite(({ id, draft }: { id: number; draft: AnnouncementTemplateDraft }) =>
-    api<void>(`/api/announcement-templates/${id}`, { method: "PUT", body: draft }),
+  return useAnnouncementWrite(({ id, draft, revision }: AnnouncementRevision & { draft: AnnouncementTemplateDraft }) =>
+    api<void>(`/api/announcement-templates/${id}`, { method: "PUT", body: draft, headers: ifMatch(revision) }),
   )
 }
 
 export function useDeleteAnnouncementTemplate() {
-  return useAnnouncementWrite((id: number) => api<void>(`/api/announcement-templates/${id}`, { method: "DELETE" }))
+  return useAnnouncementWrite(({ id, revision }: AnnouncementRevision) =>
+    api<void>(`/api/announcement-templates/${id}`, { method: "DELETE", headers: ifMatch(revision) }),
+  )
 }
 
 /**
@@ -108,8 +128,11 @@ export function useDeleteAnnouncementTemplate() {
 export function useSendAnnouncement() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: async (id: number) => {
-      const asked = await api<AnnouncementsAsked>(`/api/announcements/${id}/send`, { method: "POST" })
+    mutationFn: async ({ id, revision }: AnnouncementRevision) => {
+      const asked = await api<AnnouncementsAsked>(`/api/announcements/${id}/send`, {
+        method: "POST",
+        headers: ifMatch(revision),
+      })
       void client.invalidateQueries({ queryKey: keys.announcements })
       const runs = await Promise.allSettled(Object.values(asked.ids).map((line) => doneRun(client, line)))
       const failed = runs.find((run) => run.status === "rejected")

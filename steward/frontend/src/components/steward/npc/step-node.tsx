@@ -193,7 +193,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
   const thenOpen = !hasAnswers && step.next === undefined && step.menu === undefined
   const thenLabel =
     step.menu !== undefined
-      ? menuName(menus, step.menu)
+      ? menuName(menus, step.menu, language)
       : step.next !== undefined
         ? t("steward.npcs.step-number", { number: thenTargetNumber ?? 1 })
         : t("steward.npcs.end")
@@ -287,7 +287,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
                 {hasMenu ? (
                   <span className="inline-flex max-w-28 shrink-0 items-center gap-1 rounded-sm bg-control px-1.5 py-0.5 text-xs font-medium text-foreground">
                     <ArrowSquareOutIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-                    <span className="truncate">{menuName(menus, answer.menu!)}</span>
+                    <span className="truncate">{menuName(menus, answer.menu!, language)}</span>
                   </span>
                 ) : open ? (
                   <>

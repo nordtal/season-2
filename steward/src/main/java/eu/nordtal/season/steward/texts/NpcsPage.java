@@ -11,6 +11,21 @@ import eu.nordtal.season.messages.value.Example;
 @Name("NPCs page")
 public interface NpcsPage {
 
+    @Name("Browser preview")
+    MessageRef browserPreview();
+
+    @Name("Restart preview")
+    MessageRef previewRestart();
+
+    @Name("Continue preview")
+    MessageRef previewContinue();
+
+    @Name("Missing step")
+    MessageRef previewMissingStep();
+
+    @Name("Undo version load")
+    MessageRef loadedUndo();
+
     @Name("Title")
     MessageRef title();
 

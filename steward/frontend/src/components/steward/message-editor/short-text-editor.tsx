@@ -6,7 +6,7 @@ import { withGlobalArgs } from "@/lib/documents"
 import { languageName } from "@/lib/language-names"
 import { ENGLISH, overrideOf, packagedOf, type Language } from "@/lib/message-text"
 import { useGlyphs, useMessageCheck, useMessageExamples, useMessageSyntax, useMessageTexts } from "@/lib/queries"
-import { branchesOf, formatOf, longestLength, parse } from "@/lib/rich-text"
+import { branchesOf, formatOf, parse, plainText } from "@/lib/rich-text"
 import { previewPlacesOf, type Places } from "@/lib/text-places"
 import { choice, message, t } from "@/lib/texts"
 import { useDebounced } from "@/lib/use-debounced"
@@ -188,7 +188,10 @@ function LanguageSection({
   const displayVariants = variants.length === 0 ? [""] : variants
   const primaryText = displayVariants[0] ?? ""
   const runs = useMemo(() => parse(primaryText, format, toneTags), [primaryText, format, toneTags])
-  const length = runs ? longestLength(runs, format, toneTags, fill) : primaryText.length
+  const length = runs
+    ? plainText(branchesOf(runs, format, toneTags, valuesOf(args, examples), words(language, entry.bundle)), fill)
+        .length
+    : primaryText.length
   const checked = useDebounced(typed === undefined ? null : primaryText, CHECK_DELAY)
   const check = useMessageCheck(path, entry.key, checked)
   const problems = typed === undefined ? [] : (check.data ?? [])

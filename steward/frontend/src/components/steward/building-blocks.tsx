@@ -66,6 +66,7 @@ const NEW_BLOCK_DRAFT_KEY = "__new__"
 
 type StoredAdminBlockDraft = {
   slug?: string
+  revision?: string
   draft: AdminBlockDraft
 }
 
@@ -157,6 +158,7 @@ export function AdminBlockEditor({
   const draftKey = isNew ? NEW_BLOCK_DRAFT_KEY : block.key
   const storedDrafts = useAdminBlockDrafts()
   const storedEntry = storedDrafts[draftKey]
+  const revision = storedEntry?.revision ?? block?.revision ?? undefined
   const baseline = useMemo(
     () => (block ? draftFromBlock(block, orderedLanguages) : emptyDraft(orderedLanguages)),
     [block, orderedLanguages],
@@ -187,10 +189,14 @@ export function AdminBlockEditor({
       if (!dirty && !save.isPending) {
         setDraftValue(ADMIN_BLOCKS_FILE, draftKey, undefined)
       } else {
-        setDraftValue(ADMIN_BLOCKS_FILE, draftKey, isNew ? { slug: nextSlug, draft: nextDraft } : { draft: nextDraft })
+        setDraftValue(
+          ADMIN_BLOCKS_FILE,
+          draftKey,
+          isNew ? { slug: nextSlug, draft: nextDraft } : { draft: nextDraft, revision },
+        )
       }
     },
-    [baseline, draftKey, isNew, slug, save.isPending],
+    [baseline, draftKey, isNew, slug, save.isPending, revision],
   )
 
   const onDraftChangeRef = useRef(onDraftChange)
@@ -277,7 +283,7 @@ export function AdminBlockEditor({
       setSubmitted(true)
       if (!canSave) return
       save.mutate(
-        { key: fullKey, draft },
+        { key: fullKey, draft, revision },
         {
           onSuccess: () => {
             clearSavedDraft(ADMIN_BLOCKS_FILE, { [draftKey]: storedEntry })
@@ -288,7 +294,7 @@ export function AdminBlockEditor({
         },
       )
     },
-    [canSave, save, fullKey, draft, draftKey, storedEntry, onSaved],
+    [canSave, save, fullKey, draft, draftKey, storedEntry, onSaved, revision],
   )
 
   useEffect(() => {
@@ -505,7 +511,7 @@ export function AdminBlockEditor({
 
           <BlockImpactDiff payload={impactPayload} />
 
-          {block ? <AdminBlockVersions blockKey={block.key} /> : null}
+          {block ? <AdminBlockVersions blockKey={block.key} revision={block.revision ?? undefined} /> : null}
 
           {save.error ? <Failure error={save.error} write /> : null}
           {remove.error ? <Failure error={remove.error} write /> : null}
@@ -575,14 +581,18 @@ export function AdminBlockEditor({
           destructive
           acting={remove.isPending}
           act={() => {
-            remove.mutate(block.key, {
-              onSuccess: () => {
-                setDraftValue(ADMIN_BLOCKS_FILE, block.key, undefined)
-                setConfirmDelete(false)
-                toast.success(t("steward.texts.block-deleted", { block: block.key }))
-                onDeleted?.()
+            if (!block.revision) return
+            remove.mutate(
+              { key: block.key, revision: block.revision },
+              {
+                onSuccess: () => {
+                  setDraftValue(ADMIN_BLOCKS_FILE, block.key, undefined)
+                  setConfirmDelete(false)
+                  toast.success(t("steward.texts.block-deleted", { block: block.key }))
+                  onDeleted?.()
+                },
               },
-            })
+            )
           }}
         />
       ) : null}

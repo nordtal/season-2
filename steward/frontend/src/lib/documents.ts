@@ -1,6 +1,7 @@
 import type {
   Document,
   DocumentDeclaration,
+  DocumentList,
   DocumentPart,
   DocumentValue,
   DocumentView,
@@ -14,6 +15,13 @@ export type PageCard = { kind: "document"; view: DocumentView } | { kind: "text"
 
 /** A text of a document: one source per language, or the versions of which one shows at random. */
 export type DocumentText = Record<string, string | string[]>
+
+/** Reads one saved document's new revision from the response. */
+export function revisionOfDocument(list: DocumentList, declaration: DocumentDeclaration): string | undefined {
+  return list.documents.find(
+    (item) => item.declaration.namespace === declaration.namespace && item.declaration.name === declaration.name,
+  )?.revision
+}
 
 /** Returns the document as the bot draws it: the admin's, else the packaged one. */
 export function documentOf(view: DocumentView): Document {

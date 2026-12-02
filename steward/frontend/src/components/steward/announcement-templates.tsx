@@ -1,3 +1,4 @@
+import type { PartPath } from "@/lib/document-edit"
 import { PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
@@ -19,7 +20,8 @@ import {
 } from "@/lib/announcement-drafts"
 import { draftFromTemplate, same, TEMPLATE, viewFor } from "@/lib/announcements"
 import { documentOf } from "@/lib/documents"
-import { clearSavedDraft, setDraftValue, useDraft } from "@/lib/drafts"
+import { advanceContentDraftRevision, contentDraftRevision, editContentDraft } from "@/lib/content-draft-revisions"
+import { clearSavedDraft, useDraft } from "@/lib/drafts"
 import { dateTime } from "@/lib/format"
 import { languageName } from "@/lib/language-names"
 import type { Language } from "@/lib/message-text"
@@ -73,6 +75,7 @@ export function TemplateItem({
   onUseTemplate,
   onDeleted,
   headerActions,
+  focusPart,
 }: {
   entry: AnnouncementTemplateView
   template: DocumentView
@@ -86,6 +89,7 @@ export function TemplateItem({
   onUseTemplate: (draft: AnnouncementDraft) => void
   onDeleted: () => void
   headerActions?: React.ReactNode
+  focusPart?: { path: PartPath; seq: number }
 }) {
   const stored = useTemplateDraft(entry.id)
   const name = stored?.name ?? entry.name
@@ -102,7 +106,11 @@ export function TemplateItem({
     if (!save.isPending && nextName === entry.name && same(nextDocument, entry.document)) {
       setTemplateDraft(entry.id, undefined)
     } else {
-      setTemplateDraft(entry.id, { name: nextName, document: nextDocument })
+      setTemplateDraft(entry.id, {
+        name: nextName,
+        document: nextDocument,
+        revision: stored?.revision ?? entry.changed,
+      })
     }
   }
 
@@ -111,7 +119,7 @@ export function TemplateItem({
   const submit = () => {
     if (!trimmedName) return
     save.mutate(
-      { id: entry.id, draft: { name: trimmedName, document } },
+      { id: entry.id, draft: { name: trimmedName, document }, revision: stored?.revision ?? entry.changed },
       {
         onSuccess: () => {
           clearSavedAnnouncementDraft(templateDraftKey(entry.id), stored)
@@ -172,6 +180,7 @@ export function TemplateItem({
             languages={languages}
             globals={globals}
             onActiveLanguage={onLanguage}
+            focusPart={focusPart}
             onDraft={(next) => updateDraft(name, next ?? entry.document)}
             hideActions
           />
@@ -198,7 +207,7 @@ export function TemplateItem({
         action={t("steward.announcements.delete-template")}
         destructive
         act={async () => {
-          await remove.mutateAsync(entry.id)
+          await remove.mutateAsync({ id: entry.id, revision: entry.changed })
           setTemplateDraft(entry.id, undefined)
           toast.success(t("steward.announcements.template-deleted"))
           onDeleted()
@@ -220,6 +229,7 @@ export function BaseTemplateItem({
   createError,
   onUseTemplate,
   headerActions,
+  focusPart,
 }: {
   template: DocumentView
   globals: Record<string, DocumentValue>
@@ -231,14 +241,21 @@ export function BaseTemplateItem({
   createError: unknown
   onUseTemplate: (draft: AnnouncementDraft) => void
   headerActions?: React.ReactNode
+  focusPart?: { path: PartPath; seq: number }
 }) {
   const stored = useBaseTemplateDraft()
+  const draftRevision = contentDraftRevision(DOCUMENTS_FILE, BASE_DOCUMENT_ID)
   const baseDoc = documentOf(template)
   const draft = stored ?? baseDoc
   const saving = useDocumentSaving(template.declaration)
 
   const setDraft = (next: Document | undefined) => {
-    setDraftValue(DOCUMENTS_FILE, BASE_DOCUMENT_ID, next && (saving || !same(next, baseDoc)) ? next : undefined)
+    editContentDraft(
+      DOCUMENTS_FILE,
+      BASE_DOCUMENT_ID,
+      next && (saving || !same(next, baseDoc)) ? next : undefined,
+      template.revision,
+    )
   }
 
   return (
@@ -272,10 +289,12 @@ export function BaseTemplateItem({
       <div className="@container min-h-0 flex-1 overflow-y-auto p-4">
         <DocumentEditor
           view={template}
+          draftRevision={draftRevision}
           draft={draft}
           language={language}
           languages={languages}
           globals={globals}
+          focusPart={focusPart}
           onActiveLanguage={onLanguage}
           onDraft={setDraft}
           onSaved={clearSavedBaseTemplate}
@@ -285,6 +304,7 @@ export function BaseTemplateItem({
 
       <DocumentSaveBar
         view={template}
+        draftRevision={draftRevision}
         draft={draft}
         language={language}
         onDraft={setDraft}
@@ -294,8 +314,9 @@ export function BaseTemplateItem({
   )
 }
 
-function clearSavedBaseTemplate(snapshot: Document) {
+function clearSavedBaseTemplate(snapshot: Document, revision: string | undefined) {
   clearSavedDraft(DOCUMENTS_FILE, { [BASE_DOCUMENT_ID]: snapshot })
+  advanceContentDraftRevision(DOCUMENTS_FILE, BASE_DOCUMENT_ID, revision)
 }
 
 function CreateFromTemplateButton({

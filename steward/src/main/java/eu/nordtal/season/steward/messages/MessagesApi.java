@@ -7,6 +7,7 @@ import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.database.announce.AnnouncementBook;
 import eu.nordtal.season.database.inbox.MessagePreview;
 import eu.nordtal.season.database.message.MessageOverrideStore;
+import eu.nordtal.season.database.npc.Npc;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.MessageArg;
@@ -19,16 +20,14 @@ import eu.nordtal.season.messages.PackagedTexts;
 import eu.nordtal.season.messages.Tone;
 import eu.nordtal.season.messages.spec.Display;
 import eu.nordtal.season.messages.spec.MessageSchema;
-import eu.nordtal.season.messages.text.Declaration;
 import eu.nordtal.season.messages.text.Filling;
 import eu.nordtal.season.messages.text.MessageCheck;
-import eu.nordtal.season.messages.text.MessageSyntaxException;
-import eu.nordtal.season.messages.text.MessageText;
 import eu.nordtal.season.messages.value.Kind;
 import eu.nordtal.season.settings.Colours;
 import eu.nordtal.season.settings.DatabaseSettings;
 import eu.nordtal.season.settings.SettingsException;
 import eu.nordtal.season.settings.network.NetworkSettings;
+import eu.nordtal.season.steward.EditorialRevision;
 import eu.nordtal.season.steward.PackagedCatalog;
 import eu.nordtal.season.steward.settings.Reloading;
 import eu.nordtal.season.steward.texts.RequestRefused;
@@ -48,7 +47,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -66,8 +64,7 @@ public final class MessagesApi {
     private final MessageOverrideStore overrides;
     private final SettingStore settings;
     private final DocumentsApi documents;
-    private final Supplier<List<AnnouncementBook.Announcement>> announcements;
-    private final Supplier<List<AnnouncementBook.Template>> announcementTemplates;
+    private final ContentDependencies dependencies;
 
     /**
      * @param catalog               the shared packaged-bundle catalog
@@ -83,17 +80,31 @@ public final class MessagesApi {
             final DocumentsApi documents,
             final Supplier<List<AnnouncementBook.Announcement>> announcements,
             final Supplier<List<AnnouncementBook.Template>> announcementTemplates) {
+        this(catalog, overrides, settings, documents, announcements, announcementTemplates, List::of);
+    }
+
+    public MessagesApi(
+            final PackagedCatalog catalog,
+            final MessageOverrideStore overrides,
+            final SettingStore settings,
+            final DocumentsApi documents,
+            final Supplier<List<AnnouncementBook.Announcement>> announcements,
+            final Supplier<List<AnnouncementBook.Template>> announcementTemplates,
+            final Supplier<List<Npc>> npcs) {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.overrides = overrides;
         this.settings = settings;
         this.documents = documents;
-        this.announcements = Objects.requireNonNull(announcements, "announcements");
-        this.announcementTemplates = Objects.requireNonNull(announcementTemplates, "announcementTemplates");
+        this.dependencies = new ContentDependencies(documents, announcements, announcementTemplates, npcs);
     }
 
     /** {@code GET /api/messages} answers every text of every bundle with its packaged text and its override. */
     public void list(final Context ctx) {
         ctx.json(texts(layeredWithRows(union())));
+    }
+
+    ContentDependencies dependencies() {
+        return dependencies;
     }
 
     /** Returns every layered message entry without recomputing document usage. */
@@ -114,6 +125,9 @@ public final class MessagesApi {
                 body,
                 ctx.header("If-Match"),
                 changes.stream().map(Change::bundle).toList());
+        for (final Change change : changes) {
+            EditorialRevision.require(expectedRevisions.get(change.bundle()));
+        }
         final List<Found> union = union();
         final Map<String, MessageEntry> entries = new HashMap<>();
         union.forEach(found -> entries.put(idOf(found.entry()), found.entry()));
@@ -196,7 +210,7 @@ public final class MessagesApi {
                     before.blocks(),
                     TextRevisions.withReplaced(before.adminBlocks(), adminBlock),
                     before.environment());
-            ctx.json(affectedBetween(Set.of(adminBlock.key()), languages, before, after, union));
+            ctx.json(dependencies.evaluate(Set.of(adminBlock.key()), entries(), before, after));
             return;
         }
         final Map<String, MessageEntry> entries = new HashMap<>();
@@ -210,90 +224,38 @@ public final class MessagesApi {
         ctx.json(affected(changes, entries, union));
     }
 
-    /** Refuses a change of a building block that breaks a text or a document that names it. */
-    private static void refuseBroken(final BlockChanges affected) {
-        for (final BlockText text : affected.texts()) {
-            if (!text.breaks().isEmpty()) {
+    static void refuseBroken(final ContentDependencies.Evaluation evaluation) {
+        if (!evaluation.issues().isEmpty()) {
+            throw new BadRequestResponse(evaluation.issues().getFirst());
+        }
+        for (final ContentDependencies.Impact impact : evaluation.impacts()) {
+            if (!impact.issues().isEmpty()) {
                 throw new RequestRefused(
                         400,
                         ANSWER.blockRefused(
-                                text.bundle() + "/" + text.key(),
-                                "its text in "
-                                        + Locales.parse(text.language()).getDisplayLanguage(Locale.ENGLISH)
-                                        + ": "
-                                        + MessageCheck.english(text.breaks().getFirst())));
-            }
-        }
-        for (final DocumentsApi.BlockChange document : affected.documents()) {
-            final List<String> breaks = document.breaks();
-            if (!breaks.isEmpty()) {
-                throw new RequestRefused(
-                        400, ANSWER.blockRefused(document.declaration().id(), breaks.getFirst()));
+                                impact.id(),
+                                impact.language() + " " + impact.path() + ": "
+                                        + impact.issues().getFirst()));
             }
         }
     }
 
-    /** Returns each text and document naming a changed block, directly or through another, before and after. */
-    private BlockChanges affected(
+    private ContentDependencies.Evaluation affected(
             final List<Change> changes, final Map<String, MessageEntry> entries, final List<Found> union) {
         final List<Change> blocks = changes.stream()
                 .filter(change -> Messages.BLOCKS.contains(change.bundle()))
                 .toList();
         if (blocks.isEmpty()) {
-            return new BlockChanges(List.of(), List.of());
+            return new ContentDependencies.Evaluation(List.of(), List.of());
         }
-        final Set<String> changed = blocks.stream().map(Change::key).collect(Collectors.toCollection(TreeSet::new));
+        final Set<String> changed = blocks.stream().map(Change::key).collect(Collectors.toSet());
         final List<Locale> languages = documents.languages();
         final DocumentsApi.Renderer before = documents.renderer(languages);
         final List<MessageOverride> rows = rows(blocks, entries, before.blocks());
         final DocumentsApi.Renderer after =
                 DocumentsApi.renderer(languages, rows, before.adminBlocks(), before.environment());
-        return affectedBetween(changed, languages, before, after, union);
-    }
-
-    private BlockChanges affectedBetween(
-            final Set<String> changed,
-            final List<Locale> languages,
-            final DocumentsApi.Renderer before,
-            final DocumentsApi.Renderer after,
-            final List<Found> union) {
-        final Set<String> keys = naming(changed, List.of(before, after));
-        final List<BlockText> texts = new ArrayList<>();
-        for (final Found found : layered(union)) {
-            final MessageEntry entry = found.entry();
-            if (!entry.described() || (changed.contains(entry.key()) && Messages.BLOCKS.contains(entry.bundle()))) {
-                continue;
-            }
-            final Declaration declaration = OverrideCheck.declaration(entry);
-            for (final Locale locale : languages) {
-                final String language = Locales.tag(locale);
-                final List<String> current = entry.overrides().getOrDefault(language, entry.packaged(language));
-                for (final String version : current) {
-                    final MessageText parsed;
-                    try {
-                        parsed = MessageText.parse(version, declaration.markup());
-                    } catch (final MessageSyntaxException unreadable) {
-                        continue;
-                    }
-                    if (parsed.blocks().stream().noneMatch(keys::contains)) {
-                        continue;
-                    }
-                    final Filling.Blocks was = before.blocks(language);
-                    final Filling.Blocks will = after.blocks(language);
-                    final Set<MessageRef> had = errors(version, declaration, was);
-                    texts.add(new BlockText(
-                            entry.bundle(),
-                            entry.key(),
-                            language,
-                            MessageCheck.shown(parsed, declaration, was),
-                            MessageCheck.shown(parsed, declaration, will),
-                            errors(version, declaration, will).stream()
-                                    .filter(error -> !had.contains(error))
-                                    .toList()));
-                }
-            }
-        }
-        return new BlockChanges(texts, documents.blockChanges(keys, after));
+        return dependencies.evaluate(
+                changed, layered(union).stream().map(Found::entry).toList(), before, after);
     }
 
     /** Returns the block rows after {@code blocks}: their own rows and the stored rows they do not replace. */
@@ -320,57 +282,6 @@ public final class MessagesApi {
                 .forEach(rows::add);
         return rows;
     }
-
-    private static Set<MessageRef> errors(
-            final String text, final Declaration declaration, final Filling.Blocks blocks) {
-        return MessageCheck.check(text, declaration, MessageCheck.Mode.OVERRIDE, blocks).stream()
-                .filter(MessageCheck.Problem::error)
-                .map(MessageCheck.Problem::text)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-    }
-
-    /** Returns {@code changed} with every building block that names one of them, in any language of any renderer. */
-    private static Set<String> naming(final Set<String> changed, final List<DocumentsApi.Renderer> renderers) {
-        final Set<String> keys = new TreeSet<>(changed);
-        final Set<String> allBlocks = new TreeSet<>(Messages.blocks().keySet());
-        renderers.forEach(
-                renderer -> allBlocks.addAll(renderer.messages().blockCatalog().keys()));
-        boolean grew = true;
-        while (grew) {
-            grew = false;
-            for (final String key : allBlocks) {
-                if (!keys.contains(key) && renderers.stream().anyMatch(renderer -> names(renderer, key, keys))) {
-                    keys.add(key);
-                    grew = true;
-                }
-            }
-        }
-        return keys;
-    }
-
-    private static boolean names(final DocumentsApi.Renderer renderer, final String key, final Set<String> keys) {
-        return renderer.languages().stream().anyMatch(language -> {
-            final Filling.@Nullable Block block =
-                    renderer.messages().blocks(language).block(key);
-            return block != null && block.text().blocks().stream().anyMatch(keys::contains);
-        });
-    }
-
-    /**
-     * What a change of building blocks reaches.
-     *
-     * @param texts     each text in each language that names a changed block
-     * @param documents each document in each language that names a changed block
-     */
-    public record BlockChanges(List<BlockText> texts, List<DocumentsApi.BlockChange> documents) {}
-
-    /**
-     * A text in one language that names a changed building block, as it shows with every value at its example.
-     *
-     * @param breaks the validator errors that the change adds, as messages of the {@code check} bundle
-     */
-    public record BlockText(
-            String bundle, String key, String language, String before, String after, List<MessageRef> breaks) {}
 
     /** {@code GET /api/message-check?bundle=&key=&text=} answers the validator's errors and warnings for a text. */
     public void check(final Context ctx) {
@@ -637,18 +548,8 @@ public final class MessagesApi {
             List<String> languages,
             Map<String, Map<String, String>> colours,
             Map<String, Display.Surface> places,
-            Map<String, BlockUses> uses,
+            Map<String, TranslationBlocksApi.Usage> uses,
             Map<String, String> revisions) {}
-
-    /**
-     * What names one building block itself.
-     *
-     * @param texts         each text as {@code <bundle>/<key>}
-     * @param documents     each document's id
-     * @param announcements each unsent announcement draft's id
-     */
-    public record BlockUses(
-            List<String> texts, List<String> documents, List<Long> announcements, List<Long> announcementTemplates) {}
 
     /**
      * One key of one bundle.
@@ -758,7 +659,7 @@ public final class MessagesApi {
                 networkLanguages,
                 colours,
                 places,
-                MessageCatalogMetadata.uses(entries, documents, announcements.get(), announcementTemplates.get()),
+                dependencies.usage(entries, activeRenderer),
                 TextRevisions.revisionsByBundle(
                         union.stream().map(found -> found.entry().bundle()).toList(), layered.storedRows()));
     }

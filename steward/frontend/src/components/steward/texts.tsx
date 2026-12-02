@@ -12,6 +12,7 @@ import type {
 } from "@/lib/api"
 import { announceSave } from "@/lib/announce-save"
 import { withGlobalArgs } from "@/lib/documents"
+import { advanceContentDraftRevision, contentDraftRevision, editContentDraft } from "@/lib/content-draft-revisions"
 import { clearSavedDraft, draftValue, setDraftValue, useDraft } from "@/lib/drafts"
 import {
   currentOf,
@@ -141,7 +142,12 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
     const changed: MessageDraft = { ...draft[id] }
     if (next === undefined) delete changed[language]
     else changed[language] = next
-    setDraftValue(TEXTS_FILE, id, Object.keys(changed).length > 0 ? changed : undefined)
+    editContentDraft(
+      TEXTS_FILE,
+      id,
+      Object.keys(changed).length > 0 ? changed : undefined,
+      texts.revisions[entry.bundle],
+    )
   }
 
   /** Saves the draft of the text `id` alone, keeping any edits typed while the save is in flight. */
@@ -151,10 +157,12 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
       onDone?.()
       return
     }
+    const bundle = byId.get(id)?.entry.bundle
+    const base = bundle ? (contentDraftRevision(TEXTS_FILE, id) ?? texts.revisions[bundle]) : undefined
     const snapshot = JSON.stringify(changed)
     const label = t("steward.settings.texts-saved", { count: Object.keys(changed).length })
     save.mutate(
-      { changes: changesOf({ [id]: changed }, byId) },
+      { changes: changesOf({ [id]: changed }, byId), revisions: bundle && base ? { [bundle]: base } : undefined },
       {
         onSuccess: (saved) => {
           const latest = draftValue(TEXTS_FILE, id)
@@ -169,6 +177,7 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
           } else {
             setDraftValue(TEXTS_FILE, id, undefined)
           }
+          advanceContentDraftRevision(TEXTS_FILE, id, bundle ? saved.texts.revisions[bundle] : undefined)
           setWarnings(saved.warnings)
           announceSave(label, saved.reload)
           onDone?.()
@@ -249,8 +258,13 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
     colours: colours ?? NETWORK_COLOURS,
     takeOverOf,
     takingOver: takeOver.isPending,
-    setDocumentDraft: (id: string, next: Document | undefined) => setDraftValue(DOCUMENTS_FILE, id, next),
-    clearDocumentDraftIfUnchanged: (id: string, sent: Document) => clearSavedDraft(DOCUMENTS_FILE, { [id]: sent }),
+    documentDraftRevision: (id: string) => contentDraftRevision(DOCUMENTS_FILE, id),
+    setDocumentDraft: (id: string, next: Document | undefined, revision: string) =>
+      editContentDraft(DOCUMENTS_FILE, id, next, revision),
+    clearDocumentDraftIfUnchanged: (id: string, sent: Document, revision: string | undefined) => {
+      clearSavedDraft(DOCUMENTS_FILE, { [id]: sent })
+      advanceContentDraftRevision(DOCUMENTS_FILE, id, revision)
+    },
     languagesOf: (bundle: string) => languages.get(bundle) ?? [ENGLISH],
     submit,
     save,

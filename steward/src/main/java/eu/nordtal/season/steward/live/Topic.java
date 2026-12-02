@@ -57,6 +57,9 @@ public enum Topic {
     /** The dialogue NPCs. */
     NPCS(false),
 
+    /** The text, documents and rendering dependencies used by content previews. */
+    CONTENT(false),
+
     /** The announcements and their delivery state. */
     ANNOUNCEMENTS(false),
 
@@ -101,6 +104,7 @@ public enum Topic {
             case COMMANDS -> Set.of(Channel.COMMAND_TREE);
             case PACK -> Set.of(Channel.PACK);
             case NPCS -> Set.of(Channel.NPC);
+            case CONTENT -> Set.of(Channel.MESSAGES, Channel.SETTINGS);
             case ANNOUNCEMENTS -> Set.of(Channel.BOT, Channel.ANNOUNCE);
         };
     }

@@ -306,7 +306,9 @@ public class AccessBot implements AutoCloseable {
                 channels,
                 book::posted,
                 book::edited,
-                log);
+                log,
+                book::delivery,
+                core.documents()::upload);
     }
 
     /** Draws an admin's drafted document as members receive it. */

@@ -9,6 +9,8 @@ import { PageHead } from "@/components/steward/page-head"
 export type AnnouncementsSearch = {
   announcement?: number
   template?: number | "base"
+  field?: string
+  lang?: string
 }
 
 function parsePositiveId(value: unknown): number | undefined {
@@ -22,6 +24,10 @@ function parsePositiveId(value: unknown): number | undefined {
 
 export function announcementsSearch(search: Record<string, unknown>): AnnouncementsSearch {
   const answer: AnnouncementsSearch = {}
+  if (typeof search.field === "string" && /^(?:parts\/\d+)+(?:\/[a-z-]+(?:\/\d+)?)*/.test(search.field)) {
+    answer.field = search.field
+  }
+  if (typeof search.lang === "string" && /^[a-z]{2,3}(?:-[a-z0-9]+)*$/.test(search.lang)) answer.lang = search.lang
   const announcement = parsePositiveId(search.announcement)
   if (announcement !== undefined) {
     answer.announcement = announcement
@@ -63,7 +69,12 @@ export function AnnouncementsPage() {
   return (
     <div className="flex flex-col gap-2">
       <PageHead title={t("steward.shell.page", { page: "announcements" })} />
-      <Announcements selected={selectionOf(search)} onSelect={onSelect} />
+      <Announcements
+        selected={selectionOf(search)}
+        onSelect={onSelect}
+        field={search.field}
+        initialLanguage={search.lang}
+      />
     </div>
   )
 }

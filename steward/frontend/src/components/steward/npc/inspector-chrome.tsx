@@ -1,3 +1,5 @@
+import { PageHead } from "@/components/steward/page-head"
+import { Skeleton } from "@/components/steward/query-state"
 import { CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpIcon, TrashIcon, XIcon } from "@/components/ui/icons"
 
 import type { Npc, NpcStep } from "@/lib/api"
@@ -46,8 +48,9 @@ export function InspectorHeader({
         )}
         {onClose ? (
           <Hint tip={t("steward.form.close")}>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label={t("steward.form.close")} onClick={onClose}>
+            <Button type="button" variant="ghost" size="sm" aria-label={t("steward.form.close")} onClick={onClose}>
               <XIcon aria-hidden />
+              {t("steward.form.close")}
             </Button>
           </Hint>
         ) : null}
@@ -170,5 +173,17 @@ export function InspectorPreview({
         </div>
       ) : null}
     </section>
+  )
+}
+
+/** The editor before its NPC is read: page head, tabs, then canvas placeholder. */
+export function NpcEditorWaiting() {
+  return (
+    <div className="flex flex-col gap-3" role="status" aria-busy="true">
+      <PageHead title={t("steward.npcs.title")} />
+      <span className="sr-only">{t("steward.failure.loading")}</span>
+      <Skeleton className="h-8 w-40" />
+      <Skeleton className="h-npc-canvas w-full" />
+    </div>
   )
 }

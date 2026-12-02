@@ -236,9 +236,12 @@ final class JdbiNpcStore implements NpcStore {
     }
 
     @Override
-    public void remove(final UUID id, final Actor actor) {
-        jdbi.useTransaction(handle -> {
+    public boolean remove(final UUID id, final Actor actor, final @Nullable Integer version) {
+        return jdbi.inTransaction(handle -> {
             lock(handle, id);
+            if (version != null && count(handle, id) != version) {
+                return false;
+            }
             final int removed = handle.createUpdate("DELETE FROM npc WHERE id = :id")
                     .bind("id", id)
                     .execute();
@@ -252,6 +255,7 @@ final class JdbiNpcStore implements NpcStore {
                         .execute();
             }
             signal(handle, id);
+            return removed > 0;
         });
     }
 

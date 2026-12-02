@@ -47,7 +47,11 @@ public final class StoredDocumentsStandIn {
             }
 
             @Override
-            public void remove(final String namespace, final String name, final Actor actor) {
+            public boolean remove(
+                    final String namespace,
+                    final String name,
+                    final Actor actor,
+                    final java.util.function.Predicate<@org.jspecify.annotations.Nullable StoredDocument> expected) {
                 throw new UnsupportedOperationException("the stand-in is read only");
             }
 

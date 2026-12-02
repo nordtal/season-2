@@ -319,7 +319,7 @@ describe("useSendAnnouncement - sending a draft drops its building-block usages"
     })
     const { result } = renderHook(() => useSendAnnouncement(), { wrapper: wrap(queryClient) })
 
-    await result.current.mutateAsync(4)
+    await result.current.mutateAsync({ id: 4, revision: "2026-12-01T00:00:00Z" })
 
     expect(invalidated).toHaveBeenCalledWith({ queryKey: keys.announcements })
     expect(invalidated).toHaveBeenCalledWith({ queryKey: keys.translationBlocks })

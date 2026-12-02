@@ -178,7 +178,7 @@ public final class StewardWire {
             MessagesApi.Texts.class,
             MessagesApi.Saved.class,
             MessagesApi.MessageVersion.class,
-            MessagesApi.BlockChanges.class,
+            eu.nordtal.season.steward.messages.ContentDependencies.Evaluation.class,
             MessagesApi.Fallback.class,
             MessagesApi.Syntax.class,
             DocumentsApi.DocumentList.class,

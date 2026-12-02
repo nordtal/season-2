@@ -28,6 +28,7 @@ const OWN_TITLE = new Map<string, string>([
   ["SettingsWorkspace", "the topic's heading"],
   ["TopicView", "the topic's heading"],
   ["UpdateScheduleSettings", "the topic's heading"],
+  ["Workspace", "the phone switch's name and the list drawer's heading"],
 ])
 
 function sourceFiles(directory: string): string[] {

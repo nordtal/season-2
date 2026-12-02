@@ -23,26 +23,16 @@ import { EmptyState } from "@/components/steward/empty-state"
 import { SearchField } from "@/components/steward/filter-bar"
 import { DocumentPreview, FrozenDiscordPreview } from "@/components/steward/message-editor/document-preview"
 import { Failure, QueryState } from "@/components/steward/query-state"
-import { Segmented } from "@/components/steward/segmented"
-import { SplitView } from "@/components/steward/split-view"
 import { CountBadge, StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { atMost, useTier } from "@/lib/viewport"
+import { Workspace, useWorkspaceLayout, type WorkspaceScreen } from "@/components/steward/workspace"
 import { Button } from "@/components/ui/button"
-import {
-  ResponsiveDialog,
-  ResponsiveDialogContent,
-  ResponsiveDialogHeader,
-  ResponsiveDialogTitle,
-} from "@/components/ui/responsive-dialog"
 
 /** Which announcement or template is open in the Announcements workspace. */
 export type AnnouncementSelection =
   | { kind: "announcement"; id: number }
   | { kind: "template"; id: number }
   | { kind: "base" }
-
-type MobileScreen = "LIST" | "EDITOR" | "PREVIEW"
 
 const DEFAULT_LANGUAGES = [ENGLISH]
 
@@ -100,13 +90,11 @@ function AnnouncementsView({
 }) {
   const { drafts, sent, templates, defaultChannels, guildId, template, globals } = list
   const languages = list.languages.length > 0 ? list.languages : DEFAULT_LANGUAGES
-  const tier = useTier()
-  const isPhone = tier === "phone"
-  const isDrawerList = atMost(tier, "tablet")
-  const isTogglePreview = atMost(tier, "laptop")
+  const layout = useWorkspaceLayout()
+  const { phone: isPhone, drawerList: isDrawerList, togglePreview: isTogglePreview } = layout
   const [previewOpen, setPreviewOpen] = useState(false)
   const [listDrawerOpen, setListDrawerOpen] = useState(false)
-  const [mobileTab, setMobileTab] = useState<{ key: string | undefined; screen: MobileScreen }>()
+  const [mobileTab, setMobileTab] = useState<{ key: string | undefined; screen: WorkspaceScreen }>()
   const editorPane = useRef<HTMLDivElement>(null)
   const focusEditor = useRef<string | undefined>(undefined)
   const [localSelection, setLocalSelection] = useState<AnnouncementSelection>()
@@ -519,75 +507,21 @@ function AnnouncementsView({
     ) : null
 
   return (
-    <div className="flex h-translations-workspace min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-background">
-      {isPhone ? (
-        <>
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3 py-2">
-            <Segmented
-              value={mobileScreen}
-              onChange={(screen) => setMobileTab({ key: openKey, screen })}
-              ariaLabel={t("steward.announcements.tab")}
-              fullWidth
-              options={[
-                { value: "LIST", label: t("steward.texts.open-list") },
-                { value: "EDITOR", label: t("steward.texts.editor"), disabled: !resolved },
-                { value: "PREVIEW", label: t("steward.texts.preview"), disabled: !previewPaneContent },
-              ]}
-            />
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {mobileScreen === "LIST" ? (
-              listNode
-            ) : mobileScreen === "EDITOR" ? (
-              <div
-                ref={editorPane}
-                role="region"
-                aria-label={t("steward.texts.editor")}
-                tabIndex={-1}
-                className="flex min-h-0 flex-1 flex-col"
-              >
-                {editorPaneContent}
-              </div>
-            ) : (
-              previewPaneContent
-            )}
-          </div>
-        </>
-      ) : (
-        <SplitView
-          className="min-h-0 flex-1"
-          sidebar={
-            isDrawerList ? undefined : isTogglePreview && previewOpen && previewPaneContent ? (
-              <div className="flex h-full min-h-0 w-translations-preview flex-col">{previewPaneContent}</div>
-            ) : (
-              <div className="flex h-full min-h-0 w-translations-list flex-col">{listNode}</div>
-            )
-          }
-          inspector={
-            previewPaneContent && (!isTogglePreview || (isDrawerList && previewOpen)) ? (
-              <div className="flex h-80 min-h-0 w-full flex-col lg:h-full lg:w-translations-preview">
-                {previewPaneContent}
-              </div>
-            ) : undefined
-          }
-        >
-          {editorPaneContent}
-        </SplitView>
-      )}
-
-      {!isPhone && isDrawerList ? (
-        <ResponsiveDialog open={listDrawerOpen} onOpenChange={setListDrawerOpen}>
-          <ResponsiveDialogContent showCloseButton={true} className="flex h-list flex-col gap-0 p-0 sm:max-w-md">
-            <ResponsiveDialogHeader className="border-b border-border px-3 py-2.5 pr-10 text-left">
-              <ResponsiveDialogTitle className="text-label font-medium">
-                {t("steward.announcements.tab")}
-              </ResponsiveDialogTitle>
-            </ResponsiveDialogHeader>
-            <div className="min-h-0 flex-1">{listNode}</div>
-          </ResponsiveDialogContent>
-        </ResponsiveDialog>
-      ) : null}
-    </div>
+    <Workspace
+      title={t("steward.announcements.tab")}
+      layout={layout}
+      screen={mobileScreen}
+      onScreenChange={(screen) => setMobileTab({ key: openKey, screen })}
+      previewOpen={previewOpen}
+      listDrawerOpen={listDrawerOpen}
+      onListDrawerOpenChange={setListDrawerOpen}
+      list={listNode}
+      editor={editorPaneContent}
+      preview={previewPaneContent}
+      hasEditor={Boolean(resolved)}
+      hasPreview={Boolean(previewPaneContent)}
+      editorRef={editorPane}
+    />
   )
 }
 

@@ -47,7 +47,7 @@ every 4px up to 24px, every 8px up to 48px, then 64, 80, 96 and 128px. `SPACING_
 - `list` is the height of a scrolling list inside a page, dialog or drawer.
 - `npc-canvas`, `npc-inspector` and `npc-node` size the NPC dialogue workspace below its head.
 - `settings-workspace` is the height of a settings topic's frame below the page head and its tabs.
-- `translations-workspace`, `translations-list` and `translations-preview` size the Translations three-pane workspace.
+- `translations-workspace`, `translations-list` and `translations-preview` size the three-pane `Workspace` of Translations and Announcements.
 
 ## Surfaces
 
@@ -128,6 +128,9 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
   `PageHead`.
 - **SplitView** and **Inspector** (`components/steward/split-view.tsx`, `components/steward/inspector.tsx`):
   a list or canvas beside a docked panel that edits the selection in place.
+- **Workspace** (`components/steward/workspace.tsx`): the list, editor and preview of Translations and
+  Announcements. `useWorkspaceLayout` docks all three from `desktop`, moves the preview into the list's column on
+  a `laptop`, puts the list into a drawer on a `tablet` and shows one pane at a time on a `phone`.
 - **Field** and **FormSection** (`components/steward/field.tsx`, `components/steward/form-section.tsx`):
   label, control, hint, default marker and error on one shared section grid so columns align across rows.
 - **SaveBar** (`components/steward/save-bar.tsx`): the one docked 48 px footer bar of every draft (settings,

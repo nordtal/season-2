@@ -331,6 +331,47 @@ describe("the NPC editor", () => {
     }
   })
 
+  it("reads the live NPC after a copy that was never published meets one another tab published", async () => {
+    const id = "00000000-0000-4000-8000-000000000078"
+    const copy = { ...NPCS[0].npc, id, name: { en: "Copy", de: "Kopie" } }
+    const fetched = backend({})
+    const versions: number[] = []
+    let live = false
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (url === `/api/npcs/${id}`) {
+        if (init?.method === "PUT") {
+          const version = Number(/"version":(\d+)\}$/.exec(typeof init.body === "string" ? init.body : "")?.[1])
+          versions.push(version)
+          if (version === 0) {
+            live = true
+            return Promise.resolve(Response.json({ message: "Copy changed.", code: "NPC_CHANGED" }, { status: 409 }))
+          }
+          return Promise.resolve(Response.json({ npc: copy, version: 3 }))
+        }
+        if (!live) return Promise.resolve(Response.json({ message: "No NPC." }, { status: 404 }))
+        return Promise.resolve(Response.json({ npc: { ...copy, pitch: 2 }, version: 2 }))
+      }
+      if (url === "/api/npcs") return Promise.resolve(Response.json([]))
+      if (url === "/api/npc-menus" || url === "/api/npc-text/measure") return Promise.resolve(Response.json([]))
+      return fetched(url, init)
+    })
+    setNpcDraft(id, { npc: copy, base: 0 })
+    try {
+      draw(<NpcEditor id={id} />)
+      fireEvent.click(await screen.findByRole("button", { name: "Publish" }))
+      const ask = await screen.findByRole("alertdialog", { name: /^Publish / })
+      fireEvent.click(within(ask).getByRole("button", { name: "Publish" }))
+
+      const overwrite = await screen.findByRole<HTMLButtonElement>("button", { name: "Publish over version 2" })
+      await waitFor(() => expect(overwrite.disabled).toBe(false))
+      expect(readNpcDraft(id)?.npc.name.en).toBe("Copy")
+      fireEvent.click(overwrite)
+      await waitFor(() => expect(versions).toEqual([0, 2]))
+    } finally {
+      setNpcDraft(id, undefined)
+    }
+  })
+
   it("puts Play dialogue beside Play on me", async () => {
     serve()
     draw(<NpcEditor id={NPCS[0].npc.id} />)

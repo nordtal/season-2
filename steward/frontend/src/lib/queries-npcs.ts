@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import {
   api,
@@ -22,15 +22,18 @@ export function useNpcs(enabled = true) {
   return useQuery({ queryKey: keys.npcs, queryFn: () => api<NpcView[]>("/api/npcs"), ...live("NPCS"), enabled })
 }
 
-/** One NPC as published. A 404 is an NPC that was never published, or one that was deleted. */
-/** The published NPC. `enabled` is false for a draft that was never published, which the server does not know. */
-export function useNpc(id: string, enabled = true) {
-  return useQuery({
+/** The read of one NPC as published. A 404 is an NPC that was never published, or one that was deleted. */
+export function npcQuery(id: string) {
+  return queryOptions({
     queryKey: keys.npc(id),
     queryFn: () => api<NpcView>(`/api/npcs/${id}`),
     retry: retryUnless404,
-    enabled,
   })
+}
+
+/** The published NPC. `enabled` is false for a draft that was never published, which the server does not know. */
+export function useNpc(id: string, enabled = true) {
+  return useQuery({ ...npcQuery(id), enabled })
 }
 
 export function useNpcVersions(id: string, enabled: boolean) {

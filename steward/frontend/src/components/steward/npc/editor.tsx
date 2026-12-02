@@ -38,7 +38,15 @@ import {
 } from "@/lib/npc-history"
 import { NPCS_PATH } from "@/lib/npc-paths"
 import { keys } from "@/lib/query-keys"
-import { measureKey, useNpc, useNpcMeasurements, useNpcMenus, usePublishNpc, useRemoveNpc } from "@/lib/queries-npcs"
+import {
+  measureKey,
+  npcQuery,
+  useNpc,
+  useNpcMeasurements,
+  useNpcMenus,
+  usePublishNpc,
+  useRemoveNpc,
+} from "@/lib/queries-npcs"
 import { t } from "@/lib/texts"
 import { useDebounced } from "@/lib/use-debounced"
 import { cn } from "@/lib/utils"
@@ -472,11 +480,16 @@ function Editor({
       (error: unknown) => {
         sending.current = false
         if (error instanceof ApiError && error.code === "NPC_CHANGED") {
-          void client.invalidateQueries({ queryKey: keys.npcs }).then(() => {
-            const read = client.getQueryState(keys.npc(npc.id))?.error
-            if (read instanceof ApiError && read.status === 404) toast.error(t("steward.answer.no-npc"))
-            else setConflict(true)
-          })
+          void client
+            .invalidateQueries({ queryKey: keys.npcs })
+            // The read of a draft that was never published stays switched off, so the live NPC is read here.
+            .then(() => (version === 0 ? client.fetchQuery(npcQuery(npc.id)) : undefined))
+            .catch(() => undefined)
+            .then(() => {
+              const read = client.getQueryState(keys.npc(npc.id))?.error
+              if (read instanceof ApiError && read.status === 404) toast.error(t("steward.answer.no-npc"))
+              else setConflict(true)
+            })
         } else {
           const messages = serverProblemsOf(error)
           toast.error(t("steward.npcs.not-published-yet"), {

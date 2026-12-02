@@ -579,25 +579,22 @@ class MessagesApiIntegrationTest {
                         {"parts":[{"type":"CONTAINER","parts":[{"type":"TEXT","lines":[{"text":{"en":"%s"}}]}]}]}""".formatted(text)));
         final String change = "{\"changes\":{\"terms\":{\"terms.access\":{\"en\":[\"access to the whole network\"]}}}}";
 
-        final JsonObject document = GSON.fromJson(
-                        send("POST", "/api/message-changes", change).body(), JsonObject.class)
-                .getAsJsonArray("documents")
-                .get(0)
-                .getAsJsonObject();
+        final JsonObject field = GSON
+                .fromJson(send("POST", "/api/message-changes", change).body(), JsonObject.class)
+                .getAsJsonArray("impacts")
+                .asList()
+                .stream()
+                .map(com.google.gson.JsonElement::getAsJsonObject)
+                .filter(row -> row.get("language").getAsString().equals("en"))
+                .findFirst()
+                .orElseThrow();
         final HttpResponse<String> refused = send("PUT", "/api/messages", change);
 
-        assertEquals(
-                "notice", document.getAsJsonObject("declaration").get("name").getAsString(), document.toString());
-        assertEquals("en", document.get("language").getAsString());
-        assertTrue(
-                document.getAsJsonObject("before").get("discord").toString().contains("x access\""),
-                document.toString());
-        // The bot cuts a text that Discord does not take.
-        assertTrue(
-                document.getAsJsonObject("after").get("discord").toString().contains("x acces…\""),
-                document.toString());
-        assertTrue(errors(document.getAsJsonObject("before")).isEmpty(), document.toString());
-        assertFalse(errors(document.getAsJsonObject("after")).isEmpty(), document.toString());
+        assertEquals("smp/notice", field.get("id").getAsString(), field.toString());
+        assertEquals("parts/0/parts/0/lines/0/variants/0", field.get("path").getAsString());
+        assertTrue(field.get("before").getAsString().endsWith("x access"), field.toString());
+        assertTrue(field.get("after").getAsString().endsWith("x access to the whole network"), field.toString());
+        assertFalse(field.getAsJsonArray("issues").isEmpty(), field.toString());
         assertEquals(400, refused.statusCode(), refused.body());
         assertTrue(refused.body().contains("smp/notice"), refused.body());
         assertEquals(List.of(), store.overrides(Set.of("terms")), "a refused save must not write anything");
@@ -623,7 +620,7 @@ class MessagesApiIntegrationTest {
                 "{\"changes\":{\"terms\":{\"terms.access\":{\"en\":[\"access to the whole network\"]}}}}");
 
         assertEquals(400, refused.statusCode(), refused.body());
-        assertTrue(refused.body().contains("Building block not saved: a text block in English:"), refused.body());
+        assertTrue(refused.body().contains("A text field in English:"), refused.body());
         assertTrue(refused.body().contains("Affected text: smp/notice."), refused.body());
     }
 
@@ -648,21 +645,12 @@ class MessagesApiIntegrationTest {
         final JsonObject uses =
                 GSON.fromJson(get("/api/messages"), JsonObject.class).getAsJsonObject("uses");
 
-        assertEquals(GSON.fromJson("""
-                        {"terms.access":{"texts":["smp/welcome"],"documents":["smp/notice"],"announcements":[],"announcementTemplates":[]},
-                         "terms.network":{"texts":["terms/terms.whole"],"documents":[],"announcements":[],"announcementTemplates":[]},
-                         "terms.whole":{"texts":[],"documents":[],"announcements":[],"announcementTemplates":[]}}""", JsonObject.class), uses);
-    }
-
-    /** Returns the text of each error of a drawing. */
-    private static List<String> errors(final JsonObject drawing) {
-        final List<String> errors = new java.util.ArrayList<>();
-        drawing.getAsJsonArray("problems").forEach(problem -> {
-            if (problem.getAsJsonObject().get("error").getAsBoolean()) {
-                errors.add(problem.getAsJsonObject().get("text").getAsString());
-            }
-        });
-        return errors;
+        final JsonObject expected = GSON.fromJson("""
+                {"terms.access":{"texts":["smp/welcome"],"documents":["smp/notice"],"blocks":[],"announcements":[],"announcementTemplates":[],"npcs":[]},
+                 "terms.network":{"texts":[],"documents":[],"blocks":["terms.whole"],"announcements":[],"announcementTemplates":[],"npcs":[]},
+                 "terms.whole":{"texts":[],"documents":[],"blocks":[],"announcements":[],"announcementTemplates":[],"npcs":[]}}
+                """, JsonObject.class);
+        expected.entrySet().forEach(entry -> assertEquals(entry.getValue(), uses.get(entry.getKey()), entry.getKey()));
     }
 
     /** Returns the variants of a language under {@code field} of one entry. */
@@ -696,6 +684,10 @@ class MessagesApiIntegrationTest {
     @Test
     void saveEnforcesOptimisticRevisionsEvenWithOrphanedRowsAndRecordsVersions() throws Exception {
         smpBundle();
+        assertEquals(
+                428,
+                sendRaw("PUT", "/api/messages", "{\"changes\":{\"smp\":{\"welcome\":{\"en\":[\"No revision\"]}}}}")
+                        .statusCode());
         final String initialRev = GSON.fromJson(get("/api/messages"), JsonObject.class)
                 .getAsJsonObject("revisions")
                 .get("smp")
@@ -764,17 +756,35 @@ class MessagesApiIntegrationTest {
     }
 
     private String put(final String path, final String body) throws Exception {
-        final HttpResponse<String> response = http.send(
-                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-                        .header("Content-Type", "application/json")
-                        .PUT(HttpRequest.BodyPublishers.ofString(body))
-                        .build(),
-                HttpResponse.BodyHandlers.ofString());
+        final HttpResponse<String> response = send("PUT", path, body);
         assertEquals(200, response.statusCode(), path + " answered " + response.body());
         return response.body();
     }
 
     private HttpResponse<String> send(final String method, final String path, final String body) throws Exception {
+        return sendRaw(method, path, withRevisions(method, path, body));
+    }
+
+    private String withRevisions(final String method, final String path, final String body) throws Exception {
+        if (!method.equals("PUT") || !path.equals("/api/messages")) {
+            return body;
+        }
+        final JsonObject request;
+        try {
+            request = GSON.fromJson(body, JsonObject.class);
+        } catch (final com.google.gson.JsonParseException malformed) {
+            return body;
+        }
+        if (request == null || request.has("revisions") || !request.has("changes")) {
+            return body;
+        }
+        request.add(
+                "revisions",
+                GSON.fromJson(get("/api/messages"), JsonObject.class).get("revisions"));
+        return request.toString();
+    }
+
+    private HttpResponse<String> sendRaw(final String method, final String path, final String body) throws Exception {
         return http.send(
                 HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                         .header("Content-Type", "application/json")
@@ -784,8 +794,6 @@ class MessagesApiIntegrationTest {
     }
 
     private HttpResponse<String> raw(final String path) throws Exception {
-        final HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
-        request.GET();
-        return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        return sendRaw("GET", path, "");
     }
 }

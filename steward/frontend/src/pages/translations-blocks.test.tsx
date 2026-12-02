@@ -45,11 +45,20 @@ const fixture = listing(
       "terms.access": {
         texts: ["smp/welcome"],
         documents: ["discord/notice"],
+        blocks: [],
+        npcs: [],
         announcements: [],
         announcementTemplates: [],
       },
-      "terms.network": { texts: ["smp/welcome"], documents: [], announcements: [], announcementTemplates: [] },
-      "terms.spare": { texts: [], documents: [], announcements: [], announcementTemplates: [] },
+      "terms.network": {
+        texts: ["smp/welcome"],
+        documents: [],
+        blocks: [],
+        npcs: [],
+        announcements: [],
+        announcementTemplates: [],
+      },
+      "terms.spare": { texts: [], documents: [], blocks: [], npcs: [], announcements: [], announcementTemplates: [] },
     },
   },
 )
@@ -193,6 +202,7 @@ describe("admin building blocks workspace", () => {
           key: "snippets.retry",
           bundle: "snippets",
           name: "Retry line",
+          revision: "2",
           custom: true,
           parameters: [],
           texts: { en: "Try again soon.", de: "retry-de" },
@@ -251,17 +261,20 @@ describe("admin building blocks workspace", () => {
         if (input === "/api/message-changes" && init?.method === "POST") {
           return new Response(
             JSON.stringify({
-              texts: [
+              impacts: [
                 {
-                  bundle: "smp",
-                  key: "welcome",
+                  consumer: "TEXT",
+                  id: "smp/welcome",
+                  label: "Welcome",
+                  path: "variants/0",
                   language: "en",
                   before: "Try again soon.",
                   after: "Try again later.",
-                  breaks: [],
+                  issues: [],
+                  frozen: false,
                 },
               ],
-              documents: [],
+              issues: [],
             }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           )
@@ -330,7 +343,7 @@ describe("admin building blocks workspace", () => {
     // Edit EN text and observe live impact diff via /api/message-changes and live preview update.
     const enField = await source("Retry line (EN)")
     fireEvent.change(enField, { target: { value: "Try again later." } })
-    const impact = await within(retry).findByRole("region", { name: "Affected texts and documents" })
+    const impact = await within(retry).findByRole("region", { name: "Affected content" })
     expect(await within(impact).findByText("Try again later.")).toBeTruthy()
     const preview = document.querySelector<HTMLElement>("[data-slot=translations-preview-pane]")
     expect(preview?.textContent).toContain("Try again later.")

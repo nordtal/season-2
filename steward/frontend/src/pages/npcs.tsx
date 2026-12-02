@@ -419,7 +419,7 @@ function NpcList() {
     if (!deleting) return
     const target = deleting
     if (target.view) {
-      await remove.mutateAsync(target.id)
+      await remove.mutateAsync({ id: target.id, version: target.view.version })
     }
     setNpcDraft(target.id, undefined)
     setDeleting(null)

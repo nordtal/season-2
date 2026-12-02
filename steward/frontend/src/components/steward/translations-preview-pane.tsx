@@ -254,15 +254,17 @@ export function TranslationsSaveBar({
       <DocumentSaveBar
         key={open.id}
         view={docCard.view}
+        draftRevision={model.documentDraftRevision(open.id)}
         draft={documentFor(model, docCard)}
         language={editedIn(open, language)}
         onDraft={(next) =>
           model.setDocumentDraft(
             open.id,
             next && JSON.stringify(next) !== JSON.stringify(documentOf(docCard.view)) ? next : undefined,
+            docCard.view.revision,
           )
         }
-        onSaved={(sent) => model.clearDocumentDraftIfUnchanged(open.id, sent)}
+        onSaved={(sent, revision) => model.clearDocumentDraftIfUnchanged(open.id, sent, revision)}
         onSaveAndNext={onSaveAndNext}
         onSaveProblems={onDocSaveProblems}
         onJumpToPart={onJumpToDocPart}

@@ -9,16 +9,19 @@ export const ANNOUNCEMENTS_FILE = "announcements"
 
 export type StoredAnnouncementDraft = {
   document: Document
+  revision?: string
   channels: Record<string, string>
 }
 
 export type StoredSentEdit = {
   document: Document
+  revision?: string
 }
 
 export type StoredTemplateDraft = {
   name: string
   document: Document
+  revision?: string
 }
 
 type AnnouncementDraftEntry = StoredAnnouncementDraft | StoredSentEdit | StoredTemplateDraft

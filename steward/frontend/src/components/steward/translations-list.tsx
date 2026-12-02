@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 import { CaretRightIcon, PlusIcon, XIcon } from "@/components/ui/icons"
 
-import type { BlockUses, Document, TranslationBlock, TranslationStatus } from "@/lib/api"
+import type { Document, TranslationBlock, TranslationStatus, Usage } from "@/lib/api"
 import { documentId, documentOf, type PageCard } from "@/lib/documents"
 import { ENGLISH, overrideOf, packagedOf, type Language } from "@/lib/message-text"
 import { isBuildingBlock, type TextGroup } from "@/lib/text-places"
@@ -633,16 +633,11 @@ export function ItemMarks({
   model: TextsModel
   item: WorkspaceItem
   language: Language
-  uses: BlockUses | undefined
+  uses: Usage | undefined
 }) {
   const card = item.card
   const customBlock = item.customBlock
-  const customUseTotal = customBlock ? blockUseCount(customBlock.uses) : undefined
-  const useTotal =
-    customUseTotal ??
-    (uses
-      ? uses.texts.length + uses.documents.length + uses.announcements.length + uses.announcementTemplates.length
-      : undefined)
+  const useTotal = uses ? blockUseCount(uses) : undefined
   const docFor = (docCard: PageCard & { kind: "document" }): Document =>
     model.drafts[documentId(docCard.view.declaration)] ?? documentOf(docCard.view)
   const docLang: Language = card?.kind === "document" && card.view.declaration.englishOnly ? ENGLISH : language

@@ -1,3 +1,4 @@
+import { revisionOfDocument } from "@/lib/documents"
 import { Hint, StatusBadge } from "@/components/steward/status"
 import { CaretRightIcon, PaperPlaneTiltIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
@@ -98,8 +99,10 @@ export function DocumentEditor({
   foldPreviewOnPhone = false,
   hideActions = false,
   onSaved,
+  draftRevision,
 }: {
   view: DocumentView
+  draftRevision?: string
   draft: Document
   onDraft: (draft: Document | undefined) => void
   /** The language previewed, which the page holds. */
@@ -124,7 +127,7 @@ export function DocumentEditor({
   /** Omits the inline action bar and Mod+S shortcut when the workspace docks a `DocumentSaveBar` outside the scroll pane. */
   hideActions?: boolean
   /** Clears the draft snapshot that was open when a save, reset or restore began. */
-  onSaved?: (snapshot: Document) => void
+  onSaved?: (snapshot: Document, revision: string | undefined) => void
 }) {
   const save = useSaveDocument(view.declaration)
   // The same debounced draft the preview draws, so both share one drawing.
@@ -171,10 +174,10 @@ export function DocumentEditor({
   const send = useGameAction()
   function submit(document: Document | null = draft) {
     save.mutate(
-      { document, revision: view.revision },
+      { document, revision: draftRevision ?? view.revision },
       {
-        onSuccess: () => {
-          onSaved?.(draft)
+        onSuccess: (saved) => {
+          onSaved?.(draft, revisionOfDocument(saved, view.declaration))
           toast.success(t("steward.document-editor.saved", { document: name }))
         },
       },
@@ -310,7 +313,6 @@ function PartEditor({
     context.firstTextPath !== undefined &&
     path.length <= context.firstTextPath.length &&
     path.every((index, level) => context.firstTextPath?.[level] === index)
-  const [open, setOpen] = useState(added || (path.length === 1 && at === 0) || onFirstTextBranch)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (added && path.length === context.added?.length) box.current?.scrollIntoView?.({ block: "nearest" })
@@ -323,6 +325,7 @@ function PartEditor({
     focusTarget.length > 0 &&
     path.length <= focusTarget.length &&
     path.every((index, level) => focusTarget[level] === index)
+  const [open, setOpen] = useState(added || (path.length === 1 && at === 0) || onFirstTextBranch || onFocusBranch)
   if (focusSeq !== undefined && focusSeq !== seenFocusSeq) {
     setSeenFocusSeq(focusSeq)
     if (onFocusBranch) setOpen(true)

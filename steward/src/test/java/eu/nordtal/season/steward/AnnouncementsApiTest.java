@@ -36,6 +36,11 @@ class AnnouncementsApiTest extends WebTestSupport {
     private static final Document UPDATED = Document.decode("""
             {"parts": [{"type": "TEXT", "lines": [{"text": {"en": "Hello updated", "de": "Hallo aktualisiert"}}]}]}""");
 
+    @org.junit.jupiter.api.BeforeAll
+    static void installAnnouncementTemplate() throws Exception {
+        installAnnouncementFixture();
+    }
+
     private static AnnouncementBook book() {
         return AnnouncementBook.using(WebFixture.postgres.dataSource());
     }
@@ -61,6 +66,15 @@ class AnnouncementsApiTest extends WebTestSupport {
                 .filter(one -> one.get("id").getAsLong() == id)
                 .findFirst()
                 .orElseThrow(() -> new AssertionError(id + " is not among the " + list + ": " + all.body()));
+    }
+
+    private static HttpResponse<String> change(
+            final String method, final long id, final String action, final String body) throws Exception {
+        return mutate(
+                method,
+                "/api/announcements/" + id + action,
+                body,
+                book().find(id).map(row -> row.changed().toString()).orElse(Instant.EPOCH.toString()));
     }
 
     private static List<String> deliveries(final JsonObject announcement) {
@@ -126,13 +140,13 @@ class AnnouncementsApiTest extends WebTestSupport {
         final long id = book().create(HELLO, bothChannels());
         assertEquals(List.of("de UNSENT", "en UNSENT"), deliveries(find("drafts", id)));
 
-        final HttpResponse<String> sent = post("/api/announcements/" + id + "/send", "");
+        final HttpResponse<String> sent = change("POST", id, "/send", "");
         assertEquals(202, sent.statusCode(), sent.body());
         final JsonObject ids = GSON.fromJson(sent.body(), JsonObject.class).getAsJsonObject("ids");
         assertEquals(2, ids.size(), sent.body());
         assertEquals("PENDING", line(ids, "en").get("status").getAsString());
         assertEquals(List.of("de SENDING", "en SENDING"), deliveries(find("sent", id)));
-        assertEquals(409, delete(http, "/api/announcements/" + id).statusCode(), "a sent announcement stays");
+        assertEquals(409, change("DELETE", id, "", "").statusCode(), "a sent announcement stays");
 
         // Stands in for the bot: posts English with message id and fails German with reason.
         final long asked = Long.parseLong(ids.get("en").getAsString().replaceAll("\\D", ""));
@@ -155,9 +169,7 @@ class AnnouncementsApiTest extends WebTestSupport {
 
         // PUT /api/announcements/{id} refuses sent announcements; editSent dispatches EditAnnouncement.
         assertEquals(
-                409,
-                put("/api/announcements/" + id, draftJson(UPDATED, bothChannels()))
-                        .statusCode());
+                409, change("PUT", id, "", draftJson(UPDATED, bothChannels())).statusCode());
         final AnnouncementBook.Sent edited = book().editSent(
                         id,
                         UPDATED,
@@ -166,7 +178,7 @@ class AnnouncementsApiTest extends WebTestSupport {
                 .orElseThrow();
         assertEquals(List.of("en"), edited.languages());
 
-        final HttpResponse<String> retried = post("/api/announcements/" + id + "/send", "");
+        final HttpResponse<String> retried = change("POST", id, "/send", "");
         assertEquals(202, retried.statusCode(), retried.body());
         assertEquals(
                 List.of("de"),
@@ -179,6 +191,14 @@ class AnnouncementsApiTest extends WebTestSupport {
     @Test
     void duplicateScheduleAndTemplatesWorkOverHttp() throws Exception {
         final long id = book().create(HELLO, bothChannels());
+        assertEquals(
+                428,
+                mutate("PUT", "/api/announcements/" + id, draftJson(UPDATED, bothChannels()), "")
+                        .statusCode());
+        assertEquals(
+                409,
+                mutate("PUT", "/api/announcements/" + id, draftJson(UPDATED, bothChannels()), Instant.EPOCH.toString())
+                        .statusCode());
         final HttpResponse<String> duplicated = post("/api/announcements/" + id + "/duplicate", "");
         assertEquals(201, duplicated.statusCode(), duplicated.body());
         final long copyId =
@@ -188,13 +208,11 @@ class AnnouncementsApiTest extends WebTestSupport {
         final Instant future = Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.SECONDS);
         assertEquals(
                 204,
-                put("/api/announcements/" + id + "/schedule", "{\"scheduledAt\": \"" + future + "\"}")
+                change("PUT", id, "/schedule", "{\"scheduledAt\": \"" + future + "\"}")
                         .statusCode());
         assertEquals(future.toString(), find("drafts", id).get("scheduledAt").getAsString());
         assertEquals(
-                204,
-                put("/api/announcements/" + id + "/schedule", "{\"scheduledAt\": null}")
-                        .statusCode());
+                204, change("PUT", id, "/schedule", "{\"scheduledAt\": null}").statusCode());
         assertFalse(find("drafts", id).has("scheduledAt"));
 
         final long templateId = book().createTemplate("Weekly update", HELLO);
@@ -204,16 +222,69 @@ class AnnouncementsApiTest extends WebTestSupport {
         assertTrue(body.getAsJsonArray("templates").asList().stream()
                 .anyMatch(el -> el.getAsJsonObject().get("id").getAsLong() == templateId));
         assertEquals(
-                204, delete(http, "/api/announcement-templates/" + templateId).statusCode());
+                204,
+                mutate(
+                                "DELETE",
+                                "/api/announcement-templates/" + templateId,
+                                "",
+                                book().templates().stream()
+                                        .filter(row -> row.id() == templateId)
+                                        .findFirst()
+                                        .orElseThrow()
+                                        .changed()
+                                        .toString())
+                        .statusCode());
     }
 
     @Test
     void aDraftWithoutAChannelIsNotSentAndADraftIsDeleted() throws Exception {
         final long id = book().create(HELLO, Map.of());
-        assertEquals(400, post("/api/announcements/" + id + "/send", "").statusCode());
+        assertEquals(400, change("POST", id, "/send", "").statusCode());
         assertEquals(404, post("/api/announcements/999999/send", "").statusCode());
-        assertEquals(204, delete(http, "/api/announcements/" + id).statusCode());
-        assertEquals(404, delete(http, "/api/announcements/" + id).statusCode());
+        assertEquals(204, change("DELETE", id, "", "").statusCode());
+        assertEquals(404, change("DELETE", id, "", "").statusCode());
+    }
+
+    @Test
+    void scheduledPreviewsKeepTheirApprovedWordsWhenABuildingBlockChanges() throws Exception {
+        final String key = "snippets.frozen-announcement";
+        final String path = "/api/translation-blocks/" + key;
+        assertEquals(
+                200,
+                put(path, "{\"name\":\"Greeting\",\"texts\":{\"en\":\"Original wording\"}}")
+                        .statusCode());
+        final Document source = Document.decode("""
+                {"parts":[{"type":"TEXT","lines":[{"text":{"en":"{@snippets.frozen-announcement}"}}]}]}""");
+        final long id = book().create(source, Map.of("en", "222"));
+        final Instant when = Instant.now().plusSeconds(3600);
+        try {
+            assertEquals(
+                    204,
+                    change("PUT", id, "/schedule", "{\"scheduledAt\":\"" + when + "\"}")
+                            .statusCode());
+            final JsonObject approved = find("drafts", id);
+            final JsonObject previews = approved.getAsJsonObject("frozenPreviews");
+            assertTrue(previews.toString().contains("Original wording"), approved.toString());
+            final JsonObject catalog =
+                    GSON.fromJson(get("/api/translation-blocks").body(), JsonObject.class);
+            final String revision = catalog.getAsJsonArray("blocks").asList().stream()
+                    .map(com.google.gson.JsonElement::getAsJsonObject)
+                    .filter(block -> block.get("key").getAsString().equals(key))
+                    .findFirst()
+                    .orElseThrow()
+                    .get("revision")
+                    .getAsString();
+
+            assertEquals(
+                    200,
+                    mutate("PUT", path, "{\"name\":\"Greeting\",\"texts\":{\"en\":\"New wording\"}}", revision)
+                            .statusCode());
+            final JsonObject refreshed = find("drafts", id);
+            assertEquals(previews, refreshed.getAsJsonObject("frozenPreviews"));
+            assertTrue(refreshed.get("sourceChanged").getAsBoolean(), refreshed.toString());
+        } finally {
+            change("DELETE", id, "", "");
+        }
     }
 
     @Test
@@ -222,10 +293,10 @@ class AnnouncementsApiTest extends WebTestSupport {
         final Instant future = Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.SECONDS);
         assertEquals(
                 204,
-                put("/api/announcements/" + id + "/schedule", "{\"scheduledAt\": \"" + future + "\"}")
+                change("PUT", id, "/schedule", "{\"scheduledAt\": \"" + future + "\"}")
                         .statusCode());
 
-        final HttpResponse<String> refused = put("/api/announcements/" + id, draftJson(UPDATED, bothChannels()));
+        final HttpResponse<String> refused = change("PUT", id, "", draftJson(UPDATED, bothChannels()));
         assertEquals(409, refused.statusCode(), refused.body());
         assertTrue(
                 refused.body().contains("This announcement is scheduled. Cancel the schedule before editing."),
@@ -233,9 +304,7 @@ class AnnouncementsApiTest extends WebTestSupport {
         assertEquals(HELLO, book().find(id).orElseThrow().document(), "a scheduled draft stays unchanged");
 
         assertEquals(
-                204,
-                put("/api/announcements/" + id + "/schedule", "{\"scheduledAt\": null}")
-                        .statusCode());
+                204, change("PUT", id, "/schedule", "{\"scheduledAt\": null}").statusCode());
         assertTrue(book().change(id, UPDATED, bothChannels()), "an unscheduled draft can be updated");
         assertEquals(UPDATED, book().find(id).orElseThrow().document());
     }

@@ -81,6 +81,59 @@ class AdminAnnouncementsTest {
     }
 
     @Test
+    void approvedPayloadAndChannelsAreUsedAndEachMessageIdIsRecordedBeforeTheNextPost() {
+        final var approval = new eu.nordtal.season.database.announce.AnnouncementBook.FrozenDelivery(
+                "approved",
+                List.of(
+                        new eu.nordtal.season.database.announce.AnnouncementBook.FrozenTarget(
+                                "en", "222", "{\"content\":\"Hello from approval\"}"),
+                        new eu.nordtal.season.database.announce.AnnouncementBook.FrozenTarget(
+                                "de", "111", "{\"content\":\"Hallo aus der Freigabe\"}")));
+        final AdminAnnouncements service = new AdminAnnouncements(
+                _ -> {
+                    throw new AssertionError("An approved request must not read the draft");
+                },
+                (_, _) -> {
+                    throw new AssertionError("An approved request must not render again");
+                },
+                channels,
+                (_, results) -> {
+                    assertEquals(1, results.size());
+                    notedPosted.addAll(results);
+                    assertEquals(notedPosted.size(), sent.size());
+                    assertTrue(results.getFirst().messageId() != null);
+                },
+                (_, _) -> {},
+                LOG,
+                _ -> Optional.of(approval),
+                _ -> Optional.empty());
+
+        service.post(new BotRequest.PostAnnouncement(
+                7,
+                List.of(
+                        new BotRequest.PostAnnouncement.Target("en", "111"),
+                        new BotRequest.PostAnnouncement.Target("de", "111"))));
+        assertEquals(List.of("222: Hello from approval", "111: Hallo aus der Freigabe"), sent);
+    }
+
+    @Test
+    void approvedComponentsReopenUploadedImagesAndPackagedBanners() {
+        final String payload = """
+                {"components":[{"type":10,"content":"Approved text"},{"type":12,"items":[
+                    {"media":{"url":"upload://12"}},{"media":{"url":"attachment://link.png"}}]}]}""";
+        try (var message = eu.nordtal.season.discordrendering.FrozenMessage.open(payload, address -> {
+            assertEquals("upload://12", address);
+            return Optional.of(net.dv8tion.jda.api.utils.FileUpload.fromData(new byte[] {1}, "stored.png"));
+        })) {
+            final String json = message.toData().toString();
+            assertTrue(json.contains("Approved text"), json);
+            assertTrue(json.contains("attachment://stored.png"), json);
+            assertTrue(json.contains("attachment://link.png"), json);
+            assertEquals(2, message.getFiles().size());
+        }
+    }
+
+    @Test
     void eachLanguageGoesIntoTheChannelTheDraftChoseAndRecordsMessageIdOrError() {
         final BotRequest.PostAnnouncement.Answer answer = subject(Optional.of(HELLO))
                 .post(new BotRequest.PostAnnouncement(

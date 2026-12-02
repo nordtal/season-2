@@ -60,7 +60,12 @@ public interface DocumentStore {
     }
 
     /** Removes an admin's document, so the packaged one applies again, keeps that as a version, and signals. */
-    void remove(String namespace, String name, Actor actor);
+    default void remove(final String namespace, final String name, final Actor actor) {
+        remove(namespace, name, actor, _ -> true);
+    }
+
+    /** Removes the override only when the current value satisfies the precondition. */
+    boolean remove(String namespace, String name, Actor actor, Predicate<@Nullable StoredDocument> expected);
 
     /** Returns every version of a document, the newest first. */
     List<Version> versions(String namespace, String name);

@@ -1,3 +1,4 @@
+import { revisionOfDocument } from "@/lib/documents"
 import { PaperPlaneTiltIcon } from "@/components/ui/icons"
 import { useCallback, useEffect, useMemo, useState, type RefObject } from "react"
 import { toast } from "sonner"
@@ -97,12 +98,14 @@ export function DocumentSaveBar({
   onSaveProblems,
   onJumpToPart,
   saveHandleRef,
+  draftRevision,
 }: {
   view: DocumentView
+  draftRevision?: string
   draft: Document
   language: Language
   onDraft: (draft: Document | undefined) => void
-  onSaved?: (sent: Document) => void
+  onSaved?: (sent: Document, revision: string | undefined) => void
   onSaveAndNext?: () => void
   onSaveProblems?: (problems: readonly DocumentProblem[]) => void
   onJumpToPart?: (path: PartPath) => void
@@ -132,12 +135,12 @@ export function DocumentSaveBar({
       const sent = draft
       const sentKey = JSON.stringify(sent)
       save.mutate(
-        { document: sent, revision: view.revision },
+        { document: sent, revision: draftRevision ?? view.revision },
         {
-          onSuccess: () => {
+          onSuccess: (saved) => {
             setRefusedDraft(null)
             onSaveProblems?.([])
-            if (onSaved) onSaved(sent)
+            if (onSaved) onSaved(sent, revisionOfDocument(saved, view.declaration))
             else onDraft(undefined)
             toast.success(t("steward.document-editor.saved", { document: name }))
             onDone?.()
@@ -148,7 +151,7 @@ export function DocumentSaveBar({
         },
       )
     },
-    [save, view.revision, draft, onDraft, onSaved, onSaveProblems, name],
+    [save, view.revision, view.declaration, draftRevision, draft, onDraft, onSaved, onSaveProblems, name],
   )
 
   useEffect(() => {

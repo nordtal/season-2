@@ -424,7 +424,9 @@ public final class Web {
                 stack::announcementChannels,
                 () -> config.discord().guildId(),
                 clock,
-                () -> live.ring(Topic.ANNOUNCEMENTS));
+                () -> live.ring(Topic.ANNOUNCEMENTS),
+                stack.documents()::freezeAnnouncement,
+                stack.documents()::announcementSource);
     }
 
     /** Maps each topic of the live stream to the lightweight version or read that backs it. */
@@ -460,6 +462,7 @@ public final class Web {
         live.watch(Topic.COMMANDS, consoleCommands::published);
         live.watch(Topic.PACK, pack::read);
         live.watch(Topic.NPCS, versions::npcs);
+        live.watch(Topic.CONTENT, versions::content);
         live.watch(Topic.ANNOUNCEMENTS, versions::announcements);
         live.watch(Topic.BACKUP_DESTINATIONS, backupDestinations::version);
     }
@@ -516,6 +519,7 @@ public final class Web {
 
     /** Starts the web interface on {@code host} (or every interface when {@code null}) and {@code port}. */
     public Javalin start(final @Nullable String host, final int port) {
+        final EditorialWrites editorial = new EditorialWrites(data.dataSource());
         final Javalin created = Javalin.create(cfg -> {
             // Javalin's default refuses a body above a megabyte, and a document's image may be larger.
             cfg.http.maxRequestSize = DocumentsApi.IMAGE_BYTES;
@@ -525,14 +529,14 @@ public final class Web {
             registerLiveRoute(cfg);
             alerts.register(cfg, push);
             // Registers before the update routes: /api/updates/available must precede /api/updates/{id}.
-            stack.register(cfg, caller());
+            stack.register(cfg, caller(), editorial);
             deployments.register(cfg);
             backupDestinations.register(cfg);
             metrics.register(cfg);
             updates.register(cfg);
             pack.register(cfg);
-            GameRoutes.register(cfg, commands, games, inventories, announcements, gameData, consoleCommands);
-            npcs.register(cfg);
+            GameRoutes.register(cfg, commands, games, inventories, announcements, gameData, consoleCommands, editorial);
+            npcs.register(cfg, editorial);
             registerPreviewRoutes(cfg);
             guild.register(cfg);
             settings.register(cfg);

@@ -17,6 +17,7 @@ import eu.nordtal.season.messagerendering.MessageRenderer;
 import eu.nordtal.season.messages.AdminBlock;
 import eu.nordtal.season.messages.MessageOverride;
 import eu.nordtal.season.messages.Messages;
+import eu.nordtal.season.messages.PackagedTexts;
 import eu.nordtal.season.messages.Palette;
 import eu.nordtal.season.messages.Tone;
 import eu.nordtal.season.messages.Viewer;
@@ -28,12 +29,9 @@ import eu.nordtal.season.messages.document.DocumentMerge;
 import eu.nordtal.season.messages.document.DocumentSpec;
 import eu.nordtal.season.messages.document.Documents;
 import eu.nordtal.season.messages.document.Part;
-import eu.nordtal.season.messages.document.Text;
 import eu.nordtal.season.messages.document.Value;
 import eu.nordtal.season.messages.text.Filling;
 import eu.nordtal.season.messages.text.MessageCheck;
-import eu.nordtal.season.messages.text.MessageSyntaxException;
-import eu.nordtal.season.messages.text.MessageText;
 import eu.nordtal.season.settings.Colours;
 import eu.nordtal.season.settings.DatabaseSettings;
 import eu.nordtal.season.settings.SettingsException;
@@ -41,6 +39,7 @@ import eu.nordtal.season.settings.network.LanguageAndTimeSpec;
 import eu.nordtal.season.settings.network.NetworkSettings;
 import eu.nordtal.season.settings.network.SeasonSpec;
 import eu.nordtal.season.spec.Specs;
+import eu.nordtal.season.steward.EditorialRevision;
 import eu.nordtal.season.steward.PackagedCatalog;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
@@ -57,10 +56,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.TreeSet;
+import java.util.TreeMap;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -172,37 +169,8 @@ public final class DocumentsApi {
 
     public record Uploaded(long id, String address) {}
 
-    /**
-     * One save of a document, newest first.
-     *
-     * @param document what was saved, carried over to the jar's declaration, or {@code null} for the packaged one
-     */
+    /** One saved document version, with no document when the packaged one was restored. */
     public record DocumentVersion(long id, @Nullable Document document, Actor actor, Instant saved) {}
-
-    /**
-     * A document in one language that names a building block an admin changes, drawn before and after the change.
-     *
-     * @param document the admin's document, else the packaged one
-     */
-    public record BlockChange(
-            DocumentDeclaration declaration,
-            Document document,
-            String language,
-            DocumentDrawing before,
-            DocumentDrawing after) {
-
-        /** Returns each error of {@code after} that {@code before} does not have. */
-        public List<String> breaks() {
-            final Set<String> had = before.problems().stream()
-                    .filter(DocumentCheck.Problem::error)
-                    .map(DocumentCheck.Problem::text)
-                    .collect(Collectors.toSet());
-            return after.problems().stream()
-                    .filter(problem -> problem.error() && !had.contains(problem.text()))
-                    .map(DocumentCheck.Problem::text)
-                    .toList();
-        }
-    }
 
     public void list(final Context ctx) {
         ctx.json(documents());
@@ -248,54 +216,6 @@ public final class DocumentsApi {
                 components,
                 DocumentCheck.COMPONENTS,
                 problems);
-    }
-
-    /**
-     * Returns each document that names a building block of {@code keys}, in each of its languages.
-     * Each one is drawn with the stored building blocks and with {@code after}.
-     *
-     * @param after every admin's text of the block bundles once the change is written
-     */
-    List<BlockChange> blockChanges(final Set<String> keys, final Renderer after) {
-        final Renderer before = renderer(after.languages());
-        final List<BlockChange> changes = new ArrayList<>();
-        for (final DocumentView view : documents().documents()) {
-            final Document document = Objects.requireNonNullElse(view.written(), view.packaged());
-            if (!names(document, keys)) {
-                continue;
-            }
-            for (final String language : document.languages()) {
-                changes.add(new BlockChange(
-                        view.declaration(),
-                        document,
-                        language,
-                        draw(view.declaration(), document, language, before),
-                        draw(view.declaration(), document, language, after)));
-            }
-        }
-        return changes;
-    }
-
-    /** Returns whether a text of {@code document} names one of the building blocks {@code keys} itself. */
-    private static boolean names(final Document document, final Set<String> keys) {
-        return blocksOf(document).stream().anyMatch(keys::contains);
-    }
-
-    /** Returns every building block that a text of {@code document} names itself, in any language. */
-    static Set<String> blocksOf(final Document document) {
-        final Set<String> blocks = new TreeSet<>();
-        for (final Text text : document.texts()) {
-            for (final List<String> versions : text.languages().values()) {
-                for (final String version : versions) {
-                    try {
-                        blocks.addAll(MessageText.parse(version, false).blocks());
-                    } catch (final MessageSyntaxException unreadable) {
-                        // The check reports it.
-                    }
-                }
-            }
-        }
-        return blocks;
     }
 
     /**
@@ -376,7 +296,7 @@ public final class DocumentsApi {
         final DocumentDeclaration declaration = packaged.declaration();
         final TextRevisions.DocumentSave parsed = TextRevisions.parseDocumentSave(ctx);
         final Document document = parsed.document();
-        final @Nullable String expectedRevision = parsed.revision();
+        final String expectedRevision = EditorialRevision.require(parsed.revision());
         check(declaration, document);
         final boolean saved;
         try {
@@ -384,8 +304,7 @@ public final class DocumentsApi {
                     new DocumentStore.StoredDocument(
                             declaration.namespace(), declaration.name(), document, packaged.hash()),
                     actor,
-                    current -> expectedRevision == null
-                            || TextRevisions.ofDocument(current).equals(expectedRevision));
+                    current -> TextRevisions.ofDocument(current).equals(expectedRevision));
         } catch (final IllegalArgumentException missing) {
             throw new RequestRefused(
                     400, ANSWER.documentRefused(declaration.id(), String.valueOf(missing.getMessage())));
@@ -435,7 +354,14 @@ public final class DocumentsApi {
      */
     public String reset(final Context ctx, final Actor actor) {
         final DocumentDeclaration declaration = packagedOf(ctx).declaration();
-        store.remove(declaration.namespace(), declaration.name(), actor);
+        final String expected = EditorialRevision.require(ctx);
+        if (!store.remove(
+                declaration.namespace(),
+                declaration.name(),
+                actor,
+                current -> TextRevisions.ofDocument(current).equals(expected))) {
+            throw new RequestRefused(409, ANSWER.documentChanged(declaration.namespace(), declaration.name()));
+        }
         ctx.json(documents());
         return declaration.id();
     }
@@ -523,6 +449,61 @@ public final class DocumentsApi {
                 .orElse(own.document());
         final Documents.Packaged applied = new Documents.Packaged(own.declaration(), document);
         return values -> new GameDocument(drawing.game(), applied, Viewer.of(Locales.DEFAULT), values).plainLine();
+    }
+
+    /** Returns the revision of the blocks and network settings that affect previews. */
+    public String renderingRevision() {
+        final Renderer current = renderer(languages());
+        return PackagedTexts.hash(List.of(
+                TextRevisions.ofOverrides(current.blocks()),
+                Json.encode(current.adminBlocks()),
+                Json.encode(current.languages().stream().map(Locales::tag).toList()),
+                current.environment().revision()));
+    }
+
+    /** Draws the announcement in each approved channel language from a single renderer snapshot. */
+    public eu.nordtal.season.database.announce.AnnouncementBook.DeliveryDraft freezeAnnouncement(
+            final eu.nordtal.season.database.announce.AnnouncementBook.Announcement announcement) {
+        final DocumentView base = findDocument("discord", "announcement")
+                .orElseThrow(() -> new NotFoundResponse("The announcement template is unavailable."));
+        final Renderer drawing = renderer(languages());
+        final Map<String, String> payloads = new LinkedHashMap<>();
+        for (final var target : announcement.targets()) {
+            final DocumentDrawing rendered =
+                    draw(base.declaration(), announcement.document(), target.language(), drawing);
+            final List<DocumentCheck.Problem> errors = rendered.problems().stream()
+                    .filter(DocumentCheck.Problem::error)
+                    .toList();
+            if (!errors.isEmpty()) {
+                throw RequestRefused.withProblems(
+                        400,
+                        ANSWER.documentRefused(
+                                base.declaration().id(), errors.getFirst().text()),
+                        errors);
+            }
+            payloads.put(
+                    target.language(),
+                    Objects.requireNonNull(rendered.discord()).toString());
+        }
+        return new eu.nordtal.season.database.announce.AnnouncementBook.DeliveryDraft(
+                deliverySource(base, announcement.document(), drawing), payloads);
+    }
+
+    /** Returns the current revision of the template and every rendering dependency used by this announcement. */
+    public String announcementSource(final Document document) {
+        return findDocument("discord", "announcement")
+                .map(base -> deliverySource(base, document, renderer(languages())))
+                .orElse("");
+    }
+
+    private static String deliverySource(final DocumentView base, final Document document, final Renderer drawing) {
+        return PackagedTexts.hash(List.of(
+                base.revision(),
+                Json.encode(base.declaration()),
+                Json.encode(base.packaged()),
+                Json.encode(ContentDependencies.blockSources(document, drawing)),
+                drawing.environment().revision(),
+                Json.encode(drawing.languages().stream().map(Locales::tag).toList())));
     }
 
     /** Resolves building blocks and environment values in a plain-text template for {@code locale}. */
@@ -639,6 +620,16 @@ public final class DocumentsApi {
         static EnvironmentKey of(
                 final SeasonSpec season, final LanguageAndTimeSpec languageAndTime, final Map<Tone, String> colours) {
             return new EnvironmentKey(season, languageAndTime, colours);
+        }
+
+        String revision() {
+            return PackagedTexts.hash(List.of(
+                    Integer.toString(seasonNumber),
+                    seasonName,
+                    serverAddress,
+                    discordInvite,
+                    zone.getId(),
+                    Json.encode(new TreeMap<>(colours))));
         }
 
         MessageEnvironment toMessageEnvironment() {

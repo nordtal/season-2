@@ -130,6 +130,36 @@ class AnnouncementBookIntegrationTest {
     }
 
     @Test
+    void dispatchRequiresTheObservedScheduleEvenAfterReplacingItWithTheSameTimeAndActor() {
+        final TestDatabase database = TestDatabase.fresh();
+        final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final long id = steward.create(HELLO, channels("en", "222"));
+        final Instant dueAt = Instant.parse("2026-12-01T12:00:00Z");
+        final var pending = Schedule.within(Duration.ofMinutes(1));
+
+        assertTrue(steward.schedule(id, dueAt, ADMIN));
+        final AnnouncementBook.Due observed = steward.dueScheduled(dueAt).getFirst();
+        assertTrue(steward.unschedule(id));
+        assertTrue(steward.schedule(
+                id,
+                dueAt,
+                ADMIN,
+                steward.find(id).orElseThrow().changed(),
+                row -> new AnnouncementBook.DeliveryDraft("approved", Map.of("en", "{\"content\":\"Hello\"}"))));
+
+        assertTrue(steward.dispatch(observed, pending, _ -> null).isEmpty());
+        assertFalse(steward.unscheduleIf(observed));
+        final AnnouncementBook.Due replacement = steward.dueScheduled(dueAt).getFirst();
+        assertTrue(steward.dispatch(replacement, pending, _ -> {
+                    throw new AssertionError("A scheduled delivery is already approved");
+                })
+                .orElseThrow()
+                .request()
+                .isPresent());
+        assertEquals("approved", steward.delivery(id).orElseThrow().source());
+    }
+
+    @Test
     void schedulingDuplicatingAndTemplatesWorkAsExpected() {
         final TestDatabase database = TestDatabase.fresh();
         final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
@@ -142,7 +172,8 @@ class AnnouncementBookIntegrationTest {
         assertEquals(due, scheduled.scheduledAt());
         assertEquals(ADMIN, scheduled.scheduledBy());
         assertEquals(List.of(), steward.dueScheduled(due.minusSeconds(1)));
-        assertEquals(List.of(new AnnouncementBook.Due(draftId, due, ADMIN)), steward.dueScheduled(due));
+        assertEquals(
+                List.of(new AnnouncementBook.Due(draftId, due, ADMIN, scheduled.changed())), steward.dueScheduled(due));
 
         assertTrue(steward.unschedule(draftId));
         assertNull(steward.find(draftId).orElseThrow().scheduledAt());

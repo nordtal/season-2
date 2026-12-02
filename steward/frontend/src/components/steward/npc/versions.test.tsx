@@ -54,7 +54,7 @@ describe("diffNpcVersions", () => {
     }
     const v2 = versionOf(2, { npc: v2Npc, dialogue: v2Npc.dialogue })
     const diffs = diffNpcVersions(v2, v1)
-    expect(diffs.map((entry) => entry.field)).toEqual(["English name", "Equipment (HAND)", "Step step-1"])
+    expect(diffs.map((entry) => entry.field)).toEqual(["English name", "Equipment (HAND)", "Step 1"])
     expect(diffs[0]).toEqual({ field: "English name", before: "Runa", after: "Warden Runa" })
     expect(diffs[1]).toEqual({ field: "Equipment (HAND)", before: "Empty", after: "minecraft:diamond_sword" })
   })
@@ -62,7 +62,7 @@ describe("diffNpcVersions", () => {
     const changes = diffNpcVersions(withAnswer(2, "Weitergehen"), withAnswer(1, "Weiter"))
     expect(changes).toEqual([
       expect.objectContaining({
-        before: expect.stringContaining("Weiter ->"),
+        before: expect.stringContaining("Weiter →"),
         after: expect.stringContaining("Weitergehen"),
       }),
     ])

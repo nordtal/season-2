@@ -99,7 +99,7 @@ class NpcApiTest extends WebTestSupport {
             final HttpResponse<String> captured = put(npcs(id), publication(id, "Hello.", 1));
             assertEquals(200, captured.statusCode(), captured.body());
         } finally {
-            delete(http, npcs(id));
+            removeEditorial(npcs(id));
             try (var connection = postgres.dataSource().getConnection();
                     var statement = connection.createStatement()) {
                 statement.execute("DELETE FROM game_catalogue WHERE server = 'smp'");
@@ -110,7 +110,7 @@ class NpcApiTest extends WebTestSupport {
         final HttpResponse<String> accepted =
                 put(npcs(withoutCatalogue), plain.replace(id.toString(), withoutCatalogue.toString()));
         assertEquals(200, accepted.statusCode(), accepted.body());
-        delete(http, npcs(withoutCatalogue));
+        removeEditorial(npcs(withoutCatalogue));
     }
 
     @Test
@@ -122,29 +122,61 @@ class NpcApiTest extends WebTestSupport {
         final String shortText = blockWithGerman("Hallo.");
         try {
             assertEquals(200, put(leaf, tall).statusCode());
-            assertEquals(200, put(leaf, shortText).statusCode());
+            assertEquals(
+                    200, mutate("PUT", leaf, shortText, blockRevision(leaf)).statusCode());
             assertEquals(
                     200, put(nested, blockWithGerman("{@snippets.npc-leaf}")).statusCode());
             final HttpResponse<String> live =
                     put(npcs(id), publication(id, "Hello.", 0).replace("[de] Hello.", "{@snippets.npc-nested}"));
             assertEquals(200, live.statusCode(), live.body());
 
-            final HttpResponse<String> refused = put(leaf, tall);
+            final HttpResponse<String> refused = mutate("PUT", leaf, tall, blockRevision(leaf));
             assertEquals(400, refused.statusCode(), refused.body());
             assertTrue(refused.body().contains("German"), refused.body());
 
             final JsonArray versions = GSON.fromJson(get(leaf + "/versions").body(), JsonArray.class);
             assertEquals(2, versions.size());
             final long first = versions.get(1).getAsJsonObject().get("id").getAsLong();
-            final HttpResponse<String> restored = post(http, leaf + "/versions/" + first + "/restore", "");
+            final HttpResponse<String> restored =
+                    mutate("POST", leaf + "/versions/" + first + "/restore", "", blockRevision(leaf));
             assertEquals(400, restored.statusCode(), restored.body());
             assertTrue(restored.body().contains("German"), restored.body());
-            assertEquals(200, put(leaf, blockWithGerman("Hi.")).statusCode());
+            assertEquals(
+                    200,
+                    mutate("PUT", leaf, blockWithGerman("Hi."), blockRevision(leaf))
+                            .statusCode());
         } finally {
-            delete(http, npcs(id));
-            delete(http, nested);
-            delete(http, leaf);
+            removeEditorial(npcs(id));
+            removeEditorial(nested);
+            removeEditorial(leaf);
         }
+    }
+
+    private static HttpResponse<String> removeEditorial(final String path) throws Exception {
+        if (path.startsWith("/api/npcs/")) {
+            final HttpResponse<String> found = get(path);
+            final String revision = found.statusCode() == 404
+                    ? "0"
+                    : GSON.fromJson(found.body(), JsonObject.class)
+                            .get("version")
+                            .getAsString();
+            return mutate("DELETE", path, "", revision);
+        }
+        return mutate("DELETE", path, "", blockRevision(path));
+    }
+
+    private static String blockRevision(final String path) throws Exception {
+        final String key = path.substring(path.lastIndexOf('/') + 1);
+        return GSON
+                .fromJson(get("/api/translation-blocks").body(), JsonObject.class)
+                .getAsJsonArray("blocks")
+                .asList()
+                .stream()
+                .map(com.google.gson.JsonElement::getAsJsonObject)
+                .filter(row -> row.get("key").getAsString().equals(key))
+                .map(row -> row.get("revision").getAsString())
+                .findFirst()
+                .orElse("0");
     }
 
     private static String blockWithGerman(final String german) {
@@ -158,9 +190,11 @@ class NpcApiTest extends WebTestSupport {
         assertFalse(versions.get(0).getAsJsonObject().get("removal").getAsBoolean());
         assertEquals("Hello there.", greeting(versions.get(1).getAsJsonObject().getAsJsonObject("npc")));
 
-        assertEquals(204, delete(http, npcs(id)).statusCode());
+        assertEquals(428, mutate("DELETE", npcs(id), "", "").statusCode());
+        assertEquals(409, mutate("DELETE", npcs(id), "", "1").statusCode());
+        assertEquals(204, removeEditorial(npcs(id)).statusCode());
         assertEquals(404, get(npcs(id)).statusCode());
-        assertEquals(404, delete(http, npcs(id)).statusCode());
+        assertEquals(404, removeEditorial(npcs(id)).statusCode());
         final JsonArray kept = GSON.fromJson(get(npcs(id) + "/versions").body(), JsonArray.class);
         assertEquals(3, kept.size());
         assertTrue(kept.get(0).getAsJsonObject().get("removal").getAsBoolean());
@@ -252,8 +286,8 @@ class NpcApiTest extends WebTestSupport {
         assertEquals("Hello there.", greeting(npc));
 
         assertEquals(404, post(npcs(UUID.randomUUID()) + "/duplicate", "").statusCode());
-        assertEquals(204, delete(http, npcs(sourceId)).statusCode());
-        assertEquals(204, delete(http, "/api/npcs/" + copyId).statusCode());
+        assertEquals(204, removeEditorial(npcs(sourceId)).statusCode());
+        assertEquals(204, removeEditorial("/api/npcs/" + copyId).statusCode());
     }
 
     @Test

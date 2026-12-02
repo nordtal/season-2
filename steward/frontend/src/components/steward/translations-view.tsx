@@ -1,15 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { EyeIcon, EyeSlashIcon, ListIcon } from "@/components/ui/icons"
 
-import type {
-  AdminBlockDraft,
-  BlockUses,
-  DocumentList,
-  DocumentProblem,
-  MessageChanges,
-  MessageTexts,
-  Usage,
-} from "@/lib/api"
+import type { AdminBlockDraft, DocumentList, DocumentProblem, MessageChanges, MessageTexts, Usage } from "@/lib/api"
 import type { PartPath } from "@/lib/document-edit"
 import { documentOf } from "@/lib/documents"
 import { ENGLISH, overrideOf, type Language } from "@/lib/message-text"
@@ -65,7 +57,7 @@ import { Button } from "@/components/ui/button"
 /** Where the page stands: the area listed and the document or text open, each by its id. */
 export type TranslationsState = { area?: string; document?: string; text?: string }
 
-const NO_USES: BlockUses = { texts: [], documents: [], announcements: [], announcementTemplates: [] }
+const NO_USES: Usage = { texts: [], documents: [], blocks: [], announcements: [], announcementTemplates: [], npcs: [] }
 
 /**
  * Viewport-filling three-pane Translations workspace: virtualised 32 px list with filters and instant search,
@@ -497,10 +489,6 @@ export function TranslationsView({
     },
     [allItems, selectItem],
   )
-  const usesOf = (item: WorkspaceItem): BlockUses | undefined => {
-    const key = blockKey(item)
-    return key === undefined ? undefined : (texts.uses[key] ?? NO_USES)
-  }
   const resolveUsageLabel = useCallback(
     (id: string) => allItems.find((item) => item.id === id || blockKey(item) === id)?.name ?? id,
     [allItems],
@@ -516,7 +504,7 @@ export function TranslationsView({
     if (item.customBlock) return item.customBlock.uses
     const key = blockKey(item)
     if (key === undefined) return undefined
-    const fallback = { ...(texts.uses[key] ?? NO_USES), blocks: [], npcs: [] }
+    const fallback = texts.uses[key] ?? NO_USES
     return blocksCatalog.data?.blocks.find((b) => b.key === key)?.uses ?? fallback
   }
   const openBlockUsage = open ? fullUsageOf(open) : undefined
@@ -626,7 +614,7 @@ export function TranslationsView({
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <Trail labels={[open.area.label, open.section.label, ...open.trail].filter((label) => label !== "")} />
-          <ItemMarks model={model} item={open} language={previewLanguage} uses={usesOf(open)} />
+          <ItemMarks model={model} item={open} language={previewLanguage} uses={fullUsageOf(open)} />
         </div>
       </div>
 
@@ -676,6 +664,7 @@ export function TranslationsView({
                           <DocumentEditor
                             key={open.id}
                             view={card.view}
+                            draftRevision={model.documentDraftRevision(open.id)}
                             draft={documentFor(model, card)}
                             language={editedIn(open, language)}
                             languages={languages}
@@ -683,7 +672,9 @@ export function TranslationsView({
                             externalProblems={docSaveProblems}
                             focusPart={docFocusPart}
                             hideActions
-                            onSaved={(snapshot) => model.clearDocumentDraftIfUnchanged(open.id, snapshot)}
+                            onSaved={(snapshot, revision) =>
+                              model.clearDocumentDraftIfUnchanged(open.id, snapshot, revision)
+                            }
                             onDraft={(next) => {
                               setDocSaveProblems([])
                               model.setDocumentDraft(
@@ -691,6 +682,7 @@ export function TranslationsView({
                                 next && JSON.stringify(next) !== JSON.stringify(documentOf(card.view))
                                   ? next
                                   : undefined,
+                                card.view.revision,
                               )
                             }}
                           />

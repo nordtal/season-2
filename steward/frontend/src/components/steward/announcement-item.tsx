@@ -6,10 +6,10 @@ import {
   PencilSimpleIcon,
   TrashIcon,
 } from "@/components/ui/icons"
-import { useEffect, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
-import type { AnnouncementView, Document, DocumentValue, DocumentView } from "@/lib/api"
+import type { AnnouncementCreated, AnnouncementView, Document, DocumentValue, DocumentView } from "@/lib/api"
 import {
   announcementDraftKey,
   clearSavedAnnouncementDraft,
@@ -24,6 +24,7 @@ import { dateTime } from "@/lib/format"
 import { languageName } from "@/lib/language-names"
 import type { Language } from "@/lib/message-text"
 import {
+  useCreateAnnouncement,
   useDeleteAnnouncement,
   useDuplicateAnnouncement,
   useEditSentAnnouncement,
@@ -36,18 +37,16 @@ import { choice, t } from "@/lib/texts"
 import { SaveTemplateDialog, ScheduleDialog } from "@/components/steward/announcement-dialogs"
 import { DeliveryPills } from "@/components/steward/announcement-templates"
 import { AskThenAct } from "@/components/steward/ask-then-act"
+import type { PartPath } from "@/lib/document-edit"
 import { DocumentEditor } from "@/components/steward/document-editor"
 import { RequestIcon } from "@/components/steward/game-actions"
 import { Failure } from "@/components/steward/query-state"
-import { ReferencePicker } from "@/components/steward/reference-picker"
+import { ChannelField, ScheduledSourcePart } from "@/components/steward/announcement-channels"
 import { RowActions, type RowAction } from "@/components/steward/row-actions"
 import { Hint, StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Label } from "@/components/ui/label"
-
-const CHANNEL = { to: "DISCORD_TEXT_CHANNEL", optional: true } as const
 
 /** One announcement: a draft with bilingual editing and scheduling, or a sent one with target links and live Discord edits. */
 export function AnnouncementItem({
@@ -62,6 +61,7 @@ export function AnnouncementItem({
   onBack,
   onOpened,
   headerActions,
+  focusPart,
 }: {
   announcement: AnnouncementView
   template: DocumentView
@@ -74,23 +74,33 @@ export function AnnouncementItem({
   onBack: () => void
   onOpened: (id: number) => void
   headerActions?: ReactNode
+  focusPart?: { path: PartPath; seq: number }
 }) {
   const [savingTemplate, setSavingTemplate] = useState(false)
   const [templateDoc, setTemplateDoc] = useState<Document>(announcement.document)
   const duplicate = useDuplicateAnnouncement()
+  const create = useCreateAnnouncement()
+  const draft = useAnnouncementDraft(announcement.id)
+  const sentEdit = useSentAnnouncementDraft(announcement.id)
+  const working = announcement.sent ? sentEdit : announcement.scheduledAt ? undefined : draft
   const latestEdit = announcement.targets
     .map((target) => target.editedAt)
     .filter((value): value is string => Boolean(value))
     .toSorted()
     .at(-1)
 
+  const onSuccess = (made: AnnouncementCreated) => {
+    toast.success(t("steward.announcements.duplicated"))
+    onOpened(made.id)
+  }
   const handleDuplicate = () => {
-    duplicate.mutate(announcement.id, {
-      onSuccess: (made) => {
-        toast.success(t("steward.announcements.duplicated"))
-        onOpened(made.id)
-      },
-    })
+    if (working) {
+      const channels =
+        !announcement.sent && !announcement.scheduledAt && draft ? draft.channels : channelsOf(announcement)
+      create.mutate({ document: working.document, channels }, { onSuccess })
+    } else {
+      duplicate.mutate(announcement.id, { onSuccess })
+    }
   }
 
   return (
@@ -125,21 +135,22 @@ export function AnnouncementItem({
           )}
         </div>
       </div>
-      {duplicate.error ? (
+      {duplicate.error || create.error ? (
         <div className="px-4 pt-3">
-          <Failure error={duplicate.error} write />
+          <Failure error={duplicate.error ?? create.error} write />
         </div>
       ) : null}
       {announcement.sent ? (
         <SentItem
           announcement={announcement}
+          focusPart={focusPart}
           template={template}
           globals={globals}
           guildId={guildId}
           languages={languages}
           language={language}
           onLanguage={onLanguage}
-          duplicating={duplicate.isPending}
+          duplicating={duplicate.isPending || create.isPending}
           onDuplicate={handleDuplicate}
           onSaveTemplate={(doc) => {
             setTemplateDoc(doc)
@@ -149,12 +160,13 @@ export function AnnouncementItem({
       ) : (
         <DraftItem
           announcement={announcement}
+          focusPart={focusPart}
           template={template}
           globals={globals}
           languages={languages}
           language={language}
           onLanguage={onLanguage}
-          duplicating={duplicate.isPending}
+          duplicating={duplicate.isPending || create.isPending}
           onDuplicate={handleDuplicate}
           onSaveTemplate={(doc) => {
             setTemplateDoc(doc)
@@ -184,6 +196,7 @@ function DraftItem({
   onDuplicate,
   onSaveTemplate,
   onDeleted,
+  focusPart,
 }: {
   announcement: AnnouncementView
   template: DocumentView
@@ -195,21 +208,16 @@ function DraftItem({
   onDuplicate: () => void
   onSaveTemplate: (doc: Document) => void
   onDeleted: () => void
+  focusPart?: { path: PartPath; seq: number }
 }) {
-  const stored = useAnnouncementDraft(announcement.id)
+  const workingDraft = useAnnouncementDraft(announcement.id)
+  const stored = announcement.scheduledAt ? undefined : workingDraft
   const serverChannels = channelsOf(announcement)
   const document = stored?.document ?? announcement.document
   const channels = stored?.channels ?? serverChannels
   const [asking, setAsking] = useState(false)
   const [scheduling, setScheduling] = useState(false)
   const [deleting, setDeleting] = useState(false)
-
-  // Clear local draft edits when an announcement transitions to scheduled externally.
-  useEffect(() => {
-    if (announcement.scheduledAt && stored !== undefined) {
-      setAnnouncementDraft(announcement.id, undefined)
-    }
-  }, [announcement.id, announcement.scheduledAt, stored])
 
   const save = useSaveAnnouncement()
   const remove = useDeleteAnnouncement()
@@ -226,15 +234,23 @@ function DraftItem({
     if (!save.isPending && same(nextDocument, announcement.document) && same(nextChannels, serverChannels)) {
       setAnnouncementDraft(announcement.id, undefined)
     } else {
-      setAnnouncementDraft(announcement.id, { document: nextDocument, channels: nextChannels })
+      setAnnouncementDraft(announcement.id, {
+        document: nextDocument,
+        channels: nextChannels,
+        revision: stored?.revision ?? announcement.changed,
+      })
     }
   }
 
   const discard = () => setAnnouncementDraft(announcement.id, undefined)
   const saved = async () => {
-    const submitted = { document, channels }
-    await save.mutateAsync({ id: announcement.id, draft: submitted })
-    clearSavedAnnouncementDraft(announcementDraftKey(announcement.id), submitted)
+    const revision = await save.mutateAsync({
+      id: announcement.id,
+      draft: { document, channels },
+      revision: stored?.revision ?? announcement.changed,
+    })
+    clearSavedAnnouncementDraft(announcementDraftKey(announcement.id), stored)
+    return revision
   }
   const openSchedule = () => {
     schedule.reset()
@@ -242,7 +258,7 @@ function DraftItem({
   }
   const cancelSchedule = () => {
     void schedule
-      .mutateAsync({ id: announcement.id, schedule: { scheduledAt: undefined } })
+      .mutateAsync({ id: announcement.id, revision: announcement.changed, schedule: { scheduledAt: undefined } })
       .then(() => toast.success(t("steward.announcements.schedule-cleared")))
       .catch(() => {})
   }
@@ -288,6 +304,14 @@ function DraftItem({
                 />
               </div>
               <p className="text-caption text-muted-foreground">{t("steward.announcements.scheduled-locked")}</p>
+              {focusPart ? (
+                <ScheduledSourcePart document={announcement.document} path={focusPart.path} language={language} />
+              ) : null}
+              {announcement.sourceChanged ? (
+                <p role="status" className="text-caption text-warning">
+                  {t("steward.announcements.delivery-source-changed")}
+                </p>
+              ) : null}
             </div>
           ) : (
             <DocumentEditor
@@ -296,6 +320,7 @@ function DraftItem({
               language={language}
               languages={languages}
               globals={globals}
+              focusPart={focusPart}
               onActiveLanguage={onLanguage}
               onDraft={(next) => (next ? updateDraft(next, channels) : discard())}
               foldPreviewOnPhone
@@ -335,8 +360,8 @@ function DraftItem({
         action={t("steward.announcements.send-short")}
         acting={t("steward.form.waiting")}
         act={async () => {
-          if (changed && !scheduled) await saved()
-          await send.mutateAsync(announcement.id)
+          const revision = changed && !scheduled ? await saved() : announcement.changed
+          await send.mutateAsync({ id: announcement.id, revision })
         }}
       />
       <ScheduleDialog
@@ -353,8 +378,12 @@ function DraftItem({
           save.reset()
         }}
         onSchedule={async (scheduledAt) => {
-          if (changed && !scheduled) await saved()
-          await schedule.mutateAsync({ id: announcement.id, schedule: { scheduledAt: scheduledAt ?? undefined } })
+          const revision = changed && !scheduled ? await saved() : announcement.changed
+          await schedule.mutateAsync({
+            id: announcement.id,
+            revision,
+            schedule: { scheduledAt: scheduledAt ?? undefined },
+          })
           toast.success(
             scheduledAt ? t("steward.announcements.schedule-set") : t("steward.announcements.schedule-cleared"),
           )
@@ -368,13 +397,16 @@ function DraftItem({
         action={t("steward.announcements.delete")}
         destructive
         act={() =>
-          remove.mutateAsync(announcement.id, {
-            onSuccess: () => {
-              setAnnouncementDraft(announcement.id, undefined)
-              toast.success(t("steward.announcements.deleted"))
-              onDeleted()
+          remove.mutateAsync(
+            { id: announcement.id, revision: announcement.changed },
+            {
+              onSuccess: () => {
+                setAnnouncementDraft(announcement.id, undefined)
+                toast.success(t("steward.announcements.deleted"))
+                onDeleted()
+              },
             },
-          })
+          )
         }
       />
     </div>
@@ -573,6 +605,7 @@ function SentItem({
   duplicating,
   onDuplicate,
   onSaveTemplate,
+  focusPart,
 }: {
   announcement: AnnouncementView
   template: DocumentView
@@ -584,9 +617,10 @@ function SentItem({
   duplicating: boolean
   onDuplicate: () => void
   onSaveTemplate: (doc: Document) => void
+  focusPart?: { path: PartPath; seq: number }
 }) {
   const storedEdit = useSentAnnouncementDraft(announcement.id)
-  const [editing, setEditing] = useState(() => storedEdit !== undefined)
+  const [editing, setEditing] = useState(() => storedEdit !== undefined || focusPart !== undefined)
   const document = storedEdit?.document ?? announcement.document
   const edit = useEditSentAnnouncement()
   const send = useSendAnnouncement()
@@ -602,16 +636,19 @@ function SentItem({
     if (!next || (!edit.isPending && same(next, announcement.document))) {
       setSentAnnouncementDraft(announcement.id, undefined)
     } else {
-      setSentAnnouncementDraft(announcement.id, { document: next })
+      setSentAnnouncementDraft(announcement.id, {
+        document: next,
+        revision: storedEdit?.revision ?? announcement.changed,
+      })
     }
   }
 
   const submitEdit = () => {
     edit.mutate(
-      { id: announcement.id, draft: { document, channels } },
+      { id: announcement.id, draft: { document, channels }, revision: storedEdit?.revision ?? announcement.changed },
       {
         onSuccess: () => {
-          if (clearSavedAnnouncementDraft(sentAnnouncementDraftKey(announcement.id), { document })) {
+          if (clearSavedAnnouncementDraft(sentAnnouncementDraftKey(announcement.id), storedEdit)) {
             setEditing(false)
           }
           toast.success(t("steward.announcements.updated-discord"))
@@ -683,6 +720,7 @@ function SentItem({
             languages={languages}
             globals={globals}
             onActiveLanguage={onLanguage}
+            focusPart={focusPart}
             onDraft={updateEdit}
             renderActions={(refused) => (
               <span className="ml-auto flex flex-wrap items-center gap-2">
@@ -731,7 +769,7 @@ function SentItem({
                   type="button"
                   aria-invalid={send.isError || undefined}
                   disabled={send.isPending}
-                  onClick={() => send.mutate(announcement.id)}
+                  onClick={() => send.mutate({ id: announcement.id, revision: announcement.changed })}
                 >
                   <RequestIcon request={send} icon={TERM_ICON.announcement} />
                   {t("steward.announcements.retry", { languages: open.map(languageName).join(", ") })}
@@ -744,41 +782,6 @@ function SentItem({
           </div>
         )}
       </div>
-    </div>
-  )
-}
-
-function ChannelField({
-  tag,
-  channel,
-  disabled,
-  onChange,
-}: {
-  tag: string
-  channel: string
-  disabled: boolean
-  onChange: (channel: string) => void
-}) {
-  const id = `announcement-channel-${tag}`
-  const label = t("steward.announcements.channel", { language: languageName(tag) })
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <ReferencePicker
-        id={id}
-        label={label}
-        reference={CHANNEL}
-        values={channel === "" ? [] : [channel]}
-        multi={false}
-        disabled={disabled}
-        typed={null}
-        face={
-          channel === "" ? (
-            <span className="text-muted-foreground">{t("steward.announcements.no-channel")}</span>
-          ) : undefined
-        }
-        onChange={(values) => onChange(values[0] ?? "")}
-      />
     </div>
   )
 }

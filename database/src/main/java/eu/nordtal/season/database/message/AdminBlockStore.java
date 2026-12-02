@@ -7,6 +7,7 @@ import eu.nordtal.season.messages.AdminBlock;
 import eu.nordtal.season.messages.Messages;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
@@ -38,6 +39,9 @@ public interface AdminBlockStore {
 
     /** Deletes {@code key}, records a deletion version and signals {@link Channel#MESSAGES}. */
     void remove(String key, Actor actor);
+
+    /** Returns the latest version id of each block, including removals. */
+    Map<String, Long> revisions();
 
     /** Returns every version of {@code key}, newest first. */
     List<Version> versions(String key);

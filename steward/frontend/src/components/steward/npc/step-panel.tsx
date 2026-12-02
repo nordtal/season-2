@@ -97,9 +97,11 @@ export type Edit = (change: (npc: Npc) => Npc, options?: { coalesce?: string }) 
 
 export type Measured = Map<string, NpcTextMeasurement> | undefined
 
-/** The name of a menu as the picker lists it: its hint in English, or its key while smp has not registered it. */
-export function menuName(menus: NpcMenu[], key: string): string {
-  return menus.find((menu) => menu.key === key)?.hint.en.trim() || key
+/** The name of a menu as the picker lists it: its localized hint, or a label from its key. */
+export function menuName(menus: NpcMenu[], key: string, language: Language = "en"): string {
+  const hint = menus.find((menu) => menu.key === key)?.hint
+  const label = key.split(":").at(-1)?.replaceAll(/[-_]/g, " ") ?? key
+  return hint?.[language].trim() || hint?.en.trim() || label.charAt(0).toUpperCase() + label.slice(1)
 }
 
 /** A heading of a section, with the actions that belong to it. */

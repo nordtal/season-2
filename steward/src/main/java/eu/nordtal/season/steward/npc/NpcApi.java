@@ -13,6 +13,8 @@ import eu.nordtal.season.database.npc.NpcSkin;
 import eu.nordtal.season.database.npc.NpcStore;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.messages.Messages;
+import eu.nordtal.season.steward.EditorialRevision;
+import eu.nordtal.season.steward.EditorialWrites;
 import eu.nordtal.season.steward.auth.DiscordAuth;
 import eu.nordtal.season.steward.auth.Gate;
 import eu.nordtal.season.steward.journal.Journaled;
@@ -100,7 +102,7 @@ public final class NpcApi {
     public record NpcView(Npc npc, int version) {}
 
     /** A publication: the whole NPC, and the version its editor read, 0 for a new NPC. */
-    public record NpcPublication(Npc npc, int version) {}
+    public record NpcPublication(Npc npc, @Nullable Integer version) {}
 
     /**
      * One version, numbered from 1 for the first.
@@ -152,11 +154,13 @@ public final class NpcApi {
             throw new BadRequestResponse("the NPC's id differs from the one in the path");
         }
         final Npc npc = checked(publication.npc());
-        if (!store.publish(npc, accounts.apply(ctx).actor(), publication.version())) {
+        final @Nullable Integer supplied = publication.version();
+        final int version = supplied == null ? Math.toIntExact(EditorialRevision.number(ctx)) : supplied;
+        if (!store.publish(npc, accounts.apply(ctx).actor(), version)) {
             throw new RequestRefused(409, ANSWER.npcChanged(npc.name().en()), "NPC_CHANGED", false);
         }
         Journaling.line(ctx, null, null);
-        log.info("npc published: npc={} version={}", id, publication.version() + 1);
+        log.info("npc published: npc={} version={}", id, version + 1);
         ctx.json(view(id));
     }
 
@@ -200,8 +204,10 @@ public final class NpcApi {
     /** {@code DELETE /api/npcs/{id}}: removes the NPC from the game, keeping its versions. */
     public void remove(final Context ctx) {
         final UUID id = id(ctx);
-        found(id);
-        store.remove(id, accounts.apply(ctx).actor());
+        final Npc npc = found(id);
+        if (!store.remove(id, accounts.apply(ctx).actor(), Math.toIntExact(EditorialRevision.number(ctx)))) {
+            throw new RequestRefused(409, ANSWER.npcChanged(npc.name().en()), "NPC_CHANGED", false);
+        }
         Journaling.line(ctx, null, null);
         ctx.status(204);
     }
@@ -336,13 +342,18 @@ public final class NpcApi {
         ctx.result(Base64.getDecoder().decode(artwork.png()));
     }
 
-    public void register(final JavalinConfig cfg) {
+    public void register(final JavalinConfig cfg, final EditorialWrites editorial) {
         cfg.routes.get("/api/npcs", this::list, Gate.KEY_HELD);
         cfg.routes.get("/api/npcs/{id}", this::read, Gate.KEY_HELD);
-        cfg.routes.put("/api/npcs/{id}", this::publish, Gate.KEY_HELD, Journaled.as(JournalAction.SAVE_NPC));
+        cfg.routes.put(
+                "/api/npcs/{id}", editorial.lock(this::publish), Gate.KEY_HELD, Journaled.as(JournalAction.SAVE_NPC));
         cfg.routes.post(
-                "/api/npcs/{id}/duplicate", this::duplicate, Gate.KEY_HELD, Journaled.as(JournalAction.SAVE_NPC));
-        cfg.routes.delete("/api/npcs/{id}", this::remove, Gate.KEY_HELD, Journaled.as(JournalAction.REMOVE_NPC));
+                "/api/npcs/{id}/duplicate",
+                editorial.lock(this::duplicate),
+                Gate.KEY_HELD,
+                Journaled.as(JournalAction.SAVE_NPC));
+        cfg.routes.delete(
+                "/api/npcs/{id}", editorial.lock(this::remove), Gate.KEY_HELD, Journaled.as(JournalAction.REMOVE_NPC));
         cfg.routes.get("/api/npcs/{id}/versions", this::versions, Gate.KEY_HELD);
         cfg.routes.get("/api/npc-menus", this::menus, Gate.KEY_HELD);
         cfg.routes.post("/api/npc-text/measure", this::measure, Gate.KEY_HELD, Unjournaled.SHOWN_TO_ONESELF);

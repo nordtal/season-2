@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router"
 import { useCallback, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
-import type { AdminBlock, DocumentDrawing, MessageChanges, Usage } from "@/lib/api"
+import type { AdminBlock, Impact, MessageChanges, Usage } from "@/lib/api"
 import { titleOf } from "@/lib/announcements"
 import { dateTime } from "@/lib/format"
 import type { Language } from "@/lib/message-text"
@@ -16,7 +16,7 @@ import {
   useSaveMessageTexts,
   useTranslationBlockVersions,
 } from "@/lib/queries"
-import { message, t } from "@/lib/texts"
+import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 import { Actor } from "@/components/steward/entity"
 import { Failure } from "@/components/steward/query-state"
@@ -28,161 +28,99 @@ export function blockUseCount(uses: Usage): number {
   return (
     uses.texts.length +
     uses.documents.length +
-    uses.blocks.length +
+    (uses.blocks?.length ?? 0) +
     uses.announcements.length +
     (uses.announcementTemplates?.length ?? 0) +
     (uses.npcs?.length ?? 0)
   )
 }
 
-const TAG_PATTERN = /<[^>]+>/g
-
-function stripMarkup(line: string): string {
-  return line.replace(TAG_PATTERN, "").trim()
+function impactHref(item: Impact): string | undefined {
+  const search = new URLSearchParams({ field: item.path, lang: item.language })
+  if (item.consumer === "NPC") return `/npcs/${encodeURIComponent(item.id)}?${search}`
+  if (item.consumer === "ANNOUNCEMENT" || item.consumer === "TEMPLATE") {
+    search.set(item.consumer === "ANNOUNCEMENT" ? "announcement" : "template", item.id)
+    return `/announcements?${search}`
+  }
+  if (item.consumer === "DOCUMENT" && item.id === "discord/announcement") {
+    search.set("template", "base")
+    return `/announcements?${search}`
+  }
+  return undefined
 }
 
-function collectDiscordText(node: unknown, out: string[]): void {
-  if (!node || typeof node !== "object") return
-  if (Array.isArray(node)) {
-    for (const item of node) collectDiscordText(item, out)
-    return
-  }
-  const entries = Object.entries(node)
-  for (const [key, value] of entries) {
-    if (
-      (key === "title" || key === "name" || key === "content" || key === "label" || key === "placeholder") &&
-      typeof value === "string" &&
-      value.trim() !== ""
-    ) {
-      out.push(value.trim())
-    }
-  }
-  for (const [key, value] of entries) {
-    if (key === "components" || key === "component" || key === "accessory" || key === "options") {
-      collectDiscordText(value, out)
-    }
-  }
-}
-
-/** Extracts plain readable lines from a rendered `DocumentDrawing` for before/after impact comparison. */
-export function drawingSummary(drawing: DocumentDrawing): string {
-  if (drawing.game && drawing.game.length > 0) {
-    return drawing.game.map(stripMarkup).filter(Boolean).join("\n")
-  }
-  if (drawing.menu) {
-    const lines = [
-      stripMarkup(drawing.menu.title),
-      ...drawing.menu.parts.flatMap((part) => part.lines.map(stripMarkup)),
-    ].filter(Boolean)
-    return lines.join("\n")
-  }
-  if (drawing.discord) {
-    const lines: string[] = []
-    collectDiscordText(drawing.discord, lines)
-    return lines.join("\n")
-  }
-  return ""
-}
-
-/** Live impact diff for a dirty packaged or admin building block via `POST /api/message-changes`. */
+/** Shows the rendered effect of a block edit on each field that uses it. */
 export function BlockImpactDiff({ payload }: { payload: MessageChanges | { adminBlock: AdminBlock } | null }) {
   const impact = useMessageChanges(payload)
   if (!payload) return null
   const data = impact.data
-  const texts = (data?.texts ?? []).filter((item) => item.before !== item.after || item.breaks.length > 0)
-  const documents = (data?.documents ?? [])
-    .map((item) => {
-      const beforeErrors = new Set(item.before.problems.filter((p) => p.error).map((p) => p.text))
-      const addedErrors = item.after.problems.filter((p) => p.error && !beforeErrors.has(p.text))
-      const beforeText = drawingSummary(item.before)
-      const afterText = drawingSummary(item.after)
-      return { item, addedErrors, beforeText, afterText }
-    })
-    .filter(({ beforeText, afterText, addedErrors }) => beforeText !== afterText || addedErrors.length > 0)
-  const empty = data !== undefined && texts.length === 0 && documents.length === 0
-
+  const items = data?.impacts ?? []
+  const problems = data?.issues ?? []
   return (
     <section aria-label={t("steward.texts.block-impact")} className="flex min-w-0 flex-col gap-2 rounded-md border p-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-label font-medium text-foreground">{t("steward.texts.block-impact")}</h3>
         {data ? (
           <Badge variant="outline" className="h-4 px-1.5 text-badge tabular-nums text-muted-foreground">
-            {texts.length + documents.length}
+            {items.length}
           </Badge>
         ) : null}
       </div>
       {impact.error ? <Failure error={impact.error} /> : null}
-      {empty ? <p className="text-caption text-muted-foreground">{t("steward.texts.block-impact-none")}</p> : null}
-      {texts.length > 0 ? (
-        <ul className="flex flex-col divide-y border-t">
-          {texts.map((item, index) => (
-            <li key={`${item.bundle}/${item.key}/${item.language}/${index}`} className="flex flex-col gap-1 py-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-mono text-caption text-foreground">
-                  {item.bundle}/{item.key}
-                </span>
-                <Badge variant="outline" className="h-4 px-1 text-badge text-muted-foreground">
-                  {item.language.toUpperCase()}
-                </Badge>
-              </div>
-              <div className="grid grid-cols-1 gap-1.5 text-caption sm:grid-cols-2">
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-badge text-muted-foreground">{t("steward.texts.block-impact-before")}</span>
-                  <span className="break-words text-muted-foreground">{item.before}</span>
-                </div>
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-badge text-muted-foreground">{t("steward.texts.block-impact-after")}</span>
-                  <span className="break-words text-foreground">{item.after}</span>
-                </div>
-              </div>
-              {item.breaks.length > 0 ? (
-                <ul className="flex flex-col gap-0.5 text-caption text-destructive">
-                  {item.breaks.map((problem, problemIndex) => (
-                    <li key={problemIndex}>{message(problem)}</li>
-                  ))}
-                </ul>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+      {data && items.length === 0 && problems.length === 0 ? (
+        <p className="text-caption text-muted-foreground">{t("steward.texts.block-impact-none")}</p>
       ) : null}
-      {documents.length > 0 ? (
+      {problems.length > 0 ? <ImpactIssues issues={problems} /> : null}
+      {items.length > 0 ? (
         <ul className="flex flex-col divide-y border-t">
-          {documents.map(({ item, addedErrors, beforeText, afterText }, index) => (
-            <li
-              key={`${item.declaration.namespace}/${item.declaration.name}/${item.language}/${index}`}
-              className="flex flex-col gap-1 py-2"
-            >
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-caption font-medium text-foreground">{item.declaration.title}</span>
-                <Badge variant="outline" className="h-4 px-1 text-badge text-muted-foreground">
-                  {item.language.toUpperCase()}
-                </Badge>
-              </div>
-              {beforeText !== "" || afterText !== "" ? (
+          {items.map((item) => {
+            const href = impactHref(item)
+            return (
+              <li
+                key={`${item.consumer}/${item.id}/${item.path}/${item.language}`}
+                className="flex flex-col gap-1 py-2"
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {href ? (
+                    <a href={href} className="text-caption font-medium text-foreground underline">
+                      {item.label}
+                    </a>
+                  ) : (
+                    <span className="text-caption font-medium text-foreground">{item.label}</span>
+                  )}
+                  <Badge variant="outline" className="h-4 px-1 text-badge text-muted-foreground">
+                    {item.language.toUpperCase()}
+                  </Badge>
+                  {item.frozen ? <Badge variant="secondary">{t("steward.announcements.delivery-frozen")}</Badge> : null}
+                </div>
+                <span className="break-all font-mono text-caption text-muted-foreground">{item.path}</span>
                 <div className="grid grid-cols-1 gap-1.5 text-caption sm:grid-cols-2">
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <span className="text-badge text-muted-foreground">{t("steward.texts.block-impact-before")}</span>
-                    <span className="break-words whitespace-pre-wrap text-muted-foreground">{beforeText}</span>
+                    <span className="break-words whitespace-pre-wrap text-muted-foreground">{item.before}</span>
                   </div>
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <span className="text-badge text-muted-foreground">{t("steward.texts.block-impact-after")}</span>
-                    <span className="break-words whitespace-pre-wrap text-foreground">{afterText}</span>
+                    <span className="break-words whitespace-pre-wrap text-foreground">{item.after}</span>
                   </div>
                 </div>
-              ) : null}
-              {addedErrors.length > 0 ? (
-                <ul className="flex flex-col gap-0.5 text-caption text-destructive">
-                  {addedErrors.map((problem, problemIndex) => (
-                    <li key={problemIndex}>{problem.text}</li>
-                  ))}
-                </ul>
-              ) : null}
-            </li>
-          ))}
+                {item.issues.length > 0 ? <ImpactIssues issues={item.issues} /> : null}
+              </li>
+            )
+          })}
         </ul>
       ) : null}
     </section>
+  )
+}
+
+function ImpactIssues({ issues }: { issues: string[] }) {
+  return (
+    <ul className="flex flex-col gap-0.5 text-caption text-destructive">
+      {issues.map((problem, index) => (
+        <li key={index}>{problem}</li>
+      ))}
+    </ul>
   )
 }
 
@@ -340,7 +278,15 @@ function VersionRow({
 }
 
 /** Version history and one-click restore for an admin building block (`snippets.*`). */
-export function AdminBlockVersions({ blockKey, onRestored }: { blockKey: string; onRestored?: () => void }) {
+export function AdminBlockVersions({
+  blockKey,
+  revision,
+  onRestored,
+}: {
+  blockKey: string
+  revision?: string
+  onRestored?: () => void
+}) {
   const [open, setOpen] = useState(false)
   const versions = useTranslationBlockVersions(blockKey, open)
   const restore = useRestoreTranslationBlockVersion()
@@ -370,10 +316,11 @@ export function AdminBlockVersions({ blockKey, onRestored }: { blockKey: string;
             <VersionRow
               key={version.id}
               live={index === 0}
-              disabled={restore.isPending}
+              disabled={restore.isPending || !revision}
               onRestore={() =>
+                revision &&
                 restore.mutate(
-                  { key: blockKey, id: version.id },
+                  { key: blockKey, id: version.id, revision },
                   {
                     onSuccess: () => {
                       toast.success(t("steward.texts.block-saved", { block: blockKey }))

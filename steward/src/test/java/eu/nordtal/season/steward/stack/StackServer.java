@@ -94,7 +94,11 @@ public final class StackServer {
                     cfg.jsonMapper(new JavalinGson(Json.gson(), true));
                     cfg.startup.showJavalinBanner = false;
                     ErrorHandlers.install(cfg, WebTexts.load().messages(), Messages.load("messages/database"));
-                    api.register(cfg, ALWAYS);
+                    api.register(
+                            cfg,
+                            ALWAYS,
+                            new eu.nordtal.season.steward.EditorialWrites(
+                                    TestDatabase.fresh().dataSource()));
                 })
                 .start("127.0.0.1", port);
     }

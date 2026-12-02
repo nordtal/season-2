@@ -143,6 +143,17 @@ export function DocumentPreview({
   )
 }
 
+/** Displays the approved components stored with a scheduled announcement. */
+export function FrozenDiscordPreview({ payload, language }: { payload: Record<string, unknown>; language: Language }) {
+  return (
+    <DiscordMessage>
+      <div className="mt-1 flex max-w-[480px] flex-col gap-2">
+        <Drawn shape="MESSAGE" discord={payload} language={language} />
+      </div>
+    </DiscordMessage>
+  )
+}
+
 const unfilled = (name: string) => `{${name}}`
 
 /** A chest row's slots, as `SlotGeometry.COLUMNS` counts them. */

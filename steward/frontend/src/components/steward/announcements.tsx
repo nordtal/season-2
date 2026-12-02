@@ -20,7 +20,7 @@ import { BaseTemplateItem, TemplateItem, useBaseTemplateDraft } from "@/componen
 import { LanguageToggle } from "@/components/steward/document-fields"
 import { EmptyState } from "@/components/steward/empty-state"
 import { SearchField } from "@/components/steward/filter-bar"
-import { DocumentPreview } from "@/components/steward/message-editor/document-preview"
+import { DocumentPreview, FrozenDiscordPreview } from "@/components/steward/message-editor/document-preview"
 import { Failure, QueryState } from "@/components/steward/query-state"
 import { Segmented } from "@/components/steward/segmented"
 import { SplitView } from "@/components/steward/split-view"
@@ -58,7 +58,11 @@ function selectionKey(selection: AnnouncementSelection | undefined): string | un
 export function Announcements({
   selected,
   onSelect,
+  field,
+  initialLanguage,
 }: {
+  field?: string
+  initialLanguage?: Language
   selected?: AnnouncementSelection
   onSelect?: (next: AnnouncementSelection | undefined, replace?: boolean) => void
 } = {}) {
@@ -66,7 +70,14 @@ export function Announcements({
   return (
     <QueryState query={announcements} rows={4}>
       {(list) => (
-        <AnnouncementsView list={list} fetching={announcements.isFetching} selected={selected} onSelect={onSelect} />
+        <AnnouncementsView
+          list={list}
+          fetching={announcements.isFetching}
+          selected={selected}
+          onSelect={onSelect}
+          field={field}
+          initialLanguage={initialLanguage}
+        />
       )}
     </QueryState>
   )
@@ -77,7 +88,11 @@ function AnnouncementsView({
   fetching,
   selected,
   onSelect,
+  field,
+  initialLanguage,
 }: {
+  field?: string
+  initialLanguage?: Language
   list: AnnouncementList
   fetching: boolean
   selected?: AnnouncementSelection
@@ -103,7 +118,7 @@ function AnnouncementsView({
     },
     [onSelect],
   )
-  const [language, setLanguage] = useState<Language>(ENGLISH)
+  const [language, setLanguage] = useState<Language>(initialLanguage ?? ENGLISH)
   const [query, setQuery] = useState("")
   const create = useCreateAnnouncement()
   const [createSource, setCreateSource] = useState<string>()
@@ -137,6 +152,10 @@ function AnnouncementsView({
   const activeTemplate = resolved?.kind === "template" ? templates.find((each) => each.id === resolved.id) : undefined
   const activeBase = resolved?.kind === "base" && template ? template : undefined
 
+  const focusPart = useMemo(() => {
+    const path = [...(field ?? "").matchAll(/(?:^|\/)parts\/(\d+)/g)].map((match) => Number(match[1]))
+    return path.length > 0 ? { path, seq: 1 } : undefined
+  }, [field])
   const resolvedKey = selectionKey(resolved)
   const mobileScreen = resolvedKey ? ((mobileTab?.key === openKey ? mobileTab?.screen : undefined) ?? "EDITOR") : "LIST"
   const selectItem = (next: AnnouncementSelection) => {
@@ -414,6 +433,7 @@ function AnnouncementsView({
           setMobileTab({ key: undefined, screen: "LIST" })
         }}
         onOpened={(id) => selectItem({ kind: "announcement", id })}
+        focusPart={focusPart}
         headerActions={
           <>
             {headerControls}
@@ -433,11 +453,12 @@ function AnnouncementsView({
         defaultChannels={defaultChannels}
         creating={create.isPending}
         createError={createSource === resolvedKey ? create.error : undefined}
-        onUseTemplate={(draft) => startNew(draft, resolvedKey)}
+        onUseTemplate={(draft) => startNew({ ...draft, sourceTemplate: activeTemplate.id }, resolvedKey)}
         onDeleted={() => {
           setOpen(undefined)
           setMobileTab({ key: undefined, screen: "LIST" })
         }}
+        focusPart={focusPart}
         headerActions={
           <>
             {headerControls}
@@ -457,6 +478,7 @@ function AnnouncementsView({
         creating={create.isPending}
         createError={createSource === resolvedKey ? create.error : undefined}
         onUseTemplate={(draft) => startNew(draft, resolvedKey)}
+        focusPart={focusPart}
         headerActions={
           <>
             {headerControls}
@@ -470,21 +492,33 @@ function AnnouncementsView({
       </div>
     )
 
+  const frozen = activeAnnouncement?.frozenPreviews
+  const frozenLanguage = frozen && (language in frozen ? language : Object.keys(frozen)[0])
   const previewPaneContent =
     template && previewDocument ? (
       <div data-slot="announcements-preview-pane" className="flex h-full min-h-0 flex-col bg-background">
         <div className="flex h-page-head shrink-0 items-center justify-between gap-2 border-b border-border px-4">
-          <span className="text-label font-medium text-foreground">{t("steward.texts.live-preview")}</span>
-          <LanguageToggle languages={languages} language={language} onLanguage={setLanguage} />
+          <span className="text-label font-medium text-foreground">
+            {frozen ? t("steward.announcements.delivery-frozen") : t("steward.texts.live-preview")}
+          </span>
+          <LanguageToggle
+            languages={frozen ? Object.keys(frozen) : languages}
+            language={frozenLanguage || language}
+            onLanguage={setLanguage}
+          />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
-          <DocumentPreview
-            key={resolvedKey}
-            declaration={template.declaration}
-            game={false}
-            document={previewDocument}
-            language={language}
-          />
+          {frozen && frozenLanguage && frozen[frozenLanguage] ? (
+            <FrozenDiscordPreview payload={frozen[frozenLanguage]} language={frozenLanguage} />
+          ) : !frozen ? (
+            <DocumentPreview
+              key={resolvedKey}
+              declaration={template.declaration}
+              game={false}
+              document={previewDocument}
+              language={language}
+            />
+          ) : null}
         </div>
       </div>
     ) : null

@@ -531,11 +531,12 @@ class DocumentsApiIntegrationTest {
     }
 
     private String send(final String method, final String path, final byte[] body, final int status) throws Exception {
-        final HttpResponse<String> response = http.send(
-                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-                        .method(method, HttpRequest.BodyPublishers.ofByteArray(body))
-                        .build(),
-                HttpResponse.BodyHandlers.ofString());
+        final HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .method(method, HttpRequest.BodyPublishers.ofByteArray(body));
+        if ((method.equals("PUT") || method.equals("DELETE")) && path.equals("/api/documents/smp/welcome")) {
+            request.header("If-Match", view().get("revision").getAsString());
+        }
+        final HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
         assertEquals(status, response.statusCode(), method + " " + path + " answered " + response.body());
         return response.body();
     }

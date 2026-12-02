@@ -50,18 +50,7 @@ final class JdbiDocumentStore implements DocumentStore {
             final StoredDocument document, final Actor actor, final Predicate<@Nullable StoredDocument> expected) {
         return jdbi.inTransaction(handle -> {
             lock(handle, document.namespace(), document.name());
-            final @Nullable StoredDocument current = handle.createQuery("""
-                            SELECT namespace, name, document::text AS document, replaced FROM document_override
-                            WHERE namespace = :namespace AND name = :name FOR UPDATE""")
-                    .bind("namespace", document.namespace())
-                    .bind("name", document.name())
-                    .map((rows, context) -> new StoredDocument(
-                            rows.getString("namespace"),
-                            rows.getString("name"),
-                            Document.decode(rows.getString("document")),
-                            rows.getString("replaced")))
-                    .findFirst()
-                    .orElse(null);
+            final @Nullable StoredDocument current = current(handle, document.namespace(), document.name());
             if (!expected.test(current)) {
                 return false;
             }
@@ -69,6 +58,21 @@ final class JdbiDocumentStore implements DocumentStore {
             signal(handle, document.namespace());
             return true;
         });
+    }
+
+    private static @Nullable StoredDocument current(final Handle handle, final String namespace, final String name) {
+        return handle.createQuery("""
+                            SELECT namespace, name, document::text AS document, replaced FROM document_override
+                            WHERE namespace = :namespace AND name = :name FOR UPDATE""")
+                .bind("namespace", namespace)
+                .bind("name", name)
+                .map((rows, context) -> new StoredDocument(
+                        rows.getString("namespace"),
+                        rows.getString("name"),
+                        Document.decode(rows.getString("document")),
+                        rows.getString("replaced")))
+                .findFirst()
+                .orElse(null);
     }
 
     // Writes an admin's document and keeps it as a version.
@@ -131,15 +135,23 @@ final class JdbiDocumentStore implements DocumentStore {
     }
 
     @Override
-    public void remove(final String namespace, final String name, final Actor actor) {
-        jdbi.useTransaction(handle -> {
+    public boolean remove(
+            final String namespace,
+            final String name,
+            final Actor actor,
+            final Predicate<@Nullable StoredDocument> expected) {
+        return jdbi.inTransaction(handle -> {
             lock(handle, namespace, name);
+            if (!expected.test(current(handle, namespace, name))) {
+                return false;
+            }
             handle.createUpdate("DELETE FROM document_override WHERE namespace = :namespace AND name = :name")
                     .bind("namespace", namespace)
                     .bind("name", name)
                     .execute();
             keep(handle, namespace, name, null, actor);
             signal(handle, namespace);
+            return true;
         });
     }
 

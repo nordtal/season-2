@@ -50,6 +50,16 @@ public final class LiveVersions {
                 """);
     }
 
+    /** Returns the revision of content overrides and their rendering settings. */
+    public String content() {
+        return query("""
+                SELECT (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM message_override)
+                    || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM document_override)
+                    || '|' || (SELECT coalesce(max(id), 0) FROM admin_block_version)
+                    || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM setting_override_node)
+                """);
+    }
+
     private String query(final String sql) {
         return jdbi.withHandle(
                 handle -> handle.createQuery(sql).mapTo(String.class).one());

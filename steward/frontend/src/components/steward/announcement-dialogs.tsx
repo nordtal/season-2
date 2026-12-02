@@ -149,7 +149,7 @@ export function SaveTemplateDialog({
 
   const handleSave = () => {
     const trimmed = name.trim()
-    if (!trimmed) return
+    if (!trimmed || create.isPending) return
     create.mutate(
       { name: trimmed, document },
       {
@@ -170,21 +170,28 @@ export function SaveTemplateDialog({
             {t("steward.announcements.save-template")}
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
-        <div className="flex flex-col gap-2 py-2">
-          <Label htmlFor="announcement-template-name">{t("steward.announcements.template-name")}</Label>
-          <Input
-            id="announcement-template-name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            disabled={create.isPending}
-          />
-          {create.error ? <Failure error={create.error} write /> : null}
-        </div>
-        <ResponsiveDialogFooter>
-          <Button type="button" disabled={create.isPending || name.trim() === ""} onClick={handleSave}>
-            {t("steward.document-editor.save")}
-          </Button>
-        </ResponsiveDialogFooter>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            handleSave()
+          }}
+        >
+          <div className="flex flex-col gap-2 py-2">
+            <Label htmlFor="announcement-template-name">{t("steward.announcements.template-name")}</Label>
+            <Input
+              id="announcement-template-name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              disabled={create.isPending}
+            />
+            {create.error ? <Failure error={create.error} write /> : null}
+          </div>
+          <ResponsiveDialogFooter>
+            <Button type="submit" disabled={create.isPending || name.trim() === ""}>
+              {t("steward.document-editor.save")}
+            </Button>
+          </ResponsiveDialogFooter>
+        </form>
       </ResponsiveDialogContent>
     </ResponsiveDialog>
   )

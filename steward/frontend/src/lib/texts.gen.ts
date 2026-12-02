@@ -686,6 +686,8 @@ export type TextArgs = {
   "steward.announcements.delivery-error": {
     error: Arg["choice"]
   }
+  "steward.announcements.delivery-frozen": Record<string, never>
+  "steward.announcements.delivery-source-changed": Record<string, never>
   "steward.announcements.draft": Record<string, never>
   "steward.announcements.drafts": Record<string, never>
   "steward.announcements.duplicate": Record<string, never>
@@ -728,6 +730,7 @@ export type TextArgs = {
     time: Arg["text"]
   }
   "steward.announcements.scheduled-locked": Record<string, never>
+  "steward.announcements.scheduled-source-part": Record<string, never>
   "steward.announcements.search": Record<string, never>
   "steward.announcements.send": Record<string, never>
   "steward.announcements.send-short": Record<string, never>
@@ -1758,6 +1761,7 @@ export type TextArgs = {
   "steward.npcs.answers": Record<string, never>
   "steward.npcs.arrange": Record<string, never>
   "steward.npcs.back": Record<string, never>
+  "steward.npcs.browser-preview": Record<string, never>
   "steward.npcs.cancel-play": Record<string, never>
   "steward.npcs.canvas-language": Record<string, never>
   "steward.npcs.changed": Record<string, never>
@@ -1828,6 +1832,7 @@ export type TextArgs = {
   "steward.npcs.loaded": {
     number: Arg["number"]
   }
+  "steward.npcs.loaded-undo": Record<string, never>
   "steward.npcs.missing-count": {
     count: Arg["number"]
   }
@@ -1899,6 +1904,12 @@ export type TextArgs = {
     pose: Arg["choice"]
   }
   "steward.npcs.preview": Record<string, never>
+  "steward.npcs.preview-continue": Record<string, never>
+  "steward.npcs.preview-menu": {
+    name: Arg["text"]
+  }
+  "steward.npcs.preview-missing-step": Record<string, never>
+  "steward.npcs.preview-restart": Record<string, never>
   "steward.npcs.previous-page": Record<string, never>
   "steward.npcs.problem-answer-menu-unknown": {
     number: Arg["number"]

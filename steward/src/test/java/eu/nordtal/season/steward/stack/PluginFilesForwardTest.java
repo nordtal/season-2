@@ -71,17 +71,18 @@ class PluginFilesForwardTest {
             cfg.routes.post(AgentWire.PLUGIN_FILE, files::save);
         });
         final AgentClient client = new AgentClient(agent.client());
+        final var database = TestDatabase.fresh().dataSource();
         api = StackServer.over(
                 client,
                 FakeDirectories.updates(),
                 () -> new StackApi.Nightly("04:45", List.of(), "05:15", List.of(), ZoneId.of("Europe/Berlin")),
-                TestDatabase.fresh().dataSource());
+                database);
         final Journaling journaling = new Journaling(recording(), ctx -> Optional.of(Actor.STEWARD));
         server = Javalin.create(cfg -> {
                     cfg.jsonMapper(new JavalinGson(Json.gson(), true));
                     cfg.startup.showJavalinBanner = false;
                     ErrorHandlers.install(cfg, WebTexts.load().messages(), Messages.load("messages/database"));
-                    api.register(cfg, StackServer.ALWAYS);
+                    api.register(cfg, StackServer.ALWAYS, new eu.nordtal.season.steward.EditorialWrites(database));
                     cfg.routes.afterMatched(journaling::write);
                 })
                 .start("127.0.0.1", 0);

@@ -19,6 +19,7 @@ import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.ImageResult;
 import eu.nordtal.season.settings.PackState;
+import eu.nordtal.season.steward.EditorialWrites;
 import eu.nordtal.season.steward.PackagedCatalog;
 import eu.nordtal.season.steward.alert.StackReading;
 import eu.nordtal.season.steward.backup.NightlyClock;
@@ -212,9 +213,8 @@ public final class StackApi implements AutoCloseable {
         this.nightly = nightly;
         this.documents = new DocumentsApi(catalog, documentStore, settings, messageOverrides, adminBlocks);
         this.messages = new MessagesApi(
-                catalog, messageOverrides, settings, documents, announcements::all, announcements::templates);
-        this.translationBlocks = new TranslationBlocksApi(
-                adminBlocks, messages, documents, announcements::all, announcements::templates, npcs);
+                catalog, messageOverrides, settings, documents, announcements::all, announcements::templates, npcs);
+        this.translationBlocks = new TranslationBlocksApi(adminBlocks, messages, documents);
         this.translationSearch = new TranslationSearch(messages, documents);
         this.disk = new DiskUsage(agent, scheduler, clock::instant);
         this.logFollows = new LogFollows(agent, scheduler);
@@ -239,8 +239,8 @@ public final class StackApi implements AutoCloseable {
         return serviceRows.online();
     }
 
-    public void register(final JavalinConfig config, final Caller caller) {
-        Routes.register(this, config, caller);
+    public void register(final JavalinConfig config, final Caller caller, final EditorialWrites editorial) {
+        Routes.register(this, config, caller, editorial);
     }
 
     /** Returns the preview of {@code POST /api/message-preview}. */

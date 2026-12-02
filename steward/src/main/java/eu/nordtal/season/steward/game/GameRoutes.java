@@ -1,5 +1,6 @@
 package eu.nordtal.season.steward.game;
 
+import eu.nordtal.season.steward.EditorialWrites;
 import eu.nordtal.season.steward.auth.Gate;
 import eu.nordtal.season.steward.journal.Unjournaled;
 import io.javalin.config.JavalinConfig;
@@ -19,7 +20,8 @@ public final class GameRoutes {
             final Inventories inventories,
             final Announcements announcements,
             final GameDataRoutes gameData,
-            final ConsoleCommands consoleCommands) {
+            final ConsoleCommands consoleCommands,
+            final EditorialWrites editorial) {
         cfg.routes.get("/api/commands/{id}", commands::outcome, Gate.KEY_HELD);
         cfg.routes.delete("/api/commands/{id}", commands::withdraw, Gate.KEY_HELD, Unjournaled.SHOWN_ONCE_SAVED);
         cfg.routes.get("/api/smp/capture", commands::captureReadiness, Gate.KEY_HELD);
@@ -64,26 +66,54 @@ public final class GameRoutes {
         inventories.register(cfg);
         cfg.routes.get("/api/hunger-games/round", games::round, Gate.KEY_HELD);
         cfg.routes.post("/api/hunger-games/start", games::startRound, Gate.KEY_HELD, Unjournaled.IN_THE_CHANGE);
-        registerAnnouncements(cfg, announcements);
+        registerAnnouncements(cfg, announcements, editorial);
         cfg.routes.get("/api/game-data", gameData::read, Gate.KEY_HELD);
         cfg.routes.get("/api/game-data/{version}/icons.png", gameData::icons, Gate.KEY_HELD);
         cfg.routes.get("/api/services/{name}/commands", consoleCommands::tree, Gate.KEY_HELD);
     }
 
-    private static void registerAnnouncements(final JavalinConfig cfg, final Announcements announcements) {
+    private static void registerAnnouncements(
+            final JavalinConfig cfg, final Announcements announcements, final EditorialWrites editorial) {
         cfg.routes.get("/api/announcements", announcements::list, Gate.KEY_HELD);
-        cfg.routes.post("/api/announcements", announcements::create, Gate.KEY_HELD, Unjournaled.DRAFT);
-        cfg.routes.put("/api/announcements/{id}", announcements::change, Gate.KEY_HELD, Unjournaled.DRAFT);
-        cfg.routes.delete("/api/announcements/{id}", announcements::delete, Gate.KEY_HELD, Unjournaled.DRAFT);
-        cfg.routes.post(
-                "/api/announcements/{id}/duplicate", announcements::duplicate, Gate.KEY_HELD, Unjournaled.DRAFT);
-        cfg.routes.put("/api/announcements/{id}/schedule", announcements::schedule, Gate.KEY_FRESH, Unjournaled.DRAFT);
-        cfg.routes.post("/api/announcements/{id}/send", announcements::send, Gate.KEY_FRESH, Unjournaled.IN_THE_CHANGE);
-        cfg.routes.post("/api/announcements/{id}/edit", announcements::edit, Gate.KEY_FRESH, Unjournaled.IN_THE_CHANGE);
-        cfg.routes.post("/api/announcement-templates", announcements::createTemplate, Gate.KEY_HELD, Unjournaled.DRAFT);
+        cfg.routes.post("/api/announcements", editorial.lock(announcements::create), Gate.KEY_HELD, Unjournaled.DRAFT);
         cfg.routes.put(
-                "/api/announcement-templates/{id}", announcements::changeTemplate, Gate.KEY_HELD, Unjournaled.DRAFT);
+                "/api/announcements/{id}", editorial.lock(announcements::change), Gate.KEY_HELD, Unjournaled.DRAFT);
         cfg.routes.delete(
-                "/api/announcement-templates/{id}", announcements::deleteTemplate, Gate.KEY_HELD, Unjournaled.DRAFT);
+                "/api/announcements/{id}", editorial.lock(announcements::delete), Gate.KEY_HELD, Unjournaled.DRAFT);
+        cfg.routes.post(
+                "/api/announcements/{id}/duplicate",
+                editorial.lock(announcements::duplicate),
+                Gate.KEY_HELD,
+                Unjournaled.DRAFT);
+        cfg.routes.put(
+                "/api/announcements/{id}/schedule",
+                editorial.lock(announcements::schedule),
+                Gate.KEY_FRESH,
+                Unjournaled.DRAFT);
+        cfg.routes.post(
+                "/api/announcements/{id}/send",
+                editorial.lock(announcements::send),
+                Gate.KEY_FRESH,
+                Unjournaled.IN_THE_CHANGE);
+        cfg.routes.post(
+                "/api/announcements/{id}/edit",
+                editorial.lock(announcements::edit),
+                Gate.KEY_FRESH,
+                Unjournaled.IN_THE_CHANGE);
+        cfg.routes.post(
+                "/api/announcement-templates",
+                editorial.lock(announcements::createTemplate),
+                Gate.KEY_HELD,
+                Unjournaled.DRAFT);
+        cfg.routes.put(
+                "/api/announcement-templates/{id}",
+                editorial.lock(announcements::changeTemplate),
+                Gate.KEY_HELD,
+                Unjournaled.DRAFT);
+        cfg.routes.delete(
+                "/api/announcement-templates/{id}",
+                editorial.lock(announcements::deleteTemplate),
+                Gate.KEY_HELD,
+                Unjournaled.DRAFT);
     }
 }

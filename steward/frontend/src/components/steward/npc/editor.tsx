@@ -1,6 +1,6 @@
 import { ArrowLeftIcon } from "@/components/ui/icons"
 import { useQueryClient } from "@tanstack/react-query"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
@@ -27,7 +27,6 @@ import {
   stepOf,
   warningsOf,
 } from "@/lib/npc"
-import { useIsMobile } from "@/hooks/use-mobile"
 import { readNpcDraft, setNpcDraft, useNpcDraft } from "@/lib/npc-drafts"
 import {
   everyNpcText,
@@ -48,14 +47,18 @@ import { registerKeyListener } from "@/lib/shortcuts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { PageHead } from "@/components/steward/page-head"
 import { type SourcePort, StepCanvas, type TooLong, parseEdgeId } from "@/components/steward/npc/graph"
+import { NpcEditorWaiting } from "@/components/steward/npc/inspector-chrome"
 import { NpcHeaderActions } from "@/components/steward/npc/header-actions"
 import { requestsOf } from "@/components/steward/npc/preview"
+import { dialogueFieldTarget } from "@/components/steward/npc/dialogue-words"
+import { DialoguePlaythrough } from "@/components/steward/npc/playthrough"
+import { displayDialogueWords, useDialogueWords } from "@/components/steward/npc/dialogue-words"
 import type { IssueTarget } from "@/components/steward/npc/problems"
 import { NpcSettings, useNpcPlaceInput } from "@/components/steward/npc/settings"
 import { NarrowDialogueView } from "@/components/steward/npc/step-list"
 import { InspectorEmpty, InspectorHeader, InspectorPreview, StepPanel } from "@/components/steward/npc/step-panel"
 import { NpcVersions } from "@/components/steward/npc/versions"
-import { QueryState, Skeleton } from "@/components/steward/query-state"
+import { QueryState } from "@/components/steward/query-state"
 import { StatusBadge } from "@/components/steward/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -78,6 +81,7 @@ export function npcTitle(npc: Npc): string {
 }
 
 export function NpcEditor({ id }: { id: string }) {
+  const search = useLocation({ select: (location) => location.searchStr })
   const query = useNpc(id)
   const draft = useNpcDraft(id)
   // An NPC that was never published answers 404 and lives in its draft alone, so a draft shows whatever the read says.
@@ -95,10 +99,11 @@ export function NpcEditor({ id }: { id: string }) {
       {(open) => {
         const npc = draft?.npc ?? open?.published?.npc
         return open === undefined || npc === undefined ? (
-          <Waiting />
+          <NpcEditorWaiting />
         ) : (
           <Editor
-            key={id}
+            key={id + search}
+            linkedField={dialogueFieldTarget(search)}
             npc={npc}
             base={draft?.base ?? open.published?.version ?? 0}
             published={open.published}
@@ -110,45 +115,34 @@ export function NpcEditor({ id }: { id: string }) {
   )
 }
 
-/** The editor before its NPC is read: page head, tabs, then canvas placeholder. */
-function Waiting() {
-  return (
-    <div className="flex flex-col gap-3" role="status" aria-busy="true">
-      <PageHead title={t("steward.npcs.title")} />
-      <span className="sr-only">{t("steward.failure.loading")}</span>
-      <Skeleton className="h-8 w-40" />
-      <Skeleton className="h-npc-canvas w-full" />
-    </div>
-  )
-}
-
 function Editor({
   npc,
   base,
   published,
   dirty,
+  linkedField,
 }: {
   npc: Npc
   /** The version the draft was read at, 0 for an NPC that was never published. */
   base: number
   published: NpcView | undefined
   dirty: boolean
+  linkedField: ReturnType<typeof dialogueFieldTarget>
 }) {
   const client = useQueryClient()
   const navigate = useNavigate()
   const isDesktop = useIsDesktopCanvas()
-  // A sheet closes by flicking it away, so only the dialog between the sheet and the canvas gets a close button.
-  const sheet = useIsMobile()
+  const [following, setFollowing] = useState(false)
   const menus = useNpcMenus()
   const publish = usePublishNpc()
   const remove = useRemoveNpc()
-  const [tab, setTab] = useState<Tab>("dialogue")
-  const [picked, setPicked] = useState<string | null>(npc.dialogue.start)
+  const [tab, setTab] = useState<Tab>(linkedField?.tab ?? "dialogue")
+  const [picked, setPicked] = useState<string | null>(linkedField?.step ?? npc.dialogue.start)
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null)
-  const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false)
-  const [previewPage, setPreviewPage] = useState(0)
+  const [mobileInspectorOpen, setMobileInspectorOpen] = useState(Boolean(linkedField?.step) && !isDesktop)
+  const [previewPage, setPreviewPage] = useState(linkedField?.page ?? 0)
   const [previewOpen, togglePreview] = usePreviewOpen(isDesktop)
-  const [language, setLanguage] = useState<Language>("en")
+  const [language, setLanguage] = useState<Language>(linkedField?.language ?? "en")
   const [problemsOpen, setProblemsOpen] = useState(false)
   const [versions, setVersions] = useState(false)
   const [discardOpen, setDiscardOpen] = useState(false)
@@ -197,6 +191,11 @@ function Editor({
     },
     [focusField, isDesktop],
   )
+
+  const targetField = linkedField?.field
+  useEffect(() => {
+    if (targetField) focusField(targetField)
+  }, [targetField, focusField])
 
   const texts = useDebounced(
     useMemo(() => everyNpcText(npc), [npc]),
@@ -509,7 +508,10 @@ function Editor({
   }
 
   // Deterministic hierarchical DAG auto-layout is the default layout so cards never overlap or churn manual x/y.
-  const displayDialogue = useMemo(() => arranged(npc, measuredSizes).dialogue, [npc, measuredSizes])
+  const words = useDialogueWords()
+  const arrangedDialogue = useMemo(() => arranged(npc, measuredSizes).dialogue, [npc, measuredSizes])
+  const displayDialogue = displayDialogueWords(arrangedDialogue, words)
+  const outlineDialogue = displayDialogueWords(npc.dialogue, words)
   const live = published?.version ?? 0
   const selectedNumber = selectedStep ? (stepNumbers(npc.dialogue).get(selectedStep.id) ?? 1) : 1
 
@@ -521,7 +523,7 @@ function Editor({
         number={selectedNumber}
         edit={edit}
         onDeleteStep={handleDeleteStep}
-        onClose={isDesktop || sheet ? undefined : () => setMobileInspectorOpen(false)}
+        onClose={isDesktop ? undefined : () => setMobileInspectorOpen(false)}
       />
       <ScrollArea
         className={cn(
@@ -618,7 +620,10 @@ function Editor({
           }
         />
 
-        <TabsContent value="dialogue" className="pt-3">
+        <TabsContent value="dialogue" className="flex flex-col items-start gap-2 pt-3">
+          <Button type="button" size="sm" variant="outline" onClick={() => setFollowing(true)}>
+            {t("steward.npcs.browser-preview")}
+          </Button>
           {isDesktop ? (
             <div className="flex h-npc-canvas min-h-96 w-full overflow-hidden rounded-lg border bg-background">
               <div className="relative min-w-0 flex-1 overflow-hidden">
@@ -675,7 +680,7 @@ function Editor({
             </div>
           ) : (
             <NarrowDialogueView
-              dialogue={npc.dialogue}
+              dialogue={outlineDialogue}
               menus={menus.data ?? []}
               selected={selectedStep?.id ?? null}
               selectedNumber={selectedNumber}
@@ -706,18 +711,27 @@ function Editor({
             measured={measured}
             edit={edit}
             placeInput={placeInput}
-            onDelete={() =>
-              remove.mutateAsync(npc.id).then(() => {
-                clearHistory()
-                setNpcDraft(npc.id, undefined)
-                toast.success(t("steward.npcs.deleted", { name: title }))
-                return navigate({ ...NPCS_PATH, replace: true })
-              })
-            }
+            onDelete={async () => {
+              if (published) await remove.mutateAsync({ id: npc.id, version: base })
+              clearHistory()
+              setNpcDraft(npc.id, undefined)
+              toast.success(t("steward.npcs.deleted", { name: title }))
+              await navigate({ ...NPCS_PATH, replace: true })
+            }}
           />
         </TabsContent>
       </Tabs>
 
+      {following ? (
+        <DialoguePlaythrough
+          npc={npc}
+          selected={selectedStep?.id}
+          language={language}
+          menus={menus.data ?? []}
+          measured={measured}
+          onClose={() => setFollowing(false)}
+        />
+      ) : null}
       {live > 0 ? (
         <NpcVersions
           id={npc.id}
@@ -727,15 +741,16 @@ function Editor({
           onLoad={(version) => {
             const restored = version.npc ?? (version.dialogue ? { ...npc, dialogue: version.dialogue } : undefined)
             if (restored === undefined) return
-            clearHistory()
             placeInput.reset(restored.place)
-            applyEdit(() => restored, { record: false })
+            applyEdit(() => restored)
             setPicked(restored.dialogue.start)
             setSelectedEdge(null)
             setPreviewPage(0)
             setVersions(false)
             setFitSignal({ fitAll: true })
-            toast.success(t("steward.npcs.loaded", { number: version.number }))
+            toast.success(t("steward.npcs.loaded", { number: version.number }), {
+              description: t("steward.npcs.loaded-undo"),
+            })
           }}
         />
       ) : null}

@@ -1,10 +1,13 @@
 import { CaretRightIcon } from "@/components/ui/icons"
 import { useState } from "react"
 
-import type { Dialogue, Npc, NpcStep, NpcVersion, Slot } from "@/lib/api"
+import type { Dialogue, Npc, NpcMenu, NpcStep, NpcVersion, Slot } from "@/lib/api"
 import { dateTime } from "@/lib/format"
-import { useNpcVersions } from "@/lib/queries-npcs"
+import { useNpcMenus, useNpcVersions } from "@/lib/queries-npcs"
 import { t } from "@/lib/texts"
+import { stepNumbers } from "@/lib/npc"
+import { displayWords, useDialogueWords, type DialogueWords } from "@/components/steward/npc/dialogue-words"
+import { menuName } from "@/components/steward/npc/step-panel"
 import { cn } from "@/lib/utils"
 import { Actor } from "@/components/steward/entity"
 import { QueryState } from "@/components/steward/query-state"
@@ -24,36 +27,54 @@ export type VersionDiffEntry = {
   after?: string
 }
 
-function summarizeStep(step: NpcStep): string {
-  const pages = step.pages.map((page) => `${page.en} / ${page.de}`).join(" | ")
-  const answers = step.answers
-    .map((answer) => `${answer.text.en} / ${answer.text.de} -> ${answer.menu ?? answer.next ?? "end"}`)
-    .join(", ")
-  const tail = step.menu ? `menu:${step.menu}` : (step.next ?? "end")
-  return answers ? `${pages} [${answers}]` : `${pages} -> ${tail}`
+const rawWords: DialogueWords = (text) => text
+
+function stepLabel(numbers: Map<string, number>, id: string): string {
+  const number = numbers.get(id)
+  return number === undefined ? t("steward.npcs.preview-missing-step") : t("steward.npcs.step-number", { number })
 }
 
-function diffDialogue(prev: Dialogue, next: Dialogue, out: VersionDiffEntry[]): void {
+function summarizeStep(step: NpcStep, numbers: Map<string, number>, words: DialogueWords, menus: NpcMenu[]): string {
+  const destination = ({ menu, next }: { menu?: string; next?: string }) =>
+    menu ? menuName(menus, menu) : next ? stepLabel(numbers, next) : t("steward.npcs.end")
+  const bilingual = (text: NpcStep["pages"][number]) => {
+    const rendered = displayWords(text, words)
+    return `${rendered.en} / ${rendered.de}`
+  }
+  const pages = step.pages.map(bilingual)
+  const answers = step.answers.map((answer) => `${bilingual(answer.text)} → ${destination(answer)}`)
+  return [...pages, ...(answers.length > 0 ? answers : [destination(step)])].join("\n")
+}
+
+function diffDialogue(
+  prev: Dialogue,
+  next: Dialogue,
+  out: VersionDiffEntry[],
+  words: DialogueWords,
+  menus: NpcMenu[],
+): void {
+  const prevNumbers = stepNumbers(prev)
+  const nextNumbers = stepNumbers(next)
   if (prev.start !== next.start) {
-    out.push({ field: "Dialogue start", before: prev.start, after: next.start })
+    out.push({
+      field: "Dialogue start",
+      before: stepLabel(prevNumbers, prev.start),
+      after: stepLabel(nextNumbers, next.start),
+    })
   }
   const prevMap = new Map(prev.steps.map((step) => [step.id, step]))
   const nextMap = new Map(next.steps.map((step) => [step.id, step]))
   for (const step of next.steps) {
     const before = prevMap.get(step.id)
-    if (!before) {
-      out.push({ field: `Step ${step.id}`, after: summarizeStep(step) })
-      continue
-    }
-    const beforeSummary = summarizeStep(before)
-    const afterSummary = summarizeStep(step)
+    const beforeSummary = before && summarizeStep(before, prevNumbers, words, menus)
+    const afterSummary = summarizeStep(step, nextNumbers, words, menus)
     if (beforeSummary !== afterSummary) {
-      out.push({ field: `Step ${step.id}`, before: beforeSummary, after: afterSummary })
+      out.push({ field: stepLabel(nextNumbers, step.id), before: beforeSummary, after: afterSummary })
     }
   }
   for (const step of prev.steps) {
     if (!nextMap.has(step.id)) {
-      out.push({ field: `Step ${step.id}`, before: summarizeStep(step) })
+      out.push({ field: stepLabel(prevNumbers, step.id), before: summarizeStep(step, prevNumbers, words, menus) })
     }
   }
 }
@@ -67,17 +88,22 @@ function plateSummary(npc: Npc): string {
 }
 
 /** Computes structured field and dialogue step differences between `previous` and `current`. */
-export function diffNpcVersions(current: NpcVersion, previous: NpcVersion | undefined): VersionDiffEntry[] {
+export function diffNpcVersions(
+  current: NpcVersion,
+  previous: NpcVersion | undefined,
+  words: DialogueWords = rawWords,
+  menus: NpcMenu[] = [],
+): VersionDiffEntry[] {
   if (current.removal || !previous || previous.removal) return []
   const out: VersionDiffEntry[] = []
   const prevNpc = previous.npc
   const nextNpc = current.npc
   if (prevNpc && nextNpc) {
     if (prevNpc.name.en !== nextNpc.name.en) {
-      out.push({ field: "English name", before: prevNpc.name.en, after: nextNpc.name.en })
+      out.push({ field: "English name", before: words(prevNpc.name.en, "en"), after: words(nextNpc.name.en, "en") })
     }
     if (prevNpc.name.de !== nextNpc.name.de) {
-      out.push({ field: "German name", before: prevNpc.name.de, after: nextNpc.name.de })
+      out.push({ field: "German name", before: words(prevNpc.name.de, "de"), after: words(nextNpc.name.de, "de") })
     }
     if (placeSummary(prevNpc) !== placeSummary(nextNpc)) {
       out.push({ field: "Position", before: placeSummary(prevNpc), after: placeSummary(nextNpc) })
@@ -117,7 +143,7 @@ export function diffNpcVersions(current: NpcVersion, previous: NpcVersion | unde
   const prevDialogue = previous.npc?.dialogue ?? previous.dialogue
   const nextDialogue = current.npc?.dialogue ?? current.dialogue
   if (prevDialogue && nextDialogue) {
-    diffDialogue(prevDialogue, nextDialogue, out)
+    diffDialogue(prevDialogue, nextDialogue, out, words, menus)
   }
   return out
 }
@@ -140,6 +166,8 @@ export function NpcVersions({
   onLoad: (version: NpcVersion) => void
 }) {
   const versions = useNpcVersions(id, open)
+  const words = useDialogueWords()
+  const menus = useNpcMenus().data
   const [expanded, setExpanded] = useState<number | null>(null)
   return (
     <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
@@ -152,7 +180,7 @@ export function NpcVersions({
             <ol className="flex max-h-list flex-col divide-y overflow-y-auto">
               {list.map((version, index) => {
                 const previous = list[index + 1]
-                const diffs = diffNpcVersions(version, previous)
+                const diffs = diffNpcVersions(version, previous, words, menus)
                 const isInitial = !version.removal && (!previous || previous.removal)
                 const isOpen = expanded === version.number
                 return (
@@ -224,14 +252,16 @@ export function NpcVersions({
                                 <span className="font-medium text-foreground">{entry.field}</span>
                                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                                   {entry.before !== undefined ? (
-                                    <span className="break-words text-muted-foreground line-through">
+                                    <span className="break-words whitespace-pre-wrap text-muted-foreground line-through">
                                       {entry.before}
                                     </span>
                                   ) : (
                                     <span className="text-muted-foreground">{t("steward.npcs.empty-slot")}</span>
                                   )}
                                   {entry.after !== undefined ? (
-                                    <span className="break-words text-foreground">{entry.after}</span>
+                                    <span className="break-words whitespace-pre-wrap text-foreground">
+                                      {entry.after}
+                                    </span>
                                   ) : (
                                     <span className="text-destructive">{t("steward.npcs.removed")}</span>
                                   )}

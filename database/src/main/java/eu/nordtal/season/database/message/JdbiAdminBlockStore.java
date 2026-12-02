@@ -119,6 +119,16 @@ final class JdbiAdminBlockStore implements AdminBlockStore {
     }
 
     @Override
+    public Map<String, Long> revisions() {
+        return jdbi.withHandle(handle -> handle.createQuery(
+                        "SELECT block_key, max(id) AS revision FROM admin_block_version GROUP BY block_key")
+                .reduceRows(new LinkedHashMap<String, Long>(), (result, row) -> {
+                    result.put(row.getColumn("block_key", String.class), row.getColumn("revision", Long.class));
+                    return result;
+                }));
+    }
+
+    @Override
     public List<Version> versions(final String key) {
         return jdbi.withHandle(handle -> {
             final List<VersionRow> rows = handle.createQuery("""

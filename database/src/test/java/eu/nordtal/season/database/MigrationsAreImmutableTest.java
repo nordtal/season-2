@@ -477,6 +477,9 @@ class MigrationsAreImmutableTest {
         FROZEN.put(
                 "V166__npc_equipment_allows_plain_catalogue_items.sql",
                 "d832333098a74c2f6339cfa165fadf7b3b5b25738ec7257a30eb8a07cc37d34f");
+        FROZEN.put(
+                "V167__announcements_pin_discord_delivery_revisions.sql",
+                "7a8565f0809a868a738c5ce67b23c6da8dee5a13027eb641334d463f4cbaaca6");
     }
 
     @Test

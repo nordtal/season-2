@@ -78,8 +78,7 @@ class TranslationBlocksApiIntegrationTest {
         final DocumentsApi documents = new DocumentsApi(catalog, documentStore, settings, overrides, adminBlocks);
         final MessagesApi messages =
                 new MessagesApi(catalog, overrides, settings, documents, announcements::all, announcements::templates);
-        final TranslationBlocksApi blocks = new TranslationBlocksApi(
-                adminBlocks, messages, documents, announcements::all, announcements::templates);
+        final TranslationBlocksApi blocks = new TranslationBlocksApi(adminBlocks, messages, documents);
 
         app = Javalin.create(config -> {
                     config.jsonMapper(new JavalinGson(Json.gson(), true));
@@ -93,6 +92,7 @@ class TranslationBlocksApiIntegrationTest {
                             ctx -> blocks.restore(ctx, Actor.STEWARD));
                     config.routes.get("/api/message-check", messages::check);
                     config.routes.put("/api/messages", ctx -> messages.save(ctx, Actor.STEWARD));
+                    config.routes.get("/api/documents", documents::list);
                     config.routes.put("/api/documents/{namespace}/{name}", ctx -> documents.save(ctx, Actor.STEWARD));
                 })
                 .start("127.0.0.1", 0);
@@ -277,6 +277,28 @@ class TranslationBlocksApiIntegrationTest {
                                 : HttpRequest.BodyPublishers.ofString(body, UTF_8));
         if (!body.isEmpty()) {
             builder.header("Content-Type", "application/json");
+        }
+        if (!method.equals("GET") && path.startsWith("/api/translation-blocks/")) {
+            final String key =
+                    path.substring("/api/translation-blocks/".length()).replaceFirst("/.*$", "");
+            final JsonObject catalog = GSON.fromJson(send("GET", "/api/translation-blocks", "", 200), JsonObject.class);
+            catalog.getAsJsonArray("blocks").asList().stream()
+                    .map(JsonElement::getAsJsonObject)
+                    .filter(block -> key.equals(block.get("key").getAsString()) && block.has("revision"))
+                    .findFirst()
+                    .ifPresent(block ->
+                            builder.header("If-Match", block.get("revision").getAsString()));
+        }
+        if (method.equals("PUT") && path.equals("/api/documents/discord/notice")) {
+            final JsonObject documents = GSON.fromJson(send("GET", "/api/documents", "", 200), JsonObject.class);
+            builder.header(
+                    "If-Match",
+                    documents
+                            .getAsJsonArray("documents")
+                            .get(0)
+                            .getAsJsonObject()
+                            .get("revision")
+                            .getAsString());
         }
         final HttpResponse<String> response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString(UTF_8));
         assertEquals(expectedStatus, response.statusCode(), method + " " + path + " -> " + response.body());

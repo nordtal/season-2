@@ -36,7 +36,7 @@ import {
   type MessageProblem,
   type AdminBlock,
   type AdminBlockDraft,
-  type BlockChanges,
+  type Evaluation,
   type BlockVersion,
   type Catalog,
   type TranslationHit,
@@ -211,6 +211,7 @@ export function useTranslationBlocks(enabled = true) {
     queryKey: keys.translationBlocks,
     queryFn: () => api<Catalog>("/api/translation-blocks"),
     staleTime: 60 * SECOND,
+    ...live("CONTENT", "NPCS", "ANNOUNCEMENTS"),
     enabled,
   })
 }
@@ -219,8 +220,12 @@ export function useTranslationBlocks(enabled = true) {
 export function useSaveTranslationBlock() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ key, draft }: { key: string; draft: AdminBlockDraft }) =>
-      api<Catalog>(`/api/translation-blocks/${encodeURIComponent(key)}`, { method: "PUT", body: draft }),
+    mutationFn: ({ key, draft, revision }: { key: string; draft: AdminBlockDraft; revision?: string }) =>
+      api<Catalog>(`/api/translation-blocks/${encodeURIComponent(key)}`, {
+        method: "PUT",
+        body: draft,
+        headers: revision ? { "If-Match": revision } : undefined,
+      }),
     onSuccess: (catalog, { key }) => {
       client.setQueryData(keys.translationBlocks, catalog)
       void client.invalidateQueries({ queryKey: keys.blockVersions(key) })
@@ -234,9 +239,12 @@ export function useSaveTranslationBlock() {
 export function useDeleteTranslationBlock() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (key: string) =>
-      api<Catalog>(`/api/translation-blocks/${encodeURIComponent(key)}`, { method: "DELETE" }),
-    onSuccess: (catalog, key) => {
+    mutationFn: ({ key, revision }: { key: string; revision: string }) =>
+      api<Catalog>(`/api/translation-blocks/${encodeURIComponent(key)}`, {
+        method: "DELETE",
+        headers: { "If-Match": revision },
+      }),
+    onSuccess: (catalog, { key }) => {
       client.setQueryData(keys.translationBlocks, catalog)
       void client.invalidateQueries({ queryKey: keys.blockVersions(key) })
     },
@@ -256,8 +264,11 @@ export function useTranslationBlockVersions(key: string, enabled: boolean) {
 export function useRestoreTranslationBlockVersion() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ key, id }: { key: string; id: number }) =>
-      api<Catalog>(`/api/translation-blocks/${encodeURIComponent(key)}/versions/${id}/restore`, { method: "POST" }),
+    mutationFn: ({ key, id, revision }: { key: string; id: number; revision: string }) =>
+      api<Catalog>(`/api/translation-blocks/${encodeURIComponent(key)}/versions/${id}/restore`, {
+        method: "POST",
+        headers: { "If-Match": revision },
+      }),
     onSuccess: (catalog, { key }) => {
       client.setQueryData(keys.translationBlocks, catalog)
       void client.invalidateQueries({ queryKey: keys.blockVersions(key) })
@@ -279,12 +290,14 @@ export function useMessageVersions(bundle: string, key: string, language: string
   })
 }
 
-/** Previews every text and document affected by a packaged or admin building-block edit. */
+/** Previews every field affected by a packaged or admin building-block edit. */
 export function useMessageChanges(body: MessageChanges | { adminBlock: AdminBlock } | null) {
   const serialized = useDebounced(body ? JSON.stringify(body) : "", 300)
+  const renderingRevision = useTranslationBlocks().data?.renderingRevision
   return useQuery({
-    queryKey: keys.messageChanges(serialized),
-    queryFn: () => api<BlockChanges>("/api/message-changes", { method: "POST", body }),
+    queryKey: [...keys.messageChanges(serialized), renderingRevision],
+    ...live("CONTENT", "NPCS", "ANNOUNCEMENTS"),
+    queryFn: () => api<Evaluation>("/api/message-changes", { method: "POST", body: JSON.parse(serialized) }),
     enabled: body !== null && serialized !== "",
     placeholderData: keepPreviousData,
   })
@@ -315,8 +328,13 @@ export function useDocuments(enabled = true) {
 /** Draws a draft with the bot's renderer. While the next draft is drawn, the last drawing stays. */
 export function useDocumentDrawing(declaration: DocumentDeclaration, document: Document, language: string) {
   const draft = JSON.stringify(document)
+  const renderingRevision = useTranslationBlocks().data?.renderingRevision
   return useQuery({
-    queryKey: keys.documentDrawing(`${declaration.namespace}/${declaration.name}`, language, draft),
+    queryKey: [
+      ...keys.documentDrawing(`${declaration.namespace}/${declaration.name}`, language, draft),
+      declaration,
+      renderingRevision,
+    ],
     queryFn: () =>
       api<DocumentDrawing>("/api/documents/render", { method: "POST", body: { declaration, document, language } }),
     placeholderData: keepPreviousData,
@@ -343,10 +361,10 @@ export function useSaveDocument(declaration: DocumentDeclaration) {
   return useMutation({
     mutationKey: documentSaveKey(declaration),
     mutationFn: ({ document, revision }: { document: Document | null; revision: string }) => {
-      const headers = document && revision ? { "If-Match": revision } : undefined
+      const headers = { "If-Match": revision }
       return api<DocumentList>(
         `/api/documents/${documentPath(declaration)}`,
-        document ? { method: "PUT", body: document, headers } : { method: "DELETE" },
+        document ? { method: "PUT", body: document, headers } : { method: "DELETE", headers },
       )
     },
     onSuccess: async (list) => {
@@ -436,8 +454,9 @@ export function useMessageFallbacks(enabled = true) {
 }
 
 export function useMessageCheck(bundle: string, key: string, text: string | null) {
+  const renderingRevision = useTranslationBlocks().data?.renderingRevision
   return useQuery({
-    queryKey: keys.messageCheck(bundle, key, text ?? ""),
+    queryKey: [...keys.messageCheck(bundle, key, text ?? ""), renderingRevision],
     queryFn: () => {
       const query = new URLSearchParams({ bundle, key, text: text ?? "" })
       return api<MessageProblem[]>(`/api/message-check?${query}`)

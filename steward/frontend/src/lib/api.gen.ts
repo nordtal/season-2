@@ -238,7 +238,7 @@ export type NpcView = {
 
 export type NpcPublication = {
   npc: Npc
-  version: number
+  version?: number
 }
 
 export type NpcProblem = {
@@ -316,6 +316,7 @@ export type AnnouncementList = {
 export type AnnouncementDraft = {
   document: Document
   channels: Record<string, string>
+  sourceTemplate?: number
 }
 
 export type AnnouncementCreated = {
@@ -750,7 +751,7 @@ export type MessageTexts = {
   languages: string[]
   colours: Record<string, Record<string, string>>
   places: Record<string, MessageSurface>
-  uses: Record<string, BlockUses>
+  uses: Record<string, Usage>
   revisions: Record<string, string>
 }
 
@@ -767,9 +768,9 @@ export type MessageVersion = {
   saved: string
 }
 
-export type BlockChanges = {
-  texts: BlockText[]
-  documents: BlockChange[]
+export type Evaluation = {
+  impacts: Impact[]
+  issues: string[]
 }
 
 export type MessageFallback = {
@@ -824,6 +825,7 @@ export type DocumentVersion = {
 export type Catalog = {
   blocks: TranslationBlock[]
   languages: string[]
+  renderingRevision?: string
 }
 
 export type AdminBlockDraft = {
@@ -911,6 +913,7 @@ export type Topic =
   | "COMMANDS"
   | "PACK"
   | "NPCS"
+  | "CONTENT"
   | "ANNOUNCEMENTS"
   | "BACKUP_DESTINATIONS"
 
@@ -1140,6 +1143,8 @@ export type AnnouncementView = {
   scheduledAt?: string
   scheduledBy?: Actor
   targets: AnnouncementTarget[]
+  frozenPreviews?: Record<string, Record<string, unknown>>
+  sourceChanged?: boolean
 }
 
 export type DocumentView = {
@@ -1544,11 +1549,13 @@ export type MessageArg = {
 
 export type MessageSurface = "GAME" | "DISCORD" | "STEWARD"
 
-export type BlockUses = {
+export type Usage = {
   texts: string[]
   documents: string[]
+  blocks: string[]
   announcements: number[]
   announcementTemplates: number[]
+  npcs: NpcUse[]
 }
 
 export type Warning = {
@@ -1558,21 +1565,16 @@ export type Warning = {
   text: MessageRef
 }
 
-export type BlockText = {
-  bundle: string
-  key: string
+export type Impact = {
+  consumer: Consumer
+  id: string
+  label: string
+  path: string
   language: string
   before: string
   after: string
-  breaks: MessageRef[]
-}
-
-export type BlockChange = {
-  declaration: DocumentDeclaration
-  document: Document
-  language: string
-  before: DocumentDrawing
-  after: DocumentDrawing
+  issues: string[]
+  frozen: boolean
 }
 
 export type MessageFallbackReason = "STALE" | "REFUSED"
@@ -1609,6 +1611,7 @@ export type TranslationBlock = {
   texts: Record<string, string>
   examples: Record<string, string>
   uses: Usage
+  revision?: string
 }
 
 export type Parameter = {
@@ -1988,6 +1991,13 @@ export type MessageEntry = {
 
 export type MessagePreviewTarget = "GAME" | "DISCORD"
 
+export type NpcUse = {
+  id: string
+  name: string
+}
+
+export type Consumer = "TEXT" | "DOCUMENT" | "BLOCK" | "ANNOUNCEMENT" | "TEMPLATE" | "NPC"
+
 export type DocumentShape =
   | "MESSAGE"
   | "MODAL"
@@ -2023,15 +2033,6 @@ export type BlockParameter = {
   kind: string
   example: string
   choices?: string[]
-}
-
-export type Usage = {
-  texts: string[]
-  documents: string[]
-  blocks: string[]
-  announcements: number[]
-  announcementTemplates: number[]
-  npcs: NpcUse[]
 }
 
 export type Gauge =
@@ -2139,10 +2140,5 @@ export type DocumentItem = {
 }
 
 export type DocumentSlotType = "BUTTON" | "SELECT" | "LIST" | "LANGUAGES" | "INPUT" | "ITEM" | "LABEL"
-
-export type NpcUse = {
-  id: string
-  name: string
-}
 
 export type DocumentLineStyle = "TITLE" | "HEADING"

@@ -12,7 +12,7 @@ export function LimboSettings({ title, focus }: TopicViewProps) {
   const distances = useSettingGroup("limbo/distances")
   return (
     <SettingsWorkspace title={title} groups={[config, distances]} focus={focus}>
-      <FormSection title={t("steward.settings-kit.limbo-world")} restartRequired={!config.group.live} columns={2}>
+      <FormSection title={t("steward.settings-kit.limbo-world")} columns={2}>
         <TextSetting group={config} path="world-name" mono width="full" />
         <NumberSetting group={config} path="spawn-y" width="full" />
         <NumberSetting group={config} path="title-refresh-seconds" unit={t("steward.settings-kit.unit-seconds")} />

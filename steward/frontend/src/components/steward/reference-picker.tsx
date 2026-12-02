@@ -1,4 +1,4 @@
-import { CheckIcon, InfoIcon, PlusIcon, XIcon } from "@/components/ui/icons"
+import { CaretDownIcon, CheckIcon, InfoIcon, PlusIcon, XIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import type { Icon } from "@/components/ui/icons"
 import { type ReactNode, createContext, use, useMemo, useRef, useState } from "react"
@@ -413,21 +413,24 @@ export function ReferencePicker({
   const choice = value === "" ? undefined : known(value)
   // The roster is capped at one page, and the bot can create roles by name.
   if (reference.to === "DISCORD_USER" || isRole) {
+    const pickLabel = t("steward.settings.search-in", { what: label })
     return (
       <div className="flex min-w-0 items-center gap-1.5">
         <div className="min-w-0 flex-1">{typed}</div>
         {choices.choices.length > 0 ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={disabled}
-            aria-label={t("steward.settings.search-in", { what: label })}
-            className="h-9 max-w-2/5 shrink-0 font-normal"
-            onClick={() => setOpen(true)}
-          >
-            <span className="truncate">{choice ? choice.name : t("steward.settings.choose-one")}</span>
-          </Button>
+          <Hint tip={pickLabel}>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              disabled={disabled}
+              aria-label={pickLabel}
+              className="shrink-0"
+              onClick={() => setOpen(true)}
+            >
+              <CaretDownIcon aria-hidden />
+            </Button>
+          </Hint>
         ) : null}
         {sheet}
       </div>
@@ -449,8 +452,8 @@ export function ReferencePicker({
           <>
             <Mark choice={choice} icons={icons} registry={choices.registry} />
             <span className="truncate">{choice.name}</span>
-            {isSnowflakeRef || choice.id === choice.name ? null : (
-              <span className="ml-auto truncate font-mono text-xs text-muted-foreground max-sm:hidden">
+            {compact || isSnowflakeRef || choice.id === choice.name ? null : (
+              <span className="ml-auto truncate font-mono text-xs text-muted-foreground max-xl:hidden">
                 {choice.id}
               </span>
             )}

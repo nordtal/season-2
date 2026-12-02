@@ -15,8 +15,6 @@ export function StewardServiceSettings({ title, focus }: TopicViewProps) {
   const web = useSettingGroup("steward/web")
   const runs = useSettingGroup("steward-agent/runs")
   const seconds = t("steward.settings-kit.unit-seconds")
-  const webRestart = !web.group.live
-  const runsRestart = !runs.group.live
   return (
     <SettingsWorkspace title={title} groups={[steward, web, runs]} focus={focus}>
       <FormSection title={t("steward.settings-kit.steward-bunq")} columns={3}>
@@ -26,27 +24,27 @@ export function StewardServiceSettings({ title, focus }: TopicViewProps) {
       <FormSection title={t("steward.settings-kit.steward-updates")} columns={2}>
         <UpdateScheduleFields steward={steward} />
       </FormSection>
-      <FormSection title={t("steward.settings-kit.steward-web-keys")} restartRequired={webRestart} columns={2}>
+      <FormSection title={t("steward.settings-kit.steward-web-keys")} columns={2}>
         <TextSetting group={web} path="public-url" mono width="full" className="sm:col-span-2" />
         <TextSetting group={web} path="webauthn.relying-party-id" mono width="full" />
         <NumberSetting group={web} path="session-days" unit={t("steward.settings-kit.unit-days")} />
       </FormSection>
-      <FormSection title={t("steward.settings-kit.steward-discord")} restartRequired={webRestart} columns={2}>
+      <FormSection title={t("steward.settings-kit.steward-discord")} columns={2}>
         <TextSetting group={web} path="discord.client-id" mono width="full" />
         <TextSetting group={web} path="discord.guild-id" mono width="full" />
         <ReferenceSetting group={web} path="discord.root-id" width="full" className="sm:col-span-2" />
       </FormSection>
-      <FormSection title={t("steward.settings-kit.steward-web-push")} restartRequired={webRestart} columns={2}>
+      <FormSection title={t("steward.settings-kit.steward-web-push")} columns={2}>
         <TextSetting group={web} path="web-push.public-key" mono width="full" />
         <TextSetting group={web} path="web-push.subject" mono width="full" />
       </FormSection>
-      <FormSection title={t("steward.settings-kit.steward-google-drive")} restartRequired={webRestart} columns={2}>
+      <FormSection title={t("steward.settings-kit.steward-google-drive")} columns={2}>
         <TextSetting group={web} path="google-drive.client-id" mono width="full" className="sm:col-span-2" />
       </FormSection>
-      <FormSection title={t("steward.settings-kit.steward-avatars")} restartRequired={webRestart} columns={2}>
+      <FormSection title={t("steward.settings-kit.steward-avatars")} columns={2}>
         <TextSetting group={web} path="avatars.minecraft-head-base-url" mono width="full" className="sm:col-span-2" />
       </FormSection>
-      <FormSection title={t("steward.settings-kit.steward-agent")} restartRequired={runsRestart} columns={2}>
+      <FormSection title={t("steward.settings-kit.steward-agent")} columns={2}>
         <NumberSetting group={runs} path="http-timeout-seconds" unit={seconds} />
         <NumberSetting group={runs} path="download-timeout-seconds" unit={seconds} />
         <SwitchSetting group={runs} path="bootstrap" />

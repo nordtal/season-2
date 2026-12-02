@@ -1,7 +1,6 @@
 import { PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { useState } from "react"
 
-import { Field } from "@/components/steward/field"
 import { FormSection } from "@/components/steward/form-section"
 import { EnchantmentBadges, ItemIcon, itemTip, useItemDetails } from "@/components/steward/game-item"
 import { AreaEditorPanel, type LiveDraft } from "@/components/steward/game-groups/border-editor"
@@ -9,16 +8,13 @@ import { CaptureNoticeScope } from "@/components/steward/game-groups/in-game-cap
 import { availableWorlds3d, shapesFrom3d, withShapes3d } from "@/components/steward/game-groups/model"
 import { AddPicker } from "@/components/steward/game-groups/parts"
 import { TakeInButton } from "@/components/steward/game-groups/take-in"
-import { ListRow } from "@/components/steward/list-row"
-import { Segmented } from "@/components/steward/segmented"
+import { AreaPlanEditor, starterCorners } from "@/components/steward/settings-kit/area-plan-editor"
 import { PositionField } from "@/components/steward/settings-kit/coordinates"
-import { NumberBox, NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
-import { ListEditor } from "@/components/steward/settings-kit/list-editor"
+import { NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { MasterDetailEditor } from "@/components/steward/settings-kit/master-detail-editor"
 import {
-  PlanView,
+  extentOf,
   type PlanMarker,
-  type PlanPoint,
   type PlanPolygon,
   type PlanSelection,
 } from "@/components/steward/settings-kit/plan-view"
@@ -96,19 +92,22 @@ function DuelsPlan({
         ? { polygon: `arena:${worldArenas[0].index}` }
         : null,
   )
-  const disabled =
-    !duels.writable || duels.environmentOverridden("negotiation-area") || duels.environmentOverridden("arena")
+  const negotiationDisabled = !duels.writable || duels.environmentOverridden("negotiation-area")
+  const arenaDisabled = !duels.writable || duels.environmentOverridden("arena")
+  const disabledFor = (kind: AreaKey) => (kind === "negotiation-area" ? negotiationDisabled : arenaDisabled)
 
   const polygons: PlanPolygon[] = [
     ...worldNegotiation.map(({ area, index }) => ({
       id: `negotiation-area:${index}`,
       label: area.name || t("steward.settings-kit.duels-negotiation-numbered", { index: index + 1 }),
       corners: area.corners,
+      disabled: negotiationDisabled,
     })),
     ...worldArenas.map(({ area, index }) => ({
       id: `arena:${index}`,
       label: area.name || t("steward.settings-kit.duels-arena-numbered", { index: index + 1 }),
       corners: area.corners,
+      disabled: arenaDisabled,
     })),
   ]
   const markers: PlanMarker[] = (["fighter-start-first", "fighter-start-second", "exit"] as const)
@@ -126,6 +125,7 @@ function DuelsPlan({
     picked && listFor(picked.kind)[picked.index]?.world === activeWorld ? listFor(picked.kind)[picked.index] : undefined
 
   const addArea = (kind: AreaKey) => {
+    if (disabledFor(kind)) return
     const existing = listFor(kind)
     duels.write(kind, [
       ...existing,
@@ -134,204 +134,148 @@ function DuelsPlan({
         world: activeWorld,
         "min-y": -64,
         "max-y": 320,
-        corners: [
-          { x: Math.floor(refSpot.x) - 16, z: Math.floor(refSpot.z) - 16 },
-          { x: Math.floor(refSpot.x) + 16, z: Math.floor(refSpot.z) - 16 },
-          { x: Math.floor(refSpot.x) + 16, z: Math.floor(refSpot.z) + 16 },
-          { x: Math.floor(refSpot.x) - 16, z: Math.floor(refSpot.z) + 16 },
-        ],
+        corners: starterCorners({ x: refSpot.x, z: refSpot.z }, extentOf([], polygons, markers), 16),
       },
     ])
     select({ polygon: `${kind}:${existing.length}` })
   }
 
+  const pickedDisabled = picked ? disabledFor(picked.kind) : true
+  const cornersPath = picked ? `${picked.kind}.${picked.index}.corners` : ""
+
   return (
     <FormSection title={t("steward.settings-kit.duels-areas")} columns={1}>
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Segmented
-            ariaLabel={t("steward.game.area-world")}
-            value={activeWorld}
-            options={worlds.map((world) => ({ value: world, label: world }))}
-            onChange={(next) => {
-              setChosenWorld(next)
-              const firstNeg = negotiation.findIndex((area) => area.world === next)
-              const firstArena = arenas.findIndex((area) => area.world === next)
-              select(
-                firstNeg >= 0
-                  ? { polygon: `negotiation-area:${firstNeg}` }
-                  : firstArena >= 0
-                    ? { polygon: `arena:${firstArena}` }
-                    : null,
-              )
+      <AreaPlanEditor
+        worlds={worlds}
+        activeWorld={activeWorld}
+        onWorldChange={(next) => {
+          setChosenWorld(next)
+          const firstNeg = negotiation.findIndex((area) => area.world === next)
+          const firstArena = arenas.findIndex((area) => area.world === next)
+          select(
+            firstNeg >= 0
+              ? { polygon: `negotiation-area:${firstNeg}` }
+              : firstArena >= 0
+                ? { polygon: `arena:${firstArena}` }
+                : null,
+          )
+        }}
+        planLabel={t("steward.settings-kit.duels-plan")}
+        polygons={polygons}
+        markers={markers}
+        selection={selection}
+        planDisabled={negotiationDisabled && arenaDisabled}
+        onSelect={select}
+        onMoveCorner={(polygon, corner, to) => {
+          const target = parseAreaId(polygon)
+          if (!target || disabledFor(target.kind)) return
+          const corners = listFor(target.kind)[target.index]?.corners ?? []
+          duels.write(
+            `${target.kind}.${target.index}.corners`,
+            corners.map((held, i) => (i === corner ? to : held)),
+          )
+        }}
+        onInsertCorner={(polygon, after, point) => {
+          const target = parseAreaId(polygon)
+          if (!target || disabledFor(target.kind)) return
+          const corners = listFor(target.kind)[target.index]?.corners ?? []
+          duels.write(`${target.kind}.${target.index}.corners`, corners.toSpliced(after + 1, 0, point))
+          select({ polygon, corner: after + 1 })
+        }}
+        onRemoveCorner={(polygon, corner) => {
+          const target = parseAreaId(polygon)
+          if (!target || disabledFor(target.kind)) return
+          const corners = listFor(target.kind)[target.index]?.corners ?? []
+          if (corners.length <= 3) return
+          duels.write(`${target.kind}.${target.index}.corners`, corners.toSpliced(corner, 1))
+          select({ polygon })
+        }}
+        areaGroups={(["negotiation-area", "arena"] as const).map((kind) => ({
+          id: kind,
+          title: duels.node(kind).label,
+          disabled: disabledFor(kind),
+          areas: worldListFor(kind).map(({ area, index }) => ({
+            id: `${kind}:${index}`,
+            label: area.name || t("steward.game.area-numbered", { index: index + 1 }),
+            cornerCount: area.corners.length,
+          })),
+          onAdd: () => addArea(kind),
+        }))}
+        selectedArea={
+          picked && current
+            ? {
+                id: `${picked.kind}:${picked.index}`,
+                title: current.name || t("steward.game.area-numbered", { index: picked.index + 1 }),
+                disabled: pickedDisabled,
+                removeLabel: t("steward.form.remove-named", { name: current.name || String(picked.index + 1) }),
+                onRemove: () => {
+                  duels.write(
+                    picked.kind,
+                    listFor(picked.kind).filter((_, i) => i !== picked.index),
+                  )
+                  select(null)
+                },
+                fields: (
+                  <>
+                    <TextSetting group={duels} path={`${picked.kind}.${picked.index}.name`} width="full" />
+                    <ReferenceSetting group={duels} path={`${picked.kind}.${picked.index}.world`} width="full" />
+                    <div className="grid grid-cols-2 gap-2">
+                      <NumberSetting group={duels} path={`${picked.kind}.${picked.index}.min-y`} width="full" />
+                      <NumberSetting group={duels} path={`${picked.kind}.${picked.index}.max-y`} width="full" />
+                    </div>
+                  </>
+                ),
+                corners: {
+                  id: fieldId(duels.id, cornersPath),
+                  label: duels.node(`${picked.kind}.corners`).label,
+                  rows: current.corners,
+                  disabled: pickedDisabled,
+                  cornerId: (idx, axis) => fieldId(duels.id, `${cornersPath}.${idx}.${axis}`),
+                  cornerError: (idx, axis) => duels.errorAt(`${cornersPath}.${idx}.${axis}`),
+                  onCornerChange: (idx, axis, value) => duels.write(`${cornersPath}.${idx}.${axis}`, value),
+                  onCornerProblem: (idx, axis, problem) => duels.unread(`${cornersPath}.${idx}.${axis}`, problem),
+                  onChange: (corners) => duels.write(cornersPath, corners),
+                  onStart: () =>
+                    duels.write(
+                      cornersPath,
+                      starterCorners({ x: refSpot.x, z: refSpot.z }, extentOf([], polygons, markers), 16),
+                    ),
+                },
+              }
+            : null
+        }
+        inGameEditor={
+          <AreaEditorPanel
+            worlds={[activeWorld]}
+            shapesForWorld={(world) => shapesFrom3d(listFor(activeKind), world)}
+            heights
+            beforeWorld={
+              <Select
+                value={activeKind}
+                onValueChange={(value) => {
+                  if (value === "negotiation-area" || value === "arena") setActiveKind(value)
+                }}
+                disabled={(negotiationDisabled && arenaDisabled) || liveDraft !== null}
+              >
+                <SelectTrigger aria-label={t("steward.game.area")} className="max-sm:w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="negotiation-area">{duels.node("negotiation-area").label}</SelectItem>
+                  <SelectItem value="arena">{duels.node("arena").label}</SelectItem>
+                </SelectContent>
+              </Select>
+            }
+            disabled={disabledFor(activeKind)}
+            liveDraft={liveDraft}
+            onDraftChange={setLiveDraft}
+            onSave={(world, shapes, done) => {
+              duels.write(activeKind, withShapes3d(listFor(activeKind), world, shapes))
+              done()
             }}
           />
-        </div>
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-          <div className="flex min-h-80 flex-col overflow-clip rounded-md border border-border">
-            <PlanView
-              key={activeWorld}
-              label={t("steward.settings-kit.duels-plan")}
-              polygons={polygons}
-              markers={markers}
-              selection={selection}
-              disabled={disabled}
-              onSelect={select}
-              onMoveCorner={(polygon, corner, to) => {
-                const target = parseAreaId(polygon)
-                if (!target) return
-                const corners = listFor(target.kind)[target.index]?.corners ?? []
-                duels.write(
-                  `${target.kind}.${target.index}.corners`,
-                  corners.map((held, i) => (i === corner ? to : held)),
-                )
-              }}
-              onInsertCorner={(polygon, after, point) => {
-                const target = parseAreaId(polygon)
-                if (!target) return
-                const corners = listFor(target.kind)[target.index]?.corners ?? []
-                duels.write(`${target.kind}.${target.index}.corners`, corners.toSpliced(after + 1, 0, point))
-                select({ polygon, corner: after + 1 })
-              }}
-              onRemoveCorner={(polygon, corner) => {
-                const target = parseAreaId(polygon)
-                if (!target) return
-                const corners = listFor(target.kind)[target.index]?.corners ?? []
-                if (corners.length <= 3) return
-                duels.write(`${target.kind}.${target.index}.corners`, corners.toSpliced(corner, 1))
-                select({ polygon })
-              }}
-            />
-          </div>
-          <div className="flex flex-col gap-4 rounded-md border border-border p-3">
-            {(["negotiation-area", "arena"] as const).map((kind) => {
-              const items = worldListFor(kind)
-              return (
-                <div key={kind} className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-label font-medium">{duels.node(kind).label}</span>
-                    <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => addArea(kind)}>
-                      <PlusIcon aria-hidden />
-                      {t("steward.settings.add")}
-                    </Button>
-                  </div>
-                  {items.map(({ area, index }) => (
-                    <ListRow
-                      key={index}
-                      selected={picked?.kind === kind && picked.index === index}
-                      trailing={t("steward.settings-kit.border-corners", { count: area.corners.length })}
-                      onClick={() => select({ polygon: `${kind}:${index}` })}
-                    >
-                      {area.name || t("steward.game.area-numbered", { index: index + 1 })}
-                    </ListRow>
-                  ))}
-                </div>
-              )
-            })}
-            {picked && current ? (
-              <div className="flex flex-col gap-3 border-t border-border pt-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-label font-medium">
-                    {current.name || t("steward.game.area-numbered", { index: picked.index + 1 })}
-                  </span>
-                  <Hint tip={t("steward.form.remove-named", { name: current.name || String(picked.index + 1) })}>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      disabled={disabled}
-                      aria-label={t("steward.form.remove-named", { name: current.name || String(picked.index + 1) })}
-                      onClick={() => {
-                        duels.write(
-                          picked.kind,
-                          listFor(picked.kind).filter((_, i) => i !== picked.index),
-                        )
-                        select(null)
-                      }}
-                    >
-                      <TrashIcon aria-hidden />
-                    </Button>
-                  </Hint>
-                </div>
-                <TextSetting group={duels} path={`${picked.kind}.${picked.index}.name`} width="full" />
-                <ReferenceSetting group={duels} path={`${picked.kind}.${picked.index}.world`} width="full" />
-                <div className="grid grid-cols-2 gap-2">
-                  <NumberSetting group={duels} path={`${picked.kind}.${picked.index}.min-y`} width="full" />
-                  <NumberSetting group={duels} path={`${picked.kind}.${picked.index}.max-y`} width="full" />
-                </div>
-                <Field label={duels.node(`${picked.kind}.corners`).label}>
-                  <ListEditor
-                    id={fieldId(duels.id, `${picked.kind}.${picked.index}.corners`)}
-                    label={duels.node(`${picked.kind}.corners`).label}
-                    rows={current.corners}
-                    rowKey={(_, idx) => String(idx)}
-                    rowName={(_, idx) => t("steward.game.corner", { index: idx + 1 })}
-                    disabled={disabled}
-                    empty={t("steward.settings-kit.border-no-corners")}
-                    compactActions
-                    columns={(["x", "z"] as const).map((axis) => ({
-                      key: axis,
-                      header: axis.toUpperCase(),
-                      track: "minmax(0,1fr)",
-                      render: (corner: PlanPoint, idx: number) => {
-                        const path = `${picked.kind}.${picked.index}.corners.${idx}.${axis}`
-                        return (
-                          <NumberBox
-                            id={fieldId(duels.id, path)}
-                            value={corner[axis]}
-                            whole
-                            disabled={disabled}
-                            aria-invalid={duels.errorAt(path) !== undefined}
-                            onChange={(value) => duels.write(path, value)}
-                            onProblem={(problem) => duels.unread(path, problem)}
-                          />
-                        )
-                      },
-                    }))}
-                    onRemove={
-                      current.corners.length > 3
-                        ? (idx) =>
-                            duels.write(`${picked.kind}.${picked.index}.corners`, current.corners.toSpliced(idx, 1))
-                        : undefined
-                    }
-                  />
-                </Field>
-              </div>
-            ) : null}
-            <div className="border-t border-border pt-3">
-              <AreaEditorPanel
-                worlds={[activeWorld]}
-                shapesForWorld={(world) => shapesFrom3d(listFor(activeKind), world)}
-                heights
-                beforeWorld={
-                  <Select
-                    value={activeKind}
-                    onValueChange={(value) => {
-                      if (value === "negotiation-area" || value === "arena") setActiveKind(value)
-                    }}
-                    disabled={disabled || liveDraft !== null}
-                  >
-                    <SelectTrigger aria-label={t("steward.game.area")} className="max-sm:w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="negotiation-area">{duels.node("negotiation-area").label}</SelectItem>
-                      <SelectItem value="arena">{duels.node("arena").label}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                }
-                disabled={disabled}
-                liveDraft={liveDraft}
-                onDraftChange={setLiveDraft}
-                onSave={(world, shapes, done) => {
-                  duels.write(activeKind, withShapes3d(listFor(activeKind), world, shapes))
-                  done()
-                }}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
+        }
+      />
     </FormSection>
   )
 }

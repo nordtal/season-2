@@ -119,4 +119,35 @@ describe("the Duels topic", { timeout: 15_000 }, () => {
       "duel-kits": [{ ...kit("Knight"), loadout: [{ item: "minecraft:diamond_sword", amount: 4, data }] }],
     })
   })
+
+  it("orders world tabs canonically as nordtal, nordtal_nether, nordtal_the_end", async () => {
+    backend({
+      held: {
+        "smp/worlds": {
+          "world-end": "nordtal_the_end",
+          "world-nether": "nordtal_nether",
+          "world-nordtal": "nordtal",
+        },
+        "smp/duels": { "negotiation-area": [lobby], arena: [pit], "duel-kits": [kit("Knight")] },
+      },
+    })
+    draw(<DuelsSettings title="Duels" />)
+
+    await screen.findByRole("radio", { name: "nordtal" })
+    const tabs = screen.getAllByRole("radio").map((radio) => radio.textContent)
+    expect(tabs.slice(0, 3)).toEqual(["nordtal", "nordtal_nether", "nordtal_the_end"])
+  })
+
+  it("locks negotiation-area independently when only negotiation-area is env-overridden", async () => {
+    backend({
+      held: { "smp/duels": { "negotiation-area": [lobby], arena: [pit], "duel-kits": [kit("Knight")] } },
+      environment: { "smp/duels": ["negotiation-area"] },
+    })
+    draw(<DuelsSettings title="Duels" />)
+
+    await screen.findByRole("button", { name: /^Pit/ })
+    const addButtons = screen.getAllByRole("button", { name: "Add" })
+    expect(addButtons[0]).toHaveProperty("disabled", true)
+    expect(addButtons[1]).toHaveProperty("disabled", false)
+  })
 })

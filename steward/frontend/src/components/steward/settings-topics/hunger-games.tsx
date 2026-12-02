@@ -3,7 +3,7 @@ import { PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { FormSection } from "@/components/steward/form-section"
 import { Vec3Field } from "@/components/steward/settings-kit/coordinates"
 import { DistancesSection } from "@/components/steward/settings-kit/distances-section"
-import { NumberBox, NumberSetting, StringListSetting, TextSetting } from "@/components/steward/settings-kit/fields"
+import { NumberBox, NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { ListEditor } from "@/components/steward/settings-kit/list-editor"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
@@ -63,7 +63,7 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
           className="sm:col-span-2 lg:col-span-3"
         />
       </FormSection>
-      <FormSection title={config.node("loot-points").label} columns={1}>
+      <FormSection title={config.node("loot-points").label} columns={1} restartRequired={!config.group.live}>
         <div className="flex flex-col gap-2">
           <Button
             type="button"
@@ -132,7 +132,7 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
           />
         </div>
       </FormSection>
-      <FormSection title={config.node("refill-tiers").label} columns={1}>
+      <FormSection title={config.node("refill-tiers").label} columns={1} restartRequired={!config.group.live}>
         <div className="flex flex-col gap-3">
           <Button
             type="button"
@@ -174,7 +174,7 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
                   path={`refill-tiers.${idx}.delay-minutes`}
                   unit={t("steward.settings-kit.unit-minutes")}
                 />
-                <StringListSetting group={config} path={`refill-tiers.${idx}.items`} />
+                <ReferenceSetting group={config} path={`refill-tiers.${idx}.items`} />
               </div>
             )
           })}

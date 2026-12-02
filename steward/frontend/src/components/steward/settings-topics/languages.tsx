@@ -25,7 +25,7 @@ export function LanguagesSettings({ title, focus }: TopicViewProps) {
 
   return (
     <SettingsWorkspace title={title} groups={[group]} focus={focus}>
-      <FormSection title={t("steward.settings-kit.languages-section")} columns={2}>
+      <FormSection columns={2}>
         <SelectSetting
           group={group}
           path="default-language"

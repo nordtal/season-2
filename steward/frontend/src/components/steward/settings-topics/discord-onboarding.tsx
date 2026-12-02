@@ -66,8 +66,11 @@ export function DiscordOnboardingSettings({ title, focus }: TopicViewProps) {
               entry.name || entry.key || t("steward.settings-kit.discord-country-numbered", { index: index + 1 })
             return (
               <span className="flex min-w-0 items-center gap-2">
-                {entry.emoji ? <span aria-hidden>{entry.emoji}</span> : null}
-                {flag ? <GlyphTile glyph={flag} className="size-5 shrink-0" /> : null}
+                {flag ? (
+                  <GlyphTile glyph={flag} className="size-5 shrink-0" />
+                ) : entry.emoji ? (
+                  <span aria-hidden>{entry.emoji}</span>
+                ) : null}
                 <span className="truncate">{name}</span>
               </span>
             )

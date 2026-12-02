@@ -304,7 +304,7 @@ public interface HungerGamesSpec {
         @NoExplanationNeeded
         @Refers(Refers.To.ITEM)
         default List<String> items() {
-            return List.of("BREAD");
+            return List.of("minecraft:bread");
         }
     }
 }

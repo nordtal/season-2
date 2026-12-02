@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
+import { AppearanceSettings } from "@/components/steward/settings-topics/appearance"
 import { AwardsSettings } from "@/components/steward/settings-topics/awards"
 import { BackupPolicySettings } from "@/components/steward/settings-topics/backup-policy"
 import { BorderSettings } from "@/components/steward/settings-topics/border"
@@ -10,6 +11,7 @@ import { PricesSettings } from "@/components/steward/settings-topics/prices"
 import { WorldsSettings } from "@/components/steward/settings-topics/worlds"
 import { backend, draw, json, OPEN, resetTopics, savebar } from "@/components/steward/settings-topics/topic-fixtures"
 import { TextSetting } from "@/components/steward/settings-kit/fields"
+import { settingGroup, valueAt } from "@/lib/setting-groups"
 import { useSettingGroup } from "@/lib/use-setting-group"
 
 afterEach(resetTopics)
@@ -360,6 +362,53 @@ describe("the Border topic", { timeout: 15_000 }, () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Harbor/ }))
     await waitFor(() => expect(document.querySelector('[data-slot="save-bar"]')).toBeNull())
+  })
+})
+
+describe("compact settings tables", { timeout: 15_000 }, () => {
+  it("resets sound keys, volume and pitch individually", async () => {
+    const id = "network/sounds"
+    const defaults = settingGroup(id).defaults
+    backend({ held: { [id]: { "small-success": { key: "minecraft:entity.cat.ambient", volume: 0.52, pitch: 0.59 } } } })
+    draw(<AppearanceSettings title="Appearance" />)
+
+    await screen.findByDisplayValue("minecraft:entity.cat.ambient")
+    for (const key of ["key", "volume", "pitch"] as const) {
+      const input = document.getElementById(`${id}:small-success.${key}`)
+      const cell = input?.closest<HTMLElement>('[role="cell"]')
+      if (!cell) throw new Error(`Missing sound cell for ${key}`)
+      fireEvent.click(within(cell).getByRole("button", { name: /to its default$/ }))
+      const fallback = valueAt(defaults, `small-success.${key}`)
+      if (typeof fallback !== "number" && typeof fallback !== "string") throw new Error(`Missing default for ${key}`)
+      expect(input).toHaveProperty("value", String(fallback))
+      expect(within(cell).queryByRole("button", { name: /to its default$/ })).toBeNull()
+    }
+  })
+
+  it("resets Prestige hours and colour individually and gives the hex control a full row on phones", async () => {
+    const id = "network/prestige"
+    const defaults = settingGroup(id).defaults
+    backend({ held: { [id]: { hours: { "tier-02": 3 }, colours: { "tier-02": "#5fbfae" } } } })
+    draw(<PrestigeSettings title="Prestige" />)
+
+    await screen.findByRole("table", { name: "Prestige tiers" })
+    const hex = document.getElementById(`${id}:colours.tier-02`)
+    if (!hex) throw new Error("Missing Prestige hex input")
+    const colour = hex.closest<HTMLElement>('[role="cell"]')
+    const hours = document.getElementById(`${id}:hours.tier-02`)
+    const hoursCell = hours?.closest<HTMLElement>('[role="cell"]')
+    if (!colour || !hoursCell) throw new Error("Missing Prestige tier cells")
+    expect(colour.classList.contains("max-sm:basis-full")).toBe(true)
+
+    fireEvent.click(within(hoursCell).getByRole("button", { name: /to its default$/ }))
+    const defaultHours = valueAt(defaults, "hours.tier-02")
+    if (typeof defaultHours !== "number") throw new Error("Missing default Prestige hours")
+    expect(hours).toHaveProperty("value", String(defaultHours))
+    expect(hex).toHaveProperty("value", "#5fbfae")
+
+    fireEvent.click(within(colour).getByRole("button", { name: /to its default$/ }))
+    expect(hex).toHaveProperty("value", valueAt(defaults, "colours.tier-02"))
+    expect(within(colour).queryByRole("button", { name: /to its default$/ })).toBeNull()
   })
 })
 

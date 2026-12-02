@@ -573,7 +573,7 @@ function NpcList() {
 function DialogueSettings({ focus }: { focus?: string }) {
   return (
     <SettingsService value={NETWORK}>
-      <NpcDialogueSettings title={t("steward.npcs.dialogue-settings")} focus={focus} />
+      <NpcDialogueSettings title={t("steward.npcs.dialogue-defaults")} focus={focus} embedded />
     </SettingsService>
   )
 }

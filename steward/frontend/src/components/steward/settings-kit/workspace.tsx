@@ -9,12 +9,13 @@ import { RestartHoistedContext } from "@/components/steward/settings-kit/restart
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { announceSave } from "@/lib/announce-save"
-import { ApiError, errorMessage, type ConfigGroupSaveRequest } from "@/lib/api"
+import { ApiError, errorMessage, type ConfigDocument, type ConfigGroupSaveRequest } from "@/lib/api"
 import { clearDraft, clearSavedDraft, draftRevision, useAllDrafts } from "@/lib/drafts"
 import { configDocumentOptions, useSaveConfigBatch } from "@/lib/queries-settings"
-import { isGroupId, settingGroup } from "@/lib/setting-groups"
-import { refusalOf, worded } from "@/lib/setting-rules"
-import type { SettingsTopic } from "@/lib/settings-registry"
+import { keys } from "@/lib/query-keys"
+import { fieldId, isGroupId, isJson, put, settingGroup, valuesOf } from "@/lib/setting-groups"
+import { breaches, breachesById, refusalOf, worded } from "@/lib/setting-rules"
+import type { SettingsTopic, TopicId } from "@/lib/settings-registry"
 import { combined, type SavableGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
@@ -23,17 +24,54 @@ import { serviceTitle } from "@/lib/words"
 /** All settings topics on the active service, used to surface cross-topic unsaved changes in SaveBar. */
 export const ServiceTopicsContext = createContext<readonly SettingsTopic[]>([])
 
+/** Callback provided by ServiceSettings to switch to another topic and optionally focus a field. */
+export const TopicJumpContext = createContext<((topicId: TopicId, field?: string) => void) | undefined>(undefined)
+
+function topicForGroup(topics: readonly SettingsTopic[], groupId: string): SettingsTopic | undefined {
+  return topics.find((item) => Object.hasOwn(item.fields, groupId))
+}
+
 function topicName(topics: readonly SettingsTopic[], groupId: string): string {
-  const topic = topics.find((item) => Object.hasOwn(item.fields, groupId))
+  const topic = topicForGroup(topics, groupId)
   return topic ? t(topic.title) : groupId
 }
 
-/** Moves the keyboard to the control with `id` and brings it into view. */
+const highlightTimers = new WeakMap<HTMLElement, number>()
+
+/** Moves the keyboard to `id`, scrolls only its nearest scroll viewport when inside one, and highlights the field. */
 export function focusField(id: string | undefined) {
   if (id === undefined) return
   const control = document.getElementById(id)
-  control?.scrollIntoView({ block: "center" })
-  control?.focus({ preventScroll: true })
+  if (control === null) return
+  const container = control.closest<HTMLElement>('[data-slot="field"]') ?? control
+  const viewportSelector = '[data-slot="scroll-area-viewport"]'
+  let viewport = container.closest<HTMLElement>(viewportSelector)
+  while (viewport !== null && viewport.scrollHeight <= viewport.clientHeight) {
+    viewport = viewport.parentElement?.closest<HTMLElement>(viewportSelector) ?? null
+  }
+  if (viewport !== null) {
+    const viewRect = viewport.getBoundingClientRect()
+    const itemRect = container.getBoundingClientRect()
+    const bar = container.closest('[data-slot="settings-workspace"]')?.querySelector('[data-slot="save-bar"]')
+    const sticky = bar && viewport.contains(bar) && getComputedStyle(bar).position === "sticky"
+    const inset = sticky ? bar.getBoundingClientRect().height : 0
+    const centreOffset = Math.max(0, (viewRect.height - inset - itemRect.height) / 2)
+    viewport.scrollTop = Math.max(0, viewport.scrollTop + itemRect.top - viewRect.top - centreOffset)
+  } else {
+    container.scrollIntoView({ block: "center" })
+  }
+  const prior = highlightTimers.get(container)
+  if (prior !== undefined) window.clearTimeout(prior)
+  container.setAttribute("data-field-highlight", "true")
+  highlightTimers.set(
+    container,
+    window.setTimeout(() => {
+      container.removeAttribute("data-field-highlight")
+      highlightTimers.delete(container)
+    }, 2400),
+  )
+  const isDisabled = "disabled" in control && control.disabled === true
+  if (!isDisabled) control.focus({ preventScroll: true })
 }
 
 /**
@@ -47,6 +85,7 @@ export function SettingsWorkspace({
   focus,
   fill = false,
   embedded = false,
+  hideHeader = false,
   headerActions,
   children,
 }: {
@@ -58,6 +97,8 @@ export function SettingsWorkspace({
   fill?: boolean
   /** Renders in-flow without the fixed-height split-pane frame or inner scroll area, for scrolling pages. */
   embedded?: boolean
+  /** Omits the workspace header bar and outer border when hosted inside a dialog with its own title. */
+  hideHeader?: boolean
   /** Optional subtle action link rendered on the right side of the workspace header. */
   headerActions?: ReactNode
   children: ReactNode
@@ -66,12 +107,13 @@ export function SettingsWorkspace({
   const queryClient = useQueryClient()
   const allDrafts = useAllDrafts()
   const serviceTopics = use(ServiceTopicsContext)
+  const jumpToTopic = use(TopicJumpContext)
   const loading = groups.some((group) => group.loading)
   const failure = groups.find((group) => group.failure !== null)?.failure ?? null
   const missing = failure instanceof ApiError && failure.status === 404
   const batch = useSaveConfigBatch()
   const [savingAll, setSavingAll] = useState(false)
-  const [saveAllError, setSaveAllError] = useState<{ message: string; topic?: string } | null>(null)
+  const [saveAllError, setSaveAllError] = useState<{ message: string; topic?: string; topicId?: TopicId } | null>(null)
   const draft = combined(groups)
   const refused = groups.filter((group) => group.document?.problem)
   const restarting = [...new Set(groups.filter((group) => group.restartDue).map((group) => group.group.service))]
@@ -84,11 +126,13 @@ export function SettingsWorkspace({
         otherGroups: [] as { groupId: string; draft: Record<string, unknown> }[],
         otherChanges: 0,
         topicNames: [] as string[],
+        error: null as { message: string; topicId: TopicId; topicTitle: string; controlId: string } | null,
       }
     }
     const otherGroups: { groupId: string; draft: Record<string, unknown> }[] = []
     const topicNames: string[] = []
     let otherChanges = 0
+    let firstError: { message: string; topicId: TopicId; topicTitle: string; controlId: string } | null = null
     for (const topic of serviceTopics) {
       let topicDirty = false
       for (const groupId of Object.keys(topic.fields)) {
@@ -100,12 +144,34 @@ export function SettingsWorkspace({
         if (!currentGroupIds.has(groupId)) {
           otherGroups.push({ groupId, draft: held })
           otherChanges += count
+          if (firstError === null && isGroupId(groupId)) {
+            const cached = queryClient.getQueryData<ConfigDocument>(keys.config(groupId))
+            // The batch save fetches missing documents and the server validates the merged values.
+            if (cached === undefined) continue
+            const groupMeta = settingGroup(groupId)
+            const merged = valuesOf(groupMeta, cached)
+            for (const [path, value] of Object.entries(held)) {
+              if (isJson(value)) put(merged, path, value)
+            }
+            const skipped = new Set(cached.environment)
+            const byId = breachesById(groupMeta.schema, breaches(groupMeta.schema, merged, skipped))
+            const first = byId.entries().next().value
+            if (first !== undefined) {
+              const [path, message] = first
+              firstError = {
+                message,
+                topicId: topic.id,
+                topicTitle: t(topic.title),
+                controlId: fieldId(groupId, path),
+              }
+            }
+          }
         }
       }
       if (topicDirty) topicNames.push(t(topic.title))
     }
-    return { otherGroups, otherChanges, topicNames }
-  }, [embedded, serviceTopics, allDrafts, currentGroupIds])
+    return { otherGroups, otherChanges, topicNames, error: firstError }
+  }, [embedded, serviceTopics, allDrafts, currentGroupIds, queryClient])
 
   const hasCrossTopic = crossTopic.otherChanges > 0
   const totalChanges = draft.changes + crossTopic.otherChanges
@@ -153,7 +219,12 @@ export function SettingsWorkspace({
             request: { service: doc.service, name: doc.name, revision, changes: snapshot },
           })
         } catch (error) {
-          setSaveAllError({ topic: topicName(serviceTopics, groupId), message: errorMessage(error) })
+          const failedTopic = topicForGroup(serviceTopics, groupId)
+          setSaveAllError({
+            topic: topicName(serviceTopics, groupId),
+            topicId: failedTopic?.id,
+            message: errorMessage(error),
+          })
           return
         }
       }
@@ -191,9 +262,11 @@ export function SettingsWorkspace({
             refusal !== null && refusalGroup !== null && isGroupId(refusalGroup)
               ? worded(settingGroup(refusalGroup).schema, refusal)
               : errorMessage(error)
+          const failedTopic = refusalGroup === null ? undefined : topicForGroup(serviceTopics, refusalGroup)
           setSaveAllError({
             message,
             topic: refusalGroup === null ? undefined : topicName(serviceTopics, refusalGroup),
+            topicId: failedTopic?.id,
           })
         }
       }
@@ -234,28 +307,43 @@ export function SettingsWorkspace({
     </ScrollArea>
   )
 
+  const blockingError =
+    draft.error ?? (crossTopic.error ? `${crossTopic.error.topicTitle}: ${crossTopic.error.message}` : null)
+  const onJumpToError =
+    draft.errorField !== undefined
+      ? () => focusField(draft.errorField)
+      : crossTopic.error && jumpToTopic
+        ? () => jumpToTopic(crossTopic.error!.topicId, crossTopic.error!.controlId)
+        : undefined
+  const onJumpToSaveErrorTopic =
+    saveAllError?.topicId && jumpToTopic ? () => jumpToTopic(saveAllError.topicId!) : undefined
+
   return (
     <section
       data-slot="settings-workspace"
-      aria-labelledby={headingId}
+      aria-labelledby={hideHeader ? undefined : headingId}
+      aria-label={hideHeader ? title : undefined}
       className={cn(
-        "flex min-w-0 flex-col overflow-clip rounded-lg border border-border bg-background",
+        "flex min-w-0 flex-col overflow-clip bg-background",
+        !(embedded && hideHeader) && "rounded-lg border border-border",
         !embedded && "lg:h-settings-workspace lg:min-h-96",
       )}
     >
-      <header className="flex min-h-control shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 id={headingId} className="font-heading text-heading font-semibold tracking-tight">
-            {title}
-          </h2>
-          {allRestartRequired ? (
-            <Badge variant="outline" className="font-normal text-muted-foreground">
-              {t("steward.settings-kit.restart-badge")}
-            </Badge>
-          ) : null}
-        </div>
-        {headerActions ? <div className="flex shrink-0 items-center gap-2">{headerActions}</div> : null}
-      </header>
+      {hideHeader ? null : (
+        <header className="flex min-h-control shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id={headingId} className="font-heading text-heading font-semibold tracking-tight">
+              {title}
+            </h2>
+            {allRestartRequired ? (
+              <Badge variant="outline" className="font-normal text-muted-foreground">
+                {t("steward.settings-kit.restart-badge")}
+              </Badge>
+            ) : null}
+          </div>
+          {headerActions ? <div className="flex shrink-0 items-center gap-2">{headerActions}</div> : null}
+        </header>
+      )}
       {refused.map((group) => (
         <div
           key={`${group.id}-problem`}
@@ -289,10 +377,11 @@ export function SettingsWorkspace({
             : undefined
         }
         saving={draft.saving || savingAll}
-        error={draft.error}
+        error={blockingError}
         saveError={saveAllError?.message ?? draft.saveError}
         saveErrorTopic={saveAllError?.topic}
-        onJumpToError={draft.errorField === undefined ? undefined : () => focusField(draft.errorField)}
+        onJumpToError={onJumpToError}
+        onJumpToSaveErrorTopic={onJumpToSaveErrorTopic}
         onDiscard={discardAll}
         onSave={() => void saveAll()}
         saveLabel={hasCrossTopic ? t("steward.form.save-all") : undefined}

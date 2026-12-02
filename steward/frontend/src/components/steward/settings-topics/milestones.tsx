@@ -24,7 +24,7 @@ import { useGameData } from "@/lib/queries"
 import { namesNothing } from "@/lib/references"
 import { fieldId, isJsonObject } from "@/lib/setting-groups"
 import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
-import { t } from "@/lib/texts"
+import { choice, t } from "@/lib/texts"
 
 type MilestoneRow = SettingGroupState<"smp/milestones">["values"]["milestones"][number]
 type ObjectiveRow = MilestoneRow["objectives"][number]
@@ -185,7 +185,8 @@ function MilestonesList({
           entry.key || t("steward.settings-kit.milestones-numbered", { index: rows.indexOf(entry) + 1 })
         }
         renderDetail={(entry) => {
-          const unlockLabel = milestones.choiceLabels("milestones.unlocks")?.names?.[entry.unlocks] ?? entry.unlocks
+          const unlockLabel =
+            milestones.choiceLabels("milestones.unlocks")?.names?.[entry.unlocks] ?? choice(entry.unlocks)
           const sums = budgetSums(entry.objectives)
           return (
             <span className="flex items-center gap-2 tnum">

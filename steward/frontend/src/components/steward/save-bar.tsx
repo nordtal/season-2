@@ -20,6 +20,7 @@ export function SaveBar({
   saveError,
   saveErrorTopic,
   onJumpToError,
+  onJumpToSaveErrorTopic,
   onDiscard,
   onSave,
   saveLabel = t("steward.form.save"),
@@ -38,6 +39,7 @@ export function SaveBar({
   saveError?: string | null
   saveErrorTopic?: string
   onJumpToError?: () => void
+  onJumpToSaveErrorTopic?: () => void
   onDiscard: () => void
   onSave: () => void
   saveLabel?: string
@@ -79,9 +81,11 @@ export function SaveBar({
       )}
     >
       <div className="flex min-w-0 grow basis-full flex-wrap items-center gap-x-3 gap-y-1 sm:basis-0">
-        <span className="min-w-0 break-words text-label font-medium text-foreground tnum">
-          {summaryLabel ?? t("steward.form.changed", { count: changes })}
-        </span>
+        {changes > 0 || summaryLabel !== undefined ? (
+          <span className="min-w-0 break-words text-label font-medium text-foreground tnum">
+            {summaryLabel ?? t("steward.form.changed", { count: changes })}
+          </span>
+        ) : null}
         {error ? (
           onJumpToError ? (
             <button
@@ -99,7 +103,19 @@ export function SaveBar({
         ) : null}
         {saveError ? (
           <div role="alert" className="min-w-0 break-words text-label text-destructive">
-            {saveErrorTopic ? <div className="font-medium">{saveErrorTopic}</div> : null}
+            {saveErrorTopic ? (
+              onJumpToSaveErrorTopic ? (
+                <button
+                  type="button"
+                  onClick={onJumpToSaveErrorTopic}
+                  className="block rounded-sm text-left font-medium underline underline-offset-4 hover:text-destructive/80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  {saveErrorTopic}
+                </button>
+              ) : (
+                <div className="font-medium">{saveErrorTopic}</div>
+              )
+            ) : null}
             <div>{saveError}</div>
           </div>
         ) : null}

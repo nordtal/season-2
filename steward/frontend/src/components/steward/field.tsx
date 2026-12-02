@@ -77,7 +77,13 @@ export function Field({
     : children
 
   return (
-    <div data-slot="field" className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+    <div
+      data-slot="field"
+      className={cn(
+        "flex min-w-0 flex-col gap-1.5 rounded-md transition-shadow data-[field-highlight=true]:ring-2 data-[field-highlight=true]:ring-primary data-[field-highlight=true]:ring-offset-2 data-[field-highlight=true]:ring-offset-background",
+        className,
+      )}
+    >
       <div className="flex min-w-0 items-center gap-1.5">
         <label htmlFor={fieldId} className="truncate text-label font-medium text-foreground">
           {label}
@@ -111,17 +117,17 @@ export function Field({
         {action}
       </div>
       {explanation ? (
-        <p id={explanationId} className="text-caption text-muted-foreground">
+        <p id={explanationId} className="wrap-anywhere text-caption text-muted-foreground">
           {explanation}
         </p>
       ) : null}
       {note ? (
-        <p id={noteId} className="text-caption text-muted-foreground">
+        <p id={noteId} className="wrap-anywhere text-caption text-muted-foreground">
           {note}
         </p>
       ) : null}
       {error ? (
-        <p id={errorId} role="alert" className="text-caption text-destructive">
+        <p id={errorId} role="alert" className="wrap-anywhere text-caption text-destructive">
           {error}
         </p>
       ) : null}

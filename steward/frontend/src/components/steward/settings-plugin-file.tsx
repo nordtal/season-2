@@ -43,7 +43,7 @@ function PluginText({ id, label, view }: { id: string; label: string; view: Plug
       {
         onSuccess: (saved) => {
           clearSavedDraft(id, { text: saving })
-          announceSave(t("steward.settings.file-saved", { file: label }), saved.reload)
+          announceSave(t("steward.settings.file-saved", { file: label }), saved.reload, file.service)
         },
       },
     )
@@ -78,6 +78,7 @@ function PluginText({ id, label, view }: { id: string; label: string; view: Plug
         <BackToTop at={top} />
         {file.writable ? (
           <SaveBar
+            scope={{ file: id, label }}
             changes={draft === undefined ? 0 : 1}
             saving={save.isPending}
             error={

@@ -130,8 +130,14 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
   a list or canvas beside a docked panel that edits the selection in place.
 - **Field** and **FormSection** (`components/steward/field.tsx`, `components/steward/form-section.tsx`):
   label, control, hint, default marker and error on one shared section grid so columns align across rows.
-- **SaveBar** (`components/steward/save-bar.tsx`): docked 48 px footer bar for drafts showing change count,
-  Discard, Save (`Ctrl+S`), and blocking errors with a jump to the field.
+- **SaveBar** (`components/steward/save-bar.tsx`): the one docked 48 px footer bar of every draft (settings,
+  translations, documents, building blocks and plugin files) showing change count, Discard, Save and blocking errors
+  with a jump to the field. It registers the draft through `useDraftScope` (`lib/draft-scope.ts`), as the NPC editor and
+  an announcement do for their own buttons, and the shell's one `Ctrl+S` saves the scope changed last.
+- **DraftDot** (`components/steward/draft-dot.tsx`): the one mark of an unsaved draft, on a field, a list row and the
+  sidebar entry of the page that holds it. `Ctrl+K` lists every unsaved draft under Unsaved.
+- **Restart pending**: a saved setting or plugin file that waits for its service to restart marks the service page's
+  head until the service starts again, beside an Apply and restart button that starts a Recreate run.
 - **Settings kit** (`components/steward/settings-kit/`): what a settings topic is built from.
   `SettingsWorkspace` frames a topic with its title, a restart band and one `SaveBar` for every group it
   edits. The bound fields of `fields.tsx` read and write one typed value through `useSettingGroup`.
@@ -172,8 +178,8 @@ the build. _(checked in `shortcuts-are-listed.test.ts`)_
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `Ctrl/Cmd + K`                          | Open command palette                                                                                                |
 | `Ctrl/Cmd + B`                          | Toggle sidebar and icon rail                                                                                        |
-| `G` then a letter                       | Go to a sidebar page                                                                                                |
-| `Ctrl/Cmd + S`                          | Save the active draft (`SaveBar`)                                                                                   |
+| `G` then a letter                       | Go to a sidebar page, `G H` to the Hunger Games                                                                     |
+| `Ctrl/Cmd + S`                          | Save the draft changed last, or jump to its first error                                                             |
 | `Ctrl/Cmd + F`                          | Find in the service console                                                                                         |
 | `Ctrl/Cmd + Enter`                      | Save and open the next filtered item on Translations                                                                |
 | `/`                                     | Focus the Translations or NPCs search field                                                                         |

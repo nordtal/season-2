@@ -45,6 +45,9 @@ import { openSettingHome, settingHome } from "@/lib/setting-home"
 import { pluginFileId, pluginLabel } from "@/lib/settings-tree"
 import { runKind, runStatus } from "@/components/steward/status"
 import { hasOpenModal, useShortcut } from "@/lib/shortcuts"
+import { DraftDot } from "@/components/steward/draft-dot"
+import { draftPlaces } from "@/lib/draft-scope"
+import { useAllDrafts } from "@/lib/drafts"
 import { t } from "@/lib/texts"
 import { fileTitle, serviceTitle } from "@/lib/words"
 
@@ -131,6 +134,8 @@ export function CommandPalette() {
     search.trim().length > 0 &&
     (configs.isPending || translations.isPending || pluginFiles.some((query) => query.isPending))
 
+  const allDrafts = useAllDrafts()
+  const unsaved = React.useMemo(() => draftPlaces(allDrafts), [allDrafts])
   const settingsQuery = React.useMemo(() => parseSettingsQuery(search), [search])
   const settingsHits = React.useMemo(() => {
     const { text, changedOnly, envOnly } = settingsQuery
@@ -184,8 +189,6 @@ export function CommandPalette() {
       filter={(value, query, keywords) => {
         const parsed = parseSettingsQuery(query)
         if (parsed.changedOnly || parsed.envOnly) return value.startsWith("setting-") ? 1 : 0
-        if (value.startsWith("settings-filter-"))
-          return query.trim() ? rankValue(keywords?.join("\n") ?? value, query) : 1
         return value.startsWith("translation-") ? 0.2 : rankValue(keywords?.join("\n") ?? value, query)
       }}
       // Applies to the dialog only. On a phone the sheet is full width at the bottom edge.
@@ -199,6 +202,29 @@ export function CommandPalette() {
       />
       <CommandList className="max-h-88">
         <CommandEmpty>{reading ? t("steward.shell.still-reading") : t("steward.shell.nothing-found")}</CommandEmpty>
+        {unsaved.length > 0 ? (
+          <>
+            <CommandGroup heading={t("steward.shell.unsaved-group", { count: unsaved.length })}>
+              {unsaved.map((place) => (
+                <CommandItem
+                  key={`unsaved-${place.file}`}
+                  value={`unsaved-${place.file}`}
+                  keywords={[searchValue(place.label, "unsaved draft changes")]}
+                  onSelect={() => {
+                    setOpen(false)
+                    void navigate({ to: place.href })
+                  }}
+                  className="min-h-control gap-2.5"
+                >
+                  <DraftDot label="" className="mx-1" />
+                  <span className="min-w-0 flex-1 truncate">{place.label}</span>
+                  <HitDetail text={t("steward.shell.unsaved", { count: place.changes })} />
+                </CommandItem>
+              ))}
+            </CommandGroup>
+            <CommandSeparator />
+          </>
+        ) : null}
         {groups.map((group, index) => (
           <React.Fragment key={group.id}>
             {index > 0 ? <CommandSeparator /> : null}

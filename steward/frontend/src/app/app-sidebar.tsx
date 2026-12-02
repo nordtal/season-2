@@ -1,6 +1,10 @@
+import { useMemo } from "react"
 import { Link, useRouterState } from "@tanstack/react-router"
 
 import { pathMatches, resolveHref, useNavigation } from "@/app/navigation"
+import { DraftDot } from "@/components/steward/draft-dot"
+import { draftPlaces } from "@/lib/draft-scope"
+import { useAllDrafts } from "@/lib/drafts"
 import { ShortcutKeys } from "@/components/steward/kbd"
 import { alertAccessibleSummary, alertsForNavEntry, alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
 import { useAlerts, useServices } from "@/lib/queries"
@@ -31,6 +35,8 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
   const alerts = useAlerts()
   const openAlerts = currentAlerts(alerts)
   const alertsUnavailable = alertsUnavailableCause(alerts)
+  const allDrafts = useAllDrafts()
+  const places = useMemo(() => draftPlaces(allDrafts), [allDrafts])
 
   return (
     <nav
@@ -58,6 +64,10 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
               const entryAlerts = alertsForNavEntry(entry.id, openAlerts, groups, services.data?.services)
               const hasAlerts = entryAlerts.length > 0
               const alertSummary = hasAlerts ? alertAccessibleSummary(entryAlerts) : undefined
+              const href = resolveHref(entry.to, entry.params)
+              const unsaved = places
+                .filter((place) => pathMatches(place.href, href))
+                .reduce((sum, place) => sum + place.changes, 0)
 
               const collapsedTip =
                 hasAlerts || (entry.service && service) || entry.shortcut ? (
@@ -95,6 +105,12 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
                 >
                   <entry.icon className="size-4 shrink-0" aria-hidden />
                   {collapsed ? null : <span className="min-w-0 flex-1 truncate">{entry.label}</span>}
+                  {unsaved > 0 ? (
+                    <DraftDot
+                      label={t("steward.shell.unsaved", { count: unsaved })}
+                      className={collapsed ? "absolute bottom-1 right-1" : undefined}
+                    />
+                  ) : null}
                   {hasAlerts ? (
                     <AlertDot alerts={entryAlerts} className={collapsed ? "absolute top-1 right-1" : undefined} />
                   ) : entry.service ? (

@@ -17,6 +17,7 @@ import {
   setAnnouncementDraft,
   setSentAnnouncementDraft,
   useAnnouncementDraft,
+  useAnnouncementScope,
   useSentAnnouncementDraft,
 } from "@/lib/announcement-drafts"
 import { channelsOf, missing, same, titleOf, viewFor } from "@/lib/announcements"
@@ -252,6 +253,8 @@ function DraftItem({
     clearSavedAnnouncementDraft(announcementDraftKey(announcement.id), stored)
     return revision
   }
+  const saveNow = () => void saved().then(() => toast.success(t("steward.announcements.saved")))
+  useAnnouncementScope(changed && !scheduled, () => !busy && saveNow(), discard)
   const openSchedule = () => {
     schedule.reset()
     setScheduling(true)
@@ -297,7 +300,7 @@ function DraftItem({
                   onSaveTemplate={() => onSaveTemplate(document)}
                   onDuplicate={onDuplicate}
                   onDiscard={discard}
-                  onSave={() => void saved().then(() => toast.success(t("steward.announcements.saved")))}
+                  onSave={saveNow}
                   onSchedule={openSchedule}
                   onCancelSchedule={cancelSchedule}
                   onSend={() => setAsking(true)}
@@ -337,7 +340,7 @@ function DraftItem({
                   onSaveTemplate={() => onSaveTemplate(document)}
                   onDuplicate={onDuplicate}
                   onDiscard={discard}
-                  onSave={() => void saved().then(() => toast.success(t("steward.announcements.saved")))}
+                  onSave={saveNow}
                   onSchedule={openSchedule}
                   onCancelSchedule={cancelSchedule}
                   onSend={() => setAsking(true)}

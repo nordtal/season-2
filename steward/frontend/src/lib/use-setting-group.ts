@@ -276,7 +276,7 @@ export function useSettingGroup<G extends GroupId>(
         (saved) => {
           clearSavedDraft(id, saving, { base: revision, saved: saved.document.revision })
           setRestartDue(saved.reload.status === "RESTART_REQUIRED")
-          announceSave(label, saved.reload)
+          announceSave(label, saved.reload, group.service)
         },
         () => {
           const currentStored = latestStored()

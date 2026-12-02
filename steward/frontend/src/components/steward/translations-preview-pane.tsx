@@ -217,6 +217,7 @@ export function TranslationsSaveBar({
   if (open.card.kind === "text") {
     return (
       <SaveBar
+        scope={{ file: TEXTS_FILE, label: t("steward.shell.page", { page: "translations" }) }}
         changes={openDraftCount}
         saving={model.save.isPending}
         error={shortTextError?.message}

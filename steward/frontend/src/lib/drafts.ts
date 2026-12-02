@@ -5,6 +5,9 @@ import { shapedAs } from "@/lib/api"
  * Unsaved edits of settings, texts, documents, building blocks, announcements and NPCs, persisted in `sessionStorage`
  * so drafts survive route switches and reloads, plus which tree branches are open.
  */
+/** The file of the store that holds every document draft, keyed by document id. */
+export const DOCUMENTS_FILE = "documents"
+
 const STORAGE_KEY = "steward.drafts.v1"
 let account: string | undefined
 

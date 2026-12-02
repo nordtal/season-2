@@ -105,6 +105,7 @@ export function navigation(services?: readonly Pick<Service, "service">[]): NavG
                 note: t("steward.shell.service-note", { name: serviceTitle("hunger-games") }),
                 icon: serviceGlyph("hunger-games"),
                 service: "hunger-games",
+                shortcut: "g h",
                 keywords: ["hunger games", "hunger-games", "hg", "event", "console", "plugins", "settings"],
               },
             ]

@@ -1,3 +1,4 @@
+import { useSaveShortcut } from "@/lib/draft-scope"
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router"
 import { ListIcon, MagnifyingGlassIcon, SidebarIcon, XIcon } from "@/components/ui/icons"
 import { createContext, useEffect, useRef, useState, type Ref } from "react"
@@ -36,6 +37,7 @@ export function AppFrame({ me }: { me: Me }) {
   const { setCompactThrough } = useSidebar()
   useDocumentTitle(useCrumbs())
   useNavigationShortcuts()
+  useSaveShortcut()
 
   useEffect(() => {
     setCompactThrough(pathname === "/translations" || pathname === "/announcements" ? "desktop" : "tablet")
@@ -55,6 +57,7 @@ export function AppFrame({ me }: { me: Me }) {
 
   return (
     <div className="relative flex h-(--app-height) w-full bg-frame">
+      <SkipLink />
       {nav.isMobile ? <PhoneFrame me={me} nav={nav} /> : <DesktopFrame me={me} nav={nav} />}
     </div>
   )
@@ -257,13 +260,54 @@ function PhoneFrame({ me, nav }: { me: Me; nav: Nav }) {
   )
 }
 
+const CONTENT_ID = "content"
+
 function Content({ className }: { className: string }) {
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const shown = useRef<string | undefined>(undefined)
+  /** A new page takes the focus to its title, unless the page already put it on one of its own controls. */
+  useEffect(() => {
+    const before = shown.current
+    shown.current = pathname
+    if (before === undefined || before === pathname) return
+    const main = document.getElementById(CONTENT_ID)
+    if (main && !main.contains(document.activeElement)) focusPageTitle()
+  }, [pathname])
   return (
     <ScrollArea className="min-h-0 flex-1">
-      <main className={cn("mx-auto w-full max-w-page pb-(--content-bottom)", className)}>
+      <main
+        id={CONTENT_ID}
+        tabIndex={-1}
+        className={cn("mx-auto w-full max-w-page pb-(--content-bottom) outline-none", className)}
+      >
         <Outlet />
       </main>
     </ScrollArea>
+  )
+}
+
+/** Moves the focus to the page's title, or to the page itself when it has none. */
+function focusPageTitle() {
+  const main = document.getElementById(CONTENT_ID)
+  const title = main?.querySelector<HTMLElement>("h1") ?? main
+  if (!title) return
+  if (title !== main) title.tabIndex = -1
+  title.focus({ preventScroll: true })
+}
+
+/** The first stop of the keyboard: a link, hidden until it has the focus, that jumps past the navigation. */
+function SkipLink() {
+  return (
+    <a
+      href={`#${CONTENT_ID}`}
+      onClick={(event) => {
+        event.preventDefault()
+        focusPageTitle()
+      }}
+      className="sr-only rounded-md bg-popover px-3 py-2 text-body text-popover-foreground shadow-md focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50"
+    >
+      {t("steward.shell.skip-to-content")}
+    </a>
   )
 }
 

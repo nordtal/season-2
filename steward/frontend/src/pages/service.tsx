@@ -13,7 +13,7 @@ import { ServicePlugins } from "@/components/steward/plugins"
 import { HungerGamesActions } from "@/components/steward/game-actions"
 import { PageHead } from "@/components/steward/page-head"
 import { Stat } from "@/components/steward/stat"
-import { RecreateButton, useRecreateGate } from "@/components/steward/recreate"
+import { RecreateButton, RestartPendingCue, useRecreateGate } from "@/components/steward/recreate"
 import { ServiceOnlineLine } from "@/components/steward/online"
 import { AskButton, CancelButton, ENDINGS, StageBadge, cancellable } from "@/pages/operations"
 import { runPath } from "@/lib/run-path"
@@ -251,6 +251,7 @@ function ServiceView({
               pluginUpdate={pluginUpdate}
               className="items-center"
             />
+            <RestartPendingCue service={name} startedAt={service.data?.startedAt} />
             {alertsUnavailable ? (
               <AlertsUnavailableBadge cause={alertsUnavailable} />
             ) : extraAlerts.length > 0 ? (

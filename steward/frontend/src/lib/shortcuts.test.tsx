@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ShortcutsSheet } from "@/app/shortcuts-sheet"
 import { Field } from "@/components/steward/field"
+import { useSaveShortcut } from "@/lib/draft-scope"
 import { SaveBar } from "@/components/steward/save-bar"
 import { Segmented } from "@/components/steward/segmented"
 import { Input } from "@/components/ui/input"
@@ -87,7 +88,7 @@ describe("shortcut registry and sheet", () => {
     expect(screen.getByText("Go to Overview")).toBeTruthy()
   })
 
-  it("keeps SaveBar Ctrl+S bound while blocked, isolates instances and renders Field and Segmented keyboard navigation", () => {
+  it("keeps the shell's Ctrl+S bound to a blocked SaveBar, isolates instances and renders Field and Segmented keyboard navigation", () => {
     const onSaveA = vi.fn<() => void>()
     const onJump = vi.fn<() => void>()
     const onDiscard = vi.fn<() => void>()
@@ -95,7 +96,15 @@ describe("shortcut registry and sheet", () => {
 
     const { rerender } = render(
       <TooltipProvider>
-        <SaveBar changes={2} error="Fix invalid value" onJumpToError={onJump} onSave={onSaveA} onDiscard={onDiscard} />
+        <SaveShortcut />
+        <SaveBar
+          scope={SCOPE}
+          changes={2}
+          error="Fix invalid value"
+          onJumpToError={onJump}
+          onSave={onSaveA}
+          onDiscard={onDiscard}
+        />
         <Field label="Radius" unit="blocks" error="Must be positive">
           <Input defaultValue="100" />
         </Field>
@@ -131,19 +140,28 @@ describe("shortcut registry and sheet", () => {
     fireEvent.keyDown(english, { key: "ArrowRight" })
     expect(onChange).toHaveBeenCalledWith("de")
 
-    // Two simultaneous SaveBars use unique IDs so unmounting one leaves the other's Ctrl+S intact.
+    // Unmounting one of two SaveBars leaves the other as the one Ctrl+S saves.
     rerender(
       <TooltipProvider>
-        <SaveBar changes={1} onSave={onSaveA} onDiscard={onDiscard} />
-        <SaveBar changes={1} onSave={() => {}} onDiscard={onDiscard} />
+        <SaveShortcut />
+        <SaveBar scope={SCOPE} changes={1} onSave={onSaveA} onDiscard={onDiscard} />
+        <SaveBar scope={SCOPE} changes={1} onSave={() => {}} onDiscard={onDiscard} />
       </TooltipProvider>,
     )
     rerender(
       <TooltipProvider>
-        <SaveBar changes={1} onSave={onSaveA} onDiscard={onDiscard} />
+        <SaveShortcut />
+        <SaveBar scope={SCOPE} changes={1} onSave={onSaveA} onDiscard={onDiscard} />
       </TooltipProvider>,
     )
     fireEvent.keyDown(window, { key: "s", ctrlKey: true })
     expect(onSaveA).toHaveBeenCalledTimes(1)
   })
 })
+
+const SCOPE = { file: "smp/border", label: "Border" }
+
+function SaveShortcut() {
+  useSaveShortcut()
+  return null
+}

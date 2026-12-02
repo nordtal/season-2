@@ -3,18 +3,19 @@ import { PaperPlaneTiltIcon } from "@/components/ui/icons"
 import { useCallback, useEffect, useMemo, useState, type RefObject } from "react"
 import { toast } from "sonner"
 
-import { ApiError, type Document, type DocumentProblem, type DocumentView } from "@/lib/api"
+import { ApiError, errorMessage, type Document, type DocumentProblem, type DocumentView } from "@/lib/api"
 import type { PartPath } from "@/lib/document-edit"
 import type { Language } from "@/lib/message-text"
 import { useDocumentDrawing, useGameAction, useSaveDocument } from "@/lib/queries"
-import { useShortcut } from "@/lib/shortcuts"
+import { DOCUMENTS_FILE } from "@/lib/drafts"
 import { t } from "@/lib/texts"
 import { useDebounced } from "@/lib/use-debounced"
 import { RequestIcon } from "@/components/steward/game-actions"
 import { ShortcutKeys } from "@/components/steward/kbd"
 import { PAUSE_MS } from "@/components/steward/message-editor/document-preview"
-import { Failure } from "@/components/steward/query-state"
+import { SaveBar } from "@/components/steward/save-bar"
 import { Hint } from "@/components/steward/status"
+
 import { Button } from "@/components/ui/button"
 
 /** Saves the open document if dirty and valid, calling `onDone` on completion; returns false when blocked. */
@@ -87,7 +88,7 @@ export function DocumentSendButton({
   )
 }
 
-/** Docked footer bar for a document in the Translations workspace, shown only when dirty or invalid. */
+/** The `SaveBar` of a document in the Translations workspace, shown only when dirty or invalid. */
 export function DocumentSaveBar({
   view,
   draft,
@@ -170,57 +171,22 @@ export function DocumentSaveBar({
     }
   }, [saveHandleRef, changed, refused, save.isPending, submit])
 
-  useShortcut(
-    {
-      id: "document.save",
-      keys: "Mod+S",
-      label: t("steward.document-editor.save"),
-      scope: "Editor",
-      allowInInput: true,
-      run: () => {
-        if (changed && !refused && !save.isPending) submit()
-      },
-    },
-    changed,
-  )
-
-  if (!changed && !refused && !save.error) return null
+  const jumpTo = blocking && blocking.part.length > 0 && onJumpToPart ? blocking.part : undefined
 
   return (
-    <div
-      data-slot="save-bar"
-      className="flex min-h-savebar shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-card px-4 py-2"
-    >
-      <div className="flex min-w-0 items-center gap-2">
-        {firstError ? (
-          blocking && blocking.part.length > 0 && onJumpToPart ? (
-            <button
-              type="button"
-              role="alert"
-              onClick={() => onJumpToPart(blocking.part)}
-              className="truncate text-left text-label text-destructive underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              {firstError}
-            </button>
-          ) : (
-            <span role="alert" className="truncate text-label text-destructive">
-              {firstError}
-            </span>
-          )
-        ) : null}
-        {save.error && saveProblems.length === 0 ? <Failure error={save.error} write /> : null}
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={!changed || save.isPending}
-          onClick={() => onDraft(undefined)}
-        >
-          {t("steward.document-editor.discard")}
-        </Button>
-        {onSaveAndNext ? (
+    <SaveBar
+      scope={{ file: DOCUMENTS_FILE, label: name }}
+      changes={changed ? 1 : 0}
+      saving={save.isPending}
+      error={firstError}
+      onJumpToError={jumpTo && onJumpToPart ? () => onJumpToPart(jumpTo) : undefined}
+      saveError={save.error && saveProblems.length === 0 ? errorMessage(save.error) : null}
+      onDiscard={() => onDraft(undefined)}
+      onSave={() => submit()}
+      saveLabel={t("steward.document-editor.save")}
+      discardLabel={t("steward.document-editor.discard")}
+      extraActions={
+        onSaveAndNext ? (
           <Hint
             tip={
               <span className="inline-flex items-center gap-1.5">
@@ -239,20 +205,8 @@ export function DocumentSaveBar({
               {t("steward.texts.save-and-next")}
             </Button>
           </Hint>
-        ) : null}
-        <Hint
-          tip={
-            <span className="inline-flex items-center gap-1.5">
-              <span>{t("steward.document-editor.save")}</span>
-              <ShortcutKeys keys="Mod+S" />
-            </span>
-          }
-        >
-          <Button type="button" size="sm" disabled={!changed || refused || save.isPending} onClick={() => submit()}>
-            {t("steward.document-editor.save")}
-          </Button>
-        </Hint>
-      </div>
-    </div>
+        ) : undefined
+      }
+    />
   )
 }

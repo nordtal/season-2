@@ -1,5 +1,7 @@
 import type { Document } from "@/lib/api"
+import { useDraftScope } from "@/lib/draft-scope"
 import { clearSavedDraft, draftValue, setDraftValue, useDraft } from "@/lib/drafts"
+import { t } from "@/lib/texts"
 
 /**
  * Unsaved edits for announcement drafts, live edits of sent announcements and announcement templates, persisted in
@@ -128,4 +130,16 @@ export function setTemplateDraft(id: number, draft: StoredTemplateDraft | undefi
 export function clearSavedAnnouncementDraft(key: string, snapshot: AnnouncementDraftEntry | undefined): boolean {
   clearSavedDraft(ANNOUNCEMENTS_FILE, { [key]: snapshot })
   return draftValue(ANNOUNCEMENTS_FILE, key) === undefined
+}
+
+/** Registers an open announcement's draft, so the shell's Ctrl+S saves it and its page shows it as unsaved. */
+export function useAnnouncementScope(changed: boolean, save: () => void, discard: () => void) {
+  useDraftScope({
+    file: ANNOUNCEMENTS_FILE,
+    label: t("steward.shell.page", { page: "announcements" }),
+    changes: changed ? 1 : 0,
+    errors: [],
+    save,
+    discard,
+  })
 }

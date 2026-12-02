@@ -13,7 +13,7 @@ import type {
 import { announceSave } from "@/lib/announce-save"
 import { withGlobalArgs } from "@/lib/documents"
 import { advanceContentDraftRevision, contentDraftRevision, editContentDraft } from "@/lib/content-draft-revisions"
-import { clearSavedDraft, draftValue, setDraftValue, useDraft } from "@/lib/drafts"
+import { clearSavedDraft, DOCUMENTS_FILE, draftValue, setDraftValue, useDraft } from "@/lib/drafts"
 import {
   currentOf,
   ENGLISH,
@@ -36,7 +36,6 @@ import type { Highlight } from "@/components/steward/settings-view"
 import { choice, message, t } from "@/lib/texts"
 
 export const TEXTS_FILE = "texts"
-const DOCUMENTS_FILE = "documents"
 
 /** Draws the text `id`, a `bundle/key`, in `language` on one line. */
 type DrawText = (id: string, language: Language) => string | null

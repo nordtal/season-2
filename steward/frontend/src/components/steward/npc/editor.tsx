@@ -64,6 +64,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { TabsContent } from "@/components/ui/tabs"
+import { useDraftScope } from "@/lib/draft-scope"
 import { PageTabList, PageTabs, useRouteTab } from "@/components/steward/page-tabs"
 
 /**
@@ -565,6 +566,17 @@ function Editor({
   ) : (
     <InspectorEmpty npc={npc} />
   )
+
+  useDraftScope({
+    file: `npc:${npc.id}`,
+    label: title,
+    changes: dirty ? 1 : 0,
+    errors: [],
+    save: () => {
+      if (!publish.isPending) send(base)
+    },
+    discard: () => setDiscardOpen(true),
+  })
 
   const statusBadge =
     live === 0 ? (

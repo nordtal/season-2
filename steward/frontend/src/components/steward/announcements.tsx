@@ -1,3 +1,4 @@
+import { DraftDot } from "@/components/steward/draft-dot"
 import { EyeIcon, EyeSlashIcon, LayoutIcon, ListIcon, PlusIcon } from "@/components/ui/icons"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
@@ -285,7 +286,7 @@ function AnnouncementsView({
                               <span className="truncate text-label">
                                 <Highlighted words={title(draft)} query={query} />
                               </span>
-                              {isDirty ? <DraftDot /> : null}
+                              {isDirty ? <AnnouncementDraftDot /> : null}
                             </span>
                             <span className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
                               <span>{t("steward.announcements.changed", { time: relative(draft.changed) })}</span>
@@ -329,7 +330,7 @@ function AnnouncementsView({
                             <span className="truncate text-label">
                               <Highlighted words={template.declaration.title} query={query} />
                             </span>
-                            {baseTemplateDraft !== undefined ? <DraftDot /> : null}
+                            {baseTemplateDraft !== undefined ? <AnnouncementDraftDot /> : null}
                           </span>
                           <span className="text-caption text-muted-foreground">
                             {t("steward.announcements.base-template")}
@@ -352,7 +353,7 @@ function AnnouncementsView({
                               <span className="truncate text-label">
                                 <Highlighted words={entry.name} query={query} />
                               </span>
-                              {isDirty ? <DraftDot /> : null}
+                              {isDirty ? <AnnouncementDraftDot /> : null}
                             </span>
                             <span className="text-caption text-muted-foreground">
                               {t("steward.announcements.changed", { time: relative(entry.changed) })}
@@ -396,7 +397,7 @@ function AnnouncementsView({
                                 <span className="truncate text-label">
                                   <Highlighted words={title(each)} query={query} />
                                 </span>
-                                {isDirty ? <DraftDot /> : null}
+                                {isDirty ? <AnnouncementDraftDot /> : null}
                               </span>
                               <span className="text-caption text-muted-foreground tabular-nums">
                                 {dateTime(each.sent)}
@@ -597,13 +598,8 @@ function AnnouncementsView({
   )
 }
 
-function DraftDot() {
-  return (
-    <span
-      aria-label={t("steward.texts.status", { status: choice("DRAFT") })}
-      className="size-1.5 shrink-0 rounded-full bg-primary"
-    />
-  )
+function AnnouncementDraftDot() {
+  return <DraftDot label={t("steward.texts.status", { status: choice("DRAFT") })} />
 }
 
 function ListButton({

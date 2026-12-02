@@ -13,6 +13,7 @@ import {
   type DocumentView,
 } from "@/lib/api"
 import {
+  ANNOUNCEMENTS_FILE,
   clearSavedAnnouncementDraft,
   setTemplateDraft,
   templateDraftKey,
@@ -21,7 +22,7 @@ import {
 import { draftFromTemplate, same, TEMPLATE, viewFor } from "@/lib/announcements"
 import { documentOf } from "@/lib/documents"
 import { advanceContentDraftRevision, contentDraftRevision, editContentDraft } from "@/lib/content-draft-revisions"
-import { clearSavedDraft, useDraft } from "@/lib/drafts"
+import { clearSavedDraft, DOCUMENTS_FILE, useDraft } from "@/lib/drafts"
 import { dateTime } from "@/lib/format"
 import { languageName } from "@/lib/language-names"
 import type { Language } from "@/lib/message-text"
@@ -45,7 +46,6 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
-const DOCUMENTS_FILE = "documents"
 const BASE_DOCUMENT_ID = `${TEMPLATE.namespace}/${TEMPLATE.name}`
 
 function isDocumentRecord(value: unknown): value is Record<string, Document> {
@@ -190,6 +190,7 @@ export function TemplateItem({
       </div>
 
       <SaveBar
+        scope={{ file: ANNOUNCEMENTS_FILE, label: t("steward.shell.page", { page: "announcements" }) }}
         changes={changed ? 1 : 0}
         saving={save.isPending}
         error={changed && trimmedName === "" ? t("steward.texts.block-name-required") : undefined}

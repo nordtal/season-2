@@ -9,6 +9,7 @@ import { RestartHoistedContext } from "@/components/steward/settings-kit/restart
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { announceSave } from "@/lib/announce-save"
+import { markRestartPending } from "@/lib/restart-pending"
 import { ApiError, errorMessage, type ConfigDocument, type ConfigGroupSaveRequest } from "@/lib/api"
 import { clearDraft, clearSavedDraft, draftRevision, useAllDrafts } from "@/lib/drafts"
 import { configDocumentOptions, useSaveConfigBatch } from "@/lib/queries-settings"
@@ -247,6 +248,9 @@ export function SettingsWorkspace({
             })
           }
         })
+        for (const item of result.groups) {
+          if (item.reload.status === "RESTART_REQUIRED") markRestartPending(item.document.service)
+        }
         const restart = result.groups.find((item) => item.reload.status === "RESTART_REQUIRED")
         const reload = (restart ?? result.groups[0])?.reload
         if (reload !== undefined) announceSave(t("steward.settings.settings-saved", { count: totalSaved }), reload)
@@ -367,6 +371,7 @@ export function SettingsWorkspace({
       ))}
       {body}
       <SaveBar
+        scope={{ file: groups[0]?.id ?? title, label: title }}
         changes={totalChanges}
         summaryLabel={
           hasCrossTopic

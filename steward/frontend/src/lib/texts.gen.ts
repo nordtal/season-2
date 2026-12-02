@@ -2828,6 +2828,7 @@ export type TextArgs = {
   "steward.service-page.agent-not-yet": Record<string, never>
   "steward.service-page.agent-silent": Record<string, never>
   "steward.service-page.agent-unknown": Record<string, never>
+  "steward.service-page.apply-and-restart": Record<string, never>
   "steward.service-page.arrives": {
     file: Arg["text"]
   }
@@ -2932,6 +2933,10 @@ export type TextArgs = {
   }
   "steward.service-page.remove-title": {
     name: Arg["text"]
+  }
+  "steward.service-page.restart-pending": Record<string, never>
+  "steward.service-page.restart-pending-detail": {
+    service: Arg["text"]
   }
   "steward.service-page.resting-first": Record<string, never>
   "steward.service-page.rollback": Record<string, never>
@@ -3320,10 +3325,17 @@ export type TextArgs = {
   }
   "steward.shell.settings": Record<string, never>
   "steward.shell.sign-out": Record<string, never>
+  "steward.shell.skip-to-content": Record<string, never>
   "steward.shell.steward": Record<string, never>
   "steward.shell.still-reading": Record<string, never>
   "steward.shell.stuck": Record<string, never>
   "steward.shell.unknown": Record<string, never>
+  "steward.shell.unsaved": {
+    count: Arg["number"]
+  }
+  "steward.shell.unsaved-group": {
+    count: Arg["number"]
+  }
   "steward.shell.version": {
     version: Arg["text"]
   }

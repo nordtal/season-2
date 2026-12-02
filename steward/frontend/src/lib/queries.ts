@@ -460,10 +460,18 @@ export function useBuildPackAgain() {
 }
 
 /** Takes back the pending run. A 409 means that the countdown ran out first. */
+export function useRetryRun() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api<Run>(`/api/updates/${id}/retry`, { method: "POST" }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["runs"] }),
+  })
+}
+
 export function useCancelRun() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: () => api<Run>("/api/updates/cancel", { method: "POST" }),
+    mutationFn: (runId: number) => api<Run>("/api/updates/cancel", { method: "POST", body: { runId } }),
     onSuccess: (cancelled) => {
       void client.invalidateQueries({ queryKey: ["runs"] })
       void client.invalidateQueries({ queryKey: keys.run(String(cancelled.id)) })

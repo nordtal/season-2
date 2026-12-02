@@ -772,6 +772,7 @@ export type TextArgs = {
     output: Arg["text"]
     problem: Arg["text"]
   }
+  "steward.answer.cannot-run-again": Record<string, never>
   "steward.answer.ceremony-elsewhere": {
     registration: Arg["choice"]
   }
@@ -1031,6 +1032,7 @@ export type TextArgs = {
     id: Arg["text"]
   }
   "steward.backups.choose-archive": Record<string, never>
+  "steward.backups.choose-target": Record<string, never>
   "steward.backups.connect": Record<string, never>
   "steward.backups.copied": Record<string, never>
   "steward.backups.copies": Record<string, never>
@@ -1038,6 +1040,7 @@ export type TextArgs = {
   "steward.backups.copies-unconfigured-note": Record<string, never>
   "steward.backups.copy-failed": Record<string, never>
   "steward.backups.database": Record<string, never>
+  "steward.backups.database-filter": Record<string, never>
   "steward.backups.database-replaced": Record<string, never>
   "steward.backups.destination-saved": Record<string, never>
   "steward.backups.disconnect": Record<string, never>
@@ -1058,10 +1061,8 @@ export type TextArgs = {
     partial: Arg["choice"]
   }
   "steward.backups.holds-column": Record<string, never>
-  "steward.backups.initiated-by": Record<string, never>
   "steward.backups.latest": Record<string, never>
   "steward.backups.left": Record<string, never>
-  "steward.backups.load-more": Record<string, never>
   "steward.backups.local-only": Record<string, never>
   "steward.backups.missing": Record<string, never>
   "steward.backups.next": Record<string, never>
@@ -1071,6 +1072,7 @@ export type TextArgs = {
   "steward.backups.no-archive-yet": Record<string, never>
   "steward.backups.no-archives-on-disk": Record<string, never>
   "steward.backups.no-clock": Record<string, never>
+  "steward.backups.no-matching-archives": Record<string, never>
   "steward.backups.no-run": Record<string, never>
   "steward.backups.none": Record<string, never>
   "steward.backups.none-finished": Record<string, never>
@@ -1092,8 +1094,9 @@ export type TextArgs = {
     series: Arg["choice"]
   }
   "steward.backups.restore": Record<string, never>
-  "steward.backups.run": Record<string, never>
+  "steward.backups.restore-target": Record<string, never>
   "steward.backups.runs": Record<string, never>
+  "steward.backups.schedule-storage": Record<string, never>
   "steward.backups.series": {
     series: Arg["choice"]
   }
@@ -1102,8 +1105,10 @@ export type TextArgs = {
   }
   "steward.backups.show-fewer-runs": Record<string, never>
   "steward.backups.size": Record<string, never>
+  "steward.backups.snapshot": Record<string, never>
   "steward.backups.status": Record<string, never>
   "steward.backups.stop-unverified": Record<string, never>
+  "steward.backups.stop-verified": Record<string, never>
   "steward.backups.storage": Record<string, never>
   "steward.backups.storage-free": {
     free: Arg["text"]
@@ -1121,7 +1126,6 @@ export type TextArgs = {
     service: Arg["text"]
   }
   "steward.backups.volume-replaced": Record<string, never>
-  "steward.backups.when": Record<string, never>
   "steward.backups.written": Record<string, never>
   "steward.document-editor.accent": Record<string, never>
   "steward.document-editor.adaptations": Record<string, never>
@@ -2100,6 +2104,13 @@ export type TextArgs = {
   "steward.operations.run": {
     id: Arg["text"]
   }
+  "steward.operations.run-again": Record<string, never>
+  "steward.operations.run-again-title": {
+    id: Arg["text"]
+  }
+  "steward.operations.run-starts": {
+    at: Arg["text"]
+  }
   "steward.operations.saved": {
     count: Arg["number"]
   }
@@ -3003,6 +3014,9 @@ export type TextArgs = {
   "steward.settings-kit.milestones-remove-reward": Record<string, never>
   "steward.settings-kit.nametags-appearance": Record<string, never>
   "steward.settings-kit.nametags-visibility": Record<string, never>
+  "steward.settings-kit.next-run-preview": {
+    at: Arg["text"]
+  }
   "steward.settings-kit.not-published": {
     service: Arg["text"]
   }

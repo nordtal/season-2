@@ -20,7 +20,7 @@ describe("breadcrumbsFor", () => {
   })
 
   it.each([
-    ["/backups/12", "Backup #12"],
+    ["/backups/12", "Run #12"],
     ["/updates/249", "Run #249"],
   ])("names the run %s by its kind and number", (path, label) => {
     expect(breadcrumbsFor(path).at(-1)?.label).toBe(label)

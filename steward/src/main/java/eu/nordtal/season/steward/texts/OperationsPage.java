@@ -73,6 +73,15 @@ public interface OperationsPage {
     @Name("Cancel run")
     MessageRef cancel();
 
+    @Name("When a queued run starts")
+    MessageRef runStarts(@Arg("at") @Example("Oct 20, 2026, 4:00 AM") String at);
+
+    @Name("Run again")
+    MessageRef runAgain();
+
+    @Name("Repeat run confirmation")
+    MessageRef runAgainTitle(@Arg("id") @Example("42") String id);
+
     @Name("A run's title")
     MessageRef run(@Arg("id") @Example("42") String id);
 

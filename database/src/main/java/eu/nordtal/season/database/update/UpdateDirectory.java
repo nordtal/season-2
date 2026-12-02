@@ -250,6 +250,11 @@ public interface UpdateDirectory {
     /** Withdraws the running countdown and returns the cancelled row, or empty after it ran out. */
     Optional<UpdateRequest> cancelCountdown();
 
+    /** Withdraws only the named run while it counts down. */
+    default Optional<UpdateRequest> cancelCountdown(final long id) {
+        return Optional.empty();
+    }
+
     /** Returns when the next pending request is due, or empty. */
     Optional<Instant> nextDue();
 

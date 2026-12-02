@@ -1,51 +1,58 @@
 import { useMemo, useState } from "react"
-import { Link, useNavigate, useParams } from "@tanstack/react-router"
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { DownloadIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { toast } from "sonner"
 
 import { api, errorMessage, type Backup, type Run, type RunArchive } from "@/lib/api"
-import { archived, groupBackupsByRun, latestBackup, volumeLabel, type BackupGroup } from "@/lib/backup-name"
-import { bytes, count, dateTime, parseInstant, relative, NO_VALUE } from "@/lib/format"
 import {
-  useAlerts,
-  useBackups,
-  useBackupSummary,
-  useConfig,
-  usePagedRuns,
-  useRestore,
-  useSchedule,
-} from "@/lib/queries"
+  archived,
+  archiveMatches,
+  diskArchiveSubject,
+  groupBackupsByRun,
+  latestBackup,
+  volumeLabel,
+  type BackupGroup,
+} from "@/lib/backup-name"
+import { bytes, dateTime, relative, NO_VALUE } from "@/lib/format"
+import { useAlerts, useBackups, useBackupSummary, useConfig, useSchedule } from "@/lib/queries"
+import { serviceTitle } from "@/lib/words"
 import { useRunLock } from "@/lib/run-lock"
 import { alertsForBackups, alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
 import { choice, span, t } from "@/lib/texts"
-import { AskThenAct } from "@/components/steward/ask-then-act"
-import { Actor } from "@/components/steward/entity"
+import { RestoreDialog } from "@/components/steward/restore-dialog"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { RowActions } from "@/components/steward/row-actions"
 import { Stat } from "@/components/steward/stat"
 import { When } from "@/components/steward/when"
-import { AlertCue, AlertsUnavailableBadge, Hint, RunStatus, StatusBadge, runKind } from "@/components/steward/status"
-import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
+import { AlertCue, AlertsUnavailableBadge, StatusBadge } from "@/components/steward/status"
+import { Empty, QueryState, SkeletonText } from "@/components/steward/query-state"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { AskButton, RunPage, savedCount } from "@/pages/operations"
 import { DataTable } from "@/components/steward/data-table"
 import { BackupDestinationsPanel } from "@/pages/backup-destinations"
 import { BackupPolicyPanel } from "@/components/steward/settings-topics/backup-policy"
 
-const BACKUP_KINDS = ["BACKUP"] as const
-const RUNS_PAGE_SIZE = 8
+import { RunsTable } from "@/components/steward/runs-table"
+import { FilterBar } from "@/components/steward/filter-bar"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 const INITIAL_ARCHIVE_GROUPS = 3
+
+type BackupsSearch = { tab?: "runs" | "storage"; google?: string }
+
+export function backupsSearch(search: Record<string, unknown>): BackupsSearch {
+  const tab = search.tab === "runs" || search.tab === "storage" ? search.tab : undefined
+  return { tab, google: typeof search.google === "string" ? search.google : undefined }
+}
 
 /**
  * Everything about the backups. A secret is never drawn. A backup and a restore are runs like every other.
  */
 export function BackupsPage() {
+  const search = useSearch({ from: "/backups" })
+  const navigate = useNavigate({ from: "/backups" })
   const alerts = useAlerts()
   const alertsUnavailable = alertsUnavailableCause(alerts)
   const [restoreOpen, setRestoreOpen] = useState(false)
@@ -57,10 +64,29 @@ export function BackupsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <Tabs
+      value={search.tab ?? (search.google ? "storage" : "archives")}
+      onValueChange={(tab) =>
+        void navigate({ search: { tab: tab === "runs" || tab === "storage" ? tab : undefined }, replace: true })
+      }
+      className="flex flex-col gap-2"
+    >
       <PageHead
         title={t("steward.backups.title")}
         state={alertsUnavailable ? <AlertsUnavailableBadge cause={alertsUnavailable} /> : undefined}
+        tabs={
+          <TabsList variant="line" className="max-sm:flex-wrap max-sm:justify-start max-sm:data-[variant=line]:h-auto">
+            <TabsTrigger value="archives" className="px-2 max-sm:h-8 max-sm:flex-none sm:px-3">
+              {t("steward.backups.archives")}
+            </TabsTrigger>
+            <TabsTrigger value="runs" className="px-2 max-sm:h-8 max-sm:flex-none sm:px-3">
+              {t("steward.backups.runs")}
+            </TabsTrigger>
+            <TabsTrigger value="storage" className="px-2 max-sm:h-8 max-sm:flex-none sm:px-3">
+              {t("steward.backups.schedule-storage")}
+            </TabsTrigger>
+          </TabsList>
+        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <RestoreDialog
@@ -77,16 +103,18 @@ export function BackupsPage() {
         }
       />
 
-      <Summary />
-
-      <DiskArchives onRestore={openRestore} />
-
-      <BackupDestinationsPanel />
-
-      <BackupPolicyPanel title={t("steward.settings-kit.backup-settings")} />
-
-      <Runs />
-    </div>
+      <TabsContent value="archives" className="flex flex-col gap-6">
+        <Summary />
+        <DiskArchives onRestore={openRestore} />
+      </TabsContent>
+      <TabsContent value="runs">
+        <RunsTable section="backups" />
+      </TabsContent>
+      <TabsContent value="storage" className="flex flex-col gap-6">
+        <BackupPolicyPanel title={t("steward.settings-kit.backup-settings")} />
+        <BackupDestinationsPanel />
+      </TabsContent>
+    </Tabs>
   )
 }
 
@@ -169,14 +197,6 @@ function Summary() {
   )
 }
 
-function diskArchiveSubject(archive: Backup): string {
-  if (archive.volume) return volumeLabel(archive.volume)
-  const parsed = archived(archive.name)
-  if (parsed.kind === "database") return t("steward.backups.database")
-  const raw = parsed.subject ?? archive.restoresInto
-  return raw ? volumeLabel(raw) : t("steward.backups.unknown")
-}
-
 async function triggerArchiveDownload(file: string): Promise<void> {
   await api<void>("/api/step-up")
   const link = document.createElement("a")
@@ -196,7 +216,19 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
   const lock = useRunLock()
   const [downloading, setDownloading] = useState<string | null>(null)
   const [showAll, setShowAll] = useState(false)
-  const groups = useMemo(() => (backups.data ? groupBackupsByRun(backups.data) : []), [backups.data])
+  const [subject, setSubject] = useState("")
+  const [storage, setStorage] = useState("")
+  const filters = [
+    { value: "database", label: t("steward.backups.database-filter"), chosen: subject, choose: setSubject },
+    { value: "smp", label: serviceTitle("smp"), chosen: subject, choose: setSubject },
+    { value: "hunger-games", label: serviceTitle("hunger-games"), chosen: subject, choose: setSubject },
+    { value: "offsite", label: t("steward.backups.offsite"), chosen: storage, choose: setStorage },
+    { value: "local", label: t("steward.backups.local-only"), chosen: storage, choose: setStorage },
+  ]
+  const groups = useMemo(
+    () => groupBackupsByRun((backups.data ?? []).filter((archive) => archiveMatches(archive, subject, storage))),
+    [backups.data, subject, storage],
+  )
   const visibleGroups = showAll ? groups : groups.slice(0, INITIAL_ARCHIVE_GROUPS)
 
   async function download(file: string): Promise<void> {
@@ -211,11 +243,30 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
   }
 
   return (
-    <Panel title={t("steward.backups.archives")}>
+    <div className="flex flex-col gap-3">
+      <FilterBar>
+        {filters.map(({ value, label, chosen, choose }) => (
+          <Button
+            key={value}
+            type="button"
+            size="sm"
+            variant={chosen === value ? "default" : "outline"}
+            aria-pressed={chosen === value}
+            onClick={() => {
+              choose(chosen === value ? "" : value)
+              setShowAll(false)
+            }}
+          >
+            {label}
+          </Button>
+        ))}
+      </FilterBar>
       <QueryState
         query={backups}
         isEmpty={() => groups.length === 0}
-        empty={{ title: t("steward.backups.no-archives-on-disk") }}
+        empty={{
+          title: t(subject || storage ? "steward.backups.no-matching-archives" : "steward.backups.no-archives-on-disk"),
+        }}
       >
         {(answer) =>
           !answer ? (
@@ -315,7 +366,7 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
                               actions={[
                                 {
                                   key: "download",
-                                  label: t("steward.backups.download-file", { file: item.name }),
+                                  label: t("steward.service-page.download"),
                                   icon: <DownloadIcon aria-hidden />,
                                   disabled: downloading === item.name,
                                   onSelect: () => void download(item.name),
@@ -353,215 +404,13 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
           )
         }
       </QueryState>
-    </Panel>
+    </div>
   )
 }
 
 /** Returns the archives the run saved, from the catalogue and not from the disk. */
 function savedBy(run: Run): RunArchive[] {
   return run.steps.flatMap((step) => step.saved)
-}
-
-function ran(run: Run): string {
-  const started = parseInstant(run.started)
-  const finished = parseInstant(run.finished)
-  if (!started || !finished) return NO_VALUE
-  return span((finished.getTime() - started.getTime()) / 1000)
-}
-
-function Runs() {
-  const navigate = useNavigate()
-  const runs = usePagedRuns(BACKUP_KINDS, RUNS_PAGE_SIZE)
-  const rows = runs.data?.pages.flatMap((page) => page.items) ?? []
-
-  return (
-    <Panel title={t("steward.backups.runs")}>
-      <QueryState query={runs} isEmpty={() => rows.length === 0} empty={{ title: t("steward.backups.no-run") }}>
-        {(answer) => (
-          <>
-            <DataTable
-              rows={answer ? rows : undefined}
-              waiting={4}
-              rowKey={(run) => run.id}
-              onRowClick={(run) => navigate({ to: "/backups/$id", params: { id: String(run.id) } })}
-              columns={[
-                {
-                  head: t("steward.backups.run"),
-                  phone: { line: 1, side: "start" },
-                  className: "font-medium tnum",
-                  waiting: <SkeletonText width="short" />,
-                  render: (run) => (
-                    <Link
-                      to="/backups/$id"
-                      params={{ id: String(run.id) }}
-                      className="underline-offset-4 tap-target hover:text-primary hover:underline"
-                      onClick={(event) => event.stopPropagation()}
-                    >
-                      #{run.id}
-                    </Link>
-                  ),
-                },
-                {
-                  head: t("steward.backups.when"),
-                  phone: { line: 2, side: "start" },
-                  render: (run) => dateTime(run.started || run.requested),
-                },
-                {
-                  head: t("steward.backups.status"),
-                  phone: { line: 1, side: "end" },
-                  waiting: <Skeleton className="h-5 w-20 rounded-full" />,
-                  render: (run) => <RunStatus status={run.status} />,
-                },
-                {
-                  head: t("steward.backups.archives"),
-                  end: true,
-                  phone: { line: 3, side: "end", labelled: true },
-                  className: "tnum",
-                  render: (run) => (run.steps.length === 0 ? NO_VALUE : count(savedCount(run))),
-                },
-                {
-                  head: t("steward.backups.took"),
-                  end: true,
-                  phone: { line: 2, side: "end", labelled: true },
-                  className: "tnum",
-                  render: ran,
-                },
-                {
-                  head: t("steward.backups.initiated-by"),
-                  grow: true,
-                  phone: { line: 3, side: "start" },
-                  className: "text-muted-foreground",
-                  render: (run) => <Actor kind={run.actorKind} id={run.actorId} />,
-                },
-              ]}
-            />
-            {runs.hasNextPage ? (
-              <div className="flex justify-center pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={runs.isFetchingNextPage}
-                  onClick={() => void runs.fetchNextPage()}
-                >
-                  {t("steward.backups.load-more")}
-                </Button>
-              </div>
-            ) : null}
-          </>
-        )}
-      </QueryState>
-    </Panel>
-  )
-}
-
-/**
- * Asks for a restore of one finished archive, once what it replaces is typed back. The run backs up first, counts down and stops what the archive replaces.
- */
-function RestoreDialog({
-  open,
-  chosen,
-  onChosenChange,
-  onOpenChange,
-}: {
-  open: boolean
-  chosen: string
-  onChosenChange: (archive: string) => void
-  onOpenChange: (open: boolean) => void
-}) {
-  const backups = useBackups()
-  const restore = useRestore()
-  const lock = useRunLock()
-  const [typed, setTyped] = useState("")
-  const restorable = useMemo(
-    () => (backups.data ?? []).filter((backup) => !backup.partial && backup.restoresInto),
-    [backups.data],
-  )
-  const replaces = restorable.find((backup) => backup.name === chosen)?.restoresInto ?? ""
-
-  return (
-    <AskThenAct
-      open={open}
-      onOpenChange={(next) => {
-        onOpenChange(next)
-        setTyped("")
-      }}
-      trigger={
-        <Hint tip={lock.title}>
-          <Button variant="outline" size="sm" disabled={lock.locked}>
-            <TERM_ICON.restore />
-            {t("steward.backups.restore")}
-          </Button>
-        </Hint>
-      }
-      title={t("steward.backups.restore")}
-      action={t("steward.backups.restore")}
-      destructive
-      disabled={lock.locked || !replaces || typed !== replaces}
-      act={() =>
-        restore
-          .mutateAsync({ archive: chosen, confirm: typed })
-          .then((run) => toast.success(t("steward.operations.entered", { kind: runKind("RESTORE"), run: run.id })))
-      }
-    >
-      {backups.isPending || backups.error ? (
-        <QueryState query={backups} rows={2}>
-          {() => null}
-        </QueryState>
-      ) : restorable.length === 0 ? (
-        <Empty
-          title={t("steward.backups.nothing-to-restore")}
-          note={
-            (backups.data ?? []).length > 0 ? t("steward.backups.all-partial") : t("steward.backups.empty-directory")
-          }
-        />
-      ) : (
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="restore-archive">{t("steward.backups.archive")}</Label>
-            <Select
-              value={chosen}
-              onValueChange={(value) => {
-                onChosenChange(value)
-                setTyped("")
-              }}
-            >
-              <SelectTrigger id="restore-archive" className="w-full">
-                <SelectValue placeholder={t("steward.backups.choose-archive")} />
-              </SelectTrigger>
-              <SelectContent>
-                {restorable.map((backup) => (
-                  <SelectItem key={backup.name} value={backup.name}>
-                    {backup.name} ({bytes(backup.bytes)}, {relative(backup.modified)}
-                    {backup.inBackup ? "" : `, ${t("steward.backups.left")}`})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          {replaces ? (
-            <>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="restore-confirm">
-                  {t("steward.backups.type")} <span className="font-mono">{replaces}</span>
-                </Label>
-                <Input
-                  id="restore-confirm"
-                  value={typed}
-                  autoComplete="off"
-                  spellCheck={false}
-                  onChange={(event) => setTyped(event.target.value)}
-                />
-              </div>
-              <p className="text-xs text-warning">
-                {replaces === "nordtal" ? t("steward.backups.database-replaced") : t("steward.backups.volume-replaced")}
-              </p>
-            </>
-          ) : null}
-        </div>
-      )}
-    </AskThenAct>
-  )
 }
 
 /** An archive the run saved or pruned, with the file on the disk if it is still there. */
@@ -603,7 +452,7 @@ export function BackupRunDetailPage() {
       title={t("steward.backups.backup", { id })}
       list={{ to: "/backups", label: t("steward.backups.all-backups") }}
     >
-      {(run) => <Archives run={run} />}
+      {(run) => (run?.kind === "RESTORE" ? null : <Archives run={run} />)}
     </RunPage>
   )
 }

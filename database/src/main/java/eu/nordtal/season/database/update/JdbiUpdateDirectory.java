@@ -245,7 +245,12 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
 
     @Override
     public Optional<UpdateRequest> cancelCountdown() {
-        return dao.cancelCountdown().map(this::run);
+        return dao.cancelCountdown(null).map(this::run);
+    }
+
+    @Override
+    public Optional<UpdateRequest> cancelCountdown(final long id) {
+        return dao.cancelCountdown(id).map(this::run);
     }
 
     @Override

@@ -5,7 +5,7 @@ import { Shell } from "@/app/shell"
 import { AccessPage } from "@/pages/access"
 import { AccountPage } from "@/pages/account"
 import { AnnouncementsPage, announcementsSearch } from "@/pages/announcements"
-import { BackupRunDetailPage, BackupsPage } from "@/pages/backups"
+import { BackupRunDetailPage, BackupsPage, backupsSearch } from "@/pages/backups"
 import { JournalPage } from "@/pages/journal"
 import { NpcDetailPage, NpcsPage, npcsSearch } from "@/pages/npcs"
 import { UpdateRunPage } from "@/pages/operations"
@@ -71,7 +71,12 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: "/payments", component: PaymentsPage }),
   createRoute({ getParentRoute: () => rootRoute, path: "/updates", component: UpdatesPage }),
   createRoute({ getParentRoute: () => rootRoute, path: "/updates/$id", component: UpdateRunPage }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/backups", component: BackupsPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/backups",
+    component: BackupsPage,
+    validateSearch: backupsSearch,
+  }),
   createRoute({ getParentRoute: () => rootRoute, path: "/backups/$id", component: BackupRunDetailPage }),
   createRoute({
     getParentRoute: () => rootRoute,

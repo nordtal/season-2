@@ -1,21 +1,17 @@
-import { Fragment, useState, type MouseEvent, type ReactNode } from "react"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { useState, type ReactNode } from "react"
+import { Link } from "@tanstack/react-router"
 import { cn } from "@/lib/utils"
 
 import {
   alertsForBackups,
   alertsForHostMetric,
-  alertsForService,
   alertsUnavailableCause,
   currentAlerts,
   deduplicateAlerts,
-  partitionServiceAlerts,
-  worstAlertLevel,
 } from "@/lib/alerts"
 import { bytes, count, percent, relative, NO_VALUE } from "@/lib/format"
 import type { Alert, AlertLevel, MetricPoint, Service } from "@/lib/api"
 import {
-  useActiveRun,
   useAlerts,
   useAvatarBaseUrl,
   useBackupSummary,
@@ -24,48 +20,36 @@ import {
   useSeasonRouter,
   useServices,
 } from "@/lib/queries"
-import { runPath } from "@/lib/run-path"
 import { isInfrastructureService, isOverviewService, servicePlace } from "@/lib/services"
-import { choice, since, t } from "@/lib/texts"
+import { choice, t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
-import { actionIcon } from "@/components/steward/actions"
 import { MinecraftHead } from "@/components/steward/identity"
 import { MetricChart, type MetricReading } from "@/components/steward/metric-chart"
 import { useOnline, type Online } from "@/components/steward/online"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
-import { ServiceName } from "@/components/steward/service-name"
+import { ServiceTable, type ServiceGroup } from "@/components/steward/service-table"
 import { UsageBar } from "@/components/steward/stat"
 import {
   AlertCue,
   AlertDot,
   AlertsUnavailableBadge,
   AlertTooltipContent,
-  DriftMark,
   Hint,
-  RunStatus,
-  ServiceState,
   StatusBadge,
   Tip,
-  runKind,
   shownDrift,
 } from "@/components/steward/status"
-import { TERM_ICON } from "@/components/steward/term-icons"
-import { Button } from "@/components/ui/button"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { StageBadge } from "@/pages/operations"
 
 /**
- * The landing page: network state, gate badge and online players in the head, conditional active run strip,
- * four uniform stat cards, and a full-width clickable services table with problem rows marked.
+ * The landing page: network state, gate badge and online players in the head, four uniform stat cards, and a full-width clickable services table with problem rows marked.
  */
 export function OverviewPage() {
   const online = useOnline()
   const alerts = useAlerts()
   const season = useSeasonRouter()
-  const activeRun = useActiveRun()
   const openAlerts = currentAlerts(alerts)
 
   return (
@@ -80,8 +64,6 @@ export function OverviewPage() {
         }
         actions={<OnlineSummary online={online} />}
       />
-
-      <ActiveRunStrip active={activeRun} />
 
       <MetricRow alerts={openAlerts} />
 
@@ -159,31 +141,6 @@ function SeasonGateBadge({ season }: { season: ReturnType<typeof useSeasonRouter
     >
       <StatusBadge tone={tone}>{label}</StatusBadge>
     </Link>
-  )
-}
-
-/** Shows one compact row while an update, backup, restore or mode switch is running or counting down. */
-function ActiveRunStrip({ active }: { active: ReturnType<typeof useActiveRun> }) {
-  const run = active.data?.run
-  if (!run) return null
-  const icons = { Icon: actionIcon(run.kind) }
-  return (
-    <div
-      data-active-run={run.id}
-      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2"
-    >
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <icons.Icon aria-hidden className="size-4 shrink-0 text-warning" />
-        <span className="text-label font-medium text-foreground">{runKind(run.kind)}</span>
-        {run.stage ? <StageBadge stage={run.stage} /> : <RunStatus status={run.status} />}
-        <span className="text-caption text-muted-foreground tnum">
-          {t("steward.operations.run", { id: String(run.id) })}
-        </span>
-      </div>
-      <Button asChild variant="outline" size="xs" className="shrink-0">
-        <Link {...runPath(run)}>{t("steward.overview.open-run")}</Link>
-      </Button>
-    </div>
   )
 }
 
@@ -506,49 +463,19 @@ function OverviewStatCard({
   )
 }
 
-function serviceHref(name: string): string {
-  return name === "proxy" ? "/network" : `/services/${name}`
-}
-
-function isInteractiveTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest("a, button, [role='button']"))
-}
-
-function handleRowAuxClick(event: MouseEvent<HTMLTableRowElement>, name: string) {
-  if (event.button !== 1 || isInteractiveTarget(event.target)) return
-  window.open(serviceHref(name), "_blank", "noopener")
-}
-
-/**
- * Full-width dense clickable table of the network's services: state with drift mark and alert cues,
- * CPU, memory and uptime. Clicking any row opens its service page (or `/network` for `proxy`).
- */
 function ServicesPanel({ alerts }: { alerts?: readonly Alert[] }) {
   const services = useServices()
-  const navigate = useNavigate()
 
   const rows: Service[] = (services.data?.services ?? [])
     .filter((row) => isOverviewService(row))
     .toSorted((one, other) => servicePlace(one.service) - servicePlace(other.service))
   const gameAndCommunity = rows.filter((row) => !isInfrastructureService(row))
   const infrastructure = rows.filter((row) => isInfrastructureService(row))
-  const groups: Array<{ id: string; label: string; rows: Service[] }> = [
+  const groups: ServiceGroup[] = [
     { id: "game-and-community", label: t("steward.overview.game-and-community"), rows: gameAndCommunity },
     { id: "infrastructure", label: t("steward.overview.infrastructure"), rows: infrastructure },
   ].filter((group) => group.rows.length > 0)
   const outdated = rows.filter((row) => shownDrift(row.drift, row.localBuild) === "OUTDATED")
-
-  const handleRowClick = (event: MouseEvent<HTMLTableRowElement>, name: string) => {
-    if (event.defaultPrevented || event.button !== 0 || isInteractiveTarget(event.target)) return
-    if (window.getSelection()?.toString()) return
-    if (event.metaKey || event.ctrlKey || event.shiftKey) {
-      window.open(serviceHref(name), "_blank", "noopener")
-      return
-    }
-    if (event.altKey) return
-    if (name === "proxy") void navigate({ to: "/network" })
-    else void navigate({ to: "/services/$name", params: { name } })
-  }
 
   return (
     <Panel
@@ -571,104 +498,7 @@ function ServicesPanel({ alerts }: { alerts?: readonly Alert[] }) {
         isEmpty={() => rows.length === 0}
         empty={{ title: t("steward.network.no-service") }}
       >
-        {() => (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="h-row">
-                  <TableHead className="px-2.5 text-caption">{t("steward.system.service")}</TableHead>
-                  <TableHead className="px-2.5 text-caption">{t("steward.operations.state")}</TableHead>
-                  <TableHead className="hidden px-2.5 text-right text-caption md:table-cell">
-                    {t("steward.service-page.cpu")}
-                  </TableHead>
-                  <TableHead className="hidden px-2.5 text-right text-caption sm:table-cell">
-                    {t("steward.service-page.ram")}
-                  </TableHead>
-                  <TableHead className="hidden px-2.5 text-right text-caption md:table-cell">
-                    {t("steward.overview.uptime")}
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {groups.map((group) => (
-                  <Fragment key={group.id}>
-                    {groups.length > 1 ? (
-                      <TableRow data-service-group={group.id} className="h-8 hover:bg-transparent">
-                        <TableCell
-                          colSpan={5}
-                          className="px-2.5 py-0 font-heading text-caption font-medium text-muted-foreground"
-                        >
-                          {group.label}
-                        </TableCell>
-                      </TableRow>
-                    ) : null}
-                    {group.rows.map((row) => {
-                      const rowAlerts = alertsForService(row.service, alerts)
-                      const { stateAlerts, extraAlerts } = partitionServiceAlerts(row, rowAlerts)
-                      const problem = worstAlertLevel(rowAlerts)
-                      return (
-                        <TableRow
-                          key={row.service}
-                          data-service-row={row.service}
-                          data-service-problem={problem}
-                          className="h-row cursor-pointer"
-                          onClick={(event) => handleRowClick(event, row.service)}
-                          onAuxClick={(event) => handleRowAuxClick(event, row.service)}
-                        >
-                          <TableCell className="px-2.5 py-0">
-                            <div className="flex items-center gap-2">
-                              {row.service === "proxy" ? (
-                                <Link
-                                  to="/network"
-                                  onClick={(event) => event.stopPropagation()}
-                                  className="inline-flex min-w-0 items-center rounded-sm text-label font-medium text-foreground outline-none hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring"
-                                >
-                                  <ServiceName service={row.service} />
-                                </Link>
-                              ) : (
-                                <Link
-                                  to="/services/$name"
-                                  params={{ name: row.service }}
-                                  onClick={(event) => event.stopPropagation()}
-                                  className="inline-flex min-w-0 items-center rounded-sm text-label font-medium text-foreground outline-none hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring"
-                                >
-                                  <ServiceName service={row.service} />
-                                </Link>
-                              )}
-                              {row.players !== undefined ? (
-                                <span className="inline-flex shrink-0 items-center gap-1 text-caption text-muted-foreground tnum">
-                                  <TERM_ICON.people className="size-3" aria-hidden />
-                                  <span className="sr-only">{t("steward.network.players")}</span>
-                                  <span>{count(row.players)}</span>
-                                </span>
-                              ) : null}
-                            </div>
-                          </TableCell>
-                          <TableCell className="px-2.5 py-1">
-                            <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                              <ServiceState service={row} alerts={stateAlerts} />
-                              <DriftMark drift={row.drift} image={row.image} localBuild={row.localBuild} />
-                              {extraAlerts.length > 0 ? <AlertCue alerts={extraAlerts} /> : null}
-                            </span>
-                          </TableCell>
-                          <TableCell className="hidden px-2.5 py-0 text-right text-label text-muted-foreground tnum md:table-cell">
-                            {row.state === "running" ? percent(row.cpuPercent) : NO_VALUE}
-                          </TableCell>
-                          <TableCell className="hidden px-2.5 py-0 text-right text-label text-muted-foreground tnum sm:table-cell">
-                            {row.state === "running" ? bytes(row.memoryBytes) : NO_VALUE}
-                          </TableCell>
-                          <TableCell className="hidden px-2.5 py-0 text-right text-caption text-muted-foreground tnum md:table-cell">
-                            {row.state === "running" && row.startedAt ? since(row.startedAt) : NO_VALUE}
-                          </TableCell>
-                        </TableRow>
-                      )
-                    })}
-                  </Fragment>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
+        {() => <ServiceTable groups={groups} alerts={alerts} />}
       </QueryState>
     </Panel>
   )

@@ -38,6 +38,11 @@ const NO_WAITING_SHAPE = new Map<string, string>([
     "useConsole is a mutation. The log is a stream, not a query, and says" +
       ' "Waiting for the log" in its own window until the first line arrives.',
   ],
+  ["components/steward/active-run-strip.tsx", "The shell shows the strip only while a run is open."],
+  [
+    "components/steward/settings-kit/schedule-fields.tsx",
+    "The schedule fields draw with their settings group. Only the preview waits for the schedule time zone.",
+  ],
   ["app/hold-key.tsx", "useHoldKey is a mutation. Nothing here is read."],
   [
     "app/user-menu.tsx",

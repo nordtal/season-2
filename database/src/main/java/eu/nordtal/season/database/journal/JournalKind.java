@@ -68,6 +68,7 @@ public enum JournalKind {
                 JournalAction.LINK,
                 JournalAction.UNLINK,
                 JournalAction.SETTLE,
+                JournalAction.CANCEL_PAYMENT,
                 JournalAction.REGISTER_KEY,
                 JournalAction.HELD_KEY,
                 JournalAction.RENAME_KEY,

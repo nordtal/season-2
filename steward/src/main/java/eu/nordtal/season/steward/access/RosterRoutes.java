@@ -146,8 +146,8 @@ public final class RosterRoutes {
 
     /** Answers one filtered, cursor-paginated page of payment requests with full-table totals. */
     public void payments(final Context ctx) {
-        final PaymentsQuery query = parsePaymentsQuery(ctx);
         try {
+            final PaymentsQuery query = parsePaymentsQuery(ctx);
             final PaymentsSlice page = data.payments().page(query);
             ctx.json(page);
         } catch (final IllegalArgumentException | DateTimeParseException refused) {
@@ -271,7 +271,16 @@ public final class RosterRoutes {
         }
         final boolean onlyOverdue = "true".equalsIgnoreCase(ctx.queryParam("overdue"));
         final int limit = QueryLimit.of(ctx, 50, 200);
-        return new PaymentsQuery(ctx.queryParam("q"), status, onlyOverdue, ctx.queryParam("after"), limit);
+        final PaymentsQuery.Sort sort = PaymentsQuery.Sort.parse(ctx.queryParam("sort"));
+        final @Nullable String direction = ctx.queryParam("dir");
+        return new PaymentsQuery(
+                ctx.queryParam("q"),
+                status,
+                onlyOverdue,
+                sort,
+                direction == null || !"asc".equalsIgnoreCase(direction.trim()),
+                ctx.queryParam("after"),
+                limit);
     }
 
     private @Nullable String resolveDisplayName(final @Nullable String discordId) {

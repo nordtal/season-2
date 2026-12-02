@@ -11,6 +11,21 @@ import java.time.Instant;
 @Name("Payments page")
 public interface PaymentsPage {
 
+    @Name("Prices and bunq tab")
+    MessageRef pricesAndBunq();
+
+    @Name("Cancel request")
+    MessageRef cancelRequest();
+
+    @Name("Confirm cancellation")
+    MessageRef cancelAsk();
+
+    @Name("Cancellation details")
+    MessageRef cancelNote(@Arg("reference") @Example("NT-A1B2C3") String reference);
+
+    @Name("Request cancelled")
+    MessageRef cancelledRequest(@Arg("reference") @Example("NT-A1B2C3") String reference);
+
     @Name("Settle")
     MessageRef settle();
 

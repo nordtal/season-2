@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from "@tanstack/react-router"
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ServicePage, offline, serviceSearch } from "@/pages/service"
@@ -119,6 +119,34 @@ describe("ServicePage - the head and the tabs", () => {
     expect(screen.getByRole("tab", { name: /settings/i })).toBeTruthy()
     expect(screen.getByRole("tab", { name: /plugins/i })).toBeTruthy()
     expect(screen.getByText("players online")).toBeTruthy()
+  })
+
+  it("shows actionable plugin drift in the header and offers Update in Plugins", async () => {
+    const base = backend(row("smp", { hasPlugins: true, drift: "UP_TO_DATE" }))
+    vi.stubGlobal("EventSource", SilentEventSource)
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      switch (urlOf(input)) {
+        case "/api/updates/available":
+          return Promise.resolve(
+            json(200, {
+              changes: [{ service: "smp", artifact: "Chunky", status: "OUTDATED", work: true, held: false }],
+            }),
+          )
+        case "/api/services/smp/plugins":
+          return Promise.resolve(json(200, { mounted: true, plugins: [] }))
+        default:
+          return base(input, init)
+      }
+    })
+    draw("/services/smp?tab=plugins")
+
+    const header = within(await screen.findByRole("banner"))
+    expect(await header.findByText("plugin update available")).toBeTruthy()
+    expect(header.queryByText("up to date")).toBeNull()
+
+    const plugins = within(screen.getByRole("tabpanel", { name: "Plugins" }))
+    fireEvent.click(plugins.getByRole("button", { name: "Update" }))
+    expect(await screen.findByRole("alertdialog", { name: /Update.*SMP/i })).toBeTruthy()
   })
 
   it("shows Alerts unavailable with cause in the head when /api/alerts is unreadable", async () => {

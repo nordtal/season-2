@@ -12,6 +12,7 @@ import {
   ApiError,
   type AdminGranted,
   type AdminRevoked,
+  type CancelledPayment,
   type Exempted,
   type Settled,
   type Grant,
@@ -55,6 +56,8 @@ export type PaymentsPageParams = {
   q?: string
   status?: string
   overdue?: boolean
+  sort?: string
+  dir?: "asc" | "desc"
   after?: string
   limit?: number
 }
@@ -117,6 +120,8 @@ export function usePaymentsPage(params: PaymentsPageParams, enabled = true) {
       if (params.q && params.q.trim() !== "") query.set("q", params.q.trim())
       if (params.status) query.set("status", params.status)
       if (params.overdue) query.set("overdue", "true")
+      if (params.sort) query.set("sort", params.sort)
+      if (params.dir) query.set("dir", params.dir)
       if (params.after) query.set("after", params.after)
       if (params.limit !== undefined) query.set("limit", String(params.limit))
       const qs = query.toString()
@@ -344,6 +349,15 @@ export function useSettle() {
         was: result.was,
       }
     },
+    onSettled: () => afterAccessChange(client),
+  })
+}
+
+export function useCancelPayment() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (reference: string) =>
+      api<CancelledPayment>("/api/payments/cancel", { method: "POST", body: { reference } }),
     onSettled: () => afterAccessChange(client),
   })
 }

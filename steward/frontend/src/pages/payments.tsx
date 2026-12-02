@@ -8,7 +8,8 @@ import {
 } from "@/components/ui/icons"
 import type { Icon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { useLocation, useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 
@@ -17,10 +18,10 @@ import { count, date, euros, time, NO_VALUE } from "@/lib/format"
 import { choice, t } from "@/lib/texts"
 import { useDebounced } from "@/lib/use-debounced"
 import { useNow } from "@/lib/use-now"
-import { usePaymentsPage, useSettle } from "@/lib/queries"
+import { useCancelPayment, usePaymentsPage, useSettle } from "@/lib/queries"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Entity, type EntityPerson } from "@/components/steward/entity"
-import { DataTable, type Column } from "@/components/steward/data-table"
+import { DataTable, type Column, type Sort } from "@/components/steward/data-table"
 import { FilterBar, SEARCH_DELAY_MS, SearchField } from "@/components/steward/filter-bar"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
@@ -29,6 +30,7 @@ import { Stat } from "@/components/steward/stat"
 import { Hint, StatusBadge, Tip, type Tone } from "@/components/steward/status"
 import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { FormSection } from "@/components/steward/form-section"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import { PricesFields } from "@/components/steward/settings-topics/prices"
@@ -133,6 +135,37 @@ function SettleAction({ payment }: { payment: PaymentRow }) {
   )
 }
 
+function CancelPaymentAction({ reference }: { reference: string }) {
+  const cancel = useCancelPayment()
+  const label = t("steward.payments.cancel-request")
+  return (
+    <AskThenAct
+      trigger={
+        <Button type="button" variant="ghost" size="sm">
+          <TERM_ICON.cancel aria-hidden />
+          {label}
+        </Button>
+      }
+      title={t("steward.payments.cancel-ask")}
+      description={t("steward.payments.cancel-note", { reference })}
+      action={label}
+      destructive
+      act={async () => {
+        const { outcome } = await cancel.mutateAsync(reference)
+        if (outcome === "CANCELLED") {
+          toast.success(t("steward.payments.cancelled-request", { reference }))
+        } else {
+          toast.warning(
+            outcome === "NOT_OPEN"
+              ? t("steward.payments.not-open", { reference })
+              : t("steward.payments.no-payment", { reference }),
+          )
+        }
+      }}
+    />
+  )
+}
+
 /** The day, and the clock under it, so the column stays narrow. */
 function Moment({ at }: { at?: string }) {
   if (!at) return <>{NO_VALUE}</>
@@ -156,10 +189,14 @@ export function PaymentsTable({
   payments,
   now,
   person = true,
+  sort,
+  onSortChange,
 }: {
   payments: PaymentRow[] | undefined
   now: number
   person?: boolean
+  sort?: Sort
+  onSortChange?: (sort: Sort) => void
 }) {
   const columns: Column<PaymentRow>[] = [
     {
@@ -188,6 +225,7 @@ export function PaymentsTable({
       : []),
     {
       head: t("steward.payments.days"),
+      sortKey: "days",
       end: true,
       phone: { line: person ? 3 : 2, side: "end", labelled: true },
       className: "tnum",
@@ -195,6 +233,7 @@ export function PaymentsTable({
     },
     {
       head: t("steward.payments.amount"),
+      sortKey: "amount",
       end: true,
       phone: { line: 1, side: "end" },
       className: "tnum",
@@ -226,12 +265,14 @@ export function PaymentsTable({
     },
     {
       head: t("steward.payments.deadline"),
+      sortKey: "deadline",
       phone: { line: person ? 4 : 3, side: "start", labelled: true },
       className: "text-muted-foreground tnum",
       render: (payment) => <Moment at={payment.expires} />,
     },
     {
       head: t("steward.payments.paid"),
+      sortKey: "paid",
       phone: { line: person ? 4 : 3, side: "end", labelled: true },
       className: "text-muted-foreground tnum",
       render: (payment) => <Moment at={payment.settled} />,
@@ -243,23 +284,37 @@ export function PaymentsTable({
       render: (payment) => (
         <div className="flex items-center justify-end gap-2">
           {payment.shareUrl ? (
-            <Button asChild variant="ghost" size="sm">
-              <a href={payment.shareUrl} target="_blank" rel="noreferrer">
-                <ArrowSquareOutIcon aria-hidden />
-                {t("steward.payments.tab")}
-              </a>
-            </Button>
+            <Hint tip={t("steward.payments.tab")}>
+              <Button asChild variant="ghost" size="icon-sm">
+                <a href={payment.shareUrl} target="_blank" rel="noreferrer" aria-label={t("steward.payments.tab")}>
+                  <ArrowSquareOutIcon aria-hidden />
+                </a>
+              </Button>
+            </Hint>
           ) : payment.status !== "OPEN" ? (
             <Hint tip={t("steward.payments.no-tab")}>
               <span className="text-xs text-muted-foreground">{NO_VALUE}</span>
             </Hint>
           ) : null}
-          {payment.status === "OPEN" ? <SettleAction payment={payment} /> : null}
+          {payment.status === "OPEN" ? (
+            <>
+              <SettleAction payment={payment} />
+              <CancelPaymentAction reference={payment.reference} />
+            </>
+          ) : null}
         </div>
       ),
     },
   ]
-  return <DataTable columns={columns} rows={payments} rowKey={(payment) => payment.id} />
+  return (
+    <DataTable
+      columns={columns}
+      rows={payments}
+      rowKey={(payment) => payment.id}
+      sort={sort}
+      onSortChange={onSortChange}
+    />
+  )
 }
 
 type StatusChip = "" | "OVERDUE" | Payment["status"]
@@ -268,8 +323,42 @@ type StatusChip = "" | "OVERDUE" | Payment["status"]
  * Payment requests with full-table SQL totals, server-side status and search filters, and cursor pagination.
  */
 export function PaymentsPage() {
+  const hash = useLocation({ select: (location) => location.hash })
+  const navigate = useNavigate()
+  const settings = ["prices-and-bunq", "payment-settings", "prices", "bunq", "bunq-polling"].includes(hash)
+  return (
+    <Tabs
+      value={settings ? "prices-and-bunq" : "requests"}
+      onValueChange={(tab) => void navigate({ hash: tab === "requests" ? "" : tab, hashScrollIntoView: false })}
+      className="gap-6"
+    >
+      <PageHead
+        title={t("steward.payments.title")}
+        tabs={
+          <TabsList variant="line">
+            <TabsTrigger value="requests" className="px-3">
+              {t("steward.payments.requests")}
+            </TabsTrigger>
+            <TabsTrigger value="prices-and-bunq" className="px-3">
+              {t("steward.payments.prices-and-bunq")}
+            </TabsTrigger>
+          </TabsList>
+        }
+      />
+      <TabsContent value="requests">
+        <PaymentRequests />
+      </TabsContent>
+      <TabsContent value="prices-and-bunq">
+        <PaymentSettingsPanels hash={hash} />
+      </TabsContent>
+    </Tabs>
+  )
+}
+
+function PaymentRequests() {
   const [needle, setNeedle] = useState("")
   const [chip, setChip] = useState<StatusChip>("")
+  const [sort, setSort] = useState<Sort>({ key: "deadline", descending: true })
   const [cursors, setCursors] = useState<string[]>([""])
   const now = useNow()
 
@@ -283,6 +372,8 @@ export function PaymentsPage() {
     q: debouncedNeedle,
     status,
     overdue,
+    sort: sort.key,
+    dir: sort.descending ? "desc" : "asc",
     after,
     limit: PAYMENTS_PAGE_SIZE,
   })
@@ -325,9 +416,7 @@ export function PaymentsPage() {
   ]
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHead title={t("steward.payments.title")} />
-
+    <div id="requests" className="flex flex-col gap-6">
       <QueryState
         query={payments}
         empty={{ title: t("steward.payments.no-request") }}
@@ -394,13 +483,21 @@ export function PaymentsPage() {
                   {!waiting && page.items.length === 0 ? (
                     <Empty title={t("steward.payments.no-match")} />
                   ) : (
-                    <PaymentsTable payments={waiting ? undefined : page.items} now={now} />
+                    <PaymentsTable
+                      payments={waiting ? undefined : page.items}
+                      now={now}
+                      sort={sort}
+                      onSortChange={(next) => {
+                        setSort(next)
+                        setCursors([""])
+                      }}
+                    />
                   )}
 
-                  {!waiting && page.items.length > 0 ? (
+                  {!waiting && (page.items.length > 0 || pageIndex > 0) ? (
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs text-muted-foreground tnum">
-                        {paged
+                        {paged && page.items.length > 0
                           ? t("steward.payments.range", { from, to, total: page.total })
                           : t("steward.payments.count", { count: page.total })}
                       </p>
@@ -419,7 +516,7 @@ export function PaymentsPage() {
                             type="button"
                             variant="outline"
                             size="sm"
-                            disabled={page.next === undefined}
+                            disabled={payments.isPlaceholderData || page.next === undefined}
                             onClick={() => {
                               if (page.next) setCursors((stack) => [...stack, page.next!])
                             }}
@@ -436,21 +533,34 @@ export function PaymentsPage() {
           )
         }}
       </QueryState>
-
-      <PaymentSettingsPanels />
     </div>
   )
 }
 
-function PaymentSettingsPanels() {
+function PaymentSettingsPanels({ hash }: { hash: string }) {
   const prices = useSettingGroup("network/prices")
   const steward = useSettingGroup("steward/steward", { paths: BUNQ_PATHS })
+  const loading = prices.loading || steward.loading
+  const bunqAnchor = hash === "bunq-polling" ? hash : "bunq"
+
+  useEffect(() => {
+    if (!loading && (hash === "prices" || hash === bunqAnchor)) {
+      document.getElementById(hash)?.scrollIntoView?.({ block: "start" })
+    }
+  }, [hash, bunqAnchor, loading])
+
   return (
-    <SettingsWorkspace title={t("steward.settings-kit.payment-settings")} groups={[prices, steward]} embedded>
-      <PricesFields prices={prices} />
-      <FormSection title={t("steward.settings-kit.bunq-polling")} columns={2}>
-        <BunqFields steward={steward} />
-      </FormSection>
-    </SettingsWorkspace>
+    <div id={hash === "payment-settings" ? hash : "prices-and-bunq"}>
+      <SettingsWorkspace title={t("steward.settings-kit.payment-settings")} groups={[prices, steward]} embedded>
+        <div id="prices" className="flex flex-col gap-6">
+          <PricesFields prices={prices} />
+        </div>
+        <div id={bunqAnchor}>
+          <FormSection title={t("steward.settings-kit.bunq-polling")} columns={2}>
+            <BunqFields steward={steward} />
+          </FormSection>
+        </div>
+      </SettingsWorkspace>
+    </div>
   )
 }

@@ -3,8 +3,13 @@ package eu.nordtal.season.database.payment;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.database.Jdbis;
+import eu.nordtal.season.database.JournalDetail.PaymentCancelled;
+import eu.nordtal.season.database.audit.AuditLine;
+import eu.nordtal.season.database.audit.Journal;
+import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.database.inbox.BankRequest;
 import eu.nordtal.season.database.inbox.Inbox;
+import eu.nordtal.season.database.inbox.Schedule;
 import java.security.SecureRandom;
 import java.sql.SQLException;
 import java.util.HexFormat;
@@ -168,6 +173,25 @@ public final class PaymentRequests {
         }
         bank.submit(new BankRequest.CancelTab(id), by);
         return dao.close(id, status.name()) == 1;
+    }
+
+    /** Closes an open request, queues the tab cancellation and journals the operator's action. */
+    public boolean cancelByOperator(final PaymentRequest request, final Actor by) {
+        return jdbi.inTransaction(handle -> {
+            if (handle.attach(PaymentRequestDao.class).close(request.id(), PaymentRequestStatus.CANCELLED.name())
+                    == 0) {
+                return false;
+            }
+            bank.submitWithin(handle, new BankRequest.CancelTab(request.id()), by, Schedule.NOW);
+            Journal.write(
+                    handle,
+                    AuditLine.about(
+                            JournalAction.CANCEL_PAYMENT,
+                            by,
+                            request.discordId(),
+                            new PaymentCancelled(request.id(), request.reference())));
+            return true;
+        });
     }
 
     public boolean recordCancelled(final UUID id) {

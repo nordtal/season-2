@@ -14,6 +14,7 @@ import { Entity } from "@/components/steward/entity"
 import { PageHead } from "@/components/steward/page-head"
 import { QueryState, Skeleton } from "@/components/steward/query-state"
 import { Stat } from "@/components/steward/stat"
+import { TERM_ICON } from "@/components/steward/term-icons"
 import { Hint, StatusBadge, Tip, type Tone } from "@/components/steward/status"
 import { DataTable } from "@/components/steward/data-table"
 import { Button } from "@/components/ui/button"
@@ -208,34 +209,51 @@ function EditableFigure({ value, label, onEdit }: { value: ReactNode; label: str
 function PersonStats({ detail, tab = "periods" }: { detail?: PersonDetail; tab?: PersonTab }) {
   const person = detail?.person
   const [editing, setEditing] = useState<"playtime" | "aura" | "spins" | null>(null)
-  const [phoneOverride, setPhoneOverride] = useState<{ tab: PersonTab; open: boolean } | null>(null)
-  const phoneExpanded = phoneOverride?.tab === tab ? phoneOverride.open : tab === "periods"
+  const [expandedTab, setExpandedTab] = useState<PersonTab | null>(null)
+  const expanded = tab === "periods" || expandedTab === tab
   const close = (open: boolean) => (open ? null : setEditing(null))
   const badge = "text-body font-normal"
   return (
     <div className="flex flex-col gap-2">
-      {detail ? (
+      {person && tab !== "periods" ? (
         <Button
           type="button"
           variant="outline"
-          aria-expanded={phoneExpanded}
+          aria-label={t("steward.people.details")}
+          aria-describedby="person-stats-summary"
+          aria-expanded={expanded}
           aria-controls="person-stats-grid"
-          onClick={() => setPhoneOverride({ tab, open: !phoneExpanded })}
-          className="w-full justify-between sm:hidden"
+          onClick={() => setExpandedTab(expanded ? null : tab)}
+          className="w-full justify-between"
         >
-          <span>{t("steward.people.details")}</span>
+          <span className="shrink-0">{t("steward.people.details")}</span>
+          <span id="person-stats-summary" className="flex min-w-0 flex-1 items-center gap-3 text-muted-foreground tnum">
+            <span className="inline-flex min-w-0 items-center gap-1">
+              <TERM_ICON.playtime aria-hidden />
+              <span className="sr-only">{t("steward.people.playtime")} </span>
+              <span className="truncate">{span(person.playtimeSeconds, "minutes")}</span>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <TERM_ICON.aura aria-hidden />
+              <span className="sr-only">{t("steward.people.aura")} </span>
+              {count(person.aura)}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <TERM_ICON.spins aria-hidden />
+              <span className="sr-only">{t("steward.people.spins")} </span>
+              {count(person.spins)}
+            </span>
+          </span>
           <CaretDownIcon
             aria-hidden
-            className={cn("size-4 text-muted-foreground transition-transform", phoneExpanded && "rotate-180")}
+            className={cn("size-4 text-muted-foreground transition-transform", expanded && "rotate-180")}
           />
         </Button>
       ) : null}
       <div
         id="person-stats-grid"
-        className={cn(
-          "grid grid-cols-2 gap-x-4 gap-y-5 rounded-md border border-border p-4 sm:grid sm:grid-cols-3",
-          detail && !phoneExpanded && "hidden",
-        )}
+        hidden={!expanded}
+        className="grid grid-cols-2 gap-x-4 gap-y-5 rounded-md border border-border p-4 sm:grid-cols-3"
       >
         <Stat
           label={t("steward.people.guild")}

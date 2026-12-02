@@ -137,19 +137,14 @@ class AuditDirectoryIntegrationTest {
     }
 
     @Test
-    void everyActionIsAcceptedWithoutValuesAndReadsAsAtLeastItsName() {
-        for (final JournalAction action : JournalAction.values()) {
-            if (action != JournalAction.SETTLE && AlertType.of(action) == null) {
-                directory.record(AuditLine.of(action, Actor.STEWARD, null));
-            }
-        }
+    void everyActionWithoutRequiredValuesReadsAsAtLeastItsName() {
+        final Set<JournalAction> paymentActions = Set.of(JournalAction.SETTLE, JournalAction.CANCEL_PAYMENT);
+        final List<JournalAction> actions = Arrays.stream(JournalAction.values())
+                .filter(action -> !paymentActions.contains(action) && AlertType.of(action) == null)
+                .toList();
+        actions.forEach(action -> directory.record(AuditLine.of(action, Actor.STEWARD, null)));
 
-        assertEquals(
-                Arrays.stream(JournalAction.values())
-                                .filter(action -> AlertType.of(action) == null)
-                                .count()
-                        - 1,
-                directory.recent(100).size());
+        assertEquals(actions.size(), directory.recent(100).size());
     }
 
     @Test
@@ -242,6 +237,7 @@ class AuditDirectoryIntegrationTest {
                 new Settled(byHand, "NT-HANDHA", PaymentMatch.MANUAL, 7, 7, null, Money.euroCents(0)),
                 JournalAction.SETTLE);
         seasonDetails(written);
+        written.put(new JournalDetail.PaymentCancelled(tab, "NT-TABTAB"), JournalAction.CANCEL_PAYMENT);
         written.put(new JournalDetail.KeyRegistered("YubiKey"), JournalAction.REGISTER_KEY);
         written.put(new JournalDetail.KeyHeld("YubiKey", true, Duration.ofMinutes(15)), JournalAction.HELD_KEY);
         written.put(new JournalDetail.KeyRenamed("Laptop"), JournalAction.RENAME_KEY);

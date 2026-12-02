@@ -468,6 +468,9 @@ class MigrationsAreImmutableTest {
         FROZEN.put(
                 "V163__failed_steps_keep_their_diagnostic_output.sql",
                 "2fdda95fe300c78ceef2c266ec1755bfd9fbc43887bd57a0cfa7b97d4dfe1680");
+        FROZEN.put(
+                "V164__operators_can_cancel_payment_requests.sql",
+                "4fd90fd3aaf8f0758adc732137e2cf3106c35207baf594c8887b884ef630db65");
     }
 
     @Test

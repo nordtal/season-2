@@ -61,6 +61,48 @@ describe("PaymentsPage - settle as a row action", () => {
     expect(fetched.mock.calls.some(([url]) => url.startsWith("/api/commands/"))).toBe(false)
   })
 
+  it("cancels the confirmed overdue request and refreshes the table", async () => {
+    let payment = OPEN_PAYMENT
+    const base = backend({ payments: () => [payment] })
+    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) => {
+      if (url !== "/api/payments/cancel") return base(url, init)
+      expect(requestBody(init)).toEqual({ reference: OPEN_PAYMENT.reference })
+      payment = { ...payment, status: "CANCELLED" }
+      return Response.json({ outcome: "CANCELLED" })
+    })
+    vi.stubGlobal("fetch", fetch)
+    draw(<PaymentsPage />)
+
+    const row = await rowFor(OPEN_PAYMENT.reference)
+    fireEvent.click(within(row).getByRole("button", { name: "Cancel request" }))
+    const dialog = await screen.findByRole("alertdialog")
+    expect(within(dialog).getByText(/AB12CD will close/)).toBeTruthy()
+    expect(fetch.mock.calls.some(([url]) => url === "/api/payments/cancel")).toBe(false)
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel request" }))
+    await within(row).findByText("cancelled")
+    expect(within(row).queryByRole("button", { name: "Cancel request" })).toBeNull()
+  })
+
+  it("sends a new sort to the server without a cursor from the old order", async () => {
+    const rows = Array.from({ length: 51 }, (_, index) => ({
+      ...OPEN_PAYMENT,
+      id: String(index),
+      reference: `NT-${index}`,
+    }))
+    const fetch = backend({ payments: () => rows })
+    vi.stubGlobal("fetch", fetch)
+    draw(<PaymentsPage />)
+
+    fireEvent.click(await screen.findByRole("button", { name: "Next" }))
+    await waitFor(() => expect(fetch.mock.calls.some(([url]) => url.includes("after=50"))).toBe(true))
+    fireEvent.click(screen.getByRole("button", { name: "Amount" }))
+    await waitFor(() => {
+      const url = fetch.mock.calls.at(-1)?.[0]
+      expect(url).toContain("sort=amount&dir=desc")
+      expect(url).not.toContain("after=")
+    })
+  })
+
   it("labels the donation as included in the total amount in the settle dialog", async () => {
     vi.stubGlobal(
       "fetch",
@@ -222,7 +264,8 @@ describe("PaymentsPage - the figures wrap cleanly and skip /api/people", () => {
     expect(statusCell.querySelectorAll('[data-slot="status-badge"]')).toHaveLength(1)
     expect(statusCell.textContent).toBe("overdue")
     const actionsCell = assertElement(row.querySelector("td:last-child"), "the actions cell")
-    expect(actionsCell.textContent).toBe("Settle payment")
+    expect(within(actionsCell).getByRole("button", { name: "Settle payment" })).toBeTruthy()
+    expect(within(actionsCell).getByRole("button", { name: "Cancel request" })).toBeTruthy()
     expect(actionsCell.getAttribute("data-phone")).toBe("wide")
     expect(screen.getByText("1 payment request")).toBeTruthy()
   })
@@ -321,7 +364,7 @@ describe("PaymentsPage - scoped payment settings panel", () => {
     )
 
     setDraftValue("steward/steward", "http-timeout-seconds", 45)
-    draw(<PaymentsPage />)
+    draw(<PaymentsPage />, "/payments#prices-and-bunq")
 
     const panel = within(await screen.findByRole("region", { name: "Prices and bunq" }))
     const pollInput = asInput(await panel.findByLabelText(/^Poll interval/))

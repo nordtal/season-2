@@ -78,6 +78,7 @@ class GateTest extends WebFixture {
             Map.entry("POST /api/people/{id}/inventories/remove", Gate.KEY_FRESH),
             Map.entry("POST /api/access/unlink", Gate.KEY_FRESH),
             Map.entry("POST /api/access/settle", Gate.KEY_FRESH),
+            Map.entry("POST /api/payments/cancel", Gate.KEY_FRESH),
             // These changes cannot be undone: the season moving on, game progress, a public message.
             Map.entry("POST /api/season/launch", Gate.KEY_FRESH),
             Map.entry("POST /api/season/launch-now", Gate.KEY_FRESH),

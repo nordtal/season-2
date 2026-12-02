@@ -7,6 +7,8 @@ import eu.nordtal.season.database.Jdbis;
 import eu.nordtal.season.database.TestDatabase;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import org.jdbi.v3.core.Jdbi;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,6 +54,35 @@ class PaymentSearchIntegrationTest {
         final PaymentsSlice searched = requests.page(new PaymentsQuery("NT-LATE", null, false, null, 10));
         assertEquals(1, searched.total());
         assertEquals("NT-LATE01", searched.items().getFirst().reference());
+    }
+
+    @Test
+    void paidSortPaginatesUnpaidRequestsLastInBothDirections() {
+        for (final boolean descending : new boolean[] {false, true}) {
+            final PaymentsQuery.Sort sort = PaymentsQuery.Sort.PAID;
+            final PaymentsSlice first = requests.page(new PaymentsQuery(null, null, false, sort, descending, null, 1));
+            assertEquals("NT-PAID01", first.items().getFirst().reference());
+
+            final PaymentsSlice second =
+                    requests.page(new PaymentsQuery(null, null, false, sort, descending, first.next(), 1));
+            final PaymentsSlice third =
+                    requests.page(new PaymentsQuery(null, null, false, sort, descending, second.next(), 1));
+            final Set<String> unpaid = new HashSet<>();
+            unpaid.add(second.items().getFirst().reference());
+            unpaid.add(third.items().getFirst().reference());
+            assertEquals(Set.of("NT-OPEN01", "NT-LATE01"), unpaid);
+        }
+    }
+
+    @Test
+    void amountSortUsesTheRequestIdToBreakTiesAcrossPages() {
+        final PaymentsQuery.Sort sort = PaymentsQuery.Sort.AMOUNT;
+        final PaymentsSlice all = requests.page(new PaymentsQuery(null, null, false, sort, true, null, 3));
+        final PaymentsSlice first = requests.page(new PaymentsQuery(null, null, false, sort, true, null, 1));
+        final PaymentsSlice second = requests.page(new PaymentsQuery(null, null, false, sort, true, first.next(), 2));
+
+        assertEquals(all.items().getFirst(), first.items().getFirst());
+        assertEquals(all.items().subList(1, 3), second.items());
     }
 
     private void seedUser(final String discordId) {

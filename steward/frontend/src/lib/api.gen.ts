@@ -348,6 +348,10 @@ export type Settled = {
   was?: string
 }
 
+export type CancelledPayment = {
+  outcome: CancelOutcome
+}
+
 export type Person = {
   discordId: string
   memberState: string
@@ -1151,6 +1155,8 @@ export type Document = {
 
 export type SettleOutcome = "BOOKED" | "NOT_OPEN" | "UNKNOWN"
 
+export type CancelOutcome = "CANCELLED" | "NOT_OPEN" | "UNKNOWN"
+
 export type AccessSource = "PURCHASE" | "ADMIN"
 
 export type PaymentRequestStatus = "OPEN" | "PAID" | "EXPIRED" | "CANCELLED" | "SUPERSEDED"
@@ -1215,6 +1221,7 @@ export type JournalAction =
   | "LINK"
   | "UNLINK"
   | "SETTLE"
+  | "CANCEL_PAYMENT"
   | "REGISTER_KEY"
   | "HELD_KEY"
   | "RENAME_KEY"

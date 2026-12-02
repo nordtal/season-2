@@ -25,6 +25,9 @@ public interface PeoplePage {
     @Name("Details")
     MessageRef details();
 
+    @Name("Item filter")
+    MessageRef filterItems();
+
     @Name("Person column")
     MessageRef person();
 

@@ -35,6 +35,7 @@ import eu.nordtal.season.steward.alert.AlertRouter;
 import eu.nordtal.season.steward.alert.AlertRoutes;
 import eu.nordtal.season.steward.alert.PushEndpoints;
 import eu.nordtal.season.steward.alert.Thresholds;
+import eu.nordtal.season.steward.auth.ActorRef;
 import eu.nordtal.season.steward.auth.AdminApi;
 import eu.nordtal.season.steward.auth.AuthFlow;
 import eu.nordtal.season.steward.auth.AuthRoutes;
@@ -258,6 +259,7 @@ public final class Web {
         this.data = data;
         this.live = new LiveFeed(Waiting.on(clock), scheduler);
         this.sessions = new Sessions(data.dataSource(), Duration.ofDays(config.sessionDays()));
+        final ActorRef.Resolver actors = new ActorRef.Resolver(this.sessions, data.access());
         final Credentials localCredentials = new Credentials(data.dataSource());
         final WebAuthn localWebauthn = webAuthnOf(config, localCredentials);
         final Authenticators localApps = authenticatorsOf(webEnvironment.totpKey(), data, clock);
@@ -275,10 +277,11 @@ public final class Web {
         this.admins = AdminTree.using(data.dataSource());
         this.announcements = announcementsOf(config, data, stack, clock);
         this.gameData = new GameDataRoutes(GameDataStore.using(data.dataSource()));
-        this.npcs = npcsOf(data, stack, commands, ctx -> account(ctx).orElseThrow(), texts.messages(), gameData);
+        this.npcs =
+                npcsOf(data, actors, stack, commands, ctx -> account(ctx).orElseThrow(), texts.messages(), gameData);
         this.access = new AccessApi(data, ctx -> account(ctx).orElseThrow());
         this.roster = new RosterRoutes(
-                data, admins, texts.messages(), ctx -> account(ctx).orElseThrow());
+                data, admins, texts.messages(), ctx -> account(ctx).orElseThrow(), actors);
         this.consoleCommands = new ConsoleCommands(CommandTreeStore.using(data.dataSource()));
         this.settings = new Settings(config, systemEnvironment);
         this.adminApi = new AdminApi(admins, this.sessions, ctx -> account(ctx).orElseThrow());
@@ -286,7 +289,7 @@ public final class Web {
                 PackExemptions.using(data.dataSource()), ctx -> account(ctx).orElseThrow());
         this.authFlow = new AuthFlow(
                 config, webEnvironment.discord().clientSecret(), discord, data, this.sessions, admins, clock);
-        this.updates = new Updates(data, ctx -> account(ctx).orElseThrow(), secondFactor::requireStepUp);
+        this.updates = new Updates(data, ctx -> account(ctx).orElseThrow(), secondFactor::requireStepUp, actors);
         this.pack = new PackApi(PackBuildStore.using(data.dataSource()));
         this.season = new SeasonRoutes(
                 data, ctx -> account(ctx).orElseThrow(), stack::online, secondFactor::requireStepUp, clock);
@@ -298,7 +301,7 @@ public final class Web {
                 wireAlerts(config, webEnvironment, thresholds, stack, data, localPushSubscriptions, clock);
         this.alertMonitor = wiring.monitor();
         this.alertRouter = wiring.router();
-        this.alerts = new AlertRoutes(this::requireSession, wiring.monitor(), wiring.preferences());
+        this.alerts = new AlertRoutes(this::requireSession, wiring.monitor(), wiring.preferences(), actors);
         this.push = pushEndpointsOf(config, webEnvironment, localPushSubscriptions, wiring);
         watchLive(this.live, data, clock);
         this.overrides = MessageOverrideStore.using(data.dataSource());
@@ -378,6 +381,7 @@ public final class Web {
     /** The NPC editor's routes, which preview a draft through the SMP's inbox. */
     private static NpcApi npcsOf(
             final Data data,
+            final ActorRef.Resolver actors,
             final StackApi stack,
             final CommandApi commands,
             final Function<Context, DiscordAuth.Account> accounts,
@@ -391,22 +395,9 @@ public final class Web {
                 (ctx, npc, language) -> GameActions.answer(ctx, commands.previewNpc(ctx, npc, language)),
                 texts,
                 stack::plainText,
-                discordId -> resolveActorName(data, discordId),
+                discordId -> actors.name(eu.nordtal.season.common.id.DiscordId.of(discordId))
+                        .orElse(null),
                 gameData::smpItems);
-    }
-
-    private static @Nullable String resolveActorName(final Data data, final String discordId) {
-        try {
-            return data.access()
-                    .personOf(eu.nordtal.season.common.id.DiscordId.of(discordId))
-                    .map(person -> person.discordDisplayName() != null
-                                    && !person.discordDisplayName().isBlank()
-                            ? person.discordDisplayName()
-                            : person.discordUsername())
-                    .orElse(null);
-        } catch (final RuntimeException ignored) {
-            return null;
-        }
     }
 
     /** The announcement routes, which check a draft against the bot's announcement document. */

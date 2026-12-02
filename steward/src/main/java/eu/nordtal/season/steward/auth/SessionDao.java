@@ -78,6 +78,14 @@ public interface SessionDao {
     @SqlUpdate("UPDATE steward_session SET step_up_until = NULL WHERE id = :id")
     int endStepUp(@Bind("id") String id);
 
+    @SqlQuery("""
+            SELECT display_name FROM steward_session
+            WHERE discord_id = :discordId AND btrim(display_name) <> '' AND expires_at > now()
+            ORDER BY created_at DESC, id
+            LIMIT 1
+            """)
+    Optional<String> nameOf(@Bind("discordId") DiscordId discordId);
+
     @SqlUpdate("DELETE FROM steward_session WHERE id = :id")
     void end(@Bind("id") String id);
 

@@ -339,9 +339,8 @@ export function useEnforcePack() {
 export function useSettle() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: async (reference: string) => {
-      // Steward books the payment in one transaction. The bot is told and only reacts.
-      const result = await api<Settled>("/api/access/settle", { method: "POST", body: { reference } })
+    mutationFn: async (body: { reference: string; receivedCents: number; note: string }) => {
+      const result = await api<Settled>("/api/access/settle", { method: "POST", body })
       return {
         outcome: result.outcome ?? "UNKNOWN",
         days: result.days ?? 0,

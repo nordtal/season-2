@@ -20,14 +20,16 @@ final class StewardPreviewNbt {
 
     private StewardPreviewNbt() {}
 
-    /** Builds a gzipped NBT compound with display name, enchantments, lore, durability and container count. */
+    record StoredItem(String id, int count) {}
+
+    /** Builds a gzipped NBT compound with the preview item's components. */
     static byte[] item(
             final @Nullable String displayName,
             final Map<String, Integer> enchantments,
             final List<String> lore,
             final @Nullable Integer damage,
             final @Nullable Integer maxDamage,
-            final @Nullable Integer contentsCount) {
+            final List<StoredItem> contents) {
         final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (GZIPOutputStream gzip = new GZIPOutputStream(bytes);
                 DataOutputStream out = new DataOutputStream(gzip)) {
@@ -35,7 +37,7 @@ final class StewardPreviewNbt {
             out.writeUTF("");
             out.writeByte(COMPOUND);
             out.writeUTF("components");
-            writeComponents(out, displayName, enchantments, lore, damage, maxDamage, contentsCount);
+            writeComponents(out, displayName, enchantments, lore, damage, maxDamage, contents);
             out.writeByte(END);
             out.writeByte(END);
         } catch (final IOException failure) {
@@ -51,7 +53,7 @@ final class StewardPreviewNbt {
             final List<String> lore,
             final @Nullable Integer damage,
             final @Nullable Integer maxDamage,
-            final @Nullable Integer contentsCount)
+            final List<StoredItem> contents)
             throws IOException {
         if (displayName != null) {
             out.writeByte(STRING);
@@ -74,8 +76,8 @@ final class StewardPreviewNbt {
             out.writeUTF("minecraft:max_damage");
             out.writeInt(maxDamage);
         }
-        if (contentsCount != null && contentsCount > 0) {
-            writeContents(out, contentsCount);
+        if (!contents.isEmpty()) {
+            writeContents(out, contents);
         }
     }
 
@@ -104,12 +106,25 @@ final class StewardPreviewNbt {
         }
     }
 
-    private static void writeContents(final DataOutputStream out, final int count) throws IOException {
+    private static void writeContents(final DataOutputStream out, final List<StoredItem> contents) throws IOException {
         out.writeByte(LIST);
         out.writeUTF("minecraft:container");
         out.writeByte(COMPOUND);
-        out.writeInt(count);
-        for (int i = 0; i < count; i++) {
+        out.writeInt(contents.size());
+        for (int slot = 0; slot < contents.size(); slot++) {
+            final StoredItem item = contents.get(slot);
+            out.writeByte(INT);
+            out.writeUTF("slot");
+            out.writeInt(slot);
+            out.writeByte(COMPOUND);
+            out.writeUTF("item");
+            out.writeByte(STRING);
+            out.writeUTF("id");
+            out.writeUTF(item.id());
+            out.writeByte(INT);
+            out.writeUTF("count");
+            out.writeInt(item.count());
+            out.writeByte(END);
             out.writeByte(END);
         }
     }

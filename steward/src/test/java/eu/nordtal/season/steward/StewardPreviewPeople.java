@@ -26,6 +26,7 @@ import eu.nordtal.season.database.payment.PaymentRequests;
 import eu.nordtal.season.database.payment.TabRefusal;
 import eu.nordtal.season.database.payment.Tiers;
 import eu.nordtal.season.internalapi.agent.Topology;
+import eu.nordtal.season.steward.StewardPreviewNbt.StoredItem;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -185,7 +186,7 @@ final class StewardPreviewPeople {
                                 List.of("Forged at Season 2 launch"),
                                 48,
                                 2031,
-                                null)),
+                                List.of())),
                 new Stack(
                         Container.INVENTORY,
                         1,
@@ -197,7 +198,7 @@ final class StewardPreviewPeople {
                                 List.of("Silk-free fortune tool"),
                                 182,
                                 2031,
-                                null)),
+                                List.of())),
                 new Stack(Container.INVENTORY, 2, "minecraft:golden_carrot", 64, new byte[0]),
                 new Stack(Container.INVENTORY, 3, "minecraft:firework_rocket", 48, new byte[0]),
                 new Stack(Container.INVENTORY, 8, "minecraft:ender_pearl", 16, new byte[0]),
@@ -214,7 +215,7 @@ final class StewardPreviewPeople {
                                 List.of(),
                                 64,
                                 432,
-                                null)),
+                                List.of())),
                 new Stack(Container.INVENTORY, 40, "minecraft:totem_of_undying", 1, new byte[0]));
     }
 
@@ -226,14 +227,30 @@ final class StewardPreviewPeople {
                         "minecraft:shulker_box",
                         1,
                         StewardPreviewNbt.item(
-                                "Redstone Kit", Map.of(), List.of("Rails and repeaters"), null, null, 19)),
+                                "Redstone Kit",
+                                Map.of(),
+                                List.of("Rails and repeaters"),
+                                null,
+                                null,
+                                List.of(
+                                        new StoredItem("minecraft:rail", 64),
+                                        new StoredItem("minecraft:powered_rail", 32),
+                                        new StoredItem("minecraft:repeater", 16)))),
                 new Stack(
                         Container.ENDER_CHEST,
                         1,
                         "minecraft:shulker_box",
                         1,
                         StewardPreviewNbt.item(
-                                "Building Blocks", Map.of(), List.of("Oak, spruce and stone"), null, null, 24)),
+                                "Building Blocks",
+                                Map.of(),
+                                List.of("Oak, spruce and stone"),
+                                null,
+                                null,
+                                List.of(
+                                        new StoredItem("minecraft:oak_log", 64),
+                                        new StoredItem("minecraft:spruce_log", 48),
+                                        new StoredItem("minecraft:stone", 64)))),
                 new Stack(
                         Container.ENDER_CHEST,
                         2,
@@ -245,7 +262,7 @@ final class StewardPreviewPeople {
                                 List.of(),
                                 12,
                                 528,
-                                null)),
+                                List.of())),
                 new Stack(Container.ENDER_CHEST, 9, "minecraft:diamond", 64, new byte[0]));
     }
 
@@ -268,7 +285,7 @@ final class StewardPreviewPeople {
                                 List.of(),
                                 310,
                                 2031,
-                                null)),
+                                List.of())),
                 new Stack(Container.INVENTORY, 1, "minecraft:golden_carrot", 32, new byte[0]),
                 new Stack(Container.ENDER_CHEST, 0, "minecraft:diamond", 14, new byte[0]));
     }
@@ -291,7 +308,7 @@ final class StewardPreviewPeople {
         final PaymentRequest paidTwo = requests.open(ACTIVE_PLAYER, 30, 500, 0, 24);
         bookings.book(
                 paidTwo.id(),
-                Bookings.Arrival.byHand(),
+                Bookings.Arrival.byHand(500, "Bank transfer verified"),
                 order -> Optional.of(new Tiers.Settlement(30, 500, 0, false)),
                 admin);
         shiftPaymentTimes(owner, paidTwo.id(), now.minus(Duration.ofDays(5)), now.minus(Duration.ofDays(4)));

@@ -63,6 +63,10 @@ public final class Sessions {
         return dao.find(stored(id), id).filter(Session::signedIn);
     }
 
+    public Optional<String> nameOf(final DiscordId id) {
+        return dao.nameOf(id);
+    }
+
     public void startCeremony(final @Nullable String id, final String request) {
         Objects.requireNonNull(request, "request");
         if (id != null && !id.isBlank()) {

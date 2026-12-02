@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { onSecondFactorRequired, type Person } from "@/lib/api"
 import { clearDraft } from "@/lib/drafts"
-import { BackupRunDetailPage, BackupsPage, backupsSearch } from "@/pages/backups"
+import { OperationsHub, RunDetailPage, operationsSearch } from "@/pages/operations-hub"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { asButton, asElement, asInput } from "@/lib/test-elements"
 import { changesOf, configSaved } from "@/lib/query-fixtures"
@@ -165,19 +165,18 @@ function backend(
 
 const nothing = () => null
 
-function draw(search = "") {
+function draw(search = "?tab=backups") {
   const root = createRootRoute()
   const routeTree = root.addChildren([
     createRoute({
       getParentRoute: () => root,
-      path: "/backups",
-      component: BackupsPage,
-      validateSearch: backupsSearch,
+      path: "/operations",
+      component: OperationsHub,
+      validateSearch: operationsSearch,
     }),
-    createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
-    createRoute({ getParentRoute: () => root, path: "/backups/$id", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/runs/$id", component: nothing }),
   ])
-  const history = createMemoryHistory({ initialEntries: [`/backups${search}`] })
+  const history = createMemoryHistory({ initialEntries: [`/operations${search}`] })
   const router = createRouter({ routeTree, history })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -193,13 +192,17 @@ function draw(search = "") {
 function drawDetail(id: string) {
   const root = createRootRoute()
   const routeTree = root.addChildren([
-    createRoute({ getParentRoute: () => root, path: "/backups/$id", component: BackupRunDetailPage }),
-    createRoute({ getParentRoute: () => root, path: "/backups", component: nothing, validateSearch: backupsSearch }),
-    createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/runs/$id", component: RunDetailPage }),
+    createRoute({
+      getParentRoute: () => root,
+      path: "/operations",
+      component: nothing,
+      validateSearch: operationsSearch,
+    }),
   ])
   const router = createRouter({
     routeTree,
-    history: createMemoryHistory({ initialEntries: [`/backups/${id}`] }),
+    history: createMemoryHistory({ initialEntries: [`/runs/${id}`] }),
   })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -226,10 +229,10 @@ const rowOf = async (file: string) => asElement((await screen.findByText(file)).
 describe("BackupsPage - the backup settings panel", () => {
   it("opens the storage tab from a backup settings link and allows switching tabs", async () => {
     vi.stubGlobal("fetch", backend({}))
-    const { history } = draw("#backup-settings")
+    const { history } = draw("?tab=storage#backup-settings")
 
     expect((await screen.findByRole("region", { name: "Backup settings" })).closest("#backup-settings")).toBeTruthy()
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Archives" }), { button: 0 })
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Backups" }), { button: 0 })
 
     await waitFor(() => expect(history.location.hash).toBe(""))
     expect(screen.queryByRole("region", { name: "Backup settings" })).toBeNull()
@@ -373,14 +376,14 @@ describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
     vi.stubGlobal("fetch", fetchMock)
     draw()
     fireEvent.mouseDown(await screen.findByRole("tab", { name: "Runs" }), { button: 0 })
-    expect((await screen.findByRole("link", { name: "#42" })).getAttribute("href")).toBe("/backups/42")
+    expect((await screen.findByRole("link", { name: "#42" })).getAttribute("href")).toBe("/runs/42")
     const url = fetchMock.mock.calls.find(([path]) => path.startsWith("/api/updates?"))?.[0]
-    expect(new URL(url ?? "", window.location.origin).searchParams.getAll("kind")).toEqual(["BACKUP", "RESTORE"])
+    expect(new URL(url ?? "", window.location.origin).searchParams.getAll("kind")).toEqual([])
   })
 
   it("counts archives under the header 'Archives', not the old 'Volumes' fraction", async () => {
     vi.stubGlobal("fetch", backend({}))
-    draw("?tab=runs")
+    draw("?tab=runs&kind=BACKUP")
 
     expect(await screen.findByRole("columnheader", { name: "Archives" })).toBeTruthy()
     expect(screen.queryByText("Volumes")).toBeNull()
@@ -403,7 +406,7 @@ describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
         ],
       }),
     )
-    draw("?tab=runs")
+    draw("?tab=runs&kind=BACKUP")
 
     const row = (await screen.findByText("#41")).closest("tr")
     expect(row).not.toBeNull()
@@ -412,12 +415,12 @@ describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
 
   it("makes the whole row a link, not only the run number", async () => {
     vi.stubGlobal("fetch", backend({}))
-    const { history } = draw("?tab=runs")
+    const { history } = draw("?tab=runs&kind=BACKUP")
 
     const row = asElement((await screen.findByText("#41")).closest("tr"))
     fireEvent.click(within(row).getByText(/2026/))
 
-    await waitFor(() => expect(history.location.pathname).toBe("/backups/41"))
+    await waitFor(() => expect(history.location.pathname).toBe("/runs/41"))
   })
 
   it("labels the column 'Initiated by' and never prints the raw Discord id", async () => {
@@ -428,7 +431,7 @@ describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
         people: [person({ discordUsername: "hm.ally" })],
       }),
     )
-    draw("?tab=runs")
+    draw("?tab=runs&kind=BACKUP")
 
     expect(await screen.findByText("Initiated by")).toBeTruthy()
     expect(screen.queryByText("Requested by")).toBeNull()
@@ -438,14 +441,14 @@ describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
 
   it("draws Steward itself for the nightly clock, not a blank person", async () => {
     vi.stubGlobal("fetch", backend({ runs: [run({ actorKind: "STEWARD" })] }))
-    draw("?tab=runs")
+    draw("?tab=runs&kind=BACKUP")
 
     expect(await screen.findByText("Steward")).toBeTruthy()
   })
 
   it("names the host for a run asked for through the installer", async () => {
     vi.stubGlobal("fetch", backend({ runs: [run({ actorKind: "HOST" })] }))
-    draw("?tab=runs")
+    draw("?tab=runs&kind=BACKUP")
 
     expect(await screen.findByText("Host")).toBeTruthy()
   })
@@ -566,12 +569,12 @@ describe("BackupRunDetailPage - a run's own archives, downloadable (item 6)", ()
     expect(screen.queryByLabelText(/^Download /)).toBeNull()
   })
 
-  it("leads back to Backups as the update run's page leads back to Updates", async () => {
+  it("leads back to the unified Runs tab", async () => {
     vi.stubGlobal("fetch", backend({ runs: [run({ steps: [] })], backups: [] }))
     drawDetail("41")
 
-    const back = await screen.findByRole("link", { name: "All backups" })
-    expect(back.getAttribute("href")).toBe("/backups?tab=runs")
+    const back = await screen.findByRole("link", { name: "Runs" })
+    expect(back.getAttribute("href")).toBe("/operations?tab=runs")
   })
 
   it("says so when no run matches the id, rather than drawing an empty page", async () => {
@@ -658,11 +661,12 @@ describe("BackupRunDetailPage - a run's own archives, downloadable (item 6)", ()
     expect(await screen.findByText(/The catalogue is not readable/)).toBeTruthy()
   })
 
-  it("sends a run of another kind to its page under Updates", async () => {
+  it("uses the common route for a restart", async () => {
     vi.stubGlobal("fetch", backend({ runs: [run({ kind: "RESTART", steps: [] })], backups: [] }))
     const router = drawDetail("41")
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/updates/41"))
+    expect(await screen.findByRole("heading", { name: "Run #41" })).toBeTruthy()
+    expect(router.state.location.pathname).toBe("/runs/41")
   })
 })
 
@@ -690,13 +694,13 @@ describe("BackupsPage - what moved here from Operations", () => {
 
     fireEvent.change(within(dialog).getByLabelText(/Type/), { target: { value: "nordtal-s2_mc-smp-plugins" } })
     expect(asButton(confirm).disabled).toBe(true)
-    fireEvent.change(within(dialog).getByLabelText(/Type/), { target: { value: "nordtal-s2_mc-smp" } })
+    fireEvent.change(within(dialog).getByLabelText(/Type/), { target: { value: "SMP" } })
     fireEvent.click(confirm)
 
     await waitFor(() => {
       const posted = fetchMock.mock.calls.filter((call) => call[1]?.method === "POST")
       expect(posted.map((call) => [call[0], JSON.parse(call[1]?.body ?? "")])).toEqual([
-        ["/api/backups/nordtal-s2_mc-smp-20260917T044500Z.tar.zst/restore", { confirm: "nordtal-s2_mc-smp" }],
+        ["/api/backups/nordtal-s2_mc-smp-20260917T044500Z.tar.zst/restore", { confirm: "SMP", backupFirst: true }],
       ])
     })
   })

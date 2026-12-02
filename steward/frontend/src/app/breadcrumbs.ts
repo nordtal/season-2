@@ -20,6 +20,8 @@ const SECTIONS = new Set([
   "announcements",
   "users",
   "payments",
+  "operations",
+  "runs",
   "updates",
   "backups",
   "journal",
@@ -47,7 +49,8 @@ function npcId(pathname: string): string | undefined {
 
 /** How the page below a section that lists runs names the run in its path. */
 function runLabel(section: string | undefined, segment: string): string | undefined {
-  if (section === "updates" || section === "backups") return t("steward.operations.run", { id: segment })
+  if (section === "runs" || section === "updates" || section === "backups")
+    return t("steward.operations.run", { id: segment })
   return undefined
 }
 
@@ -63,6 +66,15 @@ export function breadcrumbsFor(pathname: string, people?: Person[], npc?: string
   for (const segment of segments) {
     href += `/${segment}`
     const known = SECTIONS.has(segment)
+    if (segment === "runs" && href === "/runs") {
+      crumbs.push({
+        label: t("steward.shell.page", { page: "operations" }),
+        href: "/operations",
+        search: { tab: "runs" },
+      })
+      section = segment
+      continue
+    }
     crumbs.push({
       label: known
         ? t("steward.shell.page", { page: segment })

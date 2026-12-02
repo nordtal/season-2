@@ -430,6 +430,7 @@ class UpdateDirectoryIntegrationTest {
     /** A request of each kind, including the two that name more than their services. */
     private static eu.nordtal.season.database.inbox.StewardRequest asked(final UpdateKind kind) {
         return switch (kind) {
+            case ROLLBACK -> new eu.nordtal.season.database.inbox.StewardRequest.Rollback(1L);
             case RESTORE -> new eu.nordtal.season.database.inbox.StewardRequest.Restore("db-20261002T030000Z.dump");
             case REMOVE_PLUGIN -> new eu.nordtal.season.database.inbox.StewardRequest.RemovePlugin("a");
             case SWITCH_MODE ->
@@ -544,6 +545,19 @@ class UpdateDirectoryIntegrationTest {
         assertTrue(updates.cancelCountdown(first.id()).isEmpty());
         assertEquals(next.id(), updates.open().orElseThrow().id());
         assertEquals(next.id(), updates.cancelCountdown(next.id()).orElseThrow().id());
+    }
+
+    @Test
+    void anExplicitCancelWithdrawsAnOverdueQueuedRunWithNoCountdown() {
+        final UpdateRequest queued = updates.submit(UpdateKind.START, Actor.HOST, Duration.ZERO, List.of("smp"));
+
+        assertTrue(updates.cancelCountdown().isEmpty());
+        assertEquals(
+                queued.id(), updates.cancelCountdown(queued.id()).orElseThrow().id());
+        assertTrue(updates.claimNext().isEmpty());
+        assertTrue(updates.open().isEmpty());
+        assertEquals(
+                UpdateStatus.CANCELLED, updates.find(queued.id()).orElseThrow().status());
     }
 
     @Test

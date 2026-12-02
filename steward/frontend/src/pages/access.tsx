@@ -2,14 +2,14 @@ import { TERM_ICON } from "@/components/steward/term-icons"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { useState, type ReactNode } from "react"
 
-import type { Person } from "@/lib/api"
+import type { Me, Person } from "@/lib/api"
 import { count, dateTime } from "@/lib/format"
-import { Hint, Tip } from "@/components/steward/status"
+import { Hint, StatusBadge, Tip } from "@/components/steward/status"
 import { span, t } from "@/lib/texts"
 import { useDebounced } from "@/lib/use-debounced"
 import { useNow } from "@/lib/use-now"
 import { cutOff } from "@/lib/utils"
-import { usePeoplePage } from "@/lib/queries"
+import { useMe, usePeoplePage } from "@/lib/queries"
 import { Entity } from "@/components/steward/entity"
 import { DataTable, type Column, type Sort } from "@/components/steward/data-table"
 import {
@@ -62,6 +62,8 @@ function peopleColumns(
   adminNames: Record<string, string>,
   revocableBranchSizes: Record<string, number>,
   now: number,
+  openPaymentDeadlines: Record<string, string>,
+  account?: Me,
 ): Column<Person>[] {
   return [
     {
@@ -75,10 +77,19 @@ function peopleColumns(
       ),
       render: (person) => (
         <div className="flex min-w-0 max-w-person flex-col gap-1 py-1">
-          <PersonLink person={person} />
+          <PersonLink person={person} sessionName={account?.id === person.discordId ? account.name : undefined} />
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 empty:hidden">
             {person.memberState !== "MEMBER" ? <MemberBadge state={person.memberState} /> : null}
             {!person.minecraftUuid && person.accessActive ? <LinkBadge person={person} /> : null}
+            {openPaymentDeadlines[person.discordId] ? (
+              <Link to="/users/$id" params={{ id: person.discordId }} search={{ tab: "payments" }}>
+                {Date.parse(openPaymentDeadlines[person.discordId]) <= now ? (
+                  <StatusBadge tone="warn">{t("steward.payments.overdue")}</StatusBadge>
+                ) : (
+                  <StatusBadge tone="idle">{t("steward.people.payment-open")}</StatusBadge>
+                )}
+              </Link>
+            ) : null}
             {hasRole(person) ? (
               <RoleBadges
                 person={person}
@@ -160,9 +171,11 @@ function peopleColumns(
 }
 
 /** The person as one element that opens their page. A name cut off by the width shows in full in the tip. */
-function PersonLink({ person }: { person: Person }) {
+function PersonLink({ person, sessionName }: { person: Person; sessionName?: string }) {
   const [cut, setCut] = useState(false)
-  const discordName = person.discordDisplayName ?? person.discordUsername
+  const cachedName = person.discordDisplayName || person.discordUsername
+  const fallbackName = cachedName ? undefined : sessionName
+  const discordName = cachedName || fallbackName
   return (
     <Hint
       tip={
@@ -181,7 +194,14 @@ function PersonLink({ person }: { person: Person }) {
         onFocus={(event) => setCut(cutOff(event.currentTarget))}
         className="flex min-w-0 max-w-full rounded-sm underline-offset-4 tap-target hover:underline"
       >
-        <Entity id={person.discordId} kind="discord" face="both" interactive={false} person={person} />
+        <Entity
+          id={person.discordId}
+          kind="discord"
+          face="both"
+          interactive={false}
+          person={person}
+          fallbackName={fallbackName}
+        />
       </Link>
     </Hint>
   )
@@ -192,6 +212,7 @@ function PersonLink({ person }: { person: Person }) {
  */
 export function AccessPage() {
   const navigate = useNavigate()
+  const { data: account } = useMe()
   const [needle, setNeedle] = useState("")
   const [onlyWithAccess, setOnlyWithAccess] = useState(false)
   const [onlyAdmins, setOnlyAdmins] = useState(false)
@@ -293,7 +314,7 @@ export function AccessPage() {
             if (page === undefined) {
               return (
                 <>
-                  <DataTable columns={peopleColumns({}, {}, now)} rows={undefined} rowKey={() => ""} />
+                  <DataTable columns={peopleColumns({}, {}, now, {})} rows={undefined} rowKey={() => ""} />
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <SkeletonText className="w-40 text-xs" />
                   </div>
@@ -309,7 +330,13 @@ export function AccessPage() {
             return (
               <>
                 <DataTable
-                  columns={peopleColumns(page.adminNames, page.revocableBranchSizes, now)}
+                  columns={peopleColumns(
+                    page.adminNames,
+                    page.revocableBranchSizes,
+                    now,
+                    page.openPaymentDeadlines ?? {},
+                    account,
+                  )}
                   rows={page.items}
                   rowKey={(person) => person.discordId}
                   onRowClick={(person) => navigate({ to: "/users/$id", params: { id: person.discordId } })}

@@ -85,6 +85,7 @@ public final class StewardWire {
             AgentApi.AgentState.class,
             Updates.Run.class,
             Updates.ActiveRun.class,
+            Updates.Incident.class,
             Updates.Ask.class,
             eu.nordtal.season.steward.pack.PackApi.PackStatus.class,
             SeasonRoutes.Router.class,

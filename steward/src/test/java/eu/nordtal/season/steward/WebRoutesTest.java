@@ -130,6 +130,7 @@ class WebRoutesTest extends WebTestSupport {
         assertEquals("PENDING", row.get("status").getAsString());
         assertEquals("PERSON", row.get("actorKind").getAsString(), row.toString());
         assertEquals("1", row.get("actorId").getAsString(), row.toString());
+        assertEquals("Ally", row.getAsJsonObject("actor").get("name").getAsString(), row.toString());
 
         final JsonArray recent = GSON.fromJson(get("/api/updates").body(), JsonArray.class);
         assertTrue(recent.size() >= 1);
@@ -168,6 +169,41 @@ class WebRoutesTest extends WebTestSupport {
                 .getAsJsonObject("run");
         assertEquals("DOWN", run.get("kind").getAsString());
         assertEquals("[\"smp\"]", run.get("scope").toString());
+        settleOpenRuns();
+    }
+
+    @Test
+    void theIncidentShowsTheFailedRunAndCanQueueItsPublishedRollback() throws Exception {
+        settleOpenRuns();
+        final HttpResponse<String> original = post("/api/updates", "{\"kind\":\"UPDATE\",\"services\":[\"smp\"]}");
+        assertEquals(202, original.statusCode(), original.body());
+        final long id =
+                GSON.fromJson(original.body(), JsonObject.class).get("id").getAsLong();
+        sql(
+                "UPDATE steward_inbox SET status = 'FAILED', stage = 'FAILED', started = now(), finished = now() WHERE id = "
+                        + id);
+        sql("INSERT INTO run_step (run, seq, step, service, outcome, finished) VALUES (" + id
+                + ", 1, 'INSTALL', 'smp', 'DONE', now())");
+        sql("INSERT INTO run_change (step, artefact, version_from, version_to) "
+                + "SELECT id, 'smp', '0.1.0', '0.2.0' FROM run_step WHERE run = " + id + " AND seq = 1");
+
+        final HttpResponse<String> incident = get("/api/updates/failed/smp");
+        assertEquals(200, incident.statusCode(), incident.body());
+        final JsonObject details = GSON.fromJson(incident.body(), JsonObject.class);
+        assertEquals(id, details.getAsJsonObject("failed").get("id").getAsLong());
+        assertEquals(
+                "0.1.0",
+                details.getAsJsonArray("rollback")
+                        .get(0)
+                        .getAsJsonObject()
+                        .get("from")
+                        .getAsString());
+
+        final HttpResponse<String> rollback = post("/api/updates/" + id + "/rollback/smp", "{}");
+        assertEquals(202, rollback.statusCode(), rollback.body());
+        assertEquals(
+                "ROLLBACK",
+                GSON.fromJson(rollback.body(), JsonObject.class).get("kind").getAsString());
         settleOpenRuns();
     }
 
@@ -388,13 +424,17 @@ class WebRoutesTest extends WebTestSupport {
         final PaymentRequest request = new PaymentRequests(WebFixture.postgres.dataSource())
                 .open(DiscordId.of("700000000000000009"), 30, 300, 0, 24);
 
+        final String settlement = "{\"reference\":\"%s\",\"receivedCents\":300,\"note\":\"Bank transfer verified\"}";
         final JsonObject unknown = GSON.fromJson(
-                post("/api/access/settle", "{\"reference\":\"NT-ZZZZZZ\"}").body(), JsonObject.class);
-        final HttpResponse<String> asked =
-                post("/api/access/settle", "{\"reference\":\"" + request.reference() + "\"}");
+                post("/api/access/settle", settlement.formatted("NT-ZZZZZZ")).body(), JsonObject.class);
+        assertEquals(
+                400,
+                post("/api/access/settle", "{\"reference\":\"%s\"}".formatted(request.reference()))
+                        .statusCode());
+        final HttpResponse<String> asked = post("/api/access/settle", settlement.formatted(request.reference()));
         final JsonObject booked = GSON.fromJson(asked.body(), JsonObject.class);
         final JsonObject again = GSON.fromJson(
-                post("/api/access/settle", "{\"reference\":\"" + request.reference() + "\"}")
+                post("/api/access/settle", settlement.formatted(request.reference()))
                         .body(),
                 JsonObject.class);
 

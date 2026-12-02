@@ -143,6 +143,11 @@ public interface UpdateDirectory {
     /** Returns the request with the id, or empty if it was deleted. */
     Optional<UpdateRequest> find(long id);
 
+    /** Returns the last failed run known to have affected this service. */
+    default Optional<UpdateRequest> lastFailed(final String service) {
+        return Optional.empty();
+    }
+
     /**
      * Returns the newest requests first.
      *

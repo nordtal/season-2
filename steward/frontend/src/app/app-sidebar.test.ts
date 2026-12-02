@@ -6,10 +6,10 @@ import { navigation } from "@/app/navigation"
 const NAVIGATION = navigation()
 
 describe("primary navigation", () => {
-  it("keeps Hunger Games and its navigation chord out of the 14-row sidebar and includes Announcements", () => {
+  it("keeps Hunger Games and its navigation chord out of the 13-row sidebar and includes Announcements", () => {
     const entries = NAVIGATION.flatMap((group) => group.entries)
 
-    expect(entries).toHaveLength(14)
+    expect(entries).toHaveLength(13)
     expect(entries.some((entry) => entry.id === "announcements" && entry.to === "/announcements")).toBe(true)
     expect(entries.some((entry) => entry.id === "service-hunger-games")).toBe(false)
     expect(entries.some((entry) => entry.shortcut === "g h")).toBe(false)
@@ -36,9 +36,8 @@ describe("activeEntryId - the longest match wins", () => {
     expect(activeEntryId("/users", NAVIGATION)).not.toBe("overview")
   })
 
-  it("picks the nested entry over its parent, which is the whole reason it is not a predicate", () => {
-    expect(activeEntryId("/updates/27", NAVIGATION)).toBe("updates")
-    expect(activeEntryId("/backups", NAVIGATION)).toBe("backups")
+  it("selects Operations on the hub", () => {
+    expect(activeEntryId("/operations", NAVIGATION)).toBe("operations")
   })
 
   it("keeps the right service selected rather than all of them", () => {
@@ -47,8 +46,8 @@ describe("activeEntryId - the longest match wins", () => {
     expect(activeEntryId("/services/steward", NAVIGATION)).toBeNull()
   })
 
-  it("keeps Backups selected while you are reading one backup run", () => {
-    expect(activeEntryId("/backups/27", NAVIGATION)).toBe("backups")
+  it("keeps Operations selected while you are reading a run", () => {
+    expect(activeEntryId("/runs/27", NAVIGATION)).toBe("operations")
   })
 
   it("answers null for a path that is in no group, so the sidebar draws no selection", () => {

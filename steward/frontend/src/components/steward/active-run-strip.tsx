@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router"
+import { Link, useLocation } from "@tanstack/react-router"
 import { actionIcon } from "@/components/steward/actions"
 import { RunStatus, runKind } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
@@ -19,6 +19,7 @@ export function ActiveRunStrip({ className }: { className: string }) {
 
 function ActiveRunHeader({ run, className }: { run: Run; className: string }) {
   const now = useNow()
+  const onRunPage = useLocation({ select: (location) => location.pathname === `/runs/${run.id}` })
   const due = parseInstant(run.countdownEnd ?? (run.status === "PENDING" ? run.scheduledFor : undefined))
   const icons = { Icon: actionIcon(run.kind) }
   return (
@@ -43,10 +44,12 @@ function ActiveRunHeader({ run, className }: { run: Run; className: string }) {
         ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button asChild variant="outline" size="xs">
-          <Link {...runPath(run)}>{t("steward.overview.open-run")}</Link>
-        </Button>
-        {cancellable(run, new Date(now)) ? <CancelButton run={run} size="xs" /> : null}
+        {!onRunPage ? (
+          <Button asChild variant="outline" size="xs">
+            <Link {...runPath(run)}>{t("steward.overview.open-run")}</Link>
+          </Button>
+        ) : null}
+        {!onRunPage && cancellable(run, new Date(now)) ? <CancelButton run={run} size="xs" /> : null}
       </div>
     </header>
   )

@@ -314,6 +314,7 @@ public final class Runner implements RequestRunner {
             case DEPLOY -> Kinds.remake(this, request, true, record);
             case REMOVE_PLUGIN -> Kinds.removePlugin(this, request, record);
             case RESTORE -> Restores.restore(this, request, record);
+            case ROLLBACK -> Rollbacks.plan(this, request, record);
             case INSTALL -> throw new IllegalStateException("a start-up install is written settled and never claimed");
             case SWITCH_MODE -> ModeSwitch.plan(this, request, record);
             case LIVE_SWAP -> LiveSwap.carryOut(this, request, progress, record);

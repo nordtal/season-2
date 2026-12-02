@@ -129,9 +129,8 @@ export function navEntryIdForAlert(
       case "system":
         return "system"
       case "backups":
-        return "backups"
       case "updates":
-        return "updates"
+        return "operations"
       case "network":
         return "network"
       case "payments":
@@ -143,6 +142,7 @@ export function navEntryIdForAlert(
     }
   }
   const path = alert.path || "/"
+  if (path === "/backups" || path === "/updates") return "operations"
   let best: string | null = null
   let longest = -1
   for (const group of groups) {

@@ -150,6 +150,7 @@ describe("JournalPage - profiles, never user ids", () => {
 })
 
 const ALERT: Omit<Alert, "level"> = {
+  actor: { kind: "STEWARD" },
   type: "service",
   subject: "smp",
   title: { key: "alert.not-running", args: { service: { kind: "text", value: "smp" } } },
@@ -271,7 +272,7 @@ describe("JournalPage - a run is one row that links to its page", () => {
     draw(<JournalPage />)
 
     const link = await screen.findByRole("link", { name: "Update" })
-    expect(link.getAttribute("href")).toBe("/updates/42")
+    expect(link.getAttribute("href")).toBe("/runs/42")
     expect(screen.getByText("pull failed")).toBeTruthy()
     expect(screen.getAllByText("failed").length).toBeGreaterThan(0)
   })
@@ -295,7 +296,7 @@ describe("JournalPage - a backup run", () => {
     draw(<JournalPage />)
 
     const link = await screen.findByRole("link", { name: "Backup" })
-    expect(link.getAttribute("href")).toBe("/backups/249")
+    expect(link.getAttribute("href")).toBe("/runs/249")
   })
 })
 
@@ -330,6 +331,7 @@ describe("JournalPage - open now", () => {
               level: "down",
               alerts: [
                 {
+                  actor: { kind: "STEWARD" },
                   type: "service",
                   level: "down",
                   subject: "hunger-games",
@@ -360,6 +362,39 @@ describe("JournalPage - open now", () => {
     expect(await screen.findByText("Hunger Games is not running")).toBeTruthy()
     expect(screen.getByRole("link", { name: "Open Hunger Games" }).getAttribute("href")).toBe("/services/hunger-games")
     expect(screen.getByText("Hunger Games: Docker reports the state exited.")).toBeTruthy()
+  })
+
+  it("shows a Discord name or the unknown-name label in role alert details", async () => {
+    const member = "200000000000000003"
+    const fetched = backend({
+      stream: () => [
+        {
+          key: "role-not-changed",
+          occurred: "2026-09-18T09:00:00Z",
+          actor: STEWARD,
+          alert: {
+            actor: STEWARD,
+            type: "bot",
+            level: "warn",
+            subject: "discord-bot",
+            title: { key: "alert.role-not-changed", args: { role: "access", given: true } },
+            detail: ["Lars", member].map((name) => ({
+              key: "alert.failed-for",
+              args: { person: { kind: "mention", value: { member, name } }, error: "Missing Permissions" },
+            })),
+            measured: [],
+            path: "/users",
+            target: { kind: "users" },
+          },
+        },
+      ],
+    })
+    vi.stubGlobal("fetch", fetched)
+    draw(<JournalPage />)
+
+    expect(await screen.findByText("@Lars: Missing Permissions")).toBeTruthy()
+    expect(screen.getByText("Discord name unknown: Missing Permissions")).toBeTruthy()
+    expect(document.body.textContent).not.toContain(member)
   })
 
   it("says nothing is open when nothing is", async () => {

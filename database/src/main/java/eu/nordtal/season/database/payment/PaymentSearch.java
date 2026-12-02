@@ -20,10 +20,13 @@ final class PaymentSearch {
             SELECT count(*) FILTER (WHERE status = 'OPEN') AS open_count,
                    count(*) FILTER (WHERE status = 'OPEN' AND expires <= now()) AS overdue_count,
                    count(*) FILTER (WHERE status = 'PAID') AS paid_count,
-                   coalesce(sum(coalesce(matched_cents, amount_cents + donation_cents))
-                       FILTER (WHERE status = 'PAID'), 0) AS paid_cents,
-                   coalesce(sum(donation_cents) FILTER (WHERE status = 'PAID'), 0) AS donation_cents,
-                   coalesce(sum(amount_cents + donation_cents) FILTER (WHERE status = 'PAID'), 0) AS requested_cents
+                   coalesce(sum(matched_cents) FILTER (WHERE status = 'PAID'), 0) AS paid_cents,
+                   (SELECT coalesce(sum(booking.donation_cents), 0)
+                    FROM journal_booking booking
+                    JOIN journal_entry entry ON entry.id = booking.entry
+                    JOIN payment_request paid ON paid.id = entry.payment
+                    WHERE paid.status = 'PAID' AND paid.bunq_payment_id IS NOT NULL) AS donation_cents,
+                   coalesce(sum(amount_cents) FILTER (WHERE status = 'PAID'), 0) AS requested_cents
             FROM payment_request
             """;
 
@@ -84,7 +87,7 @@ final class PaymentSearch {
             case CREATED -> "pr.created";
             case DEADLINE -> "pr.expires";
             case PAID -> "pr.settled";
-            case AMOUNT -> "pr.amount_cents";
+            case AMOUNT -> "(CASE WHEN pr.status = 'PAID' THEN coalesce(pr.matched_cents, 0) ELSE pr.amount_cents END)";
             case DAYS -> "pr.days";
         };
         final String direction = query.descending() ? "DESC" : "ASC";
@@ -199,7 +202,11 @@ final class PaymentSearch {
             case CREATED -> row.created().toString();
             case DEADLINE -> row.expires().toString();
             case PAID -> row.settled() == null ? "null" : row.settled().toString();
-            case AMOUNT -> Integer.toString(row.amountCents());
+            case AMOUNT ->
+                Integer.toString(
+                        row.status() == PaymentRequestStatus.PAID
+                                ? java.util.Objects.requireNonNullElse(row.matchedCents(), 0)
+                                : row.amountCents());
             case DAYS -> Integer.toString(row.days());
         };
         return value + "_" + row.id();

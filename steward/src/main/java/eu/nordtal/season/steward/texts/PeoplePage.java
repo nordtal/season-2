@@ -16,6 +16,12 @@ import java.time.Instant;
 @Name("People")
 public interface PeoplePage {
 
+    @Name("Payment open")
+    MessageRef paymentOpen();
+
+    @Name("Link your Minecraft account to edit inventories in game")
+    MessageRef editorLinkRequired();
+
     @Name("Title")
     MessageRef title();
 

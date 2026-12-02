@@ -99,7 +99,7 @@ export function Entity({ id, kind, person, fallbackName, system, interactive, fa
         interactive={interactive}
         discordId={resolved === "discord" ? value : known?.discordId}
         discordUsername={known?.discordUsername}
-        discordDisplayName={known?.discordDisplayName ?? fallbackName}
+        discordDisplayName={fallbackName ?? known?.discordDisplayName}
         discordAvatarUrl={known?.discordAvatarUrl}
         mcUuid={resolved === "minecraft" ? value : known?.minecraftUuid}
         mcName={known?.mcName}

@@ -102,10 +102,16 @@ export type Run = {
   stage?: RunStage
   steps: RunStep[]
   restoreArchive?: string
+  actor?: ActorRef
 }
 
 export type ActiveRun = {
   run?: Run
+}
+
+export type Incident = {
+  failed?: Run
+  rollback: RunChange[]
 }
 
 export type RunAsk = {
@@ -176,6 +182,7 @@ export type PlayerInventories = {
   linked: boolean
   online?: string
   states: InventoryState[]
+  operatorLinked: boolean
 }
 
 export type StackRemoval = {
@@ -399,6 +406,7 @@ export type PeopleView = {
   next?: string
   adminNames: Record<string, string>
   revocableBranchSizes: Record<string, number>
+  openPaymentDeadlines: Record<string, string>
 }
 
 export type PersonDetail = {
@@ -585,6 +593,8 @@ export type Backup = {
   volume?: string
   stopVerified?: boolean
   tookMillis?: number
+  restoreName?: string
+  restoreStops?: string[]
 }
 
 export type BackupSummary = {
@@ -630,6 +640,7 @@ export type RestoreAsked = {
 
 export type RestoreConfirmation = {
   confirm?: string
+  backupFirst?: boolean
 }
 
 export type ConsoleLine = {
@@ -959,6 +970,7 @@ export type Alert = {
   measured: Measure[]
   path: string
   target: AlertTarget
+  actor: ActorRef
 }
 
 export type MetricPoint = {
@@ -979,6 +991,7 @@ export type UpdateKind =
   | "REMOVE_PLUGIN"
   | "SWITCH_MODE"
   | "LIVE_SWAP"
+  | "ROLLBACK"
   | "INSTALL"
 
 export type UpdateStatus = "PENDING" | "RUNNING" | "DONE" | "FAILED" | "CANCELLED"
@@ -1015,6 +1028,19 @@ export type RunStep = {
   offsite?: RunOffsite
   saved: RunArchive[]
   pruned: RunArchive[]
+}
+
+export type ActorRef = {
+  kind: ActorKind
+  person?: string
+  name?: string
+}
+
+export type RunChange = {
+  artefact: string
+  from?: string
+  to?: string
+  image?: ChangeImage
 }
 
 export type PackBuild = {
@@ -1308,7 +1334,7 @@ export type JournalAction =
 export type JournalItem = {
   key: string
   occurred: string
-  actor: Actor
+  actor: ActorRef
   entry?: JournalEntry
   alert?: Alert
   opened?: string
@@ -1752,13 +1778,6 @@ export type StepReason =
   | "MISSING_SECRET"
   | "PROTOCOL_MISMATCH"
 
-export type RunChange = {
-  artefact: string
-  from?: string
-  to?: string
-  image?: ChangeImage
-}
-
 export type RunMove = {
   from: string
   to: string
@@ -1785,6 +1804,8 @@ export type RunArchive = {
   rule?: PruneRule
 }
 
+export type ChangeImage = "PULLED" | "KEPT"
+
 export type PackBuildState = "BUILDING" | "ACTIVE" | "SUPERSEDED" | "FAILED"
 
 export type SmpObjective = {
@@ -1810,6 +1831,7 @@ export type InventoryStack = {
   damage?: number
   maxDamage?: number
   contentsCount?: number
+  contents?: ContainedStack[]
 }
 
 export type Corner = {
@@ -2057,13 +2079,18 @@ export type AlertTargetKind =
   | "users"
   | "overview"
 
-export type ChangeImage = "PULLED" | "KEPT"
-
 export type PruneRule = "RETENTION" | "OVER_BUDGET"
 
 export type Enchantment = {
   id: string
   level: number
+}
+
+export type ContainedStack = {
+  item: string
+  amount: number
+  displayName?: string
+  contents?: ContainedStack[]
 }
 
 export type PlateColour = "BLUE" | "RED" | "AMBER" | "GREEN" | "TEAL" | "VIOLET" | "ROSE" | "SLATE"

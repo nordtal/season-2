@@ -47,7 +47,7 @@ final class ItemNbt {
             List<String> lore,
             @Nullable Integer damage,
             @Nullable Integer maxDamage,
-            @Nullable Integer contentsCount) {
+            @Nullable List<Inventories.ContainedStack> contents) {
 
         static final Metadata EMPTY = new Metadata(null, List.of(), List.of(), null, null, null);
     }
@@ -156,8 +156,7 @@ final class ItemNbt {
         final List<String> lore = extractLore(components, tag);
         final @Nullable Integer damage = extractInt(components, "minecraft:damage", tag, "Damage");
         final @Nullable Integer maxDamage = asInt(components.get("minecraft:max_damage"));
-        final @Nullable Integer contentsCount = extractContentsCount(components, tag);
-        return new Metadata(displayName, enchantments, lore, damage, maxDamage, contentsCount);
+        return new Metadata(displayName, enchantments, lore, damage, maxDamage, contents(components, tag));
     }
 
     private static @Nullable String extractDisplayName(
@@ -232,19 +231,35 @@ final class ItemNbt {
         return List.copyOf(lines);
     }
 
-    private static @Nullable Integer extractContentsCount(
+    private static @Nullable List<Inventories.ContainedStack> contents(
             final Map<String, Object> components, final Map<String, Object> tag) {
         if (components.get("minecraft:container") instanceof List<?> container) {
-            return container.size();
+            return contained(container);
         }
         if (components.get("minecraft:bundle_contents") instanceof List<?> bundle) {
-            return bundle.size();
+            return contained(bundle);
         }
         final Map<String, Object> blockEntity = asMap(tag.get("BlockEntityTag"));
         if (blockEntity.get("Items") instanceof List<?> items) {
-            return items.size();
+            return contained(items);
         }
         return null;
+    }
+
+    private static List<Inventories.ContainedStack> contained(final List<?> items) {
+        final List<Inventories.ContainedStack> stacks = new ArrayList<>();
+        for (final Object value : items) {
+            final Map<String, Object> entry = asMap(value);
+            final Map<String, Object> item = entry.containsKey("item") ? asMap(entry.get("item")) : entry;
+            final Integer count = asInt(item.getOrDefault("count", item.get("Count")));
+            if (item.get("id") instanceof String id && (count == null || count > 0) && !"minecraft:air".equals(id)) {
+                final Map<String, Object> components = asMap(item.get("components"));
+                final Map<String, Object> tag = asMap(item.get("tag"));
+                stacks.add(new Inventories.ContainedStack(
+                        id, count == null ? 1 : count, extractDisplayName(components, tag), contents(components, tag)));
+            }
+        }
+        return List.copyOf(stacks);
     }
 
     private static @Nullable Integer extractInt(

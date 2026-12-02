@@ -143,6 +143,7 @@ export function activeEntryId(
   pathname: string,
   groups: readonly { entries: readonly { id: string; to: string; params?: Record<string, string> }[] }[],
 ) {
+  if (pathname.startsWith("/runs/")) return "operations"
   let best: string | null = null
   let longest = -1
   for (const group of groups) {

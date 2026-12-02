@@ -171,6 +171,7 @@ const INDEX_COLUMNS: Column<ConfigLocation>[] = [
             <Link
               key={page.to}
               to={page.to}
+              search={page.search}
               hash={page.hash}
               onClick={(event) => event.stopPropagation()}
               className="text-caption text-primary-text hover:underline"

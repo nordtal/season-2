@@ -101,7 +101,15 @@ public final class Inventories {
             List<String> lore,
             @Nullable Integer damage,
             @Nullable Integer maxDamage,
-            @Nullable Integer contentsCount) {}
+            @Nullable Integer contentsCount,
+            @Nullable List<ContainedStack> contents) {}
+
+    /** A stack stored inside an item, which can itself contain stacks. */
+    public record ContainedStack(
+            String item,
+            int amount,
+            @Nullable String displayName,
+            @Nullable List<ContainedStack> contents) {}
 
     /**
      * One state of a player on one server.
@@ -122,7 +130,7 @@ public final class Inventories {
 
     /** @param online the server the player is on, absent while they are on none */
     public record PlayerInventories(
-            boolean linked, @Nullable String online, List<InventoryState> states) {}
+            boolean linked, @Nullable String online, List<InventoryState> states, boolean operatorLinked) {}
 
     /** The stack Steward showed, which a removal names so a changed slot is refused. */
     public record StackRemoval(String server, Mode mode, Container container, int slot, String item, int amount) {}
@@ -134,7 +142,7 @@ public final class Inventories {
     public void read(final Context ctx) {
         final Optional<UUID> linked = data.access().linkedMinecraftAccount(games.person(ctx));
         if (linked.isEmpty()) {
-            ctx.json(new PlayerInventories(false, null, List.of()));
+            ctx.json(new PlayerInventories(false, null, List.of(), false));
             return;
         }
         final PlayerId player = PlayerId.of(linked.get());
@@ -142,7 +150,8 @@ public final class Inventories {
         ctx.json(new PlayerInventories(
                 true,
                 online,
-                store().states(player).stream().map(Inventories::state).toList()));
+                store().states(player).stream().map(Inventories::state).toList(),
+                operatorLinked(ctx)));
     }
 
     /** {@code POST /api/people/{id}/inventories/refresh} asks the player's server to flush its held state first. */
@@ -167,7 +176,8 @@ public final class Inventories {
         ctx.json(new PlayerInventories(
                 true,
                 online,
-                store().states(player).stream().map(Inventories::state).toList()));
+                store().states(player).stream().map(Inventories::state).toList(),
+                operatorLinked(ctx)));
     }
 
     /**
@@ -243,6 +253,11 @@ public final class Inventories {
         ctx.status(204);
     }
 
+    private boolean operatorLinked(final Context ctx) {
+        final DiscordId operator = DiscordId.of(accounts.apply(ctx).id());
+        return data.access().linkedMinecraftAccount(operator).isPresent();
+    }
+
     private static StackRemoval body(final Context ctx) {
         final @Nullable StackRemoval body = ctx.bodyAsClass(StackRemoval.class);
         if (body == null
@@ -301,6 +316,7 @@ public final class Inventories {
 
     private static InventoryStack stack(final ModeStateStore.Stack stack) {
         final ItemNbt.Metadata meta = ItemNbt.decode(stack.data());
+        final @Nullable List<ContainedStack> contents = meta.contents();
         return new InventoryStack(
                 stack.container(),
                 stack.slot(),
@@ -311,7 +327,8 @@ public final class Inventories {
                 meta.lore(),
                 meta.damage(),
                 meta.maxDamage(),
-                meta.contentsCount());
+                contents == null ? null : contents.size(),
+                contents);
     }
 
     private static Refused refused(final Refusal refusal) {

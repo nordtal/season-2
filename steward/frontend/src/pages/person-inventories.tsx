@@ -2,7 +2,15 @@ import { useMemo, useState } from "react"
 import { toast } from "sonner"
 import { TrashIcon } from "@/components/ui/icons"
 
-import type { GameIcons, InventoryStack, InventoryState, Person, PlayerInventories, StateMode } from "@/lib/api"
+import type {
+  ContainedStack,
+  GameIcons,
+  InventoryStack,
+  InventoryState,
+  Person,
+  PlayerInventories,
+  StateMode,
+} from "@/lib/api"
 import { useGameData, useInventories, useOpenInventory, useRefreshInventories, useRemoveStack } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 import { choice, t } from "@/lib/texts"
@@ -129,24 +137,26 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
 
   const edit = (container: InventoryStack["container"]) =>
     state.editable ? (
-      <Button
-        variant="outline"
-        size="sm"
-        className="self-start"
-        disabled={opening.isPending}
-        onClick={() =>
-          opening.mutate(
-            { server: state.server, container },
-            {
-              onSuccess: () => toast.success(t("steward.people.editor-opened", { server: serverLabel })),
-              onError: (failure) =>
-                toast.error(t("steward.people.editor-not-opened"), { description: failure.message }),
-            },
-          )
-        }
-      >
-        {t("steward.people.edit-in-game", { container: choice(container) })}
-      </Button>
+      <Hint tip={answer.operatorLinked ? undefined : t("steward.people.editor-link-required")}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="self-start"
+          disabled={opening.isPending || !answer.operatorLinked}
+          onClick={() =>
+            opening.mutate(
+              { server: state.server, container },
+              {
+                onSuccess: () => toast.success(t("steward.people.editor-opened", { server: serverLabel })),
+                onError: (failure) =>
+                  toast.error(t("steward.people.editor-not-opened"), { description: failure.message }),
+              },
+            )
+          }
+        >
+          {t("steward.people.edit-in-game", { container: choice(container) })}
+        </Button>
+      </Hint>
     ) : null
 
   return (
@@ -324,7 +334,10 @@ function StackSlot({
           </button>
         </PopoverTrigger>
       </Hint>
-      <PopoverContent className="flex flex-col gap-3 p-3" align="start">
+      <PopoverContent
+        className="flex max-h-(--radix-popover-content-available-height) flex-col gap-3 overflow-y-auto p-3"
+        align="start"
+      >
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center gap-2.5">
             <div className="flex size-8 shrink-0 items-center justify-center rounded-sm border border-border bg-control">
@@ -383,6 +396,8 @@ function StackSlot({
           </span>
         ) : null}
 
+        {stack.contents?.length ? <ContainedItems items={stack.contents} icons={icons} nameOf={nameOf} /> : null}
+
         <div className="border-t border-border pt-2">
           <Button
             type="button"
@@ -400,6 +415,44 @@ function StackSlot({
         </div>
       </PopoverContent>
     </Popover>
+  )
+}
+
+function matchesItem(
+  stack: InventoryStack | ContainedStack,
+  needle: string,
+  nameOf: (item: string) => string,
+): boolean {
+  const labels = [stack.displayName, nameOf(stack.item), stack.item, stack.item.replaceAll("_", " ")]
+  return (
+    labels.some((label) => label?.toLowerCase().includes(needle)) ||
+    (stack.contents?.some((item) => matchesItem(item, needle, nameOf)) ?? false)
+  )
+}
+
+function ContainedItems({
+  items,
+  icons,
+  nameOf,
+}: {
+  items: ContainedStack[]
+  icons?: GameIcons
+  nameOf: (item: string) => string
+}) {
+  return (
+    <ul className="flex flex-col gap-1 border-s border-border ps-2">
+      {items.map((item, index) => (
+        <li key={index}>
+          <div className="flex items-center gap-2 text-caption">
+            <GameIcon icons={icons} item={item.item} size={16} />
+            <span>
+              {t("steward.people.stack", { item: item.displayName ?? nameOf(item.item), amount: item.amount })}
+            </span>
+          </div>
+          {item.contents?.length ? <ContainedItems items={item.contents} icons={icons} nameOf={nameOf} /> : null}
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -469,11 +522,7 @@ function SlotGrid({
               />
             )
           }
-          const match = needle
-            ? [stack.displayName, nameOf(stack.item), stack.item, stack.item.replaceAll("_", " ")].some((value) =>
-                value?.toLowerCase().includes(needle),
-              )
-            : undefined
+          const match = needle ? matchesItem(stack, needle, nameOf) : undefined
           return (
             <StackSlot
               key={slot}

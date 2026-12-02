@@ -36,6 +36,7 @@ class StewardPreviewFixturesTest {
                 StewardPreview.start(new StewardPreview.Options(freePort(), null, state, null))) {
             final HttpClient http = HttpClient.newHttpClient();
             assertUsersAndInventories(http, preview);
+            assertJournal(http, preview);
             assertPayments(http, preview);
             assertRunsAndUpdates(http, preview);
             assertNpcsAndContent(http, preview);
@@ -61,7 +62,7 @@ class StewardPreviewFixturesTest {
                 .orElseThrow();
         final JsonArray stacks = survival.getAsJsonArray("stacks");
         boolean hasInventoryEnchant = false;
-        boolean hasEnderShulker = false;
+        int shulkerBoxes = 0;
         for (final JsonElement element : stacks) {
             final JsonObject stack = element.getAsJsonObject();
             if ("INVENTORY".equals(stack.get("container").getAsString())
@@ -69,13 +70,33 @@ class StewardPreviewFixturesTest {
                 hasInventoryEnchant = true;
             }
             if ("ENDER_CHEST".equals(stack.get("container").getAsString())
-                    && stack.has("contentsCount")
-                    && !stack.get("contentsCount").isJsonNull()) {
-                hasEnderShulker = true;
+                    && "minecraft:shulker_box".equals(stack.get("item").getAsString())) {
+                shulkerBoxes++;
+                final JsonArray contents = stack.getAsJsonArray("contents");
+                assertFalse(contents.isEmpty(), "expected items inside the Shulker Box");
+                assertEquals(stack.get("contentsCount").getAsInt(), contents.size());
             }
         }
         assertTrue(hasInventoryEnchant, "expected enchanted item in Survival inventory");
-        assertTrue(hasEnderShulker, "expected shulker box with contentsCount in Ender Chest");
+        assertEquals(2, shulkerBoxes, "expected two seeded boxes in the Ender Chest");
+    }
+
+    private static void assertJournal(final HttpClient http, final StewardPreview.Running preview) throws Exception {
+        final JsonArray items =
+                get(http, preview, "/api/journal?kind=ALERTS").getAsJsonObject().getAsJsonArray("items");
+        final JsonObject person = items.asList().stream()
+                .map(JsonElement::getAsJsonObject)
+                .filter(item -> item.has("alert"))
+                .map(item -> item.getAsJsonObject("alert"))
+                .flatMap(alert -> alert.getAsJsonArray("detail").asList().stream())
+                .map(JsonElement::getAsJsonObject)
+                .filter(line -> "alert.failed-for".equals(line.get("key").getAsString()))
+                .findFirst()
+                .orElseThrow()
+                .getAsJsonObject("args")
+                .getAsJsonObject("person")
+                .getAsJsonObject("value");
+        assertEquals("Lars", person.get("name").getAsString());
     }
 
     private static void assertPayments(final HttpClient http, final StewardPreview.Running preview) throws Exception {

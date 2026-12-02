@@ -415,7 +415,13 @@ function PersonPeriods({ person, now }: { person: Person; now: number }) {
                 row.paymentReference || row.paymentRequestId ? (
                   <span className="font-mono text-xs">
                     {row.paymentReference ? (
-                      row.paymentReference
+                      <Link
+                        to="/payments"
+                        search={{ q: row.paymentReference }}
+                        className="underline-offset-4 hover:underline"
+                      >
+                        {row.paymentReference}
+                      </Link>
                     ) : (
                       <Tip content={row.paymentRequestId}>{shortId(row.paymentRequestId!)}</Tip>
                     )}

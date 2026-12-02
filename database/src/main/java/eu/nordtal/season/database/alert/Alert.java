@@ -5,6 +5,7 @@ import static eu.nordtal.season.database.AdminTexts.TEXTS;
 import eu.nordtal.season.database.JournalDetail;
 import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.database.update.RunStage;
+import eu.nordtal.season.database.update.UpdateKind;
 import eu.nordtal.season.messages.MessageRef;
 import java.util.ArrayList;
 import java.util.List;
@@ -214,7 +215,7 @@ public record Alert(
             case PACK_DEAD -> new Target(Target.Kind.NETWORK, "pack");
             case RUN_FAILED -> {
                 final JournalDetail.RunFailed failed = (JournalDetail.RunFailed) Objects.requireNonNull(detail);
-                final Target.Kind kind = failed.kind().page(failed.run()).startsWith("/backups")
+                final Target.Kind kind = (failed.kind() == UpdateKind.BACKUP || failed.kind() == UpdateKind.RESTORE)
                         ? Target.Kind.BACKUPS
                         : Target.Kind.UPDATES;
                 yield new Target(kind, String.valueOf(failed.run()));

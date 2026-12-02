@@ -155,7 +155,7 @@ class AlertBookIntegrationTest {
                                 new JournalDetail.FailedStep(
                                         RunStep.Kind.CLEANUP, null, RunStep.Outcome.WARNING, null))),
                 read.detail());
-        assertEquals("/updates/" + run, read.path());
+        assertEquals("/runs/" + run, read.path());
         assertEquals(3, read.lines().size(), "the run and its two steps");
     }
 

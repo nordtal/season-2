@@ -20,6 +20,7 @@ import type { Alert } from "@/lib/api"
 
 function makeAlert(over: Partial<Alert> = {}): Alert {
   return {
+    actor: { kind: "STEWARD" },
     type: "service",
     level: "down",
     subject: "hunger-games",
@@ -159,7 +160,7 @@ describe("navigation and entity filters", () => {
       { service: "hunger-games", group: "game" as const },
     ]
     expect(navEntryIdForAlert(makeAlert({ path: "/backups", target: { kind: "backups" } }), groups, services)).toBe(
-      "backups",
+      "operations",
     )
     expect(navEntryIdForAlert(makeAlert({ path: "/", target: { kind: "overview" } }), groups, services)).toBe(
       "overview",
@@ -220,7 +221,7 @@ describe("navigation and entity filters", () => {
   })
 
   it("partitions service alerts into state badge alerts only when the service is down", () => {
-    const svc = makeAlert({ type: "service", subject: "proxy" })
+    const svc = makeAlert({ actor: { kind: "STEWARD" }, type: "service", subject: "proxy" })
     const pack = makeAlert({ type: "pack", subject: "resource pack", path: "/network" })
 
     expect(partitionServiceAlerts({ alert: "down" }, [svc, pack])).toEqual({

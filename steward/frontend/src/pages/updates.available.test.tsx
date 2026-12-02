@@ -3,7 +3,7 @@ import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, crea
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { UpdatesPage } from "@/pages/updates"
+import { AvailableOperations } from "@/pages/updates"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import type { Available, AvailableChange } from "@/lib/api"
 
@@ -73,13 +73,13 @@ function nothing() {
 function draw() {
   const root = createRootRoute()
   const routeTree = root.addChildren([
-    createRoute({ getParentRoute: () => root, path: "/updates", component: UpdatesPage }),
-    createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/operations", component: AvailableOperations }),
+    createRoute({ getParentRoute: () => root, path: "/runs/$id", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/services/$name", component: nothing }),
   ])
   const router = createRouter({
     routeTree,
-    history: createMemoryHistory({ initialEntries: ["/updates"] }),
+    history: createMemoryHistory({ initialEntries: ["/operations"] }),
   })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 

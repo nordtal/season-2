@@ -17,6 +17,7 @@ const KIND_ICON: Record<string, Icon> = {
   SERVICE_DOWN: TERM_ICON.down,
   START: TERM_ICON.start,
   RESTORE: TERM_ICON.restore,
+  ROLLBACK: TERM_ICON.restore,
   GRANT_ACCESS: TERM_ICON.grantAccess,
   REVOKE_ACCESS: TERM_ICON.revokeAccess,
   LINK: TERM_ICON.link,

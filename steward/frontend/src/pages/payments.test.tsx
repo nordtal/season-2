@@ -28,6 +28,16 @@ describe("PaymentsPage - settle as a row action", () => {
     created: "2026-09-01T00:00:00Z",
     expires: "2026-09-20T00:00:00Z",
   }
+  it("shows the amount booked in the Paid amount KPI", async () => {
+    const paid = { ...OPEN_PAYMENT, status: "PAID", amountCents: 2200, matchedCents: 2100 }
+    vi.stubGlobal("fetch", backend({ payments: () => [paid] }))
+    draw(<PaymentsPage />)
+
+    const label = await screen.findByText("Paid amount")
+    const stat = assertElement(label.parentElement, "the paid amount stat")
+    expect(await within(stat).findByText("€21.00")).toBeTruthy()
+  })
+
   it("offers Settle on an open request", async () => {
     vi.stubGlobal("fetch", backend({ payments: () => [OPEN_PAYMENT] }))
     draw(<PaymentsPage />)
@@ -48,7 +58,12 @@ describe("PaymentsPage - settle as a row action", () => {
     expect(within(dialog).getByText("30 days")).toBeTruthy()
     expect(within(dialog).getByText("€5.00")).toBeTruthy()
     expect(await within(dialog).findByText("Ally")).toBeTruthy()
-    fireEvent.click(within(dialog).getByRole("button", { name: "Settle payment" }))
+    const action = within(dialog).getByRole("button", { name: "Settle payment" })
+    expect(action.hasAttribute("disabled")).toBe(true)
+    fireEvent.change(within(dialog).getByLabelText(/reason|note/i), {
+      target: { value: "Cash received at the meetup" },
+    })
+    fireEvent.click(action)
 
     // Booked by Steward in one answer, with no bot request to wait for.
     await waitFor(() => {
@@ -56,7 +71,11 @@ describe("PaymentsPage - settle as a row action", () => {
       expect(call).toBeTruthy()
     })
     const call = fetched.mock.calls.find(([url]) => url === "/api/access/settle")!
-    expect(requestBody(call[1])).toEqual({ reference: "AB12CD" })
+    expect(requestBody(call[1])).toEqual({
+      reference: "AB12CD",
+      receivedCents: 500,
+      note: "Cash received at the meetup",
+    })
     await waitFor(() => expect(success).toHaveBeenCalledWith("AB12CD settled", expect.anything()))
     expect(fetched.mock.calls.some(([url]) => url.startsWith("/api/commands/"))).toBe(false)
   })
@@ -74,12 +93,16 @@ describe("PaymentsPage - settle as a row action", () => {
     draw(<PaymentsPage />)
 
     const row = await rowFor(OPEN_PAYMENT.reference)
+    const actions = assertElement(row.querySelector("td:last-child"), "the actions cell")
+    expect(actions.classList.contains("@rows:min-w-80")).toBe(true)
     fireEvent.click(within(row).getByRole("button", { name: "Cancel request" }))
     const dialog = await screen.findByRole("alertdialog")
     expect(within(dialog).getByText(/AB12CD will close/)).toBeTruthy()
     expect(fetch.mock.calls.some(([url]) => url === "/api/payments/cancel")).toBe(false)
+    expect(within(dialog).getByRole("button", { name: "Keep open" })).toBeTruthy()
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel request" }))
     await within(row).findByText("cancelled")
+    expect(actions.classList.contains("@rows:min-w-80")).toBe(true)
     expect(within(row).queryByRole("button", { name: "Cancel request" })).toBeNull()
   })
 

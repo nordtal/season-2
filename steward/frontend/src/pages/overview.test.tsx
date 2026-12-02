@@ -147,8 +147,8 @@ function draw(component = OverviewPage) {
     createRoute({ getParentRoute: () => root, path: "/", component }),
     createRoute({ getParentRoute: () => root, path: "/backups", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/backups/$id", component: nothing }),
-    createRoute({ getParentRoute: () => root, path: "/updates", component: nothing }),
-    createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/operations", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/runs/$id", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/network", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/system", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/services/$name", component: nothing }),
@@ -250,7 +250,7 @@ describe("Global active run strip", () => {
     })
     expect(strip.textContent).toContain("Restore")
     expect(strip.textContent).toContain("countdown")
-    expect(within(strip).getByRole("link", { name: "Open run" }).getAttribute("href")).toBe("/backups/42")
+    expect(within(strip).getByRole("link", { name: "Open run" }).getAttribute("href")).toBe("/runs/42")
     expect(within(strip).getByRole("button", { name: "Cancel run" })).toBeTruthy()
   })
 })
@@ -331,7 +331,7 @@ describe("OverviewPage - four uniform stat cards with failure states", () => {
     const card = label.closest("[data-stat-card]")
     await waitFor(() => expect(card?.textContent).toContain("4.7 GiB, 5 archives"))
     const anchor = label.closest("a")
-    expect(anchor?.getAttribute("href")).toBe("/backups")
+    expect(anchor?.getAttribute("href")).toBe("/operations?tab=backups")
   })
 })
 
@@ -365,7 +365,7 @@ describe("OverviewPage - full-width Services table with problem cues and shownDr
 
     // Only proxy counts as outdated; smp has a localBuild so shownDrift is LOCAL.
     const outdatedLink = screen.getByRole("link", { name: "1 outdated" })
-    expect(outdatedLink.getAttribute("href")).toBe("/updates")
+    expect(outdatedLink.getAttribute("href")).toBe("/operations")
 
     // Down service shows its state once without a second red AlertCue.
     const hgRow = document.querySelector<HTMLElement>('[data-service-row="hunger-games"]')!

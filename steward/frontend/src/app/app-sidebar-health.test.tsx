@@ -45,8 +45,8 @@ function draw(fetchImpl: ReturnType<typeof vi.fn>) {
     createRoute({ getParentRoute: () => root, path: "/services/$name", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/npcs", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/translations", component: nothing }),
-    createRoute({ getParentRoute: () => root, path: "/updates", component: nothing }),
-    createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/operations", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/runs/$id", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/backups", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/backups/$id", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/users", component: nothing }),
@@ -147,6 +147,7 @@ describe("NavList - health dots and open alert cues", () => {
               path: "/backups",
             },
             {
+              actor: { kind: "STEWARD" },
               type: "service",
               level: "down",
               subject: "hunger-games",
@@ -170,7 +171,7 @@ describe("NavList - health dots and open alert cues", () => {
     })
     draw(fetchImpl)
 
-    const backupsDot = await waitFor(() => within(row("Backups")).getByRole("img"))
+    const backupsDot = await waitFor(() => within(row("Operations")).getByRole("img"))
     expect(backupsDot.getAttribute("data-alert-dot")).toBe("warn")
     expect(backupsDot.className).toContain("bg-warning")
     expect(backupsDot.getAttribute("aria-label")).toBe("No offsite copy yet")
@@ -203,6 +204,7 @@ describe("NavList - health dots and open alert cues", () => {
           level: "down",
           alerts: [
             {
+              actor: { kind: "STEWARD" },
               type: "service",
               level: "down",
               subject: "postgres",
@@ -244,6 +246,7 @@ describe("NavList - health dots and open alert cues", () => {
     ]
     for (const infra of ["caddy", "steward", "steward-agent", "steward-bunq", "postgres"]) {
       const alert: Alert = {
+        actor: { kind: "STEWARD" },
         type: "service",
         level: "down",
         subject: infra,
@@ -258,6 +261,7 @@ describe("NavList - health dots and open alert cues", () => {
     expect(
       navEntryIdForAlert(
         {
+          actor: { kind: "STEWARD" },
           type: "service",
           level: "down",
           subject: "hunger-games",
@@ -306,7 +310,7 @@ describe("NavList - health dots and open alert cues", () => {
 
     await waitFor(() => expect(fetchImpl.mock.calls.some(([url]) => url === "/api/alerts")).toBe(true))
     await waitFor(() => expect(within(row("SMP")).queryByLabelText(/not read/i)).toBeNull())
-    expect(within(row("Backups")).queryByRole("img")).toBeNull()
+    expect(within(row("Operations")).queryByRole("img")).toBeNull()
     expect(document.querySelector("[data-alert-dot]")).toBeNull()
     const unavailable = await screen.findByText("Alerts unavailable")
     expect(tipOf(unavailable)).toContain("docker socket refused")
@@ -334,8 +338,8 @@ describe("NavList - health dots and open alert cues", () => {
       createRoute({ getParentRoute: () => root, path: "/services/$name", component: nothing }),
       createRoute({ getParentRoute: () => root, path: "/npcs", component: nothing }),
       createRoute({ getParentRoute: () => root, path: "/translations", component: nothing }),
-      createRoute({ getParentRoute: () => root, path: "/updates", component: nothing }),
-      createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
+      createRoute({ getParentRoute: () => root, path: "/operations", component: nothing }),
+      createRoute({ getParentRoute: () => root, path: "/runs/$id", component: nothing }),
       createRoute({ getParentRoute: () => root, path: "/backups", component: nothing }),
       createRoute({ getParentRoute: () => root, path: "/backups/$id", component: nothing }),
       createRoute({ getParentRoute: () => root, path: "/users", component: nothing }),
@@ -355,7 +359,7 @@ describe("NavList - health dots and open alert cues", () => {
       </QueryClientProvider>,
     )
 
-    const backupsLink = await waitFor(() => row("Backups"))
+    const backupsLink = await waitFor(() => row("Operations"))
     backupsLink.focus()
     expect(document.activeElement).toBe(backupsLink)
 
@@ -375,12 +379,12 @@ describe("NavList - health dots and open alert cues", () => {
       ],
     }
     await queryClient.invalidateQueries({ queryKey: ["alerts"] })
-    await waitFor(() => expect(within(row("Backups")).getByRole("img")).toBeTruthy())
+    await waitFor(() => expect(within(row("Operations")).getByRole("img")).toBeTruthy())
     expect(document.activeElement).toBe(backupsLink)
 
     alertsBody = { checkedAt: new Date().toISOString(), level: "ok", alerts: [] }
     await queryClient.invalidateQueries({ queryKey: ["alerts"] })
-    await waitFor(() => expect(within(row("Backups")).queryByRole("img")).toBeNull())
+    await waitFor(() => expect(within(row("Operations")).queryByRole("img")).toBeNull())
     expect(document.activeElement).toBe(backupsLink)
   })
 })

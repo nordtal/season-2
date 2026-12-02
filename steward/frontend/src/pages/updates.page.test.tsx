@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { toast } from "sonner"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { UpdatesPage } from "@/pages/updates"
+import { OperationsHub, operationsSearch } from "@/pages/operations-hub"
 import { clearDraft, draftValue, setDraftValue } from "@/lib/drafts"
 import { runPath } from "@/lib/run-path"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -125,16 +125,21 @@ function backend(
 /** A route this test only routes to. */
 const nothing = () => null
 
-function draw() {
+function draw(search = "") {
   const root = createRootRoute()
   const routeTree = root.addChildren([
-    createRoute({ getParentRoute: () => root, path: "/updates", component: UpdatesPage }),
-    createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
+    createRoute({
+      getParentRoute: () => root,
+      path: "/operations",
+      component: OperationsHub,
+      validateSearch: operationsSearch,
+    }),
+    createRoute({ getParentRoute: () => root, path: "/runs/$id", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/services/$name", component: nothing }),
   ])
   const router = createRouter({
     routeTree,
-    history: createMemoryHistory({ initialEntries: ["/updates"] }),
+    history: createMemoryHistory({ initialEntries: [`/operations${search}`] }),
   })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -164,7 +169,7 @@ describe("UpdatesPage - its own schedule", () => {
         },
       }),
     )
-    draw()
+    draw("?tab=storage")
 
     const region = await screen.findByRole("region", { name: "Update schedule" })
     expect(region.className).not.toContain("lg:h-settings-workspace")
@@ -194,7 +199,7 @@ describe("UpdatesPage - its own schedule", () => {
           }),
       }),
     )
-    draw()
+    draw("?tab=storage")
 
     const panel = within(await screen.findByRole("region", { name: "Update schedule" }))
     fireEvent.click(await panel.findByRole("button", { name: "Wed" }))
@@ -207,7 +212,7 @@ describe("UpdatesPage - its own schedule", () => {
 
   it("shows a refused save error inline inside the update schedule panel", async () => {
     vi.stubGlobal("fetch", backend({ put: () => json(409, { error: "steward/steward changed since it was read." }) }))
-    draw()
+    draw("?tab=storage")
 
     const panel = within(await screen.findByRole("region", { name: "Update schedule" }))
     fireEvent.click(await panel.findByRole("button", { name: "Wed" }))
@@ -230,7 +235,7 @@ describe("UpdatesPage - its own schedule", () => {
       }),
     )
     setDraftValue(FILE, "http-timeout-seconds", 45)
-    draw()
+    draw("?tab=storage")
 
     const panel = within(await screen.findByRole("region", { name: "Update schedule" }))
     await panel.findByRole("button", { name: "Sun" })
@@ -251,7 +256,7 @@ describe("UpdatesPage - its own schedule", () => {
 
   it("warns when an update time is set without any selected weekday", async () => {
     vi.stubGlobal("fetch", backend())
-    draw()
+    draw("?tab=storage")
 
     const panel = within(await screen.findByRole("region", { name: "Update schedule" }))
     fireEvent.change(asInput(await panel.findByPlaceholderText(/03:30/)), { target: { value: "03:30" } })
@@ -271,7 +276,7 @@ describe("UpdatesPage - its own schedule", () => {
         config: documentOf("steward/steward", { update: { at: "03:30", days: ["FUNDAY"] } }, "rev-1"),
       }),
     )
-    draw()
+    draw("?tab=storage")
 
     const panel = within(await screen.findByRole("region", { name: "Update schedule" }))
     expect(await panel.findByText("Automatic updates will not run until you select a day.")).toBeTruthy()
@@ -306,23 +311,23 @@ describe("UpdatesPage - its own schedule", () => {
 })
 
 describe("UpdatesPage - the runs and the buttons", () => {
-  it("lists update and restart runs, and no backup or single-service run", async () => {
+  it("lists all run kinds together", async () => {
     vi.stubGlobal(
       "fetch",
       backend({ runs: [run(5, "UPDATE"), run(4, "BACKUP"), run(3, "RESTART"), run(2, "DOWN"), run(1, "START")] }),
     )
-    draw()
+    draw("?tab=runs")
 
     expect(await screen.findByRole("link", { name: "#5" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "#3" })).toBeTruthy()
-    expect(screen.queryByRole("link", { name: "#4" })).toBeNull()
-    expect(screen.queryByRole("link", { name: "#2" })).toBeNull()
-    expect(screen.queryByRole("link", { name: "#1" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "#4" })).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "#2" })).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "#1" })).toBeTruthy()
   })
 
   it("lists the start-up install beside the updates, since it installs jars as they do", async () => {
     vi.stubGlobal("fetch", backend({ runs: [run(6, "INSTALL"), run(4, "BACKUP")] }))
-    draw()
+    draw("?tab=runs")
 
     expect(await screen.findByRole("link", { name: "#6" })).toBeTruthy()
     expect(screen.getByText("Start-up install")).toBeTruthy()
@@ -331,7 +336,7 @@ describe("UpdatesPage - the runs and the buttons", () => {
   it("loads older runs using the server's X-Next-Cursor header", async () => {
     const tenRuns = Array.from({ length: 10 }, (_, idx) => run(10 - idx, "UPDATE"))
     vi.stubGlobal("fetch", backend({ runs: tenRuns }))
-    draw()
+    draw("?tab=runs")
 
     expect(await screen.findByRole("link", { name: "#10" })).toBeTruthy()
     expect(screen.queryByRole("link", { name: "#2" })).toBeNull()
@@ -359,8 +364,8 @@ describe("UpdatesPage - the runs and the buttons", () => {
 })
 
 describe("runPath", () => {
-  it("sends a backup to Backups and every other kind to Updates", () => {
-    expect(runPath({ id: 7, kind: "BACKUP" })).toEqual({ to: "/backups/$id", params: { id: "7" } })
-    expect(runPath({ id: 8, kind: "DOWN" })).toEqual({ to: "/updates/$id", params: { id: "8" } })
+  it("sends every kind to Runs", () => {
+    expect(runPath({ id: 7, kind: "BACKUP" })).toEqual({ to: "/runs/$id", params: { id: "7" } })
+    expect(runPath({ id: 8, kind: "DOWN" })).toEqual({ to: "/runs/$id", params: { id: "8" } })
   })
 })

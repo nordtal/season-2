@@ -53,15 +53,18 @@ public enum UpdateKind {
      */
     LIVE_SWAP,
 
+    /** Reinstalls the published jars replaced by a failed update. */
+    ROLLBACK,
+
     /**
      * Puts what has nothing installed into the volumes when steward-agent starts, before any server runs.
      * Nobody asks for it: steward-agent writes the row when done, already settled.
      */
     INSTALL;
 
-    /** Routes backup and restore run details to Backups and all other run details to Updates. */
+    /** Routes to the common run detail page. */
     public String page(final long id) {
-        return (this == BACKUP || this == RESTORE ? "/backups/" : "/updates/") + id;
+        return "/runs/" + id;
     }
 
     /** Returns whether this kind stops servers or interrupts their players, which a countdown warns of. */
@@ -85,7 +88,7 @@ public enum UpdateKind {
             case RECREATE -> new StewardRequest.Recreate();
             case DEPLOY -> new StewardRequest.Deploy();
             case LIVE_SWAP -> new StewardRequest.LiveSwap();
-            case RESTORE, REMOVE_PLUGIN, SWITCH_MODE ->
+            case RESTORE, REMOVE_PLUGIN, SWITCH_MODE, ROLLBACK ->
                 throw new IllegalArgumentException(this + " names more than its kind; submit the request itself");
             case INSTALL ->
                 throw new IllegalArgumentException("steward-agent installs on its start; nobody asks for it");

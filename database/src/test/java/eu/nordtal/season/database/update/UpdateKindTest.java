@@ -19,6 +19,7 @@ class UpdateKindTest {
                 Arrays.stream(UpdateKind.values()).map(Enum::name).toList());
         for (final UpdateKind kind : UpdateKind.values()) {
             final StewardRequest request = switch (kind) {
+                case ROLLBACK -> new eu.nordtal.season.database.inbox.StewardRequest.Rollback(1L);
                 case RESTORE -> new StewardRequest.Restore("db-20261002T030000Z.dump");
                 case REMOVE_PLUGIN -> new StewardRequest.RemovePlugin("chunky");
                 case SWITCH_MODE -> new StewardRequest.SwitchMode(SeasonMode.SMP, null);
@@ -36,9 +37,9 @@ class UpdateKindTest {
     }
 
     @Test
-    void backupAndRestoreRunsOpenUnderBackups() {
-        assertEquals("/backups/249", UpdateKind.BACKUP.page(249));
-        assertEquals("/backups/7", UpdateKind.RESTORE.page(7));
-        assertEquals("/updates/8", UpdateKind.UPDATE.page(8));
+    void allRunsOpenUnderRuns() {
+        assertEquals("/runs/249", UpdateKind.BACKUP.page(249));
+        assertEquals("/runs/7", UpdateKind.RESTORE.page(7));
+        assertEquals("/runs/8", UpdateKind.UPDATE.page(8));
     }
 }

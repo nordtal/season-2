@@ -13,8 +13,6 @@ import { runPath } from "@/lib/run-path"
 import { span, t } from "@/lib/texts"
 import { CancelButton, ENDINGS, StageBadge, cancellable, runSeconds, savedCount, summaryOf } from "@/pages/operations"
 
-const UPDATE_KINDS = ["UPDATE", "RESTART", "INSTALL"] as const
-const BACKUP_KINDS = ["BACKUP", "RESTORE"] as const
 const RUNS_PAGE_SIZE = 8
 
 const backupColumns: Column<Run>[] = [
@@ -51,10 +49,10 @@ const resultColumn: Column<Run> = {
     ),
 }
 
-export function RunsTable({ section }: { section: "updates" | "backups" }) {
+export function RunsTable({ kind }: { kind?: string }) {
   const navigate = useNavigate()
-  const backup = section === "backups"
-  const runs = usePagedRuns(backup ? BACKUP_KINDS : UPDATE_KINDS, RUNS_PAGE_SIZE)
+  const backup = kind === "BACKUP"
+  const runs = usePagedRuns(kind ? [kind] : [], RUNS_PAGE_SIZE)
   const rows = runs.data?.pages.flatMap((page) => page.items) ?? []
 
   const table = (
@@ -119,9 +117,9 @@ export function RunsTable({ section }: { section: "updates" | "backups" }) {
                 head: t("steward.updates.initiated-by"),
                 phone: { line: 3, side: "end" },
                 className: "text-muted-foreground",
-                render: (run) => <Actor kind={run.actorKind} id={run.actorId} />,
+                render: (run) => <Actor kind={run.actorKind} id={run.actorId} name={run.actor?.name} />,
               },
-              ...(!backup && rows.some((run) => cancellable(run)) ? [cancelColumn] : []),
+              ...(rows.some((run) => cancellable(run)) ? [cancelColumn] : []),
             ]}
           />
           {runs.hasNextPage ? (

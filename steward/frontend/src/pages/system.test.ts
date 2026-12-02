@@ -122,11 +122,13 @@ describe("individual settings in the index", () => {
   })
 
   it("links embedded homes to their panels", () => {
-    expect(embeddedHomes("network/backup")).toMatchObject([{ to: "/backups", hash: "backup-settings" }])
+    expect(embeddedHomes("network/backup")).toMatchObject([
+      { to: "/operations", search: { tab: "storage" }, hash: "backup-settings" },
+    ])
     expect(embeddedHomes("steward/alerts")).toMatchObject([{ to: "/journal", hash: "alert-thresholds" }])
     expect(embeddedHomes("network/prices")).toMatchObject([{ to: "/payments", hash: "prices" }])
     expect(embeddedHomes("steward/steward")).toMatchObject([
-      { to: "/updates", hash: "update-schedule" },
+      { to: "/operations", search: { tab: "storage" }, hash: "update-schedule" },
       { to: "/payments", hash: "prices" },
     ])
   })

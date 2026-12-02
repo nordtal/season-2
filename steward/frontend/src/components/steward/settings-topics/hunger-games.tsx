@@ -3,7 +3,7 @@ import { PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { FormSection } from "@/components/steward/form-section"
 import { Vec3Field } from "@/components/steward/settings-kit/coordinates"
 import { DistancesSection } from "@/components/steward/settings-kit/distances-section"
-import { NumberBox, NumberSetting, StringListSetting, TextSetting } from "@/components/steward/settings-kit/fields"
+import { NumberBox, NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { ListEditor } from "@/components/steward/settings-kit/list-editor"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
@@ -174,7 +174,7 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
                   path={`refill-tiers.${idx}.delay-minutes`}
                   unit={t("steward.settings-kit.unit-minutes")}
                 />
-                <StringListSetting group={config} path={`refill-tiers.${idx}.items`} />
+                <ReferenceSetting group={config} path={`refill-tiers.${idx}.items`} />
               </div>
             )
           })}

@@ -3,7 +3,6 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { toast } from "sonner"
 
-import { Field } from "@/components/steward/field"
 import { FormSection } from "@/components/steward/form-section"
 import { AreaEditorPanel, type LiveDraft } from "@/components/steward/game-groups/border-editor"
 import {
@@ -16,20 +15,12 @@ import {
 } from "@/components/steward/game-groups/in-game-capture"
 import { availableWorlds3d, shapesFrom3d, withShapes3d } from "@/components/steward/game-groups/model"
 import { TakePosition } from "@/components/steward/game-groups/take-position"
-import { ListRow } from "@/components/steward/list-row"
-import { Segmented } from "@/components/steward/segmented"
+import { AreaPlanEditor, starterCorners } from "@/components/steward/settings-kit/area-plan-editor"
 import { PositionField } from "@/components/steward/settings-kit/coordinates"
-import {
-  NumberBox,
-  NumberSetting,
-  ReferenceSetting,
-  SelectSetting,
-  TextSetting,
-} from "@/components/steward/settings-kit/fields"
-import { ListEditor } from "@/components/steward/settings-kit/list-editor"
+import { NumberSetting, ReferenceSetting, SelectSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
 import {
-  PlanView,
+  extentOf,
   type PlanMarker,
   type PlanPoint,
   type PlanPolygon,
@@ -215,184 +206,125 @@ function SpawnPlan({
       ? [{ id: "spawn", label: t("steward.settings-kit.spawn-marker"), at: { x: spot.x, z: spot.z } }]
       : []
   const writeCorners = (index: number, corners: PlanPoint[]) => spawn.write(`protected-areas.${index}.corners`, corners)
+  const cornersPath = areaIndex !== null ? `protected-areas.${areaIndex}.corners` : ""
 
   return (
     <FormSection title={spawn.node("protected-areas").label} columns={1}>
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Segmented
-            ariaLabel={t("steward.game.area-world")}
-            value={activeWorld}
-            options={worlds.map((world) => ({ value: world, label: world }))}
-            onChange={(next) => {
-              setChosenWorld(next)
-              const first = areas.findIndex((area) => area.world === next)
-              select(first >= 0 ? { polygon: String(first) } : null)
+      <AreaPlanEditor
+        worlds={worlds}
+        activeWorld={activeWorld}
+        onWorldChange={(next) => {
+          setChosenWorld(next)
+          const first = areas.findIndex((area) => area.world === next)
+          select(first >= 0 ? { polygon: String(first) } : null)
+        }}
+        planLabel={spawn.node("protected-areas").label}
+        polygons={polygons}
+        markers={markers}
+        selection={selection}
+        planDisabled={disabled}
+        onSelect={select}
+        onMoveCorner={(polygon, corner, to) => {
+          const idx = Number(polygon)
+          const existing = areas[idx]?.corners ?? []
+          writeCorners(
+            idx,
+            existing.map((held, i) => (i === corner ? to : held)),
+          )
+        }}
+        onInsertCorner={(polygon, after, point) => {
+          const idx = Number(polygon)
+          const existing = areas[idx]?.corners ?? []
+          writeCorners(idx, existing.toSpliced(after + 1, 0, point))
+          select({ polygon, corner: after + 1 })
+        }}
+        onRemoveCorner={(polygon, corner) => {
+          const idx = Number(polygon)
+          const existing = areas[idx]?.corners ?? []
+          if (existing.length <= 3) return
+          writeCorners(idx, existing.toSpliced(corner, 1))
+          select({ polygon })
+        }}
+        areaGroups={[
+          {
+            id: "protected-areas",
+            title: spawn.node("protected-areas").label,
+            disabled,
+            areas: worldAreas.map(({ area, index }) => ({
+              id: String(index),
+              label: area.name || t("steward.game.area-numbered", { index: index + 1 }),
+              cornerCount: area.corners.length,
+            })),
+            onAdd: () => {
+              spawn.write("protected-areas", [
+                ...areas,
+                {
+                  name: "",
+                  world: activeWorld,
+                  "min-y": -64,
+                  "max-y": 320,
+                  corners: starterCorners({ x: spot.x, z: spot.z }, extentOf([], polygons, markers)),
+                },
+              ])
+              select({ polygon: String(areas.length) })
+            },
+          },
+        ]}
+        selectedArea={
+          current !== undefined && areaIndex !== null
+            ? {
+                id: String(areaIndex),
+                title: current.name || t("steward.game.area-numbered", { index: areaIndex + 1 }),
+                disabled,
+                removeLabel: t("steward.form.remove-named", { name: current.name || String(areaIndex + 1) }),
+                onRemove: () => {
+                  spawn.write(
+                    "protected-areas",
+                    areas.filter((_, i) => i !== areaIndex),
+                  )
+                  select(null)
+                },
+                fields: (
+                  <>
+                    <TextSetting group={spawn} path={`protected-areas.${areaIndex}.name`} width="full" />
+                    <ReferenceSetting group={spawn} path={`protected-areas.${areaIndex}.world`} width="full" />
+                    <div className="grid grid-cols-2 gap-2">
+                      <NumberSetting group={spawn} path={`protected-areas.${areaIndex}.min-y`} width="full" />
+                      <NumberSetting group={spawn} path={`protected-areas.${areaIndex}.max-y`} width="full" />
+                    </div>
+                  </>
+                ),
+                corners: {
+                  id: fieldId(spawn.id, cornersPath),
+                  label: spawn.node("protected-areas.corners").label,
+                  rows: current.corners,
+                  disabled,
+                  cornerId: (idx, axis) => fieldId(spawn.id, `${cornersPath}.${idx}.${axis}`),
+                  cornerError: (idx, axis) => spawn.errorAt(`${cornersPath}.${idx}.${axis}`),
+                  onCornerChange: (idx, axis, value) => spawn.write(`${cornersPath}.${idx}.${axis}`, value),
+                  onCornerProblem: (idx, axis, problem) => spawn.unread(`${cornersPath}.${idx}.${axis}`, problem),
+                  onChange: (corners) => writeCorners(areaIndex, corners),
+                  onStart: () =>
+                    writeCorners(areaIndex, starterCorners({ x: spot.x, z: spot.z }, extentOf([], polygons, markers))),
+                },
+              }
+            : null
+        }
+        inGameEditor={
+          <AreaEditorPanel
+            worlds={[activeWorld]}
+            shapesForWorld={(world) => shapesFrom3d(areas, world)}
+            heights
+            disabled={disabled}
+            liveDraft={liveDraft}
+            onDraftChange={setLiveDraft}
+            onSave={(world, shapes, done) => {
+              spawn.write("protected-areas", withShapes3d(areas, world, shapes))
+              done()
             }}
           />
-        </div>
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-          <div className="flex min-h-80 flex-col overflow-clip rounded-md border border-border">
-            <PlanView
-              key={activeWorld}
-              label={spawn.node("protected-areas").label}
-              polygons={polygons}
-              markers={markers}
-              selection={selection}
-              disabled={disabled}
-              onSelect={select}
-              onMoveCorner={(polygon, corner, to) => {
-                const idx = Number(polygon)
-                const existing = areas[idx]?.corners ?? []
-                writeCorners(
-                  idx,
-                  existing.map((held, i) => (i === corner ? to : held)),
-                )
-              }}
-              onInsertCorner={(polygon, after, point) => {
-                const idx = Number(polygon)
-                const existing = areas[idx]?.corners ?? []
-                writeCorners(idx, existing.toSpliced(after + 1, 0, point))
-                select({ polygon, corner: after + 1 })
-              }}
-              onRemoveCorner={(polygon, corner) => {
-                const idx = Number(polygon)
-                const existing = areas[idx]?.corners ?? []
-                if (existing.length <= 3) return
-                writeCorners(idx, existing.toSpliced(corner, 1))
-                select({ polygon })
-              }}
-            />
-          </div>
-          <div className="flex flex-col gap-4 rounded-md border border-border p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-label font-medium">{spawn.node("protected-areas").label}</span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={disabled}
-                onClick={() => {
-                  spawn.write("protected-areas", [
-                    ...areas,
-                    {
-                      name: "",
-                      world: activeWorld,
-                      "min-y": -64,
-                      "max-y": 320,
-                      corners: [
-                        { x: Math.floor(spot.x) - 32, z: Math.floor(spot.z) - 32 },
-                        { x: Math.floor(spot.x) + 32, z: Math.floor(spot.z) - 32 },
-                        { x: Math.floor(spot.x) + 32, z: Math.floor(spot.z) + 32 },
-                        { x: Math.floor(spot.x) - 32, z: Math.floor(spot.z) + 32 },
-                      ],
-                    },
-                  ])
-                  select({ polygon: String(areas.length) })
-                }}
-              >
-                <PlusIcon aria-hidden />
-                {t("steward.settings.add")}
-              </Button>
-            </div>
-            <div className="flex flex-col">
-              {worldAreas.map(({ area, index }) => (
-                <ListRow
-                  key={index}
-                  selected={areaIndex === index}
-                  trailing={t("steward.settings-kit.border-corners", { count: area.corners.length })}
-                  onClick={() => select({ polygon: String(index) })}
-                >
-                  {area.name || t("steward.game.area-numbered", { index: index + 1 })}
-                </ListRow>
-              ))}
-            </div>
-            {current !== undefined && areaIndex !== null ? (
-              <div className="flex flex-col gap-3 border-t border-border pt-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-label font-medium">
-                    {current.name || t("steward.game.area-numbered", { index: areaIndex + 1 })}
-                  </span>
-                  <Hint tip={t("steward.form.remove-named", { name: current.name || String(areaIndex + 1) })}>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      disabled={disabled}
-                      aria-label={t("steward.form.remove-named", { name: current.name || String(areaIndex + 1) })}
-                      onClick={() => {
-                        spawn.write(
-                          "protected-areas",
-                          areas.filter((_, i) => i !== areaIndex),
-                        )
-                        select(null)
-                      }}
-                    >
-                      <TrashIcon aria-hidden />
-                    </Button>
-                  </Hint>
-                </div>
-                <TextSetting group={spawn} path={`protected-areas.${areaIndex}.name`} width="full" />
-                <ReferenceSetting group={spawn} path={`protected-areas.${areaIndex}.world`} width="full" />
-                <div className="grid grid-cols-2 gap-2">
-                  <NumberSetting group={spawn} path={`protected-areas.${areaIndex}.min-y`} width="full" />
-                  <NumberSetting group={spawn} path={`protected-areas.${areaIndex}.max-y`} width="full" />
-                </div>
-                <Field label={spawn.node("protected-areas.corners").label}>
-                  <ListEditor
-                    id={fieldId(spawn.id, `protected-areas.${areaIndex}.corners`)}
-                    label={spawn.node("protected-areas.corners").label}
-                    rows={current.corners}
-                    rowKey={(_, idx) => String(idx)}
-                    rowName={(_, idx) => t("steward.game.corner", { index: idx + 1 })}
-                    disabled={disabled}
-                    empty={t("steward.settings-kit.border-no-corners")}
-                    compactActions
-                    columns={(["x", "z"] as const).map((axis) => ({
-                      key: axis,
-                      header: axis.toUpperCase(),
-                      track: "minmax(0,1fr)",
-                      render: (corner: PlanPoint, idx: number) => (
-                        <NumberBox
-                          id={fieldId(spawn.id, `protected-areas.${areaIndex}.corners.${idx}.${axis}`)}
-                          value={corner[axis]}
-                          whole
-                          disabled={disabled}
-                          onChange={(value) =>
-                            spawn.write(`protected-areas.${areaIndex}.corners.${idx}.${axis}`, value)
-                          }
-                          onProblem={(problem) =>
-                            spawn.unread(`protected-areas.${areaIndex}.corners.${idx}.${axis}`, problem)
-                          }
-                        />
-                      ),
-                    }))}
-                    onRemove={
-                      current.corners.length > 3
-                        ? (idx) => writeCorners(areaIndex, current.corners.toSpliced(idx, 1))
-                        : undefined
-                    }
-                  />
-                </Field>
-              </div>
-            ) : null}
-            <div className="border-t border-border pt-3">
-              <AreaEditorPanel
-                worlds={[activeWorld]}
-                shapesForWorld={(world) => shapesFrom3d(areas, world)}
-                heights
-                disabled={disabled}
-                liveDraft={liveDraft}
-                onDraftChange={setLiveDraft}
-                onSave={(world, shapes, done) => {
-                  spawn.write("protected-areas", withShapes3d(areas, world, shapes))
-                  done()
-                }}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
+        }
+      />
     </FormSection>
   )
 }

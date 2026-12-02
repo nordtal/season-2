@@ -3031,7 +3031,6 @@ export type TextArgs = {
     index: Arg["number"]
   }
   "steward.settings-kit.languages-open-access": Record<string, never>
-  "steward.settings-kit.languages-section": Record<string, never>
   "steward.settings-kit.languages-unbound": Record<string, never>
   "steward.settings-kit.languages-unbound-note": {
     languages: Arg["text"]
@@ -3058,7 +3057,6 @@ export type TextArgs = {
   "steward.settings-kit.not-published": {
     service: Arg["text"]
   }
-  "steward.settings-kit.npc-dialogue-defaults": Record<string, never>
   "steward.settings-kit.payment-settings": Record<string, never>
   "steward.settings-kit.plan-corner": {
     index: Arg["number"]

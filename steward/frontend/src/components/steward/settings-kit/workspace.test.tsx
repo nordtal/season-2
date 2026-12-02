@@ -3,8 +3,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { toast } from "sonner"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { FormSection } from "@/components/steward/form-section"
 import { NumberSetting, StringListSetting } from "@/components/steward/settings-kit/fields"
-import { ServiceTopicsContext, SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
+import {
+  focusField,
+  ServiceTopicsContext,
+  SettingsWorkspace,
+  TopicJumpContext,
+} from "@/components/steward/settings-kit/workspace"
 import type { ConfigDocument, GameData } from "@/lib/api"
 import { clearDraft, draftValue, setDraftValue } from "@/lib/drafts"
 import { words } from "@/lib/query-fixtures"
@@ -105,6 +111,22 @@ function BatchForm() {
   return (
     <SettingsWorkspace title="Batch" groups={[tunnel, lang]}>
       <NumberSetting group={tunnel} path="time-factor" />
+    </SettingsWorkspace>
+  )
+}
+
+function MixedSectionForm() {
+  const gate = useSettingGroup("proxy/gate")
+  const queue = useSettingGroup("proxy/queue")
+  return (
+    <SettingsWorkspace title="Proxy" groups={[gate, queue]}>
+      <FormSection title="Gate" columns={2}>
+        <NumberSetting group={gate} path="link-code-ttl-minutes" />
+        <NumberSetting group={gate} path="fallback-cache-window-minutes" />
+      </FormSection>
+      <FormSection title="Queue" columns={2}>
+        <NumberSetting group={queue} path="smp-interval-seconds" />
+      </FormSection>
     </SettingsWorkspace>
   )
 }
@@ -406,5 +428,135 @@ describe("SettingsWorkspace", () => {
     })
     expect(info).toHaveBeenCalledWith("2 settings saved.", { description: "Restart network." })
     info.mockRestore()
+  })
+
+  it("blocks Save all when an off-topic dirty group fails client-side validation and jumps on click", () => {
+    const id = "network/language-and-time"
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    queryClient.setQueryData(keys.config(id), doc("network", "language-and-time", { values: { languages: ["en"] } }))
+    setDraftValue(id, "languages", ["en", "en"], "original")
+    const onJump = vi.fn<(topicId: string, field?: string) => void>()
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ServiceTopicsContext value={TOPICS.filter((topic) => topic.id === "gameplay" || topic.id === "languages")}>
+          <TopicJumpContext value={onJump}>
+            <SettingsWorkspace title="Gameplay" groups={[dirtyGroup({ changes: 0 })]}>
+              <div>Controls</div>
+            </SettingsWorkspace>
+          </TopicJumpContext>
+        </ServiceTopicsContext>
+      </QueryClientProvider>,
+    )
+
+    expect(screen.getByRole("button", { name: "Save all" })).toHaveProperty("disabled", true)
+    fireEvent.click(screen.getByRole("button", { name: /Languages and time: Languages contains en more than once/i }))
+    expect(onJump).toHaveBeenCalledWith("languages", fieldId(id, "languages"))
+  })
+
+  it("makes saveErrorTopic a clickable jump button when TopicJumpContext is provided", async () => {
+    const id = "network/language-and-time"
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    setDraftValue(id, "time-zone", "UTC", "original")
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(json({ error: "Document unavailable" }, 503))),
+    )
+    const onJump = vi.fn<(topicId: string, field?: string) => void>()
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ServiceTopicsContext value={TOPICS.filter((topic) => topic.id === "gameplay" || topic.id === "languages")}>
+          <TopicJumpContext value={onJump}>
+            <SettingsWorkspace title="Gameplay" groups={[dirtyGroup({ changes: 0 })]}>
+              <div>Controls</div>
+            </SettingsWorkspace>
+          </TopicJumpContext>
+        </ServiceTopicsContext>
+      </QueryClientProvider>,
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Save all" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Languages and time" }))
+    expect(onJump).toHaveBeenCalledWith("languages")
+  })
+
+  it("hides '0 changed' in SaveBar when an unparsed invalid number is the only edit", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url
+        if (url === "/api/setting-groups/smp/tunnel-miner") {
+          return Promise.resolve(json(doc("smp", "tunnel-miner", { values: { "time-factor": 0.25 } })))
+        }
+        return Promise.resolve(json(GAME))
+      }),
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <EnvForm />
+      </QueryClientProvider>,
+    )
+
+    const input = await screen.findByDisplayValue("0.25")
+    fireEvent.change(input, { target: { value: "not-a-number" } })
+    expect(screen.queryByText("0 changed")).toBeNull()
+    expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
+  })
+
+  it("highlights a disabled env-locked field container when focusField targets it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url
+        if (url === "/api/setting-groups/smp/tunnel-miner") {
+          return Promise.resolve(
+            json(
+              doc("smp", "tunnel-miner", {
+                values: { "time-factor": 99 },
+                overriddenPaths: ["time-factor"],
+                environment: ["time-factor"],
+              }),
+            ),
+          )
+        }
+        return Promise.resolve(json(GAME))
+      }),
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <EnvForm />
+      </QueryClientProvider>,
+    )
+
+    const lockedInput = await screen.findByDisplayValue("99")
+    focusField(lockedInput.id)
+    const field = lockedInput.closest('[data-slot="field"]')
+    expect(field?.getAttribute("data-field-highlight")).toBe("true")
+  })
+
+  it("automatically hoists 'Applies after a restart' onto FormSection for non-live groups", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url
+        if (url === "/api/setting-groups/proxy/gate")
+          return Promise.resolve(json(doc("proxy", "gate", { live: false })))
+        if (url === "/api/setting-groups/proxy/queue")
+          return Promise.resolve(json(doc("proxy", "queue", { live: true })))
+        return Promise.resolve(json(GAME))
+      }),
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MixedSectionForm />
+      </QueryClientProvider>,
+    )
+
+    await screen.findByLabelText("Link code lifetime")
+    expect(screen.getAllByText("Applies after a restart")).toHaveLength(1)
   })
 })

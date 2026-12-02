@@ -338,9 +338,6 @@ public interface SettingsKit {
     @Name("Hunger Games distances")
     MessageRef hgDistances();
 
-    @Name("Languages section")
-    MessageRef languagesSection();
-
     @Name("Languages unbound")
     MessageRef languagesUnbound();
 
@@ -385,9 +382,6 @@ public interface SettingsKit {
 
     @Name("Nametags appearance")
     MessageRef nametagsAppearance();
-
-    @Name("NPC dialogue defaults")
-    MessageRef npcDialogueDefaults();
 
     @Name("Prestige admin badge")
     MessageRef prestigeAdminBadge();

@@ -38,7 +38,8 @@ function names(source: string, field: string): boolean {
   const boundPathProp = new RegExp(`\\bpath\\s*=\\s*["'][^"']*\\.${key}["']`)
   const boundFieldId = new RegExp(`\\bfieldId\\([^\\n)]*\\.${key}["'\`]`)
   const boundWrite = new RegExp(`\\.write\\([^\\n)]*\\.${key}["'\`]`)
-  const boundPlanCorner = parents.at(-1) === "corners" && (leaf === "x" || leaf === "z") && /<PlanView\b/.test(source)
+  const boundPlanCorner =
+    parents.at(-1) === "corners" && (leaf === "x" || leaf === "z") && /(?:<PlanView|<AreaPlanEditor)\b/.test(source)
   const boundAddPicker =
     /<AddPicker\b/.test(source) &&
     new RegExp(

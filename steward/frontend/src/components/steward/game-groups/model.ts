@@ -106,22 +106,24 @@ export function withShapes3d(
   return [...kept, ...replaced]
 }
 
-/** Collects the selectable worlds from existing 3D area entries and configured SMP worlds. */
+const CANONICAL_WORLD_KEYS = ["world-nordtal", "world-nether", "world-end"] as const
+
+/** Collects the selectable worlds in canonical order (overworld, nether, end) plus any extra configured or area worlds. */
 export function availableWorlds3d(
   entries: readonly Area3dEntry[],
   configuredWorlds: Record<string, unknown>,
   fallbackWorld?: string,
 ): string[] {
   const seen = new Set<string>()
-  for (const entry of entries) {
-    if (entry.world !== "") seen.add(entry.world)
+  const add = (value: unknown) => {
+    if (typeof value === "string" && value !== "") seen.add(value)
   }
+  for (const key of CANONICAL_WORLD_KEYS) add(configuredWorlds[key])
   for (const [key, value] of Object.entries(configuredWorlds)) {
-    if (key.startsWith("world-") && typeof value === "string" && value !== "") {
-      seen.add(value)
-    }
+    if (key.startsWith("world-")) add(value)
   }
-  if (fallbackWorld && fallbackWorld !== "") seen.add(fallbackWorld)
+  add(fallbackWorld)
+  for (const entry of entries) add(entry.world)
   if (seen.size === 0) seen.add("nordtal")
   return [...seen]
 }

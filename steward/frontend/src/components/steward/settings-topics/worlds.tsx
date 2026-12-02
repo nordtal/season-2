@@ -11,7 +11,7 @@ export function WorldsSettings({ title, focus }: TopicViewProps) {
   const distances = useSettingGroup("smp/distances")
   return (
     <SettingsWorkspace title={title} groups={[worlds, distances]} focus={focus}>
-      <FormSection title={worlds.group.schema.label || "Worlds"} restartRequired={!worlds.group.live} columns={3}>
+      <FormSection title={worlds.group.schema.label || "Worlds"} columns={3}>
         <TextSetting group={worlds} path="world-nordtal" mono width="full" />
         <TextSetting group={worlds} path="world-nether" mono width="full" />
         <TextSetting group={worlds} path="world-end" mono width="full" />

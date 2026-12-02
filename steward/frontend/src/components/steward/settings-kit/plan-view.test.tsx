@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { fitView, gridStep, PlanView, type PlanPolygon } from "@/components/steward/settings-kit/plan-view"
+import { fitView, gridStep, PlanView, polygonArea, type PlanPolygon } from "@/components/steward/settings-kit/plan-view"
 import { TooltipProvider } from "@/components/ui/tooltip"
 
 afterEach(cleanup)
@@ -85,5 +85,68 @@ describe("the plan's corners", () => {
     const { onMoveCorner } = draw({ disabled: true })
     fireEvent.keyDown(screen.getByRole("button", { name: /Corner 1 of Spawn/ }), { key: "ArrowRight" })
     expect(onMoveCorner).not.toHaveBeenCalled()
+  })
+
+  it("paints larger polygons before smaller concentric ones so inner polygons stay clickable", () => {
+    const inner: PlanPolygon = {
+      id: "inner",
+      label: "Departure",
+      corners: [
+        { x: 20, z: 20 },
+        { x: 40, z: 20 },
+        { x: 40, z: 40 },
+        { x: 20, z: 40 },
+      ],
+    }
+    const outer: PlanPolygon = {
+      id: "outer",
+      label: "Expanse",
+      corners: [
+        { x: 0, z: 0 },
+        { x: 200, z: 0 },
+        { x: 200, z: 200 },
+        { x: 0, z: 200 },
+      ],
+    }
+    expect(polygonArea(outer.corners)).toBe(40000)
+    expect(polygonArea(inner.corners)).toBe(400)
+    draw({ polygons: [inner, outer], selection: null })
+
+    const rendered = [...document.querySelectorAll("[data-polygon]")].map((el) => el.getAttribute("data-polygon"))
+    expect(rendered).toEqual(["outer", "inner"])
+  })
+
+  it("ignores plain wheel scroll and zooms only on Ctrl+Wheel with preventDefault", () => {
+    draw()
+    const frame = document.querySelector('[data-slot="plan-view"]')
+    if (!(frame instanceof HTMLElement)) throw new Error("plan-view frame missing")
+
+    const plain = new WheelEvent("wheel", { deltaY: -100, cancelable: true })
+    frame.dispatchEvent(plain)
+    expect(plain.defaultPrevented).toBe(false)
+
+    const zoom = new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, cancelable: true })
+    frame.dispatchEvent(zoom)
+    expect(zoom.defaultPrevented).toBe(true)
+  })
+
+  it("separates close marker labels so Duels spawn markers do not collide", () => {
+    draw({
+      polygons: [],
+      selection: null,
+      markers: [
+        { id: "a", label: "Fighter start (first)", at: { x: 0, z: 0 } },
+        { id: "b", label: "Fighter start (second)", at: { x: 2, z: 0 } },
+        { id: "c", label: "Exit", at: { x: 1, z: 2 } },
+      ],
+    })
+    const texts = [...document.querySelectorAll("g[aria-label] > text")].map((el) => ({
+      text: el.textContent,
+      x: Number(el.getAttribute("x")),
+      y: Number(el.getAttribute("y")),
+    }))
+    expect(texts).toHaveLength(3)
+    const ys = texts.map((entry) => entry.y)
+    expect(new Set(ys).size).toBeGreaterThan(1)
   })
 })

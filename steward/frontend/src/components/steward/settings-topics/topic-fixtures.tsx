@@ -20,6 +20,7 @@ export const OPEN = "Your draft is open in the game. Only you see it until you s
 
 export function backend({
   held = {},
+  environment = {},
   draft,
   refuse,
   putResponse,
@@ -30,6 +31,7 @@ export function backend({
   glyphs,
 }: {
   held?: Partial<Record<GroupId, JsonObject>>
+  environment?: Partial<Record<GroupId, string[]>>
   /** The draft the admin's player has open in the game. */
   draft?: Record<string, unknown>
   refuse?: Record<string, unknown>
@@ -76,7 +78,7 @@ export function backend({
       if (url.startsWith(GROUPS)) {
         const id = url.slice(GROUPS.length)
         if (!isGroupId(id)) throw new Error(`no group ${id}`)
-        if (method === "GET") return json(documentOf(id, held[id]))
+        if (method === "GET") return json({ ...documentOf(id, held[id]), environment: environment[id] ?? [] })
         const body: unknown = JSON.parse(init?.body ?? "null")
         puts.push({ group: id, body })
         const custom = putResponse?.(id, body)

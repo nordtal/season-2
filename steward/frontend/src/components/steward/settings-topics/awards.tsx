@@ -170,10 +170,14 @@ function Advancement({
 }) {
   return (
     <span className="flex min-w-0 items-center gap-2">
-      {row.choice ? (
-        <Mark choice={row.choice} icons={icons} registry={registry} size={24} />
-      ) : listed ? (
-        <TERM_ICON.warning aria-hidden className="size-6 shrink-0 text-warning" />
+      {listed ? (
+        <span className="flex size-6 shrink-0 items-center justify-center">
+          {row.choice ? (
+            <Mark choice={row.choice} icons={icons} registry={registry} size={24} />
+          ) : (
+            <TERM_ICON.warning aria-hidden className="size-6 shrink-0 text-warning" />
+          )}
+        </span>
       ) : null}
       <span className="flex min-w-0 flex-col">
         <span className="line-clamp-2 min-w-0 sm:line-clamp-1">{row.name}</span>

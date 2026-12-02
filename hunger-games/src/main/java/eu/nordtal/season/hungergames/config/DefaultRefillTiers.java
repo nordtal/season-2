@@ -26,7 +26,7 @@ final class DefaultRefillTiers {
                             "minecraft:iron_chestplate",
                             "minecraft:iron_leggings",
                             "minecraft:iron_boots",
-                            "BOW",
+                            "minecraft:bow",
                             "minecraft:arrow",
                             "minecraft:cooked_beef",
                             "minecraft:golden_carrot")),

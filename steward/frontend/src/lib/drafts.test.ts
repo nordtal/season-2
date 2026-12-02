@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 
 import {
   clearDraft,
@@ -7,13 +7,13 @@ import {
   draftValue,
   hydrateDraftsFromStorage,
   leavingLosesDrafts,
+  markDraftUntouched,
   pruneDraftMatches,
   setDraftAccount,
   setDraftValue,
 } from "@/lib/drafts"
 
 afterEach(() => {
-  vi.restoreAllMocks()
   setDraftAccount(undefined)
 })
 
@@ -131,20 +131,41 @@ describe("sessionStorage persistence", () => {
 })
 
 describe("leaving the page", () => {
-  it("does not ask when every draft is in sessionStorage, as a reload brings it back", () => {
+  it("asks for every edited draft even when sessionStorage holds it, as closing the tab drops sessionStorage", () => {
     setDraftAccount("person-1")
     expect(leavingLosesDrafts()).toBe(false)
-    setDraftValue("npc:copy", "draft", { untouched: true })
+    setDraftValue("smp/tunnel-miner", "time-factor", 3)
+    expect(window.sessionStorage.getItem("steward.drafts.v1")).not.toBeNull()
+    expect(leavingLosesDrafts()).toBe(true)
+  })
+
+  it("does not ask for a draft nobody edited yet, until its first edit", () => {
+    setDraftAccount("person-1")
+    setDraftValue("npc:copy", "draft", { name: "Copy" })
+    markDraftUntouched("npc:copy")
+    expect(leavingLosesDrafts()).toBe(false)
+
+    setDraftValue("npc:copy", "draft", { name: "Copy 2" })
+    expect(leavingLosesDrafts()).toBe(true)
+  })
+
+  it("keeps an untouched draft untouched over a reload", () => {
+    setDraftAccount("person-1")
+    setDraftValue("npc:copy", "draft", { name: "Copy" })
+    markDraftUntouched("npc:copy")
+    hydrateDraftsFromStorage()
+    expect(draftValue("npc:copy", "draft")).toEqual({ name: "Copy" })
     expect(leavingLosesDrafts()).toBe(false)
   })
 
-  it("asks when sessionStorage could not take a draft", () => {
+  it("asks when an untouched draft sits beside an edited one", () => {
     setDraftAccount("person-1")
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new DOMException("full", "QuotaExceededError")
-    })
+    setDraftValue("npc:copy", "draft", { name: "Copy" })
+    markDraftUntouched("npc:copy")
     setDraftValue("smp/tunnel-miner", "time-factor", 3)
     expect(leavingLosesDrafts()).toBe(true)
+    clearDraft("smp/tunnel-miner")
+    expect(leavingLosesDrafts()).toBe(false)
   })
 
   it("asks when no account holds the drafts", () => {

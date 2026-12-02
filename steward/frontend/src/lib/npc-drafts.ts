@@ -1,5 +1,5 @@
 import type { Npc } from "@/lib/api"
-import { clearDraft, draftValue, setDraftValue, useDirtyFiles, useDraft } from "@/lib/drafts"
+import { clearDraft, draftValue, markDraftUntouched, setDraftValue, useDirtyFiles, useDraft } from "@/lib/drafts"
 
 /**
  * The unpublished draft of each NPC, kept beside the other unsaved edits, so it survives a change of page and a reload.
@@ -46,6 +46,12 @@ export function readNpcDraft(id: string): NpcDraft | undefined {
 export function setNpcDraft(id: string, draft: NpcDraft | undefined) {
   if (draft === undefined) clearDraft(file(id))
   else setDraftValue(file(id), "draft", draft)
+}
+
+/** Starts a draft nobody edited yet, such as a new NPC or a copy, which closing the tab may drop without asking. */
+export function startNpcDraft(id: string, draft: NpcDraft) {
+  setNpcDraft(id, draft)
+  markDraftUntouched(file(id))
 }
 
 /** The ids of the NPCs that have a draft, in the order the drafts were begun. */

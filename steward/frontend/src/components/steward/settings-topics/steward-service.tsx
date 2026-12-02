@@ -1,17 +1,10 @@
 import { FormSection } from "@/components/steward/form-section"
-import {
-  DaysSetting,
-  NumberSetting,
-  ReferenceSetting,
-  SwitchSetting,
-  TextSetting,
-  timeOfDayProblem,
-} from "@/components/steward/settings-kit/fields"
+import { NumberSetting, ReferenceSetting, SwitchSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
-import { hasRecognizedWeekday } from "@/lib/weekdays"
+import { ScheduleFields } from "@/components/steward/settings-kit/schedule-fields"
 
 /** Steward web interface, bank polling, update schedule, and steward-agent run settings. */
 export function StewardServiceSettings({ title, focus }: TopicViewProps) {
@@ -69,29 +62,15 @@ export function UpdateSchedulePanel({ title = t("steward.settings-kit.steward-up
 
 /** Reusable update schedule fields shared between System settings and the inline Updates panel. */
 export function UpdateScheduleFields({ steward }: { steward: SettingGroupState<"steward/steward"> }) {
-  const scheduled = steward.get("update.at").trim() !== ""
-  const missingDay = scheduled && !hasRecognizedWeekday(steward.get("update.days"))
   return (
-    <>
-      <TextSetting
-        group={steward}
-        path="update.at"
-        mono
-        width="sm"
-        placeholder={t("steward.settings-kit.steward-updates-at-placeholder")}
-        validate={timeOfDayProblem}
-      />
-      <DaysSetting group={steward} path="update.days" inactive={!scheduled} className="sm:col-span-2" />
-      {!scheduled ? (
-        <p className="text-caption text-muted-foreground sm:col-span-2">
-          {t("steward.settings-kit.steward-updates-disabled")}
-        </p>
-      ) : missingDay ? (
-        <p role="status" className="text-caption text-warning sm:col-span-2">
-          {t("steward.settings-kit.steward-updates-no-day")}
-        </p>
-      ) : null}
-    </>
+    <ScheduleFields
+      group={steward}
+      timePath="update.at"
+      daysPath="update.days"
+      placeholder={t("steward.settings-kit.steward-updates-at-placeholder")}
+      disabledNote={t("steward.settings-kit.steward-updates-disabled")}
+      missingDayNote={t("steward.settings-kit.steward-updates-no-day")}
+    />
   )
 }
 

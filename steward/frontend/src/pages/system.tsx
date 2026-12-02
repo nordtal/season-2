@@ -5,22 +5,22 @@ import { DataTable, type Column } from "@/components/steward/data-table"
 import { FilterBar, FilterOption, SearchField } from "@/components/steward/filter-bar"
 import { PageHead } from "@/components/steward/page-head"
 import { Empty, QueryState, SkeletonText } from "@/components/steward/query-state"
-import { serviceGlyph } from "@/components/steward/service-name"
+import { ServiceTable } from "@/components/steward/service-table"
 import { DIALOGUE_FILE, ServiceSettings } from "@/components/steward/settings"
 import { SystemEnvironmentCard } from "@/components/steward/system-environment-card"
-import { AlertCue, AlertsUnavailableBadge, DriftMark, Hint, ServiceState } from "@/components/steward/status"
+import { AlertsUnavailableBadge, Hint } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { alertsForService, alertsUnavailableCause, currentAlerts, partitionServiceAlerts } from "@/lib/alerts"
-import type { Alert, ConfigLocation, Service } from "@/lib/api"
-import { bytes, percent, NO_VALUE } from "@/lib/format"
+import { alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
+import type { ConfigLocation } from "@/lib/api"
 import { useAlerts, useConfigs, useServices } from "@/lib/queries"
 import { isInfrastructureService, servicePlace } from "@/lib/services"
 import { settingHome } from "@/lib/setting-home"
 import { topicOfGroup } from "@/lib/settings-registry"
 import { breadcrumb, effectiveChangedCount, rankValue, searchAcross, searchValue } from "@/lib/settings-search"
-import { since, t } from "@/lib/texts"
+import { t } from "@/lib/texts"
+import { NO_VALUE } from "@/lib/format"
 import { fileTitle, serviceTitle } from "@/lib/words"
 
 export type SystemSearch = {
@@ -80,67 +80,6 @@ function SettingHomeLink({ location }: { location: ConfigLocation }) {
   )
 }
 
-function serviceColumns(alerts: readonly Alert[] | undefined): Column<Service>[] {
-  return [
-    {
-      head: t("steward.system.service"),
-      grow: true,
-      phone: { line: 1, side: "start" },
-      waiting: <SkeletonText width="medium" />,
-      render: (row) => {
-        const Icon = serviceGlyph(row.service)
-        return (
-          <Link
-            to="/services/$name"
-            params={{ name: row.service }}
-            className="inline-flex items-center gap-2 rounded-sm font-medium text-foreground outline-none hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            <span className="truncate">{serviceTitle(row.service)}</span>
-          </Link>
-        )
-      },
-    },
-    {
-      head: t("steward.operations.state"),
-      phone: { line: 1, side: "end" },
-      render: (row) => {
-        const rowAlerts = alertsForService(row.service, alerts)
-        const { stateAlerts, extraAlerts } = partitionServiceAlerts(row, rowAlerts)
-        return (
-          <span className="inline-flex items-center gap-2 whitespace-nowrap">
-            <ServiceState service={row} alerts={stateAlerts} />
-            <DriftMark drift={row.drift} image={row.image} localBuild={row.localBuild} />
-            {extraAlerts.length > 0 ? <AlertCue alerts={extraAlerts} /> : null}
-          </span>
-        )
-      },
-    },
-    {
-      head: t("steward.service-page.cpu"),
-      end: true,
-      phone: { line: 2, side: "start", labelled: true },
-      className: "tnum",
-      render: (row) => (row.state === "running" ? percent(row.cpuPercent) : NO_VALUE),
-    },
-    {
-      head: t("steward.service-page.ram"),
-      end: true,
-      phone: { line: 2, side: "end", labelled: true },
-      className: "tnum",
-      render: (row) => (row.state === "running" ? bytes(row.memoryBytes) : NO_VALUE),
-    },
-    {
-      head: t("steward.overview.uptime"),
-      end: true,
-      phone: { line: 3, side: "start", labelled: true },
-      className: "text-muted-foreground tnum",
-      render: (row) => (row.startedAt ? since(row.startedAt) : NO_VALUE),
-    },
-  ]
-}
-
-/** A group's name without its service, which the index shows in a column of its own. */
 function groupTitle(location: ConfigLocation): string {
   return fileTitle(location.name)
 }
@@ -282,15 +221,13 @@ export function SystemPage() {
 
       <TabsContent value="services" className="flex flex-col gap-4">
         <QueryState query={services}>
-          {() => (
-            <DataTable
-              columns={serviceColumns(currentAlerts(alerts))}
-              rows={allInfra}
-              rowKey={(row) => row.service}
-              waiting={5}
-              onRowClick={(row) => void navigate({ to: "/services/$name", params: { name: row.service } })}
-            />
-          )}
+          {(answer) =>
+            answer ? (
+              <ServiceTable groups={[{ id: "infrastructure", rows: allInfra ?? [] }]} alerts={currentAlerts(alerts)} />
+            ) : (
+              <SkeletonText width="long" />
+            )
+          }
         </QueryState>
         <SystemEnvironmentCard />
       </TabsContent>

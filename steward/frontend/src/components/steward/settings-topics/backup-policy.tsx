@@ -1,10 +1,10 @@
 import { FormSection } from "@/components/steward/form-section"
-import { DaysSetting, NumberSetting, TextSetting, timeOfDayProblem } from "@/components/steward/settings-kit/fields"
+import { NumberSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
-import { hasRecognizedWeekday } from "@/lib/weekdays"
+import { ScheduleFields } from "@/components/steward/settings-kit/schedule-fields"
 
 /** Consolidated backup schedule, retention windows, disk budget, and database dump settings. */
 export function BackupPolicySettings({ title, focus }: TopicViewProps) {
@@ -28,17 +28,16 @@ export function BackupPolicyPanel({ title }: { title: string }) {
 
 /** Reusable backup policy fields shared between Network settings and the inline Backups panel. */
 export function BackupPolicyFields({ backup }: { backup: SettingGroupState<"network/backup"> }) {
-  const missingDay = backup.get("at").trim() !== "" && !hasRecognizedWeekday(backup.get("days"))
   return (
     <>
       <FormSection title={t("steward.settings-kit.backup-schedule")} columns={2}>
-        <TextSetting group={backup} path="at" mono width="sm" placeholder="04:45" validate={timeOfDayProblem} />
-        <DaysSetting group={backup} path="days" className="sm:col-span-2" />
-        {missingDay ? (
-          <p role="status" className="text-caption text-warning sm:col-span-2">
-            {t("steward.settings-kit.backup-schedule-no-day")}
-          </p>
-        ) : null}
+        <ScheduleFields
+          group={backup}
+          timePath="at"
+          daysPath="days"
+          placeholder="04:45"
+          missingDayNote={t("steward.settings-kit.backup-schedule-no-day")}
+        />
       </FormSection>
       <FormSection title={t("steward.settings-kit.backup-retention")} columns={2}>
         <NumberSetting group={backup} path="retention.daily" unit={t("steward.settings-kit.unit-days")} />

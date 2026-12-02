@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { onSecondFactorRequired, type Person } from "@/lib/api"
 import { clearDraft } from "@/lib/drafts"
-import { BackupRunDetailPage, BackupsPage } from "@/pages/backups"
+import { BackupRunDetailPage, BackupsPage, backupsSearch } from "@/pages/backups"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { asButton, asElement, asInput } from "@/lib/test-elements"
 import { changesOf, configSaved } from "@/lib/query-fixtures"
@@ -165,14 +165,19 @@ function backend(
 
 const nothing = () => null
 
-function draw() {
+function draw(search = "") {
   const root = createRootRoute()
   const routeTree = root.addChildren([
-    createRoute({ getParentRoute: () => root, path: "/", component: BackupsPage }),
+    createRoute({
+      getParentRoute: () => root,
+      path: "/backups",
+      component: BackupsPage,
+      validateSearch: backupsSearch,
+    }),
     createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/backups/$id", component: nothing }),
   ])
-  const history = createMemoryHistory({ initialEntries: ["/"] })
+  const history = createMemoryHistory({ initialEntries: [`/backups${search}`] })
   const router = createRouter({ routeTree, history })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -189,7 +194,7 @@ function drawDetail(id: string) {
   const root = createRootRoute()
   const routeTree = root.addChildren([
     createRoute({ getParentRoute: () => root, path: "/backups/$id", component: BackupRunDetailPage }),
-    createRoute({ getParentRoute: () => root, path: "/backups", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/backups", component: nothing, validateSearch: backupsSearch }),
     createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
   ])
   const router = createRouter({
@@ -221,11 +226,14 @@ const rowOf = async (file: string) => asElement((await screen.findByText(file)).
 describe("BackupsPage - the backup settings panel", () => {
   it("reads schedule and retention out of network/backup", async () => {
     vi.stubGlobal("fetch", backend({}))
-    draw()
+    draw("?tab=storage")
 
     const panel = within(await screen.findByRole("region", { name: "Backup settings" }))
     expect(asInput(await panel.findByLabelText(/^Daily/)).value).toBe("14")
-    expect(panel.getByDisplayValue("04:45")).toBeTruthy()
+    const preview = await panel.findByText(/^Next run: /)
+    expect(preview.textContent).toContain("4:45")
+    fireEvent.change(panel.getByDisplayValue("04:45"), { target: { value: "06:45" } })
+    expect(panel.getByText(/^Next run: .*6:45/)).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Schedule" })).toBeNull()
     const workspace = document.querySelector('[data-slot="settings-workspace"]')
     expect(workspace).not.toBeNull()
@@ -243,7 +251,7 @@ describe("BackupsPage - the backup settings panel", () => {
         },
       }),
     )
-    draw()
+    draw("?tab=storage")
 
     const panel = within(await screen.findByRole("region", { name: "Backup settings" }))
     fireEvent.change(asInput(await panel.findByLabelText(/^Daily/)), { target: { value: "7" } })
@@ -255,7 +263,7 @@ describe("BackupsPage - the backup settings panel", () => {
 
   it("warns when a backup time is set without any selected weekday", async () => {
     vi.stubGlobal("fetch", backend({}))
-    draw()
+    draw("?tab=storage")
 
     const panel = within(await screen.findByRole("region", { name: "Backup settings" }))
     fireEvent.click(await panel.findByRole("button", { name: "Mon" }))
@@ -283,7 +291,7 @@ describe("BackupsPage - the backup settings panel", () => {
         ),
       }),
     )
-    draw()
+    draw("?tab=storage")
 
     const panel = within(await screen.findByRole("region", { name: "Backup settings" }))
     expect(await panel.findByText("Nightly backups will not run until you select a day.")).toBeTruthy()
@@ -307,6 +315,22 @@ describe("BackupsPage - the numbers it opens with", () => {
     expect(await screen.findByText("No nightly backup scheduled")).toBeTruthy()
   })
 
+  it("combines archive contents and copy filters", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        backups: [backup({ offsite: true }), backup({ name: "nordtal-20260917T044500Z.dump", offsite: false })],
+      }),
+    )
+    draw()
+    expect(await screen.findByRole("button", { name: /^Archive actions for nordtal-s2_mc-smp/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Database" }))
+    expect(screen.queryByRole("button", { name: /^Archive actions for nordtal-s2_mc-smp/ })).toBeNull()
+    expect(screen.getByRole("button", { name: /^Archive actions for nordtal-/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Offsite" }))
+    expect(await screen.findByText("No archives match these filters.")).toBeTruthy()
+  })
+
   it("renders the disk archives catalogue directly on the backups page", async () => {
     vi.stubGlobal(
       "fetch",
@@ -325,7 +349,7 @@ describe("BackupsPage - the numbers it opens with", () => {
 
     expect(await screen.findByRole("link", { name: "Run #41" })).toBeTruthy()
     expect(screen.getByText("Server stop unverified")).toBeTruthy()
-    expect(screen.getByText("Offsite")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Offsite" })).toBeTruthy()
     expect(
       screen.getByRole("button", { name: "Archive actions for nordtal-s2_mc-smp-20260917T044500Z.tar.zst" }),
     ).toBeTruthy()
@@ -333,11 +357,21 @@ describe("BackupsPage - the numbers it opens with", () => {
 })
 
 describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
+  it("requests and shows both backups and restores in the Runs tab", async () => {
+    const fetchMock = backend({ runs: [run(), run({ id: 42, kind: "RESTORE", steps: [] })] })
+    vi.stubGlobal("fetch", fetchMock)
+    draw()
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Runs" }), { button: 0 })
+    expect((await screen.findByRole("link", { name: "#42" })).getAttribute("href")).toBe("/backups/42")
+    const url = fetchMock.mock.calls.find(([path]) => path.startsWith("/api/updates?"))?.[0]
+    expect(new URL(url ?? "", window.location.origin).searchParams.getAll("kind")).toEqual(["BACKUP", "RESTORE"])
+  })
+
   it("counts archives under the header 'Archives', not the old 'Volumes' fraction", async () => {
     vi.stubGlobal("fetch", backend({}))
-    draw()
+    draw("?tab=runs")
 
-    expect((await screen.findAllByText("Archives")).length).toBeGreaterThanOrEqual(2)
+    expect(await screen.findByRole("columnheader", { name: "Archives" })).toBeTruthy()
     expect(screen.queryByText("Volumes")).toBeNull()
     expect(screen.queryByText("0 of 12")).toBeNull()
   })
@@ -358,7 +392,7 @@ describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
         ],
       }),
     )
-    draw()
+    draw("?tab=runs")
 
     const row = (await screen.findByText("#41")).closest("tr")
     expect(row).not.toBeNull()
@@ -367,7 +401,7 @@ describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
 
   it("makes the whole row a link, not only the run number", async () => {
     vi.stubGlobal("fetch", backend({}))
-    const { history } = draw()
+    const { history } = draw("?tab=runs")
 
     const row = asElement((await screen.findByText("#41")).closest("tr"))
     fireEvent.click(within(row).getByText(/2026/))
@@ -383,7 +417,7 @@ describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
         people: [person({ discordUsername: "hm.ally" })],
       }),
     )
-    draw()
+    draw("?tab=runs")
 
     expect(await screen.findByText("Initiated by")).toBeTruthy()
     expect(screen.queryByText("Requested by")).toBeNull()
@@ -393,14 +427,14 @@ describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
 
   it("draws Steward itself for the nightly clock, not a blank person", async () => {
     vi.stubGlobal("fetch", backend({ runs: [run({ actorKind: "STEWARD" })] }))
-    draw()
+    draw("?tab=runs")
 
     expect(await screen.findByText("Steward")).toBeTruthy()
   })
 
   it("names the host for a run asked for through the installer", async () => {
     vi.stubGlobal("fetch", backend({ runs: [run({ actorKind: "HOST" })] }))
-    draw()
+    draw("?tab=runs")
 
     expect(await screen.findByText("Host")).toBeTruthy()
   })
@@ -430,7 +464,7 @@ describe("BackupsPage - the volumes panel is gone and archives read by volume", 
     vi.stubGlobal("fetch", backend({}))
     draw()
 
-    expect(await screen.findByText("SMP")).toBeTruthy()
+    expect(await screen.findByRole("button", { name: /^Archive actions for nordtal-s2_mc-smp/ })).toBeTruthy()
     expect(screen.queryByText("nordtal-s2_mc-smp")).toBeNull()
     expect(screen.queryByText("nordtal-s2_mc-smp-20260917T044500Z.tar.zst")).toBeNull()
   })
@@ -526,7 +560,7 @@ describe("BackupRunDetailPage - a run's own archives, downloadable (item 6)", ()
     drawDetail("41")
 
     const back = await screen.findByRole("link", { name: "All backups" })
-    expect(back.getAttribute("href")).toBe("/backups")
+    expect(back.getAttribute("href")).toBe("/backups?tab=runs")
   })
 
   it("says so when no run matches the id, rather than drawing an empty page", async () => {
@@ -635,8 +669,10 @@ describe("BackupsPage - what moved here from Operations", () => {
     draw()
 
     fireEvent.click(await screen.findByRole("button", { name: "Restore" }))
-    fireEvent.keyDown(await screen.findByRole("combobox"), { key: "Enter" })
-    fireEvent.click(await screen.findByRole("option", { name: /nordtal-s2_mc-smp-20260917T044500Z/ }))
+    fireEvent.keyDown(await screen.findByRole("combobox", { name: "Target" }), { key: "Enter" })
+    fireEvent.click(await screen.findByRole("option", { name: "SMP" }))
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Snapshot" }), { key: "Enter" })
+    fireEvent.click(await screen.findByRole("option", { name: /2026.*GiB/ }))
     const dialog = screen.getByRole("alertdialog")
     const confirm = within(dialog).getByRole("button", { name: "Restore" })
     expect(asButton(confirm).disabled).toBe(true)
@@ -671,12 +707,12 @@ describe("BackupsPage - what moved here from Operations", () => {
     draw()
 
     fireEvent.click(await screen.findByRole("button", { name: "Restore" }))
-    fireEvent.keyDown(await screen.findByRole("combobox"), { key: "Enter" })
-
-    const left = await screen.findByRole("option", { name: /nordtal-s2_mc-proxy-20260917T044500Z/ })
+    fireEvent.keyDown(await screen.findByRole("combobox", { name: "Target" }), { key: "Enter" })
+    fireEvent.click(await screen.findByRole("option", { name: "Proxy" }))
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Snapshot" }), { key: "Enter" })
+    const left = await screen.findByRole("option", { name: /2026.*GiB/ })
     expect(left.textContent).toContain("No longer included in backups")
-    const kept = await screen.findByRole("option", { name: /nordtal-s2_mc-smp-20260917T044500Z/ })
-    expect(kept.textContent).not.toContain("No longer included in backups")
+    expect(screen.getAllByRole("option")).toHaveLength(1)
   })
 
   it("offers no archive that is still being written", async () => {

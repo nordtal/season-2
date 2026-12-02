@@ -3,6 +3,7 @@ import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, crea
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { ActiveRunStrip } from "@/components/steward/active-run-strip"
 import { OverviewPage } from "@/pages/overview"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { NETWORK_MAP } from "@/lib/query-fixtures"
@@ -140,10 +141,10 @@ function backend(over: {
 
 const nothing = () => null
 
-function draw() {
+function draw(component = OverviewPage) {
   const root = createRootRoute()
   const routeTree = root.addChildren([
-    createRoute({ getParentRoute: () => root, path: "/", component: OverviewPage }),
+    createRoute({ getParentRoute: () => root, path: "/", component }),
     createRoute({ getParentRoute: () => root, path: "/backups", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/backups/$id", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/updates", component: nothing }),
@@ -217,15 +218,15 @@ describe("OverviewPage - PageHead shows network state, gate badge and online pla
   })
 })
 
-describe("OverviewPage - Active run strip", () => {
-  it("renders nothing when no run is active and shows the active run with Open run when running", async () => {
+describe("Global active run strip", () => {
+  it("shows a countdown and links to the active restore from another page", async () => {
     vi.stubGlobal(
       "fetch",
       backend({
         activeRun: {
           run: {
             id: 42,
-            kind: "UPDATE",
+            kind: "RESTORE",
             status: "RUNNING",
             actorKind: "ADMIN",
             actorId: "admin",
@@ -233,22 +234,24 @@ describe("OverviewPage - Active run strip", () => {
             requested: new Date().toISOString(),
             scheduledFor: new Date().toISOString(),
             moving: [],
-            stage: "INSTALLING",
+            stage: "COUNTDOWN",
+            countdownEnd: new Date(Date.now() + 60_000).toISOString(),
             steps: [],
           },
         },
       }),
     )
-    draw()
+    draw(() => <ActiveRunStrip className="" />)
 
     const strip = await waitFor(() => {
       const el = document.querySelector<HTMLElement>('[data-active-run="42"]')
       expect(el).not.toBeNull()
       return el!
     })
-    expect(strip.textContent).toContain("Update")
-    expect(strip.textContent).toContain("installing")
-    expect(within(strip).getByRole("link", { name: "Open run" }).getAttribute("href")).toBe("/updates/42")
+    expect(strip.textContent).toContain("Restore")
+    expect(strip.textContent).toContain("countdown")
+    expect(within(strip).getByRole("link", { name: "Open run" }).getAttribute("href")).toBe("/backups/42")
+    expect(within(strip).getByRole("button", { name: "Cancel run" })).toBeTruthy()
   })
 })
 

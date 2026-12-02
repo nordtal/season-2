@@ -178,6 +178,7 @@ describe("pressing it asks the backend at once", () => {
       const cancel = fetchMock.mock.calls.find((call) => urlOf(call[0]) === "/api/updates/cancel")
       expect(cancel).toBeTruthy()
       expect(cancel?.[1]?.method).toBe("POST")
+      expect(cancel?.[1]?.body).toBe(JSON.stringify({ runId: 79 }))
     })
   })
 

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
 import { ArrowRightIcon } from "@/components/ui/icons"
 import { ServiceName } from "@/components/steward/service-name"
 import { TERM_ICON } from "@/components/steward/term-icons"
@@ -11,23 +11,21 @@ import { LOCALE, count, dateTime, relative, NO_VALUE } from "@/lib/format"
 import { message, t } from "@/lib/texts"
 import { versionJump } from "@/lib/version-jump"
 import { alertsForPath, alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
-import { useAlerts, useAvailable, usePagedRuns, useRefreshAvailable, useSchedule } from "@/lib/queries"
+import { useAlerts, useAvailable, useRefreshAvailable, useSchedule } from "@/lib/queries"
 import { useRunLock } from "@/lib/run-lock"
-import { Actor } from "@/components/steward/entity"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { RowActions } from "@/components/steward/row-actions"
 import { RunRail } from "@/components/steward/run-rail"
 import { Stat } from "@/components/steward/stat"
-import { AlertCue, AlertsUnavailableBadge, AvailableBadge, RunStatus, Tip, runKind } from "@/components/steward/status"
-import { Failure, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
+import { AlertCue, AlertsUnavailableBadge, AvailableBadge, Tip } from "@/components/steward/status"
+import { Failure, QueryState, Skeleton } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/steward/data-table"
-import { AskButton, CancelButton, ENDINGS, StageBadge, cancellable, summaryOf } from "@/pages/operations"
+import { AskButton } from "@/pages/operations"
 import { UpdateSchedulePanel } from "@/components/steward/settings-topics/steward-service"
 
-const UPDATE_KINDS = ["UPDATE", "RESTART", "INSTALL"] as const
-const RUNS_PAGE_SIZE = 8
+import { RunsTable } from "@/components/steward/runs-table"
 
 /**
  * The updates page: a header, three numbers and the lists. `update.at` is empty by default and schedules the same request that the button writes.
@@ -111,7 +109,7 @@ export function UpdatesPage() {
 
       <UpdateSchedulePanel />
 
-      <Runs />
+      <RunsTable section="updates" />
     </div>
   )
 }
@@ -283,106 +281,6 @@ function PlanNotes() {
   return (
     <Panel title={t("steward.operations.notes")}>
       <RunRail steps={available.data.steps} kind="UPDATE" />
-    </Panel>
-  )
-}
-
-function Runs() {
-  const navigate = useNavigate()
-  const runs = usePagedRuns(UPDATE_KINDS, RUNS_PAGE_SIZE)
-  const rows = runs.data?.pages.flatMap((page) => page.items) ?? []
-
-  return (
-    <Panel title={t("steward.updates.runs")}>
-      <QueryState query={runs} isEmpty={() => rows.length === 0} empty={{ title: t("steward.updates.no-run") }}>
-        {(answer) => (
-          <>
-            <DataTable
-              rows={answer ? rows : undefined}
-              waiting={4}
-              rowKey={(run) => run.id}
-              onRowClick={(run) => navigate({ to: "/updates/$id", params: { id: String(run.id) } })}
-              columns={[
-                {
-                  head: t("steward.updates.run"),
-                  phone: { line: 1, side: "start" },
-                  className: "font-medium tnum",
-                  waiting: <SkeletonText width="short" />,
-                  render: (run) => (
-                    <Link
-                      to="/updates/$id"
-                      params={{ id: String(run.id) }}
-                      className="underline-offset-4 tap-target hover:text-primary hover:underline"
-                      onClick={(event) => event.stopPropagation()}
-                    >
-                      #{run.id}
-                    </Link>
-                  ),
-                },
-                {
-                  head: t("steward.updates.when"),
-                  phone: { line: 2, side: "start" },
-                  render: (run) => dateTime(run.started || run.requested),
-                },
-                {
-                  head: t("steward.updates.kind"),
-                  phone: { line: 2, side: "end" },
-                  render: (run) => runKind(run.kind),
-                },
-                {
-                  head: t("steward.updates.status"),
-                  phone: { line: 1, side: "end" },
-                  waiting: <Skeleton className="h-5 w-20 rounded-full" />,
-                  render: (run) => (
-                    <div className="flex items-center gap-1.5" onClick={(event) => event.stopPropagation()}>
-                      <RunStatus status={run.status} />
-                      {run.stage && !ENDINGS.has(run.stage) ? <StageBadge stage={run.stage} /> : null}
-                      {cancellable(run) ? <CancelButton run={run} /> : null}
-                    </div>
-                  ),
-                },
-                {
-                  head: t("steward.updates.result"),
-                  grow: true,
-                  phone: { line: 3, side: "start" },
-                  render: (run) =>
-                    run.stage === "NOTHING_TO_DO" ? (
-                      <span className="flex items-center gap-1.5 text-muted-foreground">
-                        <TERM_ICON.nothingToDo className="size-3.5 shrink-0" aria-hidden />
-                        {t("steward.operations.nothing-to-do")}
-                      </span>
-                    ) : (
-                      <div className="flex flex-col gap-0.5">
-                        {summaryOf(run).map((part, partIndex) => (
-                          <span key={partIndex}>{part}</span>
-                        ))}
-                      </div>
-                    ),
-                },
-                {
-                  head: t("steward.updates.initiated-by"),
-                  phone: { line: 3, side: "end" },
-                  className: "text-muted-foreground",
-                  render: (run) => <Actor kind={run.actorKind} id={run.actorId} />,
-                },
-              ]}
-            />
-            {runs.hasNextPage ? (
-              <div className="flex justify-center pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={runs.isFetchingNextPage}
-                  onClick={() => void runs.fetchNextPage()}
-                >
-                  {t("steward.updates.load-more")}
-                </Button>
-              </div>
-            ) : null}
-          </>
-        )}
-      </QueryState>
     </Panel>
   )
 }

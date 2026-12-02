@@ -1,12 +1,12 @@
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { ArrowLeftIcon, ShieldWarningIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { Link, Navigate, useParams } from "@tanstack/react-router"
+import { Link, Navigate, useNavigate, useParams } from "@tanstack/react-router"
 import { toast } from "sonner"
 
 import type { Run } from "@/lib/api"
 import { dateTime, parseInstant, relative, NO_VALUE } from "@/lib/format"
-import { useAskForRun, useAvailable, useCancelRun, useRun, useServices } from "@/lib/queries"
+import { useAskForRun, useAvailable, useCancelRun, useRetryRun, useRun, useServices } from "@/lib/queries"
 import { useRunLock } from "@/lib/run-lock"
 import { runPath } from "@/lib/run-path"
 import { choice, span, t } from "@/lib/texts"
@@ -15,6 +15,7 @@ import { AskThenAct } from "@/components/steward/ask-then-act"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { Actor } from "@/components/steward/entity"
+import { RestoreDialog } from "@/components/steward/restore-dialog"
 import { RunRail } from "@/components/steward/run-rail"
 import { Hint, runKind, RunStatus, StatusBadge, type Tone } from "@/components/steward/status"
 import { Empty, Loading, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
@@ -56,7 +57,7 @@ export function runSeconds(run: Run): number | null {
  * Returns whether the backend would still take this row back, as `UpdateDirectory#cancelCountdown` does.
  */
 export function cancellable(run: Run, now = new Date()): boolean {
-  if (!CANCELLABLE_KINDS.has(run.kind)) return false
+  if (run.kind === "START" || run.kind === "INSTALL") return false
   const moment =
     run.status === "PENDING"
       ? parseInstant(run.scheduledFor)
@@ -65,9 +66,6 @@ export function cancellable(run: Run, now = new Date()): boolean {
         : null
   return moment !== null && moment.getTime() > now.getTime()
 }
-
-/** The kinds a countdown runs for, as in Steward's SQL. */
-const CANCELLABLE_KINDS = new Set(["RESTART", "UPDATE", "BACKUP", "DOWN", "SWITCH_MODE", "LIVE_SWAP"])
 
 /** Returns the archives a run saved, counting catalogued archives per step and falling back to finished save steps before the catalogue existed. */
 export function savedCount(run: Run): number {
@@ -231,17 +229,17 @@ export function AskButton({
 /**
  * Takes a run back from its row, with no confirmation because it undoes one. A 409 means that the countdown ran out first, and the backend's sentence is shown as it came.
  */
-export function CancelButton({ run }: { run: Run }) {
+export function CancelButton({ run, size = "sm" }: { run: Run; size?: "xs" | "sm" }) {
   const cancel = useCancelRun()
 
   return (
     <Button
       type="button"
       variant="outline"
-      size="sm"
+      size={size}
       disabled={cancel.isPending}
       onClick={() =>
-        cancel.mutate(undefined, {
+        cancel.mutate(run.id, {
           onSuccess: (cancelled) => {
             toast.success(t("steward.operations.cancelled", { run: cancelled.id }), {
               description: t("steward.operations.cancelled-note"),
@@ -296,14 +294,25 @@ export function RunPage({
   return (
     <div className="flex flex-col gap-6">
       <PageHead
-        title={numeric ? title : t("steward.operations.a-run")}
+        title={
+          !numeric
+            ? t("steward.operations.a-run")
+            : run.data?.kind === "RESTORE"
+              ? t("steward.operations.run", { id })
+              : title
+        }
         actions={
-          <Button asChild variant="outline">
-            <Link to={list.to}>
-              <ArrowLeftIcon aria-hidden />
-              {list.label}
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline">
+              <Link to={list.to} search={list.to === "/backups" ? { tab: "runs" } : undefined}>
+                <ArrowLeftIcon aria-hidden />
+                {list.label}
+              </Link>
+            </Button>
+            {run.data?.status === "FAILED" && run.data.kind !== "INSTALL" ? (
+              <RetryRun key={run.data.id} run={run.data} />
+            ) : null}
+          </div>
         }
       />
 
@@ -377,9 +386,11 @@ function RunHeader({ run, finished }: { run?: Run; finished: boolean }) {
         <span className="font-heading text-heading font-medium">{runKind(run.kind)}</span>
         {run.stage ? <StageBadge stage={run.stage} /> : <RunStatus status={run.status} />}
         {run.scope.map((service) => (
-          <Badge key={service} variant="outline" className="font-normal">
-            <TERM_ICON.service aria-hidden className="size-3 text-muted-foreground" />
-            {service}
+          <Badge asChild key={service} variant="outline" className="font-normal">
+            <Link to="/services/$name" params={{ name: service }}>
+              <TERM_ICON.service aria-hidden className="size-3 text-muted-foreground" />
+              {serviceTitle(service)}
+            </Link>
           </Badge>
         ))}
       </div>
@@ -399,6 +410,46 @@ function RunHeader({ run, finished }: { run?: Run; finished: boolean }) {
         </Fact>
       </dl>
     </div>
+  )
+}
+
+function RetryRun({ run }: { run: Run }) {
+  const lock = useRunLock()
+  const retry = useRetryRun()
+  const navigate = useNavigate()
+  const [restoreOpen, setRestoreOpen] = useState(false)
+  const label = t("steward.operations.run-again")
+  if (run.kind === "RESTORE") {
+    return run.restoreArchive ? (
+      <RestoreDialog
+        open={restoreOpen}
+        chosen={run.restoreArchive}
+        onOpenChange={setRestoreOpen}
+        triggerLabel={label}
+      />
+    ) : null
+  }
+
+  return (
+    <AskThenAct
+      trigger={
+        <Hint tip={lock.title}>
+          <Button type="button" disabled={lock.locked}>
+            <TERM_ICON.restart aria-hidden />
+            {label}
+          </Button>
+        </Hint>
+      }
+      title={t("steward.operations.run-again-title", { id: String(run.id) })}
+      description={t("steward.operations.ask-warning", { kind: choice(run.kind) }) || undefined}
+      action={label}
+      disabled={lock.locked}
+      act={async () => {
+        const requested = await retry.mutateAsync(run.id)
+        toast.success(t("steward.operations.entered", { kind: runKind(requested.kind), run: requested.id }))
+        void navigate(runPath(requested))
+      }}
+    />
   )
 }
 

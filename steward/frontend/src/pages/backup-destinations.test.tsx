@@ -215,7 +215,7 @@ describe("BackupDestinationsPanel", () => {
     const { history } = draw("/backups?google=declined")
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Google access was declined. Nothing was connected."))
-    await waitFor(() => expect(history.location.search).toBe(""))
+    await waitFor(() => expect(history.location.search).toBe("?tab=storage"))
     expect(toast.error).toHaveBeenCalledTimes(1)
   })
 })

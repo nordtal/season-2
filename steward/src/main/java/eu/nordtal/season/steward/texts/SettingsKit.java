@@ -9,6 +9,9 @@ import eu.nordtal.season.messages.value.Example;
 @Name("Settings kit")
 public interface SettingsKit {
 
+    @Name("Next scheduled run preview")
+    MessageRef nextRunPreview(@Arg("at") @Example("Oct 20, 2026, 4:00 AM (Europe/Berlin)") String at);
+
     @Name("Topic gameplay")
     MessageRef topicGameplay();
 

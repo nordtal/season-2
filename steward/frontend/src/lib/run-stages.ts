@@ -47,7 +47,7 @@ export type Verdict = "failed" | "warning" | "running" | "done" | "skipped" | "p
 export type Stage = { key: StageKey; verdict: Verdict; steps: RailStep[] }
 
 /** A coarse fact on the rail, drawn from typed values only. A pill with a tone is an outcome's reason. */
-export type Pill = { text: string; tone?: "warn" | "down" | "idle"; services?: boolean }
+export type Pill = { text: string; tone?: "warn" | "down" | "idle"; service?: string; services?: boolean }
 
 const STAGE_OF = new Map<string, StageKey>(STAGES.flatMap(([key, kinds]) => kinds.map((kind) => [kind, key])))
 
@@ -133,7 +133,7 @@ const FACTS: Record<StageKey, (steps: RailStep[]) => Pill[]> = {
       const up = at("STANDBY_UP")
       const down = at("STANDBY_DOWN")
       return [
-        { text: standby, services: true },
+        { text: standby, service: standby },
         ...(up ? [{ text: t("steward.operations.standby-up", { time: time(up) }) }] : []),
         ...(down ? [{ text: t("steward.operations.standby-down", { time: time(down) }) }] : []),
       ]
@@ -197,8 +197,8 @@ function jumps(steps: RailStep[]): Pill[] {
   for (const step of steps) {
     if (!step.service) continue
     const own = (step.changes ?? []).find((change) => change.artefact === step.service && change.to)
-    if (own) found.set(step.service, { text: changeText(own), services: true })
-    else if (!found.has(step.service)) found.set(step.service, { text: step.service, services: true })
+    if (own) found.set(step.service, { text: changeText(own), service: step.service })
+    else if (!found.has(step.service)) found.set(step.service, { text: step.service, service: step.service })
   }
   return [...found.values()]
 }
@@ -207,7 +207,7 @@ function jumps(steps: RailStep[]): Pill[] {
 function services(steps: RailStep[]): Pill[] {
   const named = [...new Set(steps.flatMap((step) => (step.service ? [step.service] : [])))]
   if (named.length > NAMED) return [{ text: t("steward.operations.services", { count: named.length }), services: true }]
-  return named.map((service) => ({ text: service, services: true }))
+  return named.map((service) => ({ text: service, service }))
 }
 
 function isRelease(change: RunChange): boolean {

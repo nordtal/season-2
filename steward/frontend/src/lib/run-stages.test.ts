@@ -74,9 +74,9 @@ describe("pillsOf - a stage's coarse facts, each from a typed value", () => {
     ])
     expect(found.map((stage) => pillsOf(stage, "DONE"))).toEqual([
       [
-        { text: "smp 248 → 249", services: true },
-        { text: "limbo", services: true },
-        { text: "proxy", services: true },
+        { text: "smp 248 → 249", service: "smp" },
+        { text: "limbo", service: "limbo" },
+        { text: "proxy", service: "proxy" },
         { text: "A secret is missing. Run ./nordtal.sh update on the host.", tone: "warn" },
       ],
     ])

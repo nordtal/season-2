@@ -245,6 +245,9 @@ public interface StewardTexts {
                     @Arg("format") @Example("YAML") String format,
                     @Arg("detail") @Example("at line 2, column 1: expected key") String detail);
 
+            @Name("Run cannot be repeated")
+            MessageRef cannotRunAgain();
+
             @Name("Countdown over")
             MessageRef tooLate();
 

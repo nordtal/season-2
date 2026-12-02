@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router"
 import { useState, type ReactNode } from "react"
 import { CaretDownIcon, CheckIcon, CircleIcon, CircleNotchIcon, MinusIcon } from "@/components/ui/icons"
 import type { Run } from "@/lib/api"
@@ -159,6 +160,16 @@ export function PillBadge({ pill }: { pill: Pill }) {
         {pill.text}
       </StatusBadge>
     )
+  if (pill.service) {
+    return (
+      <Badge asChild variant="outline" className={cn("max-w-full font-normal", WRAPS)}>
+        <Link to="/services/$name" params={{ name: pill.service }}>
+          <TERM_ICON.service aria-hidden className="size-3 text-muted-foreground" />
+          {pill.text}
+        </Link>
+      </Badge>
+    )
+  }
   return (
     <Badge variant="outline" className={cn("max-w-full font-normal", WRAPS)}>
       {pill.services ? <TERM_ICON.service aria-hidden className="size-3 text-muted-foreground" /> : null}

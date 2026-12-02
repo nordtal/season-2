@@ -535,6 +535,18 @@ class UpdateDirectoryIntegrationTest {
     }
 
     @Test
+    void aLateCancelCannotWithdrawTheNextRun() {
+        final UpdateRequest first = updates.submit(UpdateKind.RESTART, Actor.HOST, Duration.ofSeconds(60));
+        assertEquals(
+                first.id(), updates.cancelCountdown(first.id()).orElseThrow().id());
+        final UpdateRequest next = updates.submit(UpdateKind.BACKUP, Actor.HOST, Duration.ofSeconds(60));
+
+        assertTrue(updates.cancelCountdown(first.id()).isEmpty());
+        assertEquals(next.id(), updates.open().orElseThrow().id());
+        assertEquals(next.id(), updates.cancelCountdown(next.id()).orElseThrow().id());
+    }
+
+    @Test
     void cancellingAfterTheRunBeganAnswersEmptyRatherThanLying() {
         // A claimed row with no countdown answers "too late" and not "cancelled".
         updates.submit(UpdateKind.RESTART, Actor.HOST, Duration.ZERO);

@@ -59,9 +59,9 @@ public enum UpdateKind {
      */
     INSTALL;
 
-    /** Returns the path of the page of run {@code id} of this kind in Steward: Backups for a backup, else Updates. */
+    /** Routes backup and restore run details to Backups and all other run details to Updates. */
     public String page(final long id) {
-        return (this == BACKUP ? "/backups/" : "/updates/") + id;
+        return (this == BACKUP || this == RESTORE ? "/backups/" : "/updates/") + id;
     }
 
     /** Returns whether this kind stops servers or interrupts their players, which a countdown warns of. */

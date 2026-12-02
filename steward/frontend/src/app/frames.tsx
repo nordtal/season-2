@@ -7,6 +7,7 @@ import { useCrumbs, useDocumentTitle } from "@/app/breadcrumbs"
 import { navigation } from "@/app/navigation"
 import { StewardMark } from "@/app/steward-mark"
 import { UserMenu } from "@/app/user-menu"
+import { ActiveRunStrip } from "@/components/steward/active-run-strip"
 import { ShortcutKeys } from "@/components/steward/kbd"
 import { Hint } from "@/components/steward/status"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -194,6 +195,7 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
         inert={overlayExpanded}
       >
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-background">
+          <ActiveRunStrip className="px-6" />
           <Content className="px-6 pt-1.5" />
         </div>
       </div>
@@ -208,6 +210,7 @@ function PhoneFrame({ me, nav }: { me: Me; nav: Nav }) {
   return (
     <div className="relative flex min-h-0 w-full flex-1 flex-col bg-background">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col" aria-hidden={shown || undefined} inert={shown}>
+        <ActiveRunStrip className="pt-[calc(env(safe-area-inset-top)+(--spacing(2)))]" />
         <PhoneBarSlot value={slot}>
           <Content className="px-4 pt-[calc(env(safe-area-inset-top)+var(--blur-clearance)+(--spacing(3)))] [--content-bottom:1.5rem]" />
         </PhoneBarSlot>

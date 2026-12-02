@@ -47,6 +47,20 @@ class RestoreRunTest extends WebTestSupport {
     }
 
     @Test
+    void aFailedRestoreNamesItsArchiveAndStillRequiresRestoreConfirmation() throws Exception {
+        final HttpResponse<String> original = restore(ARCHIVE, "nordtal-s2_mc-smp");
+        assertEquals(202, original.statusCode(), original.body());
+        final long id =
+                GSON.fromJson(original.body(), JsonObject.class).get("id").getAsLong();
+        sql("update steward_inbox set status = 'FAILED', started = now(), finished = now(), stage = 'FAILED'"
+                + " where id = " + id);
+
+        final JsonObject run = GSON.fromJson(get("/api/updates/" + id).body(), JsonObject.class);
+        assertEquals(ARCHIVE, run.get("restoreArchive").getAsString());
+        assertEquals(409, post("/api/updates/" + id + "/retry", "").statusCode());
+    }
+
+    @Test
     void aDumpIsConfirmedByTheDatabasesName() throws Exception {
         assertEquals(400, restore(DUMP, "database").statusCode());
         assertEquals(202, restore(DUMP, "nordtal").statusCode());

@@ -95,6 +95,7 @@ export type Run = {
   finished?: string
   stage?: RunStage
   steps: RunStep[]
+  restoreArchive?: string
 }
 
 export type ActiveRun = {

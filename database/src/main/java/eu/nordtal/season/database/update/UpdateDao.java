@@ -231,6 +231,7 @@ interface UpdateDao {
                 -- Exactly what countingDown() finds: the button says "Stop the countdown", and a
                 -- countdown it could not stop would be worse than no button.
                 WHERE kind <> 'START'
+                  AND (CAST(:id AS bigint) IS NULL OR id = :id)
                   AND ((status = 'PENDING' AND scheduled_for > now())
                        OR (status = 'RUNNING' AND countdown_end > now()))
                 ORDER BY coalesce(countdown_end, scheduled_for), id
@@ -245,7 +246,7 @@ interface UpdateDao {
             )
             SELECT cancelled.id, pg_notify(:channel, '') AS notified FROM cancelled
             """)
-    Optional<Long> cancelCountdown();
+    Optional<Long> cancelCountdown(@Bind("id") @Nullable Long id);
 
     /** Names the container that runs a running request. Zero rows if it is not running. */
     @SqlUpdate("UPDATE steward_inbox SET runner = :runner WHERE id = :id AND status = 'RUNNING'")

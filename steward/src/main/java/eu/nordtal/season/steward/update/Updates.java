@@ -118,16 +118,49 @@ public final class Updates {
     }
 
     public void lookup(final Context ctx) {
+        final UpdateRequest run = requestedRun(ctx);
+        final var updates = data.updates();
+        final String restoreArchive = run.kind() == UpdateKind.RESTORE
+                        && run.status() == UpdateStatus.FAILED
+                        && updates.requestOf(run.id()).orElse(null) instanceof StewardRequest.Restore restore
+                ? restore.archive()
+                : null;
+        ctx.json(describe(run, updates.scopeOf(run.id()), updates.recordOf(run.id()), restoreArchive));
+    }
+
+    private UpdateRequest requestedRun(final Context ctx) {
+        final String raw = ctx.pathParam("id");
         final long id;
         try {
-            id = Long.parseLong(ctx.pathParam("id"));
+            id = Long.parseLong(raw);
         } catch (final NumberFormatException malformed) {
-            throw new BadRequestResponse(ctx.pathParam("id") + " is not a run id");
+            throw new BadRequestResponse(raw + " is not a run id");
         }
-        ctx.json(data.updates()
-                .find(id)
-                .map(this::describe)
-                .orElseThrow(() -> new RequestRefused(404, ANSWER.noRequest(String.valueOf(id)))));
+        return data.updates().find(id).orElseThrow(() -> new RequestRefused(404, ANSWER.noRequest(raw)));
+    }
+
+    /** Submits the original request again with the current admin as its actor. */
+    public void retry(final Context ctx) {
+        final UpdateRequest source = requestedRun(ctx);
+        final UpdateDirectory updates = data.updates();
+        final boolean supersededSwitch = source.kind() == UpdateKind.SWITCH_MODE
+                && updates.lastSwitch().filter(last -> last.id() == source.id()).isEmpty();
+        if (source.status() != UpdateStatus.FAILED
+                || source.kind() == UpdateKind.INSTALL
+                || source.kind() == UpdateKind.RESTORE
+                || supersededSwitch) {
+            throw new RequestRefused(409, ANSWER.cannotRunAgain());
+        }
+        final List<String> scope = updates.scopeOf(source.id());
+        if (needsStepUp(source.kind(), scope)) {
+            stepUp.accept(ctx);
+        }
+        final StewardRequest request =
+                updates.requestOf(source.id()).orElseThrow(() -> new RequestRefused(409, ANSWER.cannotRunAgain()));
+        final UpdateRequest written =
+                updates.submit(request, scope, accounts.apply(ctx).actor(), Duration.ZERO);
+        Journaling.line(ctx, new JournalDetail.RunAsked(written.id(), written.kind(), scope));
+        ctx.status(202).json(describe(written, scope, RunRecord.EMPTY));
     }
 
     /** Writes a request row for a run. Kinds that need a step-up require one. It touches no container. */
@@ -191,7 +224,10 @@ public final class Updates {
     /** Cancels the earliest run in its countdown and refuses with 409 when none is counting down. */
     public void cancel(final Context ctx) {
         final DiscordAuth.Account who = accounts.apply(ctx);
-        final var cancelled = data.updates().cancelCountdown();
+        final Cancel body = ctx.body().isBlank() ? null : ctx.bodyAsClass(Cancel.class);
+        final Long id = body == null ? null : body.runId();
+        final var cancelled =
+                id == null ? data.updates().cancelCountdown() : data.updates().cancelCountdown(id);
         if (cancelled.isEmpty()) {
             throw new RequestRefused(409, ANSWER.tooLate());
         }
@@ -228,7 +264,8 @@ public final class Updates {
             @Nullable Instant started,
             @Nullable Instant finished,
             @Nullable RunStage stage,
-            List<Step> steps) {}
+            List<Step> steps,
+            @Nullable String restoreArchive) {}
 
     /**
      * A step of a run, with its facts in words and as the typed values the run page's pills count.
@@ -290,7 +327,8 @@ public final class Updates {
                 request,
                 scope,
                 request.stage(),
-                steps.stream().map(Step::summaryOf).toList());
+                steps.stream().map(Step::summaryOf).toList(),
+                null);
     }
 
     Run describe(final UpdateRequest request) {
@@ -304,18 +342,28 @@ public final class Updates {
 
     /** Returns the run for {@code scope}, and an empty scope means the whole network. */
     public static Run describe(final UpdateRequest request, final List<String> scope, final RunRecord record) {
+        return describe(request, scope, record, null);
+    }
+
+    private static Run describe(
+            final UpdateRequest request,
+            final List<String> scope,
+            final RunRecord record,
+            final @Nullable String restoreArchive) {
         return describeRun(
                 request,
                 scope,
                 record.stage(),
-                record.steps().stream().map(Step::of).toList());
+                record.steps().stream().map(Step::of).toList(),
+                restoreArchive);
     }
 
     private static Run describeRun(
             final UpdateRequest request,
             final List<String> scope,
             final @Nullable RunStage stage,
-            final List<Step> steps) {
+            final List<Step> steps,
+            final @Nullable String restoreArchive) {
         return new Run(
                 request.id(),
                 request.kind(),
@@ -330,7 +378,8 @@ public final class Updates {
                 request.started(),
                 request.finished(),
                 stage,
-                steps);
+                steps,
+                restoreArchive);
     }
 
     /**
@@ -344,12 +393,15 @@ public final class Updates {
             @Nullable List<String> services,
             @Nullable Boolean replaceLocal) {}
 
+    record Cancel(@Nullable Long runId) {}
+
     /** Registers the update runs. Steward's own /api/updates/available comes first, before /api/updates/{id}. */
     public void register(final JavalinConfig cfg) {
         cfg.routes.get("/api/updates", this::list, Gate.KEY_HELD);
         cfg.routes.get("/api/updates/active", this::active, Gate.KEY_HELD);
         cfg.routes.get("/api/updates/{id}", this::lookup, Gate.KEY_HELD);
         cfg.routes.post("/api/updates", this::ask, Gate.KEY_HELD, Journaled.as(JournalAction.REQUEST_RUN));
+        cfg.routes.post("/api/updates/{id}/retry", this::retry, Gate.KEY_HELD, Journaled.as(JournalAction.REQUEST_RUN));
         cfg.routes.post("/api/updates/cancel", this::cancel, Gate.KEY_HELD, Journaled.as(JournalAction.CANCEL_RUN));
     }
 }

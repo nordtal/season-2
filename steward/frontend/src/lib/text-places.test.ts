@@ -75,11 +75,11 @@ describe("the page a text of Steward's is on", () => {
   it("lists a text of several pages under several, keeping each page", () => {
     const changed = entry({ bundle: "steward", key: "steward.form.weekday" })
     expect(pageGroupOf(changed)).toBe("several")
-    expect(pagesOf(changed)).toEqual(["network", "services", "payments", "updates", "backups", "system"])
+    expect(pagesOf(changed)).toEqual(["network", "services", "updates", "backups", "system"])
   })
 
   it("places a server answer with the page whose API answers it", () => {
-    const answer = entry({ bundle: "steward", key: "steward.answer.no-backup" })
+    const answer = entry({ bundle: "steward", key: "steward.answer.no-backup-account" })
     expect(pageGroupOf(answer)).toBe("backups")
     expect(isAnswer(answer)).toBe(true)
     expect(isAnswer(entry({ bundle: "steward", key: "steward.journal.no-entry" }))).toBe(false)

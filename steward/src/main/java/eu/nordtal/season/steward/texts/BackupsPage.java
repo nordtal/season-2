@@ -47,6 +47,27 @@ public interface BackupsPage {
         NONE
     }
 
+    @Name("Schedule and storage tab")
+    MessageRef scheduleStorage();
+
+    @Name("Database archive filter")
+    MessageRef databaseFilter();
+
+    @Name("No matching archives")
+    MessageRef noMatchingArchives();
+
+    @Name("Restore target")
+    MessageRef restoreTarget();
+
+    @Name("Choose a restore target")
+    MessageRef chooseTarget();
+
+    @Name("Snapshot")
+    MessageRef snapshot();
+
+    @Name("Server stop verified")
+    MessageRef stopVerified();
+
     @Name("Storage available")
     MessageRef storage();
 
@@ -90,9 +111,6 @@ public interface BackupsPage {
     @Name("Local copy only")
     MessageRef localOnly();
 
-    @Name("Load older runs")
-    MessageRef loadMore();
-
     @Name("Show all backup runs")
     MessageRef showAllRuns(@Arg("count") @Example("12") int count);
 
@@ -111,12 +129,6 @@ public interface BackupsPage {
     @Name("No run yet")
     MessageRef noRun();
 
-    @Name("Run")
-    MessageRef run();
-
-    @Name("When")
-    MessageRef when();
-
     @Name("Status")
     MessageRef status();
 
@@ -125,9 +137,6 @@ public interface BackupsPage {
 
     @Name("Took")
     MessageRef took();
-
-    @Name("Initiated by")
-    MessageRef initiatedBy();
 
     @Name("Restore")
     MessageRef restore();

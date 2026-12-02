@@ -47,8 +47,7 @@ function npcId(pathname: string): string | undefined {
 
 /** How the page below a section that lists runs names the run in its path. */
 function runLabel(section: string | undefined, segment: string): string | undefined {
-  if (section === "updates") return t("steward.operations.run", { id: segment })
-  if (section === "backups") return t("steward.backups.backup", { id: segment })
+  if (section === "updates" || section === "backups") return t("steward.operations.run", { id: segment })
   return undefined
 }
 

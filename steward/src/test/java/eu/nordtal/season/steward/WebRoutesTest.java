@@ -171,6 +171,31 @@ class WebRoutesTest extends WebTestSupport {
     }
 
     @Test
+    void aFailedRunCanBeAskedForAgainWithItsOriginalScope() throws Exception {
+        settleOpenRuns();
+        final HttpResponse<String> original = post("/api/updates", "{\"kind\":\"RESTART\",\"services\":[\"smp\"]}");
+        assertEquals(202, original.statusCode(), original.body());
+        final long id =
+                GSON.fromJson(original.body(), JsonObject.class).get("id").getAsLong();
+        final String retry = "/api/updates/" + id + "/retry";
+        try {
+            assertEquals(409, post(retry, "").statusCode());
+            sql("update steward_inbox set status = 'FAILED', started = now(), finished = now(), stage = 'FAILED'"
+                    + " where id = " + id);
+
+            final HttpResponse<String> requested = post(retry, "");
+            assertEquals(202, requested.statusCode(), requested.body());
+            final JsonObject run = GSON.fromJson(requested.body(), JsonObject.class);
+            assertTrue(run.get("id").getAsLong() > id, run.toString());
+            assertEquals("RESTART", run.get("kind").getAsString());
+            assertEquals("[\"smp\"]", run.get("scope").toString());
+            assertEquals(409, post(retry, "").statusCode());
+        } finally {
+            settleOpenRuns();
+        }
+    }
+
+    @Test
     void nonsenseIsNotARun() throws Exception {
         final JsonObject me = GSON.fromJson(get("/api/me").body(), JsonObject.class);
         final HttpResponse<String> refused = http.send(

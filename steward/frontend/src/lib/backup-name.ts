@@ -23,6 +23,25 @@ export function volumeLabel(volume: string): string {
   return serviceTitle(stripped)
 }
 
+export function diskArchiveSubject(archive: Backup): string {
+  if (archive.volume) return volumeLabel(archive.volume)
+  const parsed = archived(archive.name)
+  if (parsed.kind === "database") return t("steward.backups.database")
+  const raw = parsed.subject ?? archive.restoresInto
+  return raw ? volumeLabel(raw) : t("steward.backups.unknown")
+}
+
+/** Matches the selected archive contents and copy location. */
+export function archiveMatches(archive: Backup, subject: string, storage: string): boolean {
+  if (storage && archive.offsite !== (storage === "offsite")) return false
+  if (!subject) return true
+  const parsed = archived(archive.name)
+  const raw = archive.volume ?? parsed.subject ?? archive.restoresInto
+  if (!raw) return false
+  const volume = raw.replace(VOLUME_PREFIX, "").replace(/-plugins$/, "")
+  return volume === subject || (subject === "database" && volume === "nordtal")
+}
+
 export function archived(name: string): Archived {
   const dump = DATABASE_DUMP.exec(name)
   /** The dump is named after the database, not after `DatabaseDump.NAME`. */

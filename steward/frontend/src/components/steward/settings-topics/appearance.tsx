@@ -2,6 +2,7 @@ import { FormSection } from "@/components/steward/form-section"
 import { ReferencePicker } from "@/components/steward/reference-picker"
 import { ColourSetting, NumberBox } from "@/components/steward/settings-kit/fields"
 import { ListEditor } from "@/components/steward/settings-kit/list-editor"
+import { SettingCell } from "@/components/steward/settings-kit/setting-cell"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { Input } from "@/components/ui/input"
@@ -51,7 +52,7 @@ function SoundKeyCell({ id, sounds, path }: { id: string; sounds: SoundsState; p
     />
   )
   return (
-    <div className="flex flex-col gap-1">
+    <SettingCell group={sounds} path={path}>
       {reference ? (
         <ReferencePicker
           id={id}
@@ -67,12 +68,7 @@ function SoundKeyCell({ id, sounds, path }: { id: string; sounds: SoundsState; p
       ) : (
         typed
       )}
-      {error ? (
-        <p role="alert" className="text-caption text-destructive">
-          {error}
-        </p>
-      ) : null}
-    </div>
+    </SettingCell>
   )
 }
 
@@ -81,7 +77,7 @@ function SoundNumberCell({ id, sounds, path }: { id: string; sounds: SoundsState
   const disabled = !sounds.writable || locked
   const error = sounds.errorAt(path)
   return (
-    <div className="flex flex-col gap-1">
+    <SettingCell group={sounds} path={path}>
       <NumberBox
         id={id}
         value={sounds.get(path)}
@@ -91,12 +87,7 @@ function SoundNumberCell({ id, sounds, path }: { id: string; sounds: SoundsState
         onChange={(value) => sounds.write(path, value)}
         onProblem={(problem) => sounds.unread(path, problem)}
       />
-      {error ? (
-        <p role="alert" className="text-caption text-destructive">
-          {error}
-        </p>
-      ) : null}
-    </div>
+    </SettingCell>
   )
 }
 
@@ -154,7 +145,7 @@ export function AppearanceSettings({ title, focus }: TopicViewProps) {
             {
               key: "volume",
               header: sounds.node("small-success.volume").label,
-              track: "minmax(4.5rem,6rem)",
+              track: "minmax(6rem,7rem)",
               render: ([, , volumePath]) => (
                 <SoundNumberCell id={fieldId(sounds.id, volumePath)} sounds={sounds} path={volumePath} />
               ),
@@ -162,7 +153,7 @@ export function AppearanceSettings({ title, focus }: TopicViewProps) {
             {
               key: "pitch",
               header: sounds.node("small-success.pitch").label,
-              track: "minmax(4.5rem,6rem)",
+              track: "minmax(6rem,7rem)",
               render: ([, , , pitchPath]) => (
                 <SoundNumberCell id={fieldId(sounds.id, pitchPath)} sounds={sounds} path={pitchPath} />
               ),

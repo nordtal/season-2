@@ -58,6 +58,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   clearDraft("smp/tunnel-miner")
   clearDraft("network/language-and-time")
+  clearDraft("network/prestige")
 })
 
 /** A batch save payload of one change to `service/name`. */
@@ -362,7 +363,8 @@ describe("SettingsWorkspace", () => {
     const scrollIntoView = vi.fn<() => void>()
     const focus = vi.fn<() => void>()
     if (control) {
-      control.scrollIntoView = scrollIntoView
+      const field = control.closest<HTMLElement>('[data-slot="field"]')
+      if (field) field.scrollIntoView = scrollIntoView
       control.focus = focus
     }
     fireEvent.click(jump)
@@ -454,6 +456,56 @@ describe("SettingsWorkspace", () => {
     expect(onJump).toHaveBeenCalledWith("languages", fieldId(id, "languages"))
   })
 
+  it("saves an off-topic Prestige draft against the server document after the cache is cleared", async () => {
+    const id = "network/prestige"
+    const prestige = doc("network", "prestige", { values: { hours: { "tier-03": 8 } } })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    queryClient.setQueryData(keys.config(id), prestige)
+    setDraftValue(id, "hours.tier-02", 6, prestige.revision)
+    queryClient.removeQueries({ queryKey: keys.config(id) })
+    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url) =>
+      Promise.resolve(
+        json(
+          url === "/api/setting-groups"
+            ? {
+                groups: [
+                  {
+                    document: { ...prestige, revision: "rev-2" },
+                    reload: { status: "APPLIED", message: words("Applied.") },
+                  },
+                ],
+              }
+            : prestige,
+        ),
+      ),
+    )
+    vi.stubGlobal("fetch", fetch)
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ServiceTopicsContext value={TOPICS.filter((topic) => topic.id === "languages" || topic.id === "prestige")}>
+          <SettingsWorkspace title="Languages" groups={[dirtyGroup({ changes: 0 })]}>
+            <div>Controls</div>
+          </SettingsWorkspace>
+        </ServiceTopicsContext>
+      </QueryClientProvider>,
+    )
+
+    const save = screen.getByRole("button", { name: "Save all" })
+    expect(save).toHaveProperty("disabled", false)
+    fireEvent.click(save)
+    await waitFor(() => expect(draftValue(id, "hours.tier-02")).toBeUndefined())
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/setting-groups",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({
+          groups: [{ service: "network", name: "prestige", revision: "rev-1", changes: { "hours.tier-02": 6 } }],
+        }),
+      }),
+    )
+  })
+
   it("makes saveErrorTopic a clickable jump button when TopicJumpContext is provided", async () => {
     const id = "network/language-and-time"
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -535,6 +587,35 @@ describe("SettingsWorkspace", () => {
     focusField(lockedInput.id)
     const field = lockedInput.closest('[data-slot="field"]')
     expect(field?.getAttribute("data-field-highlight")).toBe("true")
+  })
+
+  it.each([false, true])("centres a phone field and its note above the sticky SaveBar (locked: %s)", (locked) => {
+    render(
+      <div data-slot="scroll-area-viewport" data-testid="outer-viewport">
+        <section data-slot="settings-workspace">
+          <div data-slot="scroll-area-viewport" data-testid="topic-viewport">
+            <div data-slot="field" data-testid="field">
+              <input id="jump-field" disabled={locked} aria-describedby="field-note" />
+              <p id="field-note">{locked ? "Set by the environment" : "Enter a whole number"}</p>
+            </div>
+          </div>
+          <div data-slot="save-bar" data-testid="save-bar" style={{ position: "sticky" }} />
+        </section>
+      </div>,
+    )
+    const outer = screen.getByTestId("outer-viewport")
+    const topic = screen.getByTestId("topic-viewport")
+    Object.defineProperties(outer, { scrollHeight: { value: 1600 }, clientHeight: { value: 780 } })
+    Object.defineProperties(topic, { scrollHeight: { value: 1200 }, clientHeight: { value: 1200 } })
+    vi.spyOn(outer, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 64, 390, 780))
+    vi.spyOn(screen.getByTestId("field"), "getBoundingClientRect").mockReturnValue(new DOMRect(16, 1050, 358, 120))
+    vi.spyOn(screen.getByTestId("save-bar"), "getBoundingClientRect").mockReturnValue(new DOMRect(0, 724, 390, 120))
+
+    focusField("jump-field")
+
+    expect(topic.scrollTop).toBe(0)
+    expect(outer.scrollTop).toBe(716)
+    expect(document.activeElement === screen.getByRole("textbox")).toBe(!locked)
   })
 
   it("automatically hoists 'Applies after a restart' onto FormSection for non-live groups", async () => {

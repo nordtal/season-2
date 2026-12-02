@@ -63,7 +63,7 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
           className="sm:col-span-2 lg:col-span-3"
         />
       </FormSection>
-      <FormSection title={config.node("loot-points").label} columns={1}>
+      <FormSection title={config.node("loot-points").label} columns={1} restartRequired={!config.group.live}>
         <div className="flex flex-col gap-2">
           <Button
             type="button"
@@ -132,7 +132,7 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
           />
         </div>
       </FormSection>
-      <FormSection title={config.node("refill-tiers").label} columns={1}>
+      <FormSection title={config.node("refill-tiers").label} columns={1} restartRequired={!config.group.live}>
         <div className="flex flex-col gap-3">
           <Button
             type="button"

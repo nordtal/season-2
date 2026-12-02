@@ -14,7 +14,7 @@ import { clearDraft, clearSavedDraft, draftRevision, useAllDrafts } from "@/lib/
 import { configDocumentOptions, useSaveConfigBatch } from "@/lib/queries-settings"
 import { keys } from "@/lib/query-keys"
 import { fieldId, isGroupId, isJson, put, settingGroup, valuesOf } from "@/lib/setting-groups"
-import { breaches, breachesById, refusalOf, worded, type JsonObject } from "@/lib/setting-rules"
+import { breaches, breachesById, refusalOf, worded } from "@/lib/setting-rules"
 import type { SettingsTopic, TopicId } from "@/lib/settings-registry"
 import { combined, type SavableGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
@@ -44,18 +44,21 @@ export function focusField(id: string | undefined) {
   const control = document.getElementById(id)
   if (control === null) return
   const container = control.closest<HTMLElement>('[data-slot="field"]') ?? control
-  const viewport = container.closest<HTMLElement>('[data-slot="scroll-area-viewport"]')
+  const viewportSelector = '[data-slot="scroll-area-viewport"]'
+  let viewport = container.closest<HTMLElement>(viewportSelector)
+  while (viewport !== null && viewport.scrollHeight <= viewport.clientHeight) {
+    viewport = viewport.parentElement?.closest<HTMLElement>(viewportSelector) ?? null
+  }
   if (viewport !== null) {
     const viewRect = viewport.getBoundingClientRect()
     const itemRect = container.getBoundingClientRect()
-    if (viewRect.height > 0 && itemRect.height > 0) {
-      const targetTop = viewport.scrollTop + (itemRect.top - viewRect.top) - (viewRect.height - itemRect.height) / 2
-      viewport.scrollTop = Math.max(0, targetTop)
-    } else {
-      control.scrollIntoView({ block: "nearest" })
-    }
+    const bar = container.closest('[data-slot="settings-workspace"]')?.querySelector('[data-slot="save-bar"]')
+    const sticky = bar && viewport.contains(bar) && getComputedStyle(bar).position === "sticky"
+    const inset = sticky ? bar.getBoundingClientRect().height : 0
+    const centreOffset = Math.max(0, (viewRect.height - inset - itemRect.height) / 2)
+    viewport.scrollTop = Math.max(0, viewport.scrollTop + itemRect.top - viewRect.top - centreOffset)
   } else {
-    control.scrollIntoView({ block: "nearest" })
+    container.scrollIntoView({ block: "center" })
   }
   const prior = highlightTimers.get(container)
   if (prior !== undefined) window.clearTimeout(prior)
@@ -142,14 +145,15 @@ export function SettingsWorkspace({
           otherGroups.push({ groupId, draft: held })
           otherChanges += count
           if (firstError === null && isGroupId(groupId)) {
-            const groupMeta = settingGroup(groupId)
             const cached = queryClient.getQueryData<ConfigDocument>(keys.config(groupId))
-            const base = cached ? valuesOf(groupMeta, cached) : structuredClone(groupMeta.defaults)
-            const merged: JsonObject = structuredClone(base)
+            // The batch save fetches missing documents and the server validates the merged values.
+            if (cached === undefined) continue
+            const groupMeta = settingGroup(groupId)
+            const merged = valuesOf(groupMeta, cached)
             for (const [path, value] of Object.entries(held)) {
               if (isJson(value)) put(merged, path, value)
             }
-            const skipped = new Set(cached?.environment ?? [])
+            const skipped = new Set(cached.environment)
             const byId = breachesById(groupMeta.schema, breaches(groupMeta.schema, merged, skipped))
             const first = byId.entries().next().value
             if (first !== undefined) {

@@ -28,6 +28,18 @@ describe("the Hunger Games topic", { timeout: 15_000 }, () => {
     expect(changesOf(puts, "hunger-games/distances")).toEqual({ "view-distance": 8 })
   })
 
+  it("shows a restart badge for Loot points and Refill tiers even when the lists are empty", async () => {
+    backend({ held: { "hunger-games/config": { "loot-points": [], "refill-tiers": [] } } })
+    draw(<HungerGamesSettings title="Hunger Games" />)
+
+    for (const name of ["Loot points", "Refill tiers"]) {
+      const heading = await screen.findByRole("heading", { name })
+      const section = heading.closest("section")
+      if (!section) throw new Error(`Missing section for ${name}`)
+      expect(within(section).getByText("Applies after a restart")).toBeTruthy()
+    }
+  })
+
   it("replaces a loot point and offers no sixth", async () => {
     const puts = backend({ held: { "hunger-games/config": { "loot-points": [spawn, north, east, south, west] } } })
     draw(<HungerGamesSettings title="Hunger Games" />)

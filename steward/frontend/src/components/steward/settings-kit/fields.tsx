@@ -1,11 +1,11 @@
-import { ArrowCounterClockwiseIcon, PlusIcon, XIcon } from "@/components/ui/icons"
+import { PlusIcon, XIcon } from "@/components/ui/icons"
 import { use, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { ColourControl } from "@/components/steward/colour-control"
 import { Field, type FieldWidth } from "@/components/steward/field"
 import { ReferencePicker } from "@/components/steward/reference-picker"
 import { RestartHoistedContext } from "@/components/steward/settings-kit/restart-context"
-import { Hint } from "@/components/steward/status"
+import { ResetButton } from "@/components/steward/settings-kit/setting-cell"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -367,17 +367,6 @@ function Shell<G extends GroupId>({
     >
       {children}
     </Field>
-  )
-}
-
-function ResetButton({ label, onReset }: { label: string; onReset: () => void }) {
-  const name = t("steward.settings-kit.reset", { setting: label })
-  return (
-    <Hint tip={name}>
-      <Button type="button" variant="ghost" size="icon" className="shrink-0" aria-label={name} onClick={onReset}>
-        <ArrowCounterClockwiseIcon aria-hidden />
-      </Button>
-    </Hint>
   )
 }
 

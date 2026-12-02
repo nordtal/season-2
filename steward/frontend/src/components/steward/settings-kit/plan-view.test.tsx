@@ -87,7 +87,7 @@ describe("the plan's corners", () => {
     expect(onMoveCorner).not.toHaveBeenCalled()
   })
 
-  it("paints larger polygons before smaller concentric ones so inner polygons stay clickable", () => {
+  it("paints smaller polygons above a larger selected polygon and its corner hit targets", () => {
     const inner: PlanPolygon = {
       id: "inner",
       label: "Departure",
@@ -110,10 +110,18 @@ describe("the plan's corners", () => {
     }
     expect(polygonArea(outer.corners)).toBe(40000)
     expect(polygonArea(inner.corners)).toBe(400)
-    draw({ polygons: [inner, outer], selection: null })
+    const { onSelect } = draw({ polygons: [inner, outer], selection: { polygon: "outer" } })
 
-    const rendered = [...document.querySelectorAll("[data-polygon]")].map((el) => el.getAttribute("data-polygon"))
-    expect(rendered).toEqual(["outer", "inner"])
+    const layers = [...document.querySelectorAll("[data-polygon], [data-corners-for]")]
+    expect(layers.map((el) => el.getAttribute("data-polygon") ?? el.getAttribute("data-corners-for"))).toEqual([
+      "outer",
+      "outer",
+      "inner",
+    ])
+    const innerShape = document.querySelector('[data-polygon="inner"] polygon')
+    if (!innerShape) throw new Error("Missing inner polygon")
+    fireEvent.pointerDown(innerShape)
+    expect(onSelect).toHaveBeenCalledWith({ polygon: "inner" })
   })
 
   it("ignores plain wheel scroll and zooms only on Ctrl+Wheel with preventDefault", () => {

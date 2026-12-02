@@ -4,6 +4,7 @@ import { ColourControl } from "@/components/steward/colour-control"
 import { FormSection } from "@/components/steward/form-section"
 import { ColourSetting, hexColourProblem, NumberBox } from "@/components/steward/settings-kit/fields"
 import { ListEditor } from "@/components/steward/settings-kit/list-editor"
+import { SettingCell } from "@/components/steward/settings-kit/setting-cell"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { fieldId } from "@/lib/setting-groups"
@@ -34,7 +35,7 @@ function PrestigeHoursCell({ id, prestige, path }: { id: string; prestige: Prest
   const disabled = !prestige.writable || locked
   const error = prestige.errorAt(path)
   return (
-    <div className="flex flex-col gap-1">
+    <SettingCell group={prestige} path={path}>
       <div className="relative">
         <NumberBox
           id={id}
@@ -53,12 +54,7 @@ function PrestigeHoursCell({ id, prestige, path }: { id: string; prestige: Prest
           {t("steward.settings-kit.unit-hours")}
         </span>
       </div>
-      {error ? (
-        <p role="alert" className="text-caption text-destructive">
-          {error}
-        </p>
-      ) : null}
-    </div>
+    </SettingCell>
   )
 }
 
@@ -73,7 +69,7 @@ function PrestigeColourCell({ id, prestige, path }: { id: string; prestige: Pres
     return () => unread(path, null)
   }, [unread, path, value])
   return (
-    <div className="flex flex-col gap-1">
+    <SettingCell group={prestige} path={path}>
       <ColourControl
         id={id}
         value={value}
@@ -81,12 +77,7 @@ function PrestigeColourCell({ id, prestige, path }: { id: string; prestige: Pres
         aria-invalid={error !== undefined}
         onChange={(next) => prestige.write(path, next)}
       />
-      {error ? (
-        <p role="alert" className="text-caption text-destructive">
-          {error}
-        </p>
-      ) : null}
-    </div>
+    </SettingCell>
   )
 }
 
@@ -133,7 +124,7 @@ export function PrestigeSettings({ title, focus }: TopicViewProps) {
             {
               key: "hours",
               header: t("steward.settings-kit.prestige-hours"),
-              track: "minmax(6.5rem,9rem)",
+              track: "minmax(8.5rem,10rem)",
               render: ([hoursPath]) => (
                 <PrestigeHoursCell id={fieldId(prestige.id, hoursPath)} prestige={prestige} path={hoursPath} />
               ),
@@ -141,7 +132,8 @@ export function PrestigeSettings({ title, focus }: TopicViewProps) {
             {
               key: "colour",
               header: t("steward.settings-kit.prestige-colour"),
-              track: "minmax(11rem,1fr)",
+              track: "minmax(13rem,1fr)",
+              mobileFull: true,
               render: ([, colourPath]) => (
                 <PrestigeColourCell id={fieldId(prestige.id, colourPath)} prestige={prestige} path={colourPath} />
               ),

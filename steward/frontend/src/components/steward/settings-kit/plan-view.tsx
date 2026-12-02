@@ -249,8 +249,6 @@ export function PlanView({
     }
   }
 
-  const selectedEntry = polygonLabels.find((entry) => selection?.polygon === entry.polygon.id)
-
   return (
     <div
       ref={frame}
@@ -364,53 +362,52 @@ export function PlanView({
                   {polygon.label}
                 </text>
               ) : null}
+              {selected ? (
+                <g data-corners-for={polygon.id}>
+                  {points.map((point, index) => {
+                    const corner = polygon.corners[index]
+                    const held = selection?.corner === index
+                    const locked = disabled || polygon.disabled === true
+                    return (
+                      <g
+                        key={index}
+                        role="button"
+                        tabIndex={locked ? -1 : 0}
+                        data-corner={index}
+                        aria-label={t("steward.settings-kit.plan-corner", {
+                          index: index + 1,
+                          area: polygon.label,
+                          x: corner?.x ?? 0,
+                          z: corner?.z ?? 0,
+                        })}
+                        aria-pressed={held}
+                        className="cursor-move outline-none focus-visible:[&>circle:last-child]:stroke-ring focus-visible:[&>circle:last-child]:stroke-2"
+                        onFocus={() => onSelect({ polygon: polygon.id, corner: index })}
+                        onKeyDown={(event) => onCornerKey(event, polygon, index)}
+                        onPointerDown={(event) => {
+                          if (locked) return
+                          event.stopPropagation()
+                          event.currentTarget.ownerSVGElement?.setPointerCapture(event.pointerId)
+                          drag.current = { kind: "corner", polygon: polygon.id, corner: index }
+                          onSelect({ polygon: polygon.id, corner: index })
+                        }}
+                      >
+                        <circle cx={point.x} cy={point.y} r={12} className="fill-transparent" />
+                        <circle
+                          cx={point.x}
+                          cy={point.y}
+                          r={held ? 6 : 5}
+                          className={held ? "fill-primary stroke-foreground" : "fill-background stroke-primary"}
+                          strokeWidth={2}
+                        />
+                      </g>
+                    )
+                  })}
+                </g>
+              ) : null}
             </g>
           )
         })}
-        {selectedEntry ? (
-          <g data-corners-for={selectedEntry.polygon.id}>
-            {selectedEntry.points.map((point, index) => {
-              const polygon = selectedEntry.polygon
-              const corner = polygon.corners[index]
-              const held = selection?.corner === index
-              const locked = disabled || polygon.disabled === true
-              return (
-                <g
-                  key={index}
-                  role="button"
-                  tabIndex={locked ? -1 : 0}
-                  data-corner={index}
-                  aria-label={t("steward.settings-kit.plan-corner", {
-                    index: index + 1,
-                    area: polygon.label,
-                    x: corner?.x ?? 0,
-                    z: corner?.z ?? 0,
-                  })}
-                  aria-pressed={held}
-                  className="cursor-move outline-none focus-visible:[&>circle:last-child]:stroke-ring focus-visible:[&>circle:last-child]:stroke-2"
-                  onFocus={() => onSelect({ polygon: polygon.id, corner: index })}
-                  onKeyDown={(event) => onCornerKey(event, polygon, index)}
-                  onPointerDown={(event) => {
-                    if (locked) return
-                    event.stopPropagation()
-                    event.currentTarget.ownerSVGElement?.setPointerCapture(event.pointerId)
-                    drag.current = { kind: "corner", polygon: polygon.id, corner: index }
-                    onSelect({ polygon: polygon.id, corner: index })
-                  }}
-                >
-                  <circle cx={point.x} cy={point.y} r={12} className="fill-transparent" />
-                  <circle
-                    cx={point.x}
-                    cy={point.y}
-                    r={held ? 6 : 5}
-                    className={held ? "fill-primary stroke-foreground" : "fill-background stroke-primary"}
-                    strokeWidth={2}
-                  />
-                </g>
-              )
-            })}
-          </g>
-        ) : null}
         {(() => {
           const placed: PlacedBox[] = polygonLabels.flatMap((entry) => (entry.box ? [entry.box] : []))
           const labelHeight = 16

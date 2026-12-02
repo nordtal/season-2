@@ -153,7 +153,9 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
 - **Badge** (`components/ui/badge.tsx`) and **StatusBadge** (`components/steward/status.tsx`): `StatusBadge`
   renders a small dot plus the word across four tones (`down` red, `warn` amber, `ok` and `idle` muted grey)
   with no translucent tinted fill or coloured border. `AlertDot` and `AlertCue` share the same red and amber
-  dots for navigation and target-page problem cues.
+  dots for navigation and target-page problem cues. A run, a run stage, an artefact resolve status or a payment
+  status renders as `<Status domain value>`, whose tone comes from `statusOf(domain, value)`. An unknown value is
+  neutral and never green. `CountBadge` shows the item count beside a list heading or a filter trigger.
 - **Segmented** (`components/steward/segmented.tsx`): compact option group with a clear selected state.
 - **ListRow** (`components/steward/list-row.tsx`): 32 px selectable row for lists.
 - **Toolbar** (`components/steward/toolbar.tsx`): compact control strip. Icon-only buttons live in toolbars

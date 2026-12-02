@@ -3,7 +3,7 @@ import { DataTable, type Column } from "@/components/steward/data-table"
 import { Actor } from "@/components/steward/entity"
 import { Panel } from "@/components/steward/panel"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
-import { RunStatus, runKind } from "@/components/steward/status"
+import { Status, runKind } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Button } from "@/components/ui/button"
 import type { Run } from "@/lib/api"
@@ -11,7 +11,7 @@ import { count, dateTime, NO_VALUE } from "@/lib/format"
 import { usePagedRuns } from "@/lib/queries"
 import { runPath } from "@/lib/run-path"
 import { span, t } from "@/lib/texts"
-import { CancelButton, ENDINGS, StageBadge, cancellable, runSeconds, savedCount, summaryOf } from "@/pages/operations"
+import { CancelButton, ENDINGS, cancellable, runSeconds, savedCount, summaryOf } from "@/pages/operations"
 
 const RUNS_PAGE_SIZE = 8
 
@@ -107,8 +107,8 @@ export function RunsTable({ kind }: { kind?: string }) {
                 waiting: <Skeleton className="h-5 w-20 rounded-full" />,
                 render: (run) => (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <RunStatus status={run.status} />
-                    {run.stage && !ENDINGS.has(run.stage) ? <StageBadge stage={run.stage} /> : null}
+                    <Status domain="run" value={run.status} />
+                    {run.stage && !ENDINGS.has(run.stage) ? <Status domain="stage" value={run.stage} /> : null}
                   </div>
                 ),
               },

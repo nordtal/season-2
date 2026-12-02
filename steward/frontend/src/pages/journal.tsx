@@ -25,7 +25,7 @@ import { Segmented, type SegmentedOption } from "@/components/steward/segmented"
 import { AlertsSettings } from "@/components/steward/settings-topics/alerts"
 import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
 import { homeSearch } from "@/lib/setting-home"
-import { RunStatus, StatusBadge, runKind, runStatus } from "@/components/steward/status"
+import { Status, StatusBadge, runKind, runStatus } from "@/components/steward/status"
 import { TERM_ICON, type Glyph } from "@/components/steward/term-icons"
 import { serviceGlyph } from "@/components/steward/service-name"
 import { serviceTitle } from "@/lib/words"
@@ -394,7 +394,7 @@ function JournalRow({
             <icons.Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <ItemTitle item={item} />
           </div>
-          {run ? <RunStatus status={run.status} /> : null}
+          {run ? <Status domain="run" value={run.status} /> : null}
           {alert ? <StatusBadge tone={alert.level}>{t("alert.level", { level: alert.level })}</StatusBadge> : null}
           {alert?.level === "ok" && item.opened ? (
             <span className="text-xs text-muted-foreground tnum">{lasted(item.opened, item.occurred)}</span>

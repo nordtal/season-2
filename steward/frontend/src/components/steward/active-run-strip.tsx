@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router"
 import { actionIcon } from "@/components/steward/actions"
-import { RunStatus, runKind } from "@/components/steward/status"
+import { RunState, runKind } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
 import type { Run } from "@/lib/api"
 import { dateTime, parseInstant } from "@/lib/format"
@@ -9,7 +9,7 @@ import { runPath } from "@/lib/run-path"
 import { t } from "@/lib/texts"
 import { useNow } from "@/lib/use-now"
 import { cn } from "@/lib/utils"
-import { CancelButton, StageBadge, cancellable } from "@/pages/operations"
+import { CancelButton, cancellable } from "@/pages/operations"
 
 /** Shows one compact row while an update, backup, restore or mode switch is running or counting down. */
 export function ActiveRunStrip({ className }: { className: string }) {
@@ -33,7 +33,7 @@ function ActiveRunHeader({ run, className }: { run: Run; className: string }) {
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <icons.Icon aria-hidden className="size-4 shrink-0 text-warning" />
         <span className="text-label font-medium text-foreground">{runKind(run.kind)}</span>
-        {run.stage ? <StageBadge stage={run.stage} /> : <RunStatus status={run.status} />}
+        <RunState run={run} />
         <span className="text-caption text-muted-foreground tnum">
           {t("steward.operations.run", { id: String(run.id) })}
         </span>

@@ -27,7 +27,7 @@ import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { Segmented, type SegmentedOption } from "@/components/steward/segmented"
 import { Stat } from "@/components/steward/stat"
-import { Hint, StatusBadge, Tip, type Tone } from "@/components/steward/status"
+import { Hint, Status, StatusBadge, Tip } from "@/components/steward/status"
 import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -203,8 +203,6 @@ function Moment({ at }: { at?: string }) {
   )
 }
 
-const PAYMENT_TONES: Record<string, Tone> = { PAID: "ok" }
-
 /** OPEN and past its `expires`, because the sweep has not run yet. */
 function isOverdue(payment: Payment, now: number): boolean {
   return payment.status === "OPEN" && new Date(payment.expires).getTime() <= now
@@ -302,11 +300,7 @@ export function PaymentsTable({
         if (isOverdue(payment, now)) {
           return <StatusBadge tone="warn">{t("steward.payments.overdue")}</StatusBadge>
         }
-        return (
-          <StatusBadge tone={PAYMENT_TONES[payment.status] ?? "idle"}>
-            {t("steward.payments.state", { status: choice(payment.status) })}
-          </StatusBadge>
-        )
+        return <Status domain="payment" value={payment.status} />
       },
     },
     {

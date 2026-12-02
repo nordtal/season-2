@@ -11,6 +11,7 @@ import { menuName } from "@/components/steward/npc/step-panel"
 import { cn } from "@/lib/utils"
 import { Actor } from "@/components/steward/entity"
 import { QueryState } from "@/components/steward/query-state"
+import { CountBadge } from "@/components/steward/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -205,9 +206,7 @@ export function NpcVersions({
                                 className={cn("size-3 transition-transform", isOpen && "rotate-90")}
                               />
                               <span>{t("steward.npcs.version-changes")}</span>
-                              <Badge variant="outline" className="h-4 px-1 text-badge tabular-nums">
-                                {diffs.length}
-                              </Badge>
+                              <CountBadge count={diffs.length} />
                             </button>
                           ) : null}
                         </div>

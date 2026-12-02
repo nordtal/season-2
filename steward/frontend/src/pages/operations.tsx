@@ -18,7 +18,7 @@ import { Panel } from "@/components/steward/panel"
 import { Actor } from "@/components/steward/entity"
 import { RestoreDialog } from "@/components/steward/restore-dialog"
 import { RunRail } from "@/components/steward/run-rail"
-import { Hint, runKind, RunStatus, StatusBadge, type Tone } from "@/components/steward/status"
+import { Hint, RunState, runKind } from "@/components/steward/status"
 import { Empty, Loading, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -28,24 +28,8 @@ import { Button } from "@/components/ui/button"
  * The vocabulary of a run, shared by Updates, Backups and a service's page. A run is a row in Steward's inbox and never a call to a container.
  */
 
-function stageLabel(stage: string): string {
-  return t("steward.operations.step", { stage: choice(stage) })
-}
-
 /** The four stages a run stops at. `NOTHING_TO_DO` is not a kind of "done". */
 export const ENDINGS = new Set(["DONE", "NOTHING_TO_DO", "FAILED", "CANCELLED"])
-
-/** Grey for `NOTHING_TO_DO`, so a run that changed nothing never looks like a finished update. */
-function stageTone(stage: string): Tone {
-  if (stage === "DONE") return "ok"
-  if (stage === "FAILED") return "down"
-  if (stage === "NOTHING_TO_DO" || stage === "CANCELLED") return "idle"
-  return "warn"
-}
-
-export function StageBadge({ stage }: { stage: string }) {
-  return <StatusBadge tone={stageTone(stage)}>{stageLabel(stage)}</StatusBadge>
-}
 
 export function runSeconds(run: Run): number | null {
   const started = parseInstant(run.started)
@@ -354,7 +338,7 @@ function RunHeader({ run, finished }: { run?: Run; finished: boolean }) {
       <div className="flex flex-wrap items-center gap-2">
         {Icon ? <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" /> : null}
         <span className="font-heading text-heading font-medium">{runKind(run.kind)}</span>
-        {run.stage ? <StageBadge stage={run.stage} /> : <RunStatus status={run.status} />}
+        <RunState run={run} />
         {run.scope.map((service) => (
           <Badge asChild key={service} variant="outline" className="font-normal">
             <Link to="/services/$name" params={{ name: service }}>

@@ -15,13 +15,13 @@ import { PageHead } from "@/components/steward/page-head"
 import { Stat } from "@/components/steward/stat"
 import { RecreateButton, RestartPendingCue, useRecreateGate } from "@/components/steward/recreate"
 import { ServiceOnlineLine } from "@/components/steward/online"
-import { AskButton, CancelButton, ENDINGS, StageBadge, cancellable } from "@/pages/operations"
+import { AskButton, CancelButton, ENDINGS, cancellable } from "@/pages/operations"
 import { runPath } from "@/lib/run-path"
 import {
   AlertCue,
   AlertsUnavailableBadge,
   DriftBadge,
-  RunStatus,
+  Status,
   ServiceState,
   StatusBadge,
   restingMode,
@@ -448,7 +448,7 @@ export function ActiveRunLine({ run, name }: { run: Run | null; name: string }) 
         {runKind(run.kind)} #{run.id}
       </Link>
       {elsewhere ? <span className="text-muted-foreground">{run.scope.join(", ")}</span> : null}
-      {stage ? <StageBadge stage={stage} /> : <RunStatus status={run.status} />}
+      {stage ? <Status domain="stage" value={stage} /> : <Status domain="run" value={run.status} />}
       {cancellable(run) ? <CancelButton run={run} /> : null}
     </div>
   )

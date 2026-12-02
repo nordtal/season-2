@@ -25,10 +25,9 @@ import { DocumentPreview, FrozenDiscordPreview } from "@/components/steward/mess
 import { Failure, QueryState } from "@/components/steward/query-state"
 import { Segmented } from "@/components/steward/segmented"
 import { SplitView } from "@/components/steward/split-view"
-import { StatusBadge } from "@/components/steward/status"
+import { CountBadge, StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { atMost, useTier } from "@/lib/viewport"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   ResponsiveDialog,
@@ -262,9 +261,7 @@ function AnnouncementsView({
             <section aria-label={t("steward.announcements.drafts")} className="flex flex-col gap-1">
               <div className="flex items-center gap-2 px-2 py-1">
                 <h3 className="text-caption font-medium text-muted-foreground">{t("steward.announcements.drafts")}</h3>
-                <Badge variant="secondary" className="h-4 px-1.5 text-badge tabular-nums">
-                  {drafts.length}
-                </Badge>
+                <CountBadge count={drafts.length} />
               </div>
               {drafts.length === 0 ? (
                 <p className="px-2 py-1 text-caption text-muted-foreground">{t("steward.announcements.no-drafts")}</p>
@@ -311,9 +308,7 @@ function AnnouncementsView({
                 <h3 className="text-caption font-medium text-muted-foreground">
                   {t("steward.announcements.templates")}
                 </h3>
-                <Badge variant="secondary" className="h-4 px-1.5 text-badge tabular-nums">
-                  {templates.length + (template ? 1 : 0)}
-                </Badge>
+                <CountBadge count={templates.length + (template ? 1 : 0)} />
               </div>
               {!showBaseTemplate && filteredTemplates.length === 0 ? (
                 <p className="px-2 py-1 text-caption text-muted-foreground">
@@ -371,9 +366,7 @@ function AnnouncementsView({
               <section aria-label={t("steward.announcements.sent")} className="flex flex-col gap-1">
                 <div className="flex flex-wrap items-center gap-2 px-2 py-1">
                   <h3 className="text-caption font-medium text-muted-foreground">{t("steward.announcements.sent")}</h3>
-                  <Badge variant="secondary" className="h-4 px-1.5 text-badge tabular-nums">
-                    {sent.length}
-                  </Badge>
+                  <CountBadge count={sent.length} />
                   {notEverywhere > 0 ? (
                     <StatusBadge tone="down">
                       {t("steward.announcements.not-everywhere", { count: notEverywhere })}

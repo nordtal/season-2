@@ -9,6 +9,7 @@ import { useTranslationBlocks, useTranslationSearch } from "@/lib/queries"
 import { servicePlace } from "@/lib/services"
 import { isBuildingBlock } from "@/lib/text-places"
 import { t } from "@/lib/texts"
+import { atMost, useTier } from "@/lib/viewport"
 import { areasOf, hitItemId, untranslated } from "@/lib/translation-items"
 import {
   AdminBlockEditor,
@@ -36,7 +37,6 @@ import {
   statusFlagsOf,
   Trail,
   TranslationsList,
-  useMaxWidth,
   type ListFilters,
   type WorkspaceItem,
 } from "@/components/steward/translations-list"
@@ -94,9 +94,10 @@ export function TranslationsView({
     kind: undefined,
     status: undefined,
   })
-  const isPhone = useMaxWidth(767)
-  const isDrawerList = useMaxWidth(1023)
-  const isTogglePreview = useMaxWidth(1279)
+  const tier = useTier()
+  const isPhone = tier === "phone"
+  const isDrawerList = atMost(tier, "tablet")
+  const isTogglePreview = atMost(tier, "laptop")
   const [previewOpen, setPreviewOpen] = useState(false)
   const [listDrawerOpen, setListDrawerOpen] = useState(false)
   const [mobileScreen, setMobileScreen] = useState<MobileScreen>("LIST")

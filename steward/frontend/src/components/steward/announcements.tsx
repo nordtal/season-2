@@ -26,7 +26,7 @@ import { Segmented } from "@/components/steward/segmented"
 import { SplitView } from "@/components/steward/split-view"
 import { StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { useMaxWidth } from "@/components/steward/translations-list"
+import { atMost, useTier } from "@/lib/viewport"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -100,9 +100,10 @@ function AnnouncementsView({
 }) {
   const { drafts, sent, templates, defaultChannels, guildId, template, globals } = list
   const languages = list.languages.length > 0 ? list.languages : DEFAULT_LANGUAGES
-  const isPhone = useMaxWidth(767)
-  const isDrawerList = useMaxWidth(1023)
-  const isTogglePreview = useMaxWidth(1279)
+  const tier = useTier()
+  const isPhone = tier === "phone"
+  const isDrawerList = atMost(tier, "tablet")
+  const isTogglePreview = atMost(tier, "laptop")
   const [previewOpen, setPreviewOpen] = useState(false)
   const [listDrawerOpen, setListDrawerOpen] = useState(false)
   const [mobileTab, setMobileTab] = useState<{ key: string | undefined; screen: MobileScreen }>()

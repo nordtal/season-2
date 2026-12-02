@@ -33,14 +33,14 @@ const MOTION = "duration-200 ease-out motion-reduce:duration-0"
 export function AppFrame({ me }: { me: Me }) {
   const nav = useNav()
   const pathname = useRouterState({ select: (state) => state.location.pathname })
-  const { setCompactBelow } = useSidebar()
+  const { setCompactThrough } = useSidebar()
   useDocumentTitle(useCrumbs())
   useNavigationShortcuts()
 
   useEffect(() => {
-    setCompactBelow(pathname === "/translations" || pathname === "/announcements" ? 1600 : 1024)
-    return () => setCompactBelow(1024)
-  }, [pathname, setCompactBelow])
+    setCompactThrough(pathname === "/translations" || pathname === "/announcements" ? "desktop" : "tablet")
+    return () => setCompactThrough("tablet")
+  }, [pathname, setCompactThrough])
 
   useShortcut(
     {

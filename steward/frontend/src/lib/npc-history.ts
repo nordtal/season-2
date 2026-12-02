@@ -7,23 +7,6 @@ import { readNpcDraft, setNpcDraft } from "@/lib/npc-drafts"
 import { keys } from "@/lib/query-keys"
 import { requestsOf } from "@/components/steward/npc/preview"
 
-/** Matches Tailwind's `lg` breakpoint (1024px) so tablets use the narrow step list instead of a cramped canvas. */
-const DESKTOP_CANVAS_QUERY = "(min-width: 64rem)"
-
-export function useIsDesktopCanvas(): boolean {
-  const [desktop, setDesktop] = useState(() =>
-    typeof window === "undefined" ? true : window.matchMedia(DESKTOP_CANVAS_QUERY).matches,
-  )
-  useEffect(() => {
-    const media = window.matchMedia(DESKTOP_CANVAS_QUERY)
-    const update = () => setDesktop(media.matches)
-    update()
-    media.addEventListener("change", update)
-    return () => media.removeEventListener("change", update)
-  }, [])
-  return desktop
-}
-
 /** Preview open state: persisted on desktop, collapsed by default in narrow dialogs and sheets. */
 export function usePreviewOpen(isDesktop: boolean): [boolean, () => void] {
   const [desktopOpen, setDesktopOpen] = useState(() => {

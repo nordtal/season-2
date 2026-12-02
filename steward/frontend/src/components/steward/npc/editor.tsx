@@ -27,12 +27,12 @@ import {
   stepOf,
   warningsOf,
 } from "@/lib/npc"
+import { atMost, useTier } from "@/lib/viewport"
 import { readNpcDraft, setNpcDraft, useNpcDraft } from "@/lib/npc-drafts"
 import {
   everyNpcText,
   isCanvasShortcutTarget,
   isEditableElement,
-  useIsDesktopCanvas,
   useNpcHistory,
   usePreviewOpen,
 } from "@/lib/npc-history"
@@ -131,7 +131,9 @@ function Editor({
 }) {
   const client = useQueryClient()
   const navigate = useNavigate()
-  const isDesktop = useIsDesktopCanvas()
+  const tier = useTier()
+  /** A tablet uses the narrow step list instead of a cramped canvas. */
+  const isDesktop = !atMost(tier, "tablet")
   const [following, setFollowing] = useState(false)
   const menus = useNpcMenus()
   const publish = usePublishNpc()

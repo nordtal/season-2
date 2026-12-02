@@ -31,7 +31,8 @@ import { ServiceTopicsContext, TopicJumpContext } from "@/components/steward/set
 import { Hint } from "@/components/steward/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { DraftDot, NodeList, type Target, useWide } from "@/components/steward/settings-view"
+import { DraftDot, NodeList, type Target } from "@/components/steward/settings-view"
+import { atMost, useTier } from "@/lib/viewport"
 import { TOPIC_VIEWS } from "@/components/steward/settings-topics/topic-views"
 import { PluginFileEditor } from "@/components/steward/settings-plugin-file"
 import { SettingsService } from "@/components/steward/reference-picker"
@@ -67,7 +68,7 @@ export function ServiceSettings({
 }) {
   const configs = useConfigs()
   const dirty = useDirtyFiles()
-  const wide = useWide()
+  const wide = !atMost(useTier(), "tablet")
   const [target, setTarget] = useState<Target | null>(null)
   const report = useRef(onFile)
   useLayoutEffect(() => {

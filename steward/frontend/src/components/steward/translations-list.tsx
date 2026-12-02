@@ -729,20 +729,3 @@ export function liveDraftStatus(
 export function documentFor(model: TextsModel, card: PageCard & { kind: "document" }): Document {
   return model.drafts[documentId(card.view.declaration)] ?? documentOf(card.view)
 }
-
-/** Tracks a media query. Using `max-width` keeps jsdom (where `matchMedia` always returns false) on desktop layout. */
-export function useMaxWidth(maxPx: number): boolean {
-  const query = `(max-width: ${maxPx}px)`
-  const [matches, setMatches] = useState(() =>
-    typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(query).matches : false,
-  )
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined
-    const media = window.matchMedia(query)
-    const update = () => setMatches(media.matches)
-    update()
-    media.addEventListener("change", update)
-    return () => media.removeEventListener("change", update)
-  }, [query])
-  return matches
-}

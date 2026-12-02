@@ -11,7 +11,9 @@ and on a spacing step off the scale. A token of Tailwind's default theme counts 
 
 - **Personality**: a quiet, dense console for one admin. Mouse and keyboard work on equal terms.
 - **Foundation**: dark only, on neutral near-black. `primary` is the brand blue and the one accent.
-- **Desktop first**: designed at 1280 to 1440 px. Every view reflows cleanly at 1024, 768 and 390 px. A narrow
+- **Desktop first**: designed at 1280 to 1440 px. Every view reflows cleanly at 1024, 768 and 390 px. `useTier()` in
+  `lib/viewport.ts` is the one width a script reads: `phone` below 768 px, `tablet` below 1024, `laptop` below 1280,
+  `desktop` below 1600 and `wide` from 1600. A narrow
   view may hide a secondary column or docked preview, and never drops a function. _(reflow rules checked in
   `reflows-to-a-phone.test.ts`)_
 - **Frame and sheet**: the shell frame holds the sidebar in the darkest tone. The workspace sits on it as one
@@ -36,7 +38,7 @@ every 4px up to 24px, every 8px up to 48px, then 64, 80, 96 and 128px. `SPACING_
 - One component keeps to few steps: one for its padding, one between its parts.
 - `row` and `control` are 32 px with a fine pointer, raised to 40 px for a coarse pointer. `cell` is the
   horizontal padding of a table cell.
-- `sidebar` is 15 rem wide. `rail` is 3.5 rem wide. `page-head` and `savebar` are 3 rem tall. On Translations, the sidebar collapses to the icon rail below 1600 px (`app/frames.tsx`, `ui/sidebar.tsx`, `hooks/use-mobile.ts`) so the three panes keep room on 1280 to 1440 px screens.
+- `sidebar` is 15 rem wide. `rail` is 3.5 rem wide. `page-head` and `savebar` are 3 rem tall. On Translations, the sidebar collapses to the icon rail below 1600 px (`app/frames.tsx`, `ui/sidebar.tsx`) so the three panes keep room on 1280 to 1440 px screens.
 - Field widths follow the value they hold: `field-xs` (6 rem), `field-sm` (10 rem), `field-md` (16 rem),
   `field-lg` (24 rem) or full width. A unit sits as a suffix inside the field. Labels sit above fields in
   one style, aligned on the section's grid.

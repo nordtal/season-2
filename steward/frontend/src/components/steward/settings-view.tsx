@@ -32,20 +32,6 @@ export type FileItem = {
   editor?: string
 }
 
-export function useWide(): boolean {
-  const query = "(min-width: 64rem)"
-  const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia?.(query).matches)
-  useEffect(() => {
-    const media = window.matchMedia?.(query)
-    if (!media) return undefined
-    const update = () => setWide(media.matches)
-    update()
-    media.addEventListener("change", update)
-    return () => media.removeEventListener("change", update)
-  }, [])
-  return wide
-}
-
 export function DraftDot() {
   return <span aria-label={t("steward.settings.changed")} className="size-1.5 shrink-0 rounded-full bg-primary" />
 }

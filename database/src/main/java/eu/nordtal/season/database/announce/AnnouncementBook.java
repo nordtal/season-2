@@ -484,7 +484,7 @@ public final class AnnouncementBook {
             if (editable.isEmpty()) {
                 return Optional.of(new Sent(Optional.empty(), List.of()));
             }
-            handle.createUpdate("UPDATE announcement SET document = CAST(:document AS jsonb),"
+            handle.createUpdate("UPDATE announcement SET document = CAST(:document AS jsonb), delivery_revision = NULL,"
                             + " changed = greatest(clock_timestamp(), changed + interval '1 microsecond')"
                             + " WHERE id = :id")
                     .bind("document", document.json())

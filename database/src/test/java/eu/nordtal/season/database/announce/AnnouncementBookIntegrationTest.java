@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonParser;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.database.DatabaseRole;
@@ -127,6 +128,53 @@ class AnnouncementBookIntegrationTest {
         assertEquals(BYE, afterEdit.document());
         assertNotNull(afterEdit.targets().get(1).editedAt());
         assertNull(afterEdit.targets().get(1).lastError());
+    }
+
+    @Test
+    void retryAfterEditingAPartialSendFreezesTheEditedDocument() {
+        final TestDatabase database = TestDatabase.fresh();
+        final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final var botSource = database.dataSourceAs(DatabaseRole.DISCORD_BOT);
+        final AnnouncementBook asBot = AnnouncementBook.using(botSource);
+        final Inbox<BotRequest> bot = Inbox.over(botSource, BotRequest.TABLE);
+        final long id = steward.create(HELLO, channels("de", "111", "en", "222"));
+        final AnnouncementBook.Sent sent = steward.send(id, ADMIN, WITHIN, null, false, row -> {
+                    assertEquals(HELLO, row.document());
+                    return new AnnouncementBook.DeliveryDraft(
+                            "original", Map.of("de", "{\"content\":\"Hallo\"}", "en", "{\"content\":\"Hello\"}"));
+                })
+                .orElseThrow();
+        final long request = sent.request().orElseThrow();
+        assertEquals(request, bot.claim().orElseThrow().id());
+        final List<BotRequest.PostAnnouncement.Posted> results = List.of(
+                new BotRequest.PostAnnouncement.Posted("de", false, null, BotRequest.DeliveryError.MISSING_PERMISSIONS),
+                new BotRequest.PostAnnouncement.Posted("en", true, "9900112233", null));
+        asBot.posted(id, results);
+        bot.settle(request, Outcome.done(new BotRequest.PostAnnouncement.Answer(results)));
+        assertEquals("original", asBot.delivery(id).orElseThrow().source());
+
+        assertEquals(
+                List.of("en"),
+                steward.editSent(id, BYE, ADMIN, WITHIN).orElseThrow().languages());
+        final AnnouncementBook.Sent retry = steward.send(id, ADMIN, WITHIN, null, false, row -> {
+                    assertEquals(BYE, row.document());
+                    return new AnnouncementBook.DeliveryDraft(
+                            "edited", Map.of("de", "{\"content\":\"Tschüss\"}", "en", "{\"content\":\"Bye\"}"));
+                })
+                .orElseThrow();
+
+        assertEquals(List.of("de"), retry.languages());
+        final AnnouncementBook.FrozenDelivery delivery = asBot.delivery(id).orElseThrow();
+        assertEquals("edited", delivery.source());
+        final AnnouncementBook.FrozenTarget target = delivery.targets().getFirst();
+        assertEquals("de", target.language());
+        assertEquals("111", target.channel());
+        assertEquals(
+                "Tschüss",
+                JsonParser.parseString(target.payload())
+                        .getAsJsonObject()
+                        .get("content")
+                        .getAsString());
     }
 
     @Test

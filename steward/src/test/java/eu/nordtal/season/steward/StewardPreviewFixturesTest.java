@@ -113,6 +113,18 @@ class StewardPreviewFixturesTest {
 
         final JsonArray updates = get(http, preview, "/api/updates?limit=20").getAsJsonArray();
         assertTrue(updates.size() >= 4, "expected completed and failed update and backup runs");
+        final int completedBackupSaved = updates.asList().stream()
+                .map(JsonElement::getAsJsonObject)
+                .filter(run -> "BACKUP".equals(run.get("kind").getAsString())
+                        && "DONE".equals(run.get("status").getAsString()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("expected completed backup run in /api/updates"))
+                .getAsJsonArray("steps")
+                .asList()
+                .stream()
+                .mapToInt(step -> step.getAsJsonObject().getAsJsonArray("saved").size())
+                .sum();
+        assertEquals(5, completedBackupSaved, "expected /api/updates list response to include saved archives");
         final JsonArray backups = get(http, preview, "/api/backups").getAsJsonArray();
         assertFalse(backups.isEmpty());
         final Set<String> cataloguedVolumes = new HashSet<>();
@@ -130,10 +142,21 @@ class StewardPreviewFixturesTest {
             }
         }
         assertEquals(
-                Set.of("database", "s2_mc-smp", "s2_mc-smp-plugins", "s2_mc-hunger-games"),
+                Set.of(
+                        "database",
+                        "s2_mc-smp",
+                        "s2_mc-smp-plugins",
+                        "s2_mc-hunger-games",
+                        "s2_mc-hunger-games-plugins"),
                 cataloguedVolumes,
                 "expected /api/backups to join all seeded archive catalogue entries");
         assertFalse(get(http, preview, "/api/schedule").getAsJsonObject().isEmpty());
+        final JsonObject hostCpu = get(http, preview, "/api/metrics?subject=host&metric=cpu_percent&minutes=360")
+                .getAsJsonObject();
+        assertFalse(hostCpu.getAsJsonArray("points").isEmpty(), "expected seeded metric_sample points for host");
+        final JsonObject smpCpu = get(http, preview, "/api/metrics?subject=smp&metric=cpu_percent&minutes=360")
+                .getAsJsonObject();
+        assertFalse(smpCpu.getAsJsonArray("points").isEmpty(), "expected seeded metric_sample points for smp");
     }
 
     private static void assertNpcsAndContent(final HttpClient http, final StewardPreview.Running preview)

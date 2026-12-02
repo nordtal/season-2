@@ -31,8 +31,22 @@ const TONE: Record<InventoryState["status"], Tone> = { HELD: "ok", AWAY: "idle",
 
 const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
 
-function formatEnchantment(id: string, level: number, names: ReadonlyMap<string, string>): string {
+/** Vanilla enchantments whose maximum level is 1 and therefore carry no numeral in Minecraft. */
+const SINGLE_LEVEL_ENCHANTMENTS = new Set([
+  "minecraft:mending",
+  "minecraft:silk_touch",
+  "minecraft:infinity",
+  "minecraft:flame",
+  "minecraft:aqua_affinity",
+  "minecraft:multishot",
+  "minecraft:channeling",
+  "minecraft:binding_curse",
+  "minecraft:vanishing_curse",
+])
+
+export function formatEnchantment(id: string, level: number, names: ReadonlyMap<string, string>): string {
   const label = names.get(id) ?? id
+  if (level === 1 && SINGLE_LEVEL_ENCHANTMENTS.has(id)) return label
   const numeral = level >= 1 && level < ROMAN.length ? ROMAN[level] : String(level)
   return `${label} ${numeral}`
 }
@@ -273,6 +287,15 @@ function StackSlot({
             {hasEnchants ? (
               <span aria-hidden className="absolute top-0.5 left-0.5 size-1.5 rounded-full bg-enchantment" />
             ) : null}
+            {stack.contentsCount !== undefined && stack.contentsCount > 0 ? (
+              <span
+                aria-hidden
+                data-container-contents=""
+                className="absolute top-0.5 right-0.5 flex min-w-3.5 items-center justify-center rounded-sm bg-primary/15 px-0.5 text-badge leading-none font-semibold text-primary-text tnum"
+              >
+                {stack.contentsCount}
+              </span>
+            ) : null}
             {stack.amount > 1 ? (
               <span className="absolute right-0.5 bottom-0 text-badge leading-none font-semibold tnum">
                 {stack.amount}
@@ -360,6 +383,18 @@ function StackSlot({
   )
 }
 
+/** Subtle outline cues for empty armour and offhand slots. */
+const EMPTY_ARMOUR_SLOTS: Record<
+  number,
+  { key: "helmet" | "chestplate" | "leggings" | "boots" | "offhand"; cue: string }
+> = {
+  39: { key: "helmet", cue: "H" },
+  38: { key: "chestplate", cue: "C" },
+  37: { key: "leggings", cue: "L" },
+  36: { key: "boots", cue: "B" },
+  40: { key: "offhand", cue: "Off" },
+}
+
 /** Nine slots a row, as the game draws them. An empty slot is drawn and cannot be picked. */
 function SlotGrid({
   label,
@@ -386,6 +421,21 @@ function SlotGrid({
         {shown.map((slot) => {
           const stack = bySlot.get(slot)
           if (!stack) {
+            const cue = EMPTY_ARMOUR_SLOTS[slot]
+            if (cue) {
+              const slotName = t("steward.people.armour-slot", { slot: choice(cue.key) })
+              return (
+                <Hint key={slot} tip={slotName}>
+                  <div
+                    role="img"
+                    aria-label={slotName}
+                    className="flex aspect-square items-center justify-center rounded-sm border border-border/60 bg-card text-badge font-medium text-muted-foreground/45 select-none"
+                  >
+                    <span aria-hidden>{cue.cue}</span>
+                  </div>
+                </Hint>
+              )
+            }
             return <div key={slot} aria-hidden className="aspect-square rounded-sm border border-border bg-card" />
           }
           return (

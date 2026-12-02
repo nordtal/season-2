@@ -81,6 +81,16 @@ describe("humanise", () => {
     expect(
       pluginLabel({ service: "smp", plugin: "bStats", path: "config.yml", size: 0, readable: true, writable: true }),
     ).toBe("bStats")
+    expect(
+      pluginLabel({
+        service: "smp",
+        plugin: "LuckPerms",
+        path: "config.yml",
+        size: 0,
+        readable: true,
+        writable: true,
+      }),
+    ).toBe("LuckPerms")
   })
 })
 

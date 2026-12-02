@@ -76,8 +76,9 @@ function personOf(payment: PaymentRow): EntityPerson | undefined {
 /**
  * Settles the one OPEN request of this row by hand. The bot books it as if bunq had reported it.
  */
-function SettleAction({ reference }: { reference: string }) {
+function SettleAction({ payment }: { payment: PaymentRow }) {
   const settle = useSettle()
+  const { reference } = payment
   return (
     <AskThenAct
       trigger={
@@ -110,7 +111,25 @@ function SettleAction({ reference }: { reference: string }) {
           }
         })
       }
-    />
+    >
+      <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 rounded-md border border-border bg-card px-3 py-2 text-sm">
+        <dt className="text-xs text-muted-foreground">{t("steward.payments.person")}</dt>
+        <dd className="min-w-0">
+          <Entity id={payment.discordId} kind="discord" person={personOf(payment)} interactive={false} />
+        </dd>
+        <dt className="text-xs text-muted-foreground">{t("steward.payments.days")}</dt>
+        <dd className="tnum">{t("steward.payments.settle-days", { days: payment.days })}</dd>
+        <dt className="text-xs text-muted-foreground">{t("steward.payments.amount")}</dt>
+        <dd className="tnum">
+          {payment.donationCents > 0
+            ? t("steward.payments.settle-amount-with-donation", {
+                total: euros(payment.amountCents),
+                donation: euros(payment.donationCents),
+              })
+            : euros(payment.amountCents)}
+        </dd>
+      </dl>
+    </AskThenAct>
   )
 }
 
@@ -235,7 +254,7 @@ export function PaymentsTable({
               <span className="text-xs text-muted-foreground">{NO_VALUE}</span>
             </Hint>
           ) : null}
-          {payment.status === "OPEN" ? <SettleAction reference={payment.reference} /> : null}
+          {payment.status === "OPEN" ? <SettleAction payment={payment} /> : null}
         </div>
       ),
     },

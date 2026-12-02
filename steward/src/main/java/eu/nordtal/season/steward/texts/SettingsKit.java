@@ -419,6 +419,12 @@ public interface SettingsKit {
     @Name("Steward updates no day")
     MessageRef stewardUpdatesNoDay();
 
+    @Name("Steward updates time placeholder")
+    MessageRef stewardUpdatesAtPlaceholder();
+
+    @Name("Steward updates disabled")
+    MessageRef stewardUpdatesDisabled();
+
     @Name("Steward web")
     MessageRef stewardWeb();
 

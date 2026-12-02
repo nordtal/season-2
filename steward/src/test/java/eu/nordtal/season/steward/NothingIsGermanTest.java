@@ -55,6 +55,8 @@ class NothingIsGermanTest {
             "MessageBundlesTest.java",
             "MessagesApiIntegrationTest.java",
             "PluginNamesIntegrationTest.java",
+            "StewardPreviewContent.java",
+            "StewardPreviewJars.java",
             "TranslationBlocksApiIntegrationTest.java",
             "TranslationSearchTest.java");
 

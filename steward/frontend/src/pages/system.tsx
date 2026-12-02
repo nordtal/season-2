@@ -8,7 +8,7 @@ import { Empty, QueryState, SkeletonText } from "@/components/steward/query-stat
 import { serviceGlyph } from "@/components/steward/service-name"
 import { DIALOGUE_FILE, ServiceSettings } from "@/components/steward/settings"
 import { SystemEnvironmentCard } from "@/components/steward/system-environment-card"
-import { AlertCue, AlertsUnavailableBadge, DriftBadge, Hint, ServiceState } from "@/components/steward/status"
+import { AlertCue, AlertsUnavailableBadge, DriftMark, Hint, ServiceState } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -108,9 +108,9 @@ function serviceColumns(alerts: readonly Alert[] | undefined): Column<Service>[]
         const rowAlerts = alertsForService(row.service, alerts)
         const { stateAlerts, extraAlerts } = partitionServiceAlerts(row, rowAlerts)
         return (
-          <span className="inline-flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-2 whitespace-nowrap">
             <ServiceState service={row} alerts={stateAlerts} />
-            <DriftBadge drift={row.drift} image={row.image} localBuild={row.localBuild} />
+            <DriftMark drift={row.drift} image={row.image} localBuild={row.localBuild} />
             {extraAlerts.length > 0 ? <AlertCue alerts={extraAlerts} /> : null}
           </span>
         )
@@ -131,7 +131,7 @@ function serviceColumns(alerts: readonly Alert[] | undefined): Column<Service>[]
       render: (row) => (row.state === "running" ? bytes(row.memoryBytes) : NO_VALUE),
     },
     {
-      head: t("steward.operations.started"),
+      head: t("steward.overview.uptime"),
       end: true,
       phone: { line: 3, side: "start", labelled: true },
       className: "text-muted-foreground tnum",

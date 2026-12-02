@@ -358,6 +358,18 @@ public interface PeoplePage {
     @Name("Armour and offhand")
     MessageRef armour();
 
+    /** Empty armour and offhand slot labels in the inventory view. */
+    enum ArmourSlot {
+        HELMET,
+        CHESTPLATE,
+        LEGGINGS,
+        BOOTS,
+        OFFHAND
+    }
+
+    @Name("Armour slot")
+    MessageRef armourSlot(@Arg("slot") ArmourSlot slot);
+
     @Name("Main inventory")
     MessageRef mainInventory();
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { Backup } from "@/lib/api"
-import { groupBackupsByRun, latestBackup } from "@/lib/backup-name"
+import { groupBackupsByRun, latestBackup, volumeLabel } from "@/lib/backup-name"
 
 function archive(name: string, over: Partial<Backup> = {}): Backup {
   return {
@@ -44,5 +44,16 @@ describe("groupBackupsByRun", () => {
     expect(groups[1]?.totalBytes).toBe(75)
     expect(groups[1]?.archives).toHaveLength(2)
     expect(groups[2]?.archives).toHaveLength(1)
+  })
+})
+
+describe("volumeLabel", () => {
+  it("turns Docker volume names into readable labels", () => {
+    expect(volumeLabel("database")).toBe("database")
+    expect(volumeLabel("nordtal-s2_mc-smp")).toBe("SMP")
+    expect(volumeLabel("s2_mc-smp")).toBe("SMP")
+    expect(volumeLabel("s2_mc-smp-plugins")).toBe("SMP plugins")
+    expect(volumeLabel("nordtal-s2_mc-hunger-games-plugins")).toBe("Hunger Games plugins")
+    expect(volumeLabel("s2_mc-limbo")).toBe("Limbo")
   })
 })

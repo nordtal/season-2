@@ -1,12 +1,12 @@
-import { useRef } from "react"
+import { useRef, useState } from "react"
 
-import type { PluginFile, PluginFileView } from "@/lib/api"
+import { errorMessage, type PluginFile, type PluginFileView } from "@/lib/api"
 import { announceSave } from "@/lib/announce-save"
 import { clearDraft, clearSavedDraft, setDraftValue, useDraft } from "@/lib/drafts"
 import { usePluginFile, useSavePluginFile } from "@/lib/queries"
 import { pluginLabel } from "@/lib/settings-tree"
-import { Failure, QueryState } from "@/components/steward/query-state"
-import { SaveDraft } from "@/components/steward/group-draft"
+import { QueryState } from "@/components/steward/query-state"
+import { SaveBar } from "@/components/steward/save-bar"
 import { BackToTop, PinnedRow } from "@/components/steward/settings-view"
 import { CodeEditor } from "@/components/steward/code-editor"
 import { t } from "@/lib/texts"
@@ -32,10 +32,11 @@ function PluginText({ id, label, view }: { id: string; label: string; view: Plug
   const { file } = view
   const save = useSavePluginFile(file.service, file.plugin, file.path)
   const draft = useDraft(id, isTextDraft).text
+  const [syntaxErrors, setSyntaxErrors] = useState(0)
   const top = useRef<HTMLDivElement>(null)
 
   function submit() {
-    if (draft === undefined) return
+    if (draft === undefined || syntaxErrors > 0) return
     const saving = draft
     save.mutate(
       { revision: view.revision, text: saving },
@@ -52,8 +53,8 @@ function PluginText({ id, label, view }: { id: string; label: string; view: Plug
     <div className="flex flex-col gap-3">
       {/* The anchor BackToTop watches: the editor below is too tall to leave the view. */}
       <div ref={top} aria-hidden className="-mb-3" />
-      <div className="hidden flex-wrap items-baseline justify-between gap-2 lg:flex">
-        <h2 className="flex min-w-0 items-baseline gap-1.5 truncate text-heading font-semibold">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="hidden min-w-0 items-baseline gap-1.5 truncate text-heading font-semibold lg:flex">
           <span className="shrink-0">{pluginLabel(file)}</span>
           <span className="text-muted-foreground" aria-hidden>
             /
@@ -65,23 +66,31 @@ function PluginText({ id, label, view }: { id: string; label: string; view: Plug
         </span>
       </div>
       {file.writable ? null : <p className="text-sm text-muted-foreground">{t("steward.settings.read-only")}</p>}
-      {save.error ? <Failure error={save.error} write /> : null}
       <CodeEditor
         path={file.path}
         label={label}
         value={draft ?? view.text}
         readOnly={!file.writable}
+        onErrors={setSyntaxErrors}
         onChange={(text) => setDraftValue(id, "text", text === view.text ? undefined : text)}
       />
       <PinnedRow>
         <BackToTop at={top} />
-        <SaveDraft
-          count={draft === undefined ? 0 : 1}
-          writable={file.writable}
-          pending={save.isPending}
-          onSave={submit}
-          onDiscard={() => clearDraft(id)}
-        />
+        {file.writable ? (
+          <SaveBar
+            changes={draft === undefined ? 0 : 1}
+            saving={save.isPending}
+            error={
+              draft !== undefined && syntaxErrors > 0
+                ? t("steward.settings.syntax-errors", { count: syntaxErrors })
+                : null
+            }
+            saveError={save.error ? errorMessage(save.error) : null}
+            onSave={submit}
+            onDiscard={() => clearDraft(id)}
+            className="pointer-events-auto flex-1 rounded-lg border border-border"
+          />
+        ) : null}
       </PinnedRow>
     </div>
   )

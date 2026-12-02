@@ -1,12 +1,27 @@
 import type { Backup } from "@/lib/api"
+import { t } from "@/lib/texts"
+import { serviceTitle } from "@/lib/words"
 
 /**
  * Takes apart Steward's backup file names, `<volume>-<stamp>.tar.zst` and `nordtal-<stamp>.dump`. Only the name says whether an archive is a volume or a database dump.
  */
 const VOLUME_ARCHIVE = /^(.+)-(\d{8}T\d{6}Z)\.tar\.zst(\.partial)?$/
 const DATABASE_DUMP = /^(.+)-(\d{8}T\d{6}Z)\.dump(\.partial)?$/
+const VOLUME_PREFIX = /^(?:[a-z0-9-]+_)?(?:mc-)?/i
 
 export type Archived = { kind: "volume" | "database" | "unknown"; subject: string | null }
+
+/** Turns a Docker volume name such as `nordtal-s2_mc-smp` or `s2_mc-smp-plugins` into a human-readable label. */
+export function volumeLabel(volume: string): string {
+  if (volume === "database" || volume === "nordtal") return t("steward.backups.database")
+  const stripped = volume.replace(VOLUME_PREFIX, "")
+  if (!stripped) return volume
+  if (stripped.endsWith("-plugins")) {
+    const base = stripped.slice(0, -"-plugins".length)
+    return t("steward.backups.volume-plugins", { service: serviceTitle(base) })
+  }
+  return serviceTitle(stripped)
+}
 
 export function archived(name: string): Archived {
   const dump = DATABASE_DUMP.exec(name)

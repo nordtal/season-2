@@ -174,7 +174,7 @@ describe("UpdatesPage - its own schedule", () => {
     expect((await panel.findByRole("button", { name: "Sun" })).getAttribute("aria-pressed")).toBe("true")
     expect(panel.getByRole("button", { name: "Mon" }).getAttribute("aria-pressed")).toBe("false")
 
-    fireEvent.change(asInput(panel.getByPlaceholderText("03:30")), { target: { value: "03:30" } })
+    fireEvent.change(asInput(panel.getByPlaceholderText(/03:30/)), { target: { value: "03:30" } })
     fireEvent.click(panel.getByRole("button", { name: "Wed" }))
     fireEvent.click(panel.getByRole("button", { name: "Save" }))
 
@@ -233,12 +233,12 @@ describe("UpdatesPage - its own schedule", () => {
     await panel.findByRole("button", { name: "Sun" })
     expect(panel.queryByRole("button", { name: "Save" })).toBeNull()
 
-    fireEvent.change(asInput(panel.getByPlaceholderText("03:30")), { target: { value: "04:00" } })
+    fireEvent.change(asInput(panel.getByPlaceholderText(/03:30/)), { target: { value: "04:00" } })
     fireEvent.click(panel.getByRole("button", { name: "Discard" }))
     expect(draftValue(FILE, "http-timeout-seconds")).toBe(45)
     expect(draftValue(FILE, "update.at")).toBeUndefined()
 
-    fireEvent.change(asInput(panel.getByPlaceholderText("03:30")), { target: { value: "04:00" } })
+    fireEvent.change(asInput(panel.getByPlaceholderText(/03:30/)), { target: { value: "04:00" } })
     fireEvent.click(panel.getByRole("button", { name: "Save" }))
 
     await waitFor(() => expect(sent).toBeTruthy())
@@ -251,7 +251,7 @@ describe("UpdatesPage - its own schedule", () => {
     draw()
 
     const panel = within(await screen.findByRole("region", { name: "Update schedule" }))
-    fireEvent.change(asInput(await panel.findByPlaceholderText("03:30")), { target: { value: "03:30" } })
+    fireEvent.change(asInput(await panel.findByPlaceholderText(/03:30/)), { target: { value: "03:30" } })
     expect(panel.queryByText("Automatic updates will not run until you select a day.")).toBeNull()
 
     fireEvent.click(panel.getByRole("button", { name: "Sun" }))

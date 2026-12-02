@@ -20,6 +20,13 @@ public interface PaymentsPage {
     @Name("Settle, said")
     MessageRef settleNote(@Arg("reference") @Example("NT-A1B2C3") String reference);
 
+    @Name("Settle days")
+    MessageRef settleDays(@Arg("days") @Example("30") int days);
+
+    @Name("Settle amount with donation")
+    MessageRef settleAmountWithDonation(
+            @Arg("total") @Example("€20.00") String total, @Arg("donation") @Example("€5.00") String donation);
+
     @Name("Settled")
     MessageRef settled(@Arg("reference") @Example("NT-A1B2C3") String reference);
 

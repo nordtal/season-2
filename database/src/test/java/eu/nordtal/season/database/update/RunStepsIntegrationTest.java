@@ -276,6 +276,38 @@ class RunStepsIntegrationTest {
     }
 
     @Test
+    void unhealthyAndToolFailedStepsKeepTheirDiagnosticOutput() {
+        final long run =
+                updates.submit(UpdateKind.UPDATE, Actor.HOST, Duration.ZERO).id();
+        final long verify = recorder.begin(run, RunStep.Kind.VERIFY, "smp");
+        recorder.refusal(verify, "container exited with status 137");
+        recorder.end(run, verify, RunStep.Outcome.FAILED, RunStep.Reason.NOT_HEALTHY);
+        final long dump = recorder.begin(run, RunStep.Kind.DUMP_DATABASE, "database");
+        recorder.end(run, dump, RunStep.Outcome.FAILED, RunStep.Reason.TOOL_FAILED, 1);
+        recorder.refusal(dump, "pg_dump: connection to server failed");
+
+        assertEquals(
+                List.of("container exited with status 137", "pg_dump: connection to server failed"),
+                updates.recordOf(run).steps().stream().map(RunStep.Row::refusal).toList());
+    }
+
+    @Test
+    void orphanRecoveryClosesOpenStepsThatAlreadyWroteDiagnosticOutput() {
+        final long run =
+                updates.submit(UpdateKind.UPDATE, Actor.HOST, Duration.ZERO).id();
+        assertEquals(run, updates.claimNext().orElseThrow().id());
+        final long verify = recorder.begin(run, RunStep.Kind.VERIFY, "smp");
+        recorder.refusal(verify, "container exited with status 137");
+
+        assertEquals(1, updates.settleOrphans(name -> false));
+
+        final RunStep.Row row = updates.recordOf(run).steps().getFirst();
+        assertEquals(RunStep.Outcome.FAILED, row.outcome());
+        assertEquals(RunStep.Reason.INTERRUPTED, row.reason());
+        assertEquals("container exited with status 137", row.refusal());
+    }
+
+    @Test
     void theRecordJoinsEveryFactToItsStep() {
         final long run =
                 updates.submit(UpdateKind.UPDATE, Actor.HOST, Duration.ZERO).id();

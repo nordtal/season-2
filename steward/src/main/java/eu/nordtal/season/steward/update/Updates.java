@@ -276,7 +276,7 @@ public final class Updates {
                     detailed ? row.imagesRemoved() : List.of(),
                     detailed ? row.cacheFreed() : null,
                     detailed ? row.offsite() : null,
-                    detailed ? row.saved() : List.of(),
+                    row.saved(),
                     detailed ? row.pruned() : List.of());
         }
     }

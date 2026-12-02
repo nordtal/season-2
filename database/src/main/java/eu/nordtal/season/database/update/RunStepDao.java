@@ -79,8 +79,11 @@ interface RunStepDao {
             @Bind("reason") @Nullable String reason,
             @Bind("exitCode") @Nullable Integer exitCode);
 
-    /** Keeps the answer of a step that ended refused. */
-    @SqlUpdate("UPDATE run_step SET refusal = :answer WHERE id = :step AND reason = 'REFUSED'")
+    /** Keeps the answer or diagnostic output of a step that failed or was refused. */
+    @SqlUpdate("""
+            UPDATE run_step SET refusal = :answer
+            WHERE id = :step AND (reason IS NULL OR reason IN ('REFUSED', 'NOT_HEALTHY', 'TOOL_FAILED', 'INTERRUPTED'))
+            """)
     void refusal(@Bind("step") long step, @Bind("answer") String answer);
 
     /**
@@ -275,6 +278,17 @@ interface RunStepDao {
             """)
     @RegisterConstructorMapper(ChangeRow.class)
     List<ChangeRow> changesByRuns(@Bind("runs") Long[] runs);
+
+    @SqlQuery("""
+            SELECT a.saved_by, a.pruned_by, a.volume, a.file, a.bytes,
+                   cast(extract(epoch FROM a.took) * 1000 AS bigint) AS took_millis, a.stop_verified, a.prune_rule
+            FROM backup_archive a
+            JOIN run_step s ON s.id = a.saved_by
+            WHERE s.run = ANY(:runs)
+            ORDER BY a.id
+            """)
+    @RegisterConstructorMapper(ArchiveRow.class)
+    List<ArchiveRow> savedArchivesByRuns(@Bind("runs") Long[] runs);
 
     /** Returns the catalogue metadata for the named archive files, joined with their saving run. */
     @SqlQuery("""

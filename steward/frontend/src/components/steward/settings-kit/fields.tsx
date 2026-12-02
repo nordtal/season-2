@@ -555,13 +555,20 @@ const WEEKDAYS = [
 ] as const
 
 /** Weekday toggle row for nightly backup and update schedules. */
-export function DaysSetting<G extends GroupId>({ group, path, className }: Bound<G, string[]>) {
+export function DaysSetting<G extends GroupId>({
+  group,
+  path,
+  inactive = false,
+  className,
+}: Bound<G, string[]> & {
+  /** Softens selected days when the companion time is empty and the schedule is off. */ inactive?: boolean
+}) {
   const field = useField(group, path)
   const held = group.read(path)
   const raw = Array.isArray(held) ? held.filter((item): item is string => typeof item === "string") : []
   const chosen = recognizedWeekdays(raw)
   return (
-    <Shell group={group} path={path} {...field} width="full" className={className}>
+    <Shell group={group} path={path} {...field} width="lg" className={className}>
       <div
         id={field.id}
         role="group"
@@ -577,7 +584,7 @@ export function DaysSetting<G extends GroupId>({ group, path, className }: Bound
               type="button"
               size="sm"
               className="px-0"
-              variant={on ? "default" : "outline"}
+              variant={on ? (inactive ? "secondary" : "default") : "outline"}
               aria-pressed={on}
               disabled={field.disabled}
               onClick={() =>

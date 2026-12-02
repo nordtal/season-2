@@ -98,6 +98,8 @@ final class JdbiRunRecorder implements RunRecorder {
                 dao.changesByRuns(ids),
                 RunStepDao.ChangeRow::step,
                 row -> new RunStep.Change(row.artefact(), row.versionFrom(), row.versionTo(), row.image()));
+        final Map<Long, List<RunStep.Archive>> saved =
+                byStep(dao.savedArchivesByRuns(ids), RunStepDao.ArchiveRow::savedBy, JdbiRunRecorder::archive);
         final Map<Long, List<RunStep.Row>> byRun = new HashMap<>();
         for (final RunStepDao.BatchStepRow row : dao.rowsByRuns(ids)) {
             byRun.computeIfAbsent(row.run(), ignored -> new ArrayList<>())
@@ -117,7 +119,7 @@ final class JdbiRunRecorder implements RunRecorder {
                             null,
                             null,
                             null,
-                            List.of(),
+                            saved.getOrDefault(row.id(), List.of()),
                             List.of()));
         }
         return byRun;

@@ -2,12 +2,16 @@ package eu.nordtal.season.steward;
 
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
+import eu.nordtal.season.database.DatabaseRole;
 import eu.nordtal.season.database.JournalDetail;
 import eu.nordtal.season.database.TestDatabase;
 import eu.nordtal.season.database.alert.Alert;
 import eu.nordtal.season.database.alert.AlertBook;
 import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.database.inbox.StewardRequest;
+import eu.nordtal.season.database.metric.Metric;
+import eu.nordtal.season.database.metric.MetricDirectory;
+import eu.nordtal.season.database.metric.MetricSample;
 import eu.nordtal.season.database.update.RunRecorder;
 import eu.nordtal.season.database.update.RunStep;
 import eu.nordtal.season.database.update.UpdateDirectory;
@@ -177,19 +181,30 @@ final class StewardPreviewRuns {
         recorder.end(id, saveSmp, RunStep.Outcome.DONE, null);
 
         final long saveHg = recorder.begin(id, RunStep.Kind.SAVE_VOLUME, Topology.HUNGER_GAMES);
-        recorder.archive(
-                saveHg,
-                "s2_mc-hunger-games",
-                "nordtal-s2_mc-hunger-games-" + STAMP.format(dumpAt.plusSeconds(87)) + ".tar.zst",
-                379_662_880L,
-                Duration.ofSeconds(3),
-                true);
+        archiveVolume(recorder, saveHg, "s2_mc-hunger-games", dumpAt.plusSeconds(87), 379_662_880L, 3);
+        archiveVolume(recorder, saveHg, "s2_mc-hunger-games-plugins", dumpAt.plusSeconds(88), 5_055_659L, 1);
         recorder.end(id, saveHg, RunStep.Outcome.DONE, null);
 
         final long offsite = recorder.begin(id, RunStep.Kind.OFFSITE_COPY, null);
         recorder.offsite(offsite, "9a4f2c1e", 184 * MIB);
         recorder.end(id, offsite, RunStep.Outcome.DONE, null);
         return id;
+    }
+
+    private static void archiveVolume(
+            final RunRecorder recorder,
+            final long step,
+            final String volume,
+            final Instant at,
+            final long bytes,
+            final long seconds) {
+        recorder.archive(
+                step,
+                volume,
+                "nordtal-" + volume + "-" + STAMP.format(at) + ".tar.zst",
+                bytes,
+                Duration.ofSeconds(seconds),
+                true);
     }
 
     private static long seedFailedBackup(final UpdateDirectory runs, final RunRecorder recorder) {
@@ -213,18 +228,46 @@ final class StewardPreviewRuns {
         final Timestamp finished = Timestamp.from(startedAt.plusSeconds(95));
         try (Connection connection = owner.getConnection();
                 PreparedStatement runStmt = connection.prepareStatement(
-                        "UPDATE steward_inbox SET requested = ?, started = ?, finished = ? WHERE id = ?");
+                        "UPDATE steward_inbox SET requested = ?, scheduled_for = ?, started = ?, finished = ? WHERE id = ?");
                 PreparedStatement stepStmt =
                         connection.prepareStatement("UPDATE run_step SET started = ?, finished = ? WHERE run = ?")) {
             runStmt.setTimestamp(1, started);
             runStmt.setTimestamp(2, started);
-            runStmt.setTimestamp(3, finished);
-            runStmt.setLong(4, runId);
+            runStmt.setTimestamp(3, started);
+            runStmt.setTimestamp(4, finished);
+            runStmt.setLong(5, runId);
             runStmt.executeUpdate();
             stepStmt.setTimestamp(1, started);
             stepStmt.setTimestamp(2, finished);
             stepStmt.setLong(3, runId);
             stepStmt.executeUpdate();
         }
+    }
+
+    /** Seeds 6 hours of host and service metric samples so Overview and Service charts render live curves. */
+    static void seedMetrics(final TestDatabase postgres, final Instant now) {
+        final MetricDirectory metrics = MetricDirectory.using(postgres.dataSourceAs(DatabaseRole.STEWARD));
+        final List<MetricSample> samples = new java.util.ArrayList<>();
+        final Instant base = now.minus(Duration.ofHours(6));
+        for (int i = 0; i <= 36; i++) {
+            final Instant at = base.plus(Duration.ofMinutes(i * 10L));
+            final double wave = Math.sin(i * 0.45);
+            samples.add(new MetricSample("host", Metric.CPU_PERCENT, at, 11.5 + wave * 4.2));
+            samples.add(
+                    new MetricSample("host", Metric.MEMORY_USED_BYTES, at, 10_400_000_000.0 + wave * 350_000_000.0));
+            samples.add(new MetricSample("host", Metric.LOAD1, at, 0.72 + wave * 0.18));
+            samples.add(new MetricSample("host", Metric.DISK_USED_BYTES, at, 135_100_000_000.0 + i * 2_000_000.0));
+            samples.add(new MetricSample(Topology.SMP, Metric.CPU_PERCENT, at, 3.1 + wave * 1.4));
+            samples.add(new MetricSample(Topology.SMP, Metric.MEMORY_BYTES, at, (2860.0 + wave * 120.0) * MIB));
+            samples.add(new MetricSample(Topology.LIMBO, Metric.CPU_PERCENT, at, 2.0 + wave * 0.4));
+            samples.add(new MetricSample(Topology.LIMBO, Metric.MEMORY_BYTES, at, (980.0 + wave * 20.0) * MIB));
+            samples.add(new MetricSample(Topology.PROXY, Metric.CPU_PERCENT, at, 1.2 + wave * 0.3));
+            samples.add(new MetricSample(Topology.PROXY, Metric.MEMORY_BYTES, at, (760.0 + wave * 18.0) * MIB));
+            samples.add(new MetricSample(Topology.DISCORD_BOT, Metric.CPU_PERCENT, at, 0.15 + wave * 0.05));
+            samples.add(new MetricSample(Topology.DISCORD_BOT, Metric.MEMORY_BYTES, at, (242.0 + wave * 8.0) * MIB));
+            samples.add(new MetricSample("steward", Metric.CPU_PERCENT, at, 1.9 + wave * 0.4));
+            samples.add(new MetricSample("steward", Metric.MEMORY_BYTES, at, (575.0 + wave * 12.0) * MIB));
+        }
+        metrics.record(samples);
     }
 }

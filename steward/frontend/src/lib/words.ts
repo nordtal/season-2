@@ -28,8 +28,8 @@ const ACRONYMS = new Set([
   "xp",
 ])
 
-/** A brand with one lower-case letter in front, such as `bStats`, keeps its case. */
-const BRAND = /^[a-z][A-Z][a-z]+$/
+/** A brand with mixed case, such as `bStats` or `LuckPerms`, keeps its case. */
+const BRAND = /^(?:[a-z][A-Z][A-Za-z0-9]*|[A-Z][a-z]+[A-Z][A-Za-z0-9]*)$/
 
 /**
  * Returns already split parts as one name in sentence case. A change of case also splits words.

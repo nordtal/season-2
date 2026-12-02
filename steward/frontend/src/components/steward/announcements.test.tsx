@@ -1,12 +1,14 @@
 import { useState, type ReactNode } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { AnnouncementList, AnnouncementView, Document, DocumentView } from "@/lib/api"
+import { setAnnouncementDraft } from "@/lib/announcement-drafts"
 import { matches, same, titleOf } from "@/lib/announcements"
-import { resetDrafts } from "@/lib/drafts"
+import { draftValue, resetDrafts, setDraftValue } from "@/lib/drafts"
 import { urlOf, wideScreen } from "@/lib/query-fixtures"
+import { keys } from "@/lib/query-keys"
 import { asButton } from "@/lib/test-elements"
 import { Announcements, type AnnouncementSelection } from "@/components/steward/announcements"
 import { AnnouncementItem } from "@/components/steward/announcement-item"
@@ -17,6 +19,14 @@ function json(status: number, body: unknown): Response {
     status,
     headers: { "Content-Type": "application/json" },
   })
+}
+
+function deferredResponse() {
+  let complete: ((response: Response) => void) | undefined
+  const promise = new Promise<Response>((resolve) => {
+    complete = resolve
+  })
+  return { promise, resolve: (response: Response) => complete?.(response) }
 }
 
 function text(en: string, de: string, style?: "TITLE"): Document {
@@ -121,13 +131,28 @@ function backend(
   return calls
 }
 
-function draw(node: ReactNode) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+function draw(
+  node: ReactNode,
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }),
+) {
   return render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>{node}</TooltipProvider>
     </QueryClientProvider>,
   )
+}
+
+function phone() {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.startsWith("(max-width"),
+    media: query,
+    onchange: null,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    dispatchEvent: () => false,
+  }))
 }
 
 beforeEach(() => wideScreen())
@@ -158,6 +183,190 @@ describe("Announcements", () => {
         },
       ]),
     )
+  })
+
+  it("copies only configured locales when composing on an English-only network", async () => {
+    const calls = backend({ drafts: [], sent: [], languages: ["en"] })
+    draw(<Announcements />)
+    fireEvent.click(await screen.findByRole("button", { name: "Write announcement" }))
+    await waitFor(() =>
+      expect(calls).toEqual([
+        {
+          method: "POST",
+          url: "/api/announcements",
+          body: {
+            document: { parts: [{ type: "TEXT", lines: [{ style: "TITLE", text: { en: "Announcement" } }] }] },
+            channels: { en: "222" },
+          },
+        },
+      ]),
+    )
+  })
+
+  it("saves the base template with its inline revision, preserves newer edits and refreshes Compose", async () => {
+    const template = { ...TEMPLATE, revision: "inline" }
+    const firstEdit = text("New packaged wording", "Announcement DE", "TITLE")
+    const savedTemplate = { ...template, written: firstEdit, revision: "saved" }
+    const response = deferredResponse()
+    const calls = backend({ drafts: [], sent: [], template })
+    const fetchDefault = globalThis.fetch
+    let returned = false
+    const put = vi.fn<(init: RequestInit | undefined) => void>()
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = urlOf(input)
+      if (url === "/api/documents/discord/announcement" && init?.method === "PUT") {
+        put(init)
+        return response.promise
+      }
+      if (url === "/api/announcements" && init?.method === "GET" && returned)
+        return Promise.resolve(
+          json(200, {
+            drafts: [],
+            sent: [],
+            templates: [],
+            languages: ["en", "de"],
+            defaultChannels: { en: "222", de: "111" },
+            template: savedTemplate,
+            globals: {},
+          }),
+        )
+      return fetchDefault(input, init)
+    })
+    const client = new QueryClient()
+    client.setQueryData(keys.documents, { documents: [{ ...template, revision: "separate-cache" }], globals: {} })
+    setDraftValue("documents", "discord/announcement", firstEdit)
+    draw(<Announcements />, client)
+    const article = await screen.findByRole("article", { name: "Base template" })
+    fireEvent.click(within(article).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(put).toHaveBeenCalledOnce())
+    expect(new Headers(put.mock.calls[0]?.[0]?.headers).get("If-Match")).toBe("inline")
+    fireEvent.click(within(article).getAllByRole("button", { name: "Source" })[0])
+    fireEvent.change(within(article).getByDisplayValue("New packaged wording"), { target: { value: "Announcement" } })
+    returned = true
+    response.resolve(json(200, { documents: [savedTemplate], globals: {} }))
+
+    await waitFor(() =>
+      expect(client.getQueryData<AnnouncementList>(keys.announcements)?.template?.revision).toBe("saved"),
+    )
+    await waitFor(() => expect(client.isMutating()).toBe(0))
+    expect(draftValue("documents", "discord/announcement")).toEqual(TEMPLATE_DOCUMENT)
+    fireEvent.click(screen.getByRole("button", { name: "Write announcement" }))
+    await waitFor(() => expect(calls[0]?.body).toMatchObject({ document: firstEdit }))
+  })
+
+  it("keeps edits made to an announcement draft while the submitted snapshot saves", async () => {
+    backend({ drafts: [draft(4, text("Original", "Deutsch"), { en: "222" })], sent: [] })
+    const fetchDefault = globalThis.fetch
+    const response = deferredResponse()
+    const put = vi.fn<() => void>()
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      if (urlOf(input) === "/api/announcements/4" && init?.method === "PUT") {
+        put()
+        return response.promise
+      }
+      return fetchDefault(input, init)
+    })
+    const client = new QueryClient()
+    const channels = { en: "222" }
+    const later = { document: text("Later edit", "Deutsch"), channels }
+    setAnnouncementDraft(4, { document: text("Submitted edit", "Deutsch"), channels })
+    draw(<Announcements />, client)
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }))
+    await waitFor(() => expect(put).toHaveBeenCalledOnce())
+    act(() => setAnnouncementDraft(4, later))
+    response.resolve(json(204, undefined))
+    await waitFor(() => expect(client.isMutating()).toBe(0))
+    expect(draftValue("announcements", "draft:4")).toEqual(later)
+  })
+
+  it.each([
+    [{ kind: "base" } as const, "Base template"],
+    [{ kind: "template", id: 3 } as const, "Weekly update"],
+    [{ kind: "announcement", id: 4 } as const, "Original"],
+  ])("opens a phone deep link directly in the editor for %j", async (selected, heading) => {
+    phone()
+    backend({
+      drafts: [draft(4, text("Original", "Deutsch"), { en: "222" })],
+      sent: [],
+      templates: [{ id: 3, name: "Weekly update", document: TEMPLATE_DOCUMENT, changed: "2026-10-01T10:00:00Z" }],
+    })
+    draw(<Announcements selected={selected} onSelect={() => {}} />)
+    const editor = await screen.findByRole("region", { name: "Editor" })
+    expect(within(editor).getByRole("article", { name: heading })).toBeTruthy()
+    expect(screen.queryByRole("searchbox")).toBeNull()
+  })
+
+  it("moves focus to the editor when a row is opened on a phone", async () => {
+    phone()
+    backend({ drafts: [draft(4, text("Original", "Deutsch"), { en: "222" })], sent: [] })
+    draw(<Announcements />)
+    fireEvent.click(await screen.findByRole("button", { name: /Original/ }))
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Editor" }))
+  })
+
+  it("disables New from template when the renderer reports an error", async () => {
+    backend({ drafts: [], sent: [] })
+    const fetchDefault = globalThis.fetch
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      urlOf(input) === "/api/documents/render"
+        ? Promise.resolve(
+            json(200, { components: 1, most: 40, problems: [{ error: true, text: "Invalid body", part: [] }] }),
+          )
+        : fetchDefault(input, init),
+    )
+    draw(<Announcements />)
+    const action = await screen.findByRole("button", { name: "New from template" })
+    await waitFor(() => expect(asButton(action).disabled).toBe(true))
+  })
+
+  it("shows a New from template refusal inside the phone editor", async () => {
+    phone()
+    backend({ drafts: [], sent: [] })
+    const fetchDefault = globalThis.fetch
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      urlOf(input) === "/api/announcements" && init?.method === "POST"
+        ? Promise.resolve(json(400, { message: "Template could not be copied" }))
+        : fetchDefault(input, init),
+    )
+    draw(<Announcements selected={{ kind: "base" }} onSelect={() => {}} />)
+    const editor = await screen.findByRole("region", { name: "Editor" })
+    fireEvent.click(within(editor).getByRole("button", { name: "New from template" }))
+    expect(await within(editor).findByText(/Template could not be copied/)).toBeTruthy()
+  })
+
+  it("clears the draft's Discord preview as soon as a sent announcement is opened", async () => {
+    backend({
+      drafts: [draft(4, text("Draft title", "Deutsch"), { en: "222" })],
+      sent: [sent(2, text("Sent title", "Deutsch"))],
+    })
+    const fetchDefault = globalThis.fetch
+    const renderedSent = deferredResponse()
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      if (urlOf(input) !== "/api/documents/render") return fetchDefault(input, init)
+      if (typeof init?.body === "string" && init.body.includes("Sent title")) return renderedSent.promise
+      return Promise.resolve(
+        json(200, {
+          components: 1,
+          most: 40,
+          problems: [],
+          discord: { components: [{ type: 10, content: "Draft preview" }] },
+        }),
+      )
+    })
+    draw(<Announcements />)
+    await screen.findByText("Draft preview")
+    fireEvent.click(screen.getByRole("button", { name: /Sent title/ }))
+    expect(screen.getByRole("article", { name: "Sent title" })).toBeTruthy()
+    expect(screen.queryByText("Draft preview")).toBeNull()
+    renderedSent.resolve(
+      json(200, {
+        components: 1,
+        most: 40,
+        problems: [],
+        discord: { components: [{ type: 10, content: "Sent preview" }] },
+      }),
+    )
+    expect(await screen.findByText("Sent preview")).toBeTruthy()
   })
 
   it("explains why compose is disabled when the template is missing", async () => {
@@ -215,6 +424,8 @@ describe("Announcements", () => {
       target: { value: "end de" },
     })
     expect(screen.queryByRole("button", { name: /Maintenance/ })).toBeNull()
+    const templates = screen.getByRole("region", { name: "Templates" })
+    expect(within(templates).getByText("No matches")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: /The end opens/ }))
 
     const article = await screen.findByRole("article", { name: "The end opens" })
@@ -223,7 +434,7 @@ describe("Announcements", () => {
     const targets = within(article).getByRole("region", { name: "Target channels" })
     expect(await within(targets).findByText("#announcements")).toBeTruthy()
     expect(within(targets).getByText("#announcements-de")).toBeTruthy()
-    const jumpLink = within(targets).getByRole("link", { name: "Open in Discord" })
+    const jumpLink = within(targets).getByRole("link", { name: "Open in Discord (English)" })
     expect(jumpLink.getAttribute("href")).toBe("https://discord.com/channels/999999/222/msg-en")
 
     expect(within(article).getByRole("button", { name: /Edit posted announcement/ })).toBeTruthy()

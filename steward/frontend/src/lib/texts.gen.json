@@ -886,7 +886,7 @@
     "steward.announcements.empty": [["No announcements yet"]],
     "steward.announcements.no-channel": [["Not sent in this language"]],
     "steward.announcements.no-drafts": [["No drafts"]],
-    "steward.announcements.no-match": [["No matching sent announcements"]],
+    "steward.announcements.no-match": [["No matches"]],
     "steward.announcements.no-templates": [["No saved templates"]],
     "steward.announcements.none-open": [["No announcement selected"]],
     "steward.announcements.not-everywhere": [[{"c":"count","plural":true,"cases":{"one":[{"pound":"count"}," announcement not fully posted"],"other":[{"pound":"count"}," announcements not fully posted"]}}]],

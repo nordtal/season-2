@@ -1,15 +1,14 @@
 import { EyeIcon, EyeSlashIcon, LayoutIcon, ListIcon, PlusIcon } from "@/components/ui/icons"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
-import type { AnnouncementList, AnnouncementView, Document } from "@/lib/api"
+import type { AnnouncementDraft, AnnouncementList, AnnouncementView, Document } from "@/lib/api"
 import {
   announcementDraftKey,
   sentAnnouncementDraftKey,
   templateDraftKey,
   useAnnouncementDraftMap,
 } from "@/lib/announcement-drafts"
-import { FALLBACK_LANGUAGES } from "@/lib/announcement-targets"
-import { matches, missing, titleOf } from "@/lib/announcements"
+import { draftFromTemplate, matches, missing, titleOf } from "@/lib/announcements"
 import { documentOf } from "@/lib/documents"
 import { dateTime, relative } from "@/lib/format"
 import { ENGLISH, type Language } from "@/lib/message-text"
@@ -45,11 +44,11 @@ export type AnnouncementSelection =
 
 type MobileScreen = "LIST" | "EDITOR" | "PREVIEW"
 
-function sameSelection(a: AnnouncementSelection | undefined, b: AnnouncementSelection | undefined): boolean {
-  if (a === b) return true
-  if (!a || !b || a.kind !== b.kind) return false
-  if (a.kind === "base" && b.kind === "base") return true
-  return "id" in a && "id" in b && a.id === b.id
+const DEFAULT_LANGUAGES = [ENGLISH]
+
+function selectionKey(selection: AnnouncementSelection | undefined): string | undefined {
+  if (!selection) return undefined
+  return selection.kind === "base" ? "base" : `${selection.kind}-${selection.id}`
 }
 
 /**
@@ -85,15 +84,18 @@ function AnnouncementsView({
   onSelect?: (next: AnnouncementSelection | undefined, replace?: boolean) => void
 }) {
   const { drafts, sent, templates, defaultChannels, guildId, template, globals } = list
-  const languages = list.languages.length > 0 ? list.languages : FALLBACK_LANGUAGES
+  const languages = list.languages.length > 0 ? list.languages : DEFAULT_LANGUAGES
   const isPhone = useMaxWidth(767)
   const isDrawerList = useMaxWidth(1023)
   const isTogglePreview = useMaxWidth(1279)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [listDrawerOpen, setListDrawerOpen] = useState(false)
-  const [mobileScreen, setMobileScreen] = useState<MobileScreen>("LIST")
+  const [mobileTab, setMobileTab] = useState<{ key: string | undefined; screen: MobileScreen }>()
+  const editorPane = useRef<HTMLDivElement>(null)
+  const focusEditor = useRef<string | undefined>(undefined)
   const [localSelection, setLocalSelection] = useState<AnnouncementSelection>()
   const open = onSelect ? selected : localSelection
+  const openKey = selectionKey(open)
   const setOpen = useCallback(
     (next: AnnouncementSelection | undefined, replace?: boolean) => {
       if (onSelect) onSelect(next, replace)
@@ -104,6 +106,7 @@ function AnnouncementsView({
   const [language, setLanguage] = useState<Language>(ENGLISH)
   const [query, setQuery] = useState("")
   const create = useCreateAnnouncement()
+  const [createSource, setCreateSource] = useState<string>()
   const draftMap = useAnnouncementDraftMap()
   const baseTemplateDraft = useBaseTemplateDraft()
 
@@ -116,15 +119,15 @@ function AnnouncementsView({
     if (exactAnnouncement) return { kind: "announcement", id: exactAnnouncement.id }
     if (exactTemplate) return { kind: "template", id: exactTemplate.id }
     if (exactBase) return { kind: "base" }
-    if (isPhone) return undefined
+    if (isPhone || (open && fetching)) return undefined
     if (drafts[0] !== undefined) return { kind: "announcement", id: drafts[0].id }
     if (sent[0] !== undefined) return { kind: "announcement", id: sent[0].id }
     if (templates[0] !== undefined) return { kind: "template", id: templates[0].id }
     return template ? { kind: "base" } : undefined
-  }, [exactAnnouncement, exactTemplate, exactBase, isPhone, drafts, sent, templates, template])
+  }, [exactAnnouncement, exactTemplate, exactBase, isPhone, open, fetching, drafts, sent, templates, template])
 
   useEffect(() => {
-    if (!onSelect || isPhone || resolved === undefined || sameSelection(resolved, selected)) return
+    if (!onSelect || isPhone || resolved === undefined || selectionKey(resolved) === selectionKey(selected)) return
     if (selected !== undefined && fetching) return
     onSelect(resolved, true)
   }, [onSelect, isPhone, resolved, selected, fetching])
@@ -134,11 +137,20 @@ function AnnouncementsView({
   const activeTemplate = resolved?.kind === "template" ? templates.find((each) => each.id === resolved.id) : undefined
   const activeBase = resolved?.kind === "base" && template ? template : undefined
 
+  const resolvedKey = selectionKey(resolved)
+  const mobileScreen = resolvedKey ? ((mobileTab?.key === openKey ? mobileTab?.screen : undefined) ?? "EDITOR") : "LIST"
   const selectItem = (next: AnnouncementSelection) => {
+    const key = selectionKey(next)
+    if (isPhone) focusEditor.current = key
     setOpen(next)
     setListDrawerOpen(false)
-    setMobileScreen("EDITOR")
+    setMobileTab({ key, screen: "EDITOR" })
   }
+  useEffect(() => {
+    if (!isPhone || mobileScreen !== "EDITOR" || !resolvedKey || focusEditor.current !== resolvedKey) return
+    editorPane.current?.focus()
+    focusEditor.current = undefined
+  }, [isPhone, mobileScreen, resolvedKey])
 
   const trimmedQuery = query.trim().toLowerCase()
   const filteredDrafts = drafts.filter((each) => matches(each.document, query))
@@ -156,17 +168,11 @@ function AnnouncementsView({
   const nothing = drafts.length === 0 && sent.length === 0 && templates.length === 0 && !template
   const title = (each: AnnouncementView) => titleOf(each.document, language) || t("steward.announcements.untitled")
 
-  const startNew = (
-    from: Document | undefined = template ? documentOf(template) : undefined,
-    channels = defaultChannels,
-  ) => {
-    if (!from) return
-    create.mutate(
-      { document: from, channels },
-      {
-        onSuccess: (made) => selectItem({ kind: "announcement", id: made.id }),
-      },
-    )
+  const startNew = (draft: AnnouncementDraft, source: string | undefined) => {
+    setCreateSource(source)
+    create.mutate(draft, {
+      onSuccess: ({ id }) => selectItem({ kind: "announcement", id }),
+    })
   }
 
   const previewDocument: Document | undefined = activeAnnouncement
@@ -208,7 +214,9 @@ function AnnouncementsView({
             className="flex-1"
             variant={resolved ? "outline" : "default"}
             disabled={!template || create.isPending}
-            onClick={() => startNew()}
+            onClick={() => {
+              if (template) startNew(draftFromTemplate(documentOf(template), defaultChannels, languages), undefined)
+            }}
           >
             <PlusIcon aria-hidden />
             {t("steward.announcements.compose")}
@@ -220,7 +228,7 @@ function AnnouncementsView({
             {t("steward.announcements.compose-unavailable")}
           </p>
         ) : null}
-        {create.error ? <Failure error={create.error} write /> : null}
+        {createSource === undefined && create.error ? <Failure error={create.error} write /> : null}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
@@ -403,7 +411,7 @@ function AnnouncementsView({
         heading={title(activeAnnouncement)}
         onBack={() => {
           setOpen(undefined)
-          setMobileScreen("LIST")
+          setMobileTab({ key: undefined, screen: "LIST" })
         }}
         onOpened={(id) => selectItem({ kind: "announcement", id })}
         headerActions={
@@ -422,11 +430,13 @@ function AnnouncementsView({
         languages={languages}
         language={language}
         onLanguage={setLanguage}
+        defaultChannels={defaultChannels}
         creating={create.isPending}
-        onUseTemplate={(doc) => startNew(doc, defaultChannels)}
+        createError={createSource === resolvedKey ? create.error : undefined}
+        onUseTemplate={(draft) => startNew(draft, resolvedKey)}
         onDeleted={() => {
           setOpen(undefined)
-          setMobileScreen("LIST")
+          setMobileTab({ key: undefined, screen: "LIST" })
         }}
         headerActions={
           <>
@@ -443,8 +453,10 @@ function AnnouncementsView({
         languages={languages}
         language={language}
         onLanguage={setLanguage}
+        defaultChannels={defaultChannels}
         creating={create.isPending}
-        onUseTemplate={(doc) => startNew(doc, defaultChannels)}
+        createError={createSource === resolvedKey ? create.error : undefined}
+        onUseTemplate={(draft) => startNew(draft, resolvedKey)}
         headerActions={
           <>
             {headerControls}
@@ -467,6 +479,7 @@ function AnnouncementsView({
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <DocumentPreview
+            key={resolvedKey}
             declaration={template.declaration}
             game={false}
             document={previewDocument}
@@ -483,7 +496,7 @@ function AnnouncementsView({
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3 py-2">
             <Segmented
               value={mobileScreen}
-              onChange={setMobileScreen}
+              onChange={(screen) => setMobileTab({ key: openKey, screen })}
               ariaLabel={t("steward.announcements.tab")}
               fullWidth
               options={[
@@ -494,7 +507,21 @@ function AnnouncementsView({
             />
           </div>
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {mobileScreen === "LIST" ? listNode : mobileScreen === "EDITOR" ? editorPaneContent : previewPaneContent}
+            {mobileScreen === "LIST" ? (
+              listNode
+            ) : mobileScreen === "EDITOR" ? (
+              <div
+                ref={editorPane}
+                role="region"
+                aria-label={t("steward.texts.editor")}
+                tabIndex={-1}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                {editorPaneContent}
+              </div>
+            ) : (
+              previewPaneContent
+            )}
           </div>
         </>
       ) : (

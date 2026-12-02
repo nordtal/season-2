@@ -108,7 +108,7 @@ export function DocumentSaveBar({
   onJumpToPart?: (path: PartPath) => void
   saveHandleRef?: RefObject<DocumentSaveHandle | null>
 }) {
-  const save = useSaveDocument()
+  const save = useSaveDocument(view.declaration)
   const drawing = useDocumentDrawing(view.declaration, useDebounced(draft, PAUSE_MS), language)
   const shown = view.written ?? view.packaged
   const draftKey = useMemo(() => JSON.stringify(draft), [draft])
@@ -132,7 +132,7 @@ export function DocumentSaveBar({
       const sent = draft
       const sentKey = JSON.stringify(sent)
       save.mutate(
-        { declaration: view.declaration, document: sent },
+        { document: sent, revision: view.revision },
         {
           onSuccess: () => {
             setRefusedDraft(null)
@@ -148,7 +148,7 @@ export function DocumentSaveBar({
         },
       )
     },
-    [save, view.declaration, draft, onDraft, onSaved, onSaveProblems, name],
+    [save, view.revision, draft, onDraft, onSaved, onSaveProblems, name],
   )
 
   useEffect(() => {

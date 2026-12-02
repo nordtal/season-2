@@ -1,5 +1,5 @@
 import type { Document } from "@/lib/api"
-import { clearDraft, setDraftValue, useDraft } from "@/lib/drafts"
+import { clearSavedDraft, draftValue, setDraftValue, useDraft } from "@/lib/drafts"
 
 /**
  * Unsaved edits for announcement drafts, live edits of sent announcements and announcement templates, persisted in
@@ -122,6 +122,7 @@ export function setTemplateDraft(id: number, draft: StoredTemplateDraft | undefi
   setDraftValue(ANNOUNCEMENTS_FILE, templateDraftKey(id), draft)
 }
 
-export function clearAnnouncementEntry(key: string) {
-  clearDraft(ANNOUNCEMENTS_FILE, new Set([key]))
+export function clearSavedAnnouncementDraft(key: string, snapshot: AnnouncementDraftEntry | undefined): boolean {
+  clearSavedDraft(ANNOUNCEMENTS_FILE, { [key]: snapshot })
+  return draftValue(ANNOUNCEMENTS_FILE, key) === undefined
 }

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { toast } from "sonner"
 
 import type { AdminBlock, AdminBlockDraft, MessageArg, Parameter, TranslationBlock } from "@/lib/api"
-import { setDraftValue, useDraft } from "@/lib/drafts"
+import { clearSavedDraft, setDraftValue, useDraft } from "@/lib/drafts"
 import { languageName } from "@/lib/language-names"
 import { ENGLISH, type Language } from "@/lib/message-text"
 import {
@@ -169,6 +169,7 @@ export function AdminBlockEditor({
     setSubmitted(false)
   }
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const save = useSaveTranslationBlock()
 
   const persistDraft = useCallback(
     (nextDraft: AdminBlockDraft, nextSlug = slug) => {
@@ -178,13 +179,13 @@ export function AdminBlockEditor({
           (nextDraft.parameters ?? []).length > 0 ||
           Object.values(nextDraft.texts).some((value) => value.trim() !== "")
         : JSON.stringify(nextDraft) !== JSON.stringify(baseline)
-      if (!dirty) {
+      if (!dirty && !save.isPending) {
         setDraftValue(ADMIN_BLOCKS_FILE, draftKey, undefined)
       } else {
         setDraftValue(ADMIN_BLOCKS_FILE, draftKey, isNew ? { slug: nextSlug, draft: nextDraft } : { draft: nextDraft })
       }
     },
-    [baseline, draftKey, isNew, slug],
+    [baseline, draftKey, isNew, slug, save.isPending],
   )
 
   const onDraftChangeRef = useRef(onDraftChange)
@@ -195,7 +196,6 @@ export function AdminBlockEditor({
   const syntax = useMessageSyntax()
   const examples = useMessageExamples()
   const words = useWords()
-  const save = useSaveTranslationBlock()
   const remove = useDeleteTranslationBlock()
 
   const fullKey = isNew ? `${KEY_PREFIX}${slug.trim().toLowerCase()}` : block.key
@@ -281,7 +281,7 @@ export function AdminBlockEditor({
         { key: fullKey, draft },
         {
           onSuccess: () => {
-            setDraftValue(ADMIN_BLOCKS_FILE, draftKey, undefined)
+            clearSavedDraft(ADMIN_BLOCKS_FILE, { [draftKey]: storedEntry })
             toast.success(t("steward.texts.block-saved", { block: fullKey }))
             onSaved(fullKey)
             onDone?.()
@@ -289,7 +289,7 @@ export function AdminBlockEditor({
         },
       )
     },
-    [canSave, save, fullKey, draft, draftKey, onSaved],
+    [canSave, save, fullKey, draft, draftKey, storedEntry, onSaved],
   )
 
   useEffect(() => {

@@ -6,12 +6,12 @@ import {
   draftValue,
   hydrateDraftsFromStorage,
   pruneDraftMatches,
-  resetDrafts,
+  setDraftAccount,
   setDraftValue,
 } from "@/lib/drafts"
 
 afterEach(() => {
-  resetDrafts()
+  setDraftAccount(undefined)
 })
 
 describe("clearSavedDraft", () => {
@@ -76,7 +76,20 @@ describe("pruneDraftMatches", () => {
 })
 
 describe("sessionStorage persistence", () => {
+  it("isolates accounts and removes drafts when the admin signs out", () => {
+    setDraftAccount("admin-1")
+    setDraftValue("texts", "smp/welcome", "First account")
+    setDraftAccount("admin-2")
+    expect(draftValue("texts", "smp/welcome")).toBeUndefined()
+    setDraftValue("texts", "smp/welcome", "Second account")
+
+    setDraftAccount(undefined)
+    setDraftAccount("admin-2")
+    expect(draftValue("texts", "smp/welcome")).toBeUndefined()
+  })
+
   it("persists drafts across simulated reloads and removes storage when cleared", () => {
+    setDraftAccount("admin-1")
     setDraftValue("texts", "smp/welcome", { en: ["Updated welcome"] })
     setDraftValue("npc:n1", "draft", { npc: { id: "n1" }, base: 2 })
 

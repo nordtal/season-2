@@ -123,10 +123,10 @@ export function DocumentEditor({
   foldPreviewOnPhone?: boolean
   /** Omits the inline action bar and Mod+S shortcut when the workspace docks a `DocumentSaveBar` outside the scroll pane. */
   hideActions?: boolean
-  /** Called after a save succeeds. */
-  onSaved?: () => void
+  /** Clears the draft snapshot that was open when a save, reset or restore began. */
+  onSaved?: (snapshot: Document) => void
 }) {
-  const save = useSaveDocument()
+  const save = useSaveDocument(view.declaration)
   // The same debounced draft the preview draws, so both share one drawing.
   const drawing = useDocumentDrawing(view.declaration, useDebounced(draft, PAUSE_MS), language)
   const shown = view.written ?? view.packaged
@@ -171,12 +171,11 @@ export function DocumentEditor({
   const send = useGameAction()
   function submit(document: Document | null = draft) {
     save.mutate(
-      { declaration: view.declaration, document },
+      { document, revision: view.revision },
       {
         onSuccess: () => {
-          onDraft(undefined)
+          onSaved?.(draft)
           toast.success(t("steward.document-editor.saved", { document: name }))
-          onSaved?.()
         },
       },
     )
@@ -253,7 +252,7 @@ export function DocumentEditor({
           language={language}
           busy={save.isPending}
           onResetToPackaged={() => submit(null)}
-          onKeepVersion={() => submit(view.written ?? draft)}
+          onKeepVersion={() => submit()}
         />
       ) : null}
       {/* A problem in no part, or in a part the draft no longer has. */}

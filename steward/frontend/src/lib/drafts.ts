@@ -6,6 +6,7 @@ import { shapedAs } from "@/lib/api"
  * so drafts survive route switches and reloads, plus which tree branches are open.
  */
 const STORAGE_KEY = "steward.drafts.v1"
+let account: string | undefined
 
 const drafts = new Map<string, Record<string, unknown>>()
 const opened = new Map<string, Record<string, boolean>>()
@@ -20,13 +21,13 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 
 function readStorage(): Map<string, Record<string, unknown>> {
   const restored = new Map<string, Record<string, unknown>>()
-  if (typeof window === "undefined") return restored
+  if (typeof window === "undefined" || account === undefined) return restored
   try {
     const raw = window.sessionStorage.getItem(STORAGE_KEY)
     if (!raw) return restored
     const parsed: unknown = JSON.parse(raw)
-    if (!isPlainRecord(parsed)) return restored
-    for (const [file, entries] of Object.entries(parsed)) {
+    if (!isPlainRecord(parsed) || parsed.account !== account || !isPlainRecord(parsed.drafts)) return restored
+    for (const [file, entries] of Object.entries(parsed.drafts)) {
       if (isPlainRecord(entries) && Object.keys(entries).length > 0) {
         restored.set(file, entries)
       }
@@ -40,20 +41,15 @@ function readStorage(): Map<string, Record<string, unknown>> {
 function writeStorage() {
   if (typeof window === "undefined") return
   try {
-    if (drafts.size === 0) {
+    if (account === undefined || drafts.size === 0) {
       window.sessionStorage.removeItem(STORAGE_KEY)
     } else {
-      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(drafts)))
+      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ account, drafts: Object.fromEntries(drafts) }))
     }
   } catch {
     // Ignore storage quota or privacy-mode failures; in-memory drafts still hold for the session.
   }
 }
-
-for (const [file, entries] of readStorage()) {
-  drafts.set(file, entries)
-}
-dirty = [...drafts.keys()]
 
 function notify() {
   dirty = [...drafts.keys()]
@@ -188,6 +184,19 @@ export function hydrateDraftsFromStorage() {
     drafts.set(file, entries)
   }
   notify()
+}
+
+/** Restores this account's drafts after sign-in and clears the store on sign-out or account changes. */
+export function setDraftAccount(next: string | undefined) {
+  if (next === undefined) {
+    account = undefined
+    resetDrafts()
+  } else if (account !== next) {
+    account = next
+    opened.clear()
+    hydrateDraftsFromStorage()
+    writeStorage()
+  }
 }
 
 export function resetDrafts() {

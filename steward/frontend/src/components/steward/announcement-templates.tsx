@@ -1,17 +1,37 @@
 import { PlusIcon, TrashIcon } from "@/components/ui/icons"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { toast } from "sonner"
 
-import type { AnnouncementTemplateView, AnnouncementView, Document, DocumentValue, DocumentView } from "@/lib/api"
-import { setTemplateDraft, useTemplateDraft } from "@/lib/announcement-drafts"
-import { same, TEMPLATE, viewFor } from "@/lib/announcements"
+import {
+  ApiError,
+  type AnnouncementDraft,
+  type AnnouncementTemplateView,
+  type AnnouncementView,
+  type Document,
+  type DocumentValue,
+  type DocumentView,
+} from "@/lib/api"
+import {
+  clearSavedAnnouncementDraft,
+  setTemplateDraft,
+  templateDraftKey,
+  useTemplateDraft,
+} from "@/lib/announcement-drafts"
+import { draftFromTemplate, same, TEMPLATE, viewFor } from "@/lib/announcements"
 import { documentOf } from "@/lib/documents"
-import { setDraftValue, useDraft } from "@/lib/drafts"
+import { clearSavedDraft, setDraftValue, useDraft } from "@/lib/drafts"
 import { dateTime } from "@/lib/format"
 import { languageName } from "@/lib/language-names"
 import type { Language } from "@/lib/message-text"
-import { useDeleteAnnouncementTemplate, useSaveAnnouncementTemplate } from "@/lib/queries"
+import {
+  useDeleteAnnouncementTemplate,
+  useDocumentDrawing,
+  useDocumentSaving,
+  useSaveAnnouncementTemplate,
+} from "@/lib/queries"
 import { t } from "@/lib/texts"
+import { useDebounced } from "@/lib/use-debounced"
+import { PAUSE_MS } from "@/components/steward/message-editor/document-preview"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { DocumentEditor, DocumentMarks } from "@/components/steward/document-editor"
 import { DocumentSaveBar } from "@/components/steward/document-save-bar"
@@ -47,7 +67,9 @@ export function TemplateItem({
   languages,
   language,
   onLanguage,
+  defaultChannels,
   creating,
+  createError,
   onUseTemplate,
   onDeleted,
   headerActions,
@@ -58,8 +80,10 @@ export function TemplateItem({
   languages: string[]
   language: Language
   onLanguage: (language: Language) => void
+  defaultChannels: Record<string, string>
   creating: boolean
-  onUseTemplate: (document: Document) => void
+  createError: unknown
+  onUseTemplate: (draft: AnnouncementDraft) => void
   onDeleted: () => void
   headerActions?: React.ReactNode
 }) {
@@ -75,7 +99,7 @@ export function TemplateItem({
   const busy = save.isPending || remove.isPending || creating
 
   const updateDraft = (nextName: string, nextDocument: Document) => {
-    if (nextName === entry.name && same(nextDocument, entry.document)) {
+    if (!save.isPending && nextName === entry.name && same(nextDocument, entry.document)) {
       setTemplateDraft(entry.id, undefined)
     } else {
       setTemplateDraft(entry.id, { name: nextName, document: nextDocument })
@@ -90,7 +114,7 @@ export function TemplateItem({
       { id: entry.id, draft: { name: trimmedName, document } },
       {
         onSuccess: () => {
-          setTemplateDraft(entry.id, undefined)
+          clearSavedAnnouncementDraft(templateDraftKey(entry.id), stored)
           toast.success(t("steward.announcements.template-saved"))
         },
       },
@@ -103,10 +127,15 @@ export function TemplateItem({
         <div className="flex min-w-0 items-center gap-2">
           {headerActions}
           <h2 className="min-w-0 flex-1 truncate text-heading font-semibold text-foreground">{name || entry.name}</h2>
-          <Button type="button" variant="outline" size="xs" disabled={busy} onClick={() => onUseTemplate(document)}>
-            <PlusIcon aria-hidden />
-            {t("steward.announcements.use-template")}
-          </Button>
+          <CreateFromTemplateButton
+            view={template}
+            document={document}
+            channels={defaultChannels}
+            languages={languages}
+            language={language}
+            disabled={busy}
+            onCreate={onUseTemplate}
+          />
           <Button
             type="button"
             variant="ghost"
@@ -122,6 +151,7 @@ export function TemplateItem({
           <Badge variant="outline">{t("steward.announcements.template")}</Badge>
           <span className="text-caption text-muted-foreground tabular-nums">{dateTime(entry.changed)}</span>
         </div>
+        {createError ? <Failure error={createError} write /> : null}
       </div>
 
       <div className="@container min-h-0 flex-1 overflow-y-auto p-4">
@@ -185,7 +215,9 @@ export function BaseTemplateItem({
   languages,
   language,
   onLanguage,
+  defaultChannels,
   creating,
+  createError,
   onUseTemplate,
   headerActions,
 }: {
@@ -194,20 +226,19 @@ export function BaseTemplateItem({
   languages: string[]
   language: Language
   onLanguage: (language: Language) => void
+  defaultChannels: Record<string, string>
   creating: boolean
-  onUseTemplate: (document: Document) => void
+  createError: unknown
+  onUseTemplate: (draft: AnnouncementDraft) => void
   headerActions?: React.ReactNode
 }) {
   const stored = useBaseTemplateDraft()
   const baseDoc = documentOf(template)
   const draft = stored ?? baseDoc
+  const saving = useDocumentSaving(template.declaration)
 
   const setDraft = (next: Document | undefined) => {
-    setDraftValue(
-      DOCUMENTS_FILE,
-      BASE_DOCUMENT_ID,
-      next && JSON.stringify(next) !== JSON.stringify(baseDoc) ? next : undefined,
-    )
+    setDraftValue(DOCUMENTS_FILE, BASE_DOCUMENT_ID, next && (saving || !same(next, baseDoc)) ? next : undefined)
   }
 
   return (
@@ -221,15 +252,21 @@ export function BaseTemplateItem({
           <h2 className="min-w-0 flex-1 truncate text-heading font-semibold text-foreground">
             {template.declaration.title}
           </h2>
-          <Button type="button" variant="outline" size="xs" disabled={creating} onClick={() => onUseTemplate(draft)}>
-            <PlusIcon aria-hidden />
-            {t("steward.announcements.use-template")}
-          </Button>
+          <CreateFromTemplateButton
+            view={template}
+            document={draft}
+            channels={defaultChannels}
+            languages={languages}
+            language={language}
+            disabled={creating}
+            onCreate={onUseTemplate}
+          />
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Badge variant="outline">{t("steward.announcements.base-template")}</Badge>
           <DocumentMarks view={template} />
         </div>
+        {createError ? <Failure error={createError} write /> : null}
       </div>
 
       <div className="@container min-h-0 flex-1 overflow-y-auto p-4">
@@ -241,6 +278,7 @@ export function BaseTemplateItem({
           globals={globals}
           onActiveLanguage={onLanguage}
           onDraft={setDraft}
+          onSaved={clearSavedBaseTemplate}
           hideActions
         />
       </div>
@@ -250,9 +288,43 @@ export function BaseTemplateItem({
         draft={draft}
         language={language}
         onDraft={setDraft}
-        onSaved={() => setDraftValue(DOCUMENTS_FILE, BASE_DOCUMENT_ID, undefined)}
+        onSaved={clearSavedBaseTemplate}
       />
     </article>
+  )
+}
+
+function clearSavedBaseTemplate(snapshot: Document) {
+  clearSavedDraft(DOCUMENTS_FILE, { [BASE_DOCUMENT_ID]: snapshot })
+}
+
+function CreateFromTemplateButton({
+  view,
+  document,
+  channels,
+  languages,
+  language,
+  disabled,
+  onCreate,
+}: {
+  view: DocumentView
+  document: Document
+  channels: Record<string, string>
+  languages: string[]
+  language: Language
+  disabled: boolean
+  onCreate: (draft: AnnouncementDraft) => void
+}) {
+  const draft = useMemo(() => draftFromTemplate(document, channels, languages), [document, channels, languages])
+  const drawing = useDocumentDrawing(view.declaration, useDebounced(draft.document, PAUSE_MS), language)
+  const refused =
+    drawing.data?.problems?.some((problem) => problem.error) ||
+    (drawing.error instanceof ApiError && drawing.error.status === 422)
+  return (
+    <Button type="button" variant="outline" size="xs" disabled={disabled || refused} onClick={() => onCreate(draft)}>
+      <PlusIcon aria-hidden />
+      {t("steward.announcements.use-template")}
+    </Button>
   )
 }
 

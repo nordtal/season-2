@@ -214,9 +214,9 @@ const after = (first: Node, second: Node) =>
   Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
 
 /** Switches the first text block (which starts open) to source mode and returns the English title's field. */
-function unfold(editor: HTMLElement): HTMLElement {
+function unfold(editor: HTMLElement, value = "Access"): HTMLElement {
   fireEvent.click(within(editor).getAllByRole("button", { name: "Source" })[0])
-  return within(editor).getByDisplayValue("Access")
+  return within(editor).getByDisplayValue(value)
 }
 
 // Fifteen seconds, because an open editor draws every part with its pickers, which takes close to five on CI.
@@ -628,8 +628,11 @@ describe("an open document", { timeout: 15_000 }, () => {
     expect(within(banner).getByRole("heading", { name: "Packaged" })).toBeTruthy()
     expect(within(banner).getByRole("heading", { name: "Saved" })).toBeTruthy()
 
+    fireEvent.change(unfold(editor, "Old access"), { target: { value: "Edited access" } })
     fireEvent.click(within(banner).getByRole("button", { name: "Keep my version" }))
-    await waitFor(() => expect(saved).toEqual([written]))
+    await waitFor(() =>
+      expect(saved).toEqual([{ parts: [{ type: "TEXT", lines: [{ text: { en: "Edited access" } }] }] }]),
+    )
     await waitFor(() => expect(within(editor).queryByRole("region", { name: "Release updated" })).toBeNull())
   })
 

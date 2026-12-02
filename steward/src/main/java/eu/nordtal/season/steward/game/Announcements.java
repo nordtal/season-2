@@ -488,6 +488,9 @@ public final class Announcements {
     }
 
     private static void checkDocumentLanguages(final Document document, final Set<String> allowed) {
+        if (document.texts().contains(null)) {
+            throw new RequestRefused(400, ANSWER.notJson());
+        }
         for (final String language : document.languages()) {
             if (!allowed.contains(language)) {
                 throw new RequestRefused(400, ANSWER.announcementLanguage(language));

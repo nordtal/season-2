@@ -684,6 +684,7 @@ export function TranslationsView({
                             externalProblems={docSaveProblems}
                             focusPart={docFocusPart}
                             hideActions
+                            onSaved={(snapshot) => model.clearDocumentDraftIfUnchanged(open.id, snapshot)}
                             onDraft={(next) => {
                               setDocSaveProblems([])
                               model.setDocumentDraft(

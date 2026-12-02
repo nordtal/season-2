@@ -110,6 +110,18 @@ class AnnouncementsApiTest extends WebTestSupport {
     }
 
     @Test
+    void aMissingLineTextIsRefusedForDraftsAndTemplates() throws Exception {
+        final String document = """
+                {"parts": [{"type": "TEXT", "lines": [{}]}]}""";
+        final HttpResponse<String> draft =
+                post("/api/announcements", "{\"document\": " + document + ", \"channels\": {\"en\": \"222\"}}");
+        assertEquals(400, draft.statusCode(), draft.body());
+        final HttpResponse<String> template =
+                post("/api/announcement-templates", "{\"name\": \"Update\", \"document\": " + document + "}");
+        assertEquals(400, template.statusCode(), template.body());
+    }
+
+    @Test
     void aSendPostsEachChannelEditUpdatesPostedMessageAndRetryPostsOnlyTheLanguageThatFailed() throws Exception {
         final long id = book().create(HELLO, bothChannels());
         assertEquals(List.of("de UNSENT", "en UNSENT"), deliveries(find("drafts", id)));

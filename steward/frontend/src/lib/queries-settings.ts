@@ -1,4 +1,11 @@
-import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useIsMutating,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 
 import {
   api,
@@ -16,6 +23,7 @@ import {
   type DocumentDeclaration,
   type DocumentDrawing,
   type DocumentList,
+  type AnnouncementList,
   type DocumentVersion,
   type Uploaded,
   type MessageChanges,
@@ -37,6 +45,7 @@ import {
   type PluginFileView,
   type GameData,
 } from "@/lib/api"
+import { TEMPLATE, templateOf } from "@/lib/announcements"
 import { live } from "@/lib/live"
 import type { Json } from "@/lib/setting-rules"
 import { SECOND, keys } from "@/lib/query-keys"
@@ -323,26 +332,38 @@ export function useDocumentVersions(declaration: DocumentDeclaration, enabled: b
  * Saves an admin's document over the packaged one, or with `null` makes the packaged one live again. The answer replaces
  * the list, the save is a new version, and the bot edits its messages.
  */
-export function useSaveDocument() {
+export function useSaveDocument(declaration: DocumentDeclaration) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ declaration, document }: { declaration: DocumentDeclaration; document: Document | null }) => {
-      const cached = client.getQueryData<DocumentList>(keys.documents)
-      const revision = cached?.documents.find(
-        (view) => view.declaration.namespace === declaration.namespace && view.declaration.name === declaration.name,
-      )?.revision
+    mutationKey: documentSaveKey(declaration),
+    mutationFn: ({ document, revision }: { document: Document | null; revision: string }) => {
       const headers = document && revision ? { "If-Match": revision } : undefined
       return api<DocumentList>(
         `/api/documents/${documentPath(declaration)}`,
         document ? { method: "PUT", body: document, headers } : { method: "DELETE" },
       )
     },
-    onSuccess: (list, { declaration }) => {
+    onSuccess: async (list) => {
       client.setQueryData(keys.documents, list)
       void client.invalidateQueries({ queryKey: keys.documentVersions(documentPath(declaration)) })
       void client.invalidateQueries({ queryKey: keys.translationBlocks })
+      if (declaration.namespace === TEMPLATE.namespace && declaration.name === TEMPLATE.name) {
+        const template = templateOf(list.documents)
+        client.setQueryData<AnnouncementList>(keys.announcements, (current) =>
+          current ? { ...current, template } : undefined,
+        )
+        await client.invalidateQueries({ queryKey: keys.announcements })
+      }
     },
   })
+}
+
+export function useDocumentSaving(declaration: DocumentDeclaration): boolean {
+  return useIsMutating({ mutationKey: documentSaveKey(declaration) }) > 0
+}
+
+function documentSaveKey(declaration: DocumentDeclaration) {
+  return ["save-document", documentPath(declaration)]
 }
 
 function documentPath(declaration: DocumentDeclaration): string {

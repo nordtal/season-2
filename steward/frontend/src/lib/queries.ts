@@ -37,6 +37,7 @@ import {
   type NetworkMap,
 } from "@/lib/api"
 import { browserHasSecurityKeys, createSecurityKey, whyTheKeyFailed } from "@/lib/webauthn"
+import { setDraftAccount } from "@/lib/drafts"
 import { holdTheKey } from "@/lib/hold-key"
 import { live } from "@/lib/live"
 import type { CreationOptionsJson } from "@/lib/webauthn"
@@ -54,9 +55,15 @@ export function useMe() {
   return useQuery({
     queryKey: keys.me,
     queryFn: async () => {
-      const me = await api<Me>("/api/me")
-      rememberCsrf(me.csrf)
-      return me
+      try {
+        const me = await api<Me>("/api/me")
+        rememberCsrf(me.csrf)
+        setDraftAccount(me.signedIn ? me.id : undefined)
+        return me
+      } catch (error) {
+        if (error instanceof ApiError && error.isSignedOut) setDraftAccount(undefined)
+        throw error
+      }
     },
     staleTime: 60 * 60 * SECOND,
     retry: false,

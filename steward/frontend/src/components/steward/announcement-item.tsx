@@ -11,6 +11,9 @@ import { toast } from "sonner"
 
 import type { AnnouncementView, Document, DocumentValue, DocumentView } from "@/lib/api"
 import {
+  announcementDraftKey,
+  clearSavedAnnouncementDraft,
+  sentAnnouncementDraftKey,
   setAnnouncementDraft,
   setSentAnnouncementDraft,
   useAnnouncementDraft,
@@ -220,7 +223,7 @@ function DraftItem({
   const canSend = Object.keys(channels).length > 0
 
   const updateDraft = (nextDocument: Document, nextChannels: Record<string, string>) => {
-    if (same(nextDocument, announcement.document) && same(nextChannels, serverChannels)) {
+    if (!save.isPending && same(nextDocument, announcement.document) && same(nextChannels, serverChannels)) {
       setAnnouncementDraft(announcement.id, undefined)
     } else {
       setAnnouncementDraft(announcement.id, { document: nextDocument, channels: nextChannels })
@@ -229,8 +232,9 @@ function DraftItem({
 
   const discard = () => setAnnouncementDraft(announcement.id, undefined)
   const saved = async () => {
-    await save.mutateAsync({ id: announcement.id, draft: { document, channels } })
-    setAnnouncementDraft(announcement.id, undefined)
+    const submitted = { document, channels }
+    await save.mutateAsync({ id: announcement.id, draft: submitted })
+    clearSavedAnnouncementDraft(announcementDraftKey(announcement.id), submitted)
   }
   const openSchedule = () => {
     schedule.reset()
@@ -595,7 +599,7 @@ function SentItem({
   const errors = announcement.targets.filter((target) => target.lastError)
 
   const updateEdit = (next: Document | undefined) => {
-    if (!next || same(next, announcement.document)) {
+    if (!next || (!edit.isPending && same(next, announcement.document))) {
       setSentAnnouncementDraft(announcement.id, undefined)
     } else {
       setSentAnnouncementDraft(announcement.id, { document: next })
@@ -607,9 +611,10 @@ function SentItem({
       { id: announcement.id, draft: { document, channels } },
       {
         onSuccess: () => {
-          setSentAnnouncementDraft(announcement.id, undefined)
+          if (clearSavedAnnouncementDraft(sentAnnouncementDraftKey(announcement.id), { document })) {
+            setEditing(false)
+          }
           toast.success(t("steward.announcements.updated-discord"))
-          setEditing(false)
         },
       },
     )
@@ -642,6 +647,7 @@ function SentItem({
                         href={jumpUrl}
                         target="_blank"
                         rel="noopener noreferrer"
+                        aria-label={`${t("steward.announcements.open-in-discord")} (${languageName(target.language)})`}
                         className="inline-flex items-center gap-1 text-caption text-primary-text underline-offset-4 hover:underline"
                       >
                         {t("steward.announcements.open-in-discord")}

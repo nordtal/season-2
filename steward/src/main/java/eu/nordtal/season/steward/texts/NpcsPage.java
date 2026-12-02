@@ -560,15 +560,6 @@ public interface NpcsPage {
     @Name("No matching NPCs")
     MessageRef noMatch();
 
-    @Name("Shortcut: focus search")
-    MessageRef shortcutSearch();
-
-    @Name("Shortcut: move list selection")
-    MessageRef shortcutListNav();
-
-    @Name("Shortcut: open selected NPC")
-    MessageRef shortcutListOpen();
-
     /** A tab of the editor. */
     enum Tab {
         DIALOGUE,

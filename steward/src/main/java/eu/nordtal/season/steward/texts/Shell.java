@@ -82,6 +82,15 @@ public interface Shell {
     @Name("Skip to content")
     MessageRef skipToContent();
 
+    @Name("List shortcut: search")
+    MessageRef listSearch();
+
+    @Name("List shortcut: move")
+    MessageRef listMove();
+
+    @Name("List shortcut: open")
+    MessageRef listOpen();
+
     @Name("Run hit")
     MessageRef runHit(@Arg("run") @Example("42") int run, @Arg("kind") @Example("Update") String kind);
 

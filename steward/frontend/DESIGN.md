@@ -186,10 +186,10 @@ the build. _(checked in `shortcuts-are-listed.test.ts`)_
 | `Ctrl/Cmd + S`                          | Save the draft changed last, or jump to its first error                                                             |
 | `Ctrl/Cmd + F`                          | Find in the service console                                                                                         |
 | `Ctrl/Cmd + Enter`                      | Save and open the next filtered item on Translations                                                                |
-| `/`                                     | Focus the Translations or NPCs search field                                                                         |
-| `ArrowDown`, `ArrowUp`, `J`, `K`        | Move selection in the Translations or NPCs list                                                                     |
+| `/`                                     | Focus the search field of Translations or of the page's main list                                                   |
+| `ArrowDown`, `ArrowUp`, `J`, `K`        | Move selection in Translations or in the main list, a `DataTable` with `keyboard` (NPCs, Users)                     |
 | `Ctrl/Cmd + Z`, `Shift`, `Ctrl/Cmd + Y` | Undo and redo in the NPC dialogue editor                                                                            |
-| `Delete`, `Backspace`, `Enter`          | Delete or edit the selected step in NPC dialogue; `Enter` opens the selected NPC or focuses the Translations editor |
+| `Delete`, `Backspace`, `Enter`          | Delete or edit the selected step in NPC dialogue; `Enter` opens the selected row or focuses the Translations editor |
 | `Escape`                                | Clear selection or cancel a drag in NPC dialogue; return to the search field or clear search on Translations        |
 | Arrow keys, with `Shift` for ten blocks | Move the focused corner in a `PlanView`                                                                             |
 | `Insert`, `Delete`                      | Add or remove a corner in a `PlanView`                                                                              |

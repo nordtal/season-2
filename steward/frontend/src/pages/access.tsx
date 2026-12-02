@@ -1,6 +1,6 @@
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 
 import type { Me, Person } from "@/lib/api"
 import { count, dateTime } from "@/lib/format"
@@ -213,6 +213,7 @@ function PersonLink({ person, sessionName }: { person: Person; sessionName?: str
 export function AccessPage() {
   const navigate = useNavigate()
   const { data: account } = useMe()
+  const searchRef = useRef<HTMLInputElement>(null)
   const [needle, setNeedle] = useState("")
   const [onlyWithAccess, setOnlyWithAccess] = useState(false)
   const [onlyAdmins, setOnlyAdmins] = useState(false)
@@ -268,6 +269,8 @@ export function AccessPage() {
           <SearchField
             value={needle}
             onValueChange={changeNeedle}
+            inputRef={searchRef}
+            shortcut="/"
             placeholder={t("steward.people.filter")}
             label={t("steward.people.filter-name")}
           />
@@ -340,6 +343,7 @@ export function AccessPage() {
                   rows={page.items}
                   rowKey={(person) => person.discordId}
                   onRowClick={(person) => navigate({ to: "/users/$id", params: { id: person.discordId } })}
+                  keyboard={{ searchRef }}
                   sort={sort}
                   onSortChange={(next) => {
                     setSort(next)

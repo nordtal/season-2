@@ -11,7 +11,6 @@ import { npcPath } from "@/lib/npc-paths"
 import { readNpcDraft, setNpcDraft, useNpcDraft, useNpcDraftIds } from "@/lib/npc-drafts"
 import { finalRun } from "@/lib/queries-commands"
 import { useNpcs, useRemoveNpc } from "@/lib/queries-npcs"
-import { useShortcut } from "@/lib/shortcuts"
 import { message, t } from "@/lib/texts"
 import { cutOff } from "@/lib/utils"
 import { AskThenAct } from "@/components/steward/ask-then-act"
@@ -28,7 +27,6 @@ import { NETWORK } from "@/components/steward/settings"
 import { NpcDialogueSettings } from "@/components/steward/settings-topics/npc-dialogue"
 import { Hint, StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { hasOpenMenuOrListbox } from "@/components/steward/translations-preview-pane"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -82,15 +80,7 @@ function compareRows(a: Row, b: Row, sort: Sort): number {
 }
 
 /** Keeps one row live with any browser draft edited in another tab. */
-function NpcNameCell({
-  row,
-  linkRef,
-  onFocus,
-}: {
-  row: Row
-  linkRef?: (element: HTMLAnchorElement | null) => void
-  onFocus?: () => void
-}) {
+function NpcNameCell({ row }: { row: Row }) {
   const draft = useNpcDraft(row.id)
   const npc = draft?.npc ?? row.npc
   const title = npcTitle(npc)
@@ -121,13 +111,9 @@ function NpcNameCell({
           }
         >
           <Link
-            ref={linkRef}
             {...npcPath(npc.id)}
             onPointerEnter={checkCut}
-            onFocus={() => {
-              checkCut()
-              onFocus?.()
-            }}
+            onFocus={checkCut}
             className="truncate rounded-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {title}
@@ -256,16 +242,6 @@ export function NpcDetailPage() {
   return <NpcEditor key={id} id={id} />
 }
 
-const INTERACTIVE_ENTER =
-  'button, a, input, select, textarea, [role="button"], [role="menuitem"], [role="option"], [role="tab"]'
-
-function isNpcListEnterTarget(target: EventTarget | null): boolean {
-  if (hasOpenMenuOrListbox(target)) return false
-  if (target === null || target === document.body || target === document.documentElement) return true
-  if (!(target instanceof HTMLElement)) return false
-  return target.closest(INTERACTIVE_ENTER) === null
-}
-
 /** Every NPC of the game, and drafts of unpublished ones, with search, world filter, sorting and keyboard navigation. */
 function NpcList() {
   const npcs = useNpcs()
@@ -274,11 +250,10 @@ function NpcList() {
   const client = useQueryClient()
   const remove = useRemoveNpc()
   const searchRef = useRef<HTMLInputElement>(null)
-  const rowLinks = useRef(new Map<string, HTMLAnchorElement>())
+  const listRef = useRef<HTMLElement>(null)
   const [query, setQuery] = useState("")
   const [world, setWorld] = useState(ALL_WORLDS)
   const [sort, setSort] = useState<Sort>({ key: "name", descending: false })
-  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<Row | null>(null)
 
   const open = (id: string) => void navigate(npcPath(id))
@@ -317,80 +292,6 @@ function NpcList() {
       })
       .toSorted((a, b) => compareRows(a, b, sort))
   }, [allRows, query, world, sort])
-
-  const activeId = useMemo(() => {
-    if (visibleRows.length === 0) return null
-    if (selectedId && visibleRows.some((row) => row.id === selectedId)) return selectedId
-    return null
-  }, [selectedId, visibleRows])
-
-  const selectRow = (id: string) => {
-    setSelectedId(id)
-    rowLinks.current.get(id)?.focus()
-  }
-
-  const moveSelection = (delta: number) => {
-    if (visibleRows.length === 0) return
-    const current = activeId ? visibleRows.findIndex((row) => row.id === activeId) : -1
-    const next =
-      current < 0
-        ? delta > 0
-          ? 0
-          : visibleRows.length - 1
-        : Math.max(0, Math.min(visibleRows.length - 1, current + delta))
-    selectRow(visibleRows[next].id)
-  }
-
-  useShortcut({
-    id: "npcs.search",
-    keys: "/",
-    label: t("steward.npcs.shortcut-search"),
-    scope: "List",
-    when: (event) => !hasOpenMenuOrListbox(event.target),
-    run: () => searchRef.current?.focus(),
-  })
-  useShortcut({
-    id: "npcs.next",
-    keys: "ArrowDown",
-    label: t("steward.npcs.shortcut-list-nav"),
-    scope: "List",
-    when: (event) => !hasOpenMenuOrListbox(event.target),
-    run: () => moveSelection(1),
-  })
-  useShortcut({
-    id: "npcs.prev",
-    keys: "ArrowUp",
-    label: t("steward.npcs.shortcut-list-nav"),
-    scope: "List",
-    when: (event) => !hasOpenMenuOrListbox(event.target),
-    run: () => moveSelection(-1),
-  })
-  useShortcut({
-    id: "npcs.next-j",
-    keys: "j",
-    label: t("steward.npcs.shortcut-list-nav"),
-    scope: "List",
-    when: (event) => !hasOpenMenuOrListbox(event.target),
-    run: () => moveSelection(1),
-  })
-  useShortcut({
-    id: "npcs.prev-k",
-    keys: "k",
-    label: t("steward.npcs.shortcut-list-nav"),
-    scope: "List",
-    when: (event) => !hasOpenMenuOrListbox(event.target),
-    run: () => moveSelection(-1),
-  })
-  useShortcut({
-    id: "npcs.open",
-    keys: "Enter",
-    label: t("steward.npcs.shortcut-list-open"),
-    scope: "List",
-    when: (event) => activeId !== null && isNpcListEnterTarget(event.target),
-    run: () => {
-      if (activeId) open(activeId)
-    },
-  })
 
   const playNpc = async (npc: Npc) => {
     try {
@@ -434,16 +335,7 @@ function NpcList() {
       sortKey: "name",
       phone: { line: 1, side: "wide" },
       waiting: <SkeletonText width="long" className="max-w-40" />,
-      render: (row) => (
-        <NpcNameCell
-          row={row}
-          linkRef={(element) => {
-            if (element) rowLinks.current.set(row.id, element)
-            else rowLinks.current.delete(row.id)
-          }}
-          onFocus={() => setSelectedId(row.id)}
-        />
-      ),
+      render: (row) => <NpcNameCell row={row} />,
     },
     {
       head: t("steward.npcs.place"),
@@ -497,7 +389,7 @@ function NpcList() {
   ]
 
   return (
-    <section className="flex flex-col gap-4">
+    <section ref={listRef} className="flex flex-col gap-4">
       <FilterBar>
         <SearchField
           inputRef={searchRef}
@@ -512,7 +404,7 @@ function NpcList() {
               else searchRef.current?.blur()
             } else if (event.key === "ArrowDown" && visibleRows.length > 0) {
               event.preventDefault()
-              selectRow(visibleRows[0].id)
+              listRef.current?.querySelector<HTMLElement>("tbody tr a[href]")?.focus()
             } else if (event.key === "Enter" && visibleRows.length > 0) {
               event.preventDefault()
               open(visibleRows[0].id)
@@ -547,10 +439,10 @@ function NpcList() {
             rows={views === undefined ? undefined : visibleRows}
             rowKey={(row) => row.id}
             waiting={4}
-            selectedKey={activeId}
             sort={sort}
             onSortChange={setSort}
             onRowClick={(row) => open(row.id)}
+            keyboard={{ searchRef }}
           />
         )}
       </QueryState>

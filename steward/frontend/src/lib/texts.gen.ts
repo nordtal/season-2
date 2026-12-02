@@ -1986,10 +1986,7 @@ export type TextArgs = {
   "steward.npcs.shortcut-delete": Record<string, never>
   "steward.npcs.shortcut-deselect": Record<string, never>
   "steward.npcs.shortcut-edit-step": Record<string, never>
-  "steward.npcs.shortcut-list-nav": Record<string, never>
-  "steward.npcs.shortcut-list-open": Record<string, never>
   "steward.npcs.shortcut-redo": Record<string, never>
-  "steward.npcs.shortcut-search": Record<string, never>
   "steward.npcs.shortcut-undo": Record<string, never>
   "steward.npcs.skin": Record<string, never>
   "steward.npcs.skin-model": {
@@ -3298,6 +3295,9 @@ export type TextArgs = {
     page: Arg["text"]
   }
   "steward.shell.jump": Record<string, never>
+  "steward.shell.list-move": Record<string, never>
+  "steward.shell.list-open": Record<string, never>
+  "steward.shell.list-search": Record<string, never>
   "steward.shell.navigation": Record<string, never>
   "steward.shell.note": {
     page: Arg["choice"]

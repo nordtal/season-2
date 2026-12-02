@@ -5,6 +5,7 @@ import type { PartPath } from "@/lib/document-edit"
 import { setDraftValue } from "@/lib/drafts"
 import { documentOf } from "@/lib/documents"
 import { ENGLISH, type Language } from "@/lib/message-text"
+import { hasOpenMenuOrListbox } from "@/lib/list-keyboard"
 import { useShortcut } from "@/lib/shortcuts"
 import { t } from "@/lib/texts"
 import { isBuildingBlock } from "@/lib/text-places"
@@ -55,26 +56,6 @@ export function inEnglishOnly(item: { card?: Item["card"] }): boolean {
 /** The language edited for `item`, clamped to English for English-only documents. */
 export function editedIn(item: { card?: Item["card"] }, language: Language): Language {
   return inEnglishOnly(item) ? ENGLISH : language
-}
-
-/** Whether a floating menu, listbox, select or popover is currently open or owns `eventTarget`. */
-export function hasOpenMenuOrListbox(eventTarget: EventTarget | null): boolean {
-  if (
-    typeof document !== "undefined" &&
-    document.querySelector(
-      '[role="listbox"], [role="menu"], [data-slot="select-content"], [data-slot="dropdown-menu-content"], [data-slot="popover-content"]',
-    ) !== null
-  ) {
-    return true
-  }
-  return (
-    eventTarget instanceof HTMLElement &&
-    Boolean(
-      eventTarget.closest(
-        '[role="listbox"], [role="menu"], [role="combobox"][aria-expanded="true"], [aria-haspopup][aria-expanded="true"]',
-      ),
-    )
-  )
 }
 
 /** Whether Enter on `eventTarget` should move focus into the open item's editor instead of activating a control. */

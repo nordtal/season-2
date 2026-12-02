@@ -19,7 +19,7 @@ import {
   templateDraftKey,
   useTemplateDraft,
 } from "@/lib/announcement-drafts"
-import { draftFromTemplate, same, TEMPLATE, viewFor } from "@/lib/announcements"
+import { draftFromTemplate, same, TEMPLATE_ID, viewFor } from "@/lib/announcements"
 import { notify } from "@/lib/notify"
 import { documentOf } from "@/lib/documents"
 import { advanceContentDraftRevision, contentDraftRevision, editContentDraft } from "@/lib/content-draft-revisions"
@@ -48,8 +48,6 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
-const BASE_DOCUMENT_ID = `${TEMPLATE.namespace}/${TEMPLATE.name}`
-
 function isDocumentRecord(value: unknown): value is Record<string, Document> {
   return (
     typeof value === "object" &&
@@ -60,7 +58,7 @@ function isDocumentRecord(value: unknown): value is Record<string, Document> {
 
 /** Returns the unsaved draft of the base `discord/announcement` template, if any. */
 export function useBaseTemplateDraft(): Document | undefined {
-  return useDraft<Document>(DOCUMENTS_FILE, isDocumentRecord)[BASE_DOCUMENT_ID]
+  return useDraft<Document>(DOCUMENTS_FILE, isDocumentRecord)[TEMPLATE_ID]
 }
 
 /** Editor pane for a saved copy-on-create announcement template, wired to `PUT /api/announcement-templates/{id}`. */
@@ -247,7 +245,7 @@ export function BaseTemplateItem({
   focusPart?: { path: PartPath; seq: number }
 }) {
   const stored = useBaseTemplateDraft()
-  const draftRevision = contentDraftRevision(DOCUMENTS_FILE, BASE_DOCUMENT_ID)
+  const draftRevision = contentDraftRevision(DOCUMENTS_FILE, TEMPLATE_ID)
   const baseDoc = documentOf(template)
   const draft = stored ?? baseDoc
   const saving = useDocumentSaving(template.declaration)
@@ -255,7 +253,7 @@ export function BaseTemplateItem({
   const setDraft = (next: Document | undefined) => {
     editContentDraft(
       DOCUMENTS_FILE,
-      BASE_DOCUMENT_ID,
+      TEMPLATE_ID,
       next && (saving || !same(next, baseDoc)) ? next : undefined,
       template.revision,
     )
@@ -270,7 +268,7 @@ export function BaseTemplateItem({
         <div className="flex min-w-0 items-center gap-2">
           {headerActions}
           <h2 className="min-w-0 flex-1 truncate text-heading font-semibold text-foreground">
-            {template.declaration.title}
+            {t("steward.announcements.base-template")}
           </h2>
           <CreateFromTemplateButton
             view={template}
@@ -283,7 +281,7 @@ export function BaseTemplateItem({
           />
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Badge variant="outline">{t("steward.announcements.base-template")}</Badge>
+          <span className="text-caption text-muted-foreground">{t("steward.announcements.base-template-note")}</span>
           <DocumentMarks view={template} />
         </div>
         {createError ? <Failure error={createError} write /> : null}
@@ -318,8 +316,8 @@ export function BaseTemplateItem({
 }
 
 function clearSavedBaseTemplate(snapshot: Document, revision: string | undefined) {
-  clearSavedDraft(DOCUMENTS_FILE, { [BASE_DOCUMENT_ID]: snapshot })
-  advanceContentDraftRevision(DOCUMENTS_FILE, BASE_DOCUMENT_ID, revision)
+  clearSavedDraft(DOCUMENTS_FILE, { [TEMPLATE_ID]: snapshot })
+  advanceContentDraftRevision(DOCUMENTS_FILE, TEMPLATE_ID, revision)
 }
 
 function CreateFromTemplateButton({
@@ -358,8 +356,9 @@ export function DeliveryPills({ announcement, short }: { announcement: Announcem
     <ul className="flex shrink-0 flex-wrap gap-2">
       {announcement.targets.map((target) => {
         const name = languageName(target.language)
-        const [label, tone] =
-          target.delivery === "POSTED"
+        const [label, tone] = target.editing
+          ? [t("steward.announcements.editing", { languages: name }), "idle" as const]
+          : target.delivery === "POSTED"
             ? [t("steward.announcements.posted", { language: name }), "ok" as const]
             : target.delivery === "SENDING" || target.delivery === "UNSENT"
               ? [t("steward.announcements.posting", { language: name }), "idle" as const]
@@ -384,4 +383,18 @@ export function Where({ channels }: { channels: Record<string, string> }) {
     (id) => `#${guild.data?.entries.find((entry) => entry.id === id)?.name ?? id}`,
   )
   return <>{t("steward.announcements.where", { channels: named.join(", ") })}</>
+}
+
+/** The language and channel of each posted message a live edit changes, by channel name where the guild's list knows it. */
+export function UpdateWhere({ announcement }: { announcement: AnnouncementView }) {
+  const guild = useGuildChannels()
+  const targets = announcement.targets
+    .filter((target) => Boolean(target.discordMessageId))
+    .map((target) =>
+      t("steward.announcements.update-target", {
+        language: languageName(target.language),
+        channel: `#${guild.data?.entries.find((entry) => entry.id === target.channel)?.name ?? target.channel}`,
+      }),
+    )
+  return <>{t("steward.announcements.update-where", { targets: targets.join(", ") })}</>
 }

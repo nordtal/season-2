@@ -162,14 +162,19 @@ public final class Announcements {
             @Nullable Map<String, JsonObject> frozenPreviews,
             @Nullable Boolean sourceChanged) {}
 
-    /** One language of an announcement, its channel, Discord message id, delivery state and last error. */
+    /**
+     * One language of an announcement, its channel, Discord message id, delivery state and last error.
+     *
+     * @param editing whether a live edit of the posted message waits for the bot
+     */
     public record AnnouncementTarget(
             String language,
             String channel,
             AnnouncementBook.Delivery delivery,
             @Nullable String discordMessageId,
             @Nullable Instant editedAt,
-            BotRequest.@Nullable DeliveryError lastError) {}
+            BotRequest.@Nullable DeliveryError lastError,
+            boolean editing) {}
 
     /** A saved copy-on-create announcement template. */
     public record AnnouncementTemplateView(long id, String name, Document document, Instant changed) {}
@@ -497,7 +502,8 @@ public final class Announcements {
                                 target.delivery(),
                                 target.discordMessageId(),
                                 target.editedAt(),
-                                target.lastError()))
+                                target.lastError(),
+                                target.editing()))
                         .toList(),
                 approved == null ? null : previews,
                 approved == null

@@ -67,14 +67,19 @@ public final class AnnouncementBook {
         }
     }
 
-    /** One language of an announcement, the channel it goes out in, its Discord message id and delivery state. */
+    /**
+     * One language of an announcement, the channel it goes out in, its Discord message id and delivery state.
+     *
+     * @param editing whether a live edit of the posted message waits for the bot
+     */
     public record Target(
             String language,
             String channel,
             Delivery delivery,
             @Nullable String discordMessageId,
             @Nullable Instant editedAt,
-            BotRequest.@Nullable DeliveryError lastError) {
+            BotRequest.@Nullable DeliveryError lastError,
+            boolean editing) {
 
         public Target {
             Objects.requireNonNull(language, "language");
@@ -746,7 +751,8 @@ public final class AnnouncementBook {
 
     /**
      * Reads the targets of one announcement, or of all when {@code id} is null, with how far each got.
-     * A language is on its way while a request that posts it is open.
+     * A language is on its way while a request that posts it is open, and is being edited while a request that edits it
+     * is open.
      */
     private static Map<Long, List<Target>> targets(final Handle handle, final @Nullable Long id) {
         final Map<Long, List<Target>> targets = new LinkedHashMap<>();
@@ -760,7 +766,13 @@ public final class AnnouncementBook {
                                      WHERE p.announcement = c.announcement AND t.language = c.language
                                        AND (i.status = 'RUNNING' OR (i.status = 'PENDING'
                                            AND (i.expires IS NULL OR i.expires > now())))) THEN 'SENDING'
-                                 ELSE 'NOT_POSTED' END AS delivery
+                                 ELSE 'NOT_POSTED' END AS delivery,
+                            EXISTS (SELECT 1 FROM bot_edit_announcement e
+                                JOIN bot_edit_announcement_target t ON t.request = e.request
+                                JOIN bot_inbox i ON i.id = e.request
+                                WHERE e.announcement = c.announcement AND t.language = c.language
+                                  AND (i.status = 'RUNNING' OR (i.status = 'PENDING'
+                                      AND (i.expires IS NULL OR i.expires > now())))) AS editing
                         FROM announcement_channel c JOIN announcement a ON a.id = c.announcement
                         WHERE CAST(:id AS bigint) IS NULL OR c.announcement = :id
                         ORDER BY c.announcement, c.language""")
@@ -776,7 +788,8 @@ public final class AnnouncementBook {
                                     Delivery.valueOf(rows.getString("delivery")),
                                     rows.getString("discord_message_id"),
                                     editedAt == null ? null : editedAt.toInstant(),
-                                    errorName == null ? null : BotRequest.DeliveryError.valueOf(errorName)));
+                                    errorName == null ? null : BotRequest.DeliveryError.valueOf(errorName),
+                                    rows.getBoolean("editing")));
                 })
                 .forEach(row -> targets.computeIfAbsent(row.announcement(), _ -> new ArrayList<>())
                         .add(row.target()));

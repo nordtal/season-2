@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   clearDraft,
@@ -6,12 +6,14 @@ import {
   draftRevision,
   draftValue,
   hydrateDraftsFromStorage,
+  leavingLosesDrafts,
   pruneDraftMatches,
   setDraftAccount,
   setDraftValue,
 } from "@/lib/drafts"
 
 afterEach(() => {
+  vi.restoreAllMocks()
   setDraftAccount(undefined)
 })
 
@@ -125,5 +127,28 @@ describe("sessionStorage persistence", () => {
     expect(draftValue("smp/tunnel-miner", "time-factor")).toBeUndefined()
     expect(draftRevision("smp/tunnel-miner")).toBeUndefined()
     expect(draftRevision("smp/duels")).toBeUndefined()
+  })
+})
+
+describe("leaving the page", () => {
+  it("does not ask when every draft is in sessionStorage, as a reload brings it back", () => {
+    setDraftAccount("person-1")
+    expect(leavingLosesDrafts()).toBe(false)
+    setDraftValue("npc:copy", "draft", { untouched: true })
+    expect(leavingLosesDrafts()).toBe(false)
+  })
+
+  it("asks when sessionStorage could not take a draft", () => {
+    setDraftAccount("person-1")
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError")
+    })
+    setDraftValue("smp/tunnel-miner", "time-factor", 3)
+    expect(leavingLosesDrafts()).toBe(true)
+  })
+
+  it("asks when no account holds the drafts", () => {
+    setDraftValue("smp/tunnel-miner", "time-factor", 3)
+    expect(leavingLosesDrafts()).toBe(true)
   })
 })

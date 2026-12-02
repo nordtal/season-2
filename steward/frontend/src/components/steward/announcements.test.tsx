@@ -63,7 +63,12 @@ function draft(id: number, document: Document, channels: Record<string, string>)
     id,
     document,
     changed: "2026-11-01T10:00:00Z",
-    targets: Object.entries(channels).map(([language, channel]) => ({ language, channel, delivery: "UNSENT" })),
+    targets: Object.entries(channels).map(([language, channel]) => ({
+      language,
+      channel,
+      delivery: "UNSENT",
+      editing: false,
+    })),
   }
 }
 
@@ -78,6 +83,7 @@ function sent(id: number, document: Document, notPosted: string[] = []): Announc
       channel: language === "de" ? "111" : "222",
       delivery: notPosted.includes(language) ? "NOT_POSTED" : "POSTED",
       discordMessageId: notPosted.includes(language) ? undefined : `msg-${language}`,
+      editing: false,
     })),
   }
 }
@@ -477,7 +483,7 @@ describe("Announcements", () => {
     await screen.findByRole("article", { name: "Tonight" })
     expect(document.querySelector("[data-slot=announcements-preview-pane]")).not.toBeNull()
     const compose = screen.getByRole("button", { name: "Write announcement" })
-    expect(compose.getAttribute("data-variant")).toBe("outline")
+    expect(compose.getAttribute("data-variant")).toBe("default")
     await waitFor(() => expect(onSelect).toHaveBeenCalledWith({ kind: "announcement", id: 4 }, true))
   })
 
@@ -648,6 +654,119 @@ describe("Announcements", () => {
     fireEvent.click(within(article).getByRole("button", { name: /Send to Discord/ }))
     const dialog = await screen.findByRole("alertdialog")
     expect(within(dialog).getByText(/#announcements-de, #announcements/)).toBeTruthy()
+  })
+})
+
+describe("announcement edits that meet other changes", () => {
+  it("offers the saved version or the own one when a save meets a newer revision", async () => {
+    const calls = backend({ drafts: [draft(4, text("Saved title", "Saved DE"), { en: "222" })], sent: [] })
+    const fetchDefault = globalThis.fetch
+    let refuse = true
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      if (urlOf(input) === "/api/announcements/4" && init?.method === "PUT" && refuse) {
+        refuse = false
+        return Promise.resolve(json(409, { message: "This item changed. Reload it before making changes." }))
+      }
+      return fetchDefault(input, init)
+    })
+    setAnnouncementDraft(4, {
+      document: text("My title", "Saved DE"),
+      channels: { en: "222" },
+      revision: "2026-10-31T10:00:00Z",
+    })
+    draw(<Announcements />)
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }))
+
+    const conflict = await screen.findByRole("alert", { name: "Someone else changed this announcement" })
+    expect(within(conflict).getByText("Saved version: Saved title")).toBeTruthy()
+    expect(within(conflict).getByText("Your version: My title")).toBeTruthy()
+    expect(within(conflict).getByText("Texts differ in English.")).toBeTruthy()
+    expect(screen.queryByText(/This item changed/)).toBeNull()
+
+    fireEvent.click(within(conflict).getByRole("button", { name: "Keep mine" }))
+    await waitFor(() => expect(screen.queryByRole("alert", { name: /Someone else changed/ })).toBeNull())
+    await waitFor(() => expect(draftValue("announcements", "draft:4")).toBeUndefined())
+    expect(calls.filter((call) => call.method === "PUT").map((call) => call.url)).toEqual(["/api/announcements/4"])
+  })
+
+  it("clears the browser draft once a save without a conflict is written", async () => {
+    backend({ drafts: [draft(4, text("Saved title", "Saved DE"), { en: "222" })], sent: [] })
+    setAnnouncementDraft(4, { document: text("My title", "Saved DE"), channels: { en: "222" } })
+    draw(<Announcements />)
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }))
+    await waitFor(() => expect(draftValue("announcements", "draft:4")).toBeUndefined())
+  })
+
+  it("drops the own edits for the saved version, and the list and heading follow", async () => {
+    backend({ drafts: [draft(4, text("Saved title", "Saved DE"), { en: "222" })], sent: [] })
+    const fetchDefault = globalThis.fetch
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      urlOf(input) === "/api/announcements/4" && init?.method === "PUT"
+        ? Promise.resolve(json(409, { message: "This item changed." }))
+        : fetchDefault(input, init),
+    )
+    setAnnouncementDraft(4, { document: text("My title", "Saved DE"), channels: { en: "222" } })
+    draw(<Announcements />)
+    expect(await screen.findByRole("article", { name: "My title" })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    const conflict = await screen.findByRole("alert", { name: "Someone else changed this announcement" })
+
+    fireEvent.click(within(conflict).getByRole("button", { name: "Reload saved version" }))
+    expect(await screen.findByRole("article", { name: "Saved title" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: /Saved title/ })).toBeTruthy()
+    expect(draftValue("announcements", "draft:4")).toBeUndefined()
+  })
+
+  it("shows a live edit that still waits for the bot after a reload and holds back a second one", async () => {
+    const waiting = sent(2, text("Maintenance", "Maintenance DE"))
+    waiting.targets = waiting.targets.map((target) => ({ ...target, editing: target.language === "de" }))
+    backend({ drafts: [], sent: [waiting] })
+    draw(<Announcements />)
+
+    const article = await screen.findByRole("article", { name: "Maintenance" })
+    expect(within(article).getByRole("status").textContent).toBe("Updating on Discord in Deutsch …")
+    expect(
+      within(article).getByText("Updating on Discord in Deutsch …", { selector: "[data-slot=status-badge] *" }),
+    ).toBeTruthy()
+    expect(asButton(within(article).getByRole("button", { name: /Edit posted announcement/ })).disabled).toBe(true)
+  })
+
+  it("asks before a live edit and names each language and channel it changes", async () => {
+    const calls = backend({ drafts: [], sent: [sent(2, text("Maintenance", "Maintenance DE"))] })
+    draw(<Announcements />)
+    const article = await screen.findByRole("article", { name: "Maintenance" })
+    fireEvent.click(within(article).getByRole("button", { name: /Edit posted announcement/ }))
+    act(() =>
+      setDraftValue("announcements", "sent:2", {
+        document: text("Maintenance tonight", "Maintenance DE"),
+        revision: "r",
+      }),
+    )
+    fireEvent.click(await within(article).findByRole("button", { name: "Update on Discord" }))
+
+    const ask = await screen.findByRole("alertdialog", { name: "Update this announcement on Discord?" })
+    await waitFor(() =>
+      expect(within(ask).getByText(/Deutsch in #announcements-de, English in #announcements/)).toBeTruthy(),
+    )
+    expect(calls).toEqual([])
+  })
+})
+
+describe("the announcement list", () => {
+  it("keeps titles in English while German is edited and tells a fresh draft from the base template", async () => {
+    backend({
+      drafts: [draft(4, text("Tonight", "Tonight DE"), { en: "222" }), draft(5, TEMPLATE_DOCUMENT, { en: "222" })],
+      sent: [],
+    })
+    draw(<Announcements initialLanguage="de" />)
+
+    const drafts = await screen.findByRole("region", { name: "Drafts" })
+    expect(within(drafts).getByRole("button", { name: /Tonight/ })).toBeTruthy()
+    expect(within(drafts).queryByRole("button", { name: /Tonight DE/ })).toBeNull()
+    expect(within(drafts).getByRole("button", { name: /Untitled announcement/ })).toBeTruthy()
+    const templates = screen.getByRole("region", { name: "Templates" })
+    expect(within(templates).getByRole("button", { name: /Base template/ })).toBeTruthy()
+    expect(within(templates).getByText("Every new announcement starts from it")).toBeTruthy()
   })
 })
 

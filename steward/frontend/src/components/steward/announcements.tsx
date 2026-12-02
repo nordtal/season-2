@@ -9,7 +9,7 @@ import {
   templateDraftKey,
   useAnnouncementDraftMap,
 } from "@/lib/announcement-drafts"
-import { draftFromTemplate, matches, missing, titleOf } from "@/lib/announcements"
+import { draftFromTemplate, matches, missing, same, titleOf } from "@/lib/announcements"
 import { documentOf } from "@/lib/documents"
 import { dateTime, relative } from "@/lib/format"
 import { ENGLISH, type Language } from "@/lib/message-text"
@@ -174,7 +174,18 @@ function AnnouncementsView({
   const filteredSent = sent.filter((each) => matches(each.document, query))
   const notEverywhere = sent.filter((each) => missing(each).length > 0).length
   const nothing = drafts.length === 0 && sent.length === 0 && templates.length === 0 && !template
-  const title = (each: AnnouncementView) => titleOf(each.document, language) || t("steward.announcements.untitled")
+  const workingDocument = (each: AnnouncementView): Document =>
+    draftMap[each.sent ? sentAnnouncementDraftKey(each.id) : announcementDraftKey(each.id)]?.document ?? each.document
+  const baseDocument = template ? documentOf(template) : undefined
+  /**
+   * The title reads in English whichever language the editor shows, so the list does not change while German is edited.
+   * A draft still equal to the base template has no title of its own yet.
+   */
+  const title = (each: AnnouncementView) => {
+    const document = workingDocument(each)
+    if (!each.sent && baseDocument && same(document, baseDocument)) return t("steward.announcements.untitled")
+    return titleOf(document, ENGLISH) || t("steward.announcements.untitled")
+  }
 
   const startNew = (draft: AnnouncementDraft, source: string | undefined) => {
     setCreateSource(source)
@@ -184,9 +195,7 @@ function AnnouncementsView({
   }
 
   const previewDocument: Document | undefined = activeAnnouncement
-    ? activeAnnouncement.sent
-      ? (draftMap[sentAnnouncementDraftKey(activeAnnouncement.id)]?.document ?? activeAnnouncement.document)
-      : (draftMap[announcementDraftKey(activeAnnouncement.id)]?.document ?? activeAnnouncement.document)
+    ? workingDocument(activeAnnouncement)
     : activeTemplate
       ? (draftMap[templateDraftKey(activeTemplate.id)]?.document ?? activeTemplate.document)
       : activeBase
@@ -220,7 +229,6 @@ function AnnouncementsView({
             type="button"
             size="sm"
             className="flex-1"
-            variant={resolved ? "outline" : "default"}
             disabled={!template || create.isPending}
             onClick={() => {
               if (template) startNew(draftFromTemplate(documentOf(template), defaultChannels, languages), undefined)
@@ -311,12 +319,12 @@ function AnnouncementsView({
                         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <span className="flex items-center gap-1.5">
                             <span className="truncate text-label">
-                              <Highlighted words={template.declaration.title} query={query} />
+                              <Highlighted words={t("steward.announcements.base-template")} query={query} />
                             </span>
                             {baseTemplateDraft !== undefined ? <AnnouncementDraftDot /> : null}
                           </span>
                           <span className="text-caption text-muted-foreground">
-                            {t("steward.announcements.base-template")}
+                            {t("steward.announcements.base-template-note")}
                           </span>
                         </span>
                       </ListButton>

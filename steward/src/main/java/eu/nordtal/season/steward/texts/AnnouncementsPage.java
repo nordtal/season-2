@@ -188,4 +188,41 @@ public interface AnnouncementsPage {
 
     @Name("Target channels")
     MessageRef channels();
+
+    @Name("Edit conflict")
+    MessageRef conflict();
+
+    @Name("Edit conflict note")
+    MessageRef conflictNote();
+
+    @Name("Saved version of a conflict")
+    MessageRef conflictSaved(@Arg("title") @Example("Season starts") String title);
+
+    @Name("Own version of a conflict")
+    MessageRef conflictMine(@Arg("title") @Example("Season starts soon") String title);
+
+    @Name("Languages that differ in a conflict")
+    MessageRef conflictLanguages(@Arg("languages") @Example("English, Deutsch") String languages);
+
+    @Name("Reload the saved version")
+    MessageRef conflictReload();
+
+    @Name("Keep own version")
+    MessageRef conflictKeep();
+
+    @Name("Live edit waiting")
+    MessageRef editing(@Arg("languages") @Example("Deutsch") String languages);
+
+    @Name("Ask before a live edit")
+    MessageRef updateAsk();
+
+    @Name("Where a live edit lands")
+    MessageRef updateWhere(@Arg("targets") @Example("Deutsch in #news") String targets);
+
+    @Name("One target of a live edit")
+    MessageRef updateTarget(
+            @Arg("language") @Example("Deutsch") String language, @Arg("channel") @Example("#news") String channel);
+
+    @Name("Base template note")
+    MessageRef baseTemplateNote();
 }

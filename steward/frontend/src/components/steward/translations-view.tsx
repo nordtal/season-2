@@ -55,7 +55,15 @@ import { Button } from "@/components/ui/button"
 /** Where the page stands: the area listed and the document or text open, each by its id. */
 export type TranslationsState = { area?: string; document?: string; text?: string }
 
-const NO_USES: Usage = { texts: [], documents: [], blocks: [], announcements: [], announcementTemplates: [], npcs: [] }
+const NO_USES: Usage = {
+  texts: [],
+  documents: [],
+  blocks: [],
+  announcements: [],
+  announcementTemplates: [],
+  npcs: [],
+  places: [],
+}
 
 /**
  * Viewport-filling three-pane Translations workspace: virtualised 32 px list with filters and instant search,
@@ -69,8 +77,6 @@ export function TranslationsView({
   state,
   onState,
   target,
-  onOpenAnnouncement,
-  onOpenTemplate,
 }: {
   texts: MessageTexts
   documents: DocumentList | undefined
@@ -79,8 +85,6 @@ export function TranslationsView({
   state: TranslationsState
   onState: (next: TranslationsState, options?: { replace?: boolean }) => void
   target: Target | null
-  onOpenAnnouncement?: (id: number) => void
-  onOpenTemplate?: (id: number | "base") => void
 }) {
   const model = useTextsModel(texts, documents, service)
   const [language, setLanguage] = useState<Language>(ENGLISH)
@@ -491,9 +495,11 @@ export function TranslationsView({
     [allItems],
   )
   const openById = useCallback(
-    (id: string) => {
+    (id: string, at?: Language) => {
       const targetItem = allItems.find((item) => item.id === id || blockKey(item) === id)
-      if (targetItem) selectItem(targetItem)
+      if (!targetItem) return
+      if (at) setLanguage(at)
+      selectItem(targetItem)
     },
     [allItems, selectItem],
   )
@@ -630,8 +636,6 @@ export function TranslationsView({
           onOpenId={openById}
           resolveAnnouncementLabel={resolveAnnouncementLabel}
           resolveTemplateLabel={resolveTemplateLabel}
-          onOpenAnnouncement={onOpenAnnouncement}
-          onOpenTemplate={onOpenTemplate}
         />
       ) : (
         (() => {
@@ -648,8 +652,6 @@ export function TranslationsView({
                       onOpenId={openById}
                       resolveAnnouncementLabel={resolveAnnouncementLabel}
                       resolveTemplateLabel={resolveTemplateLabel}
-                      onOpenAnnouncement={onOpenAnnouncement}
-                      onOpenTemplate={onOpenTemplate}
                     />
                   ) : null}
                   <OpenBlock value={openBlock}>

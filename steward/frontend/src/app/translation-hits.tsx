@@ -7,6 +7,7 @@ import { argsOf } from "@/components/steward/document-fields"
 import { useDrawLine } from "@/components/steward/message-editor/examples"
 import { Badge } from "@/components/ui/badge"
 import type { MessageArg, TranslationHit } from "@/lib/api"
+import { TEMPLATE_ID } from "@/lib/announcements"
 import { documentId, withGlobalArgs } from "@/lib/documents"
 import { useDocuments, useMessageTexts, useTranslationSearch } from "@/lib/queries"
 import { formatOf, type Format } from "@/lib/rich-text"
@@ -82,6 +83,10 @@ export function TranslationHits({ search, open, onDone }: { search: string; open
               value={`translation-${leaf}`}
               onSelect={() => {
                 onDone()
+                if (hit.kind !== "TEXT" && hit.id === TEMPLATE_ID) {
+                  void navigate({ to: "/announcements", search: { template: "base", lang: hit.language } })
+                  return
+                }
                 setPendingTextJump({ id: leaf, language: hit.language })
                 void navigate({ to: "/translations", search: {} })
               }}

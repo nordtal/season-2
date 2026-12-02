@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
-import { useNavigate, useSearch } from "@tanstack/react-router"
+import { Navigate, useNavigate, useSearch } from "@tanstack/react-router"
+
+import { TEMPLATE_ID } from "@/lib/announcements"
 
 import { DOCUMENT_LEAF } from "@/lib/settings-tree"
 import { useDocuments, useMessageTexts } from "@/lib/queries"
@@ -35,14 +37,14 @@ export function TranslationsPage() {
       void navigate({ search: (kept) => ({ ...kept, ...next }), replace: options?.replace }),
     [navigate],
   )
+  // The announcement template has one home, under Announcements, so an old link to it lands there.
+  if (state.document === TEMPLATE_ID) return <Navigate to="/announcements" search={{ template: "base" }} replace />
   return (
     <Translations
       service={service}
       onService={(next) => void navigate({ search: (kept) => ({ ...kept, service: next }), replace: true })}
       state={state}
       onState={onState}
-      onOpenAnnouncement={(id) => void navigate({ to: "/announcements", search: { announcement: id } })}
-      onOpenTemplate={(id) => void navigate({ to: "/announcements", search: { template: id } })}
     />
   )
 }
@@ -56,15 +58,11 @@ export function Translations({
   onService,
   state,
   onState,
-  onOpenAnnouncement,
-  onOpenTemplate,
 }: {
   service: string | undefined
   onService: (service: string | undefined) => void
   state: TranslationsState
   onState: (next: TranslationsState, options?: { replace?: boolean }) => void
-  onOpenAnnouncement?: (id: number) => void
-  onOpenTemplate?: (id: number | "base") => void
 }) {
   const texts = useMessageTexts()
   const documents = useDocuments()
@@ -97,8 +95,6 @@ export function Translations({
             state={state}
             onState={onState}
             target={target}
-            onOpenAnnouncement={onOpenAnnouncement}
-            onOpenTemplate={onOpenTemplate}
           />
         )}
       </QueryState>

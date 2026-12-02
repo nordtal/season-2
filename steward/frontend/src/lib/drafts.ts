@@ -10,6 +10,8 @@ export const DOCUMENTS_FILE = "documents"
 
 const STORAGE_KEY = "steward.drafts.v1"
 let account: string | undefined
+/** Whether `sessionStorage` holds every draft, so a reload brings them back. */
+let stored = true
 
 const drafts = new Map<string, Record<string, unknown>>()
 const revisions = new Map<string, string>()
@@ -48,6 +50,7 @@ function restoreDrafts() {
 
 function writeStorage() {
   if (typeof window === "undefined") return
+  stored = drafts.size === 0
   try {
     if (account === undefined || drafts.size === 0) {
       window.sessionStorage.removeItem(STORAGE_KEY)
@@ -56,6 +59,7 @@ function writeStorage() {
         STORAGE_KEY,
         JSON.stringify({ account, drafts: Object.fromEntries(drafts), revisions: Object.fromEntries(revisions) }),
       )
+      stored = true
     }
   } catch {
     // Ignore storage quota or privacy-mode failures; in-memory drafts still hold for the session.
@@ -248,9 +252,17 @@ export function resetDrafts() {
   changed()
 }
 
+/**
+ * Whether leaving the page loses a draft. Drafts that `sessionStorage` holds come back after a reload, so only drafts
+ * it could not take ask first.
+ */
+export function leavingLosesDrafts(): boolean {
+  return drafts.size > 0 && !stored
+}
+
 if (typeof window !== "undefined") {
   window.addEventListener("beforeunload", (event) => {
-    if (drafts.size === 0) return
+    if (!leavingLosesDrafts()) return
     event.preventDefault()
     event.returnValue = ""
   })

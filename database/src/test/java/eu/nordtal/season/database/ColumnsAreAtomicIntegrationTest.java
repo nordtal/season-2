@@ -26,6 +26,7 @@ class ColumnsAreAtomicIntegrationTest {
             "game_catalogue.catalogue",
             "game_catalogue.datapacks",
             "guild_channels.channels",
+            "guild_roles.roles",
             "setting_group.defaults",
             "setting_group.environment",
             "setting_group.problem",

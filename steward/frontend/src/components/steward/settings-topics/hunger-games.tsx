@@ -1,6 +1,8 @@
 import { PlusIcon, TrashIcon } from "@/components/ui/icons"
 
 import { FormSection } from "@/components/steward/form-section"
+import { Vec3Field } from "@/components/steward/settings-kit/coordinates"
+import { DistancesSection } from "@/components/steward/settings-kit/distances-section"
 import { NumberBox, NumberSetting, StringListSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { ListEditor } from "@/components/steward/settings-kit/list-editor"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
@@ -49,15 +51,17 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
         <NumberSetting group={config} path="spawn-tower-height" unit={blocks} />
       </FormSection>
       <FormSection title={config.node("lobby").label} columns={3}>
-        <NumberSetting group={config} path="lobby.x" width="full" />
-        <NumberSetting group={config} path="lobby.y" width="full" />
-        <NumberSetting group={config} path="lobby.z" width="full" />
+        <Vec3Field group={config} x="lobby.x" y="lobby.y" z="lobby.z" className="sm:col-span-2 lg:col-span-3" />
         <NumberSetting group={config} path="lobby.broadcast-interval-seconds" unit={seconds} />
         <NumberSetting group={config} path="lobby.map-grid-columns" />
         <NumberSetting group={config} path="lobby.map-grid-rows" />
-        <NumberSetting group={config} path="lobby.map-frame-origin-x" width="full" />
-        <NumberSetting group={config} path="lobby.map-frame-origin-y" width="full" />
-        <NumberSetting group={config} path="lobby.map-frame-origin-z" width="full" />
+        <Vec3Field
+          group={config}
+          x="lobby.map-frame-origin-x"
+          y="lobby.map-frame-origin-y"
+          z="lobby.map-frame-origin-z"
+          className="sm:col-span-2 lg:col-span-3"
+        />
       </FormSection>
       <FormSection title={config.node("loot-points").label} columns={1}>
         <div className="flex flex-col gap-2">
@@ -176,10 +180,7 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
           })}
         </div>
       </FormSection>
-      <FormSection title={distances.group.schema.label || t("steward.settings-kit.hg-distances")} columns={2}>
-        <NumberSetting group={distances} path="view-distance" />
-        <NumberSetting group={distances} path="simulation-distance" />
-      </FormSection>
+      <DistancesSection group={distances} />
     </SettingsWorkspace>
   )
 }

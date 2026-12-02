@@ -94,8 +94,24 @@ public interface SettingsEditor {
     @Name("Environment override")
     MessageRef envOverride();
 
+    @Name("Environment override with variable")
+    MessageRef envOverrideVar(@Arg("variable") @Example("NORDTAL_SMP_VIEW_DISTANCE") String variable);
+
+    @Name("Environment override with variable and saved value")
+    MessageRef envOverrideSaved(
+            @Arg("variable") @Example("NORDTAL_SMP_VIEW_DISTANCE") String variable,
+            @Arg("saved") @Example("10") String saved);
+
     @Name("Environment override tip")
     MessageRef envOverrideTip();
+
+    @Name("Environment override variable tip")
+    MessageRef envOverrideVarTip(@Arg("variable") @Example("NORDTAL_SMP_VIEW_DISTANCE") String variable);
+
+    @Name("Environment override saved value tip")
+    MessageRef envOverrideSavedTip(
+            @Arg("variable") @Example("NORDTAL_SMP_VIEW_DISTANCE") String variable,
+            @Arg("saved") @Example("10") String saved);
 
     @Name("Environment override badge")
     MessageRef envShort();

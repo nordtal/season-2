@@ -53,6 +53,7 @@ function writeStorage() {
 
 function notify() {
   dirty = [...drafts.keys()]
+  allDraftsSnapshot = new Map(drafts)
   listeners.forEach((listener) => listener())
 }
 
@@ -167,6 +168,13 @@ export function draftValue(file: string, key: string): unknown {
 export function useDirtyFiles(): string[] {
   return useSyncExternalStore(subscribe, () => dirty)
 }
+
+/** Snapshot of all current drafts by file id, for cross-topic change counts and batch saves. */
+export function useAllDrafts(): ReadonlyMap<string, Record<string, unknown>> {
+  return useSyncExternalStore(subscribe, () => allDraftsSnapshot)
+}
+
+let allDraftsSnapshot: ReadonlyMap<string, Record<string, unknown>> = new Map()
 
 export function setOpened(file: string, branch: string, open: boolean) {
   opened.set(file, { ...opened.get(file), [branch]: open })

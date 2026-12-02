@@ -36,6 +36,27 @@ final class JdbiSettingStore implements SettingStore {
             final String defaults,
             final List<String> environment,
             final boolean live) {
+        publishDetailed(
+                service,
+                name,
+                schema,
+                defaults,
+                environment.stream()
+                        .map(path -> new EnvOverride(path, "", null))
+                        .toList(),
+                live);
+    }
+
+    @Override
+    public void publishDetailed(
+            final String service,
+            final String name,
+            final String schema,
+            final String defaults,
+            final List<EnvOverride> environmentOverrides,
+            final boolean live) {
+        final List<String> environment =
+                environmentOverrides.stream().map(EnvOverride::path).toList();
         jdbi.useTransaction(handle -> {
             handle.createUpdate("""
                             INSERT INTO setting_group (service, name, schema, defaults, environment, live, problem, published)
@@ -52,8 +73,30 @@ final class JdbiSettingStore implements SettingStore {
                     .bindArray("environment", String.class, environment)
                     .bind("live", live)
                     .execute();
+            replaceGroupEnv(handle, service, name, environmentOverrides);
             signal(handle, Channel.SETTING_META, service);
         });
+    }
+
+    private static void replaceGroupEnv(
+            final Handle handle, final String service, final String name, final List<EnvOverride> overrides) {
+        handle.createUpdate("DELETE FROM setting_group_env WHERE service = :service AND name = :name")
+                .bind("service", service)
+                .bind("name", name)
+                .execute();
+        for (final EnvOverride override : overrides) {
+            handle.createUpdate("""
+                            INSERT INTO setting_group_env (service, name, path, variable, value)
+                            VALUES (:service, :name, :path, :variable, :value)
+                            ON CONFLICT (service, name, path) DO UPDATE
+                                SET variable = excluded.variable, value = excluded.value""")
+                    .bind("service", service)
+                    .bind("name", name)
+                    .bind("path", override.path())
+                    .bind("variable", override.variable())
+                    .bind("value", override.value())
+                    .execute();
+        }
     }
 
     @Override
@@ -75,6 +118,21 @@ final class JdbiSettingStore implements SettingStore {
     @Override
     public void reportConsumer(
             final String service, final String name, final String consumer, final List<String> environment) {
+        reportConsumerDetailed(
+                service,
+                name,
+                consumer,
+                environment.stream()
+                        .map(path -> new EnvOverride(path, "", null))
+                        .toList());
+    }
+
+    @Override
+    public void reportConsumerDetailed(
+            final String service,
+            final String name,
+            final String consumer,
+            final List<EnvOverride> environmentOverrides) {
         jdbi.useTransaction(handle -> {
             handle.createUpdate("""
                             INSERT INTO setting_group_consumer (service, name, consumer, problem, reported)
@@ -92,15 +150,18 @@ final class JdbiSettingStore implements SettingStore {
                     .bind("name", name)
                     .bind("consumer", consumer)
                     .execute();
-            for (final String path : environment) {
+            for (final EnvOverride override : environmentOverrides) {
                 handle.createUpdate("""
-                                INSERT INTO setting_group_consumer_env (service, name, consumer, path)
-                                VALUES (:service, :name, :consumer, :path)
-                                ON CONFLICT (service, name, consumer, path) DO NOTHING""")
+                                INSERT INTO setting_group_consumer_env (service, name, consumer, path, variable, value)
+                                VALUES (:service, :name, :consumer, :path, :variable, :value)
+                                ON CONFLICT (service, name, consumer, path) DO UPDATE
+                                    SET variable = excluded.variable, value = excluded.value""")
                         .bind("service", service)
                         .bind("name", name)
                         .bind("consumer", consumer)
-                        .bind("path", path)
+                        .bind("path", override.path())
+                        .bind("variable", override.variable())
+                        .bind("value", override.value())
                         .execute();
             }
             signal(handle, Channel.SETTING_META, service);
@@ -167,14 +228,23 @@ final class JdbiSettingStore implements SettingStore {
         if (groups.isEmpty()) {
             return groups;
         }
-        final Map<String, List<String>> envByGroup = new java.util.HashMap<>();
-        handle.createQuery(
-                        "SELECT DISTINCT service, name, path FROM setting_group_consumer_env ORDER BY service, name, path")
-                .map((rows, ctx) ->
-                        new String[] {rows.getString("service") + "/" + rows.getString("name"), rows.getString("path")})
-                .forEach(pair -> envByGroup
-                        .computeIfAbsent(pair[0], ignored -> new java.util.ArrayList<>())
-                        .add(pair[1]));
+        final Map<String, Map<String, EnvOverride>> overridesByGroup = new java.util.HashMap<>();
+        handle.createQuery("SELECT service, name, path, variable, value FROM setting_group_env"
+                        + " ORDER BY service, name, path")
+                .map((rows, ctx) -> Map.entry(
+                        rows.getString("service") + "/" + rows.getString("name"),
+                        new EnvOverride(rows.getString("path"), rows.getString("variable"), rows.getString("value"))))
+                .forEach(entry -> overridesByGroup
+                        .computeIfAbsent(entry.getKey(), ignored -> new java.util.TreeMap<>())
+                        .put(entry.getValue().path(), entry.getValue()));
+        handle.createQuery("SELECT service, name, path, variable, value FROM setting_group_consumer_env"
+                        + " ORDER BY service, name, path, consumer")
+                .map((rows, ctx) -> Map.entry(
+                        rows.getString("service") + "/" + rows.getString("name"),
+                        new EnvOverride(rows.getString("path"), rows.getString("variable"), rows.getString("value"))))
+                .forEach(entry -> overridesByGroup
+                        .computeIfAbsent(entry.getKey(), ignored -> new java.util.TreeMap<>())
+                        .putIfAbsent(entry.getValue().path(), entry.getValue()));
         final Map<String, List<String>> problemByGroup = new java.util.HashMap<>();
         handle.createQuery("SELECT service, name, consumer, problem FROM setting_group_consumer"
                         + " WHERE problem IS NOT NULL ORDER BY service, name, consumer")
@@ -186,22 +256,22 @@ final class JdbiSettingStore implements SettingStore {
                         .computeIfAbsent(pair[0], ignored -> new java.util.ArrayList<>())
                         .add(pair[1]));
         return groups.stream()
-                .map(group -> mergeConsumerState(group, envByGroup, problemByGroup))
+                .map(group -> mergeConsumerState(group, overridesByGroup, problemByGroup))
                 .toList();
     }
 
     private static Group mergeConsumerState(
             final Group group,
-            final Map<String, List<String>> envByGroup,
+            final Map<String, Map<String, EnvOverride>> overridesByGroup,
             final Map<String, List<String>> problemByGroup) {
         final String key = group.service() + "/" + group.name();
-        final List<String> extraEnv = envByGroup.getOrDefault(key, List.of());
+        final Map<String, EnvOverride> groupOverrides = overridesByGroup.getOrDefault(key, Map.of());
         final List<String> consumerProblems = problemByGroup.getOrDefault(key, List.of());
-        if (extraEnv.isEmpty() && consumerProblems.isEmpty()) {
+        if (groupOverrides.isEmpty() && consumerProblems.isEmpty()) {
             return group;
         }
         final java.util.Set<String> mergedEnv = new java.util.TreeSet<>(group.environment());
-        mergedEnv.addAll(extraEnv);
+        mergedEnv.addAll(groupOverrides.keySet());
         final List<String> allProblems = new java.util.ArrayList<>();
         if (group.problem() != null && !group.problem().isBlank()) {
             allProblems.add(group.problem());
@@ -216,7 +286,8 @@ final class JdbiSettingStore implements SettingStore {
                 List.copyOf(mergedEnv),
                 group.live(),
                 mergedProblem,
-                group.published());
+                group.published(),
+                List.copyOf(groupOverrides.values()));
     }
 
     @Override

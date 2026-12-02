@@ -13,6 +13,7 @@ import com.google.gson.JsonObject;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.messages.MessageRef;
+import eu.nordtal.season.settings.Environment;
 import eu.nordtal.season.settings.Group;
 import eu.nordtal.season.settings.MemorySettingStore;
 import eu.nordtal.season.steward.texts.RequestRefused;
@@ -120,6 +121,27 @@ class SettingsDocumentTest {
                     assertThrows(RequestRefused.class, () -> document.rowsFor(changes), refusal.getKey());
             assertEquals(refusal.getValue(), refused.why(), refusal.getKey());
         }
+    }
+
+    @Test
+    void environmentOverridesExposeNonSecretRuntimeValuesAndVariableNamesWhileMaskingSecrets() throws Exception {
+        final Map<String, String> env = Map.of(
+                "NORDTAL_SMP_EXAMPLE_MAX_PLAYERS", "42",
+                "NORDTAL_SMP_EXAMPLE_TOKEN", "super-secret-token");
+        store.settings("smp", Environment.of("NORDTAL_SMP").reading(env::get)).load(EXAMPLE);
+        final SettingStore.Group group = store.group("smp", "example").orElseThrow();
+        final SettingsDocument.Document doc =
+                SettingsDocument.of(group, List.of(), NAMES::get).document();
+
+        final SettingsDocument.EnvOverride maxPlayers =
+                Objects.requireNonNull(doc.environmentOverrides().get("max-players"));
+        assertEquals("NORDTAL_SMP_EXAMPLE_MAX_PLAYERS", maxPlayers.variable());
+        assertEquals(42, Objects.requireNonNull(maxPlayers.value()).getAsInt());
+
+        final SettingsDocument.EnvOverride token =
+                Objects.requireNonNull(doc.environmentOverrides().get("token"));
+        assertEquals("NORDTAL_SMP_EXAMPLE_TOKEN", token.variable());
+        assertNull(token.value(), "secret environment values must never be exposed");
     }
 
     @Test

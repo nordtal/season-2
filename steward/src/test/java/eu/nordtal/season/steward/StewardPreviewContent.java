@@ -11,6 +11,8 @@ import eu.nordtal.season.database.game.GameCatalogue;
 import eu.nordtal.season.database.game.GameDataStore;
 import eu.nordtal.season.database.guild.GuildChannel;
 import eu.nordtal.season.database.guild.GuildChannels;
+import eu.nordtal.season.database.guild.GuildRole;
+import eu.nordtal.season.database.guild.GuildRoles;
 import eu.nordtal.season.database.message.AdminBlockStore;
 import eu.nordtal.season.database.message.MessageOverrideStore;
 import eu.nordtal.season.database.npc.Dialogue;
@@ -58,6 +60,7 @@ final class StewardPreviewContent {
         seedGameCatalogue(smp);
         seedCommandTrees(postgres);
         seedGuildChannels(bot);
+        seedGuildRoles(bot);
     }
 
     private static void seedNpcMenus(final DataSource smp) {
@@ -473,5 +476,18 @@ final class StewardPreviewContent {
                                 new GuildChannel("100000000000000014", "ops-alerts", 0),
                                 new GuildChannel("100000000000000015", "start-here", 0),
                                 new GuildChannel("100000000000000016", "Voice Lounge", 2)));
+    }
+
+    private static void seedGuildRoles(final DataSource bot) {
+        GuildRoles.using(bot)
+                .publish(
+                        StandInDiscord.GUILD,
+                        List.of(
+                                new GuildRole("200000000000000001", "Admin", 0xE74C3C),
+                                new GuildRole("200000000000000002", "Donor", 0xF1C40F),
+                                new GuildRole("200000000000000003", "Access", 0x2ECC71),
+                                new GuildRole("200000000000000004", "Onboarding", 0x95A5A6),
+                                new GuildRole("200000000000000005", "English", 0x3498DB),
+                                new GuildRole("200000000000000006", "Deutsch", 0x9B59B6)));
     }
 }

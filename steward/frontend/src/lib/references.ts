@@ -1,4 +1,13 @@
-import type { ConfigReference, GameData, GameEntry, GameTag, GuildList, Person, ReferenceKind } from "@/lib/api"
+import type {
+  ConfigReference,
+  GameData,
+  GameEntry,
+  GameTag,
+  GuildList,
+  GuildRoleList,
+  Person,
+  ReferenceKind,
+} from "@/lib/api"
 import { message, t } from "@/lib/texts"
 import { sentenceOf } from "@/lib/words"
 
@@ -53,6 +62,7 @@ const NOT_GAME = new Set<ReferenceKind>([
   "DISCORD_CHANNEL",
   "DISCORD_TEXT_CHANNEL",
   "DISCORD_CATEGORY",
+  "DISCORD_ROLE",
   "DISCORD_USER",
 ])
 
@@ -241,6 +251,28 @@ export function guildChoices(
       }
     })
   return { choices, tags: [], tree: false }
+}
+
+export function guildRoleChoices(list: GuildRoleList | undefined): Choices {
+  if (!list)
+    return {
+      choices: [],
+      tags: [],
+      tree: false,
+      unavailable: t("steward.failure.loading"),
+    }
+  if (!list.available)
+    return {
+      choices: [],
+      tags: [],
+      tree: false,
+      unavailable: list.reason ? message(list.reason) : t("steward.said.guild-roles-not-listed"),
+    }
+  return {
+    choices: list.entries.map((entry) => ({ id: entry.name, name: entry.name })),
+    tags: [],
+    tree: false,
+  }
 }
 
 export function peopleChoices(people: Person[] | undefined): Choices {

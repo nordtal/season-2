@@ -2,6 +2,8 @@ package eu.nordtal.season.steward.discord;
 
 import eu.nordtal.season.database.guild.GuildChannel;
 import eu.nordtal.season.database.guild.GuildChannels;
+import eu.nordtal.season.database.guild.GuildRole;
+import eu.nordtal.season.database.guild.GuildRoles;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.steward.auth.Gate;
 import eu.nordtal.season.steward.config.WebSpec;
@@ -12,7 +14,10 @@ import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
-/** The route for the channels that discord-bot published. A failure answers 200 with {@code available: false}. */
+/**
+ * Serves the channels and roles that discord-bot published.
+ * A failure answers 200 with {@code available: false}.
+ */
 public final class DiscordApi {
 
     private static final StewardTexts.Steward.Said SAID =
@@ -20,15 +25,30 @@ public final class DiscordApi {
 
     private final WebSpec.DiscordSpec config;
     private final GuildChannels channels;
+    private final @Nullable GuildRoles roles;
 
     /** @param channels the list that discord-bot publishes */
     public DiscordApi(final WebSpec.DiscordSpec config, final GuildChannels channels) {
+        this(config, channels, null);
+    }
+
+    /**
+     * @param channels the channel list that discord-bot publishes
+     * @param roles the role list that discord-bot publishes
+     */
+    public DiscordApi(
+            final WebSpec.DiscordSpec config, final GuildChannels channels, final @Nullable GuildRoles roles) {
         this.config = config;
         this.channels = channels;
+        this.roles = roles;
     }
 
     public void channels(final Context ctx) {
         ctx.json(guild());
+    }
+
+    public void roles(final Context ctx) {
+        ctx.json(guildRoles());
     }
 
     Guild guild() {
@@ -47,6 +67,25 @@ public final class DiscordApi {
                 .orElseGet(() -> new Guild(false, SAID.channelsNotPublished(), List.of()));
     }
 
+    RoleList guildRoles() {
+        final String guildId = config.guildId();
+        if (guildId.isBlank()) {
+            return new RoleList(false, SAID.noGuildId(), List.of());
+        }
+        if (roles == null) {
+            return new RoleList(false, SAID.rolesNotPublished(), List.of());
+        }
+        final Optional<List<GuildRole>> published = roles.roles(guildId);
+        return published
+                .map(list -> new RoleList(
+                        true,
+                        null,
+                        list.stream()
+                                .map(role -> new RolePick(role.id(), role.name(), role.color()))
+                                .toList()))
+                .orElseGet(() -> new RoleList(false, SAID.rolesNotPublished(), List.of()));
+    }
+
     /**
      * The channels of the guild.
      *
@@ -61,8 +100,23 @@ public final class DiscordApi {
      */
     public record Pick(String id, String name, int type) {}
 
+    /**
+     * The roles of the guild.
+     *
+     * @param reason the reason for a missing list, absent while there is a list
+     */
+    public record RoleList(boolean available, @Nullable MessageRef reason, List<RolePick> entries) {}
+
+    /**
+     * One role of the picker, in guild order.
+     *
+     * @param color the role's RGB colour integer, or {@code 0} when default
+     */
+    public record RolePick(String id, String name, int color) {}
+
     public void register(final JavalinConfig cfg) {
-        // With Discord unreachable the route answers available: false and a typed id, not a failure.
+        // With Discord unreachable the routes answer available: false and a typed id, not a failure.
         cfg.routes.get("/api/discord/channels", this::channels, Gate.KEY_HELD);
+        cfg.routes.get("/api/discord/roles", this::roles, Gate.KEY_HELD);
     }
 }

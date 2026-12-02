@@ -13,8 +13,15 @@ public interface Forms {
     @Name("Save")
     MessageRef save();
 
+    @Name("Save all")
+    MessageRef saveAll();
+
     @Name("Changed")
     MessageRef changed(@Arg("count") @Example("3") int count);
+
+    @Name("Changed across topics")
+    MessageRef changedAcross(
+            @Arg("count") @Example("3") int count, @Arg("topics") @Example("Worlds, Spawn") String topics);
 
     @Name("Days")
     MessageRef days();
@@ -39,6 +46,9 @@ public interface Forms {
 
     @Name("Discard")
     MessageRef discard();
+
+    @Name("Discard all")
+    MessageRef discardAll();
 
     @Name("Done")
     MessageRef done();

@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils"
  */
 export function SaveBar({
   changes,
+  summaryLabel,
   saving = false,
   error,
   saveError,
@@ -28,6 +29,8 @@ export function SaveBar({
   className,
 }: {
   changes: number
+  /** Overrides the default change count label (e.g. for cross-topic unsaved changes). */
+  summaryLabel?: string
   saving?: boolean
   error?: string | null
   /** A failed save that names no field, shown without blocking a retry. */
@@ -75,7 +78,7 @@ export function SaveBar({
     >
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
         <span className="shrink-0 whitespace-nowrap text-label font-medium text-foreground tnum">
-          {t("steward.form.changed", { count: changes })}
+          {summaryLabel ?? t("steward.form.changed", { count: changes })}
         </span>
         {error ? (
           onJumpToError ? (

@@ -5,6 +5,7 @@ import {
   errorMessage,
   type ConfigChoiceLabels,
   type ConfigDocument,
+  type ConfigEnvOverride,
   type ConfigGroupSaveRequest,
   type ConfigSaved,
 } from "@/lib/api"
@@ -93,6 +94,10 @@ export type SettingGroupState<G extends GroupId> = SavableGroup & {
   differs: (path: string) => boolean
   /** Whether the host environment overrides the leaf at `path`. */
   environmentOverridden: (path: string) => boolean
+  /** Exact environment variable name and active non-secret runtime value for `path`, if overridden. */
+  envOverride: (path: string) => ConfigEnvOverride | undefined
+  /** The saved database value (or default) at `path`, unaffected by environment overrides. */
+  savedValue: (path: string) => Json | undefined
   /** Plugin-provided labels and icons for the choices at `path`, if any. */
   choiceLabels: (path: string) => ConfigChoiceLabels | undefined
   /** The broken rule the control at `path` shows, in words. */
@@ -138,8 +143,16 @@ export function useSettingGroup<G extends GroupId>(
   const values = useMemo(() => {
     const merged: JsonObject = structuredClone(stored)
     for (const [path, value] of Object.entries(draft)) put(merged, path, value)
+    const envOverrides = document?.environmentOverrides
+    if (envOverrides) {
+      for (const [path, override] of Object.entries(envOverrides)) {
+        if (override.value !== undefined && override.value !== null && isJson(override.value)) {
+          put(merged, path, override.value)
+        }
+      }
+    }
     return merged
-  }, [stored, draft])
+  }, [stored, draft, document?.environmentOverrides])
 
   const skipped = useMemo(() => new Set(document?.environment ?? []), [document])
   const savingNow = mutation.isPending || batchSaving
@@ -232,6 +245,8 @@ export function useSettingGroup<G extends GroupId>(
       return fallback !== undefined && !sameJson(valueAt(values, path), fallback)
     },
     environmentOverridden: (path) => skipped.has(leafOf(group.schema, path)),
+    envOverride: (path) => document?.environmentOverrides?.[leafOf(group.schema, path)],
+    savedValue: (path) => valueAt(stored, path),
     choiceLabels: (path) => {
       const schemaPath = path
         .split(".")

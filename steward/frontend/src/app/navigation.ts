@@ -2,6 +2,8 @@ import { TERM_ICON, type Glyph } from "@/components/steward/term-icons"
 import type { LinkProps } from "@tanstack/react-router"
 
 import { serviceGlyph } from "@/components/steward/service-name"
+import type { Service } from "@/lib/api"
+import { useServices } from "@/lib/queries"
 import { serviceTitle } from "@/lib/words"
 import { t } from "@/lib/texts"
 
@@ -28,8 +30,9 @@ export type NavGroup = {
   entries: NavEntry[]
 }
 
-/** The 14-row task sidebar: top, Network, Content, People, System. */
-export function navigation(): NavGroup[] {
+/** The task sidebar: top, Network (plus configured game modes), Content, People, System. */
+export function navigation(services?: readonly Pick<Service, "service">[]): NavGroup[] {
+  const hasHungerGames = services?.some((row) => row.service === "hunger-games") ?? false
   return [
     {
       id: "top",
@@ -92,6 +95,20 @@ export function navigation(): NavGroup[] {
           shortcut: "g m",
           keywords: ["smp", "survival", "console", "plugins", "settings"],
         },
+        ...(hasHungerGames
+          ? [
+              {
+                id: "service-hunger-games",
+                label: serviceTitle("hunger-games"),
+                to: "/services/$name" as const,
+                params: { name: "hunger-games" },
+                note: t("steward.shell.service-note", { name: serviceTitle("hunger-games") }),
+                icon: serviceGlyph("hunger-games"),
+                service: "hunger-games",
+                keywords: ["hunger games", "hunger-games", "hg", "event", "console", "plugins", "settings"],
+              },
+            ]
+          : []),
         {
           id: "service-limbo",
           label: serviceTitle("limbo"),
@@ -210,7 +227,8 @@ export function navigation(): NavGroup[] {
 }
 
 export function useNavigation(): NavGroup[] {
-  return navigation()
+  const services = useServices()
+  return navigation(services.data?.services)
 }
 
 /** Resolves a TanStack Router path template and its params into a concrete pathname. */

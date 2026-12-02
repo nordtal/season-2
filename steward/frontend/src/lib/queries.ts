@@ -22,6 +22,7 @@ import {
   type RemovalAsked,
   type AgentState,
   type GuildList,
+  type GuildRoleList,
   type Host,
   type Me,
   type Metrics,
@@ -407,6 +408,19 @@ export function useGuildChannels(enabled = true) {
   return useQuery({
     queryKey: keys.guildChannels,
     queryFn: () => api<GuildList>("/api/discord/channels"),
+    staleTime: 5 * 60 * SECOND,
+    refetchOnWindowFocus: false,
+    enabled,
+  })
+}
+
+/**
+ * The guild's roles. Fresh for five minutes with no refetch on focus.
+ */
+export function useGuildRoles(enabled = true) {
+  return useQuery({
+    queryKey: keys.guildRoles,
+    queryFn: () => api<GuildRoleList>("/api/discord/roles"),
     staleTime: 5 * 60 * SECOND,
     refetchOnWindowFocus: false,
     enabled,

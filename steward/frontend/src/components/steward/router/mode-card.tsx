@@ -1,3 +1,4 @@
+import { CaretRightIcon } from "@/components/ui/icons"
 import { useState } from "react"
 import { Link } from "@tanstack/react-router"
 
@@ -84,8 +85,13 @@ function ModeRow({
         <ServiceIcon service={name} className={cn("size-5 shrink-0", !active && "text-muted-foreground")} />
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex items-center gap-2">
-            <Link to="/services/$name" params={{ name }} className="font-medium hover:underline">
-              {modeName(mode)}
+            <Link
+              to="/services/$name"
+              params={{ name }}
+              className="inline-flex items-center gap-1 rounded-sm font-medium text-foreground underline-offset-4 hover:text-primary-text hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <span>{modeName(mode)}</span>
+              <CaretRightIcon aria-hidden className="size-3.5 text-muted-foreground" />
             </Link>
             {active ? <Badge variant="secondary">{t("steward.router.active")}</Badge> : null}
           </div>

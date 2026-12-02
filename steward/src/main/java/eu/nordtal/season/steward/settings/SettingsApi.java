@@ -84,6 +84,7 @@ public final class SettingsApi {
             @Nullable String problem,
             String revision,
             List<String> environment,
+            String environmentHash,
             String schemaHash,
             String defaultsHash) {}
 
@@ -104,6 +105,7 @@ public final class SettingsApi {
                         SettingsDocument.revisionOf(
                                 stored.getOrDefault(group.service() + "/" + group.name(), List.of())),
                         group.environment().stream().sorted().toList(),
+                        Sha256.hex(group.environmentOverrides().toString()),
                         Sha256.hex(group.schema()),
                         Sha256.hex(group.defaults())))
                 .toList();

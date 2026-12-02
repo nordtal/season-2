@@ -61,14 +61,18 @@ public final class DatabaseSettings implements Settings {
     public <T> Setting<T> load(final Group<T> group) throws SettingsException {
         final String owner = group.network() ? SettingStore.NETWORK : service;
         final JsonObject defaults = defaultsOf(group);
-        final List<String> held = environment.applyTo(group, SpecJson.read(defaults, group.spec()));
+        final List<SettingStore.EnvOverride> held =
+                environment.applyDetailed(group, SpecJson.read(defaults, group.spec())).stream()
+                        .map(override ->
+                                new SettingStore.EnvOverride(override.path(), override.variable(), override.value()))
+                        .toList();
         try {
             if (!group.network() || SettingStore.STEWARD.equals(service)) {
-                store.publish(
+                store.publishDetailed(
                         owner, group.name(), SpecJson.schema(group.spec()), defaults.toString(), held, group.live());
             }
             if (group.network()) {
-                store.reportConsumer(owner, group.name(), service, held);
+                store.reportConsumerDetailed(owner, group.name(), service, held);
             }
         } catch (final RuntimeException unreachable) {
             throw new SettingsException(group.name() + ": not published: " + unreachable.getMessage(), unreachable);

@@ -25,14 +25,21 @@ describe("the settings sidebar", () => {
   it("lists every group directly by name without repeating Nordtal's mark", async () => {
     vi.stubGlobal(
       "fetch",
-      backend({ "smp/wheel": documentOf("smp/wheel"), "smp/milestones": documentOf("smp/milestones") }, [smp()]),
+      backend(
+        {
+          "smp/wheel": documentOf("smp/wheel"),
+          "smp/milestones": documentOf("smp/milestones"),
+          "smp/border": documentOf("smp/border"),
+        },
+        [smp()],
+      ),
     )
 
     draw(<Settings service="smp" />)
 
     await screen.findByRole("button", { name: "Wheel" })
-    expect(navLines()).toEqual(["Milestones", "Wheel"])
-    for (const name of ["Milestones", "Wheel"]) {
+    expect(navLines()).toEqual(["Border", "Milestones", "Wheel"])
+    for (const name of ["Border", "Milestones", "Wheel"]) {
       const row = screen.getByRole("button", { name })
       expect(row.hasAttribute("aria-expanded")).toBe(false)
       expect(row.querySelector("img")).toBeNull()
@@ -74,6 +81,7 @@ describe("the settings sidebar", () => {
         "smp/worlds": documentOf("smp/worlds", { "world-nether": "underworld" }),
         "smp/distances": documentOf("smp/distances", { "view-distance": 6, "simulation-distance": 4 }),
         "smp/wheel": documentOf("smp/wheel"),
+        "smp/border": documentOf("smp/border"),
       }),
     )
 
@@ -84,16 +92,16 @@ describe("the settings sidebar", () => {
     expect(screen.getByRole("button", { name: "Wheel" }).textContent?.trim()).toBe("Wheel")
   })
 
-  it("opens a hand-crafted topic workspace when a topic is clicked", async () => {
+  it("omits the topic sidebar when a service has only one topic and no plugin files", async () => {
     vi.stubGlobal("fetch", backend({ "smp/worlds": { ...documentOf("smp/worlds"), live: false } }))
 
     draw(<Settings service="smp" />)
-    fireEvent.click(await screen.findByRole("button", { name: "Worlds and distances" }))
 
     expect(await screen.findByRole("heading", { name: "Worlds and distances" })).toBeTruthy()
+    expect(screen.queryByRole("navigation", { name: "Files" })).toBeNull()
   })
 
-  it("lists the groups the same way when no descriptor answers", async () => {
+  it("uses a compact top segmented switcher when a service has exactly two items", async () => {
     vi.stubGlobal(
       "fetch",
       backend({ "smp/wheel": documentOf("smp/wheel"), "smp/milestones": documentOf("smp/milestones") }),
@@ -101,8 +109,10 @@ describe("the settings sidebar", () => {
 
     draw(<Settings service="smp" />)
 
-    await screen.findByRole("button", { name: "Wheel" })
-    expect(navLines()).toEqual(["Milestones", "Wheel"])
-    expect(screen.getByRole("button", { name: "Wheel" }).querySelector("img")).toBeNull()
+    const switcher = await screen.findByRole("radiogroup", { name: "Files" })
+    expect(switcher).toBeTruthy()
+    expect(screen.queryByRole("navigation", { name: "Files" })).toBeNull()
+    fireEvent.click(screen.getByRole("radio", { name: "Wheel" }))
+    expect(await screen.findByRole("heading", { name: "Wheel" })).toBeTruthy()
   })
 })

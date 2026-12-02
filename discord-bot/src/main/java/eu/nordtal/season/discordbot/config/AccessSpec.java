@@ -94,6 +94,7 @@ public interface AccessSpec {
         @Name("Role name")
         @Key("role-name")
         @NoExplanationNeeded
+        @Refers(value = Refers.To.DISCORD_ROLE, optional = true)
         default String roleName() {
             return "";
         }
@@ -177,6 +178,7 @@ public interface AccessSpec {
         @Name("Access role")
         @Key("access")
         @NoExplanationNeeded
+        @Refers(Refers.To.DISCORD_ROLE)
         default String access() {
             return "Access";
         }
@@ -189,6 +191,7 @@ public interface AccessSpec {
         @Name("Donor role")
         @Key("donor")
         @NoExplanationNeeded
+        @Refers(Refers.To.DISCORD_ROLE)
         default String donor() {
             return "Donor";
         }
@@ -201,6 +204,7 @@ public interface AccessSpec {
         @Name("Admin role")
         @Key("admin")
         @NoExplanationNeeded
+        @Refers(Refers.To.DISCORD_ROLE)
         default String admin() {
             return "Admin";
         }

@@ -47,6 +47,7 @@ export const keys = {
   agent: ["agent"] as const,
   config: (file: string) => ["config", file] as const,
   guildChannels: ["guild-channels"] as const,
+  guildRoles: ["guild-roles"] as const,
   announcements: ["announcements"] as const,
   messageTexts: ["message-texts"] as const,
   translationBlocks: ["translation-blocks"] as const,

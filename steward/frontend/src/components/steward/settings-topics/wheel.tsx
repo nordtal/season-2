@@ -3,13 +3,14 @@ import { useState } from "react"
 
 import { FormSection } from "@/components/steward/form-section"
 import { EnchantmentBadges, ItemIcon, ItemLines, itemTip, useItemDetails } from "@/components/steward/game-item"
+import { CaptureNoticeScope } from "@/components/steward/game-groups/in-game-capture"
 import { chance } from "@/components/steward/game-groups/model"
 import { PackState } from "@/components/steward/game-groups/pack-state"
 import { TakeInButton } from "@/components/steward/game-groups/take-in"
 import { TakePosition } from "@/components/steward/game-groups/take-position"
 import { NumberBox, NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { ListEditor } from "@/components/steward/settings-kit/list-editor"
-import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
+import { MasterDetailEditor } from "@/components/steward/settings-kit/master-detail-editor"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { ReferencePicker } from "@/components/steward/reference-picker"
@@ -28,15 +29,17 @@ export function WheelSettings({ title, focus }: TopicViewProps) {
   const wheel = useSettingGroup("smp/wheel")
   return (
     <SettingsWorkspace title={title} groups={[wheel]} focus={focus}>
-      <FormSection title={t("steward.game.pack")} columns={1}>
-        <PackState />
-      </FormSection>
-      <FormSection title={wheel.node("wheel-blocks").label} columns={1}>
-        <WheelBlocks wheel={wheel} />
-      </FormSection>
-      <FormSection title={wheel.node("wheel-prizes").label} columns={1}>
-        <WheelPrizes wheel={wheel} />
-      </FormSection>
+      <CaptureNoticeScope>
+        <FormSection title={t("steward.game.pack")} columns={1}>
+          <PackState />
+        </FormSection>
+        <FormSection title={wheel.node("wheel-blocks").label} columns={1}>
+          <WheelBlocks wheel={wheel} />
+        </FormSection>
+        <FormSection title={wheel.node("wheel-prizes").label} columns={1}>
+          <WheelPrizes wheel={wheel} />
+        </FormSection>
+      </CaptureNoticeScope>
     </SettingsWorkspace>
   )
 }
@@ -191,7 +194,7 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
     )
   }
   return (
-    <ListInspector
+    <MasterDetailEditor
       id={fieldId(wheel.id, "wheel-prizes")}
       label={wheel.node("wheel-prizes").label}
       rows={rows}
@@ -282,6 +285,6 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
         <TextSetting group={wheel} path={at("structure")} mono width="full" className="col-span-2" />
         <TextSetting group={wheel} path={at("data")} mono width="full" className="col-span-2" />
       </div>
-    </ListInspector>
+    </MasterDetailEditor>
   )
 }

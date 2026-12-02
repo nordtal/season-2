@@ -16,6 +16,12 @@ export type GuildList = {
   entries: GuildEntry[]
 }
 
+export type GuildRoleList = {
+  available: boolean
+  reason?: MessageRef
+  entries: GuildRoleEntry[]
+}
+
 export type Me = {
   signedIn: boolean
   id?: string
@@ -667,6 +673,7 @@ export type ConfigLocation = {
   writable: boolean
   overrides: Record<string, unknown>
   environment: string[]
+  environmentOverrides: Record<string, ConfigEnvOverride>
 }
 
 export type ConfigDocument = {
@@ -682,6 +689,7 @@ export type ConfigDocument = {
   values: Record<string, unknown>
   overriddenPaths: string[]
   environment: string[]
+  environmentOverrides: Record<string, ConfigEnvOverride>
   choiceLabels?: Record<string, ConfigChoiceLabels>
 }
 
@@ -908,6 +916,12 @@ export type GuildEntry = {
   id: string
   name: string
   type: number
+}
+
+export type GuildRoleEntry = {
+  id: string
+  name: string
+  color: number
 }
 
 export type SecurityKey = {
@@ -1452,6 +1466,11 @@ export type ReloadOutcome = {
   message: MessageRef
 }
 
+export type ConfigEnvOverride = {
+  variable: string
+  value?: unknown
+}
+
 export type ConfigChoiceLabels = {
   names?: Record<string, string>
   icons?: Record<string, string>
@@ -1929,6 +1948,7 @@ export type ReferenceKind =
   | "DISCORD_CHANNEL"
   | "DISCORD_TEXT_CHANNEL"
   | "DISCORD_CATEGORY"
+  | "DISCORD_ROLE"
   | "DISCORD_USER"
   | "WORLD"
 

@@ -5,15 +5,16 @@ import { Field } from "@/components/steward/field"
 import { FormSection } from "@/components/steward/form-section"
 import { EnchantmentBadges, ItemIcon, itemTip, useItemDetails } from "@/components/steward/game-item"
 import { AreaEditorPanel, type LiveDraft } from "@/components/steward/game-groups/border-editor"
+import { CaptureNoticeScope } from "@/components/steward/game-groups/in-game-capture"
 import { availableWorlds3d, shapesFrom3d, withShapes3d } from "@/components/steward/game-groups/model"
 import { AddPicker } from "@/components/steward/game-groups/parts"
 import { TakeInButton } from "@/components/steward/game-groups/take-in"
-import { TakePosition } from "@/components/steward/game-groups/take-position"
 import { ListRow } from "@/components/steward/list-row"
 import { Segmented } from "@/components/steward/segmented"
+import { PositionField } from "@/components/steward/settings-kit/coordinates"
 import { NumberBox, NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { ListEditor } from "@/components/steward/settings-kit/list-editor"
-import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
+import { MasterDetailEditor } from "@/components/steward/settings-kit/master-detail-editor"
 import {
   PlanView,
   type PlanMarker,
@@ -43,17 +44,19 @@ export function DuelsSettings({ title, focus }: TopicViewProps) {
   const worlds = useSettingGroup("smp/worlds")
   return (
     <SettingsWorkspace title={title} groups={[duels]} focus={focus}>
-      <DuelsPlan duels={duels} configuredWorlds={worlds.values} />
-      <FormSection title={t("steward.settings-kit.duels-spots")} columns={1}>
-        <div className="flex flex-col gap-6">
-          <SpotBlock duels={duels} path="fighter-start-first" />
-          <SpotBlock duels={duels} path="fighter-start-second" />
-          <SpotBlock duels={duels} path="exit" />
-        </div>
-      </FormSection>
-      <FormSection title={duels.node("duel-kits").label} columns={1}>
-        <DuelKits duels={duels} />
-      </FormSection>
+      <CaptureNoticeScope>
+        <DuelsPlan duels={duels} configuredWorlds={worlds.values} />
+        <FormSection title={t("steward.settings-kit.duels-spots")} columns={1}>
+          <div className="flex flex-col gap-6">
+            <SpotBlock duels={duels} path="fighter-start-first" />
+            <SpotBlock duels={duels} path="fighter-start-second" />
+            <SpotBlock duels={duels} path="exit" />
+          </div>
+        </FormSection>
+        <FormSection title={duels.node("duel-kits").label} columns={1}>
+          <DuelKits duels={duels} />
+        </FormSection>
+      </CaptureNoticeScope>
     </SettingsWorkspace>
   )
 }
@@ -364,31 +367,17 @@ function SpotBlock({ duels, path }: { duels: SettingGroupState<"smp/duels">; pat
   const locked = duels.environmentOverridden(path)
   const fields = SPOT_PATHS[path]
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-border p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-label font-medium text-foreground">{duels.node(path).label}</h3>
-        <TakePosition
-          shape="spot"
-          disabled={!duels.writable || locked}
-          onTaken={(taken) => {
-            duels.write(fields.world, taken.world)
-            duels.write(fields.x, taken.x)
-            duels.write(fields.y, taken.y)
-            duels.write(fields.z, taken.z)
-            duels.write(fields.yaw, taken.yaw)
-            duels.write(fields.pitch, taken.pitch)
-          }}
-        />
-      </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <ReferenceSetting group={duels} path={fields.world} width="full" className="sm:col-span-3 lg:col-span-2" />
-        <NumberSetting group={duels} path={fields.x} width="full" />
-        <NumberSetting group={duels} path={fields.y} width="full" />
-        <NumberSetting group={duels} path={fields.z} width="full" />
-        <NumberSetting group={duels} path={fields.yaw} width="full" unit={t("steward.settings-kit.unit-degrees")} />
-        <NumberSetting group={duels} path={fields.pitch} width="full" unit={t("steward.settings-kit.unit-degrees")} />
-      </div>
-    </div>
+    <PositionField
+      group={duels}
+      heading={duels.node(path).label}
+      world={fields.world}
+      x={fields.x}
+      y={fields.y}
+      z={fields.z}
+      yaw={fields.yaw}
+      pitch={fields.pitch}
+      locked={locked}
+    />
   )
 }
 
@@ -530,7 +519,7 @@ function DuelKits({ duels }: { duels: SettingGroupState<"smp/duels"> }) {
   }
 
   return (
-    <ListInspector
+    <MasterDetailEditor
       id={fieldId(duels.id, "duel-kits")}
       label={duels.node("duel-kits").label}
       rows={rows}
@@ -632,6 +621,6 @@ function DuelKits({ duels }: { duels: SettingGroupState<"smp/duels"> }) {
           )}
         </div>
       ) : null}
-    </ListInspector>
+    </MasterDetailEditor>
   )
 }

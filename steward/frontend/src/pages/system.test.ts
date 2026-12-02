@@ -19,6 +19,7 @@ function location(
     writable: true,
     overrides,
     environment,
+    environmentOverrides: {},
   }
 }
 

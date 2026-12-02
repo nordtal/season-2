@@ -15,6 +15,8 @@ export type SearchableSetting = {
   explanation: string
   valueText: string
   environmentOverridden?: boolean
+  envVariable?: string
+  changed?: boolean
   /** The labels of the nested groups above the setting, outermost first. */
   trail: string[]
   /** The localized title of the settings topic that edits this group, if any. */
@@ -40,6 +42,7 @@ export function entryHaystack(entry: SearchableSetting): string {
   const parts = [entry.label, entry.path, ...entry.trail]
   if (entry.topicTitle) parts.push(entry.topicTitle)
   if (entry.explanation) parts.push(entry.explanation)
+  if (entry.envVariable) parts.push(entry.envVariable)
   if (entry.valueText) parts.push(entry.valueText)
   return parts.join("\n").toLowerCase()
 }
@@ -56,9 +59,14 @@ export type ConfigSettingsHit = {
   entry: SearchableSetting
 }
 
-/** Finds the settings of the listed groups. A setting's value is its group's change, else its default. */
-export function searchAcross(locations: readonly ConfigLocation[], query: string): ConfigSettingsHit[] {
-  if (!query.trim()) return []
+/** Lists individual non-secret settings across `locations`, optionally filtered by query, changed state and env lock. */
+export function indexSettings(
+  locations: readonly ConfigLocation[],
+  options: { query?: string; changedOnly?: boolean; envOnly?: boolean } = {},
+): ConfigSettingsHit[] {
+  const query = options.query?.trim() ?? ""
+  const changedOnly = options.changedOnly === true
+  const envOnly = options.envOnly === true
   const hits: ConfigSettingsHit[] = []
   for (const location of locations) {
     if (!isGroupId(location.path)) continue
@@ -66,27 +74,41 @@ export function searchAcross(locations: readonly ConfigLocation[], query: string
     const topic = topicOfGroup(location.path)
     const topicTitle = topic ? t(topic.title) : undefined
     const pinned = new Set(location.environment)
+    const envOverrides = location.environmentOverrides ?? {}
     for (const path of leafPaths(group.schema)) {
       const node = nodeAt(group.schema, path)
       if (!node || node.secret) continue
       const environmentOverridden = pinned.has(path)
-      const held =
-        !environmentOverridden && Object.hasOwn(location.overrides, path)
+      const changed = !environmentOverridden && Object.hasOwn(location.overrides, path)
+      if (changedOnly && !changed) continue
+      if (envOnly && !environmentOverridden) continue
+      const envInfo = environmentOverridden ? envOverrides[path] : undefined
+      const held = environmentOverridden
+        ? envInfo?.value
+        : changed
           ? location.overrides[path]
           : valueAt(group.defaults, path)
       const entry: SearchableSetting = {
         path,
         label: node.label,
         explanation: node.explanation,
-        valueText: environmentOverridden ? "" : flattenValue(held),
+        valueText: flattenValue(held),
         environmentOverridden,
+        envVariable: envInfo?.variable || undefined,
+        changed,
         trail: trailOf(group.schema, path),
         topicTitle,
       }
-      if (matchesQuery(entry, query)) hits.push({ kind: "config", location, entry })
+      if (!query || matchesQuery(entry, query)) hits.push({ kind: "config", location, entry })
     }
   }
   return hits
+}
+
+/** Finds the settings of the listed groups. A setting's value is its group's change, else its default. */
+export function searchAcross(locations: readonly ConfigLocation[], query: string): ConfigSettingsHit[] {
+  if (!query.trim()) return []
+  return indexSettings(locations, { query })
 }
 
 function trailOf(schema: SettingNode, path: string): string[] {

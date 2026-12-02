@@ -40,6 +40,7 @@ function doc(service: string, name: string, over: Partial<ConfigDocument> = {}):
     values: {},
     overriddenPaths: [],
     environment: [],
+    environmentOverrides: {},
     ...over,
   }
 }

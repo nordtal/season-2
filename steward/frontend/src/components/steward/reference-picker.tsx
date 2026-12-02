@@ -10,6 +10,7 @@ import {
   choiceFor,
   gameChoices,
   guildChoices,
+  guildRoleChoices,
   isGameReference,
   matching,
   namespacesOf,
@@ -17,7 +18,7 @@ import {
   registryOf,
   worldChoices,
 } from "@/lib/references"
-import { useGameData, useGuildChannels, usePeople } from "@/lib/queries"
+import { useGameData, useGuildChannels, useGuildRoles, usePeople } from "@/lib/queries"
 import { GameIcon } from "@/components/steward/game-icon"
 import { Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
@@ -53,17 +54,31 @@ export function useChoices(
 ): { choices: Choices; icons?: GameIcons; pending: boolean } {
   const kind = reference.to
   const isDiscordChannel = kind === "DISCORD_CHANNEL" || kind === "DISCORD_TEXT_CHANNEL" || kind === "DISCORD_CATEGORY"
+  const isDiscordRole = kind === "DISCORD_ROLE"
   const game = useGameData(isGameReference(reference))
   const channels = useGuildChannels(isDiscordChannel)
+  const roles = useGuildRoles(isDiscordRole)
   const people = usePeople(kind === "DISCORD_USER")
   const service = use(SettingsService)
   const choices = useMemo(() => {
     if (isDiscordChannel) return guildChoices(channels.data, kind)
+    if (isDiscordRole) return guildRoleChoices(roles.data)
     if (kind === "DISCORD_USER") return peopleChoices(people.data)
     if (kind === "WORLD") return worldChoices(game.data, service)
     return gameChoices(game.data, registryOf(reference, game.data, sibling), reference.except)
-  }, [isDiscordChannel, kind, reference, sibling, service, game.data, channels.data, people.data])
-  const asked = isDiscordChannel ? channels : kind === "DISCORD_USER" ? people : game
+  }, [
+    isDiscordChannel,
+    isDiscordRole,
+    kind,
+    reference,
+    sibling,
+    service,
+    game.data,
+    channels.data,
+    roles.data,
+    people.data,
+  ])
+  const asked = isDiscordChannel ? channels : isDiscordRole ? roles : kind === "DISCORD_USER" ? people : game
   return { choices, icons: game.data?.icons, pending: asked.isPending }
 }
 

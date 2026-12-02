@@ -16,9 +16,17 @@ import { alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
 import type { ConfigLocation } from "@/lib/api"
 import { useAlerts, useConfigs, useServices } from "@/lib/queries"
 import { isInfrastructureService, servicePlace } from "@/lib/services"
-import { settingHome } from "@/lib/setting-home"
+import { embeddedHomes, settingHome } from "@/lib/setting-home"
 import { topicOfGroup } from "@/lib/settings-registry"
-import { breadcrumb, effectiveChangedCount, rankValue, searchAcross, searchValue } from "@/lib/settings-search"
+import {
+  breadcrumb,
+  effectiveChangedCount,
+  indexSettings,
+  rankValue,
+  searchAcross,
+  searchValue,
+  type ConfigSettingsHit,
+} from "@/lib/settings-search"
 import { t } from "@/lib/texts"
 import { NO_VALUE } from "@/lib/format"
 import { fileTitle, serviceTitle } from "@/lib/words"
@@ -30,8 +38,10 @@ export type SystemSearch = {
   field?: string
   /** What the index of all settings is filtered by. */
   q?: string
-  /** Whether the index lists only groups with a changed value. */
+  /** Whether the index lists only changed settings. */
   changed?: true
+  /** Whether the index lists only environment-locked settings. */
+  env?: true
 }
 
 export function systemSearch(search: Record<string, unknown>): SystemSearch {
@@ -41,6 +51,7 @@ export function systemSearch(search: Record<string, unknown>): SystemSearch {
   if (typeof search.field === "string" && search.field !== "") answer.field = search.field
   if (typeof search.q === "string" && search.q !== "") answer.q = search.q
   if (search.changed === true) answer.changed = true
+  if (search.env === true) answer.env = true
   return answer
 }
 
@@ -48,34 +59,43 @@ type SystemTab = "services" | "settings" | "index"
 
 export { settingHome }
 
-function SettingHomeLink({ location }: { location: ConfigLocation }) {
-  const home = settingHome(location)
+function SettingHomeLink({
+  location,
+  fieldPath,
+  label,
+}: {
+  location: ConfigLocation
+  fieldPath?: string
+  label?: string
+}) {
+  const home = settingHome(location, fieldPath)
+  const text = label ?? groupTitle(location)
   const cls =
     "truncate rounded-sm font-medium text-foreground outline-none hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring"
   if (home.to === "/npcs") {
     return (
       <Link to="/npcs" className={cls}>
-        {groupTitle(location)}
+        {text}
       </Link>
     )
   }
   if (home.to === "/network") {
     return (
       <Link to="/network" search={home.search} className={cls}>
-        {groupTitle(location)}
+        {text}
       </Link>
     )
   }
   if (home.to === "/system") {
     return (
       <Link to="/system" search={home.search} className={cls}>
-        {groupTitle(location)}
+        {text}
       </Link>
     )
   }
   return (
     <Link to="/services/$name" params={home.params} search={home.search} className={cls}>
-      {groupTitle(location)}
+      {text}
     </Link>
   )
 }
@@ -142,7 +162,24 @@ const INDEX_COLUMNS: Column<ConfigLocation>[] = [
     head: t("steward.system.home"),
     phone: { line: 1, side: "end" },
     className: "text-muted-foreground",
-    render: (row) => homeTitle(row),
+    render: (row) => {
+      const embedded = embeddedHomes(row.path)
+      return (
+        <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span>{homeTitle(row)}</span>
+          {embedded.map((page) => (
+            <Link
+              key={page.to}
+              to={page.to}
+              onClick={(event) => event.stopPropagation()}
+              className="text-caption text-primary-text hover:underline"
+            >
+              {t("steward.system.embedded-in", { page: page.label })}
+            </Link>
+          ))}
+        </span>
+      )
+    },
   },
   {
     head: t("steward.system.changed"),
@@ -150,6 +187,51 @@ const INDEX_COLUMNS: Column<ConfigLocation>[] = [
     phone: { line: 2, side: "end", labelled: true },
     className: "text-muted-foreground tnum",
     render: (row) => changedCount(row) || NO_VALUE,
+  },
+]
+
+const SETTING_INDEX_COLUMNS: Column<ConfigSettingsHit>[] = [
+  {
+    head: t("steward.system.setting"),
+    grow: true,
+    phone: { line: 1, side: "start" },
+    waiting: <SkeletonText width="long" />,
+    render: (row) => (
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="inline-flex min-w-0 items-center gap-2">
+          <SettingHomeLink location={row.location} fieldPath={row.entry.path} label={row.entry.label} />
+          {row.entry.environmentOverridden ? (
+            <Hint
+              tip={
+                row.entry.envVariable
+                  ? t("steward.settings.env-override-var-tip", { variable: row.entry.envVariable })
+                  : t("steward.settings.env-override-tip")
+              }
+            >
+              <Badge variant="outline" className="shrink-0 font-normal text-muted-foreground">
+                {row.entry.envVariable || t("steward.settings.env-short")}
+              </Badge>
+            </Hint>
+          ) : null}
+        </span>
+        <span className="truncate text-caption text-muted-foreground">
+          {breadcrumb([row.entry.topicTitle ?? groupTitle(row.location), ...row.entry.trail])}
+        </span>
+      </span>
+    ),
+  },
+  {
+    head: t("steward.system.service"),
+    phone: { line: 2, side: "start", labelled: true },
+    className: "text-muted-foreground",
+    render: (row) => serviceTitle(row.location.service || "steward"),
+  },
+  {
+    head: t("steward.system.value"),
+    end: true,
+    phone: { line: 2, side: "end", labelled: true },
+    className: "max-w-52 truncate text-xs text-muted-foreground tnum",
+    render: (row) => row.entry.valueText || NO_VALUE,
   },
 ]
 
@@ -162,11 +244,29 @@ export function SystemPage() {
   const alertsUnavailable = alertsUnavailableCause(alerts)
   const configs = useConfigs()
   const tab: SystemTab = search.tab ?? "services"
+  const queryText = search.q ?? ""
+  const changedOnly = search.changed === true
+  const envOnly = search.env === true
+  const showIndividualSettings = queryText.trim() !== "" || changedOnly || envOnly
   const filteredIndex = useMemo(
-    () => (configs.data ? indexRows(configs.data, search.q ?? "", search.changed === true) : undefined),
-    [configs.data, search.q, search.changed],
+    () => (configs.data ? indexRows(configs.data, queryText, changedOnly) : undefined),
+    [configs.data, queryText, changedOnly],
   )
-  const changedGroups = useMemo(() => configs.data?.filter((row) => changedCount(row) > 0).length ?? 0, [configs.data])
+  const filteredSettings = useMemo(
+    () =>
+      configs.data && showIndividualSettings
+        ? indexSettings(configs.data, { query: queryText, changedOnly, envOnly })
+        : undefined,
+    [configs.data, showIndividualSettings, queryText, changedOnly, envOnly],
+  )
+  const changedCountTotal = useMemo(
+    () => configs.data?.reduce((sum, row) => sum + changedCount(row), 0) ?? 0,
+    [configs.data],
+  )
+  const envLockedCountTotal = useMemo(
+    () => configs.data?.reduce((sum, row) => sum + row.environment.length, 0) ?? 0,
+    [configs.data],
+  )
 
   const allInfra = services.data
     ? services.data.services
@@ -174,8 +274,8 @@ export function SystemPage() {
         .toSorted((one, other) => servicePlace(one.service) - servicePlace(other.service))
     : undefined
 
-  const openSetting = (row: ConfigLocation) => {
-    const home = settingHome(row)
+  const openSetting = (row: ConfigLocation, fieldPath?: string) => {
+    const home = settingHome(row, fieldPath)
     if (home.to === "/npcs") void navigate({ to: "/npcs" })
     else if (home.to === "/network") void navigate({ to: "/network", search: home.search })
     else if (home.to === "/system") void navigate({ to: "/system", search: home.search })
@@ -192,7 +292,7 @@ export function SystemPage() {
               ? {}
               : next === "settings"
                 ? { tab: "settings", file: previous.file }
-                : { tab: "index", q: previous.q, changed: previous.changed },
+                : { tab: "index", q: previous.q, changed: previous.changed, env: previous.env },
           replace: true,
         })
       }
@@ -258,7 +358,7 @@ export function SystemPage() {
                 />
                 <FilterOption
                   icon={TERM_ICON.settings}
-                  pressed={search.changed === true}
+                  pressed={changedOnly}
                   onPressedChange={(pressed) =>
                     void navigate({
                       search: (previous) => ({ ...previous, changed: pressed ? true : undefined }),
@@ -266,10 +366,36 @@ export function SystemPage() {
                     })
                   }
                 >
-                  {t("steward.system.changed-only")} <span className="text-muted-foreground tnum">{changedGroups}</span>
+                  {t("steward.system.changed-only")}{" "}
+                  <span className="text-muted-foreground tnum">{changedCountTotal}</span>
+                </FilterOption>
+                <FilterOption
+                  icon={TERM_ICON.service}
+                  pressed={envOnly}
+                  onPressedChange={(pressed) =>
+                    void navigate({
+                      search: (previous) => ({ ...previous, env: pressed ? true : undefined }),
+                      replace: true,
+                    })
+                  }
+                >
+                  {t("steward.system.env-locked")}{" "}
+                  <span className="text-muted-foreground tnum">{envLockedCountTotal}</span>
                 </FilterOption>
               </FilterBar>
-              {filteredIndex?.length === 0 ? (
+              {showIndividualSettings ? (
+                filteredSettings?.length === 0 ? (
+                  <Empty title={t("steward.settings.no-match")} />
+                ) : (
+                  <DataTable
+                    columns={SETTING_INDEX_COLUMNS}
+                    rows={filteredSettings}
+                    rowKey={(row) => `${row.location.path}:${row.entry.path}`}
+                    waiting={8}
+                    onRowClick={(row) => openSetting(row.location, row.entry.path)}
+                  />
+                )
+              ) : filteredIndex?.length === 0 ? (
                 <Empty title={t("steward.settings.no-match")} />
               ) : (
                 <DataTable
@@ -277,7 +403,7 @@ export function SystemPage() {
                   rows={filteredIndex}
                   rowKey={(row) => row.path}
                   waiting={8}
-                  onRowClick={openSetting}
+                  onRowClick={(row) => openSetting(row)}
                 />
               )}
             </>

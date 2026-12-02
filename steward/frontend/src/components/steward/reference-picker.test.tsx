@@ -33,12 +33,22 @@ const CHANNELS: GuildList = {
   entries: [{ id: "11", name: "admin-log", type: 0 }],
 }
 
+const ROLES = {
+  available: true,
+  entries: [
+    { id: "r1", name: "Admin", color: 0xe74c3c },
+    { id: "r2", name: "Access", color: 0x2ecc71 },
+  ],
+}
+
 let channels: GuildList = CHANNELS
+let roles = ROLES
 let people: Person[] = []
 
 vi.mock("@/lib/queries", () => ({
   useGameData: () => queryResult(game),
   useGuildChannels: () => queryResult(channels),
+  useGuildRoles: () => queryResult(roles),
   usePeople: () => queryResult(people),
 }))
 
@@ -233,5 +243,20 @@ describe("ReferencePicker", () => {
     fireEvent.click(screen.getByRole("button", { name: "Search Items" }))
     fireEvent.click(await screen.findByRole("option", { name: /Ada/ }))
     expect(onChange).toHaveBeenLastCalledWith(["214906139328839681"])
+  })
+
+  it("picks a Discord role by name when published and falls back to typing when the bot is offline", async () => {
+    roles = ROLES
+    const onChange = draw({ to: "DISCORD_ROLE", optional: false }, ["Access"], false)
+
+    fireEvent.click(screen.getByRole("button", { name: "Access" }))
+    fireEvent.click(await screen.findByRole("option", { name: "Admin" }))
+    expect(onChange).toHaveBeenLastCalledWith(["Admin"])
+
+    cleanup()
+    roles = { available: false, entries: [] }
+    draw({ to: "DISCORD_ROLE", optional: false }, ["Access"], false)
+    expect(screen.getByText("typed")).toBeTruthy()
+    roles = ROLES
   })
 })

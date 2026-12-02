@@ -76,6 +76,7 @@ public final class SettingsDocument {
                 changed.put(path, held);
             }
         }
+        final Map<String, EnvOverride> envOverrides = envOverridesMap();
         return new Location(
                 group.service(),
                 group.name(),
@@ -86,7 +87,8 @@ public final class SettingsDocument {
                 true,
                 true,
                 changed,
-                group.environment().stream().sorted().toList());
+                group.environment().stream().sorted().toList(),
+                envOverrides);
     }
 
     /** Returns a fingerprint of the stored rows. A save sends it back, and a change in between is a conflict. */
@@ -117,7 +119,21 @@ public final class SettingsDocument {
                 cleanValues(),
                 overriddenPaths,
                 group.environment().stream().sorted().toList(),
+                envOverridesMap(),
                 labels.isEmpty() ? null : labels);
+    }
+
+    /** Returns each environment override with its variable name and non-secret JSON value. */
+    private Map<String, EnvOverride> envOverridesMap() {
+        final Map<String, EnvOverride> out = new LinkedHashMap<>();
+        for (final SettingStore.EnvOverride override : group.environmentOverrides()) {
+            final JsonObject node = nodeAt(override.path());
+            final boolean isSecret = node != null && flag(node, "secret");
+            final @Nullable JsonElement parsed =
+                    !isSecret && override.value() != null ? JsonParser.parseString(override.value()) : null;
+            out.put(override.path(), new EnvOverride(override.variable(), parsed));
+        }
+        return Map.copyOf(out);
     }
 
     /** Returns the values with each list entry filled from its template and every secret removed. */
@@ -357,10 +373,19 @@ public final class SettingsDocument {
     }
 
     /**
+     * One environment override: the exact variable name and its active non-secret runtime value.
+     *
+     * @param variable environment variable name, empty if unknown
+     * @param value active runtime value, null for secrets or when unavailable
+     */
+    public record EnvOverride(String variable, @Nullable JsonElement value) {}
+
+    /**
      * Summarizes one setting group for the group list, index and search.
      *
      * @param overrides each value an admin changed by its dotted path, never a secret
      * @param environment dotted paths pinned by a service's environment variables
+     * @param environmentOverrides variable names and non-secret runtime values by dotted path
      */
     public record Location(
             String service,
@@ -372,7 +397,8 @@ public final class SettingsDocument {
             boolean readable,
             boolean writable,
             Map<String, JsonElement> overrides,
-            List<String> environment) {}
+            List<String> environment,
+            Map<String, EnvOverride> environmentOverrides) {}
 
     /** @param revision the fingerprint of the stored rows */
     public record Document(
@@ -388,6 +414,7 @@ public final class SettingsDocument {
             JsonObject values,
             List<String> overriddenPaths,
             List<String> environment,
+            Map<String, EnvOverride> environmentOverrides,
             @Nullable Map<String, ChoiceLabels> choiceLabels) {}
 
     /** Localized choice names and icons resolved from plugin message bundles for one schema path. */

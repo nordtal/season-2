@@ -13,6 +13,7 @@ import eu.nordtal.season.database.announce.AnnouncementBook;
 import eu.nordtal.season.database.command.CommandTreeStore;
 import eu.nordtal.season.database.game.GameDataStore;
 import eu.nordtal.season.database.guild.GuildChannels;
+import eu.nordtal.season.database.guild.GuildRoles;
 import eu.nordtal.season.database.message.MessageOverrideStore;
 import eu.nordtal.season.database.metric.Metric;
 import eu.nordtal.season.database.notify.Channel;
@@ -266,7 +267,8 @@ public final class Web {
         this.gatekeeper = new Gatekeeper(this::session, this.secondFactor);
         this.journal = new Journaling(data.audit(), ctx -> account(ctx).map(DiscordAuth.Account::actor));
         this.metrics = new Metrics(data, clock);
-        this.guild = new DiscordApi(config.discord(), GuildChannels.using(data.dataSource()));
+        this.guild = new DiscordApi(
+                config.discord(), GuildChannels.using(data.dataSource()), GuildRoles.using(data.dataSource()));
         this.commands = new CommandApi(data, ctx -> account(ctx).orElseThrow(), this::database);
         this.games = new GameActions(data.dataSource(), commands, trackNames(stack, clock));
         this.inventories = new Inventories(data, games, ctx -> account(ctx).orElseThrow(), Waiting.on(clock));

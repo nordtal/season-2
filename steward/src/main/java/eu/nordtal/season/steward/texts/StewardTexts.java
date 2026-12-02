@@ -589,6 +589,12 @@ public interface StewardTexts {
             @Name("Discord channels not listed")
             MessageRef guildNotListed();
 
+            @Name("The roles not published")
+            MessageRef rolesNotPublished();
+
+            @Name("Discord roles not listed")
+            MessageRef guildRolesNotListed();
+
             @Name("A service's own words")
             MessageRef words(@Arg("text") @Example("The End opens tonight at eight.") String text);
         }

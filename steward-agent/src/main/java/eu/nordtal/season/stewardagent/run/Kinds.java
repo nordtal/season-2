@@ -113,36 +113,54 @@ final class Kinds {
             return elsewhere;
         }
         Resolved.run(planned).on(resolving);
-        final Optional<PackState> packBefore = UpdatePack.build(runner, record);
+        final boolean packDeferred = !runner.schemaCurrent.getAsBoolean();
+        final Optional<PackState> packBefore = packDeferred ? Optional.empty() : UpdatePack.build(runner, record);
         if (!planned.isWork() && foreign.isEmpty()) {
-            return movingNothing(runner, plan, packBefore.isPresent());
+            return movingNothing(runner, plan, packBefore.isPresent(), packDeferred, record);
         }
 
         // A resting server takes its files, so an update of nothing else stops nobody and warns nobody.
         final List<String> awake = awake(planned.moving(), resting);
         final boolean onlyResting = !planned.moving().isEmpty() && awake.isEmpty() && foreign.isEmpty();
         final Run.Payload payload =
-                planned.isWork() ? install(runner, plan, planned, resting, progress, record) : Run.Payload.NONE;
-        return Planned.plan(Run.Plan.of(
-                                awake,
-                                pruningImages(runner.containers, payload, record),
-                                true,
-                                Runner.Doubt.FAILS_THE_RUN)
-                        .announced(!onlyResting)
-                        .renewing(planned.services(), images, foreign, plan.hasFailures()))
-                .restoringPack(packBefore.orElse(null));
+                updatePayload(runner, plan, planned, resting, awake.isEmpty(), progress, record, packDeferred);
+        final Run.Plan runPlan = Run.Plan.of(
+                        awake, pruningImages(runner.containers, payload, record), true, Runner.Doubt.FAILS_THE_RUN)
+                .announced(!onlyResting)
+                .renewing(planned.services(), images, foreign, plan.hasFailures());
+        return Planned.plan(runPlan).restoringPack(packBefore.orElse(null));
     }
 
-    /** A run that moves no service; a one-shot with no work still recreates the agent. */
-    private static Planned movingNothing(final Runner runner, final UpdatePlan plan, final boolean packChanged) {
+    private static Run.Payload updatePayload(
+            final Runner runner,
+            final UpdatePlan plan,
+            final Work planned,
+            final List<String> resting,
+            final boolean noneStopped,
+            final Consumer<RunStage> progress,
+            final Steps record,
+            final boolean packDeferred) {
+        if (planned.isWork()) {
+            return install(runner, plan, planned, resting, noneStopped, progress, record, packDeferred);
+        }
+        return runner.oneShot ? migrateOnly(runner, record, packDeferred) : Run.Payload.NONE;
+    }
+
+    /** A run that moves no service; a one-shot with no work still migrates and recreates the agent. */
+    static Planned movingNothing(
+            final Runner runner,
+            final UpdatePlan plan,
+            final boolean packChanged,
+            final boolean packDeferred,
+            final Steps record) {
         if (!packChanged) {
             return runner.oneShot
-                    ? Planned.plan(onlyTheAgent())
+                    ? Planned.plan(onlyTheAgent(runner, record, packDeferred))
                     : Planned.outcome(Outcome.at(plan.hasFailures() ? RunStage.FAILED : RunStage.NOTHING_TO_DO));
         }
         // Nobody passes the waiting room, so a live swap of its own brings the pack, and nothing restarts.
         return runner.oneShot
-                ? Planned.plan(onlyTheAgent()).swappingPack()
+                ? Planned.plan(onlyTheAgent(runner, record, packDeferred)).swappingPack()
                 : Planned.outcome(Outcome.at(plan.hasFailures() ? RunStage.FAILED : RunStage.DONE))
                         .swappingPack();
     }
@@ -195,7 +213,8 @@ final class Kinds {
                             cleanup.refusal(failure);
                         }
                     },
-                    done.leftDown());
+                    done.leftDown(),
+                    done.swapsPack());
         };
     }
 
@@ -242,9 +261,30 @@ final class Kinds {
         return null;
     }
 
-    private static Run.Plan onlyTheAgent() {
-        return Run.Plan.of(List.of(), Run.Payload.NONE, false, Runner.Doubt.IS_ONLY_SAID)
+    private static Run.Plan onlyTheAgent(final Runner runner, final Steps record, final boolean packDeferred) {
+        return Run.Plan.of(List.of(), migrateOnly(runner, record, packDeferred), false, Runner.Doubt.IS_ONLY_SAID)
                 .stoppingNothing();
+    }
+
+    private static Run.Payload migrateOnly(final Runner runner, final Steps record, final boolean packDeferred) {
+        return (steps, state) -> {
+            final boolean packChanged = migrate(runner, record, packDeferred);
+            return new Run.Done(false, () -> {}, List.of(), packChanged);
+        };
+    }
+
+    /** Runs pending migrations and builds any pack that was deferred until the schema caught up. */
+    private static boolean migrate(final Runner runner, final Steps record, final boolean packDeferred) {
+        final Steps.Step migrating = record.begin(RunStep.Kind.MIGRATE);
+        final String schema = Schema.version(runner.database);
+        final RedeployResult migrated = runner.containers.migrate();
+        migrating.change(SCHEMA, schema, Schema.version(runner.database), null);
+        UpdateRun.endBy(migrating, migrated);
+        if (!migrated.triggered()) {
+            log.warn("migration not run: cause={}", migrated.message());
+            throw new Run.Abort();
+        }
+        return packDeferred && UpdatePack.build(runner, record).isPresent();
     }
 
     /**
@@ -284,25 +324,19 @@ final class Kinds {
             final UpdatePlan plan,
             final Work planned,
             final List<String> resting,
+            final boolean noneStopped,
             final Consumer<RunStage> progress,
-            final Steps record) {
+            final Steps record,
+            final boolean packDeferred) {
         return (steps, state) -> {
             progress.accept(RunStage.INSTALLING);
-            final Steps.Step migrating = record.begin(RunStep.Kind.MIGRATE);
-            final String schema = Schema.version(runner.database);
-            final RedeployResult migrated = runner.containers.migrate();
-            migrating.change(SCHEMA, schema, Schema.version(runner.database), null);
-            UpdateRun.endBy(migrating, migrated);
-            if (!migrated.triggered()) {
-                log.warn("migration not run: cause={}", migrated.message());
-                throw new Run.Abort();
-            }
+            final boolean packChanged = migrate(runner, record, packDeferred);
             final ApplyResult result =
                     Runs.apply(runner.config, runner.environment, runner.topology(), plan, runner.plugins);
             final List<String> installed = new ArrayList<>(state.services());
             installed.addAll(resting);
             Installed.record(record, planned, result, installed);
-            return new Run.Done(result.hasFailures());
+            return new Run.Done(result.hasFailures(), () -> {}, List.of(), noneStopped && packChanged);
         };
     }
 

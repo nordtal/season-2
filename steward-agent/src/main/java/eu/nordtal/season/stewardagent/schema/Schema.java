@@ -104,11 +104,16 @@ public final class Schema {
      * An update's one-shot is ahead of the schema until its own migrate step, before which those tables may be missing.
      */
     public static UpdateDirectory updates(final Database database) {
-        return UpdateDirectory.using(database.dataSource(), current(database));
+        return updates(database, current(database));
+    }
+
+    /** Returns a directory of runs guarded by {@code current}. */
+    public static UpdateDirectory updates(final Database database, final BooleanSupplier current) {
+        return UpdateDirectory.using(database.dataSource(), current);
     }
 
     /** Whether the database has reached this code's newest migration; once it has, the answer is no longer read. */
-    static BooleanSupplier current(final Database database) {
+    public static BooleanSupplier current(final Database database) {
         final MigrationVersion newest = Arrays.stream(flyway(database).info().all())
                 .map(MigrationInfo::getVersion)
                 .filter(Objects::nonNull)

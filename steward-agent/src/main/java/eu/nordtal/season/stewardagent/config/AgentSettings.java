@@ -71,6 +71,11 @@ public final class AgentSettings {
         return DatabaseSettings.over(SettingStore.using(dataSource), SERVICE, ENVIRONMENT, logger);
     }
 
+    /** Reads settings for a handed-over one-shot before migration without writing metadata tables. */
+    public static DatabaseSettings readOnly(final DataSource dataSource, final Logger logger) {
+        return DatabaseSettings.readOnly(SettingStore.using(dataSource), SERVICE, ENVIRONMENT, logger);
+    }
+
     static void checkEnvironment(final AgentEnvironmentSpec config) {
         requireModrinthId("packetevents-project", config.packetEventsProject());
     }

@@ -22,6 +22,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -58,6 +59,9 @@ public final class Runner implements RequestRunner {
 
     /** Builds the pack of this agent's release before an update's countdown. */
     final PackBuild pack;
+
+    /** Whether the database already holds this release's migrations before a run's migrate step. */
+    final BooleanSupplier schemaCurrent;
 
     /**
      * Builds the pack from this agent's image now, unless the active pack is already drawn from it.
@@ -203,7 +207,8 @@ public final class Runner implements RequestRunner {
                 plugins,
                 removal,
                 false,
-                PackBuild.NONE);
+                PackBuild.NONE,
+                () -> true);
     }
 
     private Runner(
@@ -218,9 +223,11 @@ public final class Runner implements RequestRunner {
             final eu.nordtal.season.stewardagent.plugin.PluginDirectory plugins,
             final PluginRemoval removal,
             final boolean oneShot,
-            final PackBuild pack) {
+            final PackBuild pack,
+            final BooleanSupplier schemaCurrent) {
         this.oneShot = oneShot;
         this.pack = pack;
+        this.schemaCurrent = Objects.requireNonNull(schemaCurrent, "schemaCurrent");
         this.plugins = plugins;
         this.removal = removal;
         this.config = config;
@@ -246,11 +253,20 @@ public final class Runner implements RequestRunner {
                 plugins,
                 removal,
                 true,
-                pack);
+                pack,
+                schemaCurrent);
     }
 
     /** Returns this runner building the pack with {@code builds} before an update's countdown. */
     public Runner buildingPack(final PackBuild builds) {
+        return buildingPack(builds, () -> true);
+    }
+
+    /**
+     * Returns this runner building the pack with {@code builds}, deferring it until after {@code migrate}
+     * whenever {@code schemaCurrent} reports pending migrations.
+     */
+    public Runner buildingPack(final PackBuild builds, final BooleanSupplier schemaCurrent) {
         return new Runner(
                 config,
                 backupConfig,
@@ -263,7 +279,8 @@ public final class Runner implements RequestRunner {
                 plugins,
                 removal,
                 oneShot,
-                builds);
+                builds,
+                schemaCurrent);
     }
 
     @Override

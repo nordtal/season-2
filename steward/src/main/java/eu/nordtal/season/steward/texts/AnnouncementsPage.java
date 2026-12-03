@@ -54,9 +54,6 @@ public interface AnnouncementsPage {
     @Name("Not everywhere")
     MessageRef notEverywhere(@Arg("count") @Example("1") int count);
 
-    @Name("Copy")
-    MessageRef copy();
-
     @Name("Retry")
     MessageRef retry(@Arg("languages") @Example("Deutsch") String languages);
 
@@ -92,4 +89,140 @@ public interface AnnouncementsPage {
 
     @Name("Posting")
     MessageRef posting(@Arg("language") @Example("Deutsch") String language);
+
+    @Name("Compose unavailable")
+    MessageRef composeUnavailable();
+
+    @Name("Duplicate")
+    MessageRef duplicate();
+
+    @Name("Duplicated")
+    MessageRef duplicated();
+
+    @Name("Schedule")
+    MessageRef schedule();
+
+    @Name("Reschedule")
+    MessageRef reschedule();
+
+    @Name("Scheduled at")
+    MessageRef scheduledAt(@Arg("time") @Example("Nov 1, 18:00") String time);
+
+    @Name("Schedule title")
+    MessageRef scheduleTitle();
+
+    @Name("Schedule set")
+    MessageRef scheduleSet();
+
+    @Name("Schedule cleared")
+    MessageRef scheduleCleared();
+
+    @Name("Unschedule")
+    MessageRef unschedule();
+
+    @Name("Scheduled draft edit note")
+    MessageRef scheduledLocked();
+
+    @Name("Scheduled source part")
+    MessageRef scheduledSourcePart();
+
+    @Name("Frozen delivery")
+    MessageRef deliveryFrozen();
+
+    @Name("Changed delivery source")
+    MessageRef deliverySourceChanged();
+
+    @Name("Edit sent")
+    MessageRef editSent();
+
+    @Name("Update Discord")
+    MessageRef updateDiscord();
+
+    @Name("Updated Discord")
+    MessageRef updatedDiscord();
+
+    @Name("Edited at")
+    MessageRef editedAt(@Arg("time") @Example("Nov 1, 18:10") String time);
+
+    @Name("Templates")
+    MessageRef templates();
+
+    @Name("Save template")
+    MessageRef saveTemplate();
+
+    @Name("Template name")
+    MessageRef templateName();
+
+    @Name("Template saved")
+    MessageRef templateSaved();
+
+    @Name("Template deleted")
+    MessageRef templateDeleted();
+
+    @Name("Use template")
+    MessageRef useTemplate();
+
+    @Name("No templates")
+    MessageRef noTemplates();
+
+    @Name("Delete template")
+    MessageRef deleteTemplate();
+
+    @Name("Delete template ask")
+    MessageRef deleteTemplateAsk(@Arg("name") @Example("Maintenance") String name);
+
+    @Name("Edit unavailable")
+    MessageRef editUnavailable();
+
+    @Name("Delivery error")
+    MessageRef deliveryError(@Arg("error") eu.nordtal.season.database.inbox.BotRequest.DeliveryError error);
+
+    @Name("Base template")
+    MessageRef baseTemplate();
+
+    @Name("Template")
+    MessageRef template();
+
+    @Name("Open in Discord")
+    MessageRef openInDiscord();
+
+    @Name("Target channels")
+    MessageRef channels();
+
+    @Name("Edit conflict")
+    MessageRef conflict();
+
+    @Name("Edit conflict note")
+    MessageRef conflictNote();
+
+    @Name("Saved version of a conflict")
+    MessageRef conflictSaved(@Arg("title") @Example("Season starts") String title);
+
+    @Name("Own version of a conflict")
+    MessageRef conflictMine(@Arg("title") @Example("Season starts soon") String title);
+
+    @Name("Languages that differ in a conflict")
+    MessageRef conflictLanguages(@Arg("languages") @Example("English, Deutsch") String languages);
+
+    @Name("Reload the saved version")
+    MessageRef conflictReload();
+
+    @Name("Keep own version")
+    MessageRef conflictKeep();
+
+    @Name("Live edit waiting")
+    MessageRef editing(@Arg("languages") @Example("Deutsch") String languages);
+
+    @Name("Ask before a live edit")
+    MessageRef updateAsk();
+
+    @Name("Where a live edit lands")
+    MessageRef updateWhere(@Arg("targets") @Example("Deutsch in #news") String targets);
+
+    @Name("One target of a live edit")
+    MessageRef updateTarget(
+            @Arg("language") @Example("Deutsch") String language, @Arg("channel") @Example("#news") String channel);
+
+    @Name("Base template note")
+    MessageRef baseTemplateNote();
 }

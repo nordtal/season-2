@@ -2,6 +2,7 @@ package eu.nordtal.season.internalapi.agent;
 
 import com.google.gson.JsonParseException;
 import com.google.gson.reflect.TypeToken;
+import eu.nordtal.season.common.http.WebClient;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.internalapi.InternalClient;
@@ -10,7 +11,6 @@ import eu.nordtal.season.internalapi.agent.AgentWire.Container;
 import eu.nordtal.season.internalapi.agent.AgentWire.Containers;
 import eu.nordtal.season.internalapi.agent.AgentWire.Host;
 import eu.nordtal.season.internalapi.agent.AgentWire.Round;
-import java.io.InputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -102,9 +102,13 @@ public final class AgentClient {
         return Json.decode(http.get(AgentWire.BACKUPS), new TypeToken<List<Archive>>() {});
     }
 
-    /** Returns the bytes of one finished archive as they arrive. The caller closes the stream. */
-    public InputStream archive(final String name) {
-        return http.stream(AgentWire.of(AgentWire.BACKUP, encode(name)), "application/octet-stream");
+    public AgentWire.BackupSummary backupSummary() {
+        return Json.decode(http.get(AgentWire.BACKUP_SUMMARY), AgentWire.BackupSummary.class);
+    }
+
+    /** Opens one finished archive stream together with its upstream {@code Content-Length} if present. */
+    public WebClient.Stream openArchive(final String name) {
+        return http.openStream(AgentWire.of(AgentWire.BACKUP, encode(name)), "application/octet-stream");
     }
 
     public int logCapacity(final String service, final int max) {

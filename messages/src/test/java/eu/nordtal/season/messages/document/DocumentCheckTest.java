@@ -247,9 +247,24 @@ class DocumentCheckTest {
 
     @Test
     void everyTextCarriesEachLanguageOfTheDocument() {
+        final String partial = SOUND.replace("\"Pay\", \"de\": \"Bezahlen\"", "\"Pay\"");
         assertEquals(
                 List.of("a button's label has no text in German, which the document's other texts have"),
-                errors(SUMMARY, SOUND.replace("\"Pay\", \"de\": \"Bezahlen\"", "\"Pay\"")));
+                errors(SUMMARY, partial));
+        final List<DocumentCheck.Problem> overrideProblems =
+                DocumentCheck.check(SUMMARY.declaration(), Document.decode(partial), MessageCheck.Mode.OVERRIDE);
+        assertEquals(
+                List.of(),
+                overrideProblems.stream()
+                        .filter(DocumentCheck.Problem::error)
+                        .map(DocumentCheck.Problem::text)
+                        .toList());
+        assertEquals(
+                List.of("a button's label has no text in German, which the document's other texts have"),
+                overrideProblems.stream()
+                        .filter(problem -> !problem.error())
+                        .map(DocumentCheck.Problem::text)
+                        .toList());
     }
 
     @Test

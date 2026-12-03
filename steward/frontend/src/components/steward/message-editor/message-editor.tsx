@@ -6,9 +6,17 @@ import { cn } from "@/lib/utils"
 import { useDebounced } from "@/lib/use-debounced"
 
 import type { MessageEntry, MessageFallback, MessagePreviewTarget } from "@/lib/api"
+import { withGlobalArgs } from "@/lib/documents"
 import { isAnswer, previewPlacesOf, type Places } from "@/lib/text-places"
 import { overrideOf, packagedOf, type Language } from "@/lib/message-text"
-import { useGameAction, useGlyphs, useMessageCheck, useMessageExamples, useMessageSyntax } from "@/lib/queries"
+import {
+  useGameAction,
+  useGlyphs,
+  useMessageCheck,
+  useMessageExamples,
+  useMessageSyntax,
+  useMessageTexts,
+} from "@/lib/queries"
 import { branchesOf, formatOf, longestLength, parse } from "@/lib/rich-text"
 import type { Format, Run } from "@/lib/rich-text"
 import type { GlyphInfo } from "@/lib/api"
@@ -82,7 +90,12 @@ export function MessageEditor({
   const syntax = useMessageSyntax()
   const glyphs = useGlyphs()
   const examples = useMessageExamples()
+  const messageTexts = useMessageTexts()
   const words = useWords()
+  const args = useMemo(
+    () => withGlobalArgs(entry.args, messageTexts.data?.globals),
+    [entry.args, messageTexts.data?.globals],
+  )
   const tones = useMemo(
     () => (Object.keys(colours).length > 0 ? colours : (syntax.data?.tones ?? {})),
     [colours, syntax.data],
@@ -91,8 +104,8 @@ export function MessageEditor({
   const kinds = syntax.data?.kinds ?? {}
   const format = formatOf(entry.format)
   // A nested message shows as its words here. The server renders the key itself, so the preview sends the key.
-  const fill = fillOf(entry.args, examples.data, words(language, entry.bundle))
-  const sent = sentOf(entry.args, examples.data)
+  const fill = fillOf(args, examples.data, words(language, entry.bundle))
+  const sent = sentOf(args, examples.data)
 
   const typed = draft?.[language]
   const packaged = packagedOf(entry, language)
@@ -108,7 +121,7 @@ export function MessageEditor({
   const drawn =
     runs === null
       ? null
-      : branchesOf(runs, format, toneTags, valuesOf(entry.args, examples.data), words(language, entry.bundle))
+      : branchesOf(runs, format, toneTags, valuesOf(args, examples.data), words(language, entry.bundle))
 
   const checked = useDebounced(typed === undefined ? null : text, CHECK_DELAY)
   const check = useMessageCheck(path, entry.key, checked)
@@ -119,7 +132,7 @@ export function MessageEditor({
   const length = runs ? longestLength(runs, format, toneTags, fill) : text.length
   const label = entry.name ?? entry.key
 
-  const common = { format, args: entry.args, fill, tones, label }
+  const common = { format, args, fill, tones, label }
 
   return (
     <div

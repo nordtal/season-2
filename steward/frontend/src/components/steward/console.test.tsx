@@ -89,10 +89,10 @@ afterEach(() => {
 const dimmed = (element: Element) => element.getAttribute("class")?.split(/\s+/).includes("text-muted-foreground")
 
 describe("ServiceConsole", () => {
-  it("draws the newest line on top, with the run and end lines in their place", () => {
+  it("draws lines chronologically with oldest and end marker on top and newest at the bottom", () => {
     mount()
     feed(
-      ["end", "Nothing older."],
+      ["end", ""],
       ["run", "Earlier run, 22 Sep 19:44"],
       ["line", "[19:44:30] [Server thread/INFO]: [smp] first"],
       ["line", "[19:44:31] [Server thread/INFO]: [smp] second"],
@@ -100,7 +100,7 @@ describe("ServiceConsole", () => {
     const texts = [...document.querySelectorAll("section[aria-label=Console] .grid > div")].map(
       (row) => row.textContent,
     )
-    expect(texts).toEqual(["19:44:31smpsecond", "19:44:30smpfirst", "Earlier run, 22 Sep 19:44", "Nothing older."])
+    expect(texts).toEqual(["Nothing older.", "Earlier run, 22 Sep 19:44", "19:44:30smpfirst", "19:44:31smpsecond"])
   })
 
   it("colours the text by level and lets a stack trace keep its error's colour", () => {
@@ -151,16 +151,16 @@ describe("ServiceConsole", () => {
     expect(input.className.split(/\s+/)).toContain("max-md:text-base")
   })
 
-  it("keeps Find, the line count, Download and the command line in one row, the controls first on a phone", () => {
+  it("keeps Find, the line count and Download in the top bar and docks the command line at the bottom", () => {
     const input = mountLine(TREE)
     const find = screen.getByRole("button", { name: "Find" })
     const row = find.closest("[data-slot=console-controls]")
+    const docked = input.closest("[data-slot=console-input]")
     if (!row) throw new Error("the console's controls are drawn without their row")
-    expect(row.contains(input)).toBe(true)
+    if (!docked) throw new Error("the command line is not docked below the console")
     expect(row.contains(screen.getByRole("combobox", { name: "Lines" }))).toBe(true)
     expect(row.contains(screen.getByRole("button", { name: "Download" }))).toBe(true)
-    expect(row.className).toContain("lg:flex-row")
-    expect(find.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(row.compareDocumentPosition(docked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it("puts a continuation line under the message column, also when its head fell out of the window", () => {
@@ -280,5 +280,24 @@ describe("ServiceConsole", () => {
     expect(offeredSteps(640)).toEqual([1000])
     expect(offeredSteps(7000)).toEqual([1000, 5000])
     expect(offeredSteps(10000)).toEqual([1000, 5000, 10000])
+  })
+
+  it("disables the command input and submit button when the service is offline", () => {
+    const fetched = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
+      async () => new Response(JSON.stringify({ nodes: [] }), { status: 200 }),
+    )
+    vi.stubGlobal("fetch", fetched)
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ServiceConsole name="hunger-games" hasConsole offline="gone" capacity={1000} />
+      </QueryClientProvider>,
+    )
+    const input = screen.getByRole<HTMLInputElement>("combobox", { name: "Send a command to the server console" })
+    const send = screen.getByRole<HTMLButtonElement>("button", { name: "Send" })
+    expect(input.disabled).toBe(true)
+    expect(input.placeholder).toBe("Offline")
+    expect(send.disabled).toBe(true)
+    fireEvent.submit(input.closest("form")!)
+    expect(fetched.mock.calls.filter(([, init]) => init?.method === "POST")).toEqual([])
   })
 })

@@ -40,6 +40,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -65,10 +66,16 @@ public final class CommandApi {
     private final Data data;
 
     private final Function<Context, DiscordAuth.Account> accounts;
-    private final Messages refusals;
+    private final Supplier<Messages> refusals;
 
     /** @param refusals the database bundle that words a server's refusal */
     public CommandApi(final Data data, final Function<Context, DiscordAuth.Account> accounts, final Messages refusals) {
+        this(data, accounts, () -> Objects.requireNonNull(refusals, "refusals"));
+    }
+
+    /** @param refusals live supplier of the database bundle that words a server's refusal */
+    public CommandApi(
+            final Data data, final Function<Context, DiscordAuth.Account> accounts, final Supplier<Messages> refusals) {
         this.data = data;
         this.accounts = accounts;
         this.refusals = Objects.requireNonNull(refusals, "refusals");
@@ -504,8 +511,8 @@ public final class CommandApi {
     private CommandRun sent(final String name, final long id) {
         final Request<BotRequest> row = data.bot()
                 .find(id)
-                .filter(found -> !(found.payload() instanceof BotRequest.Announce
-                        || found.payload() instanceof BotRequest.PostAnnouncement))
+                .filter(found -> !(found.payload() instanceof BotRequest.PostAnnouncement
+                        || found.payload() instanceof BotRequest.EditAnnouncement))
                 .orElseThrow(() -> new RequestRefused(404, ANSWER.noRequest(name)));
         return settled(name, row);
     }
@@ -516,7 +523,7 @@ public final class CommandApi {
                 name,
                 row.status(),
                 row.refusal()
-                        .map(refusal -> refusals.format(Locales.DEFAULT, refusal.message()))
+                        .map(refusal -> refusals.get().format(Locales.DEFAULT, refusal.message()))
                         .map(StewardTexts.TEXTS.steward().said()::words)
                         .orElse(null),
                 row.refusal().map(refusal -> refusal.reason().name()).orElse(null),
@@ -539,8 +546,8 @@ public final class CommandApi {
     private CommandRun announced(final String name, final long id, final String language) {
         final Request<BotRequest> row = data.bot()
                 .find(id)
-                .filter(found -> found.payload() instanceof BotRequest.Announce
-                        || found.payload() instanceof BotRequest.PostAnnouncement)
+                .filter(found -> found.payload() instanceof BotRequest.PostAnnouncement
+                        || found.payload() instanceof BotRequest.EditAnnouncement)
                 .orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
         return new CommandRun(
                 name,

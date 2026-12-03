@@ -1,6 +1,6 @@
 import type { Document, TranslationHit } from "@/lib/api"
 import { versionsOf } from "@/lib/document-edit"
-import { documentId, documentOf, languagesOf, sharedPartId, textsOf, type PageCard } from "@/lib/documents"
+import { documentId, documentOf, languagesOf, textsOf, type PageCard } from "@/lib/documents"
 import { ENGLISH, overrideOf, packagedOf, type Language } from "@/lib/message-text"
 import { messageName, textId, type TreeNode } from "@/lib/settings-tree"
 import { TEXT_GROUPS, type TextGroup } from "@/lib/text-places"
@@ -16,17 +16,15 @@ export type Area = { id: TextGroup; label: string; sections: Section[]; count: n
 
 /** Returns the id an item is opened by: a document's `discord/<name>` or a text's `bundle/key`. */
 export function cardId(card: PageCard): string {
-  if (card.kind === "shared") return sharedPartId(card.shared.name)
   return card.kind === "document" ? documentId(card.view.declaration) : textId(card.text.entry)
 }
 
-/** Returns the id of the item a search hit opens: the server names a shared part by its name alone. */
+/** Returns the id of the item a search hit opens. */
 export function hitItemId(hit: TranslationHit): string {
-  return hit.kind === "SHARED_PART" ? sharedPartId(hit.id) : hit.id
+  return hit.id
 }
 
 export function itemName(card: PageCard): string {
-  if (card.kind === "shared") return card.shared.name
   return card.kind === "document" ? card.view.declaration.title : messageName(card.text.entry)
 }
 
@@ -83,7 +81,6 @@ export function untranslated(card: PageCard, language: Language, languagesOfBund
   if (card.kind === "document") {
     return !card.view.declaration.englishOnly && !languagesOf(documentOf(card.view)).includes(language)
   }
-  if (card.kind === "shared") return !languagesOf({ parts: [card.shared.part] }).includes(language)
   const entry = card.text.entry
   if (!languagesOfBundle(entry.bundle).includes(language)) return false
   return packagedOf(entry, language).length === 0 && overrideOf(entry, language) === undefined

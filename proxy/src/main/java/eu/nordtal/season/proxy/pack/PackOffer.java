@@ -3,6 +3,7 @@ package eu.nordtal.season.proxy.pack;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.player.ResourcePackInfo;
 import eu.nordtal.season.common.language.Locales;
+import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.proxy.config.PackSpec;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -20,7 +21,6 @@ public final class PackOffer {
     private final ProxyServer proxy;
     private final PackKind kind;
     private final PackMessages messages;
-    // The values are copied because a running setting's one instance always reads the newest ones.
     private final String url;
     private final String sha1;
     private final boolean force;
@@ -29,12 +29,17 @@ public final class PackOffer {
 
     private final Map<String, ResourcePackInfo> byLanguage = new ConcurrentHashMap<>();
 
-    public PackOffer(final ProxyServer proxy, final PackKind kind, final PackSpec config, final PackMessages messages) {
+    public PackOffer(
+            final ProxyServer proxy,
+            final PackKind kind,
+            final PackSpec config,
+            final Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack> published,
+            final PackMessages messages) {
         this.proxy = Objects.requireNonNull(proxy, "proxy");
         this.kind = Objects.requireNonNull(kind, "kind");
         this.messages = Objects.requireNonNull(messages, "messages");
-        this.url = kind.url(config);
-        this.sha1 = kind.sha1(config);
+        this.url = kind.url(published);
+        this.sha1 = kind.sha1(published);
         this.force = config.force();
         this.hash = decodeHex(sha1);
         this.packId = idOf(sha1);
@@ -45,9 +50,10 @@ public final class PackOffer {
         return UUID.nameUUIDFromBytes(sha1.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII));
     }
 
-    /** Returns whether this offer is the one {@code spec} describes, so a changed setting makes a new one. */
-    public boolean offers(final PackSpec spec) {
-        return url.equals(kind.url(spec)) && sha1.equals(kind.sha1(spec)) && force == spec.force();
+    /** Returns whether this offer matches {@code spec} and {@code published}, so a change makes a new one. */
+    public boolean offers(
+            final PackSpec spec, final Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack> published) {
+        return url.equals(kind.url(published)) && sha1.equals(kind.sha1(published)) && force == spec.force();
     }
 
     /** Returns the SHA-1 of the offered pack. */

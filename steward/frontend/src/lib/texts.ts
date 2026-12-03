@@ -109,11 +109,13 @@ function numberOf(value: number, locale: string): string {
 let current: Texts = PACKAGED.texts
 
 /**
- * Takes the texts Steward serves with an admin's overrides. A failure keeps the packaged texts.
+ * Merges live admin, building-block and snippet trees from Steward over the static packaged UI chrome.
+ * Static steward and check strings stay in texts.gen.json. A failure keeps the packaged texts.
  */
 export async function loadTexts(): Promise<void> {
   try {
-    current = await api<Texts>("/api/texts")
+    const live = await api<Texts>("/api/texts")
+    current = { ...PACKAGED.texts, ...live }
   } catch (error) {
     console.error("the texts could not be read, so the packaged ones show", error)
   }
@@ -128,6 +130,11 @@ export function replaceTexts(texts: Texts): void {
 }
 
 type ArgsOf<K extends keyof TextArgs> = TextArgs[K] extends Record<string, never> ? [] : [TextArgs[K]]
+
+/** Keys of `TextArgs` that take no arguments. */
+export type PlainTextKey = {
+  [K in keyof TextArgs]: TextArgs[K] extends Record<string, never> ? K : never
+}[keyof TextArgs]
 
 export function t<K extends keyof TextArgs>(key: K, ...args: ArgsOf<K>): string {
   return plain(runs(key, args[0] ?? {}))
@@ -413,7 +420,7 @@ function shown(value: Typed, style: string | undefined, words?: Words): string {
     case "name":
       return value.value.name
     case "mention":
-      return `@${value.value.name}`
+      return value.value.name === value.value.member ? t("steward.identity.no-discord-name") : `@${value.value.name}`
     case "item":
       return itemOf(value.value, words)
     case "glyph":

@@ -28,7 +28,7 @@ class BackupDestinationsApiTest extends WebTestSupport {
     private static Destinations store() {
         return new Destinations(
                 WebFixture.postgres.dataSource(),
-                SecretBox.of(config.backupKey()).orElseThrow());
+                SecretBox.of(webEnvironment.backupKey()).orElseThrow());
     }
 
     private static UUID connected(final String subject) {
@@ -94,6 +94,10 @@ class BackupDestinationsApiTest extends WebTestSupport {
                 "{\"accountId\":\"" + account + "\"}");
         assertEquals(204, chosen.statusCode(), chosen.body());
         journalledBy(WebFixture.memberId.get(), "CHOOSE_BACKUP_ACCOUNT");
+        final var chooseEntry = eu.nordtal.season.database.audit.AuditDirectory.using(WebFixture.postgres.dataSource())
+                .recent(1)
+                .getFirst();
+        assertEquals("journal.choose-backup-account", chooseEntry.line().key());
 
         final HttpResponse<String> plane = credentials(BackupDestinationWire.PLANE, WebFixture.PLANE_BACKUP_TOKEN);
         assertEquals(200, plane.statusCode(), plane.body());
@@ -117,6 +121,11 @@ class BackupDestinationsApiTest extends WebTestSupport {
         final HttpResponse<String> file = post(recovery, "");
         assertEquals(200, file.statusCode(), file.body());
         assertTrue(file.body().contains(secrets.get("resticPassword").getAsString()), file.body());
+        final var recoveryEntry = eu.nordtal.season.database.audit.AuditDirectory.using(
+                        WebFixture.postgres.dataSource())
+                .recent(1)
+                .getFirst();
+        assertEquals("journal.download-recovery-file", recoveryEntry.line().key());
         assertEquals(410, post(recovery, "").statusCode(), "a recovery file is handed out once");
     }
 

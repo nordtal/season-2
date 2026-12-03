@@ -23,8 +23,14 @@ public enum Channel {
     /** A request in the inbox of a Minecraft server changed. smp, hunger-games and steward listen. */
     SERVER("nordtal_server"),
 
-    /** A run was requested, changed or finished. steward, the proxy and the bot's update feed listen. */
+    /**
+     * A run was requested, changed, finished, or ended a {@code VERIFY} step.
+     * steward, steward-agent, the proxy and the bot's update feed listen.
+     */
     UPDATE("nordtal_update"),
+
+    /** A step of a run began or ended. Steward's live run view listens. */
+    RUN_STEP("nordtal_run_step"),
 
     /** A {@code payment_request} row was written. steward and discord-bot listen. */
     PAYMENT("nordtal_payment"),
@@ -41,8 +47,17 @@ public enum Channel {
     /** The SMP track, its progress or the aura board changed. smp emits and its surfaces listen. */
     SMP("nordtal_smp"),
 
-    /** A stored setting changed. The payload is its service. steward emits, every process with settings listens. */
+    /**
+     * A stored setting override changed. The payload is its service.
+     * steward emits, every process with settings listens.
+     */
     SETTINGS("nordtal_settings"),
+
+    /**
+     * A setting group's schema, defaults, problem or consumer environment locks changed. The payload is its service.
+     * Services emit, steward listens.
+     */
+    SETTING_META("nordtal_setting_meta"),
 
     /**
      * A message override or an admin's document changed. The payload is its bundle or namespace.
@@ -72,7 +87,10 @@ public enum Channel {
      * A member's language, country, flag or time zone in {@code discord_user} changed. The payload is the Discord id.
      * The access directory emits, Paper and the proxy listen.
      */
-    IDENTITY("nordtal_identity");
+    IDENTITY("nordtal_identity"),
+
+    /** An announcement draft, schedule, template or Discord delivery changed. Steward and the bot emit it. */
+    ANNOUNCE("nordtal_announce");
 
     private final String sqlName;
 

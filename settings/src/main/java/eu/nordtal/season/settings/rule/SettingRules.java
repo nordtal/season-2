@@ -198,13 +198,13 @@ public final class SettingRules {
     private static void scalar(
             final DeclaredRule declared, final @Nullable JsonElement value, final Place at, final List<Found> into) {
         final SettingRule rule = declared.rule();
-        final long limit = declared.limit() == null ? 0 : declared.limit();
+        final double limit = declared.limit() == null ? 0 : declared.limit();
+        final String limitText = DeclaredRule.formatLimit(limit);
         if (rule == SettingRule.LONGEST) {
             final @Nullable String held =
                     value instanceof final JsonPrimitive text && text.isString() ? text.getAsString() : null;
             if (held != null && held.codePointCount(0, held.length()) > limit) {
-                into.add(found(
-                        at, rule, String.valueOf(limit), at.shown() + " is longer than " + limit + " characters"));
+                into.add(found(at, rule, limitText, at.shown() + " is longer than " + limitText + " characters"));
             }
             return;
         }
@@ -226,12 +226,12 @@ public final class SettingRules {
             }
             case AT_LEAST -> {
                 if (number < limit) {
-                    into.add(found(at, rule, String.valueOf(limit), at.shown() + " must be at least " + limit + was));
+                    into.add(found(at, rule, limitText, at.shown() + " must be at least " + limitText + was));
                 }
             }
             case AT_MOST -> {
                 if (number > limit) {
-                    into.add(found(at, rule, String.valueOf(limit), at.shown() + " must be at most " + limit + was));
+                    into.add(found(at, rule, limitText, at.shown() + " must be at most " + limitText + was));
                 }
             }
             default -> throw new IllegalStateException(rule + " is not a rule on one value");
@@ -241,7 +241,7 @@ public final class SettingRules {
     private static void entries(
             final DeclaredRule declared, final @Nullable JsonElement value, final Place at, final List<Found> into) {
         final int count = value instanceof final JsonArray list ? list.size() : 0;
-        final long limit = Objects.requireNonNull(declared.limit(), "limit");
+        final long limit = Objects.requireNonNull(declared.limit(), "limit").longValue();
         if (declared.rule() == SettingRule.ENTRIES && count != limit) {
             into.add(found(
                     at,

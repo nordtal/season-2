@@ -13,6 +13,7 @@ import org.jspecify.annotations.Nullable;
  * @param validUntil the end of the period, after {@code validFrom}
  * @param source purchase or admin grant
  * @param paymentRequestId the request that paid for it, null for an admin grant
+ * @param paymentReference the human-readable reference of the payment request, null when absent
  * @param revoked when an admin revoked it, null while it counts
  */
 public record AccessGrant(
@@ -22,6 +23,7 @@ public record AccessGrant(
         Instant validUntil,
         AccessSource source,
         @Nullable UUID paymentRequestId,
+        @Nullable String paymentReference,
         @Nullable Instant revoked,
         Instant created) {
 

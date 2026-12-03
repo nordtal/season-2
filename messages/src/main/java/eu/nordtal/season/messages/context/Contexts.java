@@ -39,8 +39,22 @@ public final class Contexts {
      *
      * @param name    the name, with dots for the attribute of a nested context
      * @param example the value that an editor shows
+     * @param choices the valid kebab-case choice values when {@code kind} is {@link Kind#CHOICE}, else {@code null}
      */
-    public record Attribute(String name, Kind kind, String example) {}
+    public record Attribute(
+            String name,
+            Kind kind,
+            String example,
+            @Nullable List<String> choices) {
+
+        public Attribute {
+            choices = choices == null ? null : List.copyOf(choices);
+        }
+
+        public Attribute(final String name, final Kind kind, final String example) {
+            this(name, kind, example, null);
+        }
+    }
 
     public static boolean isContext(final Class<?> type) {
         return type.isRecord()
@@ -94,10 +108,13 @@ public final class Contexts {
                         type.getName() + "." + component.getName() + " needs an @Example that fits what it names");
             }
             attributes.add(new Attribute(
-                    prefix + component.getName(), kind, example == null ? choices.getFirst() : example.value()));
+                    prefix + component.getName(),
+                    kind,
+                    example == null ? choices.getFirst() : example.value(),
+                    choices.isEmpty() ? null : choices));
         }
         if (type == PlayerContext.class) {
-            attributes.add(new Attribute(prefix + SELF, Kind.CHOICE, "false"));
+            attributes.add(new Attribute(prefix + SELF, Kind.CHOICE, "false", Kind.choices(boolean.class)));
         }
         return attributes;
     }

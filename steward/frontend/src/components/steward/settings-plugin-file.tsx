@@ -1,71 +1,27 @@
-import { useRef } from "react"
+import { useRef, useState } from "react"
 
-import type { ConfigDocument, PluginFile, PluginFileView } from "@/lib/api"
+import { errorMessage, type PluginFile, type PluginFileView } from "@/lib/api"
 import { announceSave } from "@/lib/announce-save"
 import { clearDraft, clearSavedDraft, setDraftValue, useDraft } from "@/lib/drafts"
 import { usePluginFile, useSavePluginFile } from "@/lib/queries"
-import { Failure, QueryState } from "@/components/steward/query-state"
-import { SaveDraft } from "@/components/steward/group-draft"
-import { DraftForm } from "@/components/steward/settings-config"
-import { BackToTop, PinnedRow, type Target } from "@/components/steward/settings-view"
+import { pluginLabel } from "@/lib/settings-tree"
+import { QueryState } from "@/components/steward/query-state"
+import { SaveBar } from "@/components/steward/save-bar"
+import { BackToTop, PinnedRow } from "@/components/steward/settings-view"
 import { CodeEditor } from "@/components/steward/code-editor"
 import { t } from "@/lib/texts"
 
 /**
- * A plugin's file opens as a form when Steward can rewrite its values in place, else as its text. Either way the server reads it at its next start.
+ * A third-party plugin's config file always opens in the comment-preserving code editor. The server reads it at its
+ * next start.
  */
-export function PluginFileEditor({
-  id,
-  file,
-  label,
-  target,
-}: {
-  id: string
-  file: PluginFile
-  label: string
-  target: Target | null
-}) {
+export function PluginFileEditor({ id, file, label }: { id: string; file: PluginFile; label: string }) {
   const view = usePluginFile(file.service, file.plugin, file.path)
   return (
     <QueryState query={view} rows={8}>
-      {(read) =>
-        read.entries ? (
-          <PluginForm id={id} label={label} view={read} entries={read.entries} target={target} />
-        ) : (
-          <PluginText id={id} label={label} view={read} />
-        )
-      }
+      {(read) => <PluginText id={id} label={label} view={read} />}
     </QueryState>
   )
-}
-
-function PluginForm({
-  id,
-  label,
-  view,
-  entries,
-  target,
-}: {
-  id: string
-  label: string
-  view: PluginFileView
-  entries: NonNullable<PluginFileView["entries"]>
-  target: Target | null
-}) {
-  const { file } = view
-  const save = useSavePluginFile(file.service, file.plugin, file.path)
-  const document: ConfigDocument = {
-    service: file.service,
-    name: label,
-    path: id,
-    label,
-    live: false,
-    readable: file.readable,
-    writable: file.writable,
-    revision: view.revision,
-    entries,
-  }
-  return <DraftForm file={id} document={document} target={target} save={save} />
 }
 
 function isTextDraft(value: unknown): value is Record<string, string> {
@@ -76,17 +32,18 @@ function PluginText({ id, label, view }: { id: string; label: string; view: Plug
   const { file } = view
   const save = useSavePluginFile(file.service, file.plugin, file.path)
   const draft = useDraft(id, isTextDraft).text
+  const [syntaxErrors, setSyntaxErrors] = useState(0)
   const top = useRef<HTMLDivElement>(null)
 
   function submit() {
-    if (draft === undefined) return
+    if (draft === undefined || syntaxErrors > 0) return
     const saving = draft
     save.mutate(
       { revision: view.revision, text: saving },
       {
         onSuccess: (saved) => {
           clearSavedDraft(id, { text: saving })
-          announceSave(t("steward.settings.file-saved", { file: label }), saved.reload)
+          announceSave(t("steward.settings.file-saved", { file: label }), saved.reload, file.service)
         },
       },
     )
@@ -96,24 +53,45 @@ function PluginText({ id, label, view }: { id: string; label: string; view: Plug
     <div className="flex flex-col gap-3">
       {/* The anchor BackToTop watches: the editor below is too tall to leave the view. */}
       <div ref={top} aria-hidden className="-mb-3" />
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="hidden min-w-0 items-baseline gap-1.5 truncate text-heading font-semibold lg:flex">
+          <span className="shrink-0">{pluginLabel(file)}</span>
+          <span className="text-muted-foreground" aria-hidden>
+            /
+          </span>
+          <span className="min-w-0 truncate text-label font-normal text-muted-foreground">{file.path}</span>
+        </h2>
+        <span className="shrink-0 text-caption text-muted-foreground">
+          {t("steward.settings.applies-after-restart")}
+        </span>
+      </div>
       {file.writable ? null : <p className="text-sm text-muted-foreground">{t("steward.settings.read-only")}</p>}
-      {save.error ? <Failure error={save.error} write /> : null}
       <CodeEditor
         path={file.path}
         label={label}
         value={draft ?? view.text}
         readOnly={!file.writable}
+        onErrors={setSyntaxErrors}
         onChange={(text) => setDraftValue(id, "text", text === view.text ? undefined : text)}
       />
       <PinnedRow>
         <BackToTop at={top} />
-        <SaveDraft
-          count={draft === undefined ? 0 : 1}
-          writable={file.writable}
-          pending={save.isPending}
-          onSave={submit}
-          onDiscard={() => clearDraft(id)}
-        />
+        {file.writable ? (
+          <SaveBar
+            scope={{ files: [id], label }}
+            changes={draft === undefined ? 0 : 1}
+            saving={save.isPending}
+            error={
+              draft !== undefined && syntaxErrors > 0
+                ? t("steward.settings.syntax-errors", { count: syntaxErrors })
+                : null
+            }
+            saveError={save.error ? errorMessage(save.error) : null}
+            onSave={submit}
+            onDiscard={() => clearDraft(id)}
+            className="pointer-events-auto flex-1 rounded-lg border border-border"
+          />
+        ) : null}
       </PinnedRow>
     </div>
   )

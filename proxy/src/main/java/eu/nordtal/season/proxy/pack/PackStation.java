@@ -11,6 +11,7 @@ import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
 import com.velocitypowered.api.proxy.player.ResourcePackInfo;
 import eu.nordtal.season.common.season.SeasonState;
+import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.limboprotocol.LimboProtocol;
 import eu.nordtal.season.limboprotocol.WaitReason;
 import eu.nordtal.season.proxy.config.PackSpec;
@@ -53,6 +54,7 @@ public final class PackStation {
     private final LoginRoster roster;
     private final PackMessages messages;
     private final Supplier<PackSpec> config;
+    private final Supplier<Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack>> published;
     private final WaitingBook book;
     private final BackendHealth health;
 
@@ -88,6 +90,20 @@ public final class PackStation {
             final Supplier<PackSpec> config,
             final WaitingBook book,
             final BackendHealth health) {
+        this(proxy, logger, routing, seasons, roster, messages, config, Map::of, book, health);
+    }
+
+    public PackStation(
+            final ProxyServer proxy,
+            final Logger logger,
+            final SeasonRouting routing,
+            final SeasonWatch seasons,
+            final LoginRoster roster,
+            final PackMessages messages,
+            final Supplier<PackSpec> config,
+            final Supplier<Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack>> published,
+            final WaitingBook book,
+            final BackendHealth health) {
         this.proxy = Objects.requireNonNull(proxy, "proxy");
         this.logger = Objects.requireNonNull(logger, "logger");
         this.routing = Objects.requireNonNull(routing, "routing");
@@ -95,6 +111,7 @@ public final class PackStation {
         this.roster = Objects.requireNonNull(roster, "roster");
         this.messages = Objects.requireNonNull(messages, "messages");
         this.config = Objects.requireNonNull(config, "config");
+        this.published = Objects.requireNonNull(published, "published");
         this.book = Objects.requireNonNull(book, "book");
         this.health = Objects.requireNonNull(health, "health");
     }
@@ -164,13 +181,14 @@ public final class PackStation {
      */
     public int packChanged() {
         int offered = 0;
+        final Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack> packs = published.get();
         for (final Player player : proxy.getAllPlayers()) {
             if (onLimbo(player) && sendOfferIfNeeded(player)) {
                 logger.info(
                         "changed resource pack offered: player={} sha1={} map_sha1={}",
                         player.getUsername(),
-                        config.get().sha1(),
-                        config.get().mapSha1());
+                        PackKind.LANGUAGE.sha1(packs),
+                        PackKind.MAP.sha1(packs));
                 evaluate(player);
                 offered++;
             }
@@ -194,17 +212,22 @@ public final class PackStation {
             }
             return false;
         }
+        final Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack> packs = published.get();
         boolean sent = false;
         for (final PackKind kind : PackKind.values()) {
-            if (kind.named(spec)) {
-                sent |= sendOfferIfNeeded(player, kind, spec);
+            if (kind.named(packs)) {
+                sent |= sendOfferIfNeeded(player, kind, spec, packs);
             }
         }
         return sent;
     }
 
-    private boolean sendOfferIfNeeded(final Player player, final PackKind kind, final PackSpec spec) {
-        final PackOffer current = offerOf(kind, spec);
+    private boolean sendOfferIfNeeded(
+            final Player player,
+            final PackKind kind,
+            final PackSpec spec,
+            final Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack> packs) {
+        final PackOffer current = offerOf(kind, spec, packs);
         if (!book.claimOffer(player.getUniqueId(), kind, current.sha1())) {
             return false;
         }
@@ -221,12 +244,16 @@ public final class PackStation {
         return true;
     }
 
-    /** Returns the offer of the pack of {@code kind} that {@code spec} names, kept while the settings stay. */
-    private PackOffer offerOf(final PackKind kind, final PackSpec spec) {
+    /** Returns the offer of the pack of {@code kind} that {@code spec} and {@code packs} name. */
+    private PackOffer offerOf(
+            final PackKind kind,
+            final PackSpec spec,
+            final Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack> packs) {
         return offers.compute(
                 kind,
-                (ignored, last) ->
-                        last != null && last.offers(spec) ? last : new PackOffer(proxy, kind, spec, messages));
+                (ignored, last) -> last != null && last.offers(spec, packs)
+                        ? last
+                        : new PackOffer(proxy, kind, spec, packs, messages));
     }
 
     /** Records the applied pack and removes the one it replaced from the client. */
@@ -272,10 +299,11 @@ public final class PackStation {
         final Locale locale = localeOf(player);
 
         final PackSpec spec = config.get();
-        final Optional<PackKind> swapped = swappedKind(spec, uuid, event.getPackId());
+        final Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack> packs = published.get();
+        final Optional<PackKind> swapped = swappedKind(spec, packs, uuid, event.getPackId());
         if (swapped.isPresent()) {
             // smp sent the active pack in a live swap, under the id the proxy gives it.
-            swapAnswered(player, swapped.get(), swapped.get().sha1(spec), event.getStatus(), locale);
+            swapAnswered(player, swapped.get(), swapped.get().sha1(packs), event.getStatus(), locale);
             return;
         }
         // An answer about a pack a newer offer replaced keeps the player, as SUCCESSFUL and DISCARDED do.
@@ -304,13 +332,17 @@ public final class PackStation {
     }
 
     /** Returns the kind of the active pack that {@code packId} names when no offer of the proxy is behind it. */
-    private Optional<PackKind> swappedKind(final PackSpec spec, final UUID uuid, final @Nullable UUID packId) {
+    private Optional<PackKind> swappedKind(
+            final PackSpec spec,
+            final Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack> packs,
+            final UUID uuid,
+            final @Nullable UUID packId) {
         if (!spec.enabled() || packId == null || book.answersNewestOffer(uuid, packId)) {
             return Optional.empty();
         }
         return Arrays.stream(PackKind.values())
                 .filter(kind ->
-                        kind.named(spec) && PackOffer.idOf(kind.sha1(spec)).equals(packId))
+                        kind.named(packs) && PackOffer.idOf(kind.sha1(packs)).equals(packId))
                 .findFirst();
     }
 

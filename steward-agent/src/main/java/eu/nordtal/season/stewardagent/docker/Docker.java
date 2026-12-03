@@ -103,6 +103,23 @@ public final class Docker {
                 .findFirst();
     }
 
+    /** Returns the latest container for {@code service} regardless of running state, preferring a running one. */
+    public Optional<Container> latest(final String project, final String service) {
+        Container fallback = null;
+        for (final Container container : containers(project)) {
+            if (!service.equals(container.service())) {
+                continue;
+            }
+            if (container.isRunning()) {
+                return Optional.of(container);
+            }
+            if (fallback == null) {
+                fallback = container;
+            }
+        }
+        return Optional.ofNullable(fallback);
+    }
+
     /** Returns whether a container of this name runs. Unknown to the daemon gives {@code false}. */
     public boolean isRunning(final String name) {
         try {
@@ -199,7 +216,8 @@ public final class Docker {
     /**
      * Returns the log stream. The caller closes it, which ends a follow.
      *
-     * @param since RFC3339 or a unix timestamp; empty for everything Docker still has
+     * @param since Unix timestamp in seconds (optional fractional nanoseconds) or RFC3339 instant converted to Unix
+     *     seconds; empty for everything Docker still has
      * @param tail how many lines to start with, or {@code "all"}
      */
     public DockerSocket.Stream logs(
@@ -211,10 +229,31 @@ public final class Docker {
                 .append(follow ? "1" : "0")
                 .append("&tail=")
                 .append(encode(tail));
-        if (since != null && !since.isBlank()) {
-            path.append("&since=").append(encode(since));
+        final @Nullable String unixSince = toUnixSeconds(since);
+        if (unixSince != null) {
+            path.append("&since=").append(encode(unixSince));
         }
         return socket.stream("GET", path.toString(), null);
+    }
+
+    /**
+     * Converts an RFC3339 instant or Unix seconds string to Docker's Unix seconds format.
+     * Returns {@code null} for null or blank input.
+     */
+    public static @Nullable String toUnixSeconds(final @Nullable String since) {
+        if (since == null || since.isBlank()) {
+            return null;
+        }
+        final String trimmed = since.trim();
+        try {
+            final java.time.Instant parsed = java.time.Instant.parse(trimmed);
+            final int nanos = parsed.getNano();
+            return nanos == 0
+                    ? String.valueOf(parsed.getEpochSecond())
+                    : String.format(java.util.Locale.ROOT, "%d.%09d", parsed.getEpochSecond(), nanos);
+        } catch (final java.time.format.DateTimeParseException notIso) {
+            return trimmed;
+        }
     }
 
     /** Returns the last {@code tail} lines and never follows. */

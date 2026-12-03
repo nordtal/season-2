@@ -12,6 +12,7 @@ import eu.nordtal.season.database.npc.Npc;
 import eu.nordtal.season.database.npc.NpcMenu;
 import eu.nordtal.season.database.npc.NpcSkin;
 import eu.nordtal.season.database.payment.PaymentRequest;
+import eu.nordtal.season.database.payment.PaymentsSlice;
 import eu.nordtal.season.database.season.SeasonChange;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.ImageResult;
@@ -30,10 +31,10 @@ import eu.nordtal.season.messages.value.Kind;
 import eu.nordtal.season.settings.Refers;
 import eu.nordtal.season.settings.rule.DeclaredRule;
 import eu.nordtal.season.settings.rule.SettingRules;
-import eu.nordtal.season.spec.schema.SchemaNode;
 import eu.nordtal.season.steward.access.AccessApi;
 import eu.nordtal.season.steward.access.JournalPage;
 import eu.nordtal.season.steward.access.PackExemptionApi;
+import eu.nordtal.season.steward.access.RosterRoutes;
 import eu.nordtal.season.steward.alert.AlertRoutes;
 import eu.nordtal.season.steward.alert.PushEndpoints;
 import eu.nordtal.season.steward.auth.AdminApi;
@@ -50,6 +51,7 @@ import eu.nordtal.season.steward.game.GameDataRoutes;
 import eu.nordtal.season.steward.game.Inventories;
 import eu.nordtal.season.steward.messages.DocumentsApi;
 import eu.nordtal.season.steward.messages.MessagesApi;
+import eu.nordtal.season.steward.messages.TranslationBlocksApi;
 import eu.nordtal.season.steward.messages.TranslationSearch;
 import eu.nordtal.season.steward.messages.TranslationStatus;
 import eu.nordtal.season.steward.metric.Metrics;
@@ -78,14 +80,18 @@ public final class StewardWire {
             PushEndpoints.PushDevice.class,
             AlertRoutes.Alerts.class,
             AlertRoutes.AlertPreference.class,
+            AlertRoutes.PreferenceBody.class,
             Metrics.Curve.class,
             AgentApi.AgentState.class,
             Updates.Run.class,
             Updates.ActiveRun.class,
+            Updates.Incident.class,
+            Updates.Ask.class,
             eu.nordtal.season.steward.pack.PackApi.PackStatus.class,
             SeasonRoutes.Router.class,
             SeasonRoutes.Players.class,
             SeasonRoutes.Switch.class,
+            SeasonRoutes.Change.class,
             SeasonChange.class,
             GameActions.SmpTrack.class,
             GameActions.HungerGamesRound.class,
@@ -103,6 +109,7 @@ public final class StewardWire {
             CommandApi.SpawnExceptionDraft.class,
             NpcApi.NpcView.class,
             NpcApi.NpcPublication.class,
+            eu.nordtal.season.database.npc.Dialogue.Problem.class,
             NpcApi.NpcVersion.class,
             NpcApi.NpcSkinUploaded.class,
             NpcApi.NpcArtworkUploaded.class,
@@ -115,12 +122,23 @@ public final class StewardWire {
             Announcements.AnnouncementList.class,
             Announcements.AnnouncementDraft.class,
             Announcements.AnnouncementCreated.class,
+            Announcements.AnnouncementTemplateView.class,
+            Announcements.AnnouncementTemplateDraft.class,
+            Announcements.AnnouncementTemplateCreated.class,
+            Announcements.AnnouncementSchedule.class,
+            AccessApi.Body.class,
             AccessApi.Settled.class,
+            AccessApi.CancelledPayment.class,
             Person.class,
+            RosterRoutes.PeopleView.class,
+            RosterRoutes.PersonDetail.class,
             AccessGrant.class,
             PaymentRequest.class,
+            PaymentsSlice.class,
             AuditEntry.class,
             JournalPage.class,
+            eu.nordtal.season.database.journal.JournalKind.class,
+            SecondFactor.Answer.class,
             SecondFactor.KeyRegistered.class,
             WebAuthn.Held.class,
             SecondFactor.KeyRenamed.class,
@@ -130,16 +148,20 @@ public final class StewardWire {
             AdminTree.Revocation.class,
             PackExemptionApi.Exempted.class,
             Settings.PageSettings.class,
+            Settings.SystemEnvironment.class,
             GameDataRoutes.GameData.class,
             ConsoleCommands.ConsoleTree.class,
             StackApi.ServiceTable.class,
             StackApi.Host.class,
             StackApi.Schedule.class,
-            AgentWire.Archive.class,
+            StackApi.BackupArchive.class,
+            AgentWire.BackupSummary.class,
             AgentWire.Plugins.class,
             AgentWire.PluginSearch.class,
             AgentWire.Resolve.class,
             StackApi.RestoreAsked.class,
+            StackApi.Confirmation.class,
+            StackApi.ConsoleLine.class,
             PluginsForward.RemovalAsked.class,
             AgentWire.PluginFiles.class,
             PluginsForward.PluginFileView.class,
@@ -147,11 +169,17 @@ public final class StewardWire {
             PluginsForward.PluginFileEdit.class,
             SettingsDocument.Location.class,
             SettingsDocument.Document.class,
+            // The schema nodes in settings.gen.json and the place fields of the settings kit use its shape.
+            SettingsDocument.Entry.class,
             SettingsApi.Saved.class,
+            SettingsApi.BatchSaveRequest.class,
+            SettingsApi.BatchSaved.class,
             SettingsRefusal.Answer.class,
             AgentWire.Descriptor.class,
             MessagesApi.Texts.class,
             MessagesApi.Saved.class,
+            MessagesApi.MessageVersion.class,
+            eu.nordtal.season.steward.messages.ContentDependencies.Evaluation.class,
             MessagesApi.Fallback.class,
             MessagesApi.Syntax.class,
             DocumentsApi.DocumentList.class,
@@ -159,7 +187,9 @@ public final class StewardWire {
             DocumentsApi.DocumentDrawing.class,
             DocumentsApi.Uploaded.class,
             DocumentsApi.DocumentVersion.class,
-            DocumentsApi.SharedPartChange.class,
+            TranslationBlocksApi.Catalog.class,
+            TranslationBlocksApi.AdminBlockDraft.class,
+            TranslationBlocksApi.BlockVersion.class,
             MessageCheck.Problem.class,
             TranslationSearch.Hit.class,
             AgentWire.PluginAdded.class,
@@ -184,11 +214,15 @@ public final class StewardWire {
             Map.entry(AccessGrant.class, "Grant"),
             Map.entry(PaymentRequest.class, "Payment"),
             Map.entry(AlertRoutes.CurrentAlert.class, "Alert"),
+            Map.entry(eu.nordtal.season.database.npc.Dialogue.Problem.class, "NpcProblem"),
+            Map.entry(eu.nordtal.season.database.alert.Alert.Target.class, "AlertTarget"),
+            Map.entry(eu.nordtal.season.database.alert.Alert.Target.Kind.class, "AlertTargetKind"),
             Map.entry(AuditEntry.class, "JournalEntry"),
             Map.entry(JournalPage.Item.class, "JournalItem"),
             Map.entry(eu.nordtal.season.database.journal.JournalSearch.Term.class, "JournalTerm"),
             Map.entry(eu.nordtal.season.database.journal.JournalSearch.Term.Kind.class, "TermKind"),
             Map.entry(Actor.Kind.class, "ActorKind"),
+            Map.entry(eu.nordtal.season.database.inbox.BotRequest.DeliveryError.class, "DeliveryError"),
             Map.entry(Updates.Step.class, "RunStep"),
             Map.entry(eu.nordtal.season.database.update.RunStep.Kind.class, "StepKind"),
             Map.entry(eu.nordtal.season.database.update.RunStep.Outcome.class, "StepOutcome"),
@@ -208,7 +242,10 @@ public final class StewardWire {
             Map.entry(AdminTree.Revocation.class, "AdminRevoked"),
             Map.entry(AdminTree.Revocation.Outcome.class, "RevokeOutcome"),
             Map.entry(PackExemptions.Outcome.class, "ExemptionOutcome"),
-            Map.entry(AgentWire.Archive.class, "Backup"),
+            Map.entry(StackApi.BackupArchive.class, "Backup"),
+            Map.entry(AgentWire.BackupSummary.class, "BackupSummary"),
+            Map.entry(AgentWire.OffsiteStatus.class, "OffsiteStatus"),
+            Map.entry(AgentWire.ServiceGroup.class, "ServiceGroup"),
             Map.entry(AgentWire.Descriptor.class, "PluginDescriptor"),
             Map.entry(AgentWire.Plugin.class, "ServicePlugin"),
             Map.entry(AgentWire.Plugins.class, "ServicePlugins"),
@@ -217,7 +254,12 @@ public final class StewardWire {
             Map.entry(ImageResult.State.class, "ImageState"),
             Map.entry(SettingsDocument.Location.class, "ConfigLocation"),
             Map.entry(SettingsDocument.Document.class, "ConfigDocument"),
+            Map.entry(SettingsDocument.EnvOverride.class, "ConfigEnvOverride"),
+            Map.entry(SettingsDocument.ChoiceLabels.class, "ConfigChoiceLabels"),
             Map.entry(SettingsApi.Saved.class, "ConfigSaved"),
+            Map.entry(SettingsApi.GroupSaveRequest.class, "ConfigGroupSaveRequest"),
+            Map.entry(SettingsApi.BatchSaveRequest.class, "ConfigBatchSaveRequest"),
+            Map.entry(SettingsApi.BatchSaved.class, "ConfigBatchSaved"),
             Map.entry(SettingsRefusal.Answer.class, "ConfigRefused"),
             Map.entry(SettingRules.Breach.class, "ConfigBreach"),
             Map.entry(DeclaredRule.class, "ConfigRule"),
@@ -225,7 +267,6 @@ public final class StewardWire {
             Map.entry(SettingsDocument.Shape.class, "ConfigShape"),
             Map.entry(SettingsDocument.Choices.class, "ConfigChoices"),
             Map.entry(SettingsDocument.Condition.class, "ConfigCondition"),
-            Map.entry(SchemaNode.ProtectedEntry.class, "ConfigProtectedEntry"),
             Map.entry(SettingsDocument.Reference.class, "ConfigReference"),
             Map.entry(Refers.To.class, "ReferenceKind"),
             Map.entry(Reloading.class, "ReloadOutcome"),
@@ -267,6 +308,12 @@ public final class StewardWire {
             Map.entry(
                     eu.nordtal.season.database.inbox.SmpRequest.SpawnExceptionDraft.Step.class,
                     "SpawnExceptionDraftStep"),
+            Map.entry(Updates.Ask.class, "RunAsk"),
+            Map.entry(SeasonRoutes.Change.class, "SeasonChangeRequest"),
+            Map.entry(AccessApi.Body.class, "AccessRequest"),
+            Map.entry(StackApi.Confirmation.class, "RestoreConfirmation"),
+            Map.entry(AlertRoutes.PreferenceBody.class, "AlertPreferenceRequest"),
+            Map.entry(SecondFactor.Answer.class, "SecondFactorAnswer"),
             Map.entry(eu.nordtal.season.database.inbox.SpawnExceptionBlock.Kind.class, "SpawnExceptionKind"),
             Map.entry(eu.nordtal.season.database.inbox.SpawnExceptionBlock.Facing.class, "SpawnExceptionFacing"));
 

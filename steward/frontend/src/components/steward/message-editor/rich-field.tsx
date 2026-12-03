@@ -4,7 +4,7 @@ import { CodeIcon, EyeIcon } from "@/components/ui/icons"
 import { cn } from "@/lib/utils"
 
 import type { MessageArg } from "@/lib/api"
-import { useGlyphs } from "@/lib/queries"
+import { useGlyphs, useTranslationBlocks } from "@/lib/queries"
 import { normalize, parse, same, serialize } from "@/lib/rich-text"
 import type { Format, Run } from "@/lib/rich-text"
 import { t } from "@/lib/texts"
@@ -25,6 +25,7 @@ export function RichField({
   onText,
   format,
   args,
+  slotLabels = [],
   fill,
   tones,
   kinds,
@@ -32,7 +33,13 @@ export function RichField({
   language,
   revision,
   invalid,
+  warning,
   disabled,
+  compact,
+  singleLine,
+  focusField,
+  onFocus,
+  onQuickNext,
   start,
   end,
 }: {
@@ -42,6 +49,8 @@ export function RichField({
   onText: (text: string) => void
   format: Format
   args: MessageArg[]
+  /** Button and slot label placeholders, shown in their own Insert section. */
+  slotLabels?: MessageArg[]
   fill: Fill
   tones: Tones
   kinds: Record<string, string[]>
@@ -50,7 +59,16 @@ export function RichField({
   /** Changes when the field shows another text, such as another language or variant, so the caret starts anew. */
   revision: string
   invalid?: boolean
+  warning?: boolean
   disabled?: boolean
+  /** Compact density for tight inspectors such as NPC dialogue steps. */
+  compact?: boolean
+  /** Keeps the field to one line without line breaks (e.g. NPC dialogue answers). */
+  singleLine?: boolean
+  /** Value for `data-focus-field` on the editable control. */
+  focusField?: string
+  onFocus?: () => void
+  onQuickNext?: () => void
   /** The controls at the start of the field's bottom row. */
   start?: ReactNode
   /** The controls at the end of the field's bottom row. */
@@ -58,17 +76,35 @@ export function RichField({
 }) {
   const [source, setSource] = useState(false)
   const glyphs = useGlyphs()
+  const blocksQuery = useTranslationBlocks()
+  const blocks = blocksQuery.data?.blocks ?? []
   const toneTags = useMemo(() => Object.keys(tones), [tones])
   const [runs, setRuns] = useRuns(text, format, toneTags, stored, onText)
   const readable = runs !== null
   const visual = readable && !source
-  const common = { format, args, glyphs: glyphs.data ?? [], fill, tones, label, disabled }
+  const common = {
+    format,
+    args,
+    slotLabels,
+    blocks,
+    glyphs: glyphs.data ?? [],
+    fill,
+    tones,
+    kinds,
+    label,
+    language,
+    disabled,
+    compact,
+    singleLine,
+    focusField,
+    onFocus,
+    onQuickNext,
+  }
   // The switch between as it looks and as written ends the tool row, so the bottom row exists only for `start` and `end`.
   const looks = (
     <span role="group" className="flex rounded-md bg-muted p-0.5">
       <Hint tip={t("steward.message-editor.as-it-looks")}>
         <InputGroupButton
-          tabIndex={-1}
           size="icon-xs"
           variant={visual ? "secondary" : "ghost"}
           aria-pressed={visual}
@@ -81,7 +117,6 @@ export function RichField({
       </Hint>
       <Hint tip={t("steward.message-editor.source")}>
         <InputGroupButton
-          tabIndex={-1}
           size="icon-xs"
           variant={visual ? "ghost" : "secondary"}
           aria-pressed={!visual}
@@ -95,9 +130,15 @@ export function RichField({
   )
   return (
     <>
-      <InputGroup className={cn("h-auto flex-col items-stretch", invalid && "border-destructive")}>
+      <InputGroup
+        className={cn(
+          "h-auto flex-col items-stretch",
+          invalid && "border-destructive",
+          !invalid && warning && "border-warning",
+        )}
+      >
         {visual ? (
-          <VisualEditor key={revision} {...common} runs={runs} onChange={setRuns} kinds={kinds} trailing={looks} />
+          <VisualEditor key={revision} {...common} runs={runs} onChange={setRuns} trailing={looks} />
         ) : (
           <SourceEditor {...common} text={text} onChange={onText} trailing={looks} />
         )}
@@ -108,9 +149,7 @@ export function RichField({
           </InputGroupAddon>
         ) : null}
       </InputGroup>
-      {visual ? (
-        <ChoiceFields key={revision} {...common} runs={runs} onChange={setRuns} kinds={kinds} language={language} />
-      ) : null}
+      {visual ? <ChoiceFields key={revision} {...common} runs={runs} onChange={setRuns} /> : null}
     </>
   )
 }

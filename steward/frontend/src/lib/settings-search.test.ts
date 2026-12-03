@@ -1,174 +1,159 @@
 import { describe, expect, it } from "vitest"
 
-import type { ConfigEntry, ConfigLocation, ConfigDocument } from "@/lib/api"
+import type { ConfigLocation } from "@/lib/api"
+import { locationOf } from "@/lib/setting-fixtures"
 import {
-  entryHaystack,
+  parseSettingsQuery,
+  breadcrumb,
+  indexSettings,
   rankValue,
   searchValue,
   matchesQuery,
   onPendingTextJump,
   searchAcross,
-  setPendingJump,
   setPendingTextJump,
-  takePendingJump,
   takePendingTextJump,
+  type SearchableSetting,
 } from "@/lib/settings-search"
 
 /** A secret's value must never be findable. */
 
-function entry(over: Partial<ConfigEntry> & { path: string; key: string }): ConfigEntry {
+function entry(over: Partial<SearchableSetting> & { path: string }): SearchableSetting {
   return {
-    label: over.key,
+    label: over.path,
     explanation: "",
-    noExplanationNeeded: false,
-    filled: true,
-    value: "",
-    items: [],
-    kind: "SCALAR",
-    type: "STRING",
-    editable: true,
-    secret: false,
-    environmentOverridden: false,
+    valueText: "",
+    trail: [],
     ...over,
   }
 }
 
 function location(over: Partial<ConfigLocation> & { path: string; name: string }): ConfigLocation {
-  return { service: "steward", label: "", live: true, readable: true, writable: true, ...over }
-}
-
-function document(path: string, entries: ConfigEntry[]): ConfigDocument {
-  return { ...location({ path, name: path }), revision: "r1", entries }
+  return {
+    service: "steward",
+    label: "",
+    live: true,
+    readable: true,
+    writable: true,
+    overrides: {},
+    environment: [],
+    environmentOverrides: {},
+    ...over,
+  }
 }
 
 describe("entryHaystack / matchesQuery", () => {
   it("matches on the label", () => {
-    const e = entry({ path: "agent.base-url", key: "base-url", label: "Base url" })
+    const e = entry({ path: "agent.base-url", label: "Base url" })
     expect(matchesQuery(e, "base url")).toBe(true)
   })
 
   it("matches on the key path", () => {
-    const e = entry({ path: "agent.base-url", key: "base-url", label: "Base url" })
+    const e = entry({ path: "agent.base-url", label: "Base url" })
     expect(matchesQuery(e, "agent.base-url")).toBe(true)
   })
 
   it("matches on the current value", () => {
-    const e = entry({ path: "agent.base-url", key: "base-url", value: "http://steward:8081" })
+    const e = entry({ path: "agent.base-url", valueText: "http://steward:8081" })
     expect(matchesQuery(e, "8081")).toBe(true)
   })
 
   it("matches on the explanation text", () => {
     const e = entry({
       path: "limits.max-attempts",
-      key: "max-attempts",
       explanation: "How many times a failed job is retried before it is given up on.",
     })
     expect(matchesQuery(e, "given up")).toBe(true)
   })
 
   it("is case-insensitive", () => {
-    const e = entry({ path: "agent.base-url", key: "base-url", label: "Base url" })
+    const e = entry({ path: "agent.base-url", label: "Base url" })
     expect(matchesQuery(e, "BASE URL")).toBe(true)
   })
 
   it("finds nothing for an empty query", () => {
-    const e = entry({ path: "agent.base-url", key: "base-url", label: "Base url" })
+    const e = entry({ path: "agent.base-url", label: "Base url" })
     expect(matchesQuery(e, "   ")).toBe(false)
   })
 
-  it("excludes a MAP heading - it renders nowhere past two levels, so a hit on it would jump nowhere", () => {
-    const e = entry({ path: "agent.limits.retry", key: "retry", label: "Retry", kind: "MAP" })
-    expect(matchesQuery(e, "retry")).toBe(false)
-  })
-
-  it("RED, then fixed: a secret's known value must never be findable by that value", () => {
-    /** The entry carries the secret value anyway, so the guard holds without trusting the wire. */
+  it("RED, then fixed: a secret or unknown value must never be findable by that value", () => {
     const token = "MTA1NzE4.super-secret-discord-token"
-    const secretEntry = entry({
-      path: "discord.bot-token",
-      key: "bot-token",
-      label: "Bot token",
-      secret: true,
-      environmentOverridden: false,
-      value: token,
-    })
-
-    expect(matchesQuery(secretEntry, token)).toBe(false)
-    expect(entryHaystack(secretEntry)).not.toContain(token.toLowerCase())
+    expect(searchAcross([locationOf("steward/steward", { "api-key": token })], token)).toEqual([])
   })
 
-  it("still finds a secret entry by its label or path - only the value is excluded", () => {
-    const secretEntry = entry({
-      path: "discord.bot-token",
-      key: "bot-token",
-      label: "Bot token",
-      secret: true,
-      environmentOverridden: false,
-      value: "irrelevant-if-leaked-would-be-bad",
-    })
-    expect(matchesQuery(secretEntry, "bot token")).toBe(true)
-    expect(matchesQuery(secretEntry, "discord.bot-token")).toBe(true)
+  it("still finds schema settings in the same group by label or path", () => {
+    const hits = searchAcross([locationOf("steward/steward")], "bunq.poll-interval-seconds")
+    expect(hits.length).toBe(1)
   })
+})
 
-  it("does not match a secret's list items either", () => {
-    const secretEntry = entry({
-      path: "discord.webhooks",
-      key: "webhooks",
-      label: "Webhooks",
-      kind: "LIST",
-      secret: true,
-      environmentOverridden: false,
-      items: ["https://discord.com/api/webhooks/leak-me-not"],
-    })
-    expect(matchesQuery(secretEntry, "leak-me-not")).toBe(false)
+describe("breadcrumb", () => {
+  it("leaves out a place that only repeats the one before it", () => {
+    expect(breadcrumb(["Hunger Games", "Hunger Games", "Lobby"])).toBe("Hunger Games › Lobby")
+    expect(breadcrumb(["SMP", undefined, "Border"])).toBe("SMP › Border")
   })
 })
 
 describe("searchAcross", () => {
-  it("pairs a hit with the file it lives in, across several files", () => {
-    const steward = document("steward/steward", [
-      entry({ path: "agent.base-url", key: "base-url", value: "http://steward:8081" }),
-    ])
-    const bot = document("discord-bot/steward.yml", [entry({ path: "guild-id", key: "guild-id", value: "8081" })])
+  it("pairs a hit with the group it lives in, across several groups", () => {
     const hits = searchAcross(
       [
-        { location: steward, document: steward },
-        { location: bot, document: bot },
+        locationOf("steward/alerts", { "disk-percent": 8081 }),
+        locationOf("proxy/gate", { "link-code-ttl-minutes": 8081 }),
       ],
       "8081",
     )
-    expect(hits.map((hit) => hit.location.path).toSorted()).toEqual(["discord-bot/steward.yml", "steward/steward"])
+    expect(hits.map((hit) => hit.location.path).toSorted()).toEqual(["proxy/gate", "steward/alerts"])
   })
 
-  it("skips a file whose document has not loaded yet", () => {
-    const loc = location({ path: "steward/steward", name: "steward" })
-    const hits = searchAcross([{ location: loc, document: undefined }], "anything")
-    expect(hits).toEqual([])
+  it("finds a setting by its default while nobody changed it", () => {
+    const hits = searchAcross([locationOf("smp/worlds")], "nordtal_nether")
+    expect(hits.map((hit) => hit.entry.path)).toEqual(["world-nether"])
   })
 
-  it("returns nothing for an empty query without looking at any document", () => {
-    const steward = document("steward/steward", [
-      entry({ path: "agent.base-url", key: "base-url", value: "http://steward:8081" }),
+  it("finds a changed setting by its change and no longer by its default", () => {
+    const changed = [locationOf("smp/worlds", { "world-nether": "underworld" })]
+    expect(searchAcross(changed, "underworld").map((hit) => hit.entry.path)).toEqual(["world-nether"])
+    expect(searchAcross(changed, "nordtal_nether")).toEqual([])
+  })
+
+  it("names the groups above a nested setting and finds it by them", () => {
+    const hits = searchAcross([locationOf("smp/border")], "border centre")
+    expect(hits.map((hit) => [hit.entry.path, hit.entry.trail])).toEqual([
+      ["border-centre.x", ["Border centre"]],
+      ["border-centre.z", ["Border centre"]],
     ])
-    expect(searchAcross([{ location: steward, document: steward }], "")).toEqual([])
+  })
+
+  it("skips a group the static index does not know", () => {
+    expect(searchAcross([location({ path: "steward/gone", name: "gone" })], "anything")).toEqual([])
+  })
+
+  it("returns nothing for an empty query", () => {
+    expect(searchAcross([locationOf("steward/web", { "public-url": "https://steward.example:8081" })], "")).toEqual([])
+  })
+
+  it("marks environment-pinned settings without exposing a shadowed override value", () => {
+    const hits = searchAcross(
+      [locationOf("steward/web", { "public-url": "https://shadowed.example" }, ["public-url"])],
+      "public url",
+    )
+    expect(hits).toHaveLength(1)
+    expect(hits[0].entry.environmentOverridden).toBe(true)
+    expect(hits[0].entry.valueText).toBe("")
+  })
+
+  it("finds settings by their localized topic title", () => {
+    const hits = searchAcross([locationOf("steward/alerts")], "alerts")
+    expect(hits.map((hit) => hit.entry.path)).toEqual(["disk-percent", "memory-percent", "backup-age-hours"])
   })
 })
 
-describe("pending jump", () => {
-  it("hands a jump to the one read that follows, then forgets it", () => {
-    setPendingJump("steward", { file: "steward/steward", path: "agent.base-url" })
-    expect(takePendingJump("steward")).toEqual({
-      file: "steward/steward",
-      path: "agent.base-url",
-    })
-    expect(takePendingJump("steward")).toBeUndefined()
-  })
-
-  it("keeps jumps for different services apart", () => {
-    setPendingJump("steward", { file: "steward/steward", path: "a" })
-    setPendingJump("discord-bot", { file: "discord-bot/steward.yml", path: "b" })
-    expect(takePendingJump("discord-bot")?.path).toBe("b")
-    expect(takePendingJump("steward")?.path).toBe("a")
+describe("parseSettingsQuery", () => {
+  it("takes the filter tokens out of the text", () => {
+    expect(parseSettingsQuery("is:changed  border ")).toEqual({ text: "border", changedOnly: true, envOnly: false })
+    expect(parseSettingsQuery("is:env")).toEqual({ text: "", changedOnly: false, envOnly: true })
+    expect(parseSettingsQuery("public url")).toEqual({ text: "public url", changedOnly: false, envOnly: false })
   })
 })
 
@@ -177,13 +162,6 @@ describe("pending text jump", () => {
     setPendingTextJump({ id: "smp/grave.decay.announce", language: "en" })
     expect(takePendingTextJump()).toEqual({ id: "smp/grave.decay.announce", language: "en" })
     expect(takePendingTextJump()).toBeUndefined()
-  })
-
-  it("is apart from the config jump - neither is taken as the other", () => {
-    setPendingJump("smp", { file: "smp/steward.yml", path: "grave.decay.enabled" })
-    setPendingTextJump({ id: "smp/grave.decay.announce", language: "en" })
-    expect(takePendingJump("smp")).toEqual({ file: "smp/steward.yml", path: "grave.decay.enabled" })
-    expect(takePendingTextJump()).toEqual({ id: "smp/grave.decay.announce", language: "en" })
   })
 
   it("notifies a subscriber immediately - the same-page case, where nothing navigates", () => {
@@ -247,5 +225,28 @@ describe("rankValue - a name outranks a mention, and a subsequence is not a matc
   it("scores nothing for an empty query - an unopened search is not a match", () => {
     expect(rankValue(donor, "")).toBe(0)
     expect(rankValue(donor, "   ")).toBe(0)
+  })
+})
+
+describe("indexSettings", () => {
+  it("filters env-locked settings and exposes their variable name and active non-secret value", () => {
+    const loc = location({
+      service: "smp",
+      name: "distances",
+      path: "smp/distances",
+      overrides: { "simulation-distance": 8 },
+      environment: ["view-distance"],
+      environmentOverrides: {
+        "view-distance": { variable: "NORDTAL_SMP_DISTANCES_VIEW_DISTANCE", value: 16 },
+      },
+    })
+    const envOnly = indexSettings([loc], { envOnly: true })
+    expect(envOnly.map((hit) => hit.entry.path)).toEqual(["view-distance"])
+    expect(envOnly[0]?.entry.envVariable).toBe("NORDTAL_SMP_DISTANCES_VIEW_DISTANCE")
+    expect(envOnly[0]?.entry.valueText).toBe("16")
+
+    const changedOnly = indexSettings([loc], { changedOnly: true })
+    expect(changedOnly.map((hit) => hit.entry.path)).toEqual(["simulation-distance"])
+    expect(changedOnly[0]?.entry.valueText).toBe("8")
   })
 })

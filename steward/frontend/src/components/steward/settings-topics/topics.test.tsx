@@ -1,96 +1,20 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import type { ReactNode } from "react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, describe, expect, it } from "vitest"
 
+import { AppearanceSettings } from "@/components/steward/settings-topics/appearance"
 import { AwardsSettings } from "@/components/steward/settings-topics/awards"
+import { BackupPolicySettings } from "@/components/steward/settings-topics/backup-policy"
 import { BorderSettings } from "@/components/steward/settings-topics/border"
 import { GameplaySettings } from "@/components/steward/settings-topics/gameplay"
+import { PrestigeSettings } from "@/components/steward/settings-topics/prestige"
+import { PaymentSettings } from "@/components/steward/settings-topics/payments"
+import { WorldsSettings } from "@/components/steward/settings-topics/worlds"
+import { backend, draw, json, OPEN, resetTopics, savebar } from "@/components/steward/settings-topics/topic-fixtures"
 import { TextSetting } from "@/components/steward/settings-kit/fields"
-import { TooltipProvider } from "@/components/ui/tooltip"
-import { clearDraft } from "@/lib/drafts"
-import { configSaved } from "@/lib/query-fixtures"
-import { documentOf } from "@/lib/setting-fixtures"
-import { GROUP_IDS, isGroupId, type GroupId } from "@/lib/setting-groups"
-import type { JsonObject } from "@/lib/setting-rules"
+import { settingGroup, valueAt } from "@/lib/setting-groups"
 import { useSettingGroup } from "@/lib/use-setting-group"
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
-}
-
-const GROUPS = "/api/setting-groups/"
-const OPEN = "Your draft is open in the game. Only you see it until you save or discard it."
-
-function backend({
-  held = {},
-  draft,
-  refuse,
-  putResponse,
-}: {
-  held?: Partial<Record<GroupId, JsonObject>>
-  /** The draft the admin's player has open in the game. */
-  draft?: Record<string, unknown>
-  refuse?: Record<string, unknown>
-  putResponse?: (id: GroupId, body: unknown) => Response | undefined
-} = {}) {
-  const puts: { group: string; body: unknown }[] = []
-  const runs = new Map<string, Record<string, unknown>>()
-  let nextId = 1
-  const run = (answer: Record<string, unknown>) => {
-    const id = `smp:${nextId++}`
-    runs.set(id, { id, ...answer })
-    return json({ id, status: "PENDING" })
-  }
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<(url: string, init?: { method?: string; body?: string }) => Promise<Response>>(async (url, init) => {
-      const method = init?.method ?? "GET"
-      if (url.startsWith(GROUPS)) {
-        const id = url.slice(GROUPS.length)
-        if (!isGroupId(id)) throw new Error(`no group ${id}`)
-        if (method === "GET") return json(documentOf(id, held[id]))
-        const body: unknown = JSON.parse(init?.body ?? "null")
-        puts.push({ group: id, body })
-        const custom = putResponse?.(id, body)
-        if (custom) return custom
-        return refuse ? json(refuse, 422) : json(configSaved(documentOf(id, held[id], "r2")))
-      }
-      if (url === "/api/smp/capture") return json({ taker: "READY" })
-      if (url === "/api/smp/area-editor") return run({ status: "DONE" })
-      if (url === "/api/smp/area-draft") {
-        const step: unknown = JSON.parse(init?.body ?? "null")
-        const reads = typeof step === "object" && step !== null && "step" in step && step.step === "READ"
-        if (!reads) return run({ status: "DONE" })
-        return run(draft ? { status: "DONE", answer: draft } : { status: "REFUSED", reason: "NO_AREA_DRAFT" })
-      }
-      if (url.startsWith("/api/commands/")) return json(runs.get(url.slice("/api/commands/".length)))
-      return json({ error: "not in this test" }, 404)
-    }),
-  )
-  return puts
-}
-
-function draw(node: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  return render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider>{node}</TooltipProvider>
-    </QueryClientProvider>,
-  )
-}
-
-function savebar(): HTMLElement {
-  const bar = document.querySelector<HTMLElement>('[data-slot="save-bar"]')
-  if (bar === null) throw new Error("no SaveBar is drawn")
-  return bar
-}
-
-afterEach(() => {
-  cleanup()
-  for (const id of GROUP_IDS) clearDraft(id)
-  vi.unstubAllGlobals()
-})
+afterEach(resetTopics)
 
 describe("the Gameplay topic", { timeout: 15_000 }, () => {
   it("marks a changed value, counts it in the one SaveBar and saves it to its own group with Ctrl+S", async () => {
@@ -108,12 +32,16 @@ describe("the Gameplay topic", { timeout: 15_000 }, () => {
 
     fireEvent.keyDown(window, { key: "s", ctrlKey: true })
 
-    await waitFor(() => expect(puts).toHaveLength(2))
-    expect(puts).toContainEqual({
-      group: "smp/deaths-and-graves",
-      body: { revision: "r1", changes: { "death-penalty": 8 } },
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(puts[0]).toEqual({
+      group: "batch",
+      body: {
+        groups: [
+          { service: "smp", name: "deaths-and-graves", revision: "r1", changes: { "death-penalty": 8 } },
+          { service: "smp", name: "rails", revision: "r1", changes: { "top-speed": 40 } },
+        ],
+      },
     })
-    expect(puts).toContainEqual({ group: "smp/rails", body: { revision: "r1", changes: { "top-speed": 40 } } })
   })
 
   it("keeps a half-typed number out of the draft and names the field in the SaveBar", async () => {
@@ -434,5 +362,110 @@ describe("the Border topic", { timeout: 15_000 }, () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Harbor/ }))
     await waitFor(() => expect(document.querySelector('[data-slot="save-bar"]')).toBeNull())
+  })
+})
+
+describe("compact settings tables", { timeout: 15_000 }, () => {
+  it("resets sound keys, volume and pitch individually", async () => {
+    const id = "network/sounds"
+    const defaults = settingGroup(id).defaults
+    backend({ held: { [id]: { "small-success": { key: "minecraft:entity.cat.ambient", volume: 0.52, pitch: 0.59 } } } })
+    draw(<AppearanceSettings title="Appearance" />)
+
+    await screen.findByDisplayValue("minecraft:entity.cat.ambient")
+    for (const key of ["key", "volume", "pitch"] as const) {
+      const input = document.getElementById(`${id}:small-success.${key}`)
+      const cell = input?.closest<HTMLElement>('[role="cell"]')
+      if (!cell) throw new Error(`Missing sound cell for ${key}`)
+      fireEvent.click(within(cell).getByRole("button", { name: /to its default$/ }))
+      const fallback = valueAt(defaults, `small-success.${key}`)
+      if (typeof fallback !== "number" && typeof fallback !== "string") throw new Error(`Missing default for ${key}`)
+      expect(input).toHaveProperty("value", String(fallback))
+      expect(within(cell).queryByRole("button", { name: /to its default$/ })).toBeNull()
+    }
+  })
+
+  it("resets Prestige hours and colour individually and gives the hex control a full row on phones", async () => {
+    const id = "network/prestige"
+    const defaults = settingGroup(id).defaults
+    backend({ held: { [id]: { hours: { "tier-02": 3 }, colours: { "tier-02": "#5fbfae" } } } })
+    draw(<PrestigeSettings title="Prestige" />)
+
+    await screen.findByRole("table", { name: "Prestige tiers" })
+    const hex = document.getElementById(`${id}:colours.tier-02`)
+    if (!hex) throw new Error("Missing Prestige hex input")
+    const colour = hex.closest<HTMLElement>('[role="cell"]')
+    const hours = document.getElementById(`${id}:hours.tier-02`)
+    const hoursCell = hours?.closest<HTMLElement>('[role="cell"]')
+    if (!colour || !hoursCell) throw new Error("Missing Prestige tier cells")
+    expect(colour.classList.contains("max-sm:basis-full")).toBe(true)
+
+    fireEvent.click(within(hoursCell).getByRole("button", { name: /to its default$/ }))
+    const defaultHours = valueAt(defaults, "hours.tier-02")
+    if (typeof defaultHours !== "number") throw new Error("Missing default Prestige hours")
+    expect(hours).toHaveProperty("value", String(defaultHours))
+    expect(hex).toHaveProperty("value", "#5fbfae")
+
+    fireEvent.click(within(colour).getByRole("button", { name: /to its default$/ }))
+    expect(hex).toHaveProperty("value", valueAt(defaults, "colours.tier-02"))
+    expect(within(colour).queryByRole("button", { name: /to its default$/ })).toBeNull()
+  })
+})
+
+describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
+  it("renders SMP Worlds and distances without crashing", async () => {
+    backend()
+    draw(<WorldsSettings title="Worlds and distances" />)
+
+    expect(await screen.findByLabelText("Nordtal world")).toHaveProperty("value", "nordtal")
+    expect(screen.getByLabelText("Nether world")).toHaveProperty("value", "nordtal_nether")
+    expect(screen.getByLabelText("End world")).toHaveProperty("value", "nordtal_the_end")
+  })
+
+  it("edits Prices in decimal Euros, stores integer cents, and shows the tier-retirement warning", async () => {
+    const puts = backend()
+    draw(<PaymentSettings title="Prices" />)
+
+    expect(await screen.findByText("Changing 'days' on an entry retires that tier.")).toBeTruthy()
+    const table = screen.getByRole("table", { name: "Tiers" })
+    const tierPrices = within(table).getAllByRole("textbox", { name: "Price" })
+    expect(tierPrices).toHaveLength(3)
+    expect(tierPrices[0]).toHaveProperty("value", "3.00")
+
+    const donation = screen.getByLabelText("Donation")
+    expect(donation).toHaveProperty("value", "5.00")
+    fireEvent.change(donation, { target: { value: "7.50" } })
+    fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(puts[0]?.body).toEqual({ revision: "r1", changes: { "donation-cents": 750 } })
+  })
+
+  it("validates HH:mm time of day on Backup policy and allows blank", async () => {
+    backend()
+    draw(<BackupPolicySettings title="Backup policy" />)
+
+    const at = await screen.findByLabelText("Time of day")
+    fireEvent.change(at, { target: { value: "25:99" } })
+    expect(at.getAttribute("aria-invalid")).toBe("true")
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
+
+    fireEvent.change(at, { target: { value: "" } })
+    expect(at.getAttribute("aria-invalid")).toBeNull()
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", false)
+  })
+
+  it("renders distinct Hours and Colour labels on Prestige and flags invalid hex colours", async () => {
+    backend()
+    draw(<PrestigeSettings title="Prestige" />)
+
+    expect(await screen.findByText("Tier 1")).toBeTruthy()
+    expect(screen.getAllByLabelText("Hours")).toHaveLength(13)
+    expect(screen.getAllByLabelText("Colour")).toHaveLength(13)
+
+    const admin = screen.getByLabelText("Admin")
+    fireEvent.change(admin, { target: { value: "not-hex" } })
+    expect(admin.getAttribute("aria-invalid")).toBe("true")
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
   })
 })

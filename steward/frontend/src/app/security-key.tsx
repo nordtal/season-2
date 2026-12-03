@@ -2,7 +2,7 @@ import { FingerprintIcon, ShieldWarningIcon, SignOutIcon } from "@/components/ui
 import { useState } from "react"
 
 import type { Me } from "@/lib/api"
-import { api } from "@/lib/api"
+import { signOutSession } from "@/app/user-menu"
 import { useRegisterKey } from "@/lib/queries"
 import { browserHasSecurityKeys } from "@/lib/webauthn"
 import { EnrolDialog, OrDivider, useAuthenticatorActions } from "@/app/authenticator-app"
@@ -97,10 +97,7 @@ export function SecurityKeyPage({ me }: { me: Me }) {
               variant="ghost"
               size="sm"
               className="self-start"
-              onClick={async () => {
-                await api<void>("/auth/logout", { method: "POST" })
-                window.location.assign("/")
-              }}
+              onClick={() => void signOutSession()}
             >
               <SignOutIcon aria-hidden />
               {t("steward.keys.sign-out-instead")}

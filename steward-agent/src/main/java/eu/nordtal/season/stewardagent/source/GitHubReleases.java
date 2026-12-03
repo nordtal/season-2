@@ -50,14 +50,26 @@ public final class GitHubReleases {
             String name, URI url, long size, @Nullable Checksum digest) {}
 
     /**
-     * The newest published release of a repository; there is no fetch by tag, since nothing pins a release.
+     * The newest published release of a repository.
      *
      * @param repo {@code owner/name}. A draft or pre-release is invisible.
      */
     public Release latest(final String repo) throws IOException {
-        final URI uri = URI.create(API + repo + "/releases/latest");
+        return release(repo, LATEST, LATEST);
+    }
 
-        final String what = "GitHub release " + repo + "@" + LATEST;
+    /** Fetches the published season release that supplied a recorded version. */
+    public Release version(final String repo, final String version) throws IOException {
+        if (!version.matches("[0-9][0-9A-Za-z.+-]*")) {
+            throw new IOException("Invalid published version: " + version);
+        }
+        final String tag = "v" + version;
+        return release(repo, "tags/" + tag, tag);
+    }
+
+    private Release release(final String repo, final String path, final String tag) throws IOException {
+        final URI uri = URI.create(API + repo + "/releases/" + path);
+        final String what = "GitHub release " + repo + "@" + tag;
         final JsonObject payload = ApiFields.object(http.get(uri), what);
 
         final List<Asset> assets = new ArrayList<>();

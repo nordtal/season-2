@@ -207,21 +207,27 @@ interface AccessDao {
      * Periods are never summed. A day is exactly 24 hours in any session time zone.
      */
     @SqlQuery("""
-            INSERT INTO access_grant (discord_id, valid_from, valid_until, source, payment_request_id)
-            SELECT :discordId,
-                   appended.starts_at,
-                   appended.starts_at + make_interval(hours => :days * 24),
-                   :source,
-                   :paymentRequestId
-            FROM (SELECT GREATEST(now(),
-                                  COALESCE((SELECT season.launch FROM season_state season
-                                            WHERE season.id), now()),
-                                  COALESCE((SELECT max(valid_until)
-                                            FROM access_grant
-                                            WHERE discord_id = :discordId
-                                              AND revoked IS NULL
-                                              AND valid_until > now()), now())) AS starts_at) appended
-            RETURNING id, discord_id, valid_from, valid_until, source, payment_request_id, revoked, created
+            WITH inserted AS (
+                INSERT INTO access_grant (discord_id, valid_from, valid_until, source, payment_request_id)
+                SELECT :discordId,
+                       appended.starts_at,
+                       appended.starts_at + make_interval(hours => :days * 24),
+                       :source,
+                       :paymentRequestId
+                FROM (SELECT GREATEST(now(),
+                                      COALESCE((SELECT season.launch FROM season_state season
+                                                WHERE season.id), now()),
+                                      COALESCE((SELECT max(valid_until)
+                                                FROM access_grant
+                                                WHERE discord_id = :discordId
+                                                  AND revoked IS NULL
+                                                  AND valid_until > now()), now())) AS starts_at) appended
+                RETURNING id, discord_id, valid_from, valid_until, source, payment_request_id, revoked, created
+            )
+            SELECT i.id, i.discord_id, i.valid_from, i.valid_until, i.source,
+                   i.payment_request_id, p.reference AS payment_reference, i.revoked, i.created
+            FROM inserted i
+                     LEFT JOIN payment_request p ON p.id = i.payment_request_id
             """)
     @RegisterRowMapper(AccessGrantMapper.class)
     AccessGrant grantAccess(
@@ -245,17 +251,21 @@ interface AccessDao {
     int revokeAccess(@Bind("discordId") DiscordId discordId);
 
     @SqlQuery("""
-            SELECT id, discord_id, valid_from, valid_until, source, payment_request_id, revoked, created
-            FROM access_grant
-            WHERE discord_id = :discordId
-            ORDER BY valid_from DESC, created DESC
+            SELECT g.id, g.discord_id, g.valid_from, g.valid_until, g.source,
+                   g.payment_request_id, p.reference AS payment_reference, g.revoked, g.created
+            FROM access_grant g
+                     LEFT JOIN payment_request p ON p.id = g.payment_request_id
+            WHERE g.discord_id = :discordId
+            ORDER BY g.valid_from DESC, g.created DESC
             """)
     @RegisterRowMapper(AccessGrantMapper.class)
     java.util.List<AccessGrant> grantsOf(@Bind("discordId") DiscordId discordId);
 
-    /** Returns the whole login state of the proxy in one statement. An unlinked account is a row of nulls. */
+    /**
+     * Returns the whole login state of each requested account in one statement. Unlinked accounts are rows of nulls.
+     */
     @SqlQuery("""
-            SELECT cast(:mcUuid AS uuid)                                    AS mc_uuid,
+            SELECT requested.mc_uuid,
                    link.discord_id,
                    usr.member_state,
                    usr.locale,
@@ -278,14 +288,14 @@ interface AccessDao {
                    season.launch,
                    season.maintenance,
                    season.mode
-            FROM (VALUES (1)) AS anchor (one)
+            FROM unnest(cast(:mcUuids AS uuid[])) AS requested (mc_uuid)
                      LEFT JOIN season_state season ON season.id
-                     LEFT JOIN account_link link ON link.mc_uuid = cast(:mcUuid AS uuid)
+                     LEFT JOIN account_link link ON link.mc_uuid = requested.mc_uuid
                      LEFT JOIN discord_user usr ON usr.discord_id = link.discord_id
                      LEFT JOIN player_playtime playtime ON playtime.discord_id = link.discord_id
             """)
     @RegisterRowMapper(AccessStateMapper.class)
-    Optional<AccessState> accessState(@Bind("mcUuid") UUID mcUuid);
+    List<AccessState> accessStates(@Bind("mcUuids") UUID[] mcUuids);
 
     @SqlQuery("""
             SELECT link.mc_uuid, link.discord_id, link.mc_name, usr.locale, usr.flag, usr.time_zone,

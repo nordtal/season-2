@@ -23,6 +23,7 @@ public final class BackupRoutes {
 
     public void register(final JavalinConfig config) {
         config.routes.get(AgentWire.BACKUPS, ctx -> ctx.json(ArchiveFiles.list(backups, inBackup())));
+        config.routes.get(AgentWire.BACKUP_SUMMARY, ctx -> ctx.json(ArchiveFiles.summary(backups, inBackup())));
         // The archives have hundreds of megabytes.
         config.routes.get(AgentWire.BACKUP, ctx -> ArchiveFiles.download(ctx, backups, ctx.pathParam("name")));
     }

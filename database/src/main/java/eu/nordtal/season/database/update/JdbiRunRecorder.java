@@ -3,6 +3,7 @@ package eu.nordtal.season.database.update;
 import eu.nordtal.season.database.Jdbis;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -85,6 +86,58 @@ final class JdbiRunRecorder implements RunRecorder {
                 })
                 .toList();
         return new RunRecord(dao.stage(run).map(RunStage::valueOf).orElse(null), steps);
+    }
+
+    /** Returns lightweight step rows (steps and artefact changes) for every run in {@code runs}. */
+    Map<Long, List<RunStep.Row>> stepSummaries(final Collection<Long> runs) {
+        if (!current.getAsBoolean() || runs.isEmpty()) {
+            return Map.of();
+        }
+        final Long[] ids = runs.toArray(Long[]::new);
+        final Map<Long, List<RunStep.Change>> changes = byStep(
+                dao.changesByRuns(ids),
+                RunStepDao.ChangeRow::step,
+                row -> new RunStep.Change(row.artefact(), row.versionFrom(), row.versionTo(), row.image()));
+        final Map<Long, List<RunStep.Archive>> saved =
+                byStep(dao.savedArchivesByRuns(ids), RunStepDao.ArchiveRow::savedBy, JdbiRunRecorder::archive);
+        final Map<Long, List<RunStep.Row>> byRun = new HashMap<>();
+        for (final RunStepDao.BatchStepRow row : dao.rowsByRuns(ids)) {
+            byRun.computeIfAbsent(row.run(), ignored -> new ArrayList<>())
+                    .add(new RunStep.Row(
+                            row.seq(),
+                            row.step(),
+                            row.service(),
+                            row.started(),
+                            row.finished(),
+                            row.outcome(),
+                            row.reason(),
+                            row.exitCode(),
+                            row.refusal(),
+                            changes.getOrDefault(row.id(), List.of()),
+                            List.of(),
+                            List.of(),
+                            null,
+                            null,
+                            null,
+                            saved.getOrDefault(row.id(), List.of()),
+                            List.of()));
+        }
+        return byRun;
+    }
+
+    /** Returns catalogue metadata for the named archive files, keyed by filename. */
+    Map<String, UpdateDirectory.CataloguedArchive> cataloguedArchives(final Collection<String> files) {
+        if (!current.getAsBoolean() || files.isEmpty()) {
+            return Map.of();
+        }
+        final Map<String, UpdateDirectory.CataloguedArchive> result = new HashMap<>();
+        for (final RunStepDao.CataloguedRow row : dao.cataloguedArchives(files.toArray(String[]::new))) {
+            result.put(
+                    row.file(),
+                    new UpdateDirectory.CataloguedArchive(
+                            row.runId(), row.volume(), row.file(), row.bytes(), row.tookMillis(), row.stopVerified()));
+        }
+        return result;
     }
 
     private static RunStep.Archive archive(final RunStepDao.ArchiveRow row) {

@@ -100,4 +100,12 @@ class JournalSearchTest {
         assertEquals(List.of(), JournalSearch.parse(" ", SERVICES, LABELS));
         assertEquals(List.of(), JournalSearch.parse(null, SERVICES, LABELS));
     }
+
+    @Test
+    void everyJournalActionBelongsToACategory() {
+        for (final JournalAction action : JournalAction.values()) {
+            final JournalKind kind = JournalKind.of(action);
+            assertEquals(true, kind.actions().contains(action), () -> action + " missing from " + kind);
+        }
+    }
 }

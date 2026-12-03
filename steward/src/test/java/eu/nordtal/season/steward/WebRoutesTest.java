@@ -8,6 +8,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.database.payment.PaymentRequest;
+import eu.nordtal.season.database.payment.PaymentRequestStatus;
 import eu.nordtal.season.database.payment.PaymentRequests;
 import java.net.URI;
 import java.net.http.HttpRequest;
@@ -129,6 +130,7 @@ class WebRoutesTest extends WebTestSupport {
         assertEquals("PENDING", row.get("status").getAsString());
         assertEquals("PERSON", row.get("actorKind").getAsString(), row.toString());
         assertEquals("1", row.get("actorId").getAsString(), row.toString());
+        assertEquals("Ally", row.getAsJsonObject("actor").get("name").getAsString(), row.toString());
 
         final JsonArray recent = GSON.fromJson(get("/api/updates").body(), JsonArray.class);
         assertTrue(recent.size() >= 1);
@@ -171,6 +173,66 @@ class WebRoutesTest extends WebTestSupport {
     }
 
     @Test
+    void theIncidentShowsTheFailedRunAndCanQueueItsPublishedRollback() throws Exception {
+        settleOpenRuns();
+        final HttpResponse<String> original = post("/api/updates", "{\"kind\":\"UPDATE\",\"services\":[\"smp\"]}");
+        assertEquals(202, original.statusCode(), original.body());
+        final long id =
+                GSON.fromJson(original.body(), JsonObject.class).get("id").getAsLong();
+        sql(
+                "UPDATE steward_inbox SET status = 'FAILED', stage = 'FAILED', started = now(), finished = now() WHERE id = "
+                        + id);
+        sql("INSERT INTO run_step (run, seq, step, service, outcome, finished) VALUES (" + id
+                + ", 1, 'INSTALL', 'smp', 'DONE', now())");
+        sql("INSERT INTO run_change (step, artefact, version_from, version_to) "
+                + "SELECT id, 'smp', '0.1.0', '0.2.0' FROM run_step WHERE run = " + id + " AND seq = 1");
+
+        final HttpResponse<String> incident = get("/api/updates/failed/smp");
+        assertEquals(200, incident.statusCode(), incident.body());
+        final JsonObject details = GSON.fromJson(incident.body(), JsonObject.class);
+        assertEquals(id, details.getAsJsonObject("failed").get("id").getAsLong());
+        assertEquals(
+                "0.1.0",
+                details.getAsJsonArray("rollback")
+                        .get(0)
+                        .getAsJsonObject()
+                        .get("from")
+                        .getAsString());
+
+        final HttpResponse<String> rollback = post("/api/updates/" + id + "/rollback/smp", "{}");
+        assertEquals(202, rollback.statusCode(), rollback.body());
+        assertEquals(
+                "ROLLBACK",
+                GSON.fromJson(rollback.body(), JsonObject.class).get("kind").getAsString());
+        settleOpenRuns();
+    }
+
+    @Test
+    void aFailedRunCanBeAskedForAgainWithItsOriginalScope() throws Exception {
+        settleOpenRuns();
+        final HttpResponse<String> original = post("/api/updates", "{\"kind\":\"RESTART\",\"services\":[\"smp\"]}");
+        assertEquals(202, original.statusCode(), original.body());
+        final long id =
+                GSON.fromJson(original.body(), JsonObject.class).get("id").getAsLong();
+        final String retry = "/api/updates/" + id + "/retry";
+        try {
+            assertEquals(409, post(retry, "").statusCode());
+            sql("update steward_inbox set status = 'FAILED', started = now(), finished = now(), stage = 'FAILED'"
+                    + " where id = " + id);
+
+            final HttpResponse<String> requested = post(retry, "");
+            assertEquals(202, requested.statusCode(), requested.body());
+            final JsonObject run = GSON.fromJson(requested.body(), JsonObject.class);
+            assertTrue(run.get("id").getAsLong() > id, run.toString());
+            assertEquals("RESTART", run.get("kind").getAsString());
+            assertEquals("[\"smp\"]", run.get("scope").toString());
+            assertEquals(409, post(retry, "").statusCode());
+        } finally {
+            settleOpenRuns();
+        }
+    }
+
+    @Test
     void nonsenseIsNotARun() throws Exception {
         final JsonObject me = GSON.fromJson(get("/api/me").body(), JsonObject.class);
         final HttpResponse<String> refused = http.send(
@@ -182,6 +244,49 @@ class WebRoutesTest extends WebTestSupport {
                 HttpResponse.BodyHandlers.ofString());
 
         assertEquals(400, refused.statusCode(), refused.body());
+    }
+
+    @Test
+    void updatesListFiltersByKindsAndPaginatesByCursor() throws Exception {
+        settleOpenRuns();
+        final HttpResponse<String> first = post("/api/updates", "{\"kind\":\"BACKUP\"}");
+        assertEquals(202, first.statusCode(), first.body());
+        final long firstId =
+                GSON.fromJson(first.body(), JsonObject.class).get("id").getAsLong();
+        settleOpenRuns();
+
+        final HttpResponse<String> second = post("/api/updates", "{\"kind\":\"START\",\"services\":[\"smp\"]}");
+        assertEquals(202, second.statusCode(), second.body());
+        final long secondId =
+                GSON.fromJson(second.body(), JsonObject.class).get("id").getAsLong();
+        settleOpenRuns();
+
+        final JsonArray backupsOnly =
+                GSON.fromJson(get("/api/updates?kind=BACKUP").body(), JsonArray.class);
+        assertTrue(backupsOnly.size() >= 1);
+        for (final var item : backupsOnly) {
+            assertEquals("BACKUP", item.getAsJsonObject().get("kind").getAsString());
+        }
+
+        final JsonArray combined =
+                GSON.fromJson(get("/api/updates?kind=BACKUP&kind=START&limit=2").body(), JsonArray.class);
+        assertEquals(2, combined.size());
+        assertEquals(secondId, combined.get(0).getAsJsonObject().get("id").getAsLong());
+        assertEquals(firstId, combined.get(1).getAsJsonObject().get("id").getAsLong());
+
+        final HttpResponse<String> pageOne = get("/api/updates?kind=BACKUP,START&limit=1");
+        assertEquals(200, pageOne.statusCode());
+        assertEquals(
+                java.util.Optional.of(String.valueOf(secondId)),
+                pageOne.headers().firstValue("X-Next-Cursor"));
+
+        final JsonArray pageTwo = GSON.fromJson(
+                get("/api/updates?kind=BACKUP,START&limit=1&before=" + secondId).body(), JsonArray.class);
+        assertEquals(1, pageTwo.size());
+        assertEquals(firstId, pageTwo.get(0).getAsJsonObject().get("id").getAsLong());
+
+        assertEquals(400, get("/api/updates?kind=NO_SUCH_KIND").statusCode());
+        assertEquals(400, get("/api/updates?before=not-a-number").statusCode());
     }
 
     /** A grant of six million years is refused as a slip of the keyboard, and the cap is a decade. */
@@ -273,19 +378,63 @@ class WebRoutesTest extends WebTestSupport {
         }
     }
 
+    @Test
+    void cancellingAnOverdueRequestClosesItAndAsksBunqOnce() throws Exception {
+        final PaymentRequests payments = new PaymentRequests(WebFixture.postgres.dataSource());
+        final PaymentRequest request = payments.open(DiscordId.of("700000000000000010"), 30, 500, 0, 24);
+        sql("UPDATE payment_request SET expires = now() - interval '1 hour' WHERE id = '" + request.id() + "'");
+        try {
+            final String body = "{\"reference\":\"" + request.reference() + "\"}";
+            final HttpResponse<String> answer = post("/api/payments/cancel", body);
+            assertEquals(200, answer.statusCode(), answer.body());
+            assertEquals(
+                    "CANCELLED",
+                    GSON.fromJson(answer.body(), JsonObject.class)
+                            .get("outcome")
+                            .getAsString());
+            assertEquals(
+                    PaymentRequestStatus.CANCELLED,
+                    payments.byId(request.id()).orElseThrow().status());
+
+            final HttpResponse<String> again = post("/api/payments/cancel", body);
+            assertEquals(
+                    "NOT_OPEN",
+                    GSON.fromJson(again.body(), JsonObject.class).get("outcome").getAsString());
+            assertEquals(
+                    1,
+                    count("SELECT count(*) FROM bank_cancel_tab cancel JOIN bank_inbox inbox"
+                            + " ON inbox.id = cancel.request WHERE cancel.payment = '" + request.id() + "'"
+                            + " AND inbox.actor_kind = 'PERSON' AND inbox.actor_id = '1'"));
+            assertEquals(
+                    1,
+                    count("SELECT count(*) FROM journal_entry WHERE action = 'CANCEL_PAYMENT'" + " AND payment = '"
+                            + request.id() + "' AND actor_id = '1'"));
+            assertTrue(journalledBy("1", "CANCEL_PAYMENT").toString().contains(request.reference()));
+        } finally {
+            sql("DELETE FROM bank_inbox WHERE id IN (SELECT request FROM bank_cancel_tab WHERE payment = '"
+                    + request.id() + "')");
+            sql("DELETE FROM journal_entry WHERE payment = '" + request.id() + "'");
+            sql("DELETE FROM payment_request WHERE id = '" + request.id() + "'");
+        }
+    }
+
     /** A booking by hand is booked here in one answer. The bot is only told, and the admin is the actor. */
     @Test
     void aBookingByHandIsBookedHereAndTheBotIsOnlyTold() throws Exception {
         final PaymentRequest request = new PaymentRequests(WebFixture.postgres.dataSource())
                 .open(DiscordId.of("700000000000000009"), 30, 300, 0, 24);
 
+        final String settlement = "{\"reference\":\"%s\",\"receivedCents\":300,\"note\":\"Bank transfer verified\"}";
         final JsonObject unknown = GSON.fromJson(
-                post("/api/access/settle", "{\"reference\":\"NT-ZZZZZZ\"}").body(), JsonObject.class);
-        final HttpResponse<String> asked =
-                post("/api/access/settle", "{\"reference\":\"" + request.reference() + "\"}");
+                post("/api/access/settle", settlement.formatted("NT-ZZZZZZ")).body(), JsonObject.class);
+        assertEquals(
+                400,
+                post("/api/access/settle", "{\"reference\":\"%s\"}".formatted(request.reference()))
+                        .statusCode());
+        final HttpResponse<String> asked = post("/api/access/settle", settlement.formatted(request.reference()));
         final JsonObject booked = GSON.fromJson(asked.body(), JsonObject.class);
         final JsonObject again = GSON.fromJson(
-                post("/api/access/settle", "{\"reference\":\"" + request.reference() + "\"}")
+                post("/api/access/settle", settlement.formatted(request.reference()))
                         .body(),
                 JsonObject.class);
 
@@ -332,6 +481,37 @@ class WebRoutesTest extends WebTestSupport {
         try (var connection = WebFixture.postgres.dataSource().getConnection();
                 var statement = connection.createStatement()) {
             statement.execute("delete from bot_inbox");
+        }
+    }
+
+    @Test
+    void malformedPathIdsAndOverlongMetricsWindowAnswerBadRequest() throws Exception {
+        assertEquals(400, get("/api/updates/not-a-number").statusCode());
+        assertEquals(400, get("/api/people/not-a-discord-id/grants").statusCode());
+        assertEquals(400, get("/api/people/not-a-discord-id/payments").statusCode());
+        assertEquals(
+                400,
+                post("/api/people/not-a-discord-id/playtime", "{\"seconds\":60}")
+                        .statusCode());
+        assertEquals(400, delete(http, "/api/announcements/not-a-number").statusCode());
+        assertEquals(
+                400,
+                get("/api/metrics?subject=host&metric=load1&minutes=999999").statusCode());
+    }
+
+    @Test
+    void unknownApiAndAuthRoutesAnswerJson404ForAllMethods() throws Exception {
+        for (final String path : java.util.List.of("/api/does-not-exist", "/auth/does-not-exist")) {
+            for (final String method : java.util.List.of("GET", "POST", "PUT", "PATCH", "DELETE")) {
+                final HttpResponse<String> response = http.send(
+                        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + webPort + path))
+                                .method(method, HttpRequest.BodyPublishers.noBody())
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+                assertEquals(404, response.statusCode(), method + " " + path + ": " + response.body());
+                final JsonObject body = GSON.fromJson(response.body(), JsonObject.class);
+                assertTrue(body.has("error"), method + " " + path + " did not return JSON error: " + response.body());
+            }
         }
     }
 }

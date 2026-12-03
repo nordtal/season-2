@@ -703,4 +703,24 @@ class AccessDirectoryIntegrationTest {
                 "a revoked admin has to leave this set immediately - AdminWatch hands it straight to"
                         + " AdminOperators#refresh, and whoever is not in it loses operator");
     }
+
+    @Test
+    void accessStatesLoadsAllLinkedAccountsInOneBatchAndReturnsUnlinkedForUnknowns() {
+        final UUID secondMc = UUID.fromString("22222222-2222-3333-4444-555555555555");
+        final UUID unlinkedMc = UUID.fromString("33333333-2222-3333-4444-555555555555");
+        directory.link(DiscordId.of(DISCORD_ID), MC_UUID);
+        directory.grantAccess(DiscordId.of(DISCORD_ID), 30, AccessSource.PURCHASE, null);
+        directory.link(DiscordId.of("100000000000000002"), secondMc);
+
+        assertTrue(directory.accessStates(List.of()).isEmpty());
+
+        final var states = directory.accessStates(List.of(MC_UUID, secondMc, unlinkedMc));
+        assertEquals(java.util.Set.of(MC_UUID, secondMc, unlinkedMc), states.keySet());
+        assertTrue(states.get(MC_UUID).accessActive());
+        assertEquals(DiscordId.of(DISCORD_ID), states.get(MC_UUID).discordId());
+        assertTrue(states.get(secondMc).linked());
+        assertFalse(states.get(secondMc).accessActive());
+        assertEquals(DiscordId.of("100000000000000002"), states.get(secondMc).discordId());
+        assertFalse(states.get(unlinkedMc).linked());
+    }
 }

@@ -102,13 +102,6 @@ public final class TrackShape {
             if (objective.auraBudget() < 0 || objective.spinBudget() < 0) {
                 problems.add(new TrackValidation.Problem(milestone.key(), key, "has a negative aura or spin budget."));
             }
-            if (objective.role().isBlank()) {
-                problems.add(new TrackValidation.Problem(
-                        milestone.key(),
-                        key,
-                        "has no role. It is documentation for whoever edits this file next, not a "
-                                + "value the engine reads - which is exactly why it has to be there."));
-            }
 
             problems.addAll(typeProblems(milestone, objective));
 

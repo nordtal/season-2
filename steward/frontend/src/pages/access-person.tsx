@@ -24,7 +24,6 @@ import { Entity } from "@/components/steward/entity"
 import { RowActions, type RowAction } from "@/components/steward/row-actions"
 import { AuraDialog, SpinsDialog } from "@/pages/person-smp"
 import { StatusBadge, type Tone } from "@/components/steward/status"
-import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -373,10 +372,10 @@ export function RevokeDialog({
         })
       }}
     >
-      <Alert variant="warning" role="note">
-        <TERM_ICON.warning aria-hidden />
-        <AlertTitle>{t("steward.people.thrown-out")}</AlertTitle>
-      </Alert>
+      <p className="flex items-center gap-2 text-sm text-warning">
+        <TERM_ICON.warning aria-hidden className="size-4 shrink-0" />
+        <span>{t("steward.people.thrown-out")}</span>
+      </p>
     </AskThenAct>
   )
 }
@@ -431,23 +430,27 @@ export function LinkBadge({ person }: { person: Person }) {
  */
 export function RoleBadges({
   person,
-  people,
+  people = [],
+  granterName,
+  packExemptByName,
   className,
 }: {
   person: Person
-  people: readonly Person[]
+  people?: readonly Person[]
+  granterName?: string
+  packExemptByName?: string
   className?: string
 }) {
   return (
-    <div className={"flex flex-wrap items-center gap-1 " + (className ?? "")}>
+    <div className={"flex flex-wrap items-center gap-x-2.5 gap-y-1 " + (className ?? "")}>
       {person.donor ? <StatusBadge tone="idle">{t("steward.people.supporter")}</StatusBadge> : null}
       {person.admin ? (
-        <StatusBadge tone="idle" tipContent={grantedByText(person, people)}>
+        <StatusBadge tone="idle" tipContent={grantedByText(person, people, granterName)}>
           {t("steward.people.admin")}
         </StatusBadge>
       ) : null}
       {person.packExemptAt ? (
-        <StatusBadge tone="warn" tipContent={packExemptText(person, people)}>
+        <StatusBadge tone="warn" tipContent={packExemptText(person, people, packExemptByName)}>
           {t("steward.people.no-pack")}
         </StatusBadge>
       ) : null}
@@ -475,15 +478,28 @@ type PersonDialog =
   | "pack"
 
 /**
- * Offers everything that can be done to one person, with its dialogs. A dialog is rendered beside the menu, because a Radix popover unmounts one opened from inside it.
+ * Offers everything that can be done to one person, with its dialogs.
+ * In `menu` mode all actions sit in a row popover. On the person page, Grant access is the single visible header
+ * button and rare or destructive actions sit inside the overflow menu.
  */
-export function PersonActions({ person, menu = false }: { person: Person; menu?: boolean }) {
-  const people = usePeople()
+export function PersonActions({
+  person,
+  menu = false,
+  detail,
+}: {
+  person: Person
+  menu?: boolean
+  detail?: { canRevokeAdmin: boolean; adminBranchSize: number }
+}) {
+  const people = usePeople(detail === undefined)
   const me = useMe()
   const [dialog, setDialog] = useState<PersonDialog | null>(null)
-  const below = adminsBelow(people.data ?? [], me.data?.id)
+  const below = detail === undefined ? adminsBelow(people.data ?? [], me.data?.id) : undefined
+  const canRevokeAdmin = detail ? detail.canRevokeAdmin : Boolean(below?.has(person.discordId))
+  const branchSize = detail ? detail.adminBranchSize : adminsBelow(people.data ?? [], person.discordId).size
   const close = (open: boolean) => (open ? null : setDialog(null))
   const actions = rowActions(person, {
+    includeStats: menu,
     onGrant: () => setDialog("grant"),
     onPlaytime: () => setDialog("playtime"),
     onAura: () => setDialog("aura"),
@@ -491,22 +507,25 @@ export function PersonActions({ person, menu = false }: { person: Person; menu?:
     onRevoke: () => setDialog("revoke"),
     onUnlink: () => setDialog("unlink"),
     onMakeAdmin: () => setDialog("make-admin"),
-    onRevokeAdmin: below.has(person.discordId) ? () => setDialog("revoke-admin") : undefined,
+    onRevokeAdmin: canRevokeAdmin ? () => setDialog("revoke-admin") : undefined,
     onPack: () => setDialog("pack"),
   })
+
+  const overflow = menu ? actions : actions.filter((action) => action.key !== "grant")
 
   return (
     <>
       {menu ? (
-        <RowActions menu label={t("steward.people.actions-for", { name: personName(person) })} actions={actions} />
+        <RowActions label={t("steward.people.actions-for", { name: personName(person) })} actions={actions} />
       ) : (
-        // The ghost buttons' own padding, taken back.
-        <div className="-mx-2.5 flex flex-wrap items-center gap-1">
-          {actions.map((action) => (
-            <span key={action.key} className="contents">
-              {action.node}
-            </span>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => setDialog("grant")}>
+            <TERM_ICON.grantAccess aria-hidden />
+            {t("steward.people.grant-access")}
+          </Button>
+          {overflow.length > 0 ? (
+            <RowActions label={t("steward.people.actions-for", { name: personName(person) })} actions={overflow} />
+          ) : null}
         </div>
       )}
       {dialog === "grant" ? <GrantDialog person={person} open onOpenChange={close} /> : null}
@@ -518,12 +537,7 @@ export function PersonActions({ person, menu = false }: { person: Person; menu?:
       {dialog === "make-admin" ? <MakeAdminDialog person={person} open onOpenChange={close} /> : null}
       {dialog === "pack" ? <PackExemptionDialog person={person} open onOpenChange={close} /> : null}
       {dialog === "revoke-admin" ? (
-        <RevokeAdminDialog
-          person={person}
-          branch={adminsBelow(people.data ?? [], person.discordId).size}
-          open
-          onOpenChange={close}
-        />
+        <RevokeAdminDialog person={person} branch={branchSize} open onOpenChange={close} />
       ) : null}
     </>
   )
@@ -533,6 +547,7 @@ export function PersonActions({ person, menu = false }: { person: Person; menu?:
 function rowActions(
   person: Person,
   on: {
+    includeStats: boolean
     onGrant: () => void
     onPlaytime: () => void
     onAura: () => void
@@ -548,116 +563,96 @@ function rowActions(
 
   actions.push({
     key: "grant",
-    node: (
-      <Button type="button" variant="ghost" size="sm" onClick={on.onGrant}>
-        <TERM_ICON.grantAccess aria-hidden />
-        {t("steward.people.grant-access")}
-      </Button>
-    ),
+    label: t("steward.people.grant-access"),
+    icon: <TERM_ICON.grantAccess aria-hidden />,
+    onSelect: on.onGrant,
   })
 
-  actions.push({
-    key: "playtime",
-    node: (
-      <Button type="button" variant="ghost" size="sm" onClick={on.onPlaytime}>
-        <TERM_ICON.playtime aria-hidden />
-        {t("steward.people.playtime")}
-      </Button>
-    ),
-  })
-
-  actions.push({
-    key: "aura",
-    node: (
-      <Button type="button" variant="ghost" size="sm" onClick={on.onAura}>
-        <TERM_ICON.aura aria-hidden />
-        {t("steward.people.aura")}
-      </Button>
-    ),
-  })
-
-  actions.push({
-    key: "spins",
-    node: (
-      <Button type="button" variant="ghost" size="sm" onClick={on.onSpins}>
-        <TERM_ICON.spins aria-hidden />
-        {t("steward.people.spins")}
-      </Button>
-    ),
-  })
-
-  if (person.accessActive) {
+  if (on.includeStats) {
     actions.push({
-      key: "revoke",
-      node: (
-        <Button type="button" variant="destructive" size="sm" onClick={on.onRevoke}>
-          <TERM_ICON.revokeAccess aria-hidden />
-          {t("steward.people.revoke")}
-        </Button>
-      ),
+      key: "playtime",
+      label: t("steward.people.edit-playtime"),
+      icon: <TERM_ICON.playtime aria-hidden />,
+      onSelect: on.onPlaytime,
     })
-  }
 
-  if (person.minecraftUuid) {
     actions.push({
-      key: "unlink",
-      node: (
-        <Button type="button" variant="destructive" size="sm" onClick={on.onUnlink}>
-          <TERM_ICON.unlink aria-hidden />
-          {t("steward.people.unlink")}
-        </Button>
-      ),
+      key: "aura",
+      label: t("steward.people.edit-aura"),
+      icon: <TERM_ICON.aura aria-hidden />,
+      onSelect: on.onAura,
+    })
+
+    actions.push({
+      key: "spins",
+      label: t("steward.people.edit-spins"),
+      icon: <TERM_ICON.spins aria-hidden />,
+      onSelect: on.onSpins,
     })
   }
 
   if (!person.admin && person.memberState === "MEMBER") {
     actions.push({
       key: "make-admin",
-      node: (
-        <Button type="button" variant="ghost" size="sm" onClick={on.onMakeAdmin}>
-          <TERM_ICON.admin aria-hidden />
-          {t("steward.people.make-admin")}
-        </Button>
-      ),
+      label: t("steward.people.make-admin"),
+      icon: <TERM_ICON.admin aria-hidden />,
+      onSelect: on.onMakeAdmin,
+    })
+  }
+
+  // Last of the non-destructive actions, because this is for whoever draws the pack and not a routine action.
+  if (person.packExemptAt || person.minecraftUuid) {
+    actions.push({
+      key: "pack",
+      label: t("steward.people.pack", { exempted: Boolean(person.packExemptAt) }),
+      icon: <TERM_ICON.pack aria-hidden />,
+      onSelect: on.onPack,
+    })
+  }
+
+  if (person.accessActive) {
+    actions.push({
+      key: "revoke",
+      label: t("steward.people.revoke"),
+      icon: <TERM_ICON.revokeAccess aria-hidden />,
+      onSelect: on.onRevoke,
+      destructive: true,
+    })
+  }
+
+  if (person.minecraftUuid) {
+    actions.push({
+      key: "unlink",
+      label: t("steward.people.unlink"),
+      icon: <TERM_ICON.unlink aria-hidden />,
+      onSelect: on.onUnlink,
+      destructive: true,
     })
   }
 
   if (person.admin && on.onRevokeAdmin) {
     actions.push({
       key: "revoke-admin",
-      node: (
-        <Button type="button" variant="destructive" size="sm" onClick={on.onRevokeAdmin}>
-          <TERM_ICON.revokeAdmin aria-hidden />
-          {t("steward.people.revoke-admin")}
-        </Button>
-      ),
-    })
-  }
-
-  // Last on purpose, because this is for whoever draws the pack and not a routine action.
-  if (person.packExemptAt || person.minecraftUuid) {
-    actions.push({
-      key: "pack",
-      node: (
-        <Button type="button" variant="ghost" size="sm" onClick={on.onPack}>
-          <TERM_ICON.pack aria-hidden />
-          {t("steward.people.pack", { exempted: Boolean(person.packExemptAt) })}
-        </Button>
-      ),
+      label: t("steward.people.revoke-admin"),
+      icon: <TERM_ICON.revokeAdmin aria-hidden />,
+      onSelect: on.onRevokeAdmin,
+      destructive: true,
     })
   }
 
   return actions
 }
 
-function packExemptText(person: Person, people: readonly Person[]): string {
+function packExemptText(person: Person, people: readonly Person[], resolvedName?: string): string {
   const admin = people.find((other) => other.discordId === person.packExemptBy)
-  const by = admin ? personName(admin) : (person.packExemptBy ?? t("steward.people.some-admin"))
+  const by = resolvedName ?? (admin ? personName(admin) : (person.packExemptBy ?? t("steward.people.some-admin")))
   return t("steward.people.no-pack-tip", { by, at: person.packExemptAt ?? "" })
 }
 
-function grantedByText(person: Person, people: readonly Person[]): string {
+function grantedByText(person: Person, people: readonly Person[], resolvedName?: string): string {
   if (!person.adminGrantedBy) return t("steward.people.root-admin")
   const granter = people.find((other) => other.discordId === person.adminGrantedBy)
-  return t("steward.people.granted-by", { name: granter ? personName(granter) : person.adminGrantedBy })
+  return t("steward.people.granted-by", {
+    name: resolvedName ?? (granter ? personName(granter) : person.adminGrantedBy),
+  })
 }

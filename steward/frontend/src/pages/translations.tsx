@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
-import { useNavigate, useSearch } from "@tanstack/react-router"
+import { Navigate, useNavigate, useSearch } from "@tanstack/react-router"
+
+import { TEMPLATE_ID } from "@/lib/announcements"
 
 import { DOCUMENT_LEAF } from "@/lib/settings-tree"
 import { useDocuments, useMessageTexts } from "@/lib/queries"
@@ -35,6 +37,8 @@ export function TranslationsPage() {
       void navigate({ search: (kept) => ({ ...kept, ...next }), replace: options?.replace }),
     [navigate],
   )
+  // The announcement template has one home, under Announcements, so an old link to it lands there.
+  if (state.document === TEMPLATE_ID) return <Navigate to="/announcements" search={{ template: "base" }} replace />
   return (
     <Translations
       service={service}

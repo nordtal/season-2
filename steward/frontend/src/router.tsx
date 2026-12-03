@@ -1,20 +1,20 @@
-import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router"
+import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router"
 
 import { NotFoundPage } from "@/app/not-found"
 import { Shell } from "@/app/shell"
 import { AccessPage } from "@/pages/access"
 import { AccountPage } from "@/pages/account"
-import { BackupRunDetailPage, BackupsPage } from "@/pages/backups"
-import { JournalPage } from "@/pages/journal"
-import { NpcDetailPage, NpcsPage } from "@/pages/npcs"
-import { UpdateRunPage } from "@/pages/operations"
+import { AnnouncementsPage, announcementsSearch } from "@/pages/announcements"
+import { backupsSearch } from "@/pages/backups"
+import { JournalPage, journalSearch } from "@/pages/journal"
+import { NpcDetailPage, NpcsPage, npcsSearch } from "@/pages/npcs"
+import { OperationsHub, RunDetailPage, operationsSearch } from "@/pages/operations-hub"
 import { OverviewPage } from "@/pages/overview"
-import { PaymentsPage } from "@/pages/payments"
-import { PersonPage } from "@/pages/person"
+import { PaymentsPage, paymentsSearch } from "@/pages/payments"
+import { PersonPage, personSearch } from "@/pages/person"
 import { NetworkPage, ServicePage, networkSearch, serviceSearch } from "@/pages/service"
 import { SystemPage, systemSearch } from "@/pages/system"
 import { TranslationsPage, translationsSearch } from "@/pages/translations"
-import { UpdatesPage } from "@/pages/updates"
 
 /**
  * The route tree, written out, because a generated `routeTree.gen.ts` would keep `viteBuild` out of date.
@@ -27,7 +27,12 @@ const rootRoute = createRootRoute({
 
 const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: "/", component: OverviewPage }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/journal", component: JournalPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/journal",
+    component: JournalPage,
+    validateSearch: journalSearch,
+  }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/network",
@@ -41,7 +46,12 @@ const routes = [
     component: ServicePage,
     validateSearch: serviceSearch,
   }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/npcs", component: NpcsPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/npcs",
+    component: NpcsPage,
+    validateSearch: npcsSearch,
+  }),
   createRoute({ getParentRoute: () => rootRoute, path: "/npcs/$id", component: NpcDetailPage }),
   createRoute({
     getParentRoute: () => rootRoute,
@@ -49,13 +59,75 @@ const routes = [
     component: TranslationsPage,
     validateSearch: translationsSearch,
   }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/announcements",
+    component: AnnouncementsPage,
+    validateSearch: announcementsSearch,
+  }),
   createRoute({ getParentRoute: () => rootRoute, path: "/users", component: AccessPage }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/users/$id", component: PersonPage }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/payments", component: PaymentsPage }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/updates", component: UpdatesPage }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/updates/$id", component: UpdateRunPage }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/backups", component: BackupsPage }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/backups/$id", component: BackupRunDetailPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/users/$id",
+    component: PersonPage,
+    validateSearch: personSearch,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/payments",
+    component: PaymentsPage,
+    validateSearch: paymentsSearch,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/operations",
+    component: OperationsHub,
+    validateSearch: operationsSearch,
+  }),
+  createRoute({ getParentRoute: () => rootRoute, path: "/runs/$id", component: RunDetailPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/updates",
+    beforeLoad: ({ location }) => {
+      const search = location.search as Record<string, unknown>
+      const field = typeof search.field === "string" && search.field !== "" ? search.field : undefined
+      const storage = location.hash === "update-schedule" || field !== undefined
+      throw redirect({
+        to: "/operations",
+        search: { tab: storage ? "storage" : undefined, field },
+        hash: location.hash,
+        replace: true,
+      })
+    },
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/backups",
+    validateSearch: backupsSearch,
+    beforeLoad: ({ search, location }) => {
+      const storage = search.tab === "storage" || search.google || search.field || location.hash === "backup-settings"
+      throw redirect({
+        to: "/operations",
+        search: {
+          tab: storage ? "storage" : search.tab === "runs" ? "runs" : "backups",
+          kind: search.tab === "runs" ? "BACKUP" : undefined,
+          google: search.google,
+          field: search.field,
+        },
+        hash: location.hash,
+        replace: true,
+      })
+    },
+  }),
+  ...(["/updates/$id", "/backups/$id"] as const).map((path) =>
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path,
+      beforeLoad: ({ params }) => {
+        throw redirect({ to: "/runs/$id", params, replace: true })
+      },
+    }),
+  ),
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/system",

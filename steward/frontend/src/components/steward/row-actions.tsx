@@ -1,53 +1,88 @@
-import { DotsThreeIcon } from "@/components/ui/icons"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
+import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { DotsThreeIcon } from "@/components/ui/icons"
 
 export type RowAction = {
   key: string
-  /** The control itself. It must not open a dialog of its own. */
-  node: ReactNode
+  label: string
+  icon?: ReactNode
+  onSelect: () => void
+  destructive?: boolean
+  disabled?: boolean
 }
 
 /**
- * Three actions do not fit a 390px card. An action only sets page state, because a dialog inside the popover would close with it.
+ * Shared overflow menu for table rows and page headers. Regular actions sit above a separator and destructive ones below.
  */
-export function RowActions({ actions, label, menu = false }: { actions: RowAction[]; label: string; menu?: boolean }) {
+export function RowActions({
+  actions,
+  label,
+  triggerVariant = "ghost",
+  size = "row",
+  disabled = false,
+  modal,
+}: {
+  actions: readonly RowAction[]
+  label: string
+  triggerVariant?: "ghost" | "outline"
+  size?: "row" | "sm"
+  disabled?: boolean
+  modal?: boolean
+}) {
+  const [open, setOpen] = useState(false)
   if (actions.length === 0) return null
 
-  if (actions.length <= 2 && !menu) {
-    return (
-      <div className="flex flex-wrap items-center justify-end gap-1">
-        {actions.map((action) => (
-          <span key={action.key} className="contents">
-            {action.node}
-          </span>
-        ))}
-      </div>
-    )
-  }
+  const regular = actions.filter((action) => !action.destructive)
+  const destructive = actions.filter((action) => action.destructive)
 
   return (
     <div className="flex items-center justify-end">
-      <Popover>
-        <PopoverTrigger asChild>
-          {/* A square of the row's height, so the button fits its column and leaves the row as high as the others. */}
-          <Button type="button" variant="ghost" size="icon" aria-label={label} className="size-row min-h-0">
-            <DotsThreeIcon aria-hidden />
-          </Button>
-        </PopoverTrigger>
-        {/* The trigger ends its row on a desktop and its card on a phone, so the panel opens towards the content. */}
-        <PopoverContent align="end" collisionPadding={8} className="w-52 p-1">
-          <div className="flex flex-col items-stretch gap-0.5 [&_[data-slot=button]]:w-full [&_[data-slot=button]]:justify-start">
-            {actions.map((action) => (
-              <span key={action.key} className="contents">
-                {action.node}
-              </span>
-            ))}
-          </div>
-        </PopoverContent>
-      </Popover>
+      <DropdownMenu open={open} onOpenChange={setOpen} modal={modal}>
+        <DropdownMenuTrigger asChild>
+          <Hint tip={open ? undefined : label}>
+            {/* In row size, a square of the row's height fits its column and leaves the row as high as the others. */}
+            <Button
+              type="button"
+              variant={triggerVariant}
+              size={size === "row" ? "icon" : "icon-sm"}
+              aria-label={label}
+              disabled={disabled}
+              className={size === "row" ? "size-row min-h-0" : undefined}
+            >
+              <DotsThreeIcon aria-hidden />
+            </Button>
+          </Hint>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" collisionPadding={8} className="w-auto min-w-44">
+          {regular.map((action) => (
+            <DropdownMenuItem key={action.key} disabled={action.disabled} onSelect={action.onSelect}>
+              {action.icon}
+              {action.label}
+            </DropdownMenuItem>
+          ))}
+          {regular.length > 0 && destructive.length > 0 ? <DropdownMenuSeparator /> : null}
+          {destructive.map((action) => (
+            <DropdownMenuItem
+              key={action.key}
+              variant="destructive"
+              disabled={action.disabled}
+              onSelect={action.onSelect}
+            >
+              {action.icon}
+              {action.label}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }

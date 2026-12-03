@@ -2,6 +2,7 @@ package eu.nordtal.season.steward.texts;
 
 import eu.nordtal.season.database.access.AccessSource;
 import eu.nordtal.season.database.access.MemberState;
+import eu.nordtal.season.database.mode.ModeStateStore.Container;
 import eu.nordtal.season.database.mode.ModeStateStore.Mode;
 import eu.nordtal.season.database.mode.ModeStateStore.Status;
 import eu.nordtal.season.messages.MessageRef;
@@ -15,8 +16,23 @@ import java.time.Instant;
 @Name("People")
 public interface PeoplePage {
 
+    @Name("Payment open")
+    MessageRef paymentOpen();
+
+    @Name("Link your Minecraft account to edit inventories in game")
+    MessageRef editorLinkRequired();
+
     @Name("Title")
     MessageRef title();
+
+    @Name("Back to users")
+    MessageRef back();
+
+    @Name("Details")
+    MessageRef details();
+
+    @Name("Item filter")
+    MessageRef filterItems();
 
     @Name("Person column")
     MessageRef person();
@@ -351,6 +367,18 @@ public interface PeoplePage {
     @Name("Armour and offhand")
     MessageRef armour();
 
+    /** Empty armour and offhand slot labels in the inventory view. */
+    enum ArmourSlot {
+        HELMET,
+        CHESTPLATE,
+        LEGGINGS,
+        BOOTS,
+        OFFHAND
+    }
+
+    @Name("Armour slot")
+    MessageRef armourSlot(@Arg("slot") ArmourSlot slot);
+
     @Name("Main inventory")
     MessageRef mainInventory();
 
@@ -373,11 +401,53 @@ public interface PeoplePage {
     MessageRef stackRemoved(@Arg("item") @Example("Diamond") String item, @Arg("amount") @Example("16") int amount);
 
     @Name("Edit in the game")
-    MessageRef editInGame();
+    MessageRef editInGame(@Arg("container") Container container);
 
     @Name("Editor opened")
     MessageRef editorOpened(@Arg("server") @Example("smp") String server);
 
     @Name("Editor not opened")
     MessageRef editorNotOpened();
+
+    @Name("Edit playtime")
+    MessageRef editPlaytime();
+
+    @Name("Edit aura")
+    MessageRef editAura();
+
+    @Name("Edit extra spins")
+    MessageRef editSpins();
+
+    @Name("Refresh inventory")
+    MessageRef refreshInventory();
+
+    @Name("Inventory refreshed")
+    MessageRef inventoryRefreshed(@Arg("server") @Example("smp") String server);
+
+    @Name("Inventory refresh failed")
+    MessageRef inventoryRefreshFailed();
+
+    @Name("Stack slot")
+    MessageRef stackSlot(@Arg("slot") @Example("0") int slot);
+
+    @Name("Stack amount")
+    MessageRef stackAmount(@Arg("amount") @Example("16") int amount);
+
+    @Name("Stack durability")
+    MessageRef stackDurability(@Arg("remaining") @Example("1611") int remaining, @Arg("max") @Example("2031") int max);
+
+    @Name("Stack damage")
+    MessageRef stackDamage(@Arg("damage") @Example("420") int damage);
+
+    @Name("Stack contents")
+    MessageRef stackContents(@Arg("count") @Example("3") int count);
+
+    @Name("Remove stack action")
+    MessageRef stackRemove();
+
+    @Name("Copy Discord ID")
+    MessageRef copyDiscordId();
+
+    @Name("Discord ID copied")
+    MessageRef discordIdCopied();
 }

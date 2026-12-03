@@ -6,13 +6,13 @@ import eu.nordtal.season.common.season.SeasonOpening;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.database.JournalDetail;
 import eu.nordtal.season.database.access.AccessReader;
+import eu.nordtal.season.database.access.AccessState;
 import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.database.inbox.StewardRequest;
 import eu.nordtal.season.database.online.OnlinePlayer;
 import eu.nordtal.season.database.season.MaintenanceSpan;
 import eu.nordtal.season.database.season.SeasonChange;
 import eu.nordtal.season.database.update.RunRecord;
-import eu.nordtal.season.database.update.UpdateKind;
 import eu.nordtal.season.database.update.UpdateRequest;
 import eu.nordtal.season.database.update.UpdateStatus;
 import eu.nordtal.season.steward.auth.DiscordAuth;
@@ -32,12 +32,15 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -48,15 +51,13 @@ public final class SeasonRoutes {
     private static final StewardTexts.Steward.Answer ANSWER =
             StewardTexts.TEXTS.steward().answer();
 
-    /** How many recent runs are searched for the start by hand of the resting server. */
-    private static final int HAND_START_RUNS = 50;
-
     /** The subject of the whole player list. */
     private static final String NETWORK = "proxy";
 
     private final Data data;
     private final Function<Context, DiscordAuth.Account> accounts;
     private final Supplier<ServicesApi.Online> online;
+    private final Consumer<Context> stepUp;
     private final Clock clock;
 
     /** @param online the players online by service, read fresh */
@@ -64,10 +65,12 @@ public final class SeasonRoutes {
             final Data data,
             final Function<Context, DiscordAuth.Account> accounts,
             final Supplier<ServicesApi.Online> online,
+            final Consumer<Context> stepUp,
             final Clock clock) {
         this.data = data;
         this.accounts = accounts;
         this.online = online;
+        this.stepUp = stepUp;
         this.clock = clock;
     }
 
@@ -145,23 +148,14 @@ public final class SeasonRoutes {
     /** Returns the newest finished start of {@code server} alone, if it came after {@code last} finished. */
     private @Nullable HandStart handStart(final String server, final @Nullable UpdateRequest last) {
         final @Nullable Instant since = last == null ? null : last.finished();
-        for (final UpdateRequest run : data.updates().recent(HAND_START_RUNS)) {
-            final Instant finished = run.finished();
-            if (run.kind() != UpdateKind.START || run.status() != UpdateStatus.DONE || finished == null) {
-                continue;
-            }
-            if (since != null && finished.isBefore(since)) {
-                return null;
-            }
-            if (data.updates().scopeOf(run.id()).equals(List.of(server))) {
-                return new HandStart(
+        return data.updates()
+                .lastHandStart(server, since)
+                .map(run -> new HandStart(
                         server,
                         run.actor().kind(),
                         Objects.requireNonNullElse(run.actor().id(), ""),
-                        finished);
-            }
-        }
-        return null;
+                        Objects.requireNonNull(run.finished())))
+                .orElse(null);
     }
 
     /** Counts the players a change moves. It reads each player's access, so only dialogs ask for it. */
@@ -174,28 +168,36 @@ public final class SeasonRoutes {
         final AccessReader access = data.access();
         final Set<UUID> admins = access.adminMinecraftAccounts();
         int adminCount = 0;
-        int withoutAccess = 0;
+        final List<UUID> members = new ArrayList<>();
         for (final OnlinePlayer player : everyone) {
             if (admins.contains(player.uuid())) {
                 adminCount++;
-            } else if (!access.accessState(player.uuid()).accessActive()) {
+            } else {
+                members.add(player.uuid());
+            }
+        }
+        final Map<UUID, AccessState> states = access.accessStates(members);
+        int withoutAccess = 0;
+        for (final UUID member : members) {
+            final AccessState state = states.get(member);
+            if (state == null || !state.accessActive()) {
                 withoutAccess++;
             }
         }
-        return new Players(everyone.size() - adminCount, adminCount, withoutAccess);
+        return new Players(members.size(), adminCount, withoutAccess);
     }
 
     /** Sets the launch date to a future instant. {@code SeasonDirectory} writes the journal entry. */
     public void launch(final Context ctx) {
         final Change ask = body(ctx);
-        if (ask.at == null || ask.at.isBlank()) {
+        if (ask.at() == null || ask.at().isBlank()) {
             throw new BadRequestResponse("at is the launch date as an ISO-8601 instant");
         }
         final Instant at;
         try {
-            at = Instant.parse(ask.at.trim());
+            at = Instant.parse(ask.at().trim());
         } catch (DateTimeParseException e) {
-            throw new BadRequestResponse(ask.at + " is not an ISO-8601 instant");
+            throw new BadRequestResponse(ask.at() + " is not an ISO-8601 instant");
         }
         answer(ctx, data.season().setLaunch(at, actor(ctx), reason(ask)));
     }
@@ -212,10 +214,13 @@ public final class SeasonRoutes {
 
     public void maintenance(final Context ctx) {
         final Change ask = body(ctx);
-        if (ask.on == null) {
+        if (ask.on() == null) {
             throw new BadRequestResponse("on is true to start maintenance and false to end it");
         }
-        answer(ctx, data.season().setMaintenance(ask.on, actor(ctx), reason(ask)));
+        if (ask.on()) {
+            stepUp.accept(ctx);
+        }
+        answer(ctx, data.season().setMaintenance(ask.on(), actor(ctx), reason(ask)));
     }
 
     /**
@@ -224,14 +229,14 @@ public final class SeasonRoutes {
      */
     public void switchMode(final Context ctx) {
         final Change ask = body(ctx);
-        if (ask.target == null) {
+        if (ask.target() == null) {
             throw new BadRequestResponse("target is SMP or HUNGER_GAMES");
         }
         final SeasonMode target;
         try {
-            target = SeasonMode.valueOf(ask.target.trim().toUpperCase(Locale.ROOT));
+            target = SeasonMode.valueOf(ask.target().trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new BadRequestResponse(ask.target + " is not a game mode");
+            throw new BadRequestResponse(ask.target() + " is not a game mode");
         }
         final Optional<UpdateRequest> last = data.updates().lastSwitch();
         if (last.isPresent() && isOpen(last.get().status())) {
@@ -265,7 +270,9 @@ public final class SeasonRoutes {
     }
 
     private static @Nullable String reason(final Change ask) {
-        return ask.reason == null || ask.reason.isBlank() ? null : ask.reason.trim();
+        return ask.reason() == null || ask.reason().isBlank()
+                ? null
+                : ask.reason().trim();
     }
 
     private static void answer(final Context ctx, final SeasonChange change) {
@@ -273,19 +280,11 @@ public final class SeasonRoutes {
     }
 
     /** The body of every change: the fields one change reads, and an optional reason for the journal. */
-    static final class Change {
-        @Nullable
-        String at;
-
-        @Nullable
-        Boolean on;
-
-        @Nullable
-        String target;
-
-        @Nullable
-        String reason;
-    }
+    public record Change(
+            @Nullable String at,
+            @Nullable Boolean on,
+            @Nullable String target,
+            @Nullable String reason) {}
 
     public void register(final JavalinConfig cfg) {
         cfg.routes.get("/api/season", this::summary, Gate.KEY_HELD);

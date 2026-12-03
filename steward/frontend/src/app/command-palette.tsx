@@ -1,4 +1,4 @@
-import { ClockCounterClockwiseIcon, GearSixIcon } from "@/components/ui/icons"
+import { ClockCounterClockwiseIcon, GearIcon, GearSixIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import * as React from "react"
 import { useNavigate } from "@tanstack/react-router"
@@ -13,28 +13,42 @@ import {
   CommandSeparator,
   CommandShortcut,
 } from "@/components/ui/command"
+import { matches, titleOf } from "@/lib/announcements"
+import { ENGLISH } from "@/lib/message-text"
+import { usePeoplePage, usePaymentsPage } from "@/lib/queries-access"
+import { useAnnouncements } from "@/lib/queries-announcements"
+import { useDebounced } from "@/lib/use-debounced"
+import { personName } from "@/pages/access-person"
 import { useNavigation } from "@/app/navigation"
 import { RUN_KIND_SEARCH_TERMS } from "@/app/run-search-terms"
 import type { ConfigLocation, PluginFile, Run, Service } from "@/lib/api"
+import { npcPath } from "@/lib/npc-paths"
+import { useNpcs } from "@/lib/queries-npcs"
 import { runPath } from "@/lib/run-path"
-import { dateTime } from "@/lib/format"
-import {
-  useConfigDocuments,
-  useConfigs,
-  usePluginFilesOf,
-  useRuns,
-  useServices,
-  useTranslationSearch,
-} from "@/lib/queries"
+import { dateTime, euros } from "@/lib/format"
+import { useConfigs, usePluginFilesOf, useRuns, useServices, useTranslationSearch } from "@/lib/queries"
 import { Skeleton, SkeletonText } from "@/components/steward/query-state"
-import { topicLink, topicOfGroup } from "@/lib/settings-registry"
-import { entryHaystack, rankHits, rankValue, searchAcross, searchValue, setPendingJump } from "@/lib/settings-search"
+import { topicOfField } from "@/lib/settings-registry"
+import {
+  breadcrumb,
+  entryHaystack,
+  indexSettings,
+  parseSettingsQuery,
+  rankHits,
+  rankValue,
+  searchValue,
+  SETTINGS_FILTERS,
+} from "@/lib/settings-search"
 import { TranslationHits } from "@/app/translation-hits"
-import { DIALOGUE_FILE, NETWORK, NETWORK_PAGE } from "@/components/steward/settings"
+import { NETWORK_PAGE } from "@/components/steward/settings"
+import { openSettingHome, settingHome } from "@/lib/setting-home"
 import { pluginFileId, pluginLabel } from "@/lib/settings-tree"
 import { runKind, runStatus } from "@/components/steward/status"
 import { hasOpenModal, useShortcut } from "@/lib/shortcuts"
-import { t } from "@/lib/texts"
+import { DraftDot } from "@/components/steward/draft-dot"
+import { draftPlaces } from "@/lib/draft-scope"
+import { useAllDrafts } from "@/lib/drafts"
+import { choice, t } from "@/lib/texts"
 import { fileTitle, serviceTitle } from "@/lib/words"
 
 const WAITING_HITS = [0, 1, 2, 3]
@@ -90,10 +104,21 @@ export function CommandPalette() {
   const navigate = useNavigate()
   const groups = useNavigation()
   const runs = useRuns(20, open).data ?? []
+  const npcs = useNpcs(open).data ?? []
+  const lookup = useDebounced(search.trim(), 180)
+  const paymentQuery = /^NT-[A-Z0-9]*$/i.test(lookup)
+  const people = usePeoplePage({ q: lookup, limit: 10 }, open && lookup.length >= 2 && !paymentQuery)
+  const payments = usePaymentsPage({ q: lookup, limit: 10 }, open && paymentQuery)
+  const announcements = useAnnouncements(open && lookup.length >= 2)
+  const announcementHits =
+    lookup.length >= 2 && announcements.data
+      ? [...announcements.data.drafts, ...announcements.data.sent]
+          .filter((each) => matches(each.document, lookup))
+          .slice(0, 10)
+      : []
 
-  const locations = useConfigs(open).data ?? NO_CONFIGS
-  const paths = React.useMemo(() => locations.map((location) => location.path), [locations])
-  const documents = useConfigDocuments(paths, open && search.trim().length > 0)
+  const configs = useConfigs(open)
+  const locations = configs.data ?? NO_CONFIGS
 
   const services = useServices(open && search.trim().length > 0).data?.services ?? NO_SERVICES
   const withPlugins = React.useMemo(
@@ -107,15 +132,16 @@ export function CommandPalette() {
   const reading =
     open &&
     search.trim().length > 0 &&
-    (documents.some((query) => query.isPending) ||
-      translations.isPending ||
-      pluginFiles.some((query) => query.isPending))
+    (configs.isPending || translations.isPending || pluginFiles.some((query) => query.isPending))
 
+  const allDrafts = useAllDrafts()
+  const unsaved = React.useMemo(() => draftPlaces(allDrafts), [allDrafts])
+  const settingsQuery = React.useMemo(() => parseSettingsQuery(search), [search])
   const settingsHits = React.useMemo(() => {
-    if (!search.trim()) return []
-    const configPairs = locations.map((location, index) => ({ location, document: documents[index]?.data }))
-    return rankHits(searchAcross(configPairs, search), search)
-  }, [locations, documents, search])
+    const { text, changedOnly, envOnly } = settingsQuery
+    if (!text && !changedOnly && !envOnly) return []
+    return rankHits(indexSettings(locations, { query: text, changedOnly, envOnly }), text)
+  }, [locations, settingsQuery])
 
   const pluginHits = React.useMemo(
     () =>
@@ -147,7 +173,8 @@ export function CommandPalette() {
     scope: "Global",
     allowInInput: true,
     allowInModal: true,
-    when: (event) => openRef.current || (!hasOpenModal() && !isEditable(event.target)),
+    // Works from inside a field too, unless the field claimed the keys for itself first.
+    when: (event) => openRef.current || (!hasOpenModal() && !event.defaultPrevented),
     run: () => setOpen((previous) => !previous),
   })
 
@@ -159,9 +186,11 @@ export function CommandPalette() {
       description={t("steward.shell.jump")}
       label={t("steward.shell.search-label")}
       // Ranks a name above a mention, and keeps the server's translation hits, already ranked, below the rest.
-      filter={(value, query, keywords) =>
-        value.startsWith("translation-") ? 0.2 : rankValue(keywords?.join("\n") ?? value, query)
-      }
+      filter={(value, query, keywords) => {
+        const parsed = parseSettingsQuery(query)
+        if (parsed.changedOnly || parsed.envOnly) return value.startsWith("setting-") ? 1 : 0
+        return value.startsWith("translation-") ? 0.2 : rankValue(keywords?.join("\n") ?? value, query)
+      }}
       // Applies to the dialog only. On a phone the sheet is full width at the bottom edge.
       className="sm:top-1/5 sm:w-[calc(100%-(--spacing(8)))] sm:max-w-2xl sm:translate-y-0"
     >
@@ -173,6 +202,29 @@ export function CommandPalette() {
       />
       <CommandList className="max-h-88">
         <CommandEmpty>{reading ? t("steward.shell.still-reading") : t("steward.shell.nothing-found")}</CommandEmpty>
+        {unsaved.length > 0 ? (
+          <>
+            <CommandGroup heading={t("steward.shell.unsaved-group", { count: unsaved.length })}>
+              {unsaved.map((place) => (
+                <CommandItem
+                  key={`unsaved-${place.file}-${place.href}`}
+                  value={`unsaved-${place.file}-${place.href}`}
+                  keywords={[searchValue(place.label, "unsaved draft changes")]}
+                  onSelect={() => {
+                    setOpen(false)
+                    void navigate({ to: place.href })
+                  }}
+                  className="min-h-control gap-2.5"
+                >
+                  <DraftDot label="" className="mx-1" />
+                  <span className="min-w-0 flex-1 truncate">{place.label}</span>
+                  <HitDetail text={t("steward.shell.unsaved", { count: place.changes })} />
+                </CommandItem>
+              ))}
+            </CommandGroup>
+            <CommandSeparator />
+          </>
+        ) : null}
         {groups.map((group, index) => (
           <React.Fragment key={group.id}>
             {index > 0 ? <CommandSeparator /> : null}
@@ -220,6 +272,156 @@ export function CommandPalette() {
             </CommandGroup>
           </React.Fragment>
         ))}
+        <CommandSeparator />
+        <CommandGroup heading={t("steward.shell.account")}>
+          <CommandItem
+            value="page-account"
+            keywords={[
+              searchValue(
+                t("steward.shell.page", { page: "account" }),
+                t("steward.shell.note", { page: "account" }),
+                "security keys passkey authenticator notifications sign out",
+              ),
+            ]}
+            onSelect={() => {
+              setOpen(false)
+              void navigate({ to: "/account" })
+            }}
+            className="min-h-control gap-2.5"
+          >
+            <GearIcon aria-hidden className="size-4 text-muted-foreground" />
+            <span className="min-w-0 flex-1 truncate">{t("steward.shell.page", { page: "account" })}</span>
+          </CommandItem>
+        </CommandGroup>
+        {lookup.length >= 2 && !paymentQuery && people.data?.items.length ? (
+          <CommandGroup heading={t("steward.shell.page", { page: "people" })}>
+            {people.data.items.map((person) => (
+              <CommandItem
+                key={person.discordId}
+                value={`person-${person.discordId}`}
+                keywords={[
+                  searchValue(
+                    personName(person),
+                    [person.discordUsername, person.mcName, person.discordId].filter(Boolean).join(" "),
+                  ),
+                ]}
+                onSelect={() => {
+                  setOpen(false)
+                  void navigate({ to: "/users/$id", params: { id: person.discordId } })
+                }}
+              >
+                <TERM_ICON.people aria-hidden className="size-4 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">{personName(person)}</span>
+                {person.mcName ? <HitDetail text={person.mcName} /> : null}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        ) : null}
+        {paymentQuery && payments.data?.items.length ? (
+          <CommandGroup heading={t("steward.shell.page", { page: "payments" })}>
+            {payments.data.items
+              .filter((payment) => payment.reference.startsWith(lookup.toUpperCase()))
+              .map((payment) => {
+                const personLabel = payment.discordDisplayName ?? payment.discordUsername ?? payment.mcName ?? undefined
+                const amountLabel = euros(
+                  payment.status === "PAID" && payment.matchedCents != null
+                    ? payment.matchedCents
+                    : payment.amountCents,
+                )
+                const statusLabel = t("steward.payments.state", { status: choice(payment.status) })
+                const detail = [personLabel, amountLabel, statusLabel].filter(Boolean).join(" • ")
+                return (
+                  <CommandItem
+                    key={payment.id}
+                    value={`payment-${payment.id}`}
+                    keywords={[
+                      searchValue(payment.reference, [personLabel, amountLabel, statusLabel].filter(Boolean).join(" ")),
+                    ]}
+                    onSelect={() => {
+                      setOpen(false)
+                      void navigate({ to: "/payments", search: { q: payment.reference } })
+                    }}
+                    className="min-h-control items-start gap-2.5 py-1.5 sm:items-center"
+                  >
+                    <TERM_ICON.payments aria-hidden className="mt-0.5 size-4 text-muted-foreground sm:mt-0" />
+                    <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                      <span className="truncate">{payment.reference}</span>
+                      <span className="truncate text-xs text-muted-foreground group-data-selected/command-item:text-foreground sm:max-w-3/5">
+                        {detail}
+                      </span>
+                    </span>
+                  </CommandItem>
+                )
+              })}
+          </CommandGroup>
+        ) : null}
+        {announcementHits.length ? (
+          <CommandGroup heading={t("steward.shell.page", { page: "announcements" })}>
+            {announcementHits.map((announcement) => {
+              const title = titleOf(announcement.document, ENGLISH) || t("steward.announcements.untitled")
+              return (
+                <CommandItem
+                  key={announcement.id}
+                  value={`announcement-${announcement.id}`}
+                  keywords={[searchValue(title, lookup)]}
+                  onSelect={() => {
+                    setOpen(false)
+                    void navigate({ to: "/announcements", search: { announcement: announcement.id } })
+                  }}
+                >
+                  <TERM_ICON.announcement aria-hidden className="size-4 text-muted-foreground" />
+                  <span className="min-w-0 truncate">{title}</span>
+                </CommandItem>
+              )
+            })}
+          </CommandGroup>
+        ) : null}
+        <CommandSeparator />
+        <CommandGroup heading={t("steward.shell.settings")}>
+          {SETTINGS_FILTERS.map((filter) => (
+            <CommandItem
+              key={filter.token}
+              value={`settings-filter-${filter.token}`}
+              keywords={[searchValue(t(filter.label), filter.token)]}
+              onSelect={() => setSearch(`${filter.token} `)}
+              className="min-h-control gap-2.5"
+            >
+              <TERM_ICON.settings aria-hidden className="size-4 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate">{t(filter.label)}</span>
+              <CommandShortcut className="text-muted-foreground/70">{filter.token}</CommandShortcut>
+            </CommandItem>
+          ))}
+        </CommandGroup>
+        {npcs.length > 0 ? (
+          <>
+            <CommandSeparator />
+            <CommandGroup heading={t("steward.npcs.title")}>
+              {npcs.map((view) => {
+                const name = view.npc.name.en.trim() || view.npc.name.de.trim() || t("steward.npcs.unnamed")
+                const german = view.npc.name.de.trim()
+                const world = view.npc.place.world.trim()
+                return (
+                  <CommandItem
+                    key={`npc-${view.npc.id}`}
+                    value={`npc-${view.npc.id}`}
+                    keywords={[
+                      searchValue(name, [german !== name ? german : "", world, "npc"].filter(Boolean).join(" ")),
+                    ]}
+                    onSelect={() => {
+                      setOpen(false)
+                      void navigate(npcPath(view.npc.id))
+                    }}
+                    className="min-h-control gap-2.5"
+                  >
+                    <TERM_ICON.npc aria-hidden className="size-4 text-muted-foreground" />
+                    <span className="min-w-0 flex-1 truncate">{name}</span>
+                    {world !== "" ? <HitDetail text={world} /> : null}
+                  </CommandItem>
+                )
+              })}
+            </CommandGroup>
+          </>
+        ) : null}
         {runs.length > 0 ? (
           <>
             <CommandSeparator />
@@ -296,8 +498,8 @@ export function CommandPalette() {
               ))}
               {settingsHits.slice(0, MAX_SETTINGS_HITS).map((hit) => {
                 const service = hit.location.service || "steward"
-                const topic = topicOfGroup(hit.location.path)
-                const group = topic ? topic.title() : fileTitle(hit.location.name)
+                const topic = topicOfField(hit.location.path, hit.entry.path)
+                const group = topic ? t(topic.title) : fileTitle(hit.location.name)
                 return (
                   <CommandItem
                     key={`setting-${hit.location.path}-${hit.entry.path}`}
@@ -305,37 +507,20 @@ export function CommandPalette() {
                     keywords={[entryHaystack(hit.entry)]}
                     onSelect={() => {
                       setOpen(false)
-                      const jump = { file: hit.location.path, path: hit.entry.path }
-                      if (hit.location.path === DIALOGUE_FILE) {
-                        setPendingJump(DIALOGUE_FILE, jump)
-                        void navigate({ to: "/npcs" })
-                        return
-                      }
-                      if (topic) {
-                        void navigate({
-                          to: "/services/$name",
-                          params: { name: topic.service },
-                          search: { tab: "settings", ...topicLink(topic, hit.location.path, hit.entry.path) },
-                        })
-                        return
-                      }
-                      if (service === NETWORK || service === NETWORK_PAGE) {
-                        setPendingJump(service, jump)
-                        void navigate({ to: "/network", search: { tab: "settings", file: hit.location.path } })
-                        return
-                      }
-                      setPendingJump(service, jump)
-                      void navigate({
-                        to: "/services/$name",
-                        params: { name: service },
-                        search: { tab: "settings", file: hit.location.path },
-                      })
+                      openSettingHome(navigate, settingHome(hit.location, hit.entry.path))
                     }}
-                    className="min-h-control gap-2.5"
+                    className="min-h-control items-start gap-2.5 py-1.5"
                   >
-                    <TERM_ICON.settings aria-hidden className="text-muted-foreground" />
-                    <span className="min-w-0 flex-1 truncate">{hit.entry.label}</span>
-                    <HitDetail where={`${serviceTitle(service)}, ${group}`} text={hit.entry.value} />
+                    <TERM_ICON.settings aria-hidden className="mt-0.5 text-muted-foreground" />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate">{hit.entry.label}</span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {breadcrumb([serviceTitle(service), group, ...hit.entry.trail])}
+                      </span>
+                    </span>
+                    <HitDetail
+                      text={hit.entry.environmentOverridden ? t("steward.settings.env-override") : hit.entry.valueText}
+                    />
                   </CommandItem>
                 )
               })}
@@ -348,19 +533,12 @@ export function CommandPalette() {
   )
 }
 
-function HitDetail({ where, text }: { where: string; text: string | null | undefined }) {
+function HitDetail({ where, text }: { where?: string; text: string | null | undefined }) {
   const flat = (text ?? "").replace(/\s+/g, " ").trim()
   const short = flat.length > 40 ? `${flat.slice(0, 39)}…` : flat
   return (
     <CommandShortcut className="max-w-9/20 truncate text-xs tracking-normal text-muted-foreground max-sm:hidden">
-      {where}
-      {short ? ` ${short}` : null}
+      {[where, short].filter(Boolean).join(" ")}
     </CommandShortcut>
   )
-}
-
-function isEditable(target: EventTarget | null) {
-  if (!(target instanceof HTMLElement)) return false
-  if (target.isContentEditable) return true
-  return ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
 }

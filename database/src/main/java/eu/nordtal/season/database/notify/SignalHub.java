@@ -3,7 +3,9 @@ package eu.nordtal.season.database.notify;
 import eu.nordtal.season.common.time.NetworkTime;
 import eu.nordtal.season.common.time.Waiting;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -16,7 +18,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
 /**
- * The {@code LISTEN} connection of a process. A refresh runs on connect, on every signal and every quiet minute.
+ * The {@code LISTEN} connection of a process. A refresh runs on connect, on its channel's signals and every minute.
  * A refresh runs on the hub's thread and must be quick. A long one rings a {@link Doorbell} or uses its own executor.
  */
 public final class SignalHub implements AutoCloseable {
@@ -33,6 +35,7 @@ public final class SignalHub implements AutoCloseable {
     private final Logger logger;
     private final Duration reconciliation;
     private final Duration reconnectBackoff;
+    private final Clock clock;
     private final Waiting waiting;
 
     private final List<Refresh> refreshes = new ArrayList<>();
@@ -77,7 +80,8 @@ public final class SignalHub implements AutoCloseable {
         this.logger = Objects.requireNonNull(logger, "logger");
         this.reconciliation = Objects.requireNonNull(reconciliation, "reconciliation");
         this.reconnectBackoff = Objects.requireNonNull(reconnectBackoff, "reconnectBackoff");
-        this.waiting = Waiting.on(NetworkTime.clock());
+        this.clock = NetworkTime.clock();
+        this.waiting = Waiting.on(this.clock);
     }
 
     /**
@@ -149,10 +153,19 @@ public final class SignalHub implements AutoCloseable {
             try (Notifications notifications = connector.listen(channels)) {
                 current.set(notifications);
                 logger.info("signal hub listening: hub={} listen_channels=\"{}\"", name, channels);
+                // A change made while disconnected is never announced again.
+                Set<Channel> due = channels;
+                Instant lastFull = clock.instant();
                 while (running) {
-                    // A change made while disconnected is never announced again.
-                    refreshAll(registered);
-                    notifications.awaitNotification(reconciliation);
+                    refresh(registered, due);
+                    final Set<Channel> arrived = notifications.awaitNotification(reconciliation);
+                    final Instant now = clock.instant();
+                    if (arrived.isEmpty() || !now.isBefore(lastFull.plus(reconciliation))) {
+                        due = channels;
+                        lastFull = now;
+                    } else {
+                        due = arrived;
+                    }
                 }
             } catch (final SQLException exception) {
                 if (!running) {
@@ -189,8 +202,11 @@ public final class SignalHub implements AutoCloseable {
         return List.copyOf(refreshes);
     }
 
-    private void refreshAll(final List<Refresh> registered) {
+    private void refresh(final List<Refresh> registered, final Set<Channel> due) {
         for (final Refresh refresh : registered) {
+            if (!due.contains(refresh.channel())) {
+                continue;
+            }
             try {
                 refresh.task().run();
             } catch (final RuntimeException failure) {

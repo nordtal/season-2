@@ -39,6 +39,9 @@ function problemLabel(npc: Npc, numbers: Map<string, number>, item: Problem): st
   if (item.problem === "answer-text") {
     return t("steward.npcs.problem-answer-text", { number, index: item.answer + 1, language: item.language })
   }
+  if (item.problem === "answer-menu-unknown") {
+    return t("steward.npcs.problem-answer-menu-unknown", { number, index: item.answer + 1, menu: item.menu })
+  }
   return t("steward.npcs.problem-menu-unknown", { number, menu: item.menu })
 }
 

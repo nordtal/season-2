@@ -2,8 +2,10 @@ package eu.nordtal.season.steward.messages;
 
 import eu.nordtal.season.internalapi.agent.MessageArg;
 import eu.nordtal.season.internalapi.agent.MessageEntry;
+import eu.nordtal.season.messages.context.Contexts;
 import eu.nordtal.season.messages.spec.Display;
 import eu.nordtal.season.messages.text.Declaration;
+import eu.nordtal.season.messages.text.Filling;
 import eu.nordtal.season.messages.text.MessageCheck;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -20,10 +22,16 @@ public final class OverrideCheck {
 
     /** Returns the problems of {@code text} for {@code entry}, and none for a key without a schema. */
     static List<MessageCheck.Problem> problems(final MessageEntry entry, final @Nullable String text) {
+        return problems(entry, text, MessageCheck.PACKAGED_BLOCKS);
+    }
+
+    /** Returns the problems of {@code text} for {@code entry} against {@code blocks}. */
+    static List<MessageCheck.Problem> problems(
+            final MessageEntry entry, final @Nullable String text, final Filling.Blocks blocks) {
         if (text == null || !entry.described()) {
             return List.of();
         }
-        return MessageCheck.check(text, declaration(entry), MessageCheck.Mode.OVERRIDE);
+        return MessageCheck.check(text, declaration(entry), MessageCheck.Mode.OVERRIDE, blocks);
     }
 
     /** Returns the declaration of a described entry from the schema of its jar. */
@@ -47,6 +55,14 @@ public final class OverrideCheck {
                                 : arg.name().substring(0, arg.name().indexOf('.')));
             }
         }
+        Contexts.GLOBALS.forEach((role, type) -> {
+            if (!roles.contains(role)) {
+                Contexts.attributes(type)
+                        .forEach(attribute -> placeholders.putIfAbsent(
+                                role + "." + attribute.name(),
+                                new Declaration.Placeholder(attribute.kind().token(), attribute.example(), false)));
+            }
+        });
         final List<Display> shown = entry.shown().stream()
                 .flatMap(name -> Arrays.stream(Display.values())
                         .filter(place -> place.name().equals(name)))

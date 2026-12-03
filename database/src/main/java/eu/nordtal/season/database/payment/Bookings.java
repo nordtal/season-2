@@ -42,30 +42,33 @@ public final class Bookings {
      *
      * @param matchedBy the tab, the reference or an admin's word
      * @param bunqPaymentId the bank's payment, null for a booking by hand
-     * @param receivedCents the amount, null for a booking by hand
+     * @param receivedCents the amount received
+     * @param note the operator's evidence for a manual booking
      */
     public record Arrival(
             PaymentMatch matchedBy,
             @Nullable Long bunqPaymentId,
-            @Nullable Integer receivedCents) {
+            int receivedCents,
+            @Nullable String note) {
 
         public Arrival {
             Objects.requireNonNull(matchedBy, "matchedBy");
             if ((matchedBy == PaymentMatch.MANUAL) != (bunqPaymentId == null)
-                    || (bunqPaymentId == null) != (receivedCents == null)) {
-                throw new IllegalArgumentException(
-                        "a bank payment carries its id and amount, and a booking by hand neither");
+                    || (matchedBy == PaymentMatch.MANUAL) != (note != null)
+                    || (note != null && note.isBlank())
+                    || receivedCents <= 0) {
+                throw new IllegalArgumentException("a booking needs an amount and either a bank payment id or a note");
             }
         }
 
         /** Money that the poll found at the bank. */
         public static Arrival paid(final long bunqPaymentId, final int receivedCents, final PaymentMatch matchedBy) {
-            return new Arrival(matchedBy, bunqPaymentId, receivedCents);
+            return new Arrival(matchedBy, bunqPaymentId, receivedCents, null);
         }
 
         /** An admin's word that the money arrived. */
-        public static Arrival byHand() {
-            return new Arrival(PaymentMatch.MANUAL, null, null);
+        public static Arrival byHand(final int receivedCents, final String note) {
+            return new Arrival(PaymentMatch.MANUAL, null, receivedCents, note);
         }
     }
 
@@ -110,7 +113,10 @@ public final class Bookings {
             if (settled.isEmpty()) {
                 return new Booking.BelowMinimum(open);
             }
-            final Tiers.Settlement settlement = settled.get();
+            final Tiers.Settlement proposed = settled.get();
+            final Tiers.Settlement settlement = arrival.matchedBy() == PaymentMatch.MANUAL
+                    ? new Tiers.Settlement(proposed.days(), proposed.priceCents(), 0, false)
+                    : proposed;
 
             dao.markPaid(
                     open.id(),
@@ -146,7 +152,7 @@ public final class Bookings {
     public BookedPayment told(final BotRequest.PaymentBooked booked) {
         return jdbi.withHandle(handle -> handle.createQuery("""
                         SELECT p.discord_id, p.reference, b.days, b.donation_cents,
-                               coalesce(p.matched_cents < p.amount_cents, false) AS downgraded,
+                               coalesce(p.matched_by <> 'MANUAL' AND p.matched_cents < p.amount_cents, false) AS downgraded,
                                p.matched_cents, g.valid_from, g.valid_until
                         FROM payment_request p
                         JOIN access_grant g ON g.payment_request_id = p.id
@@ -173,7 +179,6 @@ public final class Bookings {
 
     private static AuditLine journalLine(
             final PaymentRequest request, final Arrival arrival, final Tiers.Settlement settlement, final Actor by) {
-        final Integer received = arrival.receivedCents();
         return AuditLine.about(
                 JournalAction.SETTLE,
                 by,
@@ -184,7 +189,8 @@ public final class Bookings {
                         arrival.matchedBy(),
                         settlement.days(),
                         request.days(),
-                        received == null ? null : Money.euroCents(received),
-                        Money.euroCents(settlement.donationCents())));
+                        Money.euroCents(arrival.receivedCents()),
+                        Money.euroCents(settlement.donationCents()),
+                        arrival.note()));
     }
 }

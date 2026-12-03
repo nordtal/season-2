@@ -40,11 +40,11 @@ import eu.nordtal.season.papercommon.chat.SystemLines;
 import eu.nordtal.season.papercommon.command.Answer;
 import eu.nordtal.season.papercommon.command.PaperUser;
 import eu.nordtal.season.papercommon.plugin.NordtalPlugin;
-import eu.nordtal.season.papercommon.sound.SoundsSpec;
 import eu.nordtal.season.papercommon.time.PaperScheduler;
 import eu.nordtal.season.settings.Group;
 import eu.nordtal.season.settings.Setting;
 import eu.nordtal.season.settings.SettingsException;
+import eu.nordtal.season.settings.network.SoundsSpec;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import java.time.Instant;
@@ -141,7 +141,7 @@ public final class HungerGamesPlugin extends NordtalPlugin {
     @Override
     protected void prepare() {
         config = setting(Group.of("config", HungerGamesSpec.class).checkedBy(HungerGamesCheck::check));
-        soundSettings = setting(Group.of("sounds", SoundsSpec.class).whileRunning());
+        soundSettings = setting(eu.nordtal.season.settings.network.NetworkSettings.SOUNDS);
         sounds = HungerGamesSounds.of(soundSettings.get(), getLogger()::warning);
         final World found = resolveWorld(config.get());
         if (found == null) {

@@ -1,5 +1,6 @@
 package eu.nordtal.season.messages.text;
 
+import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.value.Kind;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -31,6 +32,11 @@ public final class Filling {
         /** Returns the block of {@code key}, else {@code null} for a key that is no building block. */
         @Nullable
         Block block(String key);
+
+        /** Returns what the block {@code key} declares, else {@code null} for an unknown block. */
+        default @Nullable Declaration declaration(final String key) {
+            return Messages.blocks().get(key);
+        }
     }
 
     private final Map<String, ?> values;

@@ -181,15 +181,8 @@ const TINTED_STATUS_FILL = /(?<![\w-])bg-(?:warning|destructive)\/\d+/g
 const COLOURED_SIDE_BORDER = /(?<![\w-])border-l-(?:success|warning|destructive)\b/g
 const SUCCESS_STATUS_CLASS = /(?<![\w-])(?:bg|text|border|ring|fill|stroke)-success(?:\/\d+)?\b/g
 
-/** Interactive destructive controls, transient action-confirmation toasts and inline code highlights that are not status surfaces. */
-const CALM_EXEMPT = new Set<string>([
-  "components/ui/button.tsx: bg-destructive/15",
-  "components/ui/button.tsx: bg-destructive/25",
-  "components/ui/dropdown-menu.tsx: bg-destructive/10",
-  "components/ui/dropdown-menu.tsx: bg-destructive/20",
-  "components/ui/sonner.tsx: text-success",
-  "components/steward/message-editor/source-editor.tsx: bg-destructive/15",
-])
+/** Transient action-confirmation toasts that are not status surfaces. */
+const CALM_EXEMPT = new Set<string>(["components/ui/sonner.tsx: text-success"])
 
 function findCalmOffenders(file: string): string[] {
   const relative = path.relative(SOURCE, file).split(path.sep).join("/")
@@ -277,5 +270,40 @@ describe("surface state contrast", () => {
       "bg-muted",
       "bg-card/50",
     ])
+  })
+})
+
+function relativeLuminance(hex: string): number {
+  const clean = hex.slice(1)
+  const channels = [0, 2, 4].map((offset) => {
+    const channel = parseInt(clean.slice(offset, offset + 2), 16) / 255
+    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+}
+
+function contrastRatio(first: string, second: string): number {
+  const [bright, dark] = [relativeLuminance(first), relativeLuminance(second)].toSorted((a, b) => b - a)
+  return (bright + 0.05) / (dark + 0.05)
+}
+
+function themeToken(css: string, name: string): string {
+  const match = css.match(new RegExp(`--${name}\\s*:\\s*(#[0-9a-fA-F]{6})\\s*;`))
+  expect(match?.[1], `index.css must define --${name} as a 6-digit hex colour`).toBeDefined()
+  return match![1].toLowerCase()
+}
+
+describe("destructive button contrast", () => {
+  it("keeps destructive-foreground at least 4.5:1 on destructive and destructive-hover", () => {
+    const css = readFileSync(path.join(SOURCE, "index.css"), "utf8")
+    const foreground = themeToken(css, "destructive-foreground")
+    const destructive = themeToken(css, "destructive")
+    const destructiveHover = themeToken(css, "destructive-hover")
+
+    expect(contrastRatio(foreground, destructive), "destructive-foreground on destructive").toBeGreaterThanOrEqual(4.5)
+    expect(
+      contrastRatio(foreground, destructiveHover),
+      "destructive-foreground on destructive-hover",
+    ).toBeGreaterThanOrEqual(4.5)
   })
 })

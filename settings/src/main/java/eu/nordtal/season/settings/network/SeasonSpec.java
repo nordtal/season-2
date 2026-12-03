@@ -29,4 +29,22 @@ public interface SeasonSpec {
     default String name() {
         return "Season 2";
     }
+
+    @Order(3)
+    @Name("Server address")
+    @Key("server-address")
+    @Required
+    @NoExplanationNeeded
+    default String serverAddress() {
+        return "play.nordtal.eu";
+    }
+
+    @Order(4)
+    @Name("Discord invite")
+    @Key("discord-invite")
+    @Required
+    @NoExplanationNeeded
+    default String discordInvite() {
+        return "https://nordtal.eu";
+    }
 }

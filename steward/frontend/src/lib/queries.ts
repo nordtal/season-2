@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { UseQueryOptions } from "@tanstack/react-query"
 
 import {
@@ -9,6 +9,7 @@ import {
   type AuthenticatorEnrolment,
   type StepUpLength,
   type Backup,
+  type BackupSummary,
   type SmpTrack,
   type HungerGamesRound,
   type KeyRegistered,
@@ -21,6 +22,7 @@ import {
   type RemovalAsked,
   type AgentState,
   type GuildList,
+  type GuildRoleList,
   type Host,
   type Me,
   type Metrics,
@@ -29,6 +31,7 @@ import {
   type Available,
   type Run,
   type ActiveRun,
+  type Incident,
   type PackStatus,
   type Schedule,
   type Service,
@@ -36,8 +39,9 @@ import {
   type NetworkMap,
 } from "@/lib/api"
 import { browserHasSecurityKeys, createSecurityKey, whyTheKeyFailed } from "@/lib/webauthn"
+import { setDraftAccount } from "@/lib/drafts"
 import { holdTheKey } from "@/lib/hold-key"
-import { live, RECONCILE } from "@/lib/live"
+import { live } from "@/lib/live"
 import type { CreationOptionsJson } from "@/lib/webauthn"
 import { SECOND, keys } from "@/lib/query-keys"
 import { t } from "@/lib/texts"
@@ -53,9 +57,15 @@ export function useMe() {
   return useQuery({
     queryKey: keys.me,
     queryFn: async () => {
-      const me = await api<Me>("/api/me")
-      rememberCsrf(me.csrf)
-      return me
+      try {
+        const me = await api<Me>("/api/me")
+        rememberCsrf(me.csrf)
+        setDraftAccount(me.signedIn ? me.id : undefined)
+        return me
+      } catch (error) {
+        if (error instanceof ApiError && error.isSignedOut) setDraftAccount(undefined)
+        throw error
+      }
     },
     staleTime: 60 * 60 * SECOND,
     retry: false,
@@ -248,7 +258,16 @@ export function useBackups(enabled = true) {
   return useQuery({
     queryKey: keys.backups,
     queryFn: () => api<Backup[]>("/api/backups"),
-    ...live("RUNS"),
+    ...live("RUNS", "BACKUP_DESTINATIONS"),
+    enabled,
+  })
+}
+
+export function useBackupSummary(enabled = true) {
+  return useQuery({
+    queryKey: keys.backupSummary,
+    queryFn: () => api<BackupSummary>("/api/backups/summary"),
+    ...live("RUNS", "BACKUP_DESTINATIONS"),
     enabled,
   })
 }
@@ -282,6 +301,48 @@ export function useRuns(limit = 20, enabled = true) {
     queryFn: () => api<Run[]>(`/api/updates?limit=${limit}`),
     ...live("RUNS"),
     enabled,
+  })
+}
+
+/** Cursor-paginated runs query filtered by kinds on the server and paged by `X-Next-Cursor`. */
+export function usePagedRuns(kinds: readonly string[], pageSize: number, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: keys.pagedRuns(pageSize, kinds),
+    initialPageParam: undefined as number | undefined,
+    queryFn: async ({ pageParam }) => {
+      const params = new URLSearchParams({ limit: String(pageSize) })
+      for (const kind of kinds) params.append("kind", kind)
+      if (pageParam !== undefined) params.set("before", String(pageParam))
+      let rawCursor: string | null = null
+      const data = await api<Run[]>(`/api/updates?${params.toString()}`, {
+        onHeaders: (headers) => {
+          rawCursor = headers.get("X-Next-Cursor")
+        },
+      })
+      const parsed = rawCursor ? Number(rawCursor) : Number.NaN
+      const nextCursor = Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
+      return { items: data, nextCursor }
+    },
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+    ...live("RUNS"),
+    enabled,
+  })
+}
+
+export function useServiceIncident(service: string) {
+  return useQuery({
+    queryKey: ["runs", "incident", service],
+    queryFn: () => api<Incident>(`/api/updates/failed/${encodeURIComponent(service)}`),
+    ...live("RUNS"),
+  })
+}
+
+export function useRollback() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ run, service }: { run: number; service: string }) =>
+      api<Run>(`/api/updates/${run}/rollback/${encodeURIComponent(service)}`, { method: "POST" }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["runs"] }),
   })
 }
 
@@ -324,8 +385,6 @@ export function useSmpTrack() {
     queryKey: keys.smpTrack,
     queryFn: () => api<SmpTrack>("/api/smp/track"),
     ...live("GAMES"),
-    // The SMP's signal that it applied a reset does not reach the live stream, so a pending reset is read again soon.
-    refetchInterval: (query) => (query.state.data?.resetPending ? 2 * SECOND : RECONCILE),
   })
 }
 
@@ -367,6 +426,19 @@ export function useGuildChannels(enabled = true) {
   return useQuery({
     queryKey: keys.guildChannels,
     queryFn: () => api<GuildList>("/api/discord/channels"),
+    staleTime: 5 * 60 * SECOND,
+    refetchOnWindowFocus: false,
+    enabled,
+  })
+}
+
+/**
+ * The guild's roles. Fresh for five minutes with no refetch on focus.
+ */
+export function useGuildRoles(enabled = true) {
+  return useQuery({
+    queryKey: keys.guildRoles,
+    queryFn: () => api<GuildRoleList>("/api/discord/roles"),
     staleTime: 5 * 60 * SECOND,
     refetchOnWindowFocus: false,
     enabled,
@@ -420,10 +492,18 @@ export function useBuildPackAgain() {
 }
 
 /** Takes back the pending run. A 409 means that the countdown ran out first. */
+export function useRetryRun() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api<Run>(`/api/updates/${id}/retry`, { method: "POST" }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["runs"] }),
+  })
+}
+
 export function useCancelRun() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: () => api<Run>("/api/updates/cancel", { method: "POST" }),
+    mutationFn: (runId: number) => api<Run>("/api/updates/cancel", { method: "POST", body: { runId } }),
     onSuccess: (cancelled) => {
       void client.invalidateQueries({ queryKey: ["runs"] })
       void client.invalidateQueries({ queryKey: keys.run(String(cancelled.id)) })
@@ -489,10 +569,10 @@ export function useInstallPlugin(service: string) {
 export function useRestore() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ archive, confirm }: { archive: string; confirm: string }) =>
+    mutationFn: ({ archive, confirm, backupFirst }: { archive: string; confirm: string; backupFirst: boolean }) =>
       api<RestoreAsked>(`/api/backups/${encodeURIComponent(archive)}/restore`, {
         method: "POST",
-        body: { confirm },
+        body: { confirm, backupFirst },
       }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["runs"] })

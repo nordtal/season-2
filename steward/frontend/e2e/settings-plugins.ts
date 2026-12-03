@@ -62,17 +62,19 @@ async function sections(page: Page): Promise<Record<string, string[]>> {
     const out: Record<string, string[]> = {}
     for (const section of nav.querySelectorAll("section")) {
       const heading = section.querySelector("h2")?.textContent?.trim() ?? ""
-      out[heading] = [...section.querySelectorAll("button")].map((button) => button.textContent?.trim() ?? "")
+      out[heading] = [...section.querySelectorAll("button")].map(
+        (button) => (button.querySelector("span") ?? button).textContent?.trim() ?? "",
+      )
     }
     return out
   })
 }
 
 const NORDTAL_SECTIONS: Record<string, string[]> = {
-  World: ["Border", "Distances", "Spawn", "Spawn exceptions", "Worlds"],
-  Play: ["Duels", "Gameplay"],
-  Rewards: ["Awards", "Milestones", "Wheel"],
-  Appearance: ["Colours", "Nametags", "Sounds"],
+  World: ["Worlds and distances", "Border", "Spawn"],
+  Play: ["Gameplay", "Duels"],
+  Rewards: ["Milestones", "Awards", "Wheel"],
+  Appearance: ["Nametags"],
 }
 
 /** Returns what leads a row: an image's address, else the markup of its icon. */
@@ -89,7 +91,7 @@ async function icon(page: Page, row: string): Promise<string> {
 async function open(page: Page) {
   await page.goto(`${base}/services/smp?tab=settings`)
   // Nordtal's groups and the plugin files arrive in two requests, in either order.
-  await page.getByRole("button", { name: "Distances", exact: true }).waitFor()
+  await page.getByRole("button", { name: /^Worlds and distances\b/ }).waitFor()
   await page.getByRole("button", { name: "CoreProtect", exact: true }).waitFor()
 }
 
@@ -144,7 +146,7 @@ try {
   await desktop.keyboard.press(process.platform === "darwin" ? "Meta+ArrowUp" : "Control+Home")
   await desktop.keyboard.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End")
   await desktop.keyboard.type(" Discarded.")
-  await desktop.getByRole("button", { name: "Save 1" }).waitFor()
+  await desktop.getByRole("button", { name: "Save", exact: true }).waitFor()
   await desktop.getByRole("button", { name: "Discard" }).click()
   await until("the discard", async () => (await text.textContent()) === NOTES_TEXT)
   assert.deepEqual(changed(before, snapshot()), [], "a discard writes nothing")
@@ -153,7 +155,7 @@ try {
   await desktop.keyboard.press(process.platform === "darwin" ? "Meta+ArrowUp" : "Control+Home")
   await desktop.keyboard.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End")
   await desktop.keyboard.type(" Saved.")
-  await desktop.getByRole("button", { name: "Save 1" }).click()
+  await desktop.getByRole("button", { name: "Save", exact: true }).click()
   await until("the save", () => changed(before, snapshot()).length > 0)
   await desktop.getByText("bStats notes.txt saved.").waitFor()
   assert.deepEqual(changed(before, snapshot()), [NOTES], "a save writes its own file only")

@@ -36,9 +36,6 @@ public interface TranslationsPage {
     @Name("Open a block")
     MessageRef openBlock();
 
-    @Name("Shared parts")
-    MessageRef sharedParts();
-
     @Name("Steward scope")
     MessageRef stewardScope();
 
@@ -59,6 +56,18 @@ public interface TranslationsPage {
 
     @Name("Clear filters")
     MessageRef clearFilters();
+
+    @Name("Filters")
+    MessageRef filters();
+
+    @Name("Scope all")
+    MessageRef scopeAll();
+
+    @Name("Scope texts")
+    MessageRef scopeTexts();
+
+    @Name("Scope blocks")
+    MessageRef scopeBlocks();
 
     @Name("Item count")
     MessageRef count(@Arg("count") @Example("298") int count);
@@ -95,6 +104,93 @@ public interface TranslationsPage {
 
     @Name("Shortcut back to list")
     MessageRef shortcutBack();
+
+    @Name("New building block")
+    MessageRef newBlock();
+
+    @Name("Custom building block")
+    MessageRef customBlock();
+
+    @Name("Building block key")
+    MessageRef blockKey();
+
+    @Name("Building block name")
+    MessageRef blockName();
+
+    @Name("Building block placeholders")
+    MessageRef blockParameters();
+
+    @Name("Add building block placeholder")
+    MessageRef addParameter();
+
+    @Name("Placeholder name")
+    MessageRef parameterName();
+
+    @Name("Placeholder kind")
+    MessageRef parameterKind();
+
+    @Name("Placeholder example")
+    MessageRef parameterExample();
+
+    @Name("Building block impact")
+    MessageRef blockImpact();
+
+    @Name("No building block impact")
+    MessageRef blockImpactNone();
+
+    @Name("Before")
+    MessageRef blockImpactBefore();
+
+    @Name("After")
+    MessageRef blockImpactAfter();
+
+    @Name("Delete building block")
+    MessageRef blockDelete();
+
+    @Name("Delete building block title")
+    MessageRef blockDeleteConfirm(@Arg("block") @Example("snippets.notice") String block);
+
+    @Name("Delete building block detail")
+    MessageRef blockDeleteDetail();
+
+    @Name("Building block deleted")
+    MessageRef blockDeleted(@Arg("block") @Example("snippets.notice") String block);
+
+    @Name("Building block saved")
+    MessageRef blockSaved(@Arg("block") @Example("snippets.notice") String block);
+
+    @Name("Building block in use")
+    MessageRef blockInUse(@Arg("count") @Example("3") int count);
+
+    @Name("Building block uses being checked")
+    MessageRef blockChecking();
+
+    @Name("Building block edit breaks a user")
+    MessageRef blockBreaks(
+            @Arg("consumer") @Example("Welcome") String consumer,
+            @Arg("language") @Example("DE") String language,
+            @Arg("issue") @Example("{name} is not a placeholder of this text.") String issue);
+
+    @Name("Building block edit is broken")
+    MessageRef blockBroken(@Arg("issue") @Example("snippets.notice includes itself in en.") String issue);
+
+    @Name("Building block missing in a language")
+    MessageRef blockMissingLanguage(@Arg("language") @Example("Deutsch") String language);
+
+    @Name("Building block key invalid")
+    MessageRef blockKeyInvalid();
+
+    @Name("Building block name required")
+    MessageRef blockNameRequired();
+
+    @Name("Building block English required")
+    MessageRef blockEnglishRequired();
+
+    @Name("Announcement reference")
+    MessageRef blockAnnouncement(@Arg("id") @Example("4") long id);
+
+    @Name("Announcement template reference")
+    MessageRef blockAnnouncementTemplate(@Arg("id") @Example("4") long id);
 
     /** What kind of translation item a filter chip selects. */
     enum ItemKind {

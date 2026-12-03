@@ -166,7 +166,8 @@ run `git config core.hooksPath .githooks` once per clone.
 - **Commands use Brigadier directly**, through each platform's own API. No command framework.
 - **Signals**: no process keeps a poll of its own on database state; the hub's reconciliation is the
   guarantee and a notification only makes a change feel instant. A notification is never the state, so
-  every wake-up and every reconnect re-reads in full. Every channel is a constant of `Channel`.
+  every reconnect and every reconciliation re-reads in full, while a notification wakes only its channel's
+  handlers. Every channel is a constant of `Channel`.
 - **Names are runtime identity.** A Paper plugin's `name:` matches its module directory and is its
   `plugins/<name>/` data folder and permission prefix, so renaming one moves data folders on the host.
   `proxy`'s `@Plugin` reads its version from a generated class, a template in `src/main/templates/`
@@ -187,8 +188,8 @@ run `git config core.hooksPath .githooks` once per clone.
 - **`steward/frontend/DESIGN.md` is Steward's design**: its scale, surfaces, colours, type and components.
   A class for spacing, a size, a colour, a radius or type names one of its tokens, never a value. _(checked)_
 - **A settings field carries an `@Explain`** only when a change can break something and its name does not
-  say what the change does. That sentence says what the change does in practice. Steward shows it between
-  the field's name and its input. Every other field carries `@NoExplanationNeeded`.
+  say what the change does. That sentence says what the change does in practice. Steward shows it below
+  the field's input. Every other field carries `@NoExplanationNeeded`.
 - **No text symbol as a separator**, such as the middle dot, a pipe or a spaced hyphen: one value, two
   values set apart as two lines or two pills, or the second as an icon. A bundle or a document holds no pipe,
   spaced hyphen, dash (escaped or not), double space or banner comment; a line of spaces alone, which

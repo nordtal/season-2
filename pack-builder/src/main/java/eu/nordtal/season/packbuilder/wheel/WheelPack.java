@@ -658,11 +658,23 @@ public final class WheelPack {
         }
         final Map<?, ?> text = (Map<?, ?>) required((Map<?, ?>) lines.getFirst(), "text");
         final List<Map.Entry<String, String>> entries = new ArrayList<>();
-        text.forEach((lang, label) -> entries.add(Map.entry((String) lang, (String) label)));
+        text.forEach((lang, label) -> entries.add(Map.entry((String) lang, firstLabel(lang, label))));
         entries.sort((a, b) -> sortKey(a.getKey()).compareTo(sortKey(b.getKey())));
         final Map<String, String> out = new LinkedHashMap<>();
         entries.forEach(entry -> out.put(entry.getKey(), entry.getValue()));
         return out;
+    }
+
+    private static String firstLabel(final Object lang, final Object label) {
+        if (label instanceof final String single) {
+            return single;
+        }
+        if (label instanceof final List<?> variants
+                && !variants.isEmpty()
+                && variants.getFirst() instanceof final String first) {
+            return first;
+        }
+        throw new IllegalArgumentException("the spin button label in " + lang + " must be text, was " + label);
     }
 
     private static Object required(final Map<?, ?> map, final String key) {

@@ -14,14 +14,9 @@ const SERVICE_ORDER: readonly string[] = [
   "postgres",
 ]
 
-/** Infrastructure services listed under System rather than Network. */
-export const INFRA_SERVICES = ["caddy", "steward", "steward-agent", "steward-bunq", "postgres"] as const
-
-const INFRA_SET = new Set<string>(INFRA_SERVICES)
-
-/** Returns true for infrastructure services shown on the System page. */
-export function isInfraService(service: string): boolean {
-  return INFRA_SET.has(standbyOf(service) ?? service)
+/** Returns true for infrastructure services shown on the System page and in Overview's Infrastructure group. */
+export function isInfrastructureService(service: Pick<Service, "group">): boolean {
+  return service.group === "infrastructure"
 }
 
 const STANDBY = "-standby"
@@ -31,9 +26,9 @@ export function standbyOf(service: string): string | undefined {
   return service.endsWith(STANDBY) && service.length > STANDBY.length ? service.slice(0, -STANDBY.length) : undefined
 }
 
-/** Returns true for real services shown on Overview, excluding standbys and one-shot containers. */
-export function isOverviewService(service: Pick<Service, "service" | "standby" | "oneShot">): boolean {
-  return !service.standby && !standbyOf(service.service) && !service.oneShot
+/** Returns true for real services shown on Overview, excluding standbys, one-shot containers and non-topology services. */
+export function isOverviewService(service: Pick<Service, "service" | "standby" | "oneShot" | "inTopology">): boolean {
+  return !service.standby && !standbyOf(service.service) && !service.oneShot && service.inTopology
 }
 
 /** Returns where a service stands in {@link SERVICE_ORDER}, past its end for one it does not name. */

@@ -14,6 +14,8 @@ import io.javalin.http.Context;
 import io.javalin.http.HttpResponseException;
 import io.javalin.http.NotFoundResponse;
 import java.io.UncheckedIOException;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import org.jspecify.annotations.Nullable;
@@ -25,23 +27,33 @@ final class AgentRoutes {
 
     private static final Logger log = LoggerFactory.getLogger(AgentRoutes.class);
 
+    /** How long a {@code /system/df} reading stays cached before Docker is asked again. */
+    static final Duration DISK_USAGE_TTL = Duration.ofSeconds(90);
+
     private final Docker docker;
     private final Containers containers;
     private final Console console;
     private final Sampler sampler;
     private final ComposeTopology topology;
+    private final Clock clock;
+
+    private final Object diskLock = new Object();
+    private Docker.@Nullable DiskUsage cachedDiskUsage;
+    private @Nullable Instant diskUsageAt;
 
     AgentRoutes(
             final Docker docker,
             final Containers containers,
             final Console console,
             final Sampler sampler,
-            final ComposeTopology topology) {
+            final ComposeTopology topology,
+            final Clock clock) {
         this.docker = docker;
         this.containers = containers;
         this.console = console;
         this.sampler = sampler;
         this.topology = topology;
+        this.clock = clock;
     }
 
     void register(final JavalinConfig config) {
@@ -79,10 +91,25 @@ final class AgentRoutes {
                 ? null
                 : round == null ? "the sampler has not taken its first round yet" : "/proc could not be read";
         try {
-            final Docker.DiskUsage usage = docker.diskUsage();
+            final Docker.DiskUsage usage = cachedDiskUsage();
             return new AgentWire.Host(numbers, unreadable, usage.imagesBytes(), usage.volumesBytes(), null);
         } catch (final DockerException e) {
             return new AgentWire.Host(numbers, unreadable, null, null, e.getMessage());
+        }
+    }
+
+    private Docker.DiskUsage cachedDiskUsage() {
+        synchronized (diskLock) {
+            final Instant now = clock.instant();
+            if (cachedDiskUsage != null
+                    && diskUsageAt != null
+                    && !diskUsageAt.plus(DISK_USAGE_TTL).isBefore(now)) {
+                return cachedDiskUsage;
+            }
+            final Docker.DiskUsage fresh = docker.diskUsage();
+            cachedDiskUsage = fresh;
+            diskUsageAt = now;
+            return fresh;
         }
     }
 

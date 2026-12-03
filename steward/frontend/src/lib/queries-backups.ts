@@ -9,7 +9,7 @@ export function useBackupDestinations(enabled = true) {
   return useQuery({
     queryKey: keys.backupDestinations,
     queryFn: () => api<BackupDestinations>("/api/backup-destinations"),
-    ...live("RUNS"),
+    ...live("BACKUP_DESTINATIONS", "RUNS"),
     enabled,
   })
 }

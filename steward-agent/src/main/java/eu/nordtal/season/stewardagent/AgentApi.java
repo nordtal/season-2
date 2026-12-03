@@ -73,7 +73,8 @@ public final class AgentApi implements AutoCloseable {
                 new Containers(docker, project, hashes, new LocalJars(paths.volumesRoot())::of),
                 new Console(docker, project, topology::consoles),
                 sampler,
-                topology);
+                topology,
+                clock);
         this.backups = new BackupRoutes(paths.backups(), () -> topology.read().backupVolumes());
         final ImageJars images = ImageJars.fromContainers(
                 docker, project, java.nio.file.Path.of(System.getProperty("java.io.tmpdir"), "image-jars"));

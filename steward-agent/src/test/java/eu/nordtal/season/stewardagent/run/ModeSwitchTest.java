@@ -311,19 +311,7 @@ class ModeSwitchTest {
     }
 
     private static RunSpec defaults() {
-        return new RunSpec() {
-
-            @Override
-            public RunSpec.BackupSpec backup() {
-                return new RunSpec.BackupSpec() {
-
-                    @Override
-                    public RetentionSpec retention() {
-                        return new RetentionSpec() {};
-                    }
-                };
-            }
-        };
+        return new RunSpec() {};
     }
 
     /** A clock that moves only when the run sleeps, letting started servers turn healthy and players stay. */

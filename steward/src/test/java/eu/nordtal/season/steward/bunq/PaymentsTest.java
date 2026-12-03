@@ -341,14 +341,18 @@ class PaymentsTest {
         final Actor admin = Actor.person(OTHER);
 
         final Bookings.Booking booking = new Bookings(steward)
-                .book(request.id(), Bookings.Arrival.byHand(), order -> Optional.of(order.asOrdered()), admin);
+                .book(
+                        request.id(),
+                        Bookings.Arrival.byHand(500, "Bank transfer verified"),
+                        order -> Optional.of(order.asOrdered()),
+                        admin);
 
         final PaymentRequest booked = requests.byId(request.id()).orElseThrow();
         assertAll(
                 () -> assertTrue(booking instanceof Bookings.Booking.Booked, booking.toString()),
                 () -> assertEquals(PaymentMatch.MANUAL, booked.matchedBy()),
                 () -> assertEquals(null, booked.bunqPaymentId()),
-                () -> assertEquals(null, booked.matchedCents()),
+                () -> assertEquals(500, booked.matchedCents()),
                 () -> assertEquals(
                         1,
                         count("SELECT count(*) FROM bot_inbox WHERE actor_kind = 'PERSON' AND actor_id = '"
@@ -357,7 +361,7 @@ class PaymentsTest {
                         new Bookings(steward)
                                         .book(
                                                 request.id(),
-                                                Bookings.Arrival.byHand(),
+                                                Bookings.Arrival.byHand(500, "Bank transfer verified"),
                                                 order -> Optional.of(order.asOrdered()),
                                                 admin)
                                 instanceof Bookings.Booking.NotOpen,

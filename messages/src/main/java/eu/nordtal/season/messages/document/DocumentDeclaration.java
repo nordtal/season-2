@@ -4,9 +4,11 @@ import eu.nordtal.season.messages.context.Contexts;
 import eu.nordtal.season.messages.text.Declaration;
 import eu.nordtal.season.messages.value.Kind;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -66,18 +68,48 @@ public record DocumentDeclaration(
                         .toList());
     }
 
+    /** Returns each button slot's label placeholder ({@code <slot>.label}). */
+    public Map<String, Value> slotLabels() {
+        final Map<String, Value> labels = new LinkedHashMap<>();
+        slots.stream()
+                .filter(slot -> slot.type() == Slot.Type.BUTTON)
+                .forEach(slot -> labels.put(slot.id() + "." + LABEL, new Value(Kind.TEXT.token(), "Button", null)));
+        return labels;
+    }
+
+    /** Returns every global context placeholder, in {@link Contexts#GLOBAL_ROLES} order. */
+    public static Map<String, Value> globals() {
+        final Map<String, Value> globals = new LinkedHashMap<>();
+        for (final String role : Contexts.GLOBAL_ROLES) {
+            final Class<?> type = Objects.requireNonNull(Contexts.GLOBALS.get(role), role);
+            final String contextType = Contexts.type(type);
+            Contexts.attributes(type)
+                    .forEach(attribute -> globals.put(
+                            role + "." + attribute.name(),
+                            new Value(
+                                    attribute.kind().token(),
+                                    attribute.example(),
+                                    contextType,
+                                    attribute.choices(),
+                                    null,
+                                    null)));
+        }
+        return globals;
+    }
+
     /** Returns every value a text may name: the declared ones, each button's label and the global roles. */
     public Map<String, Value> named() {
         final Map<String, Value> named = new LinkedHashMap<>(values);
-        slots.stream()
-                .filter(slot -> slot.type() == Slot.Type.BUTTON)
-                .forEach(slot -> named.put(slot.id() + "." + LABEL, new Value(Kind.TEXT.token(), "Button", null)));
-        Contexts.GLOBALS.forEach((role, type) -> {
-            if (named.keySet().stream().noneMatch(name -> name.startsWith(role + "."))) {
-                Contexts.attributes(type)
-                        .forEach(attribute -> named.putIfAbsent(
-                                role + "." + attribute.name(),
-                                new Value(attribute.kind().token(), attribute.example(), null)));
+        named.putAll(slotLabels());
+        final Set<String> localRoles = new HashSet<>();
+        named.keySet().forEach(name -> {
+            final int dot = name.indexOf('.');
+            localRoles.add(dot < 0 ? name : name.substring(0, dot));
+        });
+        globals().forEach((key, value) -> {
+            final String role = key.substring(0, key.indexOf('.'));
+            if (!localRoles.contains(role)) {
+                named.putIfAbsent(key, value);
             }
         });
         return named;

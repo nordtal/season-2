@@ -11,6 +11,30 @@ import java.time.Instant;
 @Name("Payments page")
 public interface PaymentsPage {
 
+    @Name("Amount received")
+    MessageRef receivedAmount();
+
+    @Name("Reason for settling by hand")
+    MessageRef settlementNote();
+
+    @Name("Keep open")
+    MessageRef keepOpen();
+
+    @Name("Prices and bunq tab")
+    MessageRef pricesAndBunq();
+
+    @Name("Cancel request")
+    MessageRef cancelRequest();
+
+    @Name("Confirm cancellation")
+    MessageRef cancelAsk();
+
+    @Name("Cancellation details")
+    MessageRef cancelNote(@Arg("reference") @Example("NT-A1B2C3") String reference);
+
+    @Name("Request cancelled")
+    MessageRef cancelledRequest(@Arg("reference") @Example("NT-A1B2C3") String reference);
+
     @Name("Settle")
     MessageRef settle();
 
@@ -19,6 +43,13 @@ public interface PaymentsPage {
 
     @Name("Settle, said")
     MessageRef settleNote(@Arg("reference") @Example("NT-A1B2C3") String reference);
+
+    @Name("Settle days")
+    MessageRef settleDays(@Arg("days") @Example("30") int days);
+
+    @Name("Settle amount with donation")
+    MessageRef settleAmountWithDonation(
+            @Arg("total") @Example("€20.00") String total, @Arg("donation") @Example("€5.00") String donation);
 
     @Name("Settled")
     MessageRef settled(@Arg("reference") @Example("NT-A1B2C3") String reference);
@@ -72,6 +103,9 @@ public interface PaymentsPage {
     @Name("Filter")
     MessageRef filter();
 
+    @Name("Search hint")
+    MessageRef searchHint();
+
     @Name("Reference")
     MessageRef reference();
 
@@ -104,4 +138,22 @@ public interface PaymentsPage {
 
     @Name("No tab")
     MessageRef noTab();
+
+    @Name("All statuses")
+    MessageRef all();
+
+    @Name("All statuses (compact)")
+    MessageRef allStatuses();
+
+    @Name("Donation total")
+    MessageRef donationTotal(@Arg("amount") @Example("€2.00") String amount);
+
+    @Name("Request count")
+    MessageRef count(@Arg("count") @Example("12") int count);
+
+    @Name("Request range")
+    MessageRef range(
+            @Arg("from") @Example("1") int from,
+            @Arg("to") @Example("50") int to,
+            @Arg("total") @Example("72") int total);
 }

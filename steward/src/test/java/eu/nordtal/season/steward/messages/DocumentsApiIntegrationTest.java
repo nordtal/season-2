@@ -21,7 +21,6 @@ import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.messages.document.DocumentMerge;
 import eu.nordtal.season.messages.document.Documents;
-import eu.nordtal.season.messages.document.Part;
 import eu.nordtal.season.messages.spec.Display;
 import eu.nordtal.season.steward.ErrorHandlers;
 import eu.nordtal.season.steward.texts.WebTexts;
@@ -86,10 +85,11 @@ class DocumentsApiIntegrationTest {
         final javax.sql.DataSource database = TestDatabase.fresh().dataSource();
         store = DocumentStore.using(database);
         final DocumentsApi documents = new DocumentsApi(
-                new AgentClient(agent.client()),
+                eu.nordtal.season.steward.PackagedCatalog.uncached(new AgentClient(agent.client())),
                 store,
                 SettingStore.using(database),
-                MessageOverrideStore.using(database));
+                MessageOverrideStore.using(database),
+                eu.nordtal.season.database.message.AdminBlockStore.using(database));
         app = Javalin.create(config -> {
                     config.jsonMapper(new JavalinGson(Json.gson(), true));
                     config.http.maxRequestSize = DocumentsApi.IMAGE_BYTES;
@@ -103,10 +103,6 @@ class DocumentsApiIntegrationTest {
                     config.routes.get("/api/document-images/{id}", documents::image);
                     config.routes.post("/api/documents/render", documents::render);
                     config.routes.post("/api/document-preview", ctx -> previewed = documents.preview(ctx));
-                    config.routes.put("/api/shared-parts/{name}", ctx -> documents.saveSharedPart(ctx, Actor.STEWARD));
-                    config.routes.delete(
-                            "/api/shared-parts/{name}", ctx -> documents.removeSharedPart(ctx, Actor.STEWARD));
-                    config.routes.post("/api/shared-parts/{name}/changes", documents::sharedPartChanges);
                 })
                 .start("127.0.0.1", 0);
         port = app.port();
@@ -138,19 +134,38 @@ class DocumentsApiIntegrationTest {
         assertFalse(view.get("game").getAsBoolean());
         assertEquals(
                 "text",
-                view.getAsJsonObject("named")
+                view.getAsJsonObject("slotLabels")
                         .getAsJsonObject("join.label")
                         .get("kind")
                         .getAsString());
+        assertFalse(view.has("named"));
     }
 
     @Test
-    void eachValueCarriesItsExampleReadAsItsKind() throws Exception {
-        final JsonObject view = view();
+    void eachValueCarriesItsExampleReadAsItsKindAndGlobalsLiveAtTopLevel() throws Exception {
+        final JsonObject list = GSON.fromJson(send("GET", "/api/documents", new byte[0], 200), JsonObject.class);
+        final JsonObject view = list.getAsJsonArray("documents").get(0).getAsJsonObject();
 
         assertEquals(
                 JsonParser.parseString("{\"kind\":\"text\",\"value\":\"Alex\"}"),
-                view.getAsJsonObject("named").getAsJsonObject("player").get("exampleValue"));
+                view.getAsJsonObject("declaration")
+                        .getAsJsonObject("values")
+                        .getAsJsonObject("player")
+                        .get("exampleValue"));
+        assertFalse(
+                view.getAsJsonObject("declaration").getAsJsonObject("values").has("server.name"));
+        assertEquals(
+                "play.nordtal.eu",
+                list.getAsJsonObject("globals")
+                        .getAsJsonObject("network.address")
+                        .get("example")
+                        .getAsString());
+        assertEquals(
+                "network",
+                list.getAsJsonObject("globals")
+                        .getAsJsonObject("network.address")
+                        .get("type")
+                        .getAsString());
         assertEquals(
                 JsonParser.parseString("{\"kind\":\"duration\",\"value\":60}"),
                 view.getAsJsonObject("declaration")
@@ -259,72 +274,6 @@ class DocumentsApiIntegrationTest {
                 {"parts":[{"type":"GALLERY","media":["upload://99"]},
                   {"type":"ROW","items":[{"slot":"join","label":{"en":"Join"}}]}]}""".getBytes(UTF_8), 400);
         assertEquals(List.of(), store.documents(List.of("smp")));
-    }
-
-    @Test
-    void aDocumentNamesASharedPartAndAChangeOfThePartReachesItWithoutRewritingIt() throws Exception {
-        send("PUT", "/api/shared-parts/greeting", """
-                {"type":"TEXT","lines":[{"text":{"en":"Hi {player}","de":"hi-de {player}"}}]}""".getBytes(UTF_8), 200);
-        final String naming = WELCOME.replace(
-                "{\"type\":\"TEXT\",\"lines\":[{\"text\":{\"en\":\"Welcome {player}\",\"de\":\"welcome-de {player}\"},\"style\":\"TITLE\"}]}",
-                "{\"type\":\"TEXT\",\"shared\":\"greeting\"}");
-        send("PUT", "/api/documents/smp/welcome", naming.getBytes(UTF_8), 200);
-        final byte[] hello = """
-                {"type":"TEXT","lines":[{"text":{"en":"Hello {player}","de":"hello-de {player}"}}]}""".getBytes(UTF_8);
-
-        final JsonObject change = GSON.fromJson(
-                        send("POST", "/api/shared-parts/greeting/changes", hello, 200), com.google.gson.JsonArray.class)
-                .get(0)
-                .getAsJsonObject();
-        assertEquals(
-                Document.decode(WELCOME.replace(
-                        "Welcome {player}\",\"de\":\"welcome-de {player}\"},\"style\":\"TITLE\"",
-                        "Hi {player}\",\"de\":\"hi-de {player}\"}")),
-                Document.decode(change.get("before").toString()));
-        assertEquals(
-                Document.decode(WELCOME.replace(
-                        "Welcome {player}\",\"de\":\"welcome-de {player}\"},\"style\":\"TITLE\"",
-                        "Hello {player}\",\"de\":\"hello-de {player}\"}")),
-                Document.decode(change.get("after").toString()));
-        assertEquals(List.of(), List.of(GSON.fromJson(change.get("problems"), String[].class)));
-
-        final JsonObject list = GSON.fromJson(send("PUT", "/api/shared-parts/greeting", hello, 200), JsonObject.class);
-        assertEquals(
-                Document.decode(naming),
-                store.documents(List.of("smp")).getFirst().document());
-        assertEquals(
-                "smp/welcome",
-                list.getAsJsonArray("sharedParts")
-                        .get(0)
-                        .getAsJsonObject()
-                        .getAsJsonArray("documents")
-                        .get(0)
-                        .getAsString());
-
-        final String refused = send("DELETE", "/api/shared-parts/greeting", new byte[0], 400);
-        assertTrue(refused.contains("smp/welcome still uses shared part greeting"), refused);
-        assertEquals(1, store.sharedParts().size());
-    }
-
-    @Test
-    void aSharedPartThatBreaksADocumentOrDrawsItselfAndADocumentNamingAnUnsavedOneAreRefused() throws Exception {
-        final String row =
-                "{\"type\":\"ROW\",\"items\":[{\"slot\":\"join\",\"label\":{\"en\":\"Join\",\"de\":\"join-de\"}}]}";
-        final String naming = WELCOME.replace(row, "{\"type\":\"ROW\",\"shared\":\"buttons\"}");
-        final String unsaved = send("PUT", "/api/documents/smp/welcome", naming.getBytes(UTF_8), 400);
-        assertTrue(unsaved.contains("Shared part “buttons” is missing."), unsaved);
-        send("PUT", "/api/shared-parts/buttons", row.getBytes(UTF_8), 200);
-        send("PUT", "/api/documents/smp/welcome", naming.getBytes(UTF_8), 200);
-
-        final String refused = send("PUT", "/api/shared-parts/buttons", """
-                {"type":"SEPARATOR"}""".getBytes(UTF_8), 400);
-        assertTrue(refused.contains("it does not place the button join"), refused);
-        final String loop = send("PUT", "/api/shared-parts/buttons", """
-                {"type":"CONTAINER","parts":[{"type":"ROW","shared":"buttons"}]}""".getBytes(UTF_8), 400);
-        assertTrue(loop.contains("shared part buttons would include itself"), loop);
-
-        assertEquals(Part.Type.ROW, store.sharedParts().getFirst().part().type());
-        send("PUT", "/api/shared-parts/Not-A-Name", "{\"type\":\"SEPARATOR\"}".getBytes(UTF_8), 400);
     }
 
     @Test
@@ -542,6 +491,34 @@ class DocumentsApiIntegrationTest {
                 .contains("is not a Discord message"));
     }
 
+    @Test
+    void saveEnforcesOptimisticRevisionAndReturnsStructuredProblemsOnInvalidDocument() throws Exception {
+        final String initialRevision = view().get("revision").getAsString();
+        final String edited = WELCOME.replace("Welcome {player}", "Hi {player}");
+        final HttpResponse<String> saved = http.send(
+                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/documents/smp/welcome"))
+                        .header("If-Match", initialRevision)
+                        .PUT(HttpRequest.BodyPublishers.ofString(edited))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, saved.statusCode(), saved.body());
+
+        final HttpResponse<String> stale = http.send(
+                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/documents/smp/welcome"))
+                        .header("If-Match", initialRevision)
+                        .PUT(HttpRequest.BodyPublishers.ofString(WELCOME))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(409, stale.statusCode(), stale.body());
+
+        final String refused = send("PUT", "/api/documents/smp/welcome", """
+                {"parts":[{"type":"TEXT","lines":[{"text":{"en":"Missing join button"}}]}]}
+                """.getBytes(UTF_8), 400);
+        final JsonObject error = GSON.fromJson(refused, JsonObject.class);
+        assertTrue(error.has("problems"), refused);
+        assertTrue(error.getAsJsonArray("problems").size() >= 1, refused);
+    }
+
     private static Documents.Packaged packaged() {
         return new Documents.Packaged(Documents.decode(DECLARATIONS).getFirst(), Document.decode(WELCOME));
     }
@@ -554,11 +531,12 @@ class DocumentsApiIntegrationTest {
     }
 
     private String send(final String method, final String path, final byte[] body, final int status) throws Exception {
-        final HttpResponse<String> response = http.send(
-                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-                        .method(method, HttpRequest.BodyPublishers.ofByteArray(body))
-                        .build(),
-                HttpResponse.BodyHandlers.ofString());
+        final HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .method(method, HttpRequest.BodyPublishers.ofByteArray(body));
+        if ((method.equals("PUT") || method.equals("DELETE")) && path.equals("/api/documents/smp/welcome")) {
+            request.header("If-Match", view().get("revision").getAsString());
+        }
+        final HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
         assertEquals(status, response.statusCode(), method + " " + path + " answered " + response.body());
         return response.body();
     }

@@ -119,6 +119,11 @@ public final class MessageRenderer {
         return new MessageRenderer(messages, names, cards, documents);
     }
 
+    /** Resolves building blocks and environment values in a plain-text template for {@code locale}. */
+    public String plainText(final Locale locale, final String text) {
+        return messages.formatPlain(Viewer.of(locale), text, "npc");
+    }
+
     public Messages raw() {
         return messages;
     }

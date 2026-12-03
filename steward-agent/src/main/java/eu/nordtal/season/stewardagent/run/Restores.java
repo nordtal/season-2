@@ -33,7 +33,7 @@ final class Restores {
         }
         return Snapshots.DATABASE.equals(series)
                 ? restoreDatabase(runner, request, archive, record)
-                : restoreVolume(runner, request, archive, series, record);
+                : restoreVolume(runner, request, archive, series, restore.savesFirst(), record);
     }
 
     private static Kinds.Planned restoreVolume(
@@ -41,21 +41,22 @@ final class Restores {
             final UpdateRequest request,
             final String archive,
             final String volume,
+            final boolean backupFirst,
             final Steps record) {
         final AgentWire.Topology topology = runner.containers.topology();
         if (!topology.backupVolumes().contains(volume)) {
             record.ended(RunStep.Kind.SCOPE, volume, RunStep.Outcome.FAILED, RunStep.Reason.NOT_A_VOLUME);
             return Kinds.failed();
         }
-        final Kinds.Planned noRoom = Kinds.refusedWithoutRoom(runner, List.of(volume), record);
+        final Kinds.Planned noRoom = backupFirst ? Kinds.refusedWithoutRoom(runner, List.of(volume), record) : null;
         if (noRoom != null) {
             return noRoom;
         }
         final List<String> users = Kinds.running(runner, topology.usersOf(volume));
         final Run.Payload put = (steps, stopped) -> {
-            // A restore of the wrong archive is undone by a restore of this copy.
-            final SnapshotResult saved = steps.save(List.of(volume)).getFirst();
-            if (!saved.ok()) {
+            final SnapshotResult saved =
+                    backupFirst ? steps.save(List.of(volume)).getFirst() : null;
+            if (saved != null && !saved.ok()) {
                 record.ended(RunStep.Kind.RESTORE, archive, RunStep.Outcome.SKIPPED, RunStep.Reason.NOT_SAVED);
                 throw new Run.Abort();
             }
@@ -73,7 +74,7 @@ final class Restores {
                     archive,
                     volume,
                     mounting,
-                    saved.file());
+                    saved == null ? null : saved.file());
             for (final String service : mounting) {
                 final Steps.Step holding = record.begin(RunStep.Kind.HOLD, service);
                 runner.directory.hold(service, request.actor(), request.id());

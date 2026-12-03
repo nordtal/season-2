@@ -77,6 +77,45 @@ class ServiceRowOnlineFieldsTest {
         assertFalse(row.has("roster"));
     }
 
+    @Test
+    void serviceRowCarriesGroupAndInTopologyFromComposeTopology() {
+        final AgentWire.Topology topology = new AgentWire.Topology(
+                List.of(
+                        new AgentWire.Service(
+                                "smp",
+                                "nordtal/smp",
+                                true,
+                                true,
+                                null,
+                                null,
+                                null,
+                                new AgentWire.Wiring("game", false, List.of(), List.of("postgres")),
+                                false,
+                                List.of(),
+                                AgentWire.ServiceGroup.GAME),
+                        new AgentWire.Service(
+                                "postgres",
+                                "postgres:17",
+                                false,
+                                false,
+                                null,
+                                null,
+                                null,
+                                null,
+                                false,
+                                List.of(),
+                                AgentWire.ServiceGroup.INFRASTRUCTURE)),
+                List.of());
+
+        final JsonObject smp = wireRow("smp", ServicesApi.Online.NONE, topology);
+        final JsonObject postgres = wireRow("postgres", ServicesApi.Online.NONE, topology);
+
+        assertEquals("game", smp.get("group").getAsString());
+        assertEquals(true, smp.get("inTopology").getAsBoolean());
+        assertEquals("infrastructure", postgres.get("group").getAsString());
+        assertEquals(false, postgres.get("inTopology").getAsBoolean());
+    }
+
     private static JsonObject row(final String service, final ServicesApi.Online online) {
         return wireRow(service, online, new AgentWire.Topology(List.of(), List.of()));
     }

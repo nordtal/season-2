@@ -11,6 +11,24 @@ import java.time.Instant;
 @Name("Service page")
 public interface ServicePage {
 
+    @Name("Service incident")
+    MessageRef incident();
+
+    @Name("Last failed run")
+    MessageRef lastFailedRun();
+
+    @Name("Recent diagnostic output")
+    MessageRef diagnosticTail();
+
+    @Name("No diagnostic output available")
+    MessageRef diagnosticUnavailable();
+
+    @Name("Roll back")
+    MessageRef rollback();
+
+    @Name("Rollback warning")
+    MessageRef rollbackWarning(@Arg("service") @Example("SMP") String service);
+
     @Name("Console")
     MessageRef console();
 
@@ -22,9 +40,6 @@ public interface ServicePage {
 
     @Name("More actions")
     MessageRef moreActions();
-
-    @Name("Stats")
-    MessageRef stats();
 
     @Name("CPU")
     MessageRef cpu();
@@ -81,6 +96,21 @@ public interface ServicePage {
     @Name("Newest")
     MessageRef newest();
 
+    @Name("Nothing older")
+    MessageRef nothingOlder();
+
+    @Name("Stopped log")
+    MessageRef stoppedLog();
+
+    @Name("Show charts")
+    MessageRef charts();
+
+    @Name("Hide charts")
+    MessageRef hideCharts();
+
+    @Name("No chart readings")
+    MessageRef noReadings();
+
     @Name("Send a line")
     MessageRef sendLine();
 
@@ -99,6 +129,15 @@ public interface ServicePage {
     @Name("Recreate title")
     MessageRef recreateTitle(@Arg("service") @Example("smp") String service);
 
+    @Name("Restart pending")
+    MessageRef restartPending();
+
+    @Name("Restart pending detail")
+    MessageRef restartPendingDetail(@Arg("service") @Example("SMP") String service);
+
+    @Name("Apply and restart")
+    MessageRef applyAndRestart();
+
     @Name("Agent silent")
     MessageRef agentSilent();
 
@@ -113,6 +152,19 @@ public interface ServicePage {
 
     @Name("Add plugin")
     MessageRef addPlugin();
+
+    @Name("Config file")
+    MessageRef configFile();
+
+    @Name("Config files")
+    MessageRef configFiles();
+
+    @Name("Config files for a plugin")
+    MessageRef configFilesFor(@Arg("plugin") @Example("LuckPerms") String plugin);
+
+    @Name("Config file for a plugin")
+    MessageRef configFileFor(
+            @Arg("plugin") @Example("Chunky") String plugin, @Arg("file") @Example("config.yml") String file);
 
     @Name("Check for updates")
     MessageRef checkUpdates();
@@ -146,6 +198,9 @@ public interface ServicePage {
 
     @Name("Update available")
     MessageRef updateAvailable();
+
+    @Name("Plugin update available")
+    MessageRef pluginUpdateAvailable();
 
     @Name("Installed by")
     MessageRef installedBy(@Arg("release") @Example("0.57.0") String release);

@@ -1,33 +1,99 @@
-import { useEffect, type ReactNode } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { createContext, use, useEffect, useId, useMemo, useState, type ReactNode } from "react"
 
 import { EmptyState } from "@/components/steward/empty-state"
 import { Failure, SkeletonText } from "@/components/steward/query-state"
 import { RecreateButton } from "@/components/steward/recreate"
 import { SaveBar } from "@/components/steward/save-bar"
+import { RestartHoistedContext } from "@/components/steward/settings-kit/restart-context"
+import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { ApiError } from "@/lib/api"
+import { announceSave } from "@/lib/announce-save"
+import { onFieldJump } from "@/lib/field-jump"
+import { markRestartPending } from "@/lib/restart-pending"
+import { ApiError, errorMessage, type ConfigDocument, type ConfigGroupSaveRequest } from "@/lib/api"
+import { clearDraft, clearSavedDraft, draftRevision, useAllDrafts } from "@/lib/drafts"
+import { configDocumentOptions, useSaveConfigBatch } from "@/lib/queries-settings"
+import { keys } from "@/lib/query-keys"
+import { fieldId, isGroupId, isJson, put, settingGroup, valuesOf } from "@/lib/setting-groups"
+import { breaches, breachesById, refusalOf, worded } from "@/lib/setting-rules"
+import { topicOfField, type SettingsTopic, type TopicId } from "@/lib/settings-registry"
 import { combined, type SavableGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 import { serviceTitle } from "@/lib/words"
 
-/** Moves the keyboard to the control with `id` and brings it into view. */
+/** All settings topics on the active service, used to surface cross-topic unsaved changes in SaveBar. */
+export const ServiceTopicsContext = createContext<readonly SettingsTopic[]>([])
+
+/** Callback provided by ServiceSettings to switch to another topic and optionally focus a field. */
+export const TopicJumpContext = createContext<((topicId: TopicId, field?: string) => void) | undefined>(undefined)
+
+function topicForGroup(topics: readonly SettingsTopic[], groupId: string): SettingsTopic | undefined {
+  return topics.find((item) => Object.hasOwn(item.fields, groupId))
+}
+
+function topicName(topics: readonly SettingsTopic[], groupId: string): string {
+  const topic = topicForGroup(topics, groupId)
+  return topic ? t(topic.title) : groupId
+}
+
+const highlightTimers = new WeakMap<HTMLElement, number>()
+
+/** Moves the keyboard to `id`, scrolls every scrollable ancestor viewport so the field is visible, and highlights it. */
 export function focusField(id: string | undefined) {
   if (id === undefined) return
   const control = document.getElementById(id)
-  control?.scrollIntoView({ block: "center" })
-  control?.focus({ preventScroll: true })
+  if (control === null) return
+  const container = control.closest<HTMLElement>('[data-slot="field"]') ?? control
+  const viewportSelector = '[data-slot="scroll-area-viewport"]'
+  const viewports: HTMLElement[] = []
+  let current = container.closest<HTMLElement>(viewportSelector)
+  while (current !== null) {
+    if (current.scrollHeight > current.clientHeight) viewports.push(current)
+    current = current.parentElement?.closest<HTMLElement>(viewportSelector) ?? null
+  }
+  if (viewports.length > 0) {
+    const bar = container.closest('[data-slot="settings-workspace"]')?.querySelector('[data-slot="save-bar"]')
+    for (const viewport of viewports) {
+      const viewRect = viewport.getBoundingClientRect()
+      if (viewRect.height === 0) continue
+      const itemRect = container.getBoundingClientRect()
+      const sticky = bar && viewport.contains(bar) && getComputedStyle(bar).position === "sticky"
+      const inset = sticky ? bar.getBoundingClientRect().height : 0
+      const centreOffset = Math.max(0, (viewRect.height - inset - itemRect.height) / 2)
+      viewport.scrollTop = Math.max(0, viewport.scrollTop + itemRect.top - viewRect.top - centreOffset)
+    }
+  } else {
+    container.scrollIntoView({ block: "center" })
+  }
+  const prior = highlightTimers.get(container)
+  if (prior !== undefined) window.clearTimeout(prior)
+  container.setAttribute("data-field-highlight", "true")
+  highlightTimers.set(
+    container,
+    window.setTimeout(() => {
+      container.removeAttribute("data-field-highlight")
+      highlightTimers.delete(container)
+    }, 2400),
+  )
+  const isDisabled = "disabled" in control && control.disabled === true
+  if (!isDisabled) control.focus({ preventScroll: true })
 }
 
 /**
  * The frame of one settings topic: its title and how it applies, a band for a change that waits for a restart, the
- * topic's own controls, and one docked SaveBar for every group the topic edits.
+ * topic's own controls, and one docked SaveBar for every group the topic edits (and any other dirty topics of the same
+ * service).
  */
 export function SettingsWorkspace({
   title,
   groups,
   focus,
   fill = false,
+  embedded = false,
+  hideHeader = false,
+  headerActions,
   children,
 }: {
   title: string
@@ -36,17 +102,207 @@ export function SettingsWorkspace({
   focus?: string
   /** A workspace such as a plan fills the frame and scrolls its own panes. A form scrolls as one. */
   fill?: boolean
+  /** Renders in-flow without the fixed-height split-pane frame or inner scroll area, for scrolling pages. */
+  embedded?: boolean
+  /** Omits the workspace header bar and outer border when hosted inside a dialog with its own title. */
+  hideHeader?: boolean
+  /** Optional subtle action link rendered on the right side of the workspace header. */
+  headerActions?: ReactNode
   children: ReactNode
 }) {
+  const headingId = useId()
+  const queryClient = useQueryClient()
+  const allDrafts = useAllDrafts()
+  const serviceTopics = use(ServiceTopicsContext)
+  const jumpToTopic = use(TopicJumpContext)
   const loading = groups.some((group) => group.loading)
   const failure = groups.find((group) => group.failure !== null)?.failure ?? null
   const missing = failure instanceof ApiError && failure.status === 404
+  const batch = useSaveConfigBatch()
+  const [savingAll, setSavingAll] = useState(false)
+  const [saveAllError, setSaveAllError] = useState<{ message: string; topic?: string; topicId?: TopicId } | null>(null)
   const draft = combined(groups)
+  const refused = groups.filter((group) => group.document?.problem)
   const restarting = [...new Set(groups.filter((group) => group.restartDue).map((group) => group.group.service))]
+  const allRestartRequired = groups.length > 0 && groups.every((group) => !group.group.live)
+
+  const currentGroupIds = useMemo(() => new Set<string>(groups.map((group) => group.id)), [groups])
+  const crossTopic = useMemo(() => {
+    if (embedded || serviceTopics.length <= 1) {
+      return {
+        otherGroups: [] as { groupId: string; draft: Record<string, unknown> }[],
+        otherChanges: 0,
+        topicNames: [] as string[],
+        error: null as { message: string; topicId: TopicId; topicTitle: string; controlId: string } | null,
+      }
+    }
+    const otherGroups: { groupId: string; draft: Record<string, unknown> }[] = []
+    const topicNames: string[] = []
+    let otherChanges = 0
+    let firstError: { message: string; topicId: TopicId; topicTitle: string; controlId: string } | null = null
+    for (const topic of serviceTopics) {
+      let topicDirty = false
+      for (const groupId of Object.keys(topic.fields)) {
+        // A group that several homes share counts here only with the fields this topic owns.
+        const held = ownedDraft(topic, groupId, allDrafts.get(groupId))
+        const count = Object.keys(held).length
+        if (count === 0) continue
+        topicDirty = true
+        if (!currentGroupIds.has(groupId)) {
+          const known = otherGroups.find((item) => item.groupId === groupId)
+          if (known) Object.assign(known.draft, held)
+          else otherGroups.push({ groupId, draft: held })
+          otherChanges += count
+          if (firstError === null && isGroupId(groupId)) {
+            const cached = queryClient.getQueryData<ConfigDocument>(keys.config(groupId))
+            // The batch save fetches missing documents and the server validates the merged values.
+            if (cached === undefined) continue
+            const groupMeta = settingGroup(groupId)
+            const merged = valuesOf(groupMeta, cached)
+            for (const [path, value] of Object.entries(held)) {
+              if (isJson(value)) put(merged, path, value)
+            }
+            const skipped = new Set(cached.environment)
+            const byId = breachesById(groupMeta.schema, breaches(groupMeta.schema, merged, skipped))
+            const first = byId.entries().next().value
+            if (first !== undefined) {
+              const [path, message] = first
+              firstError = {
+                message,
+                topicId: topic.id,
+                topicTitle: t(topic.title),
+                controlId: fieldId(groupId, path),
+              }
+            }
+          }
+        }
+      }
+      if (topicDirty) topicNames.push(t(topic.title))
+    }
+    return { otherGroups, otherChanges, topicNames, error: firstError }
+  }, [embedded, serviceTopics, allDrafts, currentGroupIds, queryClient])
+
+  const hasCrossTopic = crossTopic.otherChanges > 0
+  const totalChanges = draft.changes + crossTopic.otherChanges
+
+  const discardAll = () => {
+    setSaveAllError(null)
+    draft.discard()
+    for (const item of crossTopic.otherGroups) clearDraft(item.groupId, new Set(Object.keys(item.draft)))
+  }
+
+  const saveAll = async () => {
+    setSaveAllError(null)
+    const entries = groups
+      .map((group) => {
+        const payload = group.batchPayload()
+        return payload === null ? null : { group, ...payload }
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null)
+    if (entries.length === 0 && crossTopic.otherGroups.length === 0) return
+    if (entries.length === 1 && crossTopic.otherGroups.length === 0) {
+      entries[0].group.save()
+      return
+    }
+
+    setSavingAll(true)
+    const offTopic = crossTopic.otherGroups.map(({ groupId, draft: held }) => ({
+      groupId,
+      revision: draftRevision(groupId),
+      snapshot: structuredClone(held),
+    }))
+    try {
+      const extraEntries: { groupId: string; request: ConfigGroupSaveRequest; snapshot: Record<string, unknown> }[] = []
+      for (const { groupId, revision, snapshot } of offTopic) {
+        try {
+          const doc = await queryClient.ensureQueryData(configDocumentOptions(groupId))
+          if (revision === undefined) {
+            setSaveAllError({
+              message: t("steward.answer.settings-changed", { service: doc.service, group: doc.name }),
+            })
+            return
+          }
+          extraEntries.push({
+            groupId,
+            snapshot,
+            request: { service: doc.service, name: doc.name, revision, changes: snapshot },
+          })
+        } catch (error) {
+          const failedTopic = topicForGroup(serviceTopics, groupId)
+          setSaveAllError({
+            topic: topicName(serviceTopics, groupId),
+            topicId: failedTopic?.id,
+            message: errorMessage(error),
+          })
+          return
+        }
+      }
+      const requests = [...entries, ...extraEntries].map((entry) => entry.request)
+      const totalSaved = requests.reduce((sum, entry) => sum + Object.keys(entry.changes).length, 0)
+      entries.forEach((entry) => entry.group.onBatchStarted(entry.snapshot))
+      try {
+        const result = await batch.mutateAsync(requests)
+        const savedByGroup = new Map(result.groups.map((saved) => [saved.document.path, saved]))
+        entries.forEach((entry) => {
+          const saved = savedByGroup.get(entry.group.id)
+          if (saved) entry.group.onBatchSuccess(saved, entry.snapshot, entry.request.revision)
+        })
+        extraEntries.forEach((entry) => {
+          const saved = savedByGroup.get(entry.groupId)
+          if (saved) {
+            clearSavedDraft(entry.groupId, entry.snapshot, {
+              base: entry.request.revision,
+              saved: saved.document.revision,
+            })
+          }
+        })
+        for (const item of result.groups) {
+          if (item.reload.status === "RESTART_REQUIRED") markRestartPending(item.document.service)
+        }
+        const restart = result.groups.find((item) => item.reload.status === "RESTART_REQUIRED")
+        const reload = (restart ?? result.groups[0])?.reload
+        if (reload !== undefined) announceSave(t("steward.settings.settings-saved", { count: totalSaved }), reload)
+      } catch (error) {
+        const err = error instanceof Error ? error : new Error(String(error))
+        const named = error instanceof ApiError ? error.body?.group : undefined
+        const refusalGroup = typeof named === "string" ? named : null
+        const current = entries.find((entry) => entry.group.id === refusalGroup)
+        entries.forEach((entry) => entry.group.onBatchError(entry === current ? err : null))
+        if (current === undefined) {
+          const refusal = refusalOf(error)
+          const message =
+            refusal !== null && refusalGroup !== null && isGroupId(refusalGroup)
+              ? worded(settingGroup(refusalGroup).schema, refusal)
+              : errorMessage(error)
+          const failedTopic = refusalGroup === null ? undefined : topicForGroup(serviceTopics, refusalGroup)
+          setSaveAllError({
+            message,
+            topic: refusalGroup === null ? undefined : topicName(serviceTopics, refusalGroup),
+            topicId: failedTopic?.id,
+          })
+        }
+      }
+    } finally {
+      setSavingAll(false)
+    }
+  }
 
   useEffect(() => {
-    if (!loading) focusField(focus)
+    if (loading) return undefined
+    focusField(focus)
+    // Re-apply after layout, dialog teardown and router scroll restoration settle.
+    let frame = focus !== undefined ? window.requestAnimationFrame(() => focusField(focus)) : 0
+    const stop = onFieldJump(() => {
+      window.cancelAnimationFrame(frame)
+      frame = window.requestAnimationFrame(() => focusField(focus))
+    })
+    return () => {
+      stop()
+      window.cancelAnimationFrame(frame)
+    }
   }, [loading, focus])
+
+  const content = allRestartRequired ? <RestartHoistedContext value={true}>{children}</RestartHoistedContext> : children
 
   const body = loading ? (
     <div className="flex flex-col gap-3 p-4">
@@ -65,25 +321,61 @@ export function SettingsWorkspace({
       <Failure error={failure} />
     </div>
   ) : fill ? (
-    <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+    <div className="flex min-h-0 flex-1 flex-col">{content}</div>
+  ) : embedded ? (
+    <div className="flex flex-col gap-6 p-4">{content}</div>
   ) : (
     <ScrollArea className="min-h-0 flex-1">
-      <div className="flex flex-col gap-8 p-4">{children}</div>
+      <div className="flex flex-col gap-8 p-4">{content}</div>
     </ScrollArea>
   )
+
+  const blockingError =
+    draft.error ?? (crossTopic.error ? `${crossTopic.error.topicTitle}: ${crossTopic.error.message}` : null)
+  const onJumpToError =
+    draft.errorField !== undefined
+      ? () => focusField(draft.errorField)
+      : crossTopic.error && jumpToTopic
+        ? () => jumpToTopic(crossTopic.error!.topicId, crossTopic.error!.controlId)
+        : undefined
+  const onJumpToSaveErrorTopic =
+    saveAllError?.topicId && jumpToTopic ? () => jumpToTopic(saveAllError.topicId!) : undefined
 
   return (
     <section
       data-slot="settings-workspace"
-      aria-label={title}
+      aria-labelledby={hideHeader ? undefined : headingId}
+      aria-label={hideHeader ? title : undefined}
       className={cn(
-        "flex min-w-0 flex-col overflow-clip rounded-lg border border-border bg-background",
-        "lg:h-settings-workspace lg:min-h-96",
+        "flex min-w-0 flex-col overflow-clip bg-background",
+        !(embedded && hideHeader) && "rounded-lg border border-border",
+        !embedded && "lg:h-settings-workspace lg:min-h-96",
       )}
     >
-      <header className="flex min-h-control shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2">
-        <h2 className="font-heading text-heading font-semibold tracking-tight">{title}</h2>
-      </header>
+      {hideHeader ? null : (
+        <header className="flex min-h-control shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id={headingId} className="font-heading text-heading font-semibold tracking-tight">
+              {title}
+            </h2>
+            {allRestartRequired ? (
+              <Badge variant="outline" className="font-normal text-muted-foreground">
+                {t("steward.settings-kit.restart-badge")}
+              </Badge>
+            ) : null}
+          </div>
+          {headerActions ? <div className="flex shrink-0 items-center gap-2">{headerActions}</div> : null}
+        </header>
+      )}
+      {refused.map((group) => (
+        <div
+          key={`${group.id}-problem`}
+          role="alert"
+          className="flex shrink-0 items-center gap-2 border-b border-border bg-card px-4 py-2 text-label text-destructive"
+        >
+          {t("steward.settings.refused", { problem: group.document?.problem ?? "" })}
+        </div>
+      ))}
       {restarting.map((service) => (
         <div
           key={service}
@@ -98,15 +390,41 @@ export function SettingsWorkspace({
       ))}
       {body}
       <SaveBar
-        changes={draft.changes}
-        saving={draft.saving}
-        error={draft.error}
-        saveError={draft.saveError}
-        onJumpToError={draft.errorField === undefined ? undefined : () => focusField(draft.errorField)}
-        onDiscard={draft.discard}
-        onSave={draft.save}
-        className="max-lg:sticky max-lg:bottom-0 max-lg:z-20"
+        scope={{ files: groups.map((group) => group.id), label: title }}
+        changes={totalChanges}
+        summaryLabel={
+          hasCrossTopic
+            ? t("steward.form.changed-across", {
+                count: totalChanges,
+                topics: crossTopic.topicNames.join(", "),
+              })
+            : undefined
+        }
+        saving={draft.saving || savingAll}
+        error={blockingError}
+        saveError={saveAllError?.message ?? draft.saveError}
+        saveErrorTopic={saveAllError?.topic}
+        onJumpToError={onJumpToError}
+        onJumpToSaveErrorTopic={onJumpToSaveErrorTopic}
+        onDiscard={discardAll}
+        onSave={() => void saveAll()}
+        saveLabel={hasCrossTopic ? t("steward.form.save-all") : undefined}
+        discardLabel={hasCrossTopic ? t("steward.form.discard-all") : undefined}
+        className={embedded ? undefined : "max-lg:sticky max-lg:bottom-0 max-lg:z-20"}
       />
     </section>
   )
+}
+
+/** The draft values of `groupId` whose field `topic` owns, as `topicOfField` assigns each field one topic. */
+function ownedDraft(
+  topic: SettingsTopic,
+  groupId: string,
+  held: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const owned: Record<string, unknown> = {}
+  for (const [path, value] of Object.entries(held ?? {})) {
+    if (topicOfField(groupId, path)?.id === topic.id) owned[path] = value
+  }
+  return owned
 }

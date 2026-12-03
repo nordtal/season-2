@@ -25,6 +25,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import lombok.extern.slf4j.Slf4j;
 import org.jdbi.v3.core.statement.UnableToExecuteStatementException;
@@ -42,11 +44,11 @@ public final class Payments {
     private final Bank bunq;
     private final PaymentRequests requests;
     private final Bookings bookings;
-    private final Tiers tiers;
+    private final Supplier<Tiers> tiers;
     private final AlertBook alerts;
     private final Inbox<BankRequest> inbox;
     private final Instant watermark;
-    private final int recentPaymentCount;
+    private final IntSupplier recentPaymentCount;
     private final Waiting waiting;
     private final RequestLimit<DiscordId> payerStarts;
     private final RequestLimit<Boolean> bankStarts;
@@ -61,6 +63,20 @@ public final class Payments {
             final Inbox<BankRequest> inbox,
             final Instant watermark,
             final int recentPaymentCount,
+            final Waiting waiting) {
+        this(bunq, requests, bookings, () -> tiers, alerts, inbox, watermark, () -> recentPaymentCount, waiting);
+    }
+
+    /** @param watermark payments created before it are ignored */
+    public Payments(
+            final Bank bunq,
+            final PaymentRequests requests,
+            final Bookings bookings,
+            final Supplier<Tiers> tiers,
+            final AlertBook alerts,
+            final Inbox<BankRequest> inbox,
+            final Instant watermark,
+            final IntSupplier recentPaymentCount,
             final Waiting waiting) {
         this.bunq = bunq;
         this.requests = requests;
@@ -184,7 +200,7 @@ public final class Payments {
     }
 
     private void matchByReference() {
-        for (final BankWire.Payment payment : bunq.recentPayments(recentPaymentCount)) {
+        for (final BankWire.Payment payment : bunq.recentPayments(recentPaymentCount.getAsInt())) {
             if (!eligible(payment)) {
                 continue;
             }
@@ -225,7 +241,7 @@ public final class Payments {
             booking = bookings.book(
                     request.id(),
                     Bookings.Arrival.paid(paymentId, cents, how),
-                    order -> tiers.resolve(cents, order),
+                    order -> tiers.get().resolve(cents, order),
                     Actor.STEWARD);
         } catch (final UnableToExecuteStatementException clash) {
             log.error(

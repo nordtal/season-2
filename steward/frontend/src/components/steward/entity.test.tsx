@@ -31,7 +31,7 @@ function draw(node: ReactNode) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
-      if (url === "/api/people") return json(200, PEOPLE)
+      if (url.startsWith("/api/people")) return json(200, { items: PEOPLE, total: PEOPLE.length })
       if (url === "/api/settings") return json(200, { minecraftHeadBaseUrl: "" })
       if (url === "/api/topology") return json(200, NETWORK_MAP)
       throw new Error(`the entity asked for ${url}, which this test did not expect`)

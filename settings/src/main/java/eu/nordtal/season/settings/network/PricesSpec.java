@@ -27,7 +27,7 @@ public interface PricesSpec {
 
     /** A donation grants the donor role. */
     @Order(2)
-    @Name("Donation (cents)")
+    @Name("Donation")
     @Key("donation-cents")
     @Positive
     @NoExplanationNeeded
@@ -48,7 +48,7 @@ public interface PricesSpec {
         }
 
         @Order(2)
-        @Name("Price (cents)")
+        @Name("Price")
         @Key("price-cents")
         @Positive
         @NoExplanationNeeded

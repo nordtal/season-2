@@ -57,6 +57,7 @@ export function MetricChart({
   statClassName,
   valueClassName,
   collapse = false,
+  empty,
   onReading,
 }: {
   label?: string
@@ -70,6 +71,7 @@ export function MetricChart({
   statClassName?: string
   valueClassName?: string
   collapse?: boolean
+  empty?: string
   onReading?: (reading: MetricReading | null) => void
 }) {
   const [reading, setReading] = useState<Reading | null>(null)
@@ -85,7 +87,14 @@ export function MetricChart({
           valueClassName={valueClassName}
         />
       )}
-      <Curve points={points} colour={colour} height={height} collapse={collapse} onReading={handleReading} />
+      <Curve
+        points={points}
+        colour={colour}
+        height={height}
+        collapse={collapse}
+        empty={empty}
+        onReading={handleReading}
+      />
     </div>
   )
 }
@@ -103,12 +112,14 @@ function Curve({
   colour,
   height,
   collapse,
+  empty,
   onReading,
 }: {
   points?: MetricPoint[]
   colour: string
   height: number
   collapse: boolean
+  empty?: string
   onReading: ((reading: Reading | null) => void) | null
 }) {
   const series = useMemo(
@@ -116,7 +127,17 @@ function Curve({
     [points],
   )
   if (series === undefined) return <Skeleton style={{ height }} className="w-full" />
-  if (series.length === 0) return collapse ? null : <div style={{ height }} aria-hidden />
+  if (series.length === 0) {
+    if (collapse) return null
+    if (empty) {
+      return (
+        <div style={{ height }} className="flex items-center text-xs text-muted-foreground">
+          {empty}
+        </div>
+      )
+    }
+    return <div style={{ height }} aria-hidden />
+  }
   const follow = (state: { activeTooltipIndex?: unknown }) => {
     const point = series[Number(state.activeTooltipIndex)]
     onReading?.(isReading(point) ? point : null)

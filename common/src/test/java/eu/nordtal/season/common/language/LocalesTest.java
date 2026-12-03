@@ -1,6 +1,8 @@
 package eu.nordtal.season.common.language;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
@@ -37,5 +39,18 @@ class LocalesTest {
         assertEquals("en", Locales.tag(Locale.US));
         assertEquals("en", Locales.tag(null));
         assertEquals("en", Locales.tag(Locale.ROOT));
+    }
+
+    @Test
+    void validatesLowercaseBcp47LanguageTags() {
+        assertTrue(Locales.isValidTag("en"));
+        assertTrue(Locales.isValidTag("de"));
+        assertTrue(Locales.isValidTag("pt-br"));
+        assertTrue(Locales.isValidTag("zh-hans"));
+        assertFalse(Locales.isValidTag(null));
+        assertFalse(Locales.isValidTag(""));
+        assertFalse(Locales.isValidTag("en-US"));
+        assertFalse(Locales.isValidTag("english"));
+        assertFalse(Locales.isValidTag("a"));
     }
 }

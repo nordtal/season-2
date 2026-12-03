@@ -7,6 +7,7 @@ import eu.nordtal.season.database.payment.Tier;
 import eu.nordtal.season.database.payment.Tiers;
 import eu.nordtal.season.messages.Palette;
 import eu.nordtal.season.messages.context.MessageEnvironment;
+import eu.nordtal.season.messages.context.NetworkContext;
 import eu.nordtal.season.messages.context.SeasonContext;
 import eu.nordtal.season.settings.Group;
 import eu.nordtal.season.spec.Specs;
@@ -23,7 +24,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /** The groups every process shares.
- * The players, prestige and NPC dialogue groups apply while a process runs, the others at the next start.
+ * The players, season, prestige and NPC dialogue groups apply while a process runs, the others at the next start.
  */
 public final class NetworkSettings {
 
@@ -33,21 +34,25 @@ public final class NetworkSettings {
             .networkWide();
 
     public static final Group<SeasonSpec> SEASON =
-            Group.of("season", SeasonSpec.class).networkWide();
+            Group.of("season", SeasonSpec.class).whileRunning().networkWide();
 
     public static final Group<LanguageAndTimeSpec> LANGUAGE_AND_TIME = Group.of(
                     "language-and-time", LanguageAndTimeSpec.class)
             .checkedBy(NetworkSettings::checkLanguageAndTime)
+            .whileRunning()
             .networkWide();
 
     /**
      * When each crest is reached and the colour of a name. The card of every name shows the crest.
      */
-    public static final Group<PrestigeSpec> PRESTIGE =
-            Group.of("prestige", PrestigeSpec.class).whileRunning().networkWide();
+    public static final Group<PrestigeSpec> PRESTIGE = Group.of("prestige", PrestigeSpec.class)
+            .checkedBy(NetworkSettings::checkPrestige)
+            .whileRunning()
+            .networkWide();
 
     public static final Group<PricesSpec> PRICES = Group.of("prices", PricesSpec.class)
             .checkedBy(NetworkSettings::checkPrices)
+            .whileRunning()
             .networkWide();
 
     /** How an NPC's dialogue types, zooms and ends. Every Paper server reads it. */
@@ -55,6 +60,20 @@ public final class NetworkSettings {
             .checkedBy(NetworkSettings::checkNpcDialogue)
             .whileRunning()
             .networkWide();
+
+    /** Feedback sounds shared across every Paper server. */
+    public static final Group<SoundsSpec> SOUNDS =
+            Group.of("sounds", SoundsSpec.class).whileRunning().networkWide();
+
+    /** Backup schedule, retention and disk policy shared by Steward and steward-agent. */
+    public static final Group<BackupSpec> BACKUP = Group.of("backup", BackupSpec.class)
+            .checkedBy(NetworkSettings::checkBackup)
+            .whileRunning()
+            .networkWide();
+
+    private static final java.util.regex.Pattern HH_MM = java.util.regex.Pattern.compile("^([01]\\d|2[0-3]):[0-5]\\d$");
+
+    private static final java.util.regex.Pattern HEX_COLOUR = java.util.regex.Pattern.compile("^#[0-9a-fA-F]{6}$");
 
     /** The widest zoom: above it the view would widen instead of narrow. */
     public static final double MOST_ZOOM = 1.0;
@@ -193,13 +212,17 @@ public final class NetworkSettings {
         return new SeasonContext(spec.number(), spec.name());
     }
 
+    public static NetworkContext network(final SeasonSpec spec) {
+        return new NetworkContext(NetworkContext.NORDTAL.name(), spec.serverAddress(), spec.discordInvite());
+    }
+
     /** Returns what every message of {@code service} can name and how it shows times and tones. */
     public static MessageEnvironment environment(
             final String service,
             final SeasonSpec season,
             final LanguageAndTimeSpec languageAndTime,
             final Palette palette) {
-        return MessageEnvironment.of(service, season(season), zone(languageAndTime), palette);
+        return MessageEnvironment.of(service, season(season), network(season), zone(languageAndTime), palette);
     }
 
     public static ZoneId zone(final LanguageAndTimeSpec spec) {
@@ -222,6 +245,38 @@ public final class NetworkSettings {
                 throw new IllegalArgumentException("command-allowlist entry '" + entry
                         + "' is nothing once the slash and namespace are taken off; write a path like 'hg ready'");
             }
+        }
+    }
+
+    /** Refuses a time of day that is neither blank nor strict 24-hour {@code HH:mm}. */
+    public static void checkTimeOfDay(final String key, final String value) {
+        if (value == null || value.isBlank()) {
+            return;
+        }
+        if (!HH_MM.matcher(value.strip()).matches()) {
+            throw new IllegalArgumentException(key + " must be a 24-hour time (HH:mm) or empty, was '" + value + "'");
+        }
+    }
+
+    /** Refuses a backup schedule whose time of day is not blank or {@code HH:mm}. */
+    public static void checkBackup(final BackupSpec spec) {
+        checkTimeOfDay("at", spec.at());
+    }
+
+    /** Refuses any prestige colour that is not a six-digit {@code #rrggbb} hex colour. */
+    public static void checkPrestige(final PrestigeSpec spec) {
+        checkHexColour("admin", spec.admin());
+        final List<String> colours = prestigeColours(spec);
+        for (int index = 0; index < colours.size(); index++) {
+            final String key = String.format(Locale.ROOT, "colours.tier-%02d", index + 1);
+            checkHexColour(key, colours.get(index));
+        }
+    }
+
+    /** Refuses a colour that is not a six-digit {@code #rrggbb} hex value. */
+    public static void checkHexColour(final String key, final String value) {
+        if (value == null || !HEX_COLOUR.matcher(value).matches()) {
+            throw new IllegalArgumentException(key + " must be a #rrggbb hex colour, was '" + value + "'");
         }
     }
 

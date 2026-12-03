@@ -115,28 +115,31 @@ public final class Letters {
         return List.copyOf(rows);
     }
 
-    /** Breaks {@code text} at spaces into lines inking at most {@code room} columns, in a word only if it is wider. */
+    /** Breaks {@code text} at newlines and spaces into lines of at most {@code room} columns. */
     public static List<String> wrapVisible(final String text, final int room) {
         final List<String> lines = new ArrayList<>();
-        String line = "";
-        for (final String word : text.split(" ", -1)) {
-            final String candidate = line.isEmpty() ? word : line + " " + word;
-            if (visibleWidth(candidate) <= room) {
-                line = candidate;
-                continue;
+        final String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
+        for (final String paragraph : normalized.split("\n", -1)) {
+            String line = "";
+            for (final String word : paragraph.split(" ", -1)) {
+                final String candidate = line.isEmpty() ? word : line + " " + word;
+                if (visibleWidth(candidate) <= room) {
+                    line = candidate;
+                    continue;
+                }
+                if (!line.isEmpty()) {
+                    lines.add(line);
+                }
+                String rest = word;
+                while (visibleWidth(rest) > room) {
+                    final int end = fitting(rest, room);
+                    lines.add(rest.substring(0, end));
+                    rest = rest.substring(end);
+                }
+                line = rest;
             }
-            if (!line.isEmpty()) {
-                lines.add(line);
-            }
-            String rest = word;
-            while (visibleWidth(rest) > room) {
-                final int end = fitting(rest, room);
-                lines.add(rest.substring(0, end));
-                rest = rest.substring(end);
-            }
-            line = rest;
+            lines.add(line);
         }
-        lines.add(line);
         return List.copyOf(lines);
     }
 

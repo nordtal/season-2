@@ -23,6 +23,7 @@ public final class AccessGrantMapper implements RowMapper<AccessGrant> {
                 Objects.requireNonNull(instant(rs, "valid_until"), "valid_until"),
                 AccessSource.valueOf(rs.getString("source")),
                 rs.getObject("payment_request_id", UUID.class),
+                rs.getString("payment_reference"),
                 instant(rs, "revoked"),
                 Objects.requireNonNull(instant(rs, "created"), "created"));
     }

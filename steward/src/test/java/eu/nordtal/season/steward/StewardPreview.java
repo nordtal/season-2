@@ -12,7 +12,6 @@ import eu.nordtal.season.database.access.Person;
 import eu.nordtal.season.database.notify.SignalHub;
 import eu.nordtal.season.database.online.OnlineDirectory;
 import eu.nordtal.season.database.online.OnlineRoster;
-import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.Topology;
@@ -24,6 +23,7 @@ import eu.nordtal.season.steward.auth.SecondFactor;
 import eu.nordtal.season.steward.auth.Sessions;
 import eu.nordtal.season.steward.auth.TestAuthenticator;
 import eu.nordtal.season.steward.config.ConnectionSpec;
+import eu.nordtal.season.steward.config.StewardSettings;
 import eu.nordtal.season.steward.config.WebSpec;
 import eu.nordtal.season.steward.data.Data;
 import eu.nordtal.season.steward.stack.StackApi;
@@ -45,6 +45,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
@@ -147,42 +148,47 @@ public final class StewardPreview {
         final Deque<AutoCloseable> started = new ArrayDeque<>();
         started.push(() -> deleteTree(scratch));
         try {
-            final TestDatabase postgres =
-                    options.dump() == null ? TestDatabase.fresh() : TestDatabase.restored(options.dump(), DUMP_OWNER);
-            if (options.dump() == null) {
-                publishServerGroups(postgres);
-            }
+            final Instant startedAt = Clock.systemUTC().instant();
+            final TestDatabase postgres = openDatabase(options, startedAt);
             final Database database = push(started, Database.open(asSteward(postgres), "steward-preview"));
             final ProcessScheduler scheduler = push(
                     started,
                     new ProcessScheduler(
                             "steward-preview", failure -> System.err.println("A task failed: " + failure)));
-            final AgentStandIn agent = startAgent(started, scratch, options);
+            final AgentStandIn agent = startAgent(started, scratch, options, startedAt);
             final StandInDiscord discord = push(started, new StandInDiscord());
             furnish(agent);
-            furnishWhatIsNeverListed(agent.volumes.resolve("smp/plugins"));
+            StewardPreviewJars.furnishWhatIsNeverListed(agent.volumes.resolve("smp/plugins"));
             copyJars(options.jars(), agent.configs);
-            final Steward.Configs configs = java.util.Objects.requireNonNull(
-                    Steward.configsOf(asSteward(postgres), STAND_IN_ENDPOINTS, database),
-                    "the stored settings were refused");
+            final Steward.Configs configs = previewConfigs(postgres, database, options);
             final Data data = new Data(database, Clock.systemUTC());
             final AgentClient client = new AgentClient(agent.client());
             final WebSpec config = config(options.port(), discord);
+            final eu.nordtal.season.steward.config.WebEnvironmentSpec webEnv =
+                    StewardPreviewEnv.web(options.port(), PREVIEW_TOTP_KEY);
             final String discordBase = discord.start(0);
             final Web web = new Web(
                     config,
-                    () -> new Thresholds(85, 90, 36),
-                    new DiscordAuth(config.discord(), config.publicUrl(), discordBase),
+                    webEnv,
+                    eu.nordtal.season.steward.settings.Settings.SystemEnvironment.of(
+                            webEnv, StewardPreviewEnv.STEWARD, STAND_IN_ENDPOINTS),
+                    () -> {
+                        final eu.nordtal.season.steward.config.AlertsSpec alerts =
+                                configs.alerts().get();
+                        return new Thresholds(alerts.diskPercent(), alerts.memoryPercent(), alerts.backupAgeHours());
+                    },
+                    new DiscordAuth(config.discord(), webEnv.discord().clientSecret(), config.publicUrl(), discordBase),
                     stackOf(configs, client, database, data, scheduler),
                     client,
                     "preview-agent-token",
                     data,
-                    configs.languages(),
+                    configs.languages()::get,
                     Clock.systemUTC(),
                     scheduler);
             web.start(options.port());
             started.push(web::stop);
             final SignalHub signals = push(started, signalsOf(asSteward(postgres)));
+            configs.settings().listen(signals, () -> StewardPreviewSettings.reload(configs));
             web.listen(signals);
             signals.start();
             keepAdminsOnline(postgres, scheduler);
@@ -194,9 +200,31 @@ public final class StewardPreview {
         }
     }
 
+    /** Loads Steward's stored settings under the preview environment unless restoring a dump. */
+    private static Steward.Configs previewConfigs(
+            final TestDatabase postgres, final Database database, final Options options) {
+        final eu.nordtal.season.settings.Environment environment =
+                options.dump() == null ? StewardPreviewSettings.environment() : StewardSettings.ENVIRONMENT;
+        return java.util.Objects.requireNonNull(
+                Steward.configsOf(asSteward(postgres), STAND_IN_ENDPOINTS, database, environment),
+                "the stored settings were refused");
+    }
+
+    /** Opens a fresh seeded database or restores {@code options.dump()}. */
+    private static TestDatabase openDatabase(final Options options, final Instant startedAt) throws Exception {
+        if (options.dump() != null) {
+            return TestDatabase.restored(options.dump(), DUMP_OWNER);
+        }
+        final TestDatabase postgres = TestDatabase.fresh();
+        StewardPreviewSettings.publish(postgres);
+        StewardPreviewFixtures.seed(postgres, ADMIN, startedAt);
+        return postgres;
+    }
+
     /** Starts the stand-in agent over the live stack's host, containers, volumes and backups. */
     private static AgentStandIn startAgent(
-            final Deque<AutoCloseable> started, final Path scratch, final Options options) throws IOException {
+            final Deque<AutoCloseable> started, final Path scratch, final Options options, final Instant now)
+            throws IOException {
         final FakeHost host = push(started, new FakeHost(scratch.resolve("proc"), LiveStack.HOST));
         final AgentStandIn agent = push(
                 started,
@@ -208,7 +236,7 @@ public final class StewardPreview {
                         LiveStack.residents(),
                         host.metrics()));
         LiveStack.fillVolumes(agent.volumes);
-        LiveStack.writeBackups(agent.backups, Clock.systemUTC().instant());
+        LiveStack.writeBackups(agent.backups, now);
         return agent;
     }
 
@@ -289,16 +317,6 @@ public final class StewardPreview {
         }
     }
 
-    /**
-     * Publishes every setting group of the season as its process does at its start.
-     *
-     * Every settings page then shows its groups, the NPCs tab the dialogue settings, and the backup schedule dialog its
-     * retention fields.
-     */
-    private static void publishServerGroups(final TestDatabase postgres) throws Exception {
-        SettingRoots.publish(SettingStore.using(postgres.dataSource()));
-    }
-
     /** Gives the stand-in agent the jars and plugin files that the preview shows. */
     private static void furnish(final AgentStandIn agent) throws IOException {
         // smp's and discord-bot's descriptors sit where the agent reads them, with bilingual texts and a document.
@@ -349,29 +367,24 @@ public final class StewardPreview {
                 logFailedRequests: false
                 """);
         write(plugins.resolve("bStats/notes.txt"), "Opened as text: no form for a .txt file.\n");
+        furnishOtherServices(agent.volumes);
     }
 
-    /**
-     * Writes what the settings tab never lists: Nordtal's own folders and each kind of file a plugin folder must hide.
-     *
-     * {@code SettingsPageEndToEndTest} holds the page to listing none of them.
-     */
-    private static void furnishWhatIsNeverListed(final Path plugins) throws IOException {
-        write(plugins.resolve("smp/config.yml"), "spawn: world\n");
-        write(plugins.resolve("smp/name-tags.yml"), "admin: red\n");
-        write(plugins.resolve("smp/colours.yml"), "brand: blue\n");
-        write(plugins.resolve("smp/translations/en.properties"), "greeting=Hello\n");
-        write(plugins.resolve("DisplayTags/config.yml"), "tags: []\n");
-        final Path coreProtect = plugins.resolve("CoreProtect");
-        write(coreProtect.resolve("config.schema.json"), "{}\n");
-        write(coreProtect.resolve("config.yml.bak"), "use-mysql: true\n");
-        write(coreProtect.resolve("tmp/cache.yml"), "cached: true\n");
-        write(coreProtect.resolve("logs/latest.txt"), "started\n");
-        write(coreProtect.resolve("language.yml"), "rollback: Rollback\n");
-        write(coreProtect.resolve("database.yml"), "binary\0data\n");
-        write(coreProtect.resolve("big.yml"), "#".repeat(1024 * 1024) + "\n");
-        write(coreProtect.resolve("addon.jar"), "not a config\n");
-        Files.createSymbolicLink(coreProtect.resolve("link.yml"), coreProtect.resolve("config.yml"));
+    private static void furnishOtherServices(final Path volumes) throws IOException {
+        write(volumes.resolve("hunger-games/plugins/Chunky/config.yml"), """
+                version: 2
+                continue-on-restart: false
+                silent: true
+                """);
+        write(volumes.resolve("proxy/plugins/voicechat/config.yml"), """
+                port: 24454
+                max-voice-distance: 48.0
+                """);
+        write(volumes.resolve("proxy/plugins/LuckPerms/config.yml"), """
+                # The name of this proxy, used in contexts.
+                server: proxy
+                storage-method: h2
+                """);
     }
 
     private static void write(final Path file, final String text) throws IOException {
@@ -407,14 +420,15 @@ public final class StewardPreview {
                 name,
                 name + "-" + version + ".jar",
                 version,
-                "v" + version,
+                version,
                 name,
                 name,
                 null,
                 null,
                 null,
                 null,
-                null);
+                null,
+                List.of());
     }
 
     /** smp's plugin list, and for any other server the one plugin of its own. */
@@ -422,6 +436,13 @@ public final class StewardPreview {
         final List<AgentWire.Plugin> own = switch (service) {
             case Topology.SMP -> PLUGINS;
             case Topology.HUNGER_GAMES -> List.of(nordtal(service, "0.74.1"));
+            case Topology.PROXY ->
+                List.of(
+                        plugin(
+                                "LuckPerms",
+                                AgentWire.PluginGroup.ADDED,
+                                "https://cdn.modrinth.com/data/Vebnzrzj/90943902cc650e95b167265b8f2d7c893f82c8f4_96.webp"),
+                        nordtal(service, "0.80.0"));
             default -> List.of(nordtal(service, "0.80.0"));
         };
         return new AgentWire.Plugins(service, service.equals(Topology.PROXY) ? "velocity" : "paper", "26.3", true, own);
@@ -432,26 +453,27 @@ public final class StewardPreview {
             final AgentWire.PluginGroup group,
             final @org.jspecify.annotations.Nullable String icon) {
         return new AgentWire.Plugin(
-                name, group, null, true, true, null, null, "1.0.0", null, name, null, null, null, null, icon, null);
+                name, group, null, true, true, null, null, "1.0.0", null, name, null, null, null, null, icon, null,
+                List.of());
     }
 
-    /** What the stand-in agent answers for the plan: every jar, the server builds and the pack on the live release. */
+    /** What the stand-in agent answers for the plan: current jars alongside available updates for v0.81.0. */
     private static final UpdatePlan PLAN = new UpdatePlan(
             Clock.systemUTC().instant(),
-            "v0.80.0",
+            "v0.81.0",
             false,
             List.of(
-                    current(Topology.SMP, Topology.SMP, "0.80.0", "smp-0.80.0.jar"),
-                    current(Topology.SMP, Topology.PAPER, "26.3-41", "paper-26.3-41.jar"),
+                    outdated(Topology.SMP, Topology.SMP, "smp-0.80.0.jar", "0.81.0", "smp-0.81.0.jar"),
+                    outdated(Topology.SMP, Topology.PAPER, "paper-26.3-41.jar", "26.3-44", "paper-26.3-44.jar"),
                     current(Topology.SMP, Topology.PACKETEVENTS, "2.10.1", "packetevents-spigot-2.10.1.jar"),
                     current(Topology.LIMBO, Topology.LIMBO, "0.80.0", "limbo-0.80.0.jar"),
                     current(Topology.LIMBO, Topology.PAPER, "26.3-41", "paper-26.3-41.jar"),
                     current(Topology.HUNGER_GAMES, Topology.HUNGER_GAMES, "0.74.1", "hunger-games-0.74.1.jar"),
                     current(Topology.HUNGER_GAMES, Topology.PAPER, "26.3-41", "paper-26.3-41.jar"),
-                    current(Topology.PROXY, Topology.PROXY, "0.80.0", "proxy-0.80.0.jar"),
+                    outdated(Topology.PROXY, Topology.PROXY, "proxy-0.80.0.jar", "0.81.0", "proxy-0.81.0.jar"),
                     current(Topology.PROXY, Topology.VELOCITY, "4.0.0-51", "velocity-4.0.0-51.jar"),
                     current(null, Topology.DISCORD_BOT, "0.80.0", "discord-bot-0.80.0.jar"),
-                    current(null, Topology.RESOURCE_PACK, "v0.80.0", "nordtal-pack.zip")),
+                    outdated(null, Topology.RESOURCE_PACK, "v0.80.0", "v0.81.0", "nordtal-pack.zip")),
             List.of(),
             List.of());
 
@@ -464,6 +486,16 @@ public final class StewardPreview {
                 service, artifact, Change.Status.UP_TO_DATE, fileName, remote(artifact, version, fileName), null);
     }
 
+    private static Change outdated(
+            final @org.jspecify.annotations.Nullable String service,
+            final String artifact,
+            final String installed,
+            final String version,
+            final String fileName) {
+        return new Change(
+                service, artifact, Change.Status.OUTDATED, installed, remote(artifact, version, fileName), null);
+    }
+
     private static RemoteFile remote(final String artifact, final String version, final String fileName) {
         return new RemoteFile(artifact, version, fileName, URI.create("https://example.invalid/" + fileName), null);
     }
@@ -471,8 +503,27 @@ public final class StewardPreview {
     /** Serves {@link #PLAN} and the plugin files of {@code volumes}, which {@link #furnish} fills. */
     private static void standInRoutes(final io.javalin.config.JavalinConfig cfg, final Path volumes) {
         cfg.routes.get(AgentWire.PLAN, ctx -> ctx.json(PlanView.of(PLAN)));
-        cfg.routes.get(AgentWire.PLUGINS, ctx -> ctx.json(pluginsOf(ctx.pathParam("name"))));
-        final PluginFiles files = new PluginFiles(StewardPreview::pluginsOf, volumes);
+        cfg.routes.get(AgentWire.PLUGINS, ctx -> {
+            final String service = ctx.pathParam("name");
+            final AgentWire.Plugins base = pluginsOf(service);
+            final java.util.Map<String, List<String>> byFolder =
+                    PluginFiles.pathsByFolder(volumes.resolve(service).resolve("plugins"));
+            final List<AgentWire.Plugin> enriched = base.plugins().stream()
+                    .map(p -> p.group() == AgentWire.PluginGroup.NORDTAL || p.dataFolder() == null
+                            ? p
+                            : p.withConfigFiles(byFolder.getOrDefault(p.dataFolder(), List.of())))
+                    .toList();
+            ctx.json(
+                    new AgentWire.Plugins(base.service(), base.loader(), base.gameVersion(), base.mounted(), enriched));
+        });
+        final PluginFiles files = new PluginFiles(
+                () -> List.of(
+                        new Topology.Service(Topology.SMP, Topology.Kind.PAPER, List.of()),
+                        new Topology.Service(Topology.LIMBO, Topology.Kind.PAPER, List.of()),
+                        new Topology.Service(Topology.HUNGER_GAMES, Topology.Kind.PAPER, List.of()),
+                        new Topology.Service(Topology.PROXY, Topology.Kind.VELOCITY, List.of())),
+                StewardPreview::pluginsOf,
+                volumes);
         cfg.routes.get(AgentWire.PLUGIN_FILES, files::list);
         cfg.routes.get(AgentWire.PLUGIN_FILE, files::read);
         cfg.routes.post(AgentWire.PLUGIN_FILE, files::save);
@@ -549,7 +600,8 @@ public final class StewardPreview {
             final Database database,
             final Data data,
             final ProcessScheduler scheduler) {
-        return Steward.buildStack(configs.config(), client, database, data, configs.zone(), scheduler);
+        return Steward.buildStack(
+                configs.backup(), configs.handle(), client, database, data, configs.zone()::get, scheduler);
     }
 
     /** Makes the invented admin a member of the stand-in and an admin, the root of an empty tree or else below it. */
@@ -663,11 +715,6 @@ public final class StewardPreview {
     private static WebSpec config(final int port, final StandInDiscord discord) {
         return new WebSpec() {
             @Override
-            public int port() {
-                return port;
-            }
-
-            @Override
             public String publicUrl() {
                 return "http://localhost:" + port;
             }
@@ -692,21 +739,9 @@ public final class StewardPreview {
                 return new AvatarSpec() {};
             }
 
-            // A key that lives for this run only, so an authenticator app can be added and used here.
-            @Override
-            public String totpKey() {
-                return PREVIEW_TOTP_KEY;
-            }
-
             @Override
             public WebPushSpec webPush() {
                 return new WebPushSpec() {};
-            }
-
-            // A key and a client that live for this run only, so the backups page offers Google Drive.
-            @Override
-            public String backupKey() {
-                return PREVIEW_TOTP_KEY;
             }
 
             @Override
@@ -720,11 +755,6 @@ public final class StewardPreview {
         @Override
         public String clientId() {
             return "preview.apps.googleusercontent.com";
-        }
-
-        @Override
-        public String clientSecret() {
-            return "preview";
         }
     };
 

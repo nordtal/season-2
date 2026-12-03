@@ -10,6 +10,9 @@ import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 
+/** Standard debounce delay for live list search fields. */
+export const SEARCH_DELAY_MS = 150
+
 /**
  * The row wraps only when the controls do not fit on one line. The field is never narrower than half a phone.
  */
@@ -86,7 +89,7 @@ export function SearchField({
           </InputGroupButton>
         </InputGroupAddon>
       ) : shortcut ? (
-        <InputGroupAddon align="inline-end">
+        <InputGroupAddon align="inline-end" className="hidden sm:flex pointer-coarse:hidden">
           <Kbd>{shortcut}</Kbd>
         </InputGroupAddon>
       ) : null}
@@ -142,12 +145,12 @@ export function FilterOption({
   onPressedChange,
   children,
 }: {
-  icon: Icon
+  icon?: Icon
   pressed: boolean
   onPressedChange: (pressed: boolean) => void
   children: ReactNode
 }) {
-  const icons = { Icon: icon }
+  const icons = { Icon: icon ?? null }
   return (
     <Button
       type="button"
@@ -156,7 +159,7 @@ export function FilterOption({
       onClick={() => onPressedChange(!pressed)}
       className="justify-start font-normal aria-pressed:bg-control"
     >
-      <icons.Icon aria-hidden data-icon="inline-start" className="text-muted-foreground" />
+      {icons.Icon ? <icons.Icon aria-hidden data-icon="inline-start" className="text-muted-foreground" /> : null}
       {children}
       <CheckIcon aria-hidden data-icon="inline-end" className={cn("ml-auto", !pressed && "invisible")} />
     </Button>
@@ -173,7 +176,7 @@ export function FilterChoice({
   label: string
   value: string
   onValueChange: (value: string) => void
-  options: { value: string; label: string; icon: Icon }[]
+  options: { value: string; label: string; icon?: Icon }[]
 }) {
   return (
     <div role="group" aria-label={label} className="flex flex-col">

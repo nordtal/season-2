@@ -5,7 +5,7 @@ import { AccessPage } from "@/pages/access"
 import { assertElement, backend, draw, person, rowFor } from "@/pages/access.fixtures"
 
 /**
- * The Access page's values: each opens its own dialog, and last seen orders the roster.
+ * The Users page's values: plain read-only cells without mystery modal triggers, and server-side sorting.
  */
 
 afterEach(() => {
@@ -13,8 +13,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("AccessPage - each value opens its own dialog", () => {
-  it("opens the grant from access, and the play time, aura and spins from their figures", async () => {
+describe("AccessPage - cell values stay plain text", () => {
+  it("draws access, playtime, aura and spins without clickable pill buttons", async () => {
     vi.stubGlobal(
       "fetch",
       backend({ people: () => [person({ discordUsername: "alice", playtimeSeconds: 3_600, aura: 7, spins: 2 })] }),
@@ -22,18 +22,12 @@ describe("AccessPage - each value opens its own dialog", () => {
     draw(<AccessPage />)
 
     const row = await rowFor("alice")
-    for (const [value, title] of [
-      [/never had access/, "Grant access to alice"],
-      [/^Playtime/, "Set playtime"],
-      [/^Aura/, "Set aura"],
-      [/^Extra spins/, "Set extra spins"],
-    ] as const) {
-      fireEvent.click(within(row).getAllByRole("button", { name: value })[0])
-      const dialog = await screen.findByRole("alertdialog")
-      expect(within(dialog).getByText(title)).toBeTruthy()
-      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
-      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
-    }
+    // Only the row's overflow menu button exists; figure and access cells are plain read-only text.
+    const buttons = within(row).getAllByRole("button")
+    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual(["Actions for alice"])
+    expect(row.textContent).toContain("1h")
+    expect(row.textContent).toContain("7")
+    expect(row.textContent).toContain("2")
   })
 })
 

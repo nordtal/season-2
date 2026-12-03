@@ -4,8 +4,11 @@ import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.messages.Refused;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
@@ -108,6 +111,15 @@ public interface UpdateDirectory {
         return java.util.List.of();
     }
 
+    /** Returns the named services for each run id in {@code ids}. */
+    default Map<Long, List<String>> scopesOf(final Collection<Long> ids) {
+        final Map<Long, List<String>> scopes = new java.util.HashMap<>();
+        for (final Long id : ids) {
+            scopes.put(id, scopeOf(id));
+        }
+        return scopes;
+    }
+
     /** Returns the held services, newest first. */
     default java.util.List<ServiceHold> holds() {
         return java.util.List.of();
@@ -131,12 +143,46 @@ public interface UpdateDirectory {
     /** Returns the request with the id, or empty if it was deleted. */
     Optional<UpdateRequest> find(long id);
 
+    /** Returns the last failed run known to have affected this service. */
+    default Optional<UpdateRequest> lastFailed(final String service) {
+        return Optional.empty();
+    }
+
     /**
      * Returns the newest requests first.
      *
      * @param limit the page size, at least 1
      */
     java.util.List<UpdateRequest> recent(int limit);
+
+    /**
+     * Returns the newest requests matching optional {@code kinds} with id strictly less than {@code before}.
+     *
+     * @param kinds empty for all kinds
+     * @param before exclusive upper run id cursor, or {@code null} for the newest page
+     * @param limit the page size, at least 1
+     */
+    default java.util.List<UpdateRequest> recent(
+            final Set<UpdateKind> kinds, final @Nullable Long before, final int limit) {
+        return recent(limit).stream()
+                .filter(run -> kinds.isEmpty() || kinds.contains(run.kind()))
+                .filter(run -> before == null || run.id() < before)
+                .toList();
+    }
+
+    /** Returns whether any run of {@code kind} was requested at or after {@code since}. */
+    default boolean hasRunSince(final UpdateKind kind, final Instant since) {
+        return false;
+    }
+
+    /** Catalogue metadata stored in {@code backup_archive} for an archive file on disk. */
+    record CataloguedArchive(
+            long runId, String volume, String file, long bytes, long tookMillis, boolean stopVerified) {}
+
+    /** Returns the catalogue metadata for the named archive files, keyed by filename. */
+    default Map<String, CataloguedArchive> cataloguedArchives(final Collection<String> files) {
+        return Map.of();
+    }
 
     /** Returns every request after the id, oldest first. */
     java.util.List<UpdateRequest> since(long id);
@@ -196,6 +242,11 @@ public interface UpdateDirectory {
         return Optional.empty();
     }
 
+    /** Returns the newest finished start of {@code service} alone, at or after {@code since} when given. */
+    default Optional<UpdateRequest> lastHandStart(final String service, final @Nullable Instant since) {
+        return Optional.empty();
+    }
+
     /** Returns the open run, {@code PENDING} or {@code RUNNING}, or empty. */
     default Optional<UpdateRequest> open() {
         return Optional.empty();
@@ -203,6 +254,11 @@ public interface UpdateDirectory {
 
     /** Withdraws the running countdown and returns the cancelled row, or empty after it ran out. */
     Optional<UpdateRequest> cancelCountdown();
+
+    /** Withdraws only the named run while it counts down. */
+    default Optional<UpdateRequest> cancelCountdown(final long id) {
+        return Optional.empty();
+    }
 
     /** Returns when the next pending request is due, or empty. */
     Optional<Instant> nextDue();
@@ -256,6 +312,15 @@ public interface UpdateDirectory {
     /** Returns the stage and the steps of the run with their facts, nothing when the database cannot say. */
     default RunRecord recordOf(final long run) {
         return RunRecord.EMPTY;
+    }
+
+    /** Returns the lightweight step rows (steps and artefact changes) for each run id in {@code ids}. */
+    default Map<Long, List<RunStep.Row>> stepSummariesOf(final Collection<Long> ids) {
+        final Map<Long, List<RunStep.Row>> summaries = new java.util.HashMap<>();
+        for (final Long id : ids) {
+            summaries.put(id, recordOf(id).steps());
+        }
+        return summaries;
     }
 
     /** Returns where the steps and facts of a run are written. */

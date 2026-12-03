@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.database.guild.GuildChannel;
 import eu.nordtal.season.database.guild.GuildChannels;
+import eu.nordtal.season.database.guild.GuildRole;
+import eu.nordtal.season.database.guild.GuildRoles;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.steward.config.WebSpec;
@@ -89,6 +91,51 @@ class DiscordApiTest {
                 english(new DiscordApi(guild(""), published(Map.of())).guild().reason());
 
         assertTrue(reason.contains("discord.guild-id"), reason);
+    }
+
+    private static GuildRoles publishedRoles(final Map<String, List<GuildRole>> lists) {
+        return new GuildRoles() {
+            @Override
+            public void publish(final String guildId, final List<GuildRole> roles) {
+                throw new UnsupportedOperationException("steward never publishes the list");
+            }
+
+            @Override
+            public Optional<List<GuildRole>> roles(final String guildId) {
+                return Optional.ofNullable(lists.get(guildId));
+            }
+        };
+    }
+
+    @Test
+    void theRoleListIsTheOneTheBotPublishedForStewardsGuildInItsOrder() {
+        final DiscordApi.RoleList answer = new DiscordApi(
+                        guild(GUILD),
+                        published(Map.of()),
+                        publishedRoles(Map.of(
+                                GUILD,
+                                List.of(
+                                        new GuildRole("1", "Admin", 0xE74C3C),
+                                        new GuildRole("2", "Access", 0x2ECC71)))))
+                .guildRoles();
+
+        assertTrue(answer.available());
+        assertNull(answer.reason());
+        assertEquals(
+                List.of(
+                        new DiscordApi.RolePick("1", "Admin", 0xE74C3C),
+                        new DiscordApi.RolePick("2", "Access", 0x2ECC71)),
+                answer.entries());
+    }
+
+    @Test
+    void unpublishedRolesSaySoAndLeaveTheNamesToBeTyped() {
+        final DiscordApi.RoleList answer =
+                new DiscordApi(guild(GUILD), published(Map.of()), publishedRoles(Map.of())).guildRoles();
+
+        assertFalse(answer.available());
+        final String reason = english(answer.reason());
+        assertTrue(reason.contains("roles yet"), reason);
     }
 
     private static String english(final @Nullable MessageRef message) {

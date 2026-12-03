@@ -10,6 +10,7 @@ import eu.nordtal.season.messages.Refused;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -53,6 +54,8 @@ public final class NightlyClock implements AutoCloseable {
     private final Clock wall;
     private @Nullable Scheduler scheduler;
     private Scheduler.@Nullable Task armed;
+    private @Nullable ZonedDateTime pendingDue;
+    private @Nullable Instant armedUntil;
     private boolean closed;
 
     private NightlyClock(
@@ -205,10 +208,32 @@ public final class NightlyClock implements AutoCloseable {
         return next;
     }
 
-    /** Schedules the clock on {@code on} and again after every firing until it is closed. */
-    public synchronized void start(final Scheduler on) {
+    /** Returns the most recent scheduled moment on one of {@code days}, at or before {@code now}. */
+    private static ZonedDateTime previousAt(final LocalTime at, final Set<DayOfWeek> days, final ZonedDateTime now) {
+        ZonedDateTime previous = now.with(at);
+        if (previous.isAfter(now)) {
+            previous = previous.minusDays(1).with(at);
+        }
+        for (int back = 0; back < 7 && !days.contains(previous.getDayOfWeek()); back++) {
+            previous = previous.minusDays(1).with(at);
+        }
+        return previous;
+    }
+
+    /**
+     * Schedules the clock on {@code on}.
+     * With {@code recover}, it first runs a night that a restart within {@link #PATIENCE} left without a run.
+     */
+    public synchronized void start(final Scheduler on, final boolean recover) {
         this.scheduler = on;
-        final Duration until = untilNext(ZonedDateTime.now(wall));
+        final ZonedDateTime now = ZonedDateTime.now(wall);
+        final ZonedDateTime recent = previousAt(at, days, now);
+        if (recover && !recent.isAfter(now) && now.isBefore(recent.plus(PATIENCE)) && needsRecovery(recent)) {
+            log.info("recovering deferred scheduled run after restart: job={} due={}", job.key, recent);
+            arm(Duration.ofSeconds(1), recent);
+            return;
+        }
+        final Duration until = untilNext(now);
         log.info(
                 "schedule enabled: job={} at={} zone={} days=\"{}\" next={}h{}m",
                 job.key,
@@ -218,6 +243,48 @@ public final class NightlyClock implements AutoCloseable {
                 until.toHours(),
                 until.toMinutesPart());
         arm(until);
+    }
+
+    /** Returns true when no run of this job was requested since {@code due}. */
+    private boolean needsRecovery(final ZonedDateTime due) {
+        try {
+            return !directory.hasRunSince(job.kind, due.toInstant());
+        } catch (final RuntimeException unreadable) {
+            log.warn("could not check recent runs for retry recovery: job={}", job.key, unreadable);
+            return false;
+        }
+    }
+
+    /** Returns whether this clock fires at the same time, days and zone as {@code other}. */
+    boolean sameSchedule(final NightlyClock other) {
+        return job == other.job && at.equals(other.at) && days.equals(other.days) && zone.equals(other.zone);
+    }
+
+    /** Returns whether an in-flight retry for {@code due} still belongs to this schedule. */
+    boolean stillApplies(final ZonedDateTime due) {
+        final ZonedDateTime local = due.withZoneSameInstant(zone);
+        return at.equals(local.toLocalTime()) && days.contains(local.getDayOfWeek());
+    }
+
+    /** Starts this clock carrying over an in-flight retry from {@code previous} when it still applies. */
+    synchronized boolean carryRetry(final Scheduler on, final NightlyClock previous) {
+        final ZonedDateTime due;
+        final Instant nextAt;
+        synchronized (previous) {
+            due = previous.pendingDue;
+            nextAt = previous.armedUntil;
+        }
+        if (due == null || nextAt == null || !stillApplies(due)) {
+            return false;
+        }
+        final ZonedDateTime now = ZonedDateTime.now(wall);
+        if (!now.isBefore(due.plus(PATIENCE))) {
+            return false;
+        }
+        this.scheduler = on;
+        final Duration remaining = Duration.between(now.toInstant(), nextAt);
+        arm(remaining.isPositive() ? remaining : Duration.ofSeconds(1), due);
+        return true;
     }
 
     private void arm(final Duration until) {
@@ -230,7 +297,10 @@ public final class NightlyClock implements AutoCloseable {
         }
         // Rounds up, so the wait is never zero.
         final long seconds = Math.max(1, Math.ceilDiv(until.toNanos(), 1_000_000_000L));
-        armed = Objects.requireNonNull(scheduler, "armed only after start").after(Duration.ofSeconds(seconds), () -> {
+        final Duration delay = Duration.ofSeconds(seconds);
+        this.pendingDue = due;
+        this.armedUntil = due == null ? null : wall.instant().plus(delay);
+        armed = Objects.requireNonNull(scheduler, "armed only after start").after(delay, () -> {
             final ZonedDateTime now = ZonedDateTime.now(wall);
             final ZonedDateTime tonight = due == null ? now : due;
             final Duration next = fire(tonight, now);

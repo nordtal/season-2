@@ -9,6 +9,11 @@ import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.database.DatabaseRole;
 import eu.nordtal.season.database.TestDatabase;
+import eu.nordtal.season.database.notify.Channel;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +22,8 @@ import org.jdbi.v3.core.Jdbi;
 import org.jdbi.v3.core.statement.UnableToExecuteStatementException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.postgresql.PGConnection;
+import org.postgresql.PGNotification;
 
 /** Stores settings against PostgreSQL and the real migrations. */
 class SettingStoreIntegrationTest {
@@ -114,5 +121,132 @@ class SettingStoreIntegrationTest {
                         .mapTo(Integer.class)
                         .one());
         assertEquals(15, rows);
+    }
+
+    @Test
+    void eachServiceReportsItsOwnConsumerStateOnSharedGroupsAndCannotOverwriteAnother() {
+        final TestDatabase database = TestDatabase.fresh();
+        final SettingStore steward = SettingStore.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final SettingStore smp = SettingStore.using(database.dataSourceAs(DatabaseRole.SMP));
+        final SettingStore proxy = SettingStore.using(database.dataSourceAs(DatabaseRole.PROXY));
+
+        steward.publish(SettingStore.NETWORK, "season", SCHEMA, "{}", List.of(), true);
+        smp.reportConsumer(SettingStore.NETWORK, "season", "smp", List.of("name"));
+        proxy.reportConsumer(SettingStore.NETWORK, "season", "proxy", List.of("number"));
+        proxy.consumerProblem(SettingStore.NETWORK, "season", "proxy", "bad number");
+
+        assertThrows(
+                UnableToExecuteStatementException.class,
+                () -> smp.reportConsumer(SettingStore.NETWORK, "season", "proxy", List.of()));
+        assertThrows(
+                UnableToExecuteStatementException.class,
+                () -> smp.consumerProblem(SettingStore.NETWORK, "season", "proxy", null));
+
+        final SettingStore.Group group =
+                steward.group(SettingStore.NETWORK, "season").orElseThrow();
+        assertEquals(List.of("name", "number"), group.environment());
+        assertEquals("proxy: bad number", group.problem());
+
+        proxy.consumerProblem(SettingStore.NETWORK, "season", "proxy", null);
+        assertEquals(
+                null,
+                steward.group(SettingStore.NETWORK, "season").orElseThrow().problem());
+    }
+
+    @Test
+    void publisherDetailsFollowTheParentPathsAfterRollbackAndConsumerLocksStillApply() {
+        final TestDatabase database = TestDatabase.fresh();
+        final var dataSource = database.dataSourceAs(DatabaseRole.STEWARD);
+        final SettingStore store = SettingStore.using(dataSource);
+        final SettingStore smp = SettingStore.using(database.dataSourceAs(DatabaseRole.SMP));
+        final SettingStore.EnvOverride retained = new SettingStore.EnvOverride("retained", "RETAINED", "42");
+        store.publishDetailed(
+                SettingStore.NETWORK,
+                "season",
+                SCHEMA,
+                "{}",
+                List.of(
+                        retained,
+                        new SettingStore.EnvOverride("removed", "REMOVED", "true"),
+                        new SettingStore.EnvOverride("shared", "PUBLISHER", "1")),
+                true);
+        final SettingStore.EnvOverride consumer = new SettingStore.EnvOverride("shared", "CONSUMER", "2");
+        smp.reportConsumerDetailed(SettingStore.NETWORK, "season", "smp", List.of(consumer));
+
+        Jdbi.create(dataSource)
+                .useHandle(
+                        handle -> handle.execute(
+                                "UPDATE setting_group SET environment = ARRAY['retained'] WHERE service = 'network' AND name = 'season'"));
+
+        final SettingStore.Group group =
+                store.group(SettingStore.NETWORK, "season").orElseThrow();
+        assertEquals(List.of("retained", "shared"), group.environment());
+        assertEquals(List.of(retained, consumer), group.environmentOverrides());
+        assertEquals(
+                group,
+                store.groups().stream()
+                        .filter(item -> item.name().equals("season"))
+                        .findFirst()
+                        .orElseThrow());
+    }
+
+    @Test
+    void invalidEnvironmentJsonCannotBeStoredByPublishersOrConsumers() {
+        final TestDatabase database = TestDatabase.fresh();
+        final SettingStore store = SettingStore.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final SettingStore smp = SettingStore.using(database.dataSourceAs(DatabaseRole.SMP));
+        final List<SettingStore.EnvOverride> invalid = List.of(new SettingStore.EnvOverride("bad", "BAD", "{broken"));
+        store.publish(SettingStore.NETWORK, "season", SCHEMA, "{}", List.of("old"), true);
+
+        assertThrows(
+                UnableToExecuteStatementException.class,
+                () -> store.publishDetailed(SettingStore.NETWORK, "season", SCHEMA, "{}", invalid, true));
+        assertThrows(
+                UnableToExecuteStatementException.class,
+                () -> smp.reportConsumerDetailed(SettingStore.NETWORK, "season", "smp", invalid));
+        assertEquals(
+                List.of("old"),
+                store.group(SettingStore.NETWORK, "season").orElseThrow().environment());
+    }
+
+    @Test
+    void metadataChangesSignalSettingMetaAndNotSettings() throws SQLException {
+        final TestDatabase database = TestDatabase.fresh();
+        final SettingStore steward = SettingStore.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final SettingStore smp = SettingStore.using(database.dataSourceAs(DatabaseRole.SMP));
+        final SettingStore proxy = SettingStore.using(database.dataSourceAs(DatabaseRole.PROXY));
+
+        try (Connection listener = database.dataSourceAs(DatabaseRole.STEWARD).getConnection();
+                Statement statement = listener.createStatement()) {
+            statement.execute("LISTEN " + Channel.SETTINGS.sqlName());
+            statement.execute("LISTEN " + Channel.SETTING_META.sqlName());
+            final PGConnection pg = listener.unwrap(PGConnection.class);
+
+            smp.publish("smp", "distances", SCHEMA, "{\"view-distance\":32}", List.of(), true);
+            assertChannel(pg, Channel.SETTING_META, "smp");
+
+            smp.problem("smp", "distances", "view-distance must be positive");
+            assertChannel(pg, Channel.SETTING_META, "smp");
+
+            proxy.reportConsumer("smp", "distances", "proxy", List.of("view-distance"));
+            assertChannel(pg, Channel.SETTING_META, "smp");
+
+            proxy.consumerProblem("smp", "distances", "proxy", "invalid view-distance");
+            assertChannel(pg, Channel.SETTING_META, "smp");
+
+            assertTrue(steward.change("smp", "distances", Map.of("view-distance", "16"), ADMIN, held -> true));
+            assertChannel(pg, Channel.SETTINGS, "smp");
+        }
+    }
+
+    private static void assertChannel(final PGConnection pg, final Channel expected, final String payload)
+            throws SQLException {
+        final PGNotification[] notes = pg.getNotifications(5000);
+        assertTrue(notes != null && notes.length > 0, "expected notification on " + expected.sqlName());
+        assertEquals(
+                List.of(expected.sqlName() + ":" + payload),
+                Arrays.stream(notes)
+                        .map(note -> note.getName() + ":" + note.getParameter())
+                        .toList());
     }
 }

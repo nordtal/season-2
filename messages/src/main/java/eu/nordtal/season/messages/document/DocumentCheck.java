@@ -1,7 +1,6 @@
 package eu.nordtal.season.messages.document;
 
 import eu.nordtal.season.common.language.Locales;
-import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.text.Declaration;
 import eu.nordtal.season.messages.text.Filling;
 import eu.nordtal.season.messages.text.MessageCheck;
@@ -18,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -46,7 +46,6 @@ public final class DocumentCheck {
     public static final int FIELD_PLACEHOLDER = 100;
     public static final int CHANNEL_NAME = 100;
 
-    private static final Pattern LANGUAGE = Pattern.compile("[a-z]{2,3}(-[A-Z]{2})?");
     private static final Pattern ACCENT = Pattern.compile("#[0-9a-f]{6}");
     /** A choice compares in kebab case, as {@link Kind#choiceOf} writes it. */
     private static final Pattern KEBAB = Pattern.compile("[a-z0-9][a-z0-9-]*");
@@ -70,6 +69,7 @@ public final class DocumentCheck {
     private final MessageCheck.Mode mode;
     private final Function<String, Filling.Blocks> blocks;
     private final Set<String> languages;
+    private final BiConsumer<Text, Declaration> textRules;
     private final List<Problem> problems = new ArrayList<>();
     private final Map<String, Integer> placed = new LinkedHashMap<>();
     private final Set<String> used = new HashSet<>();
@@ -79,7 +79,9 @@ public final class DocumentCheck {
             final DocumentDeclaration declaration,
             final Document document,
             final MessageCheck.Mode mode,
-            final Function<String, Filling.Blocks> blocks) {
+            final Function<String, Filling.Blocks> blocks,
+            final BiConsumer<Text, Declaration> textRules) {
+        this.textRules = textRules;
         this.declaration = declaration;
         this.mode = mode;
         this.blocks = blocks;
@@ -101,7 +103,17 @@ public final class DocumentCheck {
             final Document document,
             final MessageCheck.Mode mode,
             final Function<String, Filling.Blocks> blocks) {
-        final DocumentCheck check = new DocumentCheck(declaration, document, mode, blocks);
+        return check(declaration, document, mode, blocks, (_, _) -> {});
+    }
+
+    /** Also reports the declaration applied to each localized field. */
+    public static List<Problem> check(
+            final DocumentDeclaration declaration,
+            final Document document,
+            final MessageCheck.Mode mode,
+            final Function<String, Filling.Blocks> blocks,
+            final BiConsumer<Text, Declaration> textRules) {
+        final DocumentCheck check = new DocumentCheck(declaration, document, mode, blocks, textRules);
         check.shape(document);
         check.english();
         check.parts(document.parts(), false, false);
@@ -489,12 +501,16 @@ public final class DocumentCheck {
         }
         for (final String language : languages) {
             if (!language.equals(Locales.DEFAULT_TAG) && !text.languages().containsKey(language)) {
-                error(place + " has no text in " + nameOf(language) + ", which the document's other texts have");
+                problems.add(new Problem(
+                        mode == MessageCheck.Mode.PACKAGED,
+                        place + " has no text in " + nameOf(language) + ", which the document's other texts have",
+                        at));
             }
         }
         final Declaration rules = declaration.text(item, limit, oneLine, markup);
+        textRules.accept(text, rules);
         text.languages().forEach((language, versions) -> {
-            if (!LANGUAGE.matcher(language).matches()) {
+            if (!Locales.isValidTag(language)) {
                 error(place + " is in " + language + ", which is no language tag");
             }
             if (versions.isEmpty()) {
@@ -554,7 +570,8 @@ public final class DocumentCheck {
                             used.add(outer);
                         }
                     });
-                    final Declaration declared = Messages.blocks().get(block.key());
+                    final Declaration declared =
+                            blocks.apply(Locales.DEFAULT_TAG).declaration(block.key());
                     if (declared != null) {
                         declared.roles().stream()
                                 .filter(role -> !block.with().containsKey(role))

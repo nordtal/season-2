@@ -102,6 +102,16 @@ public interface AdminTexts {
                 @Arg("received") @Example("500") Money received,
                 @Arg("donation") @Example("100") Money donation);
 
+        @Name("Payment settled by hand with a note")
+        MessageRef settleWithNote(
+                @Arg("reference") @Example("NT-A1B2C3") String reference,
+                @Arg("received") @Example("500") Money received,
+                @Arg("days") @Example("30") int days,
+                @Arg("note") @Example("Bank transfer verified") String note);
+
+        @Name("Payment request cancelled")
+        MessageRef cancelPayment(@Arg("reference") @Example("NT-A1B2C3") String reference);
+
         @Name("Payment settled by hand")
         MessageRef settleByHand(
                 @Arg("reference") @Example("NT-A1B2C3") String reference,
@@ -239,6 +249,40 @@ public interface AdminTexts {
 
         @Name("Backup downloaded, size unknown")
         MessageRef downloadBackupUnsized(@Arg("archive") @Example("nordtal-20261020-0400.dump") String archive);
+
+        @Name("Backup account connected")
+        MessageRef connectBackupAccount(
+                @Arg("email") @Example("backups@example.com") String email,
+                @Arg("folder") @Example("Nordtal backups") String folder);
+
+        @Name("Backup account disconnected")
+        MessageRef disconnectBackupAccount(@Arg("email") @Example("backups@example.com") String email);
+
+        /** The backup series whose offsite destination or recovery file was touched. */
+        enum BackupSeries {
+            STACK,
+            PLANE;
+
+            /** Returns the known series matching {@code value}. */
+            public static BackupSeries from(final String value) {
+                return switch (value.toLowerCase(java.util.Locale.ROOT)) {
+                    case "stack" -> STACK;
+                    case "plane" -> PLANE;
+                    default -> throw new IllegalArgumentException("unknown backup series: " + value);
+                };
+            }
+        }
+
+        @Name("Backup account chosen")
+        MessageRef chooseBackupAccount(
+                @Arg("series") BackupSeries series, @Arg("email") @Example("backups@example.com") String email);
+
+        @Name("Backup account cleared")
+        MessageRef clearBackupAccount(@Arg("series") BackupSeries series);
+
+        @Name("Recovery file downloaded")
+        MessageRef downloadRecoveryFile(
+                @Arg("series") BackupSeries series, @Arg("email") @Example("backups@example.com") String email);
 
         @Name("Announcement")
         MessageRef announce(@Arg("languages") @Example("English,Deutsch") List<String> languages);

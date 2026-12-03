@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button"
 import { MinusIcon, PlusIcon } from "@/components/ui/icons"
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
 
 import { Toolbar, ToolbarButton } from "@/components/steward/toolbar"
 import { t } from "@/lib/texts"
@@ -10,7 +10,7 @@ export type PlanPoint = { x: number; z: number }
 
 export type PlanCircle = { id: string; label: string; centre: PlanPoint; diameter: number }
 
-export type PlanPolygon = { id: string; label: string; corners: PlanPoint[] }
+export type PlanPolygon = { id: string; label: string; corners: PlanPoint[]; disabled?: boolean }
 
 export type PlanMarker = { id: string; label: string; at: PlanPoint }
 
@@ -49,6 +49,18 @@ export function gridStep(scale: number, apart = 64): number {
 function widthOf(points: { x: number }[]): number {
   const xs = points.map((point) => point.x)
   return xs.length === 0 ? 0 : Math.max(...xs) - Math.min(...xs)
+}
+
+/** Unsigned planar area of a polygon in square blocks, used to paint larger shapes underneath smaller ones. */
+export function polygonArea(corners: readonly PlanPoint[]): number {
+  if (corners.length < 3) return 0
+  let sum = 0
+  for (let i = 0; i < corners.length; i++) {
+    const a = corners[i]
+    const b = corners[(i + 1) % corners.length]
+    sum += a.x * b.z - b.x * a.z
+  }
+  return Math.abs(sum) / 2
 }
 
 /** Every point a set of shapes reaches, for fitting the view. */
@@ -101,6 +113,13 @@ export function PlanView({
   const extent = useMemo(() => extentOf(circles, polygons, markers), [circles, polygons, markers])
   const view = chosen ?? fitView(extent, size)
 
+  const onWheelZoom = useEffectEvent((event: WheelEvent) => {
+    if (!event.ctrlKey && !event.metaKey) return
+    event.preventDefault()
+    const factor = event.deltaY < 0 ? 1.2 : 1 / 1.2
+    setView({ ...view, scale: Math.min(Math.max(view.scale * factor, 0.005), 64) })
+  })
+
   useEffect(() => {
     const element = frame.current
     if (element === null || typeof ResizeObserver === "undefined") return undefined
@@ -110,6 +129,24 @@ export function PlanView({
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
+
+  useEffect(() => {
+    const element = frame.current
+    if (element === null) return undefined
+    // Require Ctrl/Meta+Wheel so normal page scrolling never hijacks zoom or scrolls both at once.
+    const listener = (event: WheelEvent) => onWheelZoom(event)
+    element.addEventListener("wheel", listener, { passive: false })
+    return () => element.removeEventListener("wheel", listener)
+  }, [])
+
+  const sortedPolygons = useMemo(
+    () =>
+      polygons
+        .map((polygon, index) => ({ polygon, index, area: polygonArea(polygon.corners) }))
+        .toSorted((a, b) => b.area - a.area || a.index - b.index)
+        .map((entry) => entry.polygon),
+    [polygons],
+  )
 
   const toScreen = (point: PlanPoint) => ({
     x: (point.x - view.x) * view.scale + size.width / 2,
@@ -129,7 +166,9 @@ export function PlanView({
     const half = { x: size.width / 2 / view.scale, z: size.height / 2 / view.scale }
     const along = (centre: number, reach: number) => {
       const found: number[] = []
-      for (let at = Math.ceil((centre - reach) / step) * step; at <= centre + reach; at += step) found.push(at)
+      for (let at = Math.ceil((centre - reach) / step) * step; at <= centre + reach; at += step) {
+        found.push(at === 0 ? 0 : at)
+      }
       return found
     }
     return { xs: along(view.x, half.x), zs: along(view.z, half.z) }
@@ -150,7 +189,7 @@ export function PlanView({
   }
 
   const onCornerKey = (event: KeyboardEvent<SVGGElement>, polygon: PlanPolygon, index: number) => {
-    if (disabled) return
+    if (disabled || polygon.disabled) return
     const corner = polygon.corners[index]
     if (corner === undefined) return
     const by = event.shiftKey ? 10 : 1
@@ -177,6 +216,39 @@ export function PlanView({
     }
   }
 
+  type PlacedBox = { left: number; right: number; top: number; bottom: number }
+  const polygonLabels: { polygon: PlanPolygon; points: { x: number; y: number }[]; box?: PlacedBox }[] =
+    sortedPolygons.map((polygon) => {
+      const points = polygon.corners.map(toScreen)
+      const first = points[0]
+      const selected = selection?.polygon === polygon.id
+      if (first && (selected || widthOf(points) >= LABEL_ROOM)) {
+        const estWidth = Math.max(polygon.label.length * 7.2 + 8, 40)
+        return {
+          polygon,
+          points,
+          box: { left: first.x + 8, right: first.x + 8 + estWidth, top: first.y - 22, bottom: first.y - 6 },
+        }
+      }
+      return { polygon, points }
+    })
+
+  const xLabels: { x: number; sx: number; anchor: "start" | "end"; text: string }[] = []
+  let lastXRight = 28
+  for (const x of lines.xs) {
+    const sx = toScreen({ x, z: 0 }).x
+    if (sx < 28 || sx > size.width - 4) continue
+    const text = x.toLocaleString("en")
+    const estWidth = text.length * 6.8 + 6
+    if (sx + 4 + estWidth <= size.width - 4 && sx + 4 >= lastXRight + 6) {
+      xLabels.push({ x, sx: sx + 4, anchor: "start", text })
+      lastXRight = sx + 4 + estWidth
+    } else if (sx - 4 - estWidth >= lastXRight + 6 && sx - 4 <= size.width - 4) {
+      xLabels.push({ x, sx: sx - 4, anchor: "end", text })
+      lastXRight = sx - 4
+    }
+  }
+
   return (
     <div
       ref={frame}
@@ -198,7 +270,6 @@ export function PlanView({
         onPointerMove={onPointerMove}
         onPointerUp={() => (drag.current = null)}
         onPointerCancel={() => (drag.current = null)}
-        onWheel={(event) => zoom(event.deltaY < 0 ? 1.2 : 1 / 1.2)}
       >
         <g aria-hidden className="pointer-events-none">
           {lines.xs.map((x) => (
@@ -221,26 +292,26 @@ export function PlanView({
               className={z === 0 ? "stroke-input" : "stroke-border"}
             />
           ))}
-          {lines.xs.map((x) => (
+          {xLabels.map((entry) => (
             <text
-              key={`tx${x}`}
-              x={toScreen({ x, z: 0 }).x + 4}
+              key={`tx${entry.x}`}
+              x={entry.sx}
               y={12}
+              textAnchor={entry.anchor}
               className="fill-muted-foreground text-caption tnum"
             >
-              {x.toLocaleString("en")}
+              {entry.text}
             </text>
           ))}
-          {lines.zs.map((z) => (
-            <text
-              key={`tz${z}`}
-              x={4}
-              y={toScreen({ x: 0, z }).y - 4}
-              className="fill-muted-foreground text-caption tnum"
-            >
-              {z.toLocaleString("en")}
-            </text>
-          ))}
+          {lines.zs.map((z) => {
+            const sy = toScreen({ x: 0, z }).y
+            if (sy - 4 < 18 || sy - 4 > size.height - 4) return null
+            return (
+              <text key={`tz${z}`} x={4} y={sy - 4} className="fill-muted-foreground text-caption tnum">
+                {z.toLocaleString("en")}
+              </text>
+            )
+          })}
         </g>
         {circles.map((circle) => {
           const centre = toScreen(circle.centre)
@@ -263,9 +334,8 @@ export function PlanView({
             </g>
           )
         })}
-        {polygons.map((polygon) => {
+        {polygonLabels.map(({ polygon, points, box }) => {
           const selected = selection?.polygon === polygon.id
-          const points = polygon.corners.map(toScreen)
           const first = points[0]
           return (
             <g key={polygon.id} data-polygon={polygon.id}>
@@ -278,24 +348,31 @@ export function PlanView({
                 strokeWidth={selected ? 2 : 1}
                 onPointerDown={() => onSelect({ polygon: polygon.id })}
               />
-              {first && (selected || widthOf(points) >= LABEL_ROOM) ? (
+              {first && box ? (
                 <text
                   x={first.x + 8}
                   y={first.y - 8}
-                  className={cn("pointer-events-none text-caption", selected ? "fill-primary-text" : "fill-foreground")}
+                  strokeWidth={3}
+                  style={{ paintOrder: "stroke" }}
+                  className={cn(
+                    "pointer-events-none stroke-card text-caption",
+                    selected ? "fill-primary-text" : "fill-foreground",
+                  )}
                 >
                   {polygon.label}
                 </text>
               ) : null}
-              {selected
-                ? points.map((point, index) => {
+              {selected ? (
+                <g data-corners-for={polygon.id}>
+                  {points.map((point, index) => {
                     const corner = polygon.corners[index]
-                    const held = selection.corner === index
+                    const held = selection?.corner === index
+                    const locked = disabled || polygon.disabled === true
                     return (
                       <g
                         key={index}
                         role="button"
-                        tabIndex={disabled ? -1 : 0}
+                        tabIndex={locked ? -1 : 0}
                         data-corner={index}
                         aria-label={t("steward.settings-kit.plan-corner", {
                           index: index + 1,
@@ -308,7 +385,7 @@ export function PlanView({
                         onFocus={() => onSelect({ polygon: polygon.id, corner: index })}
                         onKeyDown={(event) => onCornerKey(event, polygon, index)}
                         onPointerDown={(event) => {
-                          if (disabled) return
+                          if (locked) return
                           event.stopPropagation()
                           event.currentTarget.ownerSVGElement?.setPointerCapture(event.pointerId)
                           drag.current = { kind: "corner", polygon: polygon.id, corner: index }
@@ -325,22 +402,79 @@ export function PlanView({
                         />
                       </g>
                     )
-                  })
-                : null}
+                  })}
+                </g>
+              ) : null}
             </g>
           )
         })}
-        {markers.map((marker) => {
-          const at = toScreen(marker.at)
-          return (
-            <g key={marker.id} aria-label={marker.label} className="pointer-events-none">
-              <rect x={at.x - 4} y={at.y - 4} width={8} height={8} className="fill-foreground" />
-              <text x={at.x + 8} y={at.y + 4} className="fill-foreground text-caption">
-                {marker.label}
-              </text>
-            </g>
-          )
-        })}
+        {(() => {
+          const placed: PlacedBox[] = polygonLabels.flatMap((entry) => (entry.box ? [entry.box] : []))
+          const labelHeight = 16
+          const margin = 8
+          const markerPoints = markers.map((marker) => ({ marker, at: toScreen(marker.at) }))
+          for (const { at } of markerPoints) {
+            placed.push({ left: at.x - 5, right: at.x + 5, top: at.y - 5, bottom: at.y + 5 })
+          }
+          const overlaps = (candidate: PlacedBox) =>
+            placed.some(
+              (box) =>
+                candidate.left < box.right + 4 &&
+                candidate.right + 4 > box.left &&
+                candidate.top < box.bottom + 2 &&
+                candidate.bottom + 2 > box.top,
+            )
+          const inBounds = (candidate: PlacedBox) =>
+            candidate.left >= margin &&
+            candidate.right <= size.width - margin &&
+            candidate.top >= margin &&
+            candidate.bottom <= size.height - margin
+          const boxFor = (lx: number, ly: number, anchor: "start" | "end" | "middle", estWidth: number): PlacedBox => {
+            const left = anchor === "start" ? lx : anchor === "end" ? lx - estWidth : lx - estWidth / 2
+            return { left, right: left + estWidth, top: ly - labelHeight, bottom: ly }
+          }
+          return markerPoints.map(({ marker, at }) => {
+            const estWidth = Math.max(marker.label.length * 7.6 + 8, 48)
+            const clampMidX = Math.min(Math.max(at.x, estWidth / 2 + margin), size.width - estWidth / 2 - margin)
+            const clampY = (y: number) => Math.min(Math.max(y, labelHeight + margin), size.height - margin)
+            const candidates: { lx: number; ly: number; anchor: "start" | "end" | "middle" }[] = [
+              { lx: at.x + 8, ly: clampY(at.y + 4), anchor: "start" },
+              { lx: at.x - 8, ly: clampY(at.y + 4), anchor: "end" },
+              { lx: clampMidX, ly: clampY(at.y - 10), anchor: "middle" },
+              { lx: clampMidX, ly: clampY(at.y + 18), anchor: "middle" },
+            ]
+            for (let k = 1; k <= 8; k++) {
+              const offset = k * (labelHeight + 3)
+              candidates.push({ lx: clampMidX, ly: clampY(at.y - 10 - offset), anchor: "middle" })
+              candidates.push({ lx: clampMidX, ly: clampY(at.y + 18 + offset), anchor: "middle" })
+              candidates.push({ lx: at.x + 8, ly: clampY(at.y + 4 + offset), anchor: "start" })
+              candidates.push({ lx: at.x - 8, ly: clampY(at.y + 4 - offset), anchor: "end" })
+            }
+            const chosenPlacement =
+              candidates.find((cand) => {
+                const b = boxFor(cand.lx, cand.ly, cand.anchor, estWidth)
+                return inBounds(b) && !overlaps(b)
+              }) ??
+              candidates.find((cand) => !overlaps(boxFor(cand.lx, cand.ly, cand.anchor, estWidth))) ??
+              candidates[0]
+            placed.push(boxFor(chosenPlacement.lx, chosenPlacement.ly, chosenPlacement.anchor, estWidth))
+            return (
+              <g key={marker.id} aria-label={marker.label} className="pointer-events-none">
+                <rect x={at.x - 4} y={at.y - 4} width={8} height={8} className="fill-foreground" />
+                <text
+                  x={chosenPlacement.lx}
+                  y={chosenPlacement.ly}
+                  textAnchor={chosenPlacement.anchor}
+                  strokeWidth={3}
+                  style={{ paintOrder: "stroke" }}
+                  className="fill-foreground stroke-card text-caption"
+                >
+                  {marker.label}
+                </text>
+              </g>
+            )
+          })
+        })()}
       </svg>
       <Toolbar
         aria-label={t("steward.settings-kit.plan-view")}

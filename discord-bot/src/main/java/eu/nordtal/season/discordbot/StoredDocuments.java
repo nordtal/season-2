@@ -5,6 +5,7 @@ import eu.nordtal.season.database.document.DocumentStore;
 import eu.nordtal.season.database.inbox.DocumentPreview;
 import eu.nordtal.season.database.notify.SignalHub;
 import eu.nordtal.season.discordrendering.DocumentRenderer;
+import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.document.DocumentSpec;
 import eu.nordtal.season.messages.document.Documents;
 import java.util.List;
@@ -27,8 +28,8 @@ public final class StoredDocuments implements DocumentRenderer.Source {
     }
 
     /** Takes the admins' documents on connect and on every change, then runs {@code changed}. */
-    void follow(final SignalHub hub, final Runnable changed) {
-        documents.follow(store, hub, changed);
+    void follow(final Messages messages, final SignalHub hub, final Runnable changed) {
+        documents.follow(store, messages, hub, changed);
     }
 
     void hold(final List<DocumentStore.StoredDocument> read) {

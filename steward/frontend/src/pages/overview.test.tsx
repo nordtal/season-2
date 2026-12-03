@@ -3,6 +3,7 @@ import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, crea
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { ActiveRunStrip } from "@/components/steward/active-run-strip"
 import { OverviewPage } from "@/pages/overview"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { NETWORK_MAP } from "@/lib/query-fixtures"
@@ -42,6 +43,8 @@ function service(over: Record<string, unknown> = {}) {
     state: "running",
     status: "Up 3 hours (healthy)",
     hasConsole: true,
+    group: "game",
+    inTopology: true,
     drift: "UP_TO_DATE",
     health: "healthy",
     startedAt: new Date(Date.now() - 3 * HOUR).toISOString(),
@@ -100,6 +103,7 @@ function reading(alerts: Array<Record<string, unknown> & { level?: string }>, un
 function backend(over: {
   services?: unknown[]
   backups?: unknown[]
+  backupSummary?: Record<string, unknown>
   alerts?: () => Promise<unknown>
   season?: Record<string, unknown>
   activeRun?: Record<string, unknown>
@@ -114,6 +118,17 @@ function backend(over: {
     if (url === "/api/host") return json(200, HOST)
     if (url === "/api/topology") return json(200, NETWORK_MAP)
     if (url === "/api/backups") return json(200, over.backups ?? [backup(2), dump(2)])
+    if (url === "/api/backups/summary") {
+      return json(
+        200,
+        over.backupSummary ?? {
+          latestAt: new Date(Date.now() - 2 * HOUR).toISOString(),
+          totalBytes: 1_540_000_000,
+          archiveCount: 2,
+          offsite: "all",
+        },
+      )
+    }
     if (url === "/api/alerts") return json(200, await (over.alerts?.() ?? Promise.resolve(reading([]))))
     if (url === "/api/season") return json(200, over.season ?? OPEN_SEASON)
     if (url === "/api/updates/active") return json(200, over.activeRun ?? {})
@@ -126,14 +141,14 @@ function backend(over: {
 
 const nothing = () => null
 
-function draw() {
+function draw(component = OverviewPage) {
   const root = createRootRoute()
   const routeTree = root.addChildren([
-    createRoute({ getParentRoute: () => root, path: "/", component: OverviewPage }),
+    createRoute({ getParentRoute: () => root, path: "/", component }),
     createRoute({ getParentRoute: () => root, path: "/backups", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/backups/$id", component: nothing }),
-    createRoute({ getParentRoute: () => root, path: "/updates", component: nothing }),
-    createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/operations", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/runs/$id", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/network", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/system", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/services/$name", component: nothing }),
@@ -160,11 +175,11 @@ afterEach(() => {
 })
 
 describe("OverviewPage - PageHead shows network state, gate badge and online players", () => {
-  it("shows the player figure and network state with no gate badge during normal operation", async () => {
+  it("shows the player figure, network state and clickable Live gate badge during normal operation", async () => {
     vi.stubGlobal(
       "fetch",
       backend({
-        services: [service(), service({ service: "proxy", players: 7 })],
+        services: [service(), service({ service: "proxy", group: "network", players: 7 })],
       }),
     )
     draw()
@@ -172,7 +187,8 @@ describe("OverviewPage - PageHead shows network state, gate badge and online pla
     await waitFor(() => expect(screen.getByText("players online").closest("p")?.textContent).toContain("7"))
     expect(screen.getByRole("heading", { level: 1, name: "Overview" })).toBeTruthy()
     expect(screen.getByText("Healthy")).toBeTruthy()
-    expect(document.querySelector("[data-season-gate]")).toBeNull()
+    const gateLink = document.querySelector<HTMLAnchorElement>('[data-season-gate="live"]')
+    expect(gateLink?.getAttribute("href")).toBe("/network")
     expect(screen.queryByRole("heading", { name: "Needs attention" })).toBeNull()
     expect(screen.queryByRole("heading", { name: "Latest actions" })).toBeNull()
   })
@@ -202,15 +218,15 @@ describe("OverviewPage - PageHead shows network state, gate badge and online pla
   })
 })
 
-describe("OverviewPage - Active run strip", () => {
-  it("renders nothing when no run is active and shows the active run with Open run when running", async () => {
+describe("Global active run strip", () => {
+  it("shows a countdown and links to the active restore from another page", async () => {
     vi.stubGlobal(
       "fetch",
       backend({
         activeRun: {
           run: {
             id: 42,
-            kind: "UPDATE",
+            kind: "RESTORE",
             status: "RUNNING",
             actorKind: "ADMIN",
             actorId: "admin",
@@ -218,22 +234,54 @@ describe("OverviewPage - Active run strip", () => {
             requested: new Date().toISOString(),
             scheduledFor: new Date().toISOString(),
             moving: [],
-            stage: "INSTALLING",
+            stage: "COUNTDOWN",
+            countdownEnd: new Date(Date.now() + 60_000).toISOString(),
             steps: [],
           },
         },
       }),
     )
-    draw()
+    draw(() => <ActiveRunStrip className="" />)
 
     const strip = await waitFor(() => {
       const el = document.querySelector<HTMLElement>('[data-active-run="42"]')
       expect(el).not.toBeNull()
       return el!
     })
-    expect(strip.textContent).toContain("Update")
-    expect(strip.textContent).toContain("installing")
-    expect(within(strip).getByRole("link", { name: "Open run" }).getAttribute("href")).toBe("/updates/42")
+    expect(strip.textContent).toContain("Restore")
+    expect(strip.textContent).toContain("countdown")
+    expect(within(strip).getByRole("link", { name: "Open run" }).getAttribute("href")).toBe("/runs/42")
+    expect(within(strip).getByRole("button", { name: "Cancel run" })).toBeTruthy()
+  })
+
+  it("shows formatted service scope on ActiveRunStrip when a run targets specific services", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        activeRun: {
+          run: {
+            id: 43,
+            kind: "UPDATE",
+            status: "RUNNING",
+            actorKind: "ADMIN",
+            actorId: "admin",
+            scope: ["smp", "limbo"],
+            requested: new Date().toISOString(),
+            scheduledFor: new Date().toISOString(),
+            moving: [],
+            steps: [],
+          },
+        },
+      }),
+    )
+    draw(() => <ActiveRunStrip className="" />)
+
+    const strip = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-active-run="43"]')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    expect(strip.textContent).toContain("SMP, Limbo")
   })
 })
 
@@ -262,10 +310,10 @@ describe("OverviewPage - four uniform stat cards with failure states", () => {
     expect(cards[3].querySelector('[role="meter"]')).toBeNull()
   })
 
-  it("shows failure details with no stuck skeletons when /api/host, /api/backups and /api/metrics fail", async () => {
+  it("shows failure details with no stuck skeletons when /api/host, /api/backups/summary and /api/metrics fail", async () => {
     vi.stubGlobal("fetch", async (url: string) => {
       if (url === "/api/host") return json(500, { error: "host down" })
-      if (url === "/api/backups") return json(500, { error: "backups down" })
+      if (url === "/api/backups/summary") return json(500, { error: "backups down" })
       if (url.startsWith("/api/metrics")) return json(500, { error: "metrics down" })
       return backend({})(url)
     })
@@ -279,7 +327,7 @@ describe("OverviewPage - four uniform stat cards with failure states", () => {
     }
   })
 
-  it("links Latest backup to /backups and picks the deterministic newest archive", async () => {
+  it("links Latest backup to /backups and displays total bytes and archive count from /api/backups/summary", async () => {
     const sameTime = new Date(Date.now() - 2 * HOUR).toISOString()
     const small = backup(2, {
       name: "nordtal-s2_mc-hunger-games-plugins-20260912T044500Z.tar.zst",
@@ -296,14 +344,24 @@ describe("OverviewPage - four uniform stat cards with failure states", () => {
     expect(latestBackup([small, large])?.human).toBe("362.1 MiB")
     expect(latestBackup([large, small])?.human).toBe("362.1 MiB")
 
-    vi.stubGlobal("fetch", backend({ backups: [small, large] }))
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        backupSummary: {
+          latestAt: sameTime,
+          totalBytes: 5_022_292_023,
+          archiveCount: 5,
+          offsite: "none",
+        },
+      }),
+    )
     draw()
 
     const label = await screen.findByText("Latest backup")
     const card = label.closest("[data-stat-card]")
-    await waitFor(() => expect(card?.textContent).toContain("362.1 MiB"))
+    await waitFor(() => expect(card?.textContent).toContain("4.7 GiB, 5 archives"))
     const anchor = label.closest("a")
-    expect(anchor?.getAttribute("href")).toBe("/backups")
+    expect(anchor?.getAttribute("href")).toBe("/operations?tab=backups")
   })
 })
 
@@ -337,7 +395,7 @@ describe("OverviewPage - full-width Services table with problem cues and shownDr
 
     // Only proxy counts as outdated; smp has a localBuild so shownDrift is LOCAL.
     const outdatedLink = screen.getByRole("link", { name: "1 outdated" })
-    expect(outdatedLink.getAttribute("href")).toBe("/updates")
+    expect(outdatedLink.getAttribute("href")).toBe("/operations")
 
     // Down service shows its state once without a second red AlertCue.
     const hgRow = document.querySelector<HTMLElement>('[data-service-row="hunger-games"]')!

@@ -4,6 +4,7 @@ import eu.nordtal.season.database.inbox.BotRequest;
 import eu.nordtal.season.discordbot.StoredDocuments;
 import eu.nordtal.season.discordbot.config.GuildLanguages;
 import eu.nordtal.season.messages.document.DocumentSpec;
+import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -15,10 +16,16 @@ import java.util.function.Function;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel;
+import net.dv8tion.jda.api.exceptions.ErrorResponseException;
+import net.dv8tion.jda.api.exceptions.InsufficientPermissionException;
+import net.dv8tion.jda.api.requests.ErrorResponse;
 import net.dv8tion.jda.api.utils.messages.MessageCreateBuilder;
 import net.dv8tion.jda.api.utils.messages.MessageCreateData;
+import net.dv8tion.jda.api.utils.messages.MessageEditData;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
+/** Posts and edits announcements in Discord channels and returns message ids or structured error reasons. */
 public final class Announcements {
 
     /** The document a new admin announcement starts from, whose declaration every draft is drawn with. */
@@ -26,28 +33,38 @@ public final class Announcements {
                     StoredDocuments.NAMESPACE, "announcement", "Announcements")
             .titled("New announcement");
 
-    /** Returns one line of a plain-words announcement, or empty for retired automatic game announcements. */
-    public static Optional<Function<Locale, String>> text(
-            final BotRequest.Announce announcement, final BotRequest.Announce.Line line) {
-        if (announcement.message() != BotRequest.Announce.Message.WORDS) {
-            return Optional.empty();
+    private static final Duration POST_TIMEOUT = Duration.ofSeconds(15);
+
+    /** Outcome of posting or editing one announcement message in Discord. */
+    public record Delivery(boolean ok, @Nullable String messageId, BotRequest.@Nullable DeliveryError error) {
+
+        public static Delivery succeeded(final String messageId) {
+            return new Delivery(true, Objects.requireNonNull(messageId, "messageId"), null);
         }
-        final String words = Objects.requireNonNull(line.words(), "words");
-        final String posted = words.length() <= Message.MAX_CONTENT_LENGTH
-                ? words
-                : words.substring(0, Message.MAX_CONTENT_LENGTH - 1) + "…";
-        return Optional.of(locale -> posted);
+
+        public static Delivery failed(final BotRequest.DeliveryError error) {
+            return new Delivery(false, null, Objects.requireNonNull(error, "error"));
+        }
     }
 
     private final Channels channels;
-    private final GuildLanguages languages;
+    private final java.util.function.Supplier<GuildLanguages> languages;
     private final Logger log;
 
     public Announcements(final JDA jda, final GuildLanguages languages, final Logger log) {
+        this(Channels.of(jda), () -> languages, log);
+    }
+
+    public Announcements(final JDA jda, final java.util.function.Supplier<GuildLanguages> languages, final Logger log) {
         this(Channels.of(jda), languages, log);
     }
 
     Announcements(final Channels channels, final GuildLanguages languages, final Logger log) {
+        this(channels, () -> languages, log);
+    }
+
+    Announcements(
+            final Channels channels, final java.util.function.Supplier<GuildLanguages> languages, final Logger log) {
         this.channels = Objects.requireNonNull(channels, "channels");
         this.languages = Objects.requireNonNull(languages, "languages");
         this.log = Objects.requireNonNull(log, "log");
@@ -60,85 +77,114 @@ public final class Announcements {
      * @return whether it was posted, {@code false} when that language has no channel or Discord refused
      */
     public boolean post(final String languageTag, final Function<Locale, String> message) {
-        final Optional<GuildLanguages.Language> language = languages.byTag(languageTag);
+        final Optional<GuildLanguages.Language> language = languages.get().byTag(languageTag);
         if (language.isEmpty() || !language.get().hasAnnouncementChannel()) {
             return false;
         }
         final String text = message.apply(language.get().locale());
         final String channelId = language.get().announcementChannelId();
-        final Optional<String> channel = channels.name(channelId);
-        if (channel.isEmpty()) {
-            log.error(
-                    "announcement channel not found: channel={} language={} text=\"{}\"", channelId, languageTag, text);
-            return false;
-        }
-        try {
-            channels.send(
-                    channelId,
-                    new MessageCreateBuilder()
-                            .setContent(text)
-                            .setAllowedMentions(List.of())
-                            .build());
-            log.info(
-                    "announcement posted: language={} channel={} channel_name=\"{}\" text=\"{}\"",
-                    languageTag,
-                    channelId,
-                    channel.get(),
-                    text);
-            return true;
-        } catch (final InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            log.warn("announcement interrupted: language={}", languageTag);
-            return false;
-        } catch (final ExecutionException | TimeoutException failure) {
-            // A timeout counts as a failure even though JDA may still deliver the message.
-            log.warn(
-                    "announcement not posted: language={} text=\"{}\" cause={}", languageTag, text, failure.toString());
-            return false;
-        }
+        return post(
+                        channelId,
+                        languageTag,
+                        new MessageCreateBuilder()
+                                .setContent(text)
+                                .setAllowedMentions(List.of())
+                                .build())
+                .ok();
     }
 
-    /**
-     * Posts a drawn message into a channel an admin chose and waits for Discord.
-     *
-     * @return whether it was posted, {@code false} when the bot cannot see the channel or Discord refused
-     */
-    public boolean post(final String channelId, final String languageTag, final MessageCreateData message) {
+    /** Posts a drawn message into a channel an admin chose and returns the Discord message id or error reason. */
+    public Delivery post(final String channelId, final String languageTag, final MessageCreateData message) {
         final Optional<String> channel = channels.name(channelId);
         if (channel.isEmpty()) {
             log.error("announcement channel not found: channel={} language={}", channelId, languageTag);
-            return false;
+            return Delivery.failed(BotRequest.DeliveryError.CHANNEL_NOT_FOUND);
         }
         try {
-            channels.send(channelId, message);
+            final String messageId = channels.send(channelId, message);
             log.info(
-                    "announcement posted: language={} channel={} channel_name=\"{}\"",
+                    "announcement posted: language={} channel={} channel_name=\"{}\" message={}",
                     languageTag,
                     channelId,
-                    channel.get());
-            return true;
+                    channel.get(),
+                    messageId);
+            return Delivery.succeeded(messageId);
         } catch (final InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             log.warn("announcement interrupted: language={}", languageTag);
-            return false;
+            return Delivery.failed(BotRequest.DeliveryError.DELIVERY_FAILED);
         } catch (final ExecutionException | TimeoutException failure) {
-            // A timeout counts as a failure even though JDA may still deliver the message.
-            log.warn(
-                    "announcement not posted: language={} channel={} cause={}",
-                    languageTag,
-                    channelId,
-                    failure.toString());
-            return false;
+            final BotRequest.DeliveryError reason = reasonOf(failure);
+            log.warn("announcement not posted: language={} channel={} cause={}", languageTag, channelId, reason);
+            return Delivery.failed(reason);
         }
     }
 
-    private static final java.time.Duration POST_TIMEOUT = java.time.Duration.ofSeconds(15);
+    /** Edits an existing Discord message in place and returns success or the error reason. */
+    public Delivery edit(
+            final String channelId, final String messageId, final String languageTag, final MessageCreateData message) {
+        final Optional<String> channel = channels.name(channelId);
+        if (channel.isEmpty()) {
+            log.error("announcement channel not found for edit: channel={} language={}", channelId, languageTag);
+            return Delivery.failed(BotRequest.DeliveryError.CHANNEL_NOT_FOUND);
+        }
+        try {
+            channels.edit(channelId, messageId, MessageEditData.fromCreateData(message));
+            log.info(
+                    "announcement edited: language={} channel={} channel_name=\"{}\" message={}",
+                    languageTag,
+                    channelId,
+                    channel.get(),
+                    messageId);
+            return Delivery.succeeded(messageId);
+        } catch (final InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            log.warn("announcement edit interrupted: language={}", languageTag);
+            return Delivery.failed(BotRequest.DeliveryError.DELIVERY_FAILED);
+        } catch (final ExecutionException | TimeoutException failure) {
+            final BotRequest.DeliveryError reason = reasonOf(failure);
+            log.warn(
+                    "announcement not edited: language={} channel={} message={} cause={}",
+                    languageTag,
+                    channelId,
+                    messageId,
+                    reason);
+            return Delivery.failed(reason);
+        }
+    }
+
+    private static BotRequest.DeliveryError reasonOf(final Exception failure) {
+        if (failure instanceof TimeoutException) {
+            return BotRequest.DeliveryError.TIMED_OUT;
+        }
+        final Throwable cause = failure.getCause() != null ? failure.getCause() : failure;
+        if (cause instanceof InsufficientPermissionException) {
+            return BotRequest.DeliveryError.MISSING_PERMISSIONS;
+        }
+        if (cause instanceof ErrorResponseException response) {
+            final ErrorResponse code = response.getErrorResponse();
+            if (code == ErrorResponse.UNKNOWN_CHANNEL) {
+                return BotRequest.DeliveryError.CHANNEL_NOT_FOUND;
+            }
+            if (code == ErrorResponse.UNKNOWN_MESSAGE) {
+                return BotRequest.DeliveryError.MESSAGE_NOT_FOUND;
+            }
+            if (code == ErrorResponse.MISSING_ACCESS || code == ErrorResponse.MISSING_PERMISSIONS) {
+                return BotRequest.DeliveryError.MISSING_PERMISSIONS;
+            }
+            return BotRequest.DeliveryError.DISCORD_REJECTED;
+        }
+        return BotRequest.DeliveryError.DELIVERY_FAILED;
+    }
 
     interface Channels {
 
         Optional<String> name(String channelId);
 
-        void send(String channelId, MessageCreateData message)
+        String send(String channelId, MessageCreateData message)
+                throws InterruptedException, ExecutionException, TimeoutException;
+
+        void edit(String channelId, String messageId, MessageEditData message)
                 throws InterruptedException, ExecutionException, TimeoutException;
 
         static Channels of(final JDA jda) {
@@ -150,20 +196,34 @@ public final class Announcements {
                 }
 
                 @Override
-                public void send(final String channelId, final MessageCreateData message)
+                public String send(final String channelId, final MessageCreateData message)
                         throws InterruptedException, ExecutionException, TimeoutException {
                     final MessageChannel channel = jda.getChannelById(MessageChannel.class, channelId);
                     if (channel == null) {
                         throw new ExecutionException(new IllegalStateException("channel " + channelId + " is gone"));
                     }
-                    channel.sendMessage(message).submit().get(POST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+                    final Message posted =
+                            channel.sendMessage(message).submit().get(POST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+                    return posted.getId();
+                }
+
+                @Override
+                public void edit(final String channelId, final String messageId, final MessageEditData message)
+                        throws InterruptedException, ExecutionException, TimeoutException {
+                    final MessageChannel channel = jda.getChannelById(MessageChannel.class, channelId);
+                    if (channel == null) {
+                        throw new ExecutionException(new IllegalStateException("channel " + channelId + " is gone"));
+                    }
+                    channel.editMessageById(messageId, message)
+                            .submit()
+                            .get(POST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
                 }
             };
         }
     }
 
     public void postAll(final Function<Locale, String> message) {
-        for (final GuildLanguages.Language language : languages.all()) {
+        for (final GuildLanguages.Language language : languages.get().all()) {
             if (language.hasAnnouncementChannel()) {
                 post(language.tag(), message);
             }

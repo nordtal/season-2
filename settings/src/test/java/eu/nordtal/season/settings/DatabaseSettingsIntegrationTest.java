@@ -54,10 +54,15 @@ class DatabaseSettingsIntegrationTest {
     }
 
     @Test
-    void aServiceReadsTheColoursOfAnother() throws Exception {
+    void aServiceReadsTheNetworkColours() throws Exception {
         final TestDatabase database = TestDatabase.fresh();
         SettingStore.using(database.dataSourceAs(DatabaseRole.STEWARD))
-                .change("smp", Colours.GROUP.name(), Map.of("good", "\"#123456\""), Actor.STEWARD, current -> true);
+                .change(
+                        SettingStore.NETWORK,
+                        Colours.GROUP.name(),
+                        Map.of("good", "\"#123456\""),
+                        Actor.STEWARD,
+                        current -> true);
 
         final Map<Tone, String> colours =
                 Colours.current(SettingStore.using(database.dataSourceAs(DatabaseRole.HUNGER_GAMES)), "smp");

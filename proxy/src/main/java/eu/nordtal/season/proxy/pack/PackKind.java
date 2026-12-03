@@ -1,24 +1,40 @@
 package eu.nordtal.season.proxy.pack;
 
-import eu.nordtal.season.proxy.config.PackSpec;
+import eu.nordtal.season.database.pack.PublishedPackStore;
+import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /** The two packs the proxy offers: the pack of the player's language, and the map pack that every language shares. */
 public enum PackKind {
-    LANGUAGE,
-    MAP;
+    LANGUAGE(PublishedPackStore.Kind.MAIN),
+    MAP(PublishedPackStore.Kind.MAP);
 
-    /** Returns the download URL {@code spec} names for this pack. */
-    public String url(final PackSpec spec) {
-        return this == LANGUAGE ? spec.url() : spec.mapUrl();
+    private final PublishedPackStore.Kind stored;
+
+    PackKind(final PublishedPackStore.Kind stored) {
+        this.stored = stored;
     }
 
-    /** Returns the SHA-1 {@code spec} names for this pack, blank for a map pack that was never built. */
-    public String sha1(final PackSpec spec) {
-        return this == LANGUAGE ? spec.sha1() : spec.mapSha1();
+    /** Returns the published pack row for this kind, or {@code null} when none is published. */
+    public PublishedPackStore.@Nullable PublishedPack of(
+            final Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack> packs) {
+        return packs.get(stored);
     }
 
-    /** Returns whether {@code spec} names this pack, so the proxy offers it. */
-    public boolean named(final PackSpec spec) {
-        return !sha1(spec).isBlank();
+    /** Returns the download URL published for this pack, empty when unpublished. */
+    public String url(final Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack> packs) {
+        final PublishedPackStore.PublishedPack pack = of(packs);
+        return pack == null ? "" : pack.url();
+    }
+
+    /** Returns the SHA-1 published for this pack, empty when unpublished. */
+    public String sha1(final Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack> packs) {
+        final PublishedPackStore.PublishedPack pack = of(packs);
+        return pack == null ? "" : pack.sha1();
+    }
+
+    /** Returns whether a published pack exists for this kind, so the proxy offers it. */
+    public boolean named(final Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack> packs) {
+        return !sha1(packs).isBlank();
     }
 }

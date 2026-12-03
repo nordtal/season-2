@@ -95,7 +95,7 @@ public final class Milestones {
         objectives.add(new Objective(
                 objectiveKey,
                 type,
-                trimmed(objectiveEntry.role()),
+                "",
                 objectiveEntry.target(),
                 trimmedList(objectiveEntry.items()),
                 trimmed(objectiveEntry.statistic()),

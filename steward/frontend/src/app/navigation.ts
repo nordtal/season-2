@@ -2,6 +2,8 @@ import { TERM_ICON, type Glyph } from "@/components/steward/term-icons"
 import type { LinkProps } from "@tanstack/react-router"
 
 import { serviceGlyph } from "@/components/steward/service-name"
+import type { Service } from "@/lib/api"
+import { useServices } from "@/lib/queries"
 import { serviceTitle } from "@/lib/words"
 import { t } from "@/lib/texts"
 
@@ -28,8 +30,9 @@ export type NavGroup = {
   entries: NavEntry[]
 }
 
-/** The 13-row task sidebar: top, Network, Content, People, System. */
-export function navigation(): NavGroup[] {
+/** The task sidebar: top, Network (plus configured game modes), Content, People, System. */
+export function navigation(services?: readonly Pick<Service, "service">[]): NavGroup[] {
+  const hasHungerGames = services?.some((row) => row.service === "hunger-games") ?? false
   return [
     {
       id: "top",
@@ -50,7 +53,20 @@ export function navigation(): NavGroup[] {
           note: t("steward.shell.note", { page: "journal" }),
           icon: TERM_ICON.journal,
           shortcut: "g j",
-          keywords: ["audit", "history", "trail", "log", "alert", "issue", "problem", "warning", "down", "run"],
+          keywords: [
+            "audit",
+            "history",
+            "trail",
+            "log",
+            "alert",
+            "alerts",
+            "thresholds",
+            "issue",
+            "problem",
+            "warning",
+            "down",
+            "run",
+          ],
         },
       ],
     },
@@ -79,6 +95,21 @@ export function navigation(): NavGroup[] {
           shortcut: "g m",
           keywords: ["smp", "survival", "console", "plugins", "settings"],
         },
+        ...(hasHungerGames
+          ? [
+              {
+                id: "service-hunger-games",
+                label: serviceTitle("hunger-games"),
+                to: "/services/$name" as const,
+                params: { name: "hunger-games" },
+                note: t("steward.shell.service-note", { name: serviceTitle("hunger-games") }),
+                icon: serviceGlyph("hunger-games"),
+                service: "hunger-games",
+                shortcut: "g h",
+                keywords: ["hunger games", "hunger-games", "hg", "event", "console", "plugins", "settings"],
+              },
+            ]
+          : []),
         {
           id: "service-limbo",
           label: serviceTitle("limbo"),
@@ -99,7 +130,7 @@ export function navigation(): NavGroup[] {
           icon: serviceGlyph("discord-bot"),
           service: "discord-bot",
           shortcut: "g d",
-          keywords: ["discord", "discord-bot", "bot", "announcements", "console", "settings"],
+          keywords: ["discord", "discord-bot", "bot", "console", "settings"],
         },
       ],
     },
@@ -124,6 +155,15 @@ export function navigation(): NavGroup[] {
           icon: TERM_ICON.translations,
           shortcut: "g t",
           keywords: ["translations", "texts", "messages", "language", "wording", "german"],
+        },
+        {
+          id: "announcements",
+          label: t("steward.shell.page", { page: "announcements" }),
+          to: "/announcements",
+          note: t("steward.shell.note", { page: "announcements" }),
+          icon: TERM_ICON.announcement,
+          shortcut: "g w",
+          keywords: ["announcements", "discord", "broadcast", "templates", "drafts", "schedule"],
         },
       ],
     },
@@ -156,22 +196,13 @@ export function navigation(): NavGroup[] {
       label: t("steward.shell.page", { page: "system" }),
       entries: [
         {
-          id: "updates",
-          label: t("steward.shell.page", { page: "updates" }),
-          to: "/updates",
-          note: t("steward.shell.note", { page: "updates" }),
+          id: "operations",
+          label: t("steward.shell.page", { page: "operations" }),
+          to: "/operations",
+          note: t("steward.shell.note", { page: "operations" }),
           icon: TERM_ICON.update,
           shortcut: "g u",
-          keywords: ["update", "drift", "image", "plugin", "restart", "schedule"],
-        },
-        {
-          id: "backups",
-          label: t("steward.shell.page", { page: "backups" }),
-          to: "/backups",
-          note: t("steward.shell.note", { page: "backups" }),
-          icon: TERM_ICON.backup,
-          shortcut: "g b",
-          keywords: ["backup", "archive", "snapshot", "retention", "google drive", "offsite", "restore"],
+          keywords: ["update", "drift", "restart", "backup", "archive", "retention", "schedule", "offsite", "restore"],
         },
         {
           id: "system",
@@ -188,7 +219,8 @@ export function navigation(): NavGroup[] {
 }
 
 export function useNavigation(): NavGroup[] {
-  return navigation()
+  const services = useServices()
+  return navigation(services.data?.services)
 }
 
 /** Resolves a TanStack Router path template and its params into a concrete pathname. */

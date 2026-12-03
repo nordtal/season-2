@@ -1,7 +1,7 @@
-import { CheckIcon, InfoIcon, PlusIcon, XIcon } from "@/components/ui/icons"
+import { CaretDownIcon, CheckIcon, InfoIcon, PlusIcon, XIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import type { Icon } from "@/components/ui/icons"
-import { type ReactNode, createContext, use, useMemo, useState } from "react"
+import { type ReactNode, createContext, use, useMemo, useRef, useState } from "react"
 
 import type { ConfigReference, GameIcons } from "@/lib/api"
 import {
@@ -10,6 +10,7 @@ import {
   choiceFor,
   gameChoices,
   guildChoices,
+  guildRoleChoices,
   isGameReference,
   matching,
   namespacesOf,
@@ -17,7 +18,7 @@ import {
   registryOf,
   worldChoices,
 } from "@/lib/references"
-import { useGameData, useGuildChannels, usePeople } from "@/lib/queries"
+import { useGameData, useGuildChannels, useGuildRoles, usePeople } from "@/lib/queries"
 import { GameIcon } from "@/components/steward/game-icon"
 import { Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
@@ -52,17 +53,32 @@ export function useChoices(
   sibling: string | undefined,
 ): { choices: Choices; icons?: GameIcons; pending: boolean } {
   const kind = reference.to
+  const isDiscordChannel = kind === "DISCORD_CHANNEL" || kind === "DISCORD_TEXT_CHANNEL" || kind === "DISCORD_CATEGORY"
+  const isDiscordRole = kind === "DISCORD_ROLE"
   const game = useGameData(isGameReference(reference))
-  const channels = useGuildChannels(kind === "DISCORD_CHANNEL")
+  const channels = useGuildChannels(isDiscordChannel)
+  const roles = useGuildRoles(isDiscordRole)
   const people = usePeople(kind === "DISCORD_USER")
   const service = use(SettingsService)
   const choices = useMemo(() => {
-    if (kind === "DISCORD_CHANNEL") return guildChoices(channels.data)
+    if (isDiscordChannel) return guildChoices(channels.data, kind)
+    if (isDiscordRole) return guildRoleChoices(roles.data)
     if (kind === "DISCORD_USER") return peopleChoices(people.data)
     if (kind === "WORLD") return worldChoices(game.data, service)
     return gameChoices(game.data, registryOf(reference, game.data, sibling), reference.except)
-  }, [kind, reference, sibling, service, game.data, channels.data, people.data])
-  const asked = kind === "DISCORD_CHANNEL" ? channels : kind === "DISCORD_USER" ? people : game
+  }, [
+    isDiscordChannel,
+    isDiscordRole,
+    kind,
+    reference,
+    sibling,
+    service,
+    game.data,
+    channels.data,
+    roles.data,
+    people.data,
+  ])
+  const asked = isDiscordChannel ? channels : isDiscordRole ? roles : kind === "DISCORD_USER" ? people : game
   return { choices, icons: game.data?.icons, pending: asked.isPending }
 }
 
@@ -81,9 +97,9 @@ export function Mark({
     return <TERM_ICON.voiceChannel aria-hidden className="size-4 shrink-0 text-muted-foreground" />
   if (choice.channel === "text")
     return <TERM_ICON.textChannel aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-  // A value with neither an icon nor a registry draws no mark rather than an empty square.
-  if (icons === undefined || (choice.icon === undefined && registry === undefined)) return null
-  if (choice.icon === undefined && registry !== undefined) {
+  if (choice.icon !== undefined && icons !== undefined) return <GameIcon icons={icons} item={choice.icon} size={size} />
+  // A value of a registry without its own icon, or before the icons load, draws the registry's generic mark.
+  if (registry !== undefined) {
     const Generic = GENERIC[registry] ?? TERM_ICON.item
     return (
       <span aria-hidden className="flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
@@ -91,7 +107,8 @@ export function Mark({
       </span>
     )
   }
-  return <GameIcon icons={icons} item={choice.icon} size={size} />
+  // A value with neither a drawable icon nor a registry draws no mark rather than an empty square.
+  return null
 }
 
 function Chip({
@@ -197,7 +214,12 @@ export function ReferenceMarks({
         const choice = choiceFor(choices.choices, value)
         const name = choice?.name ?? value
         if (choices.choices.length > 0 && !choice) {
-          return (
+          return named ? (
+            <span key={`${value}-${index}`} className="inline-flex min-w-0 items-center gap-1">
+              <TERM_ICON.warning aria-hidden className="size-4 shrink-0 text-warning" />
+              <span className="truncate text-xs">{value}</span>
+            </span>
+          ) : (
             <TERM_ICON.warning key={`${value}-${index}`} aria-label={value} className="size-5 shrink-0 text-warning" />
           )
         }
@@ -272,7 +294,9 @@ export function ReferencePicker({
 }) {
   const { choices, icons, pending } = useChoices(reference, sibling)
   const [open, setOpen] = useState(false)
+  const isRole = reference.to === "DISCORD_ROLE"
 
+  if (pending && isRole) return typed
   if (pending) return <Skeleton className={multi ? "h-8 w-24" : "h-9 w-full"} />
 
   if (choices.unavailable !== undefined && choices.choices.length === 0) {
@@ -280,6 +304,7 @@ export function ReferencePicker({
       return (
         <div className="flex min-w-0 items-center gap-1.5">
           {typed}
+          {action}
           <Hint tip={choices.unavailable}>
             <span
               tabIndex={0}
@@ -294,7 +319,14 @@ export function ReferencePicker({
     }
     return (
       <div className="flex flex-col gap-1.5">
-        {typed}
+        {action === undefined ? (
+          typed
+        ) : (
+          <div className="flex min-w-0 items-center gap-1.5">
+            {typed}
+            {action}
+          </div>
+        )}
         <p className="text-xs text-muted-foreground">{choices.unavailable}</p>
       </div>
     )
@@ -311,9 +343,26 @@ export function ReferencePicker({
     onChange(at >= 0 ? values.filter((_, index) => index !== at) : [...values, choice.id])
   }
 
+  const isSnowflakeRef =
+    reference.to === "DISCORD_CHANNEL" ||
+    reference.to === "DISCORD_TEXT_CHANNEL" ||
+    reference.to === "DISCORD_CATEGORY" ||
+    reference.to === "DISCORD_USER"
   const sheet = (
     <ResponsiveDialog open={open} onOpenChange={setOpen}>
-      <ResponsiveDialogContent className="sm:max-w-lg">
+      <ResponsiveDialogContent
+        className="sm:max-w-lg"
+        onEscapeKeyDown={(event) => {
+          event.preventDefault()
+          setOpen(false)
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !event.defaultPrevented) {
+            event.preventDefault()
+            setOpen(false)
+          }
+        }}
+      >
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>{label}</ResponsiveDialogTitle>
         </ResponsiveDialogHeader>
@@ -324,6 +373,7 @@ export function ReferencePicker({
           selected={new Set(values.map((value) => known(value)?.id ?? value))}
           multi={multi}
           clearable={!multi && reference.optional && values.some((value) => value !== "")}
+          hideInlineId={isSnowflakeRef}
           action={action === undefined ? undefined : <PickerClose value={() => setOpen(false)}>{action}</PickerClose>}
           onPick={pick}
           onAddAll={(ids) => onChange([...values, ...ids.filter((candidate) => !values.includes(candidate))])}
@@ -339,19 +389,23 @@ export function ReferencePicker({
   if (multi) {
     return (
       <div className="flex flex-wrap items-center gap-1.5">
-        {values.map((value, index) => (
-          <Chip
-            key={`${value}-${index}`}
-            value={value}
-            choice={known(value)}
-            icons={icons}
-            registry={choices.registry}
-            disabled={disabled}
-            onRemove={() => onChange(values.filter((_, at) => at !== index))}
-          />
-        ))}
+        {isRole ? (
+          <div className="w-full">{typed}</div>
+        ) : (
+          values.map((value, index) => (
+            <Chip
+              key={`${value}-${index}`}
+              value={value}
+              choice={known(value)}
+              icons={icons}
+              registry={choices.registry}
+              disabled={disabled}
+              onRemove={() => onChange(values.filter((_, at) => at !== index))}
+            />
+          ))
+        )}
         <Button
-          id={id}
+          id={isRole ? undefined : id}
           type="button"
           variant="outline"
           size="sm"
@@ -369,36 +423,64 @@ export function ReferencePicker({
 
   const value = values[0] ?? ""
   const choice = value === "" ? undefined : known(value)
+  // The roster is capped at one page, and the bot can create roles by name.
+  if (reference.to === "DISCORD_USER" || isRole) {
+    const pickLabel = t("steward.settings.search-in", { what: label })
+    return (
+      <div className="flex min-w-0 items-center gap-1.5">
+        <div className="min-w-0 flex-1">{typed}</div>
+        {choices.choices.length > 0 ? (
+          <Hint tip={pickLabel}>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              disabled={disabled}
+              aria-label={pickLabel}
+              className="shrink-0"
+              onClick={() => setOpen(true)}
+            >
+              <CaretDownIcon aria-hidden />
+            </Button>
+          </Hint>
+        ) : null}
+        {sheet}
+      </div>
+    )
+  }
+  const trigger = (
+    <Button
+      id={id}
+      type="button"
+      variant="outline"
+      disabled={disabled}
+      className={cn("h-auto min-h-9 w-full min-w-0 justify-start gap-2 py-1 font-normal", className)}
+      onClick={() => setOpen(true)}
+    >
+      {face ??
+        (value === "" ? (
+          <span className="text-muted-foreground">{t("steward.settings.none")}</span>
+        ) : choice ? (
+          <>
+            <Mark choice={choice} icons={icons} registry={choices.registry} />
+            <span className="truncate">{choice.name}</span>
+            {compact || isSnowflakeRef || choice.id === choice.name ? null : (
+              <span className="ml-auto truncate font-mono text-xs text-muted-foreground max-xl:hidden">
+                {choice.id}
+              </span>
+            )}
+          </>
+        ) : (
+          <span className="flex min-w-0 items-center gap-1.5 text-warning">
+            <TERM_ICON.warning aria-hidden className="size-4 shrink-0" />
+            <span className="truncate font-mono text-xs">{value}</span>
+          </span>
+        ))}
+    </Button>
+  )
   return (
     <>
-      <Button
-        id={id}
-        type="button"
-        variant="outline"
-        disabled={disabled}
-        className={cn("h-auto min-h-9 w-full min-w-0 justify-start gap-2 py-1 font-normal", className)}
-        onClick={() => setOpen(true)}
-      >
-        {face ??
-          (value === "" ? (
-            <span className="text-muted-foreground">{t("steward.settings.none")}</span>
-          ) : choice ? (
-            <>
-              <Mark choice={choice} icons={icons} registry={choices.registry} />
-              <span className="truncate">{choice.name}</span>
-              {choice.id === choice.name ? null : (
-                <span className="ml-auto truncate font-mono text-xs text-muted-foreground max-sm:hidden">
-                  {choice.id}
-                </span>
-              )}
-            </>
-          ) : (
-            <span className="flex min-w-0 items-center gap-1.5 text-warning">
-              <TERM_ICON.warning aria-hidden className="size-4 shrink-0" />
-              <span className="truncate font-mono text-xs">{value}</span>
-            </span>
-          ))}
-      </Button>
+      {isSnowflakeRef && choice ? <Hint tip={choice.id}>{trigger}</Hint> : trigger}
       {sheet}
     </>
   )
@@ -411,6 +493,7 @@ function Options({
   selected,
   multi,
   clearable,
+  hideInlineId = false,
   action,
   onPick,
   onAddAll,
@@ -422,12 +505,15 @@ function Options({
   selected: ReadonlySet<string>
   multi: boolean
   clearable: boolean
+  hideInlineId?: boolean
   action?: ReactNode
   onPick: (choice: Choice) => void
   onAddAll: (ids: string[]) => void
   onClear: () => void
 }) {
   const [query, setQuery] = useState("")
+  const search = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLDivElement>(null)
   const [namespace, setNamespace] = useState(ALL)
   const [tag, setTag] = useState(ALL)
   const namespaces = useMemo(() => namespacesOf(choices.choices), [choices.choices])
@@ -445,7 +531,22 @@ function Options({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <FilterBar>
-        <SearchField value={query} onValueChange={setQuery} label={t("steward.settings.search-in", { what: label })} />
+        <SearchField
+          inputRef={search}
+          value={query}
+          onValueChange={setQuery}
+          label={t("steward.settings.search-in", { what: label })}
+          onKeyDown={(event) => {
+            const first = options(list.current)[0]
+            if (event.key === "ArrowDown" && first) {
+              event.preventDefault()
+              first.focus()
+            } else if (event.key === "Enter" && !multi && filtered[0] !== undefined) {
+              event.preventDefault()
+              onPick(filtered[0])
+            }
+          }}
+        />
         {action}
       </FilterBar>
       {/* A tag filters only where it adds a whole tag at once: a picker of one value leaves it out. */}
@@ -498,9 +599,20 @@ function Options({
         </div>
       ) : null}
       <div
+        ref={list}
         role="listbox"
         aria-label={label}
         aria-multiselectable={multi}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
+          const all = options(list.current)
+          const at = all.findIndex((option) => option === document.activeElement)
+          if (at < 0) return
+          event.preventDefault()
+          const next = all[at + (event.key === "ArrowDown" ? 1 : -1)]
+          if (next) next.focus()
+          else if (event.key === "ArrowUp") search.current?.focus()
+        }}
         className="-mx-1 max-h-list min-h-0 flex-1 overflow-y-auto sm:max-h-96 in-data-[slot=drawer-content]:max-h-none"
       >
         {clearable ? (
@@ -516,7 +628,7 @@ function Options({
         ) : null}
         {filtered.slice(0, SHOWN).map((choice) => {
           const on = selected.has(choice.id)
-          return (
+          const option = (
             <button
               key={choice.id}
               type="button"
@@ -536,14 +648,21 @@ function Options({
                   <span className="truncate text-xs text-muted-foreground">{choice.description}</span>
                 ) : null}
               </span>
-              {/* A game value reads by its name and description; a world is its own name, so the id would only repeat it. */}
-              {choices.registry !== undefined || choice.id === choice.name ? null : (
+              {/* A game value reads by its name and description; a world or snowflake keeps its id off the row. */}
+              {hideInlineId || choices.registry !== undefined || choice.id === choice.name ? null : (
                 <span className="max-w-9/20 min-w-0 truncate font-mono text-xs text-muted-foreground max-sm:max-w-2/5">
                   {choice.id}
                 </span>
               )}
               <CheckIcon aria-hidden className={cn("size-4 shrink-0", on ? "opacity-100" : "opacity-0")} />
             </button>
+          )
+          return hideInlineId ? (
+            <Hint key={choice.id} tip={choice.id}>
+              {option}
+            </Hint>
+          ) : (
+            option
           )
         })}
         {filtered.length === 0 ? (
@@ -555,4 +674,9 @@ function Options({
       </div>
     </div>
   )
+}
+
+/** The options of a picker's list, in the order they show, which the arrow keys move through. */
+function options(list: HTMLElement | null): HTMLButtonElement[] {
+  return [...(list?.querySelectorAll<HTMLButtonElement>("button[role=option]") ?? [])]
 }

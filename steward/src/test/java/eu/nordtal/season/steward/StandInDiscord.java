@@ -70,16 +70,13 @@ public final class StandInDiscord implements AutoCloseable {
         return "http://127.0.0.1:" + started.port();
     }
 
+    public static final String CLIENT_SECRET = "a-client-secret";
+
     public WebSpec.DiscordSpec spec() {
         return new WebSpec.DiscordSpec() {
             @Override
             public String clientId() {
                 return "an-application";
-            }
-
-            @Override
-            public String clientSecret() {
-                return "a-client-secret";
             }
 
             @Override

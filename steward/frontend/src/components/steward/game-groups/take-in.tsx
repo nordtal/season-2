@@ -3,7 +3,8 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
-import { api, errorMessage, type CommandAsked, type CommandRun, type TakeInPurpose } from "@/lib/api"
+import { api, type CommandAsked, type CommandRun, type TakeInPurpose } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import { finalRun } from "@/lib/queries-commands"
 import { keys } from "@/lib/query-keys"
 import { useClosePicker } from "@/components/steward/reference-picker"
@@ -21,7 +22,7 @@ export type TakenItem = { item: string; data: string }
 
 function withdraw(id: string) {
   api<void>(`/api/commands/${id}`, { method: "DELETE" }).catch((error: unknown) =>
-    toast.error(t("steward.game.take-in-failed"), { description: errorMessage(error) }),
+    notify.failed(error, t("steward.game.take-in-failed")),
   )
 }
 
@@ -106,11 +107,11 @@ export function TakeInButton({
           if (current.current !== asked.id) return
           current.current = null
           setWaiting(null)
-          toast.error(t("steward.game.take-in-failed"), { description: errorMessage(error) })
+          notify.failed(error, t("steward.game.take-in-failed"))
         },
       )
     } catch (error) {
-      toast.error(t("steward.game.take-in-failed"), { description: errorMessage(error) })
+      notify.failed(error, t("steward.game.take-in-failed"))
       void client.invalidateQueries({ queryKey: keys.captureReadiness })
     } finally {
       if (!gone.current) setAsking(false)

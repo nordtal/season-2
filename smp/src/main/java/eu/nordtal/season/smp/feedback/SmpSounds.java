@@ -3,7 +3,7 @@ package eu.nordtal.season.smp.feedback;
 import eu.nordtal.season.messagerendering.feedback.FeedbackSounds;
 import eu.nordtal.season.messages.feedback.Feedback;
 import eu.nordtal.season.messages.feedback.FeedbackSound;
-import eu.nordtal.season.papercommon.sound.SoundsSpec;
+import eu.nordtal.season.settings.network.SoundsSpec;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;

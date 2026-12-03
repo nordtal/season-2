@@ -13,6 +13,7 @@ import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.npc.Npc;
 import eu.nordtal.season.database.npc.NpcStore;
 import eu.nordtal.season.database.setting.SettingRule;
+import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.displaytags.DisplayTags;
 import eu.nordtal.season.displaytags.config.spec.NameTagConfigurationSpec;
 import eu.nordtal.season.messagerendering.Names;
@@ -22,7 +23,6 @@ import eu.nordtal.season.papercommon.command.PaperUser;
 import eu.nordtal.season.papercommon.command.Replies;
 import eu.nordtal.season.papercommon.npc.NpcDialogues;
 import eu.nordtal.season.papercommon.plugin.NordtalPlugin;
-import eu.nordtal.season.papercommon.sound.SoundsSpec;
 import eu.nordtal.season.papercommon.time.PaperScheduler;
 import eu.nordtal.season.papercommon.world.Distances;
 import eu.nordtal.season.settings.Group;
@@ -31,6 +31,7 @@ import eu.nordtal.season.settings.SettingRefused;
 import eu.nordtal.season.settings.SettingsException;
 import eu.nordtal.season.settings.network.NetworkSettings;
 import eu.nordtal.season.settings.network.NpcDialogueSpec;
+import eu.nordtal.season.settings.network.SoundsSpec;
 import eu.nordtal.season.smp.area.AreaEditor;
 import eu.nordtal.season.smp.aura.AuraDao;
 import eu.nordtal.season.smp.board.Boards;
@@ -294,7 +295,7 @@ public final class SmpPlugin extends NordtalPlugin {
                     return stack != null && !stack.isEmpty();
                 }))
                 .whileRunning());
-        soundSettings = setting(Group.of("sounds", SoundsSpec.class).whileRunning());
+        soundSettings = setting(eu.nordtal.season.settings.network.NetworkSettings.SOUNDS);
         nameTagSettings = setting(Group.of("nametags", NameTagConfigurationSpec.class)
                 .checkedBy(DisplayTags::check)
                 .whileRunning());
@@ -429,24 +430,35 @@ public final class SmpPlugin extends NordtalPlugin {
 
     @Override
     protected <T> @Nullable SettingRefused refusesAtStart(final Group<T> group, final T value) {
+        if (value instanceof final CustomBorderSpec customBorder) {
+            return MilestoneProgressCheck.regionsRefusal(group.name(), milestoneSettings.get(), customBorder);
+        }
         if (!(value instanceof final MilestonesSpec milestones)) {
             return null;
         }
         final Milestones.Result result = Milestones.read(milestones);
         final List<String> problems = new ArrayList<>();
         final String refusal = milestonesRefusal(result, problems::add);
-        if (refusal == null) {
-            return null;
+        if (refusal != null) {
+            final String sentence = refusal + ": " + String.join("; ", problems);
+            final MilestoneTrack loadedTrack = result.track();
+            if (loadedTrack == null) {
+                return new SettingRefused(group.name(), SettingRule.TRACK, sentence);
+            }
+            final TrackValidation.Problem first = TrackNames.validate(loadedTrack, TrackNames.Server.running())
+                    .getFirst();
+            final String objective = first.objectiveKey() == null ? first.milestoneKey() : first.objectiveKey();
+            return new SettingRefused(group.name(), SettingRule.OBJECTIVE_NAMES, objective, sentence);
         }
-        final String sentence = refusal + ": " + String.join("; ", problems);
-        final MilestoneTrack loadedTrack = result.track();
-        if (loadedTrack == null) {
-            return new SettingRefused(group.name(), SettingRule.TRACK, sentence);
+        final SettingRefused regionRefusal =
+                MilestoneProgressCheck.regionsRefusal(group.name(), milestones, customBorderSettings.get());
+        if (regionRefusal != null) {
+            return regionRefusal;
         }
-        final TrackValidation.Problem first =
-                TrackNames.validate(loadedTrack, TrackNames.Server.running()).getFirst();
-        final String objective = first.objectiveKey() == null ? first.milestoneKey() : first.objectiveKey();
-        return new SettingRefused(group.name(), SettingRule.OBJECTIVE_NAMES, objective, sentence);
+        final StoredProgress stored = trackRows == null
+                ? StoredProgress.none()
+                : new StoredProgress(trackRows.storedMilestones(), trackRows.storedObjectives());
+        return MilestoneProgressCheck.check(group.name(), Objects.requireNonNull(result.track()), stored);
     }
 
     /** Returns why the server does not start with this track, or null, and hands each problem to {@code problems}. */
@@ -652,13 +664,15 @@ public final class SmpPlugin extends NordtalPlugin {
     protected List<String> reloadOwn() {
         // Each group fails on its own.
         final List<String> problems = new ArrayList<>();
-        reload(problems, "the sounds", soundSettings, () -> sounds.reload(soundSettings.get()));
-        reload(problems, "the name tags", nameTagSettings, () -> nameTags.reload(nameTagSettings.get()));
         final PaperScheduler scheduler = PaperScheduler.of(this);
-        reload(problems, "the border", borderSettings, () -> scheduler.onMain(worlds::applyFixedBorders));
+        SmpSettingsReload.reload(problems, "the sounds", soundSettings, () -> sounds.reload(soundSettings.get()));
+        SmpSettingsReload.reloadNameTags(problems, nameTagSettings, scheduler.mainThread(), nameTags::reload);
+        SmpSettingsReload.reload(
+                problems, "the border", borderSettings, () -> scheduler.onMain(worlds::applyFixedBorders));
         // The boards draw themselves again on the next refresh.
-        reload(problems, "the boards", boardSettings, () -> scheduler.onMain(Objects.requireNonNull(boards)::stop));
-        reload(
+        SmpSettingsReload.reload(
+                problems, "the boards", boardSettings, () -> scheduler.onMain(Objects.requireNonNull(boards)::stop));
+        SmpSettingsReload.reload(
                 problems,
                 "the custom border",
                 customBorderSettings,
@@ -667,46 +681,32 @@ public final class SmpPlugin extends NordtalPlugin {
                             .apply(customBorderSettings.get(), getServer().getOnlinePlayers());
                     applyCustomLimit();
                 }));
-        // A dialogue reads the settings as it starts, so a reload alone applies them.
-        reload(problems, "the NPC dialogues", npcDialogueSettings, () -> {});
-        reload(
+        SmpSettingsReload.reload(problems, "the NPC dialogues", npcDialogueSettings, () -> {});
+        SmpSettingsReload.reload(
                 problems,
                 "the spawn",
                 spawnSettings,
                 () -> protectedAreas = ConfigAreas.ofSpawn(spawnSettings.get().protectedAreas()));
-        reload(
+        SmpSettingsReload.reload(
                 problems,
                 "the spawn exceptions",
                 spawnExceptionsSettings,
                 () -> scheduler.onMain(
                         () -> Objects.requireNonNull(spawnExceptions).apply(spawnExceptionsSettings.get())));
-        // These are read where they are used, so a reload alone applies them.
-        reload(problems, "the wheel", wheelSettings, () -> {});
-        reload(problems, "the advancement awards", awardSettings, () -> {});
-        reload(
+        SmpSettingsReload.reload(problems, "the wheel", wheelSettings, () -> {});
+        SmpSettingsReload.reload(problems, "the advancement awards", awardSettings, () -> {});
+        SmpSettingsReload.reload(
                 problems,
                 "the duels",
                 duelSettings,
                 () -> Objects.requireNonNull(duels).reload());
-        reload(problems, "the deaths and graves", deathSettings, () -> {});
-        reload(problems, "the rails", railSettings, () -> {});
-        reload(problems, "the tunnel miner", tunnelMinerSettings, () -> {});
+        SmpSettingsReload.reload(problems, "the deaths and graves", deathSettings, () -> {});
+        SmpSettingsReload.reload(problems, "the rails", railSettings, () -> {});
+        SmpSettingsReload.reload(problems, "the tunnel miner", tunnelMinerSettings, () -> {});
         prestigeColours = prestigeColours();
         reloadMilestoneTrack();
         problems.addAll(trackProblems);
         return problems;
-    }
-
-    /** Reloads one group and runs {@code applied} if its values changed. A failure lands in {@code problems}. */
-    private static void reload(
-            final List<String> problems, final String label, final Setting<?> setting, final Runnable applied) {
-        try {
-            if (setting.reload()) {
-                applied.run();
-            }
-        } catch (final SettingsException | RuntimeException failure) {
-            problems.add(label + ": " + failure.getMessage());
-        }
     }
 
     private void reloadMilestoneTrack() {
@@ -717,7 +717,6 @@ public final class SmpPlugin extends NordtalPlugin {
 
             final List<TrackValidation.Problem> problems;
             if (candidate == null) {
-                // The track could not be parsed.
                 problems = reloaded.problems();
             } else {
                 problems = new ArrayList<>(TrackValidation.validate(
@@ -729,10 +728,12 @@ public final class SmpPlugin extends NordtalPlugin {
                 problems.forEach(problem -> getLogger().severe("milestone track problem found: problem=" + problem));
                 trackProblems =
                         problems.stream().map(TrackValidation.Problem::toString).toList();
+                SettingStore.using(pool()).problem(getName(), "milestones", String.join("; ", trackProblems));
             } else {
                 // ensureRows runs first, so the track stays unchanged if it throws.
                 ensureRows(candidate);
                 trackProblems = List.of();
+                SettingStore.using(pool()).problem(getName(), "milestones", null);
                 track = candidate;
                 completeWhateverTheNewTargetsAlreadyReach();
                 PaperScheduler.of(this).execute(this::loadSeasonState);
@@ -744,9 +745,8 @@ public final class SmpPlugin extends NordtalPlugin {
     }
 
     /**
-     * Writes one row per milestone and one per objective in one transaction.
-     * The transaction keeps the targets that {@code ObjectiveEngine#credit} reads from being half updated.
-     * A completed objective keeps the target it was paid at, and the log names each one the file declares otherwise.
+     * Writes one row per milestone and objective in one transaction so targets are never half updated.
+     * Completed objectives keep the target they were paid at.
      */
     private void ensureRows(final MilestoneTrack definition) {
         jdbi().useTransaction(handle -> {
@@ -768,15 +768,11 @@ public final class SmpPlugin extends NordtalPlugin {
         });
     }
 
-    /**
-     * Reads the track progress and sets the border of Nordtal.
-     * It takes the size of the completed milestones, or the start border before any of them unlocks a border.
-     */
+    /** Reads the track progress and sets the border of Nordtal from the completed milestones. */
     void loadSeasonState() {
         final MilestoneTrack now = track;
         ensureRows(now);
         final List<String> completed = trackRows.completedMilestoneKeys();
-        // If a reset happens after the read, the count differs and the activation changes nothing.
         if (trackRows.activeMilestoneKey().isEmpty()) {
             now.next(completed).ifPresent(next -> {
                 if (trackRows.activateAfter(next.key(), completed.size()) > 0) {
@@ -785,7 +781,6 @@ public final class SmpPlugin extends NordtalPlugin {
             });
         }
         season.refresh(completed, now);
-
         PaperScheduler.of(this).onMain(() -> {
             Objects.requireNonNull(borderWall)
                     .regions(season.borderRegions(), getServer().getOnlinePlayers());

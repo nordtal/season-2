@@ -52,7 +52,7 @@ class ArchitectureTest {
             "eu.nordtal.season.displaytags.config.spec.NameTagConfigurationSpec",
             "eu.nordtal.season.hungergames.config.HungerGamesSpec",
             "eu.nordtal.season.limbo.config.LimboSpec",
-            "eu.nordtal.season.papercommon.sound.SoundsSpec",
+            "eu.nordtal.season.settings.network.SoundsSpec",
             "eu.nordtal.season.proxy.config.GateSpec",
             "eu.nordtal.season.proxy.config.NetworkSpec",
             "eu.nordtal.season.proxy.config.PackSpec",

@@ -3,7 +3,7 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
-import { useIsCompactDesktop, useIsMobile } from "@/hooks/use-mobile"
+import { atMost, useTier, type Tier } from "@/lib/viewport"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useShortcut } from "@/lib/shortcuts"
 import { t } from "@/lib/texts"
@@ -20,7 +20,8 @@ type SidebarContextProps = {
   compact: boolean
   compactExpanded: boolean
   setCompactExpanded: (open: boolean) => void
-  setCompactBelow: (breakpoint: number) => void
+  /** The widest tier at which the sidebar collapses to its icon rail. */
+  setCompactThrough: (tier: Tier) => void
   shown: boolean
   toggleSidebar: () => void
 }
@@ -48,9 +49,10 @@ function SidebarProvider({
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
-  const isMobile = useIsMobile()
-  const [compactBelow, setCompactBelow] = React.useState(1024)
-  const compact = useIsCompactDesktop(compactBelow)
+  const tier = useTier()
+  const isMobile = tier === "phone"
+  const [compactThrough, setCompactThrough] = React.useState<Tier>("tablet")
+  const compact = atMost(tier, compactThrough)
   const [openMobile, setOpenMobile] = React.useState(false)
   const [compactExpanded, setCompactExpanded] = React.useState(false)
 
@@ -97,11 +99,11 @@ function SidebarProvider({
       compact,
       compactExpanded,
       setCompactExpanded,
-      setCompactBelow,
+      setCompactThrough,
       shown,
       toggleSidebar,
     }),
-    [open, setOpen, isMobile, openMobile, compact, compactExpanded, setCompactBelow, shown, toggleSidebar],
+    [open, setOpen, isMobile, openMobile, compact, compactExpanded, setCompactThrough, shown, toggleSidebar],
   )
 
   return (

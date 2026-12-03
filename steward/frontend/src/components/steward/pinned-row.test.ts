@@ -48,6 +48,13 @@ describe("a row pinned to the bottom of the content", () => {
     assert.deepEqual(files, ["components/steward/settings-view.tsx"])
     expect(pinnedToTheBottom()).toHaveLength(1)
   })
+
+  it("stacks above editor toolbars and masks the bottom padding gap", () => {
+    const classes = pinnedToTheBottom()[0]?.classes.split(/\s+/) ?? []
+    expect(classes).toContain("z-20")
+    expect(classes).toContain("after:h-(--content-bottom)")
+    expect(classes).toContain("after:bg-background")
+  })
 })
 
 describe("the frame's bottom room", () => {

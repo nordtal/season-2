@@ -1,5 +1,6 @@
 package eu.nordtal.season.steward.alert;
 
+import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.JournalDetail;
 import eu.nordtal.season.database.alert.Alert;
 import eu.nordtal.season.database.alert.AlertChannel;
@@ -7,6 +8,8 @@ import eu.nordtal.season.database.alert.AlertType;
 import eu.nordtal.season.database.alert.Measure;
 import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.messages.MessageRef;
+import eu.nordtal.season.messages.value.Mention;
+import eu.nordtal.season.steward.auth.ActorRef;
 import eu.nordtal.season.steward.auth.Gate;
 import eu.nordtal.season.steward.auth.Sessions;
 import eu.nordtal.season.steward.journal.Journaled;
@@ -27,14 +30,17 @@ public final class AlertRoutes {
     private final Function<Context, Sessions.Session> sessions;
     private final AlertMonitor monitor;
     private final AlertPreferences preferences;
+    private final ActorRef.Resolver actors;
 
     public AlertRoutes(
             final Function<Context, Sessions.Session> sessions,
             final AlertMonitor monitor,
-            final AlertPreferences preferences) {
+            final AlertPreferences preferences,
+            final ActorRef.Resolver actors) {
         this.sessions = sessions;
         this.monitor = monitor;
         this.preferences = preferences;
+        this.actors = actors;
     }
 
     public void current(final Context ctx) {
@@ -53,27 +59,54 @@ public final class AlertRoutes {
             MessageRef title,
             List<MessageRef> detail,
             List<Measure> measured,
-            String path) {
+            String path,
+            Alert.Target target,
+            ActorRef actor) {
 
-        public static CurrentAlert of(final Alert alert) {
+        public static CurrentAlert of(
+                final Alert alert, final ActorRef actor, final Function<Actor, ActorRef> resolve) {
             return new CurrentAlert(
                     alert.type(),
                     alert.level(),
                     alert.subject(),
                     alert.title(),
-                    alert.lines(),
+                    alert.lines().stream()
+                            .map(line -> resolveMentions(line, resolve))
+                            .toList(),
                     alert.measured(),
-                    alert.path());
+                    alert.path(),
+                    alert.target(),
+                    actor);
         }
+    }
+
+    private static MessageRef resolveMentions(final MessageRef line, final Function<Actor, ActorRef> resolve) {
+        final Map<String, Object> args = new LinkedHashMap<>(line.args());
+        args.replaceAll((key, value) -> {
+            if (value instanceof Mention mention
+                    && !mention.role()
+                    && mention.name().equals(mention.member().value())) {
+                final @Nullable String name =
+                        resolve.apply(Actor.person(mention.member())).name();
+                if (name != null) {
+                    return new Mention(mention.member(), name);
+                }
+            }
+            return value;
+        });
+        return new MessageRef(line.key(), args);
     }
 
     public Alerts read() {
         final AlertMonitor.Snapshot now = monitor.snapshot();
+        final Function<Actor, ActorRef> resolve = actors.forPage();
         return new Alerts(
                 now.checkedAt(),
                 now.unreadable(),
                 now.level(),
-                now.alerts().stream().map(CurrentAlert::of).toList());
+                now.alerts().stream()
+                        .map(alert -> CurrentAlert.of(alert, ActorRef.unnamed(Actor.STEWARD), resolve))
+                        .toList());
     }
 
     public void preferences(final Context ctx) {
@@ -92,23 +125,22 @@ public final class AlertRoutes {
     public void setPreference(final Context ctx) {
         final Sessions.Session who = sessions.apply(ctx);
         final PreferenceBody body = ctx.bodyAsClass(PreferenceBody.class);
-        final AlertType type = body == null ? null : AlertType.of(body.type);
-        final AlertChannel channel = body == null ? null : AlertChannel.of(body.channel);
-        if (type == null || channel == null || body.enabled == null) {
+        final AlertType type = body == null ? null : AlertType.of(body.type());
+        final AlertChannel channel = body == null ? null : AlertChannel.of(body.channel());
+        if (type == null || channel == null || body.enabled() == null) {
             throw new BadRequestResponse("a notification preference is a known type, a channel and an enabled flag");
         }
-        preferences.set(who.signedInDiscordId(), type, channel, body.enabled);
+        preferences.set(who.signedInDiscordId(), type, channel, body.enabled());
         Journaling.line(
-                ctx, who.signedInDiscordId(), new JournalDetail.AlertPreferenceSet(type, channel, body.enabled));
-        ctx.json(new AlertPreference(type, channel, body.enabled));
+                ctx, who.signedInDiscordId(), new JournalDetail.AlertPreferenceSet(type, channel, body.enabled()));
+        ctx.json(new AlertPreference(type, channel, body.enabled()));
     }
 
-    private static final class PreferenceBody {
-        private @Nullable String type;
-        private @Nullable String channel;
-        /** Boxed so that a missing field is a bad request, not false. */
-        private @Nullable Boolean enabled;
-    }
+    /** The body of {@code PUT /api/alerts/preferences}. */
+    public record PreferenceBody(
+            @Nullable String type,
+            @Nullable String channel,
+            @Nullable Boolean enabled) {}
 
     /** Registers the alerts, an admin's preferences and the web push routes of {@code push}. */
     public void register(final JavalinConfig cfg, final PushEndpoints push) {

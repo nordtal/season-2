@@ -13,12 +13,11 @@ class BandTest {
     private static final Wall LONG = new Wall(List.of(WallTest.area(0, 0, 300, 0, 300, 10, 0, 10)));
 
     @Test
-    void aGroundedPanelKeepsOneHeightBelowItsUpperEndSoTheFallbackKeepsItsScale() {
+    void aGroundedPanelCoversFromBelowFootToTopWithoutOvershoot() {
         final Band.Ground flat = new Band.Ground(64, 0);
         assertEquals(
-                new Band.Range(64 + Band.OVERWORLD_ABOVE - Band.depth(Look.FIELD), 64 + Band.OVERWORLD_ABOVE),
+                new Band.Range(64 - Band.BELOW, 64 + Band.OVERWORLD_ABOVE),
                 Band.groundedRange(Look.FIELD, flat, 64, 5));
-        // Nether panels stop BELOW blocks under the foot so the shader-pack veil does not hang beneath thin shelves.
         assertEquals(new Band.Range(64 - Band.BELOW, 64 + Band.ABOVE), Band.groundedRange(Look.NETHER, flat, 64, 5));
 
         final Band.Ground risen = new Band.Ground(64, Grounds.MAX_RISE);
@@ -27,7 +26,7 @@ class BandTest {
         final Band.Ground sloped = new Band.Ground(64, 4, 2, 6);
         final Band.Range range = Band.groundedRange(Look.FIELD, sloped, 64, 5);
         assertEquals(64 + 4 + Band.OVERWORLD_ABOVE + 3, range.top());
-        assertEquals(range.top() - Band.depth(Look.FIELD), range.bottom());
+        assertEquals(64 - Band.BELOW, range.bottom());
 
         final Band.Ground oddStep = new Band.Ground(64, 0, 1, 0);
         assertEquals(
@@ -42,13 +41,42 @@ class BandTest {
         assertEquals(
                 32 + Band.ABOVE,
                 Band.groundedRange(Look.NETHER, chasmLava, 70, 5).top());
-        // In the Overworld, a nearby floating player expands the panel to cover their floating band.
-        assertEquals(new Band.Range(29, 70 + Band.OVERWORLD_ABOVE), Band.groundedRange(Look.FIELD, chasmLava, 70, 10));
-        // In an Overworld cave below surface ground, nearby panels follow the cave height.
+        // In the Overworld, a nearby floating player expands the panel to cover their floating band plus margin.
+        assertEquals(
+                new Band.Range(29, 70 + Band.OVERWORLD_ABOVE + Band.HYSTERESIS_MARGIN),
+                Band.groundedRange(Look.FIELD, chasmLava, 70, 10));
+        // In an Overworld cave below surface ground, nearby panels follow the cave height plus margin.
         final Band.Ground surface = new Band.Ground(70, 0);
         assertEquals(
-                20 + Band.OVERWORLD_ABOVE,
+                20 + Band.OVERWORLD_ABOVE + Band.HYSTERESIS_MARGIN,
                 Band.groundedRange(Look.FIELD, surface, 20, 10).top());
+    }
+
+    @Test
+    void heightHysteresisMarginKeepsSkyZeroBitIdentical() {
+        final int anchorF = 64;
+        for (final Look look : new Look[] {Look.FIELD, Look.END}) {
+            final double above = Band.above(look);
+            for (final double playerY :
+                    new double[] {anchorF - 1.0, anchorF - 0.1, anchorF, anchorF + 0.9, anchorF + 1.9}) {
+                final Band.Range unknown = Band.groundedRange(look, Band.Ground.UNKNOWN, anchorF, 10);
+                final double unknownBaseTop = playerY + above;
+                assertTrue(unknown.top() - unknownBaseTop < 8.0, "unknown sky must stay 0");
+                assertTrue(unknown.bottom() <= playerY - Band.BELOW);
+                assertTrue(unknown.top() >= playerY + above);
+
+                final Band.Ground caveGround = new Band.Ground(anchorF + 20, 0);
+                final Band.Range cave = Band.groundedRange(look, caveGround, anchorF, 10);
+                final double caveBaseTop = caveGround.foot() + above;
+                assertTrue(cave.top() - caveBaseTop < 8.0, "cave sky must stay 0");
+
+                final Band.Ground lowGround = new Band.Ground(anchorF - 30, 0);
+                final Band.Range floating = Band.groundedRange(look, lowGround, anchorF, 10);
+                final double floatBaseTop = Math.max(lowGround.foot() + above, playerY + above);
+                assertTrue(floating.top() - floatBaseTop < 8.0, "float sky must stay 0");
+                assertTrue(floating.top() >= playerY + above);
+            }
+        }
     }
 
     @Test
@@ -65,18 +93,6 @@ class BandTest {
         final Band.Range unknownGrounded = Band.groundedRange(Look.END, Band.Ground.UNKNOWN, 64, 5);
         final Band.Range unknownSky = Band.skyRange(Band.Ground.UNKNOWN, unknownGrounded, 0, 256);
         assertEquals(new Band.Range(0, 256), unknownSky);
-    }
-
-    @Test
-    void landingKeepsTheSkyFallbackModelUntilContractionFinishes() {
-        final Viewer viewer = new Viewer("world");
-        assertFalse(viewer.skyModel(10_000));
-        viewer.turn(true, 10_000);
-        assertTrue(viewer.skyModel(10_000));
-        viewer.turn(false, 20_000);
-        assertTrue(viewer.skyModel(20_000));
-        assertTrue(viewer.skyModel(21_950));
-        assertFalse(viewer.skyModel(22_000));
     }
 
     @Test

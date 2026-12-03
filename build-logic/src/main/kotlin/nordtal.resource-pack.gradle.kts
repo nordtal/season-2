@@ -8,6 +8,7 @@ import eu.nordtal.season.build.CheckPack
 import eu.nordtal.season.build.CheckSourcesTracked
 import eu.nordtal.season.build.CopyVanillaTexture
 import eu.nordtal.season.build.DescribePack
+import eu.nordtal.season.build.DrawBorderFallbacks
 import eu.nordtal.season.build.DrawChestPanels
 import eu.nordtal.season.build.DrawUiPanels
 import eu.nordtal.season.build.EditMinecraftInstance
@@ -94,6 +95,10 @@ configurations.consumable("glyphManifest") {
     outgoing.artifact(generateGlyphs.flatMap { it.manifestDirectory })
 }
 
+val drawBorderFallbacks =
+    tasks.register<DrawBorderFallbacks>("drawBorderFallbacks") {
+        output.set(layout.buildDirectory.dir("generated/border-fallbacks"))
+    }
 val drawChestPanels = tasks.register<DrawChestPanels>("drawChestPanels")
 val drawUiPanels = tasks.register<DrawUiPanels>("drawUiPanels")
 
@@ -147,6 +152,7 @@ val assemblePack =
         description = "Assembles src/ and the generated fonts into the resource pack."
         from(packSource)
         from(generateGlyphs.flatMap { it.fontDirectory })
+        from(drawBorderFallbacks.flatMap { it.output })
         from(drawChestPanels.flatMap { it.textures })
         from(drawUiPanels.flatMap { it.textures })
         from(generateWheel)
@@ -165,6 +171,7 @@ val assemblePackBase =
         description = "Assembles the pack without the wheel, for steward-agent's builds."
         from(packSource)
         from(generateGlyphs.flatMap { it.fontDirectory })
+        from(drawBorderFallbacks.flatMap { it.output })
         from(drawChestPanels.flatMap { it.textures })
         from(drawUiPanels.flatMap { it.textures })
         into(packBaseDirectory)
@@ -190,6 +197,7 @@ val packZip =
             files(
                 packSource,
                 generateGlyphs.flatMap { it.fontDirectory },
+                drawBorderFallbacks.flatMap { it.output },
                 drawChestPanels.flatMap { it.textures },
                 drawUiPanels.flatMap { it.textures },
             )
@@ -318,6 +326,7 @@ tasks.register<DescribePack>("describePack") {
     allocation.set(layout.projectDirectory.file("glyphs.json"))
     source.set(packSource)
     art.set(packArt)
+    generated.from(drawBorderFallbacks.flatMap { it.output })
     generated.from(drawChestPanels.flatMap { it.textures })
     generated.from(drawUiPanels.flatMap { it.textures })
     model.set(layout.buildDirectory.file("pack-model.json"))

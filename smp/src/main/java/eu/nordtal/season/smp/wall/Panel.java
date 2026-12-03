@@ -2,12 +2,18 @@ package eu.nordtal.season.smp.wall;
 
 /**
  * One panel of the wall: a flat strip one block wide, centred on {@code x} and {@code z}, along the edge.
- * {@code yaw} turns the strip along its edge, in degrees.
+ * {@code slotsAscend} tells whether edge slots increase along the display's local positive X axis.
  */
-record Panel(double x, double z, float yaw, int slot, long edgeSeed) {
+record Panel(double x, double z, float yaw, int slot, long edgeSeed, boolean slotsAscend) {
 
     Panel(final double x, final double z, final float yaw) {
-        this(x, z, yaw, defaultSlot(x, z, yaw), defaultEdge(x, z, yaw));
+        this(x, z, yaw, defaultSlot(x, z, yaw), defaultEdge(x, z, yaw), defaultSlotsAscend(yaw));
+    }
+
+    private static boolean defaultSlotsAscend(final float yaw) {
+        final double[] tangent = Grounds.tangent(yaw);
+        final double angle = Math.toRadians(yaw);
+        return tangent[0] * Math.cos(angle) + tangent[1] * Math.sin(angle) < 0;
     }
 
     private static int defaultSlot(final double x, final double z, final float yaw) {

@@ -19,6 +19,14 @@ RUN xcaddy build --with github.com/mholt/caddy-l4@v0.1.3 --with eu.nordtal/gameh
 
 FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 
+# Pins Alpine security fixes that arrive before a new Caddy base image.
+RUN apk add --no-cache \
+    busybox=1.37.0-r32 \
+    busybox-binsh=1.37.0-r32 \
+    libcrypto3=3.5.10-r0 \
+    libssl3=3.5.10-r0 \
+    ssl_client=1.37.0-r32
+
 COPY --from=builder /usr/bin/caddy /usr/bin/caddy
 
 # Fails the build when the binary is a stock Caddy without the layer 4 and game_health modules.

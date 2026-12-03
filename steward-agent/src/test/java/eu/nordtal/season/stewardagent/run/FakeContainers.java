@@ -182,6 +182,7 @@ final class FakeContainers implements ContainerOps {
     @Override
     public RedeployResult migrate() {
         calls.add("migrate");
+        watcher.accept("migrate");
         return reachable ? RedeployResult.triggered("exit 0") : RedeployResult.refused("no docker socket");
     }
 

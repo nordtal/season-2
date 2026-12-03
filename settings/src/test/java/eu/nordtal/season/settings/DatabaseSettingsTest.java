@@ -226,4 +226,43 @@ class DatabaseSettingsTest {
         assertEquals(7, values.viewDistance());
         assertEquals("bootstrap", values.name());
     }
+
+    @Test
+    void readOnlyLoadsServiceAndNetworkGroupsWithoutWritingMetadataTables() throws Exception {
+        store.set("steward-agent", "example", "view-distance", 12);
+        store.set(SettingStore.NETWORK, "example", "name", "from-network");
+        final SettingStore preMigration = (SettingStore) java.lang.reflect.Proxy.newProxyInstance(
+                SettingStore.class.getClassLoader(), new Class<?>[] {SettingStore.class}, (proxy, method, args) -> {
+                    if (List.of(
+                                    "publish",
+                                    "publishDetailed",
+                                    "problem",
+                                    "reportConsumer",
+                                    "reportConsumerDetailed",
+                                    "consumerProblem")
+                            .contains(method.getName())) {
+                        throw new IllegalStateException("relation \"setting_group_env\" does not exist");
+                    }
+                    return method.invoke(store, args);
+                });
+        final Environment environment = Environment.of("NORDTAL_TEST")
+                .reading(key -> "NORDTAL_TEST_EXAMPLE_NAME".equals(key) ? "from-env" : null);
+        final DatabaseSettings settings = DatabaseSettings.readOnly(
+                preMigration,
+                "steward-agent",
+                environment,
+                org.slf4j.LoggerFactory.getLogger(DatabaseSettingsTest.class));
+
+        final ExampleSpec owned = settings.load(EXAMPLE).get();
+        final ExampleSpec network = settings.load(EXAMPLE.networkWide()).get();
+
+        assertEquals(12, owned.viewDistance());
+        assertEquals("from-env", owned.name());
+        assertEquals("from-network", network.name());
+
+        store.set("steward-agent", "example", "view-distance", 99);
+        store.set(SettingStore.NETWORK, "example", "view-distance", 99);
+        assertEquals(0, settings.load(EXAMPLE).get().viewDistance());
+        assertEquals(0, settings.load(EXAMPLE.networkWide()).get().viewDistance());
+    }
 }

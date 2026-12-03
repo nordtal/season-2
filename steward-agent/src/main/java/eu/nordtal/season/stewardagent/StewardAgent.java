@@ -54,7 +54,9 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * The process that holds the Docker socket and the volumes, carries out every run and runs the migration.
@@ -244,7 +246,7 @@ public final class StewardAgent {
             return 1;
         }
         try (Database database = opened) {
-            final DatabaseSettings settings = AgentSettings.stored(database.dataSource(), log);
+            final DatabaseSettings settings = AgentSettings.readOnly(database.dataSource(), log);
             final Setting<RunSpec> runs;
             final Setting<eu.nordtal.season.settings.network.BackupSpec> backup;
             try {
@@ -254,10 +256,14 @@ public final class StewardAgent {
                 log.error("settings unreadable, run skipped: cause={}", broken.getMessage());
                 return 1;
             }
-            final UpdateDirectory updates = Schema.updates(database);
-            // Built from this image's pack files, which the long-running agent of the older release does not have.
-            final Optional<PackBuilds> pack =
-                    packBuilds(server, database, SettingStore.using(database.dataSource()), scheduler, clock);
+            final BooleanSupplier schemaCurrent = Schema.current(database);
+            final UpdateDirectory updates = Schema.updates(database, schemaCurrent);
+            // Constructed lazily from this image's pack files so pending migrations run before pack tables are read.
+            final Runner.PackBuild deferredPack = lazyPack(() -> {
+                final Optional<PackBuilds> pack =
+                        packBuilds(server, database, SettingStore.using(database.dataSource()), scheduler, clock);
+                return packBefore(pack, DocumentStore.using(database.dataSource()));
+            });
             final Runner runner = runner(
                             server,
                             compose,
@@ -270,7 +276,7 @@ public final class StewardAgent {
                             updates,
                             PluginRemoval.NONE)
                     .asOneShot()
-                    .buildingPack(packBefore(pack, DocumentStore.using(database.dataSource())));
+                    .buildingPack(deferredPack, schemaCurrent);
             final UpdateServer handed = new UpdateServer(updates, runner, docker::isRunning, clock);
             return handed.carryOutHanded(id, compose.oneShotName()) ? 0 : 1;
         }
@@ -520,6 +526,17 @@ public final class StewardAgent {
             Runtime.getRuntime().addShutdownHook(new Thread(loop::close, "steward-agent-shutdown"));
             loop.serve();
         }
+    }
+
+    /** Constructs a one-shot's pack builder only when the build runs, catching failures so stopped servers restart. */
+    static Runner.PackBuild lazyPack(final Supplier<Runner.PackBuild> build) {
+        return () -> {
+            try {
+                build.get().build();
+            } catch (final RuntimeException failure) {
+                log.warn("deferred pack build failed, active pack kept: cause={}", failure.getMessage());
+            }
+        };
     }
 
     /** The pack build an update runs before its countdown, none without pack builds. */

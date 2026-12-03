@@ -64,8 +64,9 @@ final class Run {
      * @param failed whether something failed that no step of the run shows
      * @param afterwards what the run does once everything it stopped is back
      * @param leftDown services the run stopped and does not start again, because their data is incomplete
+     * @param swapsPack whether a deferred pack build changed the pack while no server stopped
      */
-    record Done(boolean failed, Runnable afterwards, List<String> leftDown) {
+    record Done(boolean failed, Runnable afterwards, List<String> leftDown, boolean swapsPack) {
 
         Done {
             leftDown = List.copyOf(leftDown);
@@ -76,7 +77,11 @@ final class Run {
         }
 
         Done(final boolean failed, final Runnable afterwards) {
-            this(failed, afterwards, List.of());
+            this(failed, afterwards, List.of(), false);
+        }
+
+        Done(final boolean failed, final Runnable afterwards, final List<String> leftDown) {
+            this(failed, afterwards, leftDown, false);
         }
     }
 
@@ -540,8 +545,9 @@ final class Run {
         if (runner.oneShot) {
             renewAgent();
         }
-        return Outcome.at(Runner.settle(
+        final Outcome outcome = Outcome.at(Runner.settle(
                 steps.record, steps.unverifiedStops(), plan.alreadyFailed() || done.failed(), plan.doubt()));
+        return done.swapsPack() ? outcome.swappingPack() : outcome;
     }
 
     /**

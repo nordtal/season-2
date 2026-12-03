@@ -266,6 +266,86 @@ class RunnerTest {
                 "the renewed agent is installed and seen healthy last: " + steps);
     }
 
+    /** A handed-over update from V151 loads settings read-only, migrates, builds its deferred pack, then renews. */
+    @Test
+    void aHandedOverAgentOnlyUpdateFromV151ReadsSettingsAndMigratesBeforeRenewingAgent() throws Exception {
+        database.close();
+        final TestDatabase older = TestDatabase.empty();
+        older.migrate(DatabaseRole.placeholders(DatabaseRole.PREFIX), "151");
+        open(older);
+
+        final var readOnly = eu.nordtal.season.stewardagent.config.AgentSettings.readOnly(
+                older.dataSource(), org.slf4j.LoggerFactory.getLogger(RunnerTest.class));
+        assertEquals(
+                30,
+                eu.nordtal.season.stewardagent.config.AgentSettings.runs(readOnly)
+                        .get()
+                        .httpTimeoutSeconds());
+        assertEquals(
+                30,
+                readOnly.load(eu.nordtal.season.settings.network.NetworkSettings.BACKUP)
+                        .get()
+                        .patienceMinutes());
+
+        insertAgentUpdateRequest(older);
+        final UpdateRequest request = directory.claimNext().orElseThrow();
+        final var schemaCurrent = eu.nordtal.season.stewardagent.schema.Schema.current(database);
+        assertFalse(schemaCurrent.getAsBoolean());
+        final List<String> events = new ArrayList<>();
+        final Runner oneShot = oneShotWithDeferredPack(older, schemaCurrent, events);
+        final Steps record = new Steps(directory.recorder(), request.id());
+        assertEquals(java.util.Optional.empty(), UpdatePack.build(runner.asOneShot(), record));
+
+        containers.watcher = call -> {
+            events.add(call);
+            if (call.equals("migrate")) {
+                older.migrate(DatabaseRole.placeholders(DatabaseRole.PREFIX), "latest");
+            }
+        };
+        final var emptyPlan = new eu.nordtal.season.stewardagent.plan.UpdatePlan(
+                java.time.Instant.EPOCH, null, false, List.of(), List.of(), List.of());
+        final Run.Plan plan = java.util.Objects.requireNonNull(
+                Kinds.movingNothing(oneShot, emptyPlan, false, true, record).plan());
+        final Outcome outcome = new Run(
+                        oneShot,
+                        new UpdateRun(request.id(), containers, snapshots, progress::add, record),
+                        containers.runtime(),
+                        progress::add)
+                .carryOut(request, plan);
+
+        assertEquals(UpdateStatus.DONE, outcome.status(), steps().toString());
+        assertTrue(outcome.swapsPack(), "a deferred pack change with no stopped servers asks for a live swap");
+        assertEquals(List.of("migrate", "renew:steward-agent"), containers.calls);
+        assertEquals(List.of("migrate", "pack@170"), events);
+        assertEquals("170", eu.nordtal.season.stewardagent.schema.Schema.version(database));
+    }
+
+    private Runner oneShotWithDeferredPack(
+            final TestDatabase older, final java.util.function.BooleanSupplier current, final List<String> events) {
+        final String newSha1 = "a".repeat(40);
+        return runner.asOneShot()
+                .buildingPack(
+                        () -> {
+                            events.add("pack@" + eu.nordtal.season.stewardagent.schema.Schema.version(database));
+                            eu.nordtal.season.stewardagent.apply.PackWriter.write(
+                                    eu.nordtal.season.database.pack.PublishedPackStore.using(older.dataSource()),
+                                    "https://pack.example/" + newSha1 + ".zip",
+                                    newSha1);
+                        },
+                        current);
+    }
+
+    private static void insertAgentUpdateRequest(final TestDatabase older) throws java.sql.SQLException {
+        try (var connection = older.dataSource().getConnection();
+                var statement = connection.createStatement()) {
+            statement.execute("WITH asked AS (INSERT INTO steward_inbox (kind, actor_kind) VALUES ('UPDATE', 'HOST')"
+                    + " RETURNING id), upd AS (INSERT INTO steward_update (request, replaces_local)"
+                    + " SELECT id, false FROM asked)"
+                    + " INSERT INTO run_service (run, service, moving, named)"
+                    + " SELECT id, 'steward-agent', false, true FROM asked");
+        }
+    }
+
     @Test
     void aBackupDumpsWithEverythingRunningThenSavesTheVolumesWhileTheirServersAreDown() {
         final UpdateRequest request = claimed(UpdateKind.BACKUP, null);

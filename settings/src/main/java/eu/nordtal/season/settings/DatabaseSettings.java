@@ -26,18 +26,34 @@ public final class DatabaseSettings implements Settings {
     private final String service;
     private final Environment environment;
     private final Logger logger;
+    private final boolean publish;
 
     private DatabaseSettings(
-            final SettingStore store, final String service, final Environment environment, final Logger logger) {
+            final SettingStore store,
+            final String service,
+            final Environment environment,
+            final Logger logger,
+            final boolean publish) {
         this.store = Objects.requireNonNull(store, "store");
         this.service = Objects.requireNonNull(service, "service");
         this.environment = Objects.requireNonNull(environment, "environment");
         this.logger = Objects.requireNonNull(logger, "logger");
+        this.publish = publish;
     }
 
     public static DatabaseSettings over(
             final SettingStore store, final String service, final Environment environment, final Logger logger) {
-        return new DatabaseSettings(store, service, environment, logger);
+        return new DatabaseSettings(store, service, environment, logger, true);
+    }
+
+    /**
+     * Reads settings from the database with environment overrides, without writing schema, consumer or problem rows.
+     *
+     * Used by a handed-over update one-shot before its migration step creates newer metadata tables.
+     */
+    public static DatabaseSettings readOnly(
+            final SettingStore store, final String service, final Environment environment, final Logger logger) {
+        return new DatabaseSettings(store, service, environment, logger, false);
     }
 
     /** Returns {@code group} of {@code service} as that service takes it at its start.
@@ -61,21 +77,28 @@ public final class DatabaseSettings implements Settings {
     public <T> Setting<T> load(final Group<T> group) throws SettingsException {
         final String owner = group.network() ? SettingStore.NETWORK : service;
         final JsonObject defaults = defaultsOf(group);
-        final List<SettingStore.EnvOverride> held =
-                environment.applyDetailed(group, SpecJson.read(defaults, group.spec())).stream()
-                        .map(override ->
-                                new SettingStore.EnvOverride(override.path(), override.variable(), override.value()))
-                        .toList();
-        try {
-            if (!group.network() || SettingStore.STEWARD.equals(service)) {
-                store.publishDetailed(
-                        owner, group.name(), SpecJson.schema(group.spec()), defaults.toString(), held, group.live());
+        if (publish) {
+            final List<SettingStore.EnvOverride> held =
+                    environment.applyDetailed(group, SpecJson.read(defaults, group.spec())).stream()
+                            .map(override -> new SettingStore.EnvOverride(
+                                    override.path(), override.variable(), override.value()))
+                            .toList();
+            try {
+                if (!group.network() || SettingStore.STEWARD.equals(service)) {
+                    store.publishDetailed(
+                            owner,
+                            group.name(),
+                            SpecJson.schema(group.spec()),
+                            defaults.toString(),
+                            held,
+                            group.live());
+                }
+                if (group.network()) {
+                    store.reportConsumerDetailed(owner, group.name(), service, held);
+                }
+            } catch (final RuntimeException unreachable) {
+                throw new SettingsException(group.name() + ": not published: " + unreachable.getMessage(), unreachable);
             }
-            if (group.network()) {
-                store.reportConsumerDetailed(owner, group.name(), service, held);
-            }
-        } catch (final RuntimeException unreachable) {
-            throw new SettingsException(group.name() + ": not published: " + unreachable.getMessage(), unreachable);
         }
         final Stored<T> setting = new Stored<>(group, owner, defaults);
         setting.start();
@@ -259,6 +282,9 @@ public final class DatabaseSettings implements Settings {
         }
 
         private void reportProblem(final @Nullable String message) {
+            if (!publish) {
+                return;
+            }
             if (group.network()) {
                 store.consumerProblem(owner, group.name(), service, message);
             } else {

@@ -25,6 +25,9 @@ final class UpdatePack {
      * @return the pack the proxy offered before, when the build changed it
      */
     static Optional<PackState> build(final Runner runner, final Steps record) {
+        if (runner.pack.equals(Runner.PackBuild.NONE)) {
+            return Optional.empty();
+        }
         final PublishedPackStore packs = PublishedPackStore.using(runner.database.dataSource());
         final PackState before = active(packs);
         runner.pack.build();

@@ -42,6 +42,7 @@ public final class AuthFlow {
 
     public AuthFlow(
             final WebSpec config,
+            final String discordClientSecret,
             final DiscordAuth discord,
             final Data data,
             final Sessions sessions,
@@ -52,7 +53,7 @@ public final class AuthFlow {
         this.data = data;
         this.sessions = sessions;
         this.admins = admins;
-        this.allowance = new SignInAllowance(clock, config.discord().clientSecret());
+        this.allowance = new SignInAllowance(clock, discordClientSecret);
     }
 
     /** An empty admin tree without {@code discord.root-id} counts as missing. */

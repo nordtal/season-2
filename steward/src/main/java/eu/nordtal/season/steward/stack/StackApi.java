@@ -1,13 +1,17 @@
 package eu.nordtal.season.steward.stack;
 
+import eu.nordtal.season.common.http.WebClient;
 import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.time.Scheduler;
 import eu.nordtal.season.common.time.Waiting;
 import eu.nordtal.season.database.JournalDetail;
+import eu.nordtal.season.database.announce.AnnouncementBook;
 import eu.nordtal.season.database.document.DocumentStore;
 import eu.nordtal.season.database.inbox.DocumentPreview;
 import eu.nordtal.season.database.inbox.MessagePreview;
+import eu.nordtal.season.database.message.AdminBlockStore;
 import eu.nordtal.season.database.message.MessageOverrideStore;
+import eu.nordtal.season.database.npc.Npc;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.database.update.UpdateDirectory;
 import eu.nordtal.season.internalapi.InternalClient;
@@ -15,6 +19,8 @@ import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.ImageResult;
 import eu.nordtal.season.settings.PackState;
+import eu.nordtal.season.steward.EditorialWrites;
+import eu.nordtal.season.steward.PackagedCatalog;
 import eu.nordtal.season.steward.alert.StackReading;
 import eu.nordtal.season.steward.backup.NightlyClock;
 import eu.nordtal.season.steward.journal.Journaling;
@@ -22,6 +28,7 @@ import eu.nordtal.season.steward.live.LiveFeed;
 import eu.nordtal.season.steward.live.Topic;
 import eu.nordtal.season.steward.messages.DocumentsApi;
 import eu.nordtal.season.steward.messages.MessagesApi;
+import eu.nordtal.season.steward.messages.TranslationBlocksApi;
 import eu.nordtal.season.steward.messages.TranslationSearch;
 import eu.nordtal.season.steward.settings.ServerTrial;
 import eu.nordtal.season.steward.settings.SettingsApi;
@@ -29,7 +36,6 @@ import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.config.JavalinConfig;
 import io.javalin.http.Context;
-import java.io.InputStream;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -86,6 +92,8 @@ public final class StackApi implements AutoCloseable {
     private static final Duration DRIFT_TTL = Duration.ofMinutes(1);
     /** How long the answer of the proxy's pack URL stays cached. */
     private static final Duration PACK_TTL = Duration.ofMinutes(10);
+    /** How long the agent's compose topology stays cached before a background refresh. */
+    private static final Duration TOPOLOGY_TTL = Duration.ofMinutes(5);
 
     /** The largest console step in lines. */
     static final int LOG_CAPACITY_MAX = 10_000;
@@ -95,10 +103,12 @@ public final class StackApi implements AutoCloseable {
     /** One image comparison with its time. */
     private record Drift(ImageResult result, Instant checkedAt) {}
 
-    /** Runs background refreshes one at a time. */
+    /** Runs background refreshes for drift, topology and deadPack one at a time. */
     private final Executor driftRefresh;
 
     private final Refreshed<Drift> drift;
+
+    private final Refreshed<AgentWire.Topology> topology;
 
     /** The pack URL of the proxy when it does not answer. */
     private final Refreshed<Optional<String>> deadPack;
@@ -110,8 +120,11 @@ public final class StackApi implements AutoCloseable {
     /** The resolve, or {@code null} without sources, which makes the endpoint answer 503. */
     final @Nullable Refreshed<AgentWire.Resolve> available;
 
+    private static final Duration PACKAGED_CATALOG_TTL = Duration.ofSeconds(30);
+
     final MessagesApi messages;
     final DocumentsApi documents;
+    final TranslationBlocksApi translationBlocks;
     final TranslationSearch translationSearch;
     private final DiskUsage disk;
     /** The console line count per service, capped at {@code LOG_CAPACITY_MAX}. */
@@ -143,8 +156,48 @@ public final class StackApi implements AutoCloseable {
             final @Nullable Supplier<AgentWire.Resolve> resolve,
             final PluginsForward plugins,
             final MessageOverrideStore messageOverrides,
+            final AdminBlockStore adminBlocks,
             final DocumentStore documentStore,
+            final AnnouncementBook announcements,
             final SettingStore settings,
+            final ServerTrial trial,
+            final Supplier<Optional<SeasonMode>> mode,
+            final Clock clock,
+            final Scheduler scheduler) {
+        this(
+                agent,
+                updates,
+                nightly,
+                online,
+                resolve,
+                plugins,
+                messageOverrides,
+                adminBlocks,
+                documentStore,
+                announcements,
+                settings,
+                null,
+                List::of,
+                trial,
+                mode,
+                clock,
+                scheduler);
+    }
+
+    public StackApi(
+            final AgentClient agent,
+            final UpdateDirectory updates,
+            final Supplier<Nightly> nightly,
+            final ServicesApi online,
+            final @Nullable Supplier<AgentWire.Resolve> resolve,
+            final PluginsForward plugins,
+            final MessageOverrideStore messageOverrides,
+            final AdminBlockStore adminBlocks,
+            final DocumentStore documentStore,
+            final AnnouncementBook announcements,
+            final SettingStore settings,
+            final eu.nordtal.season.database.pack.@Nullable PublishedPackStore publishedPacks,
+            final Supplier<List<Npc>> npcs,
             final ServerTrial trial,
             final Supplier<Optional<SeasonMode>> mode,
             final Clock clock,
@@ -154,20 +207,31 @@ public final class StackApi implements AutoCloseable {
         this.driftRefresh = scheduler.serial();
         this.updates = updates;
         this.plugins = plugins;
-        this.settings = new SettingsApi(settings, agent, messageOverrides, trial);
+        final PackagedCatalog catalog = PackagedCatalog.cached(agent, clock, PACKAGED_CATALOG_TTL);
+        this.settings = new SettingsApi(settings, catalog, messageOverrides, trial);
         this.agent = agent;
         this.nightly = nightly;
-        this.documents = new DocumentsApi(agent, documentStore, settings, messageOverrides);
-        this.messages = new MessagesApi(agent, messageOverrides, settings, documents);
+        this.documents = new DocumentsApi(catalog, documentStore, settings, messageOverrides, adminBlocks);
+        this.messages = new MessagesApi(
+                catalog, messageOverrides, settings, documents, announcements::all, announcements::templates, npcs);
+        this.translationBlocks = new TranslationBlocksApi(adminBlocks, messages, documents);
         this.translationSearch = new TranslationSearch(messages, documents);
         this.disk = new DiskUsage(agent, scheduler, clock::instant);
         this.logFollows = new LogFollows(agent, scheduler);
-        this.serviceRows = new ServiceRows(agent, updates, online, mode);
+        this.topology = new Refreshed<>(agent::topology, TOPOLOGY_TTL, driftRefresh, clock::instant);
+        this.serviceRows = new ServiceRows(agent, this.topology::get, updates, online, mode);
         this.drift = new Refreshed<>(
                 () -> new Drift(agent.images(), clock.instant()), DRIFT_TTL, driftRefresh, clock::instant);
-        this.available = resolve == null ? null : new Refreshed<>(resolve, AVAILABLE_TTL, driftRefresh, clock::instant);
+        final Executor availableRefresh = scheduler.serial();
+        this.available =
+                resolve == null ? null : new Refreshed<>(resolve, AVAILABLE_TTL, availableRefresh, clock::instant);
         this.packProbe = PackProbe.web(Waiting.on(clock));
-        this.deadPack = new Refreshed<>(() -> deadPack(settings), PACK_TTL, driftRefresh, clock::instant);
+        this.deadPack = new Refreshed<>(() -> deadPack(publishedPacks), PACK_TTL, driftRefresh, clock::instant);
+    }
+
+    /** Marks the cached agent topology stale so the next read refreshes it in the background. */
+    public void invalidateTopology() {
+        topology.invalidate();
     }
 
     /** Returns the players online by service, read fresh. */
@@ -175,8 +239,8 @@ public final class StackApi implements AutoCloseable {
         return serviceRows.online();
     }
 
-    public void register(final JavalinConfig config, final Caller caller) {
-        Routes.register(this, config, caller);
+    public void register(final JavalinConfig config, final Caller caller, final EditorialWrites editorial) {
+        Routes.register(this, config, caller, editorial);
     }
 
     /** Returns the preview of {@code POST /api/message-preview}. */
@@ -189,9 +253,19 @@ public final class StackApi implements AutoCloseable {
         return documents;
     }
 
+    /** Returns the default Discord announcement channel per language tag from {@code discord-bot/access}. */
+    public Map<String, String> announcementChannels() {
+        return settings.announcementChannels();
+    }
+
     /** Returns a drawer of a game document as one plain line, as {@link DocumentsApi#plainLine} describes. */
     public Function<Map<String, Object>, String> plainLine(final String namespace, final String name) {
         return documents.plainLine(namespace, name);
+    }
+
+    /** Resolves building blocks and environment values in a plain-text template for {@code locale}. */
+    public String plainText(final java.util.Locale locale, final String text) {
+        return documents.plainText(locale, text);
     }
 
     /** Returns the preview of {@code POST /api/document-preview}. */
@@ -204,7 +278,7 @@ public final class StackApi implements AutoCloseable {
         live.watch(Topic.SERVICES, this::serviceTable);
         live.watch(Topic.HOST, this::hostNumbers);
         live.watch(Topic.TOPOLOGY, this::network);
-        live.watch(Topic.SETTINGS, settings::read);
+        live.watch(Topic.SETTINGS, settings::liveVersions);
     }
 
     public boolean agentReachable() {
@@ -239,7 +313,7 @@ public final class StackApi implements AutoCloseable {
     /** Returns the services of the network page from the labels of compose.yml, in file order. */
     NetworkMap network() {
         final List<NetworkBox> boxes = new ArrayList<>();
-        for (final AgentWire.Service service : agent.topology().services()) {
+        for (final AgentWire.Service service : topology.get().services()) {
             final AgentWire.Wiring wiring = service.wiring();
             if (wiring != null) {
                 boxes.add(new NetworkBox(
@@ -392,26 +466,84 @@ public final class StackApi implements AutoCloseable {
                 host.dockerDiskUnreadable());
     }
 
+    /**
+     * One backup archive on disk enriched with its {@code backup_archive} catalogue row when present.
+     *
+     * @param runId the run that saved this archive, or {@code null} if uncatalogued
+     * @param volume the logical volume name or {@code database}, or {@code null} if uncatalogued
+     * @param stopVerified whether the service stop before saving was verified, or {@code null} if uncatalogued
+     * @param tookMillis how long saving the archive took in milliseconds, or {@code null} if uncatalogued
+     */
+    public record BackupArchive(
+            String name,
+            long bytes,
+            String human,
+            Instant modified,
+            boolean partial,
+            @Nullable String restoresInto,
+            boolean offsite,
+            boolean inBackup,
+            @Nullable Long runId,
+            @Nullable String volume,
+            @Nullable Boolean stopVerified,
+            @Nullable Long tookMillis,
+            @Nullable String restoreName,
+            @Nullable List<String> restoreStops) {}
+
     List<AgentWire.Archive> archives() {
         return agent.archives();
+    }
+
+    /** Returns every archive on disk joined with its database catalogue metadata in one batch query. */
+    List<BackupArchive> backupCatalogue() {
+        final List<AgentWire.Archive> disk = agent.archives();
+        if (disk.isEmpty()) {
+            return List.of();
+        }
+        final Map<String, UpdateDirectory.CataloguedArchive> catalogue = updates.cataloguedArchives(
+                disk.stream().map(AgentWire.Archive::name).toList());
+        final AgentWire.Topology currentTopology = serviceRows.topology();
+        return disk.stream()
+                .map(archive -> {
+                    final UpdateDirectory.CataloguedArchive row = catalogue.get(archive.name());
+                    return new BackupArchive(
+                            archive.name(),
+                            archive.bytes(),
+                            archive.human(),
+                            archive.modified(),
+                            archive.partial(),
+                            archive.restoresInto(),
+                            archive.offsite(),
+                            archive.inBackup(),
+                            row == null ? null : row.runId(),
+                            row == null ? null : row.volume(),
+                            row == null ? null : row.stopVerified(),
+                            row == null ? null : row.tookMillis(),
+                            archive.restoresInto() == null ? null : restoreName(archive.restoresInto()),
+                            restoreStops(currentTopology, archive.restoresInto()));
+                })
+                .toList();
+    }
+
+    AgentWire.BackupSummary backupSummary() {
+        return agent.backupSummary();
     }
 
     /**
      * Streams one finished archive from the agent to the browser as a download.
      *
-     * @return the archive as the list has it, empty when it was pruned meanwhile
+     * @return the upstream {@code Content-Length} in bytes, or {@code null} when absent
      */
-    Optional<AgentWire.Archive> download(final Context ctx, final String name) {
-        final InputStream body = agent.archive(name);
+    @Nullable
+    Long download(final Context ctx, final String name) {
+        final WebClient.Stream archive = agent.openArchive(name);
         ctx.contentType("application/octet-stream");
         ctx.header("Content-Disposition", "attachment; filename=\"" + name + "\"");
-        // An archive pruned meanwhile has no length.
-        final Optional<AgentWire.Archive> listed = archives().stream()
-                .filter(archive -> archive.name().equals(name))
-                .findFirst();
-        listed.ifPresent(archive -> ctx.header("Content-Length", String.valueOf(archive.bytes())));
-        ctx.result(body);
-        return listed;
+        if (archive.contentLength() != null) {
+            ctx.header("Content-Length", String.valueOf(archive.contentLength()));
+        }
+        ctx.result(archive.body());
+        return archive.contentLength();
     }
 
     /** Writes the restore request for one finished archive after the caller has typed what it replaces. */
@@ -426,23 +558,54 @@ public final class StackApi implements AutoCloseable {
             throw new RequestRefused(400, ANSWER.backupUnfinished(name));
         }
         final Confirmation body = ctx.bodyAsClass(Confirmation.class);
-        if (body == null || !replaces.equals(body.confirm)) {
-            throw new RequestRefused(400, ANSWER.confirmRestore(replaces));
+        final String display = restoreName(replaces);
+        if (body == null || !(display.equals(body.confirm()) || replaces.equals(body.confirm()))) {
+            throw new RequestRefused(400, ANSWER.confirmRestore(display));
         }
+        final boolean backupFirst = "nordtal".equals(replaces) || !Boolean.FALSE.equals(body.backupFirst());
         final eu.nordtal.season.database.update.UpdateRequest written = updates.submit(
-                new eu.nordtal.season.database.inbox.StewardRequest.Restore(name), List.of(), actor, Duration.ZERO);
+                new eu.nordtal.season.database.inbox.StewardRequest.Restore(name, backupFirst ? null : false),
+                List.of(),
+                actor,
+                Duration.ZERO);
         log.info("restore submitted: archive={} request={}", name, written.id());
         Journaling.line(ctx, new JournalDetail.RestoreAsked(written.id(), name));
         ctx.status(202).json(new RestoreAsked(written.id(), written.kind(), name));
     }
 
+    private static final eu.nordtal.season.messages.Messages RESTORE_TEXTS =
+            eu.nordtal.season.messages.Messages.load("messages/steward");
+
+    private static @Nullable List<String> restoreStops(
+            final AgentWire.Topology topology, final @Nullable String target) {
+        if (target == null) {
+            return null;
+        }
+        return "nordtal".equals(target) ? topology.renewed(AgentWire.Renewal.RUN) : topology.usersOf(target);
+    }
+
+    private static String restoreName(final String target) {
+        if ("nordtal".equals(target)) {
+            return target;
+        }
+        final var texts = StewardTexts.TEXTS.steward();
+        final String volume = target.replaceFirst("^(?:[a-z0-9-]+_)?(?:mc-)?", "");
+        final boolean plugins = volume.endsWith("-plugins");
+        final String service = plugins ? volume.substring(0, volume.length() - "-plugins".length()) : volume;
+        final String label = RESTORE_TEXTS.format(
+                java.util.Locale.ENGLISH,
+                new eu.nordtal.season.messages.MessageRef("steward.service.name", Map.of("service", service)));
+        return plugins
+                ? RESTORE_TEXTS.format(java.util.Locale.ENGLISH, texts.backups().volumePlugins(label))
+                : label;
+    }
+
     /** The answer to {@code POST /api/backups/{name}/restore}. */
     public record RestoreAsked(long id, eu.nordtal.season.database.update.UpdateKind kind, String archive) {}
 
-    static final class Confirmation {
-        @Nullable
-        String confirm;
-    }
+    /** The body of {@code POST /api/backups/{name}/restore}. */
+    public record Confirmation(
+            @Nullable String confirm, @Nullable Boolean backupFirst) {}
 
     /** Returns the service table, the archives and the host numbers that the alerts read. */
     public StackReading stackReading() {
@@ -467,8 +630,11 @@ public final class StackApi implements AutoCloseable {
     }
 
     /** Returns the pack URL when it has not answered 200 for a minute, else empty. */
-    private Optional<String> deadPack(final SettingStore settings) {
-        final String url = PackState.read(settings).url();
+    private Optional<String> deadPack(final eu.nordtal.season.database.pack.@Nullable PublishedPackStore packs) {
+        if (packs == null) {
+            return Optional.empty();
+        }
+        final String url = PackState.read(packs).url();
         return url == null ? Optional.empty() : packProbe.dead(url);
     }
 
@@ -489,10 +655,8 @@ public final class StackApi implements AutoCloseable {
                         numbers.memoryTotalBytes());
     }
 
-    static final class ConsoleLine {
-        @Nullable
-        String command;
-    }
+    /** The body of {@code POST /api/services/{name}/console}. */
+    public record ConsoleLine(@Nullable String command) {}
 
     /** Types one line into a server's console through the agent. */
     void console(final String service, final String command, final eu.nordtal.season.common.id.Actor actor) {

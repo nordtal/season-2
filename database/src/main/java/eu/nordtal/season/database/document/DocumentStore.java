@@ -4,15 +4,13 @@ import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.notify.SignalHub;
 import eu.nordtal.season.messages.document.Document;
-import eu.nordtal.season.messages.document.Part;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
+import java.util.function.Predicate;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 
@@ -27,24 +25,14 @@ public interface DocumentStore {
         return new JdbiDocumentStore(dataSource);
     }
 
-    /** Passes the {@link #applied} documents of {@code namespaces} to {@code apply} on connect and on every change. */
+    /** Passes the stored documents of {@code namespaces} to {@code apply} on connect and on every change. */
     default void follow(
             final Collection<String> namespaces, final SignalHub hub, final Consumer<List<StoredDocument>> apply) {
-        hub.watch(Channel.MESSAGES, "the admins' documents", null, () -> applied(namespaces), apply);
+        hub.watch(Channel.MESSAGES, "the admins' documents", null, () -> documents(namespaces), apply);
     }
 
-    /** Returns the documents of {@code namespaces} as they are saved, each shared part they name by its name. */
+    /** Returns the documents of {@code namespaces} as they are saved. */
     List<StoredDocument> documents(Collection<String> namespaces);
-
-    /** Returns the documents of {@code namespaces} as a service draws them: each shared part they name in its place. */
-    default List<StoredDocument> applied(final Collection<String> namespaces) {
-        final Map<String, Part> shared =
-                sharedParts().stream().collect(Collectors.toMap(SharedPart::name, SharedPart::part));
-        return documents(namespaces).stream()
-                .map(stored -> new StoredDocument(
-                        stored.namespace(), stored.name(), stored.document().resolved(shared), stored.replaced()))
-                .toList();
-    }
 
     /**
      * Replaces an admin's document, keeps it as a version, and signals its namespace.
@@ -53,19 +41,31 @@ public interface DocumentStore {
      */
     void change(StoredDocument document, Actor actor);
 
-    /** Removes an admin's document, so the packaged one applies again, keeps that as a version, and signals. */
-    void remove(String namespace, String name, Actor actor);
-
-    /** Returns every shared part, by name. */
-    List<SharedPart> sharedParts();
-
     /**
-     * Replaces a shared part, or removes it where {@code part} is {@code null}, and signals {@link Channel#MESSAGES}.
-     * Every document that names it draws the new part from then on.
+     * Replaces an admin's document only when {@code expected} accepts the currently stored row (or {@code null}).
      *
-     * @throws IllegalArgumentException if the part shows an {@code upload://} image that is not stored
+     * @throws IllegalArgumentException if it shows an {@code upload://} image that is not stored
      */
-    void changeSharedPart(String name, @Nullable Part part, Actor actor);
+    default boolean change(
+            final StoredDocument document, final Actor actor, final Predicate<@Nullable StoredDocument> expected) {
+        final @Nullable StoredDocument current = documents(List.of(document.namespace())).stream()
+                .filter(existing -> existing.name().equals(document.name()))
+                .findFirst()
+                .orElse(null);
+        if (!expected.test(current)) {
+            return false;
+        }
+        change(document, actor);
+        return true;
+    }
+
+    /** Removes an admin's document, so the packaged one applies again, keeps that as a version, and signals. */
+    default void remove(final String namespace, final String name, final Actor actor) {
+        remove(namespace, name, actor, _ -> true);
+    }
+
+    /** Removes the override only when the current value satisfies the precondition. */
+    boolean remove(String namespace, String name, Actor actor, Predicate<@Nullable StoredDocument> expected);
 
     /** Returns every version of a document, the newest first. */
     List<Version> versions(String namespace, String name);
@@ -82,9 +82,6 @@ public interface DocumentStore {
             Objects.requireNonNull(document, "document");
         }
     }
-
-    /** A part an admin saved for reuse, which a document names to draw it in that place. */
-    record SharedPart(String name, Part part) {}
 
     /**
      * One save of a document.

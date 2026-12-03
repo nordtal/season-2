@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import type { Document, DocumentDraft, DocumentPart, DocumentView } from "@/lib/api"
+import type { Document, DocumentDraft, DocumentView } from "@/lib/api"
 import { resetDrafts } from "@/lib/drafts"
 import { setPendingTextJump } from "@/lib/settings-search"
 import { backend, documents, draw, listing, openItem, Page, text, view } from "@/pages/translations.fixtures"
@@ -213,10 +213,10 @@ async function openContribution(): Promise<HTMLElement> {
 const after = (first: Node, second: Node) =>
   Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
 
-/** Opens the folded text block that holds the title and returns the title's field. */
-function unfold(editor: HTMLElement): HTMLElement {
-  fireEvent.click(within(editor).getByRole("button", { name: /^Text block\s*Access$/ }))
-  return within(editor).getByDisplayValue("Access")
+/** Switches the first text block (which starts open) to source mode and returns the English title's field. */
+function unfold(editor: HTMLElement, value = "Access"): HTMLElement {
+  fireEvent.click(within(editor).getAllByRole("button", { name: "Source" })[0])
+  return within(editor).getByDisplayValue(value)
 }
 
 // Fifteen seconds, because an open editor draws every part with its pickers, which takes close to five on CI.
@@ -237,25 +237,27 @@ describe("an open document", { timeout: 15_000 }, () => {
     ).toBe("false")
     expect(unfold(editor)).toBeTruthy()
     expect(within(editor).getAllByLabelText("Required by the code").length).toBeGreaterThan(0)
-    expect(within(editor).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true)
+    expect(within(editor).queryByRole("button", { name: "Save" })).toBeNull()
   })
 
-  it("edits and previews one language at a time, picked with the language toggle", async () => {
+  it("edits both languages side by side and switches the docked preview with the language toggle", async () => {
     serve()
     draw(<Page />)
 
     const editor = await openContribution()
     const preview = previewPane()
-    unfold(editor)
+    const sources = within(editor).getAllByRole("button", { name: "Source" })
+    fireEvent.click(sources[0])
+    fireEvent.click(sources[1])
     expect(within(editor).queryByRole("radiogroup", { name: "Language" })).toBeNull()
+    expect(within(editor).getByDisplayValue("Access")).toBeTruthy()
+    expect(within(editor).getByDisplayValue("access-de")).toBeTruthy()
 
-    fireEvent.click(screen.getAllByRole("radio", { name: "DE" })[0])
-    expect(await within(editor).findByDisplayValue("access-de")).toBeTruthy()
-    expect(within(editor).queryByDisplayValue("Access")).toBeNull()
+    fireEvent.click(within(preview).getByRole("radio", { name: "DE" }))
     await waitFor(() => expect(within(preview).queryAllByText("access-de")).toHaveLength(1))
     expect(within(preview).queryAllByText("Access")).toHaveLength(0)
 
-    fireEvent.click(screen.getAllByRole("radio", { name: "EN" })[0])
+    fireEvent.click(within(preview).getByRole("radio", { name: "EN" }))
     await waitFor(() => expect(within(preview).queryAllByText("Access")).toHaveLength(1))
     expect(within(preview).queryAllByText("access-de")).toHaveLength(0)
   })
@@ -287,7 +289,7 @@ describe("an open document", { timeout: 15_000 }, () => {
     draw(<Page />)
 
     const card = await openItem("Donation", /^Discord/)
-    expect(within(card).getByText("Missing language")).toBeTruthy()
+    expect(within(card).getAllByText("Missing language").length).toBeGreaterThan(0)
     const row = screen.getByRole("button", { name: "Donation" })
     expect(within(row).getByLabelText("Missing language")).toBeTruthy()
   })
@@ -321,7 +323,7 @@ describe("an open document", { timeout: 15_000 }, () => {
     await waitFor(() => expect(saved).toHaveLength(1))
     expect(saved[0][0]).toBe("discord/contribution")
     expect(JSON.stringify(saved[0][1])).toContain('"en":"Support"')
-    expect(await within(screen.getByRole("article", { name: "Contribution" })).findByText("changed")).toBeTruthy()
+    expect(await within(screen.getByRole("article", { name: "Contribution" })).findByText("Changed")).toBeTruthy()
     expect(within(screen.getByRole("button", { name: "Contribution" })).getByLabelText("Changed")).toBeTruthy()
   })
 
@@ -342,8 +344,9 @@ describe("an open document", { timeout: 15_000 }, () => {
     draw(<Page />)
 
     const editor = await openContribution()
+    const card = screen.getByRole("article", { name: "Contribution" })
     fireEvent.change(unfold(editor), { target: { value: "Support" } })
-    const send = within(editor).getByRole("button", { name: "Send to me in Discord" })
+    const send = within(card).getByRole("button", { name: "Send to me in Discord" })
     fireEvent.click(send)
 
     await waitFor(() => expect(within(send).getByRole("status").textContent).toBe("Done"))
@@ -464,7 +467,7 @@ describe("an open document", { timeout: 15_000 }, () => {
       const editor = await screen.findByRole("region", { name: "Duel result title" })
       // The field draws the text as it looks, not its markup, and offers the game's glyphs; Discord's line styles are gone.
       expect(within(editor).queryByDisplayValue("<good>Won</good>")).toBeNull()
-      expect(within(editor).getAllByRole("button", { name: "Insert a glyph" })).toHaveLength(2)
+      expect(within(editor).getAllByRole("button", { name: "Insert a glyph" })).toHaveLength(4)
       expect(within(editor).queryByText("Plain")).toBeNull()
       fireEvent.click(within(editor).getAllByRole("button", { name: "Source" })[0])
       expect(within(editor).getByDisplayValue("<good>Won</good>")).toBeTruthy()
@@ -491,8 +494,8 @@ describe("an open document", { timeout: 15_000 }, () => {
     draw(<Page />)
 
     const opened = await openItem("Duel result title")
-    const part = within(opened).getByRole("button", { expanded: true, name: /Text/ }).closest("div.rounded-md")
-    expect(part?.className).toMatch(/\bborder\b/)
+    const list = within(opened).getByRole("button", { expanded: true, name: /Text/ }).closest("ol")
+    expect(list?.className).toMatch(/\bdivide-y\b/)
   })
 
   it("names the part's and the line's condition apart and keeps the source switch in the field's toolbar", async () => {
@@ -506,16 +509,15 @@ describe("an open document", { timeout: 15_000 }, () => {
         values: { aura: { kind: "number", example: "3" } },
       },
       { parts: [{ type: "TEXT", lines: [{ text: { en: "<good>Won</good>" } }] }] },
-      { game: true, services: ["smp"], named: { aura: { kind: "number", example: "3" } } },
+      { game: true, services: ["smp"] },
     )
     vi.stubGlobal("fetch", backend(texts, undefined, { documents: documents([title]), render: () => ({}) }))
     draw(<Page />)
 
     await openItem("Duel result title")
     const editor = await screen.findByRole("region", { name: "Duel result title" })
-    expect(within(editor).getByText("Part shown when")).toBeTruthy()
-    expect(within(editor).getByText("Line shown when")).toBeTruthy()
-    const toolbar = within(editor).getByRole("toolbar")
+    expect(within(editor).getAllByRole("button", { name: "Add condition" })).toHaveLength(2)
+    const toolbar = within(editor).getAllByRole("toolbar")[0]
     expect(within(toolbar).getByRole("button", { name: "Source" })).toBeTruthy()
     expect(within(toolbar).getByRole("button", { name: "Preview" })).toBeTruthy()
   })
@@ -542,7 +544,7 @@ describe("an open document", { timeout: 15_000 }, () => {
         ],
       },
       { parts: [{ type: "ITEM", slot: "owner", lines: [{ text: { en: "Owner" }, when: "known" }] }] },
-      { game: true, services: ["smp"], named: { loot: { kind: "number", example: "3" } } },
+      { game: true, services: ["smp"] },
     )
     vi.stubGlobal("fetch", backend(texts, undefined, { documents: documents([grave]), render: () => ({}) }))
     draw(<Page />)
@@ -575,113 +577,88 @@ describe("an open document", { timeout: 15_000 }, () => {
     )
     draw(<Page />)
 
-    await openItem("Tab footer")
-    const editor = await screen.findByRole("region", { name: "Tab footer" })
-    expect(within(editor).queryByRole("button", { name: "Send to me in Discord" })).toBeNull()
-    const show = within(editor).getByRole("button", { name: "Show in game to my player" })
+    const card = await openItem("Tab footer")
+    expect(within(card).queryByRole("button", { name: "Send to me in Discord" })).toBeNull()
+    const show = within(card).getByRole("button", { name: "Show in game to my player" })
     fireEvent.click(show)
 
     await waitFor(() => expect(within(show).getByRole("status").textContent).toBe("Done"))
     expect(asked[0]).toMatchObject({ declaration: { name: "tab-footer", shape: "TAB_LIST" }, language: "en" })
   })
 
-  it("saves a part as a shared part after showing each document it changes before and after", async () => {
-    const saved: [string, DocumentPart | null][] = []
+  it("excludes discord/announcement from Translations because it lives under Announcements", async () => {
+    const announcementDoc = view(
+      { name: "announcement", title: "Write announcement", area: "Announcements" },
+      { parts: [{ type: "TEXT", lines: [{ text: { en: "Base" } }] }] },
+    )
     vi.stubGlobal(
       "fetch",
-      backend(texts, undefined, {
-        documents: documents([contribution, modal]),
-        render: rendered,
-        sharedPartChanges: () => [
-          {
-            declaration: modal.declaration,
-            game: false,
-            before: modal.packaged,
-            after: modal.packaged,
-            problems: ["it does not place the input code"],
-          },
-        ],
-        saveSharedPart: (name, part) => {
-          saved.push([name, part])
-          return documents([contribution, modal], { sharedParts: part ? [{ name, part, documents: [] }] : [] })
-        },
-      }),
+      backend(texts, undefined, { documents: documents([announcementDoc, contribution]), render: rendered }),
     )
     draw(<Page />)
 
-    const editor = await openContribution()
-    // The last part is the row of buttons.
-    fireEvent.pointerDown(within(editor).getAllByRole("button", { name: "Shared part" }).at(-1)!, { button: 0 })
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Save as shared part" }))
-    const dialog = await screen.findByRole("dialog", { name: "Save as shared part" })
-    fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), { target: { value: "buttons" } })
-
-    expect(await within(dialog).findByText("it does not place the input code")).toBeTruthy()
-    expect(within(dialog).getByText("Before")).toBeTruthy()
-    expect(within(dialog).getByText("After")).toBeTruthy()
-    // A change the check refuses in any document saves nothing.
-    expect(within(dialog).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true)
-    expect(saved).toEqual([])
+    expect(await screen.findByRole("button", { name: "Contribution" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Write announcement" })).toBeNull()
   })
 
-  it("saves a shared part that no document refuses and makes the part name it", async () => {
-    const saved: [string, DocumentPart | null][] = []
-    vi.stubGlobal(
-      "fetch",
-      backend(texts, undefined, {
-        documents: documents([contribution, modal]),
-        render: rendered,
-        sharedPartChanges: () => [],
-        saveSharedPart: (name, part) => {
-          saved.push([name, part])
-          return documents([contribution, modal], { sharedParts: part ? [{ name, part, documents: [] }] : [] })
-        },
-      }),
-    )
-    draw(<Page />)
-
-    const editor = await openContribution()
-    fireEvent.pointerDown(within(editor).getAllByRole("button", { name: "Shared part" }).at(-1)!, { button: 0 })
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Save as shared part" }))
-    const dialog = await screen.findByRole("dialog", { name: "Save as shared part" })
-    fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), { target: { value: "buttons" } })
-    expect(await within(dialog).findByText("No saved documents use this shared part.")).toBeTruthy()
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }))
-
-    await waitFor(() => expect(saved).toEqual([["buttons", contribution.packaged.parts[1]]]))
-    expect(await within(editor).findByText("Shared part buttons")).toBeTruthy()
-  })
-
-  it("inserts a part that names a shared part from the menu that adds a part, and detaches it as a copy", async () => {
-    const links: DocumentPart = { type: "ROW", items: [{ link: "https://nordtal.eu/rules", label: { en: "Rules" } }] }
-    vi.stubGlobal(
-      "fetch",
-      backend(texts, undefined, {
-        documents: documents([contribution, modal], {
-          sharedParts: [{ name: "rule-links", part: links, documents: [] }],
-        }),
-        render: rendered,
-      }),
-    )
-    draw(<Page />)
-
-    const editor = await openContribution()
-    const adds = within(editor).getAllByRole("button", { name: "Add part" })
-    fireEvent.pointerDown(adds.at(-1)!, { button: 0 })
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Shared part rule-links" }))
-
-    expect(await within(editor).findByText("Shared part rule-links")).toBeTruthy()
-    // An added part starts open.
-    expect(within(editor).getByText(/Uses shared part rule-links\./)).toBeTruthy()
-
-    fireEvent.pointerDown(within(editor).getAllByRole("button", { name: "Shared part" }).at(-1)!, { button: 0 })
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Detach shared part" }))
-    await waitFor(() => expect(within(editor).queryByText("Shared part rule-links")).toBeNull())
-    expect(within(editor).queryByText(/Drawn from the shared part rule-links/)).toBeNull()
-  })
-
-  it("shows the packaged and the saved version side by side when a release changed the packaged one", async () => {
+  it("collapses Release updated into a compact banner with compare and keep actions", async () => {
     const written = { parts: [{ type: "TEXT" as const, lines: [{ text: { en: "Old access" } }] }] }
+    const saved: Document[] = []
+    vi.stubGlobal(
+      "fetch",
+      backend(texts, undefined, {
+        documents: documents([{ ...contribution, written, outdated: true }, modal]),
+        render: rendered,
+        saveDocument: (_, document) => {
+          saved.push(document)
+          return documents([{ ...contribution, written: document, outdated: false }, modal])
+        },
+      }),
+    )
+    draw(<Page />)
+
+    const editor = await openContribution()
+    const card = screen.getByRole("article", { name: "Contribution" })
+    expect(within(card).getByText("Changed")).toBeTruthy()
+    const banner = within(editor).getByRole("region", { name: "Release updated" })
+    expect(within(banner).queryByRole("heading", { name: "Packaged" })).toBeNull()
+    expect(within(banner).queryByRole("heading", { name: "Saved" })).toBeNull()
+
+    fireEvent.click(within(banner).getByRole("button", { name: "Compare with packaged" }))
+    expect(within(banner).getByRole("heading", { name: "Packaged" })).toBeTruthy()
+    expect(within(banner).getByRole("heading", { name: "Saved" })).toBeTruthy()
+
+    fireEvent.change(unfold(editor, "Old access"), { target: { value: "Edited access" } })
+    fireEvent.click(within(banner).getByRole("button", { name: "Keep my version" }))
+    await waitFor(() =>
+      expect(saved).toEqual([{ parts: [{ type: "TEXT", lines: [{ text: { en: "Edited access" } }] }] }]),
+    )
+    await waitFor(() => expect(within(editor).queryByRole("region", { name: "Release updated" })).toBeNull())
+  })
+
+  it("resets to packaged or dismisses the Release updated banner", async () => {
+    const written = { parts: [{ type: "TEXT" as const, lines: [{ text: { en: "Old access" } }] }] }
+    const reset: string[] = []
+    vi.stubGlobal(
+      "fetch",
+      backend(texts, undefined, {
+        documents: documents([{ ...contribution, written, outdated: true }, modal]),
+        render: rendered,
+        resetDocument: (path) => {
+          reset.push(path)
+          return documents([contribution, modal])
+        },
+      }),
+    )
+    draw(<Page />)
+
+    const editor = await openContribution()
+    const banner = within(editor).getByRole("region", { name: "Release updated" })
+    fireEvent.click(within(banner).getByRole("button", { name: "Reset to packaged" }))
+    await waitFor(() => expect(reset).toEqual(["discord/contribution"]))
+    await waitFor(() => expect(within(editor).queryByRole("region", { name: "Release updated" })).toBeNull())
+
+    cleanup()
     vi.stubGlobal(
       "fetch",
       backend(texts, undefined, {
@@ -690,13 +667,10 @@ describe("an open document", { timeout: 15_000 }, () => {
       }),
     )
     draw(<Page />)
-
-    const editor = await openContribution()
-    const card = screen.getByRole("article", { name: "Contribution" })
-    expect(within(card).getByText("changed")).toBeTruthy()
-    expect(within(card).getByText("Release updated")).toBeTruthy()
-    expect(within(editor).getByRole("heading", { name: "Packaged" })).toBeTruthy()
-    expect(within(editor).getByRole("heading", { name: "Saved" })).toBeTruthy()
+    const editor2 = await openContribution()
+    const banner2 = within(editor2).getByRole("region", { name: "Release updated" })
+    fireEvent.click(within(banner2).getByRole("button", { name: "Dismiss" }))
+    expect(within(editor2).queryByRole("region", { name: "Release updated" })).toBeNull()
   })
 
   it("names each change a release made to the saved document", async () => {
@@ -742,7 +716,7 @@ describe("a jump from the command palette", () => {
   it("opens the text in the language of the hit", async () => {
     serve()
     draw(<Page />)
-    await screen.findByRole("button", { name: /^Discord\s*\d/ })
+    await screen.findByRole("list", { name: "Translations" })
 
     setPendingTextJump({ id: "smp/welcome", language: "en" })
 
@@ -754,7 +728,7 @@ describe("a jump from the command palette", () => {
   it("opens a document in the language of the hit", async () => {
     serve()
     draw(<Page />)
-    await screen.findByRole("button", { name: /^Discord\s*\d/ })
+    await screen.findByRole("list", { name: "Translations" })
 
     setPendingTextJump({ id: "document:discord/contribution", language: "de" })
 
@@ -788,8 +762,7 @@ describe("a document's draft", { timeout: 15_000 }, () => {
     expect(within(row).getByLabelText("Unsaved")).toBeDefined()
     fireEvent.click(row)
     const editor = await screen.findByRole("region", { name: "Contribution" })
-    fireEvent.click(within(editor).getByRole("button", { name: /^Text block\s*Support$/ }))
-    expect(within(editor).getByDisplayValue("Support")).toBeDefined()
+    expect(within(editor).getAllByRole("textbox", { name: "English" })[0].textContent).toContain("Support")
 
     const leaving = new Event("beforeunload", { cancelable: true })
     window.dispatchEvent(leaving)

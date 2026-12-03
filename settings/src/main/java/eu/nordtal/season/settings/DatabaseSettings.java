@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
 /** Reads settings from the database.
@@ -60,9 +61,19 @@ public final class DatabaseSettings implements Settings {
     public <T> Setting<T> load(final Group<T> group) throws SettingsException {
         final String owner = group.network() ? SettingStore.NETWORK : service;
         final JsonObject defaults = defaultsOf(group);
-        final List<String> held = environment.applyTo(group, SpecJson.read(defaults, group.spec()));
+        final List<SettingStore.EnvOverride> held =
+                environment.applyDetailed(group, SpecJson.read(defaults, group.spec())).stream()
+                        .map(override ->
+                                new SettingStore.EnvOverride(override.path(), override.variable(), override.value()))
+                        .toList();
         try {
-            store.publish(owner, group.name(), SpecJson.schema(group.spec()), defaults.toString(), held, group.live());
+            if (!group.network() || SettingStore.STEWARD.equals(service)) {
+                store.publishDetailed(
+                        owner, group.name(), SpecJson.schema(group.spec()), defaults.toString(), held, group.live());
+            }
+            if (group.network()) {
+                store.reportConsumerDetailed(owner, group.name(), service, held);
+            }
         } catch (final RuntimeException unreachable) {
             throw new SettingsException(group.name() + ": not published: " + unreachable.getMessage(), unreachable);
         }
@@ -212,7 +223,7 @@ public final class DatabaseSettings implements Settings {
             values.set(after);
             if (refused) {
                 refused = false;
-                store.problem(owner, group.name(), null);
+                reportProblem(null);
             }
             return !SpecJson.GSON.toJsonTree(before).equals(SpecJson.GSON.toJsonTree(after));
         }
@@ -244,7 +255,15 @@ public final class DatabaseSettings implements Settings {
                     owner,
                     group.name(),
                     why.getMessage());
-            store.problem(owner, group.name(), why.getMessage());
+            reportProblem(why.getMessage());
+        }
+
+        private void reportProblem(final @Nullable String message) {
+            if (group.network()) {
+                store.consumerProblem(owner, group.name(), service, message);
+            } else {
+                store.problem(owner, group.name(), message);
+            }
         }
     }
 }

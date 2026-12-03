@@ -25,9 +25,16 @@ public record MessageEnvironment(Map<String, MessageContext> globals, ZoneId zon
 
     public static MessageEnvironment of(
             final String service, final SeasonContext season, final ZoneId zone, final Palette palette) {
+        return of(service, season, NetworkContext.NORDTAL, zone, palette);
+    }
+
+    public static MessageEnvironment of(
+            final String service,
+            final SeasonContext season,
+            final NetworkContext network,
+            final ZoneId zone,
+            final Palette palette) {
         return new MessageEnvironment(
-                Map.of("server", new ServiceContext(service), "season", season, "network", NetworkContext.NORDTAL),
-                zone,
-                palette);
+                Map.of("server", new ServiceContext(service), "season", season, "network", network), zone, palette);
     }
 }

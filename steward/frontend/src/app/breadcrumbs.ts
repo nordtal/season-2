@@ -3,7 +3,7 @@ import { useEffect } from "react"
 
 import type { Person } from "@/lib/api"
 import { useNpcDraft } from "@/lib/npc-drafts"
-import { usePeople } from "@/lib/queries"
+import { usePerson } from "@/lib/queries"
 import { useNpcs } from "@/lib/queries-npcs"
 import { t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
@@ -17,8 +17,11 @@ const SECTIONS = new Set([
   "services",
   "npcs",
   "translations",
+  "announcements",
   "users",
   "payments",
+  "operations",
+  "runs",
   "updates",
   "backups",
   "journal",
@@ -46,8 +49,8 @@ function npcId(pathname: string): string | undefined {
 
 /** How the page below a section that lists runs names the run in its path. */
 function runLabel(section: string | undefined, segment: string): string | undefined {
-  if (section === "updates") return t("steward.operations.run", { id: segment })
-  if (section === "backups") return t("steward.backups.backup", { id: segment })
+  if (section === "runs" || section === "updates" || section === "backups")
+    return t("steward.operations.run", { id: segment })
   return undefined
 }
 
@@ -63,6 +66,15 @@ export function breadcrumbsFor(pathname: string, people?: Person[], npc?: string
   for (const segment of segments) {
     href += `/${segment}`
     const known = SECTIONS.has(segment)
+    if (segment === "runs" && href === "/runs") {
+      crumbs.push({
+        label: t("steward.shell.page", { page: "operations" }),
+        href: "/operations",
+        search: { tab: "runs" },
+      })
+      section = segment
+      continue
+    }
     crumbs.push({
       label: known
         ? t("steward.shell.page", { page: segment })
@@ -95,9 +107,11 @@ function useNpcName(id: string | undefined): string | undefined {
 
 export function useCrumbs(): Crumb[] {
   const pathname = useRouterState({ select: (state) => state.location.pathname })
-  const people = usePeople(personId(pathname) !== undefined)
+  const openPerson = personId(pathname)
+  const person = usePerson(openPerson ?? "", openPerson !== undefined)
   const npc = useNpcName(npcId(pathname))
-  return breadcrumbsFor(pathname, people.data, npc)
+  const resolved = person.data === undefined ? undefined : person.data === null ? [] : [person.data.person]
+  return breadcrumbsFor(pathname, resolved, npc)
 }
 
 /** The brand `index.html` names the tab with, which the overview keeps. */

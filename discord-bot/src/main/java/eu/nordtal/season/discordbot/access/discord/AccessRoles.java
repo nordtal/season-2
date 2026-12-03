@@ -44,8 +44,9 @@ public final class AccessRoles {
     private static final int EXPIRED_LOOKBACK_HOURS = 48;
 
     private final JDA jda;
-    private final AccessSpec config;
-    private final GuildLanguages languages;
+    private final String guildId;
+    private final java.util.function.Supplier<AccessSpec> config;
+    private final java.util.function.Supplier<GuildLanguages> languages;
     private final GuildRoles roles;
     private final Withholding withholding;
     private final AccessDirectory access;
@@ -58,6 +59,7 @@ public final class AccessRoles {
 
     public AccessRoles(
             final JDA jda,
+            final String guildId,
             final AccessSpec config,
             final GuildLanguages languages,
             final GuildRoles roles,
@@ -67,8 +69,24 @@ public final class AccessRoles {
             final AdminLog admin,
             final Jdbi jdbi,
             final Clock clock) {
+        this(jda, guildId, () -> config, () -> languages, roles, withholding, access, documents, admin, jdbi, clock);
+    }
+
+    public AccessRoles(
+            final JDA jda,
+            final String guildId,
+            final java.util.function.Supplier<AccessSpec> config,
+            final java.util.function.Supplier<GuildLanguages> languages,
+            final GuildRoles roles,
+            final Withholding withholding,
+            final AccessDirectory access,
+            final DocumentRenderer documents,
+            final AdminLog admin,
+            final Jdbi jdbi,
+            final Clock clock) {
         this.clock = java.util.Objects.requireNonNull(clock, "clock");
         this.jda = jda;
+        this.guildId = guildId;
         this.config = config;
         this.languages = languages;
         this.roles = roles;
@@ -222,7 +240,7 @@ public final class AccessRoles {
      * The {@code expiry_notice} row is written first, so a crash loses one message instead of repeating all.
      */
     public void sweepExpiryNotices() {
-        final int leadHours = config.expiryReminderLeadDays() * 24;
+        final int leadHours = config.get().expiryReminderLeadDays() * 24;
 
         for (final AccessDeadline deadline : dao.endingWithin(leadHours)) {
             if (!claim(deadline, "SOON")) {
@@ -351,7 +369,7 @@ public final class AccessRoles {
 
     /** Returns the language's join channel as a mention, or an empty text where it has none. */
     private String joinChannel(final Locale locale) {
-        final String id = languages.forLocale(locale).linkChannelId();
+        final String id = languages.get().forLocale(locale).linkChannelId();
         return Configured.isSet(id) ? "<#" + id + ">" : "";
     }
 
@@ -363,7 +381,7 @@ public final class AccessRoles {
     public Optional<Member> member(final DiscordId discordId) {
         final Guild guild = guild();
         if (guild == null) {
-            throw new IllegalStateException("guild " + config.guildId() + " is not available to the"
+            throw new IllegalStateException("guild " + guildId + " is not available to the"
                     + " bot, so guild membership cannot be answered either way");
         }
         try {
@@ -381,9 +399,9 @@ public final class AccessRoles {
     }
 
     private Guild guild() {
-        final Guild guild = jda.getGuildById(config.guildId());
+        final Guild guild = jda.getGuildById(guildId);
         if (guild == null) {
-            log.error("discord server unavailable: guild={}", config.guildId());
+            log.error("discord server unavailable: guild={}", guildId);
         }
         return guild;
     }

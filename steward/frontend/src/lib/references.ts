@@ -1,4 +1,13 @@
-import type { ConfigReference, GameData, GameEntry, GameTag, GuildList, Person, ReferenceKind } from "@/lib/api"
+import type {
+  ConfigReference,
+  GameData,
+  GameEntry,
+  GameTag,
+  GuildList,
+  GuildRoleList,
+  Person,
+  ReferenceKind,
+} from "@/lib/api"
 import { message, t } from "@/lib/texts"
 import { sentenceOf } from "@/lib/words"
 
@@ -48,7 +57,14 @@ const REGISTRY: Partial<Record<ReferenceKind, string>> = {
 }
 
 /** The kinds that name no game registry, so the catalogue is not fetched for them. */
-const NOT_GAME = new Set<ReferenceKind>(["COLOUR", "DISCORD_CHANNEL", "DISCORD_USER"])
+const NOT_GAME = new Set<ReferenceKind>([
+  "COLOUR",
+  "DISCORD_CHANNEL",
+  "DISCORD_TEXT_CHANNEL",
+  "DISCORD_CATEGORY",
+  "DISCORD_ROLE",
+  "DISCORD_USER",
+])
 
 export function isGameReference(reference: ConfigReference): boolean {
   return !NOT_GAME.has(reference.to)
@@ -198,7 +214,13 @@ export function worldChoices(game: GameData | undefined, service: string | undef
   return { choices: worlds.map((world) => ({ id: world, name: world, icon: worldIcon(world) })), tags: [], tree: false }
 }
 
-export function guildChoices(list: GuildList | undefined): Choices {
+/** Discord channel types that accept messages via JDA `MessageChannel` (guild text and announcement channels). */
+const DISCORD_TEXT_CHANNEL_TYPES = new Set([0, 5])
+
+export function guildChoices(
+  list: GuildList | undefined,
+  kind: "DISCORD_CHANNEL" | "DISCORD_TEXT_CHANNEL" | "DISCORD_CATEGORY" = "DISCORD_CHANNEL",
+): Choices {
   if (!list)
     return {
       choices: [],
@@ -213,10 +235,14 @@ export function guildChoices(list: GuildList | undefined): Choices {
       tree: false,
       unavailable: list.reason ? message(list.reason) : t("steward.said.guild-not-listed"),
     }
-  /** A category is never a place where a message goes. */
   const choices = list.entries
-    .filter((entry) => entry.type !== 4)
+    .filter((entry) => {
+      if (kind === "DISCORD_CATEGORY") return entry.type === 4
+      if (kind === "DISCORD_TEXT_CHANNEL") return DISCORD_TEXT_CHANNEL_TYPES.has(entry.type)
+      return entry.type !== 4
+    })
     .map((entry): Choice => {
+      if (entry.type === 4) return { id: entry.id, name: entry.name }
       const voice = entry.type === 2 || entry.type === 13
       return {
         id: entry.id,
@@ -225,6 +251,28 @@ export function guildChoices(list: GuildList | undefined): Choices {
       }
     })
   return { choices, tags: [], tree: false }
+}
+
+export function guildRoleChoices(list: GuildRoleList | undefined): Choices {
+  if (!list)
+    return {
+      choices: [],
+      tags: [],
+      tree: false,
+      unavailable: t("steward.failure.loading"),
+    }
+  if (!list.available)
+    return {
+      choices: [],
+      tags: [],
+      tree: false,
+      unavailable: list.reason ? message(list.reason) : t("steward.said.guild-roles-not-listed"),
+    }
+  return {
+    choices: list.entries.map((entry) => ({ id: entry.name, name: entry.name })),
+    tags: [],
+    tree: false,
+  }
 }
 
 export function peopleChoices(people: Person[] | undefined): Choices {

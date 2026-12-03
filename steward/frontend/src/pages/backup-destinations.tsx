@@ -2,7 +2,8 @@ import { useEffect, useRef } from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { toast } from "sonner"
 
-import { errorMessage, type BackupAccount, type BackupDestinations, type BackupSeries } from "@/lib/api"
+import { type BackupAccount, type BackupDestinations, type BackupSeries } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import { bytes } from "@/lib/format"
 import {
   useAlerts,
@@ -73,19 +74,24 @@ function useGoogleResult() {
     const text = t("steward.backups.google-result", { result })
     if (result === "connected") toast.success(text)
     else toast.error(text)
-    void navigate({ to: "/backups", replace: true })
+    void navigate({ to: "/operations", search: { tab: "storage" }, replace: true })
   }, [result, navigate])
 }
 
 function Destinations({ destinations }: { destinations: BackupDestinations }) {
   const connected = destinations.accounts.filter((account) => account.connected)
+  const showSeries =
+    connected.length > 0 ||
+    destinations.series.some((series) => series.accountId !== undefined || series.lastError !== undefined)
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {destinations.series.map((series) => (
-          <SeriesCopy key={series.series} series={series} accounts={connected} />
-        ))}
-      </div>
+      {showSeries ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {destinations.series.map((series) => (
+            <SeriesCopy key={series.series} series={series} accounts={connected} />
+          ))}
+        </div>
+      ) : null}
       <Accounts destinations={destinations} />
     </div>
   )
@@ -104,8 +110,8 @@ function SeriesCopy({ series, accounts }: { series: BackupSeries; accounts: Back
         onValueChange={(value) =>
           choose
             .mutateAsync({ series: series.series, accountId: value === NONE ? null : value })
-            .then(() => toast.success(t("steward.backups.destination-saved")))
-            .catch((failure: unknown) => toast.error(errorMessage(failure)))
+            .then(() => notify.saved(t("steward.backups.destination-saved")))
+            .catch((failure: unknown) => notify.failed(failure))
         }
       >
         <SelectTrigger id={id} className="w-full">
@@ -164,7 +170,7 @@ function Accounts({ destinations }: { destinations: BackupDestinations }) {
             connect
               .mutateAsync()
               .then((start) => window.location.assign(start.authorizeUrl))
-              .catch((failure: unknown) => toast.error(errorMessage(failure)))
+              .catch((failure: unknown) => notify.failed(failure))
           }
         >
           {t("steward.backups.connect")}
@@ -225,7 +231,7 @@ function RecoveryButton({ accountId, series }: { accountId: string; series: stri
         recovery
           .mutateAsync({ accountId, series })
           .then((file) => save(file.name, file.text))
-          .catch((failure: unknown) => toast.error(errorMessage(failure)))
+          .catch((failure: unknown) => notify.failed(failure))
       }
     >
       {t("steward.backups.recovery", { series })}

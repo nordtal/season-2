@@ -14,6 +14,7 @@ const plugin = (over: Partial<ServicePlugin> = {}): ServicePlugin => ({
   fileName: "Chunky-Bukkit-1.5.3.jar",
   dataFolder: "Chunky",
   artifact: "chunky-pregenerator",
+  configFiles: [],
   ...over,
 })
 
@@ -73,6 +74,14 @@ describe("the version a row shows", () => {
     expect(texts({ fileName: "packetevents-spigot-2.14.0.jar", release: "0.16.1" })).toEqual([
       "jar 2.14.0",
       "release v0.16.1",
+    ])
+  })
+
+  it("strips any leading v from release values defensively", () => {
+    expect(texts({ fileName: "smp-0.80.0.jar", release: "v0.80.0" })).toEqual(["0.80.0"])
+    expect(texts({ fileName: "packetevents-spigot-2.14.0.jar", release: "vv0.80.0" })).toEqual([
+      "jar 2.14.0",
+      "release v0.80.0",
     ])
   })
 

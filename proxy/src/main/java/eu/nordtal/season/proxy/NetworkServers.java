@@ -1,11 +1,11 @@
 package eu.nordtal.season.proxy;
 
 import eu.nordtal.season.common.season.SeasonMode;
-import eu.nordtal.season.proxy.config.GateSpec;
+import eu.nordtal.season.proxy.config.GateServersSpec;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
-/** Names the waiting rooms and the server of each game mode. The names come from the {@code gate} group. */
+/** Names the waiting rooms and the server of each game mode. The names come from deploy environment settings. */
 public final class NetworkServers {
 
     private final String limbo;
@@ -20,8 +20,8 @@ public final class NetworkServers {
         this.smp = requireName("smp", smp);
     }
 
-    /** Reads the server names from the {@code gate} group. */
-    public static NetworkServers from(final GateSpec config) {
+    /** Reads the server names from deploy environment settings. */
+    public static NetworkServers from(final GateServersSpec config) {
         Objects.requireNonNull(config, "config");
         return new NetworkServers(
                 config.serverLimbo(), config.serverLimboStandby(), config.serverHungerGames(), config.serverSmp());

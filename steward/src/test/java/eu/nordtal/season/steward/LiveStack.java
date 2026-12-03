@@ -35,8 +35,8 @@ final class LiveStack {
             caddy         | ghcr.io/nordtal/caddy:3f8f98ea7eba      | healthy | P18DT12H | -     | 0   |   52 | 0.09 | caddy    |  2
             discord-bot   | ghcr.io/nordtal/discord-bot:0.80.0      | healthy | PT4H10M  | -     | 0   |  244 | 0.11 | jvm      |  4
             hunger-games  | ghcr.io/nordtal/minecraft:0.80.0        | exited  | P4D      | PT46H | 143 |    0 | 0.00 | minecraft| 40
-            limbo         | ghcr.io/nordtal/minecraft:0.80.0        | healthy | PT4H10M  | -     | 0   |  988 | 2.09 | minecraft| 24
-            limbo-standby | ghcr.io/nordtal/minecraft:0.80.0        | exited  | P2D      | PT4H  | 143 |    0 | 0.00 | minecraft|  8
+            limbo         | ghcr.io/nordtal/minecraft:0.80.0        | healthy | PT4H10M  | -     | 0   |  988 | 2.09 | limbo    | 24
+            limbo-standby | ghcr.io/nordtal/minecraft:0.80.0        | exited  | P2D      | PT4H  | 143 |    0 | 0.00 | limbo    |  8
             migrate       | ghcr.io/nordtal/steward-agent:0.80.0    | exited  | PT4H12M  | PT4H  | 0   |    0 | 0.00 | migrate  |  1
             postgres      | postgres:17-alpine                      | healthy | PT18H30M | -     | 0   |  286 | 0.00 | postgres | 64
             proxy         | ghcr.io/nordtal/minecraft:0.80.0        | healthy | PT4H10M  | -     | 0   |  768 | 1.18 | proxy    | 12
@@ -54,37 +54,40 @@ final class LiveStack {
      */
     private static final JsonObject DEFINITIONS = JsonParser.parseString("""
             {"caddy": {"restart": "unless-stopped", "labels": {"eu.nordtal.renew": "after",
-               "eu.nordtal.section": "Entry", "eu.nordtal.entry": "true", "eu.nordtal.reaches": "steward"}},
+               "eu.nordtal.section": "Entry", "eu.nordtal.group": "infrastructure", "eu.nordtal.entry": "true",
+               "eu.nordtal.reaches": "steward"}},
              "discord-bot": {"restart": "unless-stopped", "labels": {"eu.nordtal.renew": "run",
-               "eu.nordtal.section": "Discord", "eu.nordtal.stores-in": "postgres",
+               "eu.nordtal.section": "Discord", "eu.nordtal.group": "game", "eu.nordtal.stores-in": "postgres",
                "eu.nordtal.secrets": "NORDTAL_BOT_TOKEN"}},
              "hunger-games": {"restart": "unless-stopped", "labels": {"eu.nordtal.server": "paper",
                "eu.nordtal.plugins": "hunger-games voicechat?", "eu.nordtal.renew": "run",
                "eu.nordtal.console": "true", "eu.nordtal.backup": "stop", "eu.nordtal.section": "Paper",
-               "eu.nordtal.stores-in": "postgres"}},
+               "eu.nordtal.group": "game", "eu.nordtal.stores-in": "postgres"}},
              "limbo": {"restart": "unless-stopped", "labels": {"eu.nordtal.server": "paper",
                "eu.nordtal.plugins": "limbo", "eu.nordtal.renew": "run", "eu.nordtal.console": "true",
-               "eu.nordtal.section": "Paper", "eu.nordtal.stores-in": "postgres"}},
+               "eu.nordtal.section": "Paper", "eu.nordtal.group": "game", "eu.nordtal.stores-in": "postgres"}},
              "limbo-standby": {"restart": "unless-stopped", "labels": {"eu.nordtal.standby-of": "limbo"}},
              "migrate": {"restart": "no"},
              "postgres": {"restart": "unless-stopped", "labels": {"eu.nordtal.renew": "last",
-               "eu.nordtal.section": "Database"}},
+               "eu.nordtal.section": "Database", "eu.nordtal.group": "infrastructure"}},
              "proxy": {"restart": "unless-stopped", "labels": {"eu.nordtal.server": "velocity",
                "eu.nordtal.plugins": "proxy voicechat-velocity?", "eu.nordtal.renew": "run",
-               "eu.nordtal.console": "true", "eu.nordtal.section": "Entry", "eu.nordtal.entry": "true",
-               "eu.nordtal.reaches": "smp hunger-games limbo", "eu.nordtal.stores-in": "postgres"}},
+               "eu.nordtal.console": "true", "eu.nordtal.section": "Entry", "eu.nordtal.group": "network",
+               "eu.nordtal.entry": "true", "eu.nordtal.reaches": "smp hunger-games limbo",
+               "eu.nordtal.stores-in": "postgres"}},
              "proxy-standby": {"restart": "unless-stopped", "labels": {"eu.nordtal.standby-of": "proxy"}},
              "smp": {"restart": "unless-stopped", "labels": {"eu.nordtal.server": "paper",
                "eu.nordtal.plugins": "smp packetevents=packetevents-spigot voicechat? prism=prism-paper? nbtapi=item-nbt-api-plugin?",
                "eu.nordtal.renew": "run", "eu.nordtal.console": "true", "eu.nordtal.backup": "stop",
-               "eu.nordtal.section": "Paper", "eu.nordtal.stores-in": "postgres"}},
+               "eu.nordtal.section": "Paper", "eu.nordtal.group": "game", "eu.nordtal.stores-in": "postgres"}},
              "steward": {"restart": "unless-stopped", "labels": {"eu.nordtal.renew": "run",
-               "eu.nordtal.section": "Steward", "eu.nordtal.reaches": "steward-agent steward-bunq",
-               "eu.nordtal.stores-in": "postgres",
+               "eu.nordtal.section": "Steward", "eu.nordtal.group": "infrastructure",
+               "eu.nordtal.reaches": "steward-agent steward-bunq", "eu.nordtal.stores-in": "postgres",
                "eu.nordtal.secrets": "NORDTAL_STEWARD_WEB_DISCORD_CLIENT_SECRET NORDTAL_STEWARD_WEB_WEB_PUSH_PRIVATE_KEY NORDTAL_STEWARD_WEB_TOTP_KEY"}},
-             "steward-agent": {"restart": "unless-stopped", "labels": {"eu.nordtal.section": "Steward"}},
+             "steward-agent": {"restart": "unless-stopped", "labels": {"eu.nordtal.section": "Steward",
+               "eu.nordtal.group": "infrastructure"}},
              "steward-bunq": {"restart": "unless-stopped", "labels": {"eu.nordtal.renew": "run",
-               "eu.nordtal.section": "Steward"}}}
+               "eu.nordtal.section": "Steward", "eu.nordtal.group": "infrastructure"}}}
             """).getAsJsonObject();
 
     /** The volumes a backup saves, by the server that mounts each. */
@@ -116,6 +119,13 @@ final class LiveStack {
                             "[02:19:48 INFO]: Saving the game (this may take a moment!)",
                             "[02:19:48 INFO]: Saved the game",
                             "[02:24:02 INFO]: There are 2 of a max of 40 players online: hmtill, ohEffi"),
+            "limbo",
+                    List.of(
+                            "[02:11:03 INFO]: Done (6.418s)! For help, type \"help\"",
+                            "[02:11:04 INFO]: [limbo] Enabling limbo v0.80.0",
+                            "[02:11:05 INFO]: [limbo] Waiting room ready at spawn (0, 64, 0)",
+                            "[02:14:29 INFO]: hmtill joined the waiting room",
+                            "[02:14:32 INFO]: [limbo] Transferred hmtill to smp"),
             "proxy",
                     List.of(
                             "[02:11:02 INFO]: Booting up Velocity 4.0.0-SNAPSHOT...",

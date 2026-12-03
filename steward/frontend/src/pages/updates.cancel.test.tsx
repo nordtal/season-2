@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import type { Mock } from "vitest"
 import { toast } from "sonner"
 
-import { UpdatesPage } from "@/pages/updates"
+import { OperationsHub, operationsSearch } from "@/pages/operations-hub"
 import type { Run } from "@/lib/api"
 import { urlOf } from "@/lib/query-fixtures"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -84,13 +84,18 @@ const nothing = () => null
 function draw() {
   const root = createRootRoute()
   const routeTree = root.addChildren([
-    createRoute({ getParentRoute: () => root, path: "/updates", component: UpdatesPage }),
-    createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
+    createRoute({
+      getParentRoute: () => root,
+      path: "/operations",
+      component: OperationsHub,
+      validateSearch: operationsSearch,
+    }),
+    createRoute({ getParentRoute: () => root, path: "/runs/$id", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/services/$name", component: nothing }),
   ])
   const router = createRouter({
     routeTree,
-    history: createMemoryHistory({ initialEntries: ["/updates"] }),
+    history: createMemoryHistory({ initialEntries: ["/operations?tab=runs"] }),
   })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
@@ -125,8 +130,8 @@ describe("the Cancel is on the row, and only while there is something to cancel"
     expect(cancelButtons()).toHaveLength(1)
   })
 
-  it("is there for the row entered for tonight", async () => {
-    const tonight = new Date(Date.now() + 6 * 3600_000).toISOString()
+  it("is there for a queued run whose scheduled time already passed", async () => {
+    const tonight = new Date(Date.now() - 6 * 3600_000).toISOString()
     vi.stubGlobal("fetch", backend([run({ scheduledFor: tonight })]))
     draw()
 
@@ -178,6 +183,7 @@ describe("pressing it asks the backend at once", () => {
       const cancel = fetchMock.mock.calls.find((call) => urlOf(call[0]) === "/api/updates/cancel")
       expect(cancel).toBeTruthy()
       expect(cancel?.[1]?.method).toBe("POST")
+      expect(cancel?.[1]?.body).toBe(JSON.stringify({ runId: 79 }))
     })
   })
 

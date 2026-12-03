@@ -1,6 +1,6 @@
 import { CursorClickIcon, SpinnerIcon, XIcon } from "@/components/ui/icons"
 import { useQuery, type UseQueryResult } from "@tanstack/react-query"
-import type { ReactNode } from "react"
+import { createContext, use, type ReactNode } from "react"
 
 import { api, type CaptureReadiness } from "@/lib/api"
 import { RECONCILE } from "@/lib/live"
@@ -109,7 +109,31 @@ export function CaptureSessionControls({
   )
 }
 
-/** Shows why the admin's player cannot capture right now, omitted when ready or disabled. */
+/** True inside a workspace that already surfaces the capture readiness notice once at the top. */
+export const CaptureNoticeHoistedContext = createContext(false)
+
+/** Renders the in-game capture readiness notice once per workspace and suppresses duplicate per-button notes inside. */
+export function CaptureNoticeScope({ children }: { children: ReactNode }) {
+  const readiness = useCaptureReadiness()
+  const blocked = captureBlockedBy(readiness.data)
+  return (
+    <CaptureNoticeHoistedContext value={true}>
+      {blocked !== null ? (
+        <div
+          role="status"
+          className="rounded-md border border-border bg-card px-3 py-2 text-caption text-muted-foreground"
+        >
+          {blocked}
+        </div>
+      ) : null}
+      {children}
+    </CaptureNoticeHoistedContext>
+  )
+}
+
+/** Shows why the admin's player cannot capture right now, omitted when ready, disabled, or hoisted to the workspace. */
 export function CaptureBlockedNote({ blocked, disabled }: { blocked: string | null; disabled: boolean }) {
+  const hoisted = use(CaptureNoticeHoistedContext)
+  if (hoisted) return null
   return blocked !== null && !disabled ? <p className="text-xs text-muted-foreground">{blocked}</p> : null
 }

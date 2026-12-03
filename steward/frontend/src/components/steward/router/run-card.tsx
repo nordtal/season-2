@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { Link } from "@tanstack/react-router"
 
-import type { Router, Run, SeasonMode } from "@/lib/api"
+import type { Router, Run, SeasonMode, Service } from "@/lib/api"
 import { time } from "@/lib/format"
 import { useRunLock } from "@/lib/run-lock"
 import { runPath } from "@/lib/run-path"
@@ -43,7 +43,15 @@ function useSecond(on: boolean): number {
 }
 
 /** The last mode switch on a card of its own under the game mode, so a long run never stretches the row above. */
-export function RunCard({ router, className }: { router: Router; className?: string }) {
+export function RunCard({
+  router,
+  services = [],
+  className,
+}: {
+  router: Router
+  services?: readonly Service[]
+  className?: string
+}) {
   const state = switchState(router)
   const last = router.lastSwitch
   const now = useSecond(state === "running")
@@ -57,7 +65,7 @@ export function RunCard({ router, className }: { router: Router; className?: str
           <RunHead run={run} state={state} now={now} />
           {state === "queued" && cancellable(run, new Date(now)) ? <CancelButton run={run} /> : null}
         </div>
-        {state === "failed" ? <Retry router={router} target={last.target} /> : null}
+        {state === "failed" ? <Retry router={router} target={last.target} services={services} /> : null}
         {state === "done" ? (
           <Finished run={run} target={last.target} />
         ) : state === "running" || state === "failed" ? (
@@ -95,7 +103,7 @@ function RunHead({ run, state, now }: { run: Run; state: Exclude<SwitchState, "n
 }
 
 /** After a failed switch: the same switch again, or the switch back to the mode it left. */
-function Retry({ router, target }: { router: Router; target: SeasonMode }) {
+function Retry({ router, target, services }: { router: Router; target: SeasonMode; services: readonly Service[] }) {
   const lock = useRunLock()
   const [open, setOpen] = useState<SeasonMode | null>(null)
   const busy = lock.locked ? t("steward.router.switch-busy") : undefined
@@ -112,6 +120,7 @@ function Retry({ router, target }: { router: Router; target: SeasonMode }) {
       <SwitchDialog
         router={router}
         target={open ?? target}
+        services={services}
         open={open !== null}
         onOpenChange={(next) => setOpen(next ? (open ?? target) : null)}
       />

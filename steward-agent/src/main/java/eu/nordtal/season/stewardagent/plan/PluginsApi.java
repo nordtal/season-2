@@ -9,6 +9,7 @@ import eu.nordtal.season.stewardagent.plugin.ManagedPlugin;
 import eu.nordtal.season.stewardagent.plugin.PluginDirectory;
 import eu.nordtal.season.stewardagent.source.Modrinth;
 import eu.nordtal.season.stewardagent.source.RemoteFile;
+import eu.nordtal.season.stewardagent.source.Versions;
 import io.javalin.http.BadGatewayResponse;
 import io.javalin.http.BadRequestResponse;
 import io.javalin.http.ConflictResponse;
@@ -103,12 +104,22 @@ public final class PluginsApi {
         rows.addAll(notYetInstalledRows(added, claimed));
         rows.sort(Comparator.comparing(row -> row.name.toLowerCase(java.util.Locale.ROOT)));
 
+        final Map<String, List<String>> configsByFolder = volumesRoot != null && installed.mounted()
+                ? PluginFiles.pathsByFolder(volumesRoot.resolve(service.name()).resolve(Installation.PLUGINS))
+                : Map.of();
+        final List<AgentWire.Plugin> withConfigs = rows.stream()
+                .map(PluginRow::wire)
+                .map(row -> row.group() == AgentWire.PluginGroup.NORDTAL || row.dataFolder() == null
+                        ? row
+                        : row.withConfigFiles(configsByFolder.getOrDefault(row.dataFolder(), List.of())))
+                .toList();
+
         return new AgentWire.Plugins(
                 service.name(),
                 service.kind().modrinthLoader(),
                 gameVersion,
                 installed.mounted(),
-                noteReleases(rows.stream().map(PluginRow::wire).toList(), plugins.releases(service.name())));
+                noteReleases(withConfigs, plugins.releases(service.name())));
     }
 
     private List<PluginRow> installedRows(
@@ -219,7 +230,13 @@ public final class PluginsApi {
      */
     static List<AgentWire.Plugin> noteReleases(final List<AgentWire.Plugin> rows, final Map<String, String> releases) {
         return rows.stream()
-                .map(row -> row.fileName() == null ? row : row.released(releases.get(row.fileName())))
+                .map(row -> {
+                    if (row.fileName() == null) {
+                        return row;
+                    }
+                    final @Nullable String tag = releases.get(row.fileName());
+                    return row.released(tag == null ? null : Versions.stripTagPrefix(tag));
+                })
                 .toList();
     }
 
@@ -269,7 +286,8 @@ public final class PluginsApi {
                     added,
                     addedBy,
                     iconUrl,
-                    pageUrl);
+                    pageUrl,
+                    List.of());
         }
     }
 

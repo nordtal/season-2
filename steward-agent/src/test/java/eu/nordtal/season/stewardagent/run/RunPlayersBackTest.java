@@ -16,7 +16,6 @@ import eu.nordtal.season.database.update.UpdateStatus;
 import eu.nordtal.season.settings.Database;
 import eu.nordtal.season.settings.DatabaseSpec;
 import eu.nordtal.season.stewardagent.config.RunSpec;
-import eu.nordtal.season.stewardagent.config.RunSpec.BackupSpec;
 import eu.nordtal.season.stewardagent.schema.Schema;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -382,18 +381,6 @@ class RunPlayersBackTest {
     }
 
     private static RunSpec defaults() {
-        return new RunSpec() {
-
-            @Override
-            public BackupSpec backup() {
-                return new BackupSpec() {
-
-                    @Override
-                    public RetentionSpec retention() {
-                        return new RetentionSpec() {};
-                    }
-                };
-            }
-        };
+        return new RunSpec() {};
     }
 }

@@ -55,6 +55,9 @@ class NothingIsGermanTest {
             "MessageBundlesTest.java",
             "MessagesApiIntegrationTest.java",
             "PluginNamesIntegrationTest.java",
+            "StewardPreviewContent.java",
+            "StewardPreviewJars.java",
+            "TranslationBlocksApiIntegrationTest.java",
             "TranslationSearchTest.java");
 
     private static final Pattern WORD = Pattern.compile("[A-Za-zÄÖÜäöüß]{3,}");

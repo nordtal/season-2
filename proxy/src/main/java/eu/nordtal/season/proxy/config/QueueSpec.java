@@ -13,7 +13,7 @@ public interface QueueSpec {
 
     /** The seconds between two players let onto {@code smp}. */
     @Order(1)
-    @Name("SMP interval (seconds)")
+    @Name("SMP interval")
     @Key("smp-interval-seconds")
     @Positive
     @Explain("One player goes onto the SMP per interval; too low and a full return lags the server, too high and the"

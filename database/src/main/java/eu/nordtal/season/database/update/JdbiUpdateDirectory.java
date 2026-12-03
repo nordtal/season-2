@@ -14,9 +14,14 @@ import eu.nordtal.season.database.inbox.StewardRequest;
 import eu.nordtal.season.messages.Refused;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import javax.sql.DataSource;
 import org.jdbi.v3.core.Jdbi;
@@ -114,6 +119,18 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
     }
 
     @Override
+    public Map<Long, List<String>> scopesOf(final Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        final Map<Long, List<String>> grouped = new HashMap<>();
+        for (final UpdateDao.ScopeRow row : dao.scopes(ids.toArray(Long[]::new))) {
+            grouped.computeIfAbsent(row.run(), ignored -> new ArrayList<>()).add(row.service());
+        }
+        return grouped;
+    }
+
+    @Override
     public List<ServiceHold> holds() {
         return dao.holds();
     }
@@ -139,8 +156,32 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
     }
 
     @Override
+    public Optional<UpdateRequest> lastFailed(final String service) {
+        return dao.lastFailed(service);
+    }
+
+    @Override
     public List<UpdateRequest> recent(final int limit) {
         return dao.recent(Math.max(1, limit));
+    }
+
+    @Override
+    public List<UpdateRequest> recent(final Set<UpdateKind> kinds, final @Nullable Long before, final int limit) {
+        final String @Nullable [] names =
+                kinds.isEmpty() ? null : kinds.stream().map(Enum::name).toArray(String[]::new);
+        return dao.recentFiltered(names, before, Math.max(1, limit));
+    }
+
+    @Override
+    public boolean hasRunSince(final UpdateKind kind, final Instant since) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(since, "since");
+        return dao.hasRunSince(kind.name(), since);
+    }
+
+    @Override
+    public Map<String, CataloguedArchive> cataloguedArchives(final Collection<String> files) {
+        return recorder.cataloguedArchives(files);
     }
 
     @Override
@@ -209,7 +250,12 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
 
     @Override
     public Optional<UpdateRequest> cancelCountdown() {
-        return dao.cancelCountdown().map(this::run);
+        return dao.cancelCountdown(null).map(this::run);
+    }
+
+    @Override
+    public Optional<UpdateRequest> cancelCountdown(final long id) {
+        return dao.cancelCountdown(id).map(this::run);
     }
 
     @Override
@@ -225,6 +271,11 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
     @Override
     public Optional<UpdateRequest> lastStartedSwitch() {
         return dao.lastStartedSwitch();
+    }
+
+    @Override
+    public Optional<UpdateRequest> lastHandStart(final String service, final @Nullable Instant since) {
+        return dao.lastHandStart(Objects.requireNonNull(service, "service"), since);
     }
 
     @Override
@@ -291,6 +342,11 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
     @Override
     public RunRecord recordOf(final long run) {
         return recorder.record(run);
+    }
+
+    @Override
+    public Map<Long, List<RunStep.Row>> stepSummariesOf(final Collection<Long> ids) {
+        return recorder.stepSummaries(ids);
     }
 
     @Override

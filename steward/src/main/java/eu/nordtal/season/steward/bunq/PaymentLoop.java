@@ -17,6 +17,7 @@ public final class PaymentLoop implements AutoCloseable {
     private final Scheduler scheduler;
     private final ReentrantLock running = new ReentrantLock();
     private Scheduler.@Nullable Task polling;
+    private @Nullable Duration interval;
 
     PaymentLoop(final Runnable work, final Scheduler scheduler) {
         this.work = work;
@@ -26,8 +27,21 @@ public final class PaymentLoop implements AutoCloseable {
     public static PaymentLoop start(final Payments payments, final Duration poll, final Scheduler scheduler) {
         final PaymentLoop loop = new PaymentLoop(payments::pass, scheduler);
         // The first pass handles work left from the previous container.
+        loop.interval = poll;
         loop.polling = scheduler.every(Duration.ZERO, poll, loop::pass);
         return loop;
+    }
+
+    /** Reschedules the periodic poll when the configured interval changes. */
+    public synchronized void reschedule(final Duration poll) {
+        if (poll.equals(interval)) {
+            return;
+        }
+        if (polling != null) {
+            polling.cancel();
+        }
+        interval = poll;
+        polling = scheduler.every(poll, poll, this::pass);
     }
 
     public void listen(final SignalHub signals) {
@@ -47,7 +61,7 @@ public final class PaymentLoop implements AutoCloseable {
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
         if (polling != null) {
             polling.cancel();
         }

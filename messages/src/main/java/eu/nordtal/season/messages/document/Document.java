@@ -3,11 +3,9 @@ package eu.nordtal.season.messages.document;
 import eu.nordtal.season.common.json.Json;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
-import org.jspecify.annotations.Nullable;
 
 /** One output of a module as a reader sees it: a tree of parts with every text in every language. */
 public record Document(List<Part> parts) {
@@ -54,27 +52,6 @@ public record Document(List<Part> parts) {
         final Set<String> languages = new TreeSet<>();
         texts().forEach(text -> languages.addAll(text.languages().keySet()));
         return languages;
-    }
-
-    /** Returns the name of every shared part the document names, itself or through another of {@code shared}. */
-    public Set<String> sharedParts(final Map<String, Part> shared) {
-        final Set<String> names = new TreeSet<>();
-        final List<Part> parts = allParts();
-        for (int at = 0; at < parts.size(); at++) {
-            final @Nullable String name = parts.get(at).shared();
-            final @Nullable Part saved = name == null ? null : shared.get(name);
-            if (name != null && names.add(name) && saved != null) {
-                saved.collect(parts);
-            }
-        }
-        return names;
-    }
-
-    /** Returns the document with each shared part of {@code shared} it names drawn in its place. */
-    public Document resolved(final Map<String, Part> shared) {
-        return new Document(parts.stream()
-                .flatMap(part -> part.resolved(shared, Set.of()).stream())
-                .toList());
     }
 
     public static Document decode(final String json) {

@@ -24,9 +24,8 @@ public final class WebPushSender implements PushSender {
     }
 
     /** Returns the VAPID keypair, or {@code null} without {@code web-push}. Exactly one blank key is refused. */
-    public static @Nullable VapidKeys keysOf(final WebSpec.WebPushSpec webPush) {
+    public static @Nullable VapidKeys keysOf(final WebSpec.WebPushSpec webPush, final String privateKey) {
         final String publicKey = webPush.publicKey();
-        final String privateKey = webPush.privateKey();
         if (publicKey.isBlank() && privateKey.isBlank()) {
             return null;
         }

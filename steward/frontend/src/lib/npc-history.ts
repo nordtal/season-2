@@ -7,23 +7,6 @@ import { readNpcDraft, setNpcDraft } from "@/lib/npc-drafts"
 import { keys } from "@/lib/query-keys"
 import { requestsOf } from "@/components/steward/npc/preview"
 
-/** Matches Tailwind's `md` breakpoint (768px) so the canvas stays a canvas beside the icon rail. */
-const DESKTOP_CANVAS_QUERY = "(min-width: 48rem)"
-
-export function useIsDesktopCanvas(): boolean {
-  const [desktop, setDesktop] = useState(() =>
-    typeof window === "undefined" ? true : window.matchMedia(DESKTOP_CANVAS_QUERY).matches,
-  )
-  useEffect(() => {
-    const media = window.matchMedia(DESKTOP_CANVAS_QUERY)
-    const update = () => setDesktop(media.matches)
-    update()
-    media.addEventListener("change", update)
-    return () => media.removeEventListener("change", update)
-  }, [])
-  return desktop
-}
-
 /** Preview open state: persisted on desktop, collapsed by default in narrow dialogs and sheets. */
 export function usePreviewOpen(isDesktop: boolean): [boolean, () => void] {
   const [desktopOpen, setDesktopOpen] = useState(() => {
@@ -74,7 +57,7 @@ export function isCanvasShortcutTarget(target: EventTarget | null): boolean {
 /** Every text of the NPC as the panel measures it: the names, and each step's text and answers, in both languages. */
 export function everyNpcText(npc: Npc): NpcTextMeasureRequest[] {
   return LANGUAGES.flatMap((language) => [
-    { text: npc.name[language], kind: "NAME" as const, answers: 0 },
+    { text: npc.name[language], kind: "NAME" as const, answers: 0, language },
     ...npc.dialogue.steps.flatMap((step) => requestsOf(npc, step, language).slice(1)),
   ]).filter((request) => request.text !== "")
 }

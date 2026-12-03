@@ -9,6 +9,7 @@ import eu.nordtal.season.database.update.UpdateStatus;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.settings.Database;
 import eu.nordtal.season.stewardagent.apply.ApplyResult;
+import eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec;
 import eu.nordtal.season.stewardagent.config.RunSpec;
 import eu.nordtal.season.stewardagent.plan.Change;
 import eu.nordtal.season.stewardagent.plan.UpdatePlan;
@@ -38,6 +39,7 @@ public final class Bootstrap {
 
     public static void installMissing(
             final RunSpec config,
+            final AgentEnvironmentSpec environment,
             final Database database,
             final Supplier<AgentWire.Topology> topology,
             final Clock clock,
@@ -49,12 +51,13 @@ public final class Bootstrap {
         final CollectedSteps steps = new CollectedSteps();
         try {
             final AgentWire.Topology read = topology.get();
-            final UpdatePlan missing = Runs.resolve(config, read, plugins).onlyMissing();
+            final UpdatePlan missing =
+                    Runs.resolve(config, environment, read, plugins).onlyMissing();
             services = services(missing);
             report = report(
                     new Steps(steps, 1),
                     missing,
-                    handingOver(plan -> Runs.apply(config, read, plan, plugins), handOver));
+                    handingOver(plan -> Runs.apply(config, environment, read, plan, plugins), handOver));
         } catch (final RuntimeException failure) {
             log.error("startup install failed", failure);
             new Steps(steps, 1).begin(RunStep.Kind.RESOLVE).failed(RunStep.Reason.UNEXPECTED);

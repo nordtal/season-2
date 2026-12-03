@@ -438,6 +438,57 @@ class MigrationsAreImmutableTest {
         FROZEN.put(
                 "V151__npc_dialogue_steps_hold_explicit_pages.sql",
                 "d1069255da98120fa94aed8e5d908dd850d60067e87996a303f2f730ed48ccab");
+        FROZEN.put(
+                "V152__an_admin_creates_and_versions_plain_text_building_blocks.sql",
+                "02f2cdf86f2edfa3601babd51ec70e669b4c9715ec4f9f75c9297c1f57062f2e");
+        FROZEN.put(
+                "V153__every_save_of_a_message_override_is_kept_as_a_version.sql",
+                "76f552083eda468349000f70394bc705ba5c8d18c1627f6b9af66e2062a42f00");
+        FROZEN.put(
+                "V156__announcement_language_tags_follow_locales_pattern.sql",
+                "3f2bc56dd81416248a0dd4ba29e8479a4cc3ac1daf19e61ef0328c51674fb0d1");
+        FROZEN.put(
+                "V157__each_service_reports_its_own_state_on_shared_setting_groups.sql",
+                "a2a2b651e2cd7ff79362c83ca3bfc4de91c9847e025176c468aed044a0d2226c");
+        FROZEN.put(
+                "V158__the_agent_publishes_built_packs_in_their_own_table.sql",
+                "3e1d0db67fb3e3d16ceeb1028e2c4aa9081324ab78332490f15ae07510fc2502");
+        FROZEN.put(
+                "V159__network_colours_and_sounds_seed_from_service_overrides.sql",
+                "6aa06f4559cd54c1d235039bf33b802dabfcba9f2ef53ee80bbd64208a6ecbc2");
+        FROZEN.put(
+                "V160__announcements_can_be_scheduled_edited_and_templated.sql",
+                "7284f20063fadb43524126df746206ddafab6985a0473568e0fa29d017be56ea");
+        FROZEN.put(
+                "V161__network_backup_seeds_from_service_overrides.sql",
+                "4ef4938f6da96eaf1d39c5a27492aa88ddee672746fa9299ce041c88606f6323");
+        FROZEN.put(
+                "V162__backup_destination_journal_entries_record_their_details.sql",
+                "2576a33b23106ffd89ce2c1b78494c3a200a0ba0a7bf09db1950a81ccbc74c65");
+        FROZEN.put(
+                "V163__failed_steps_keep_their_diagnostic_output.sql",
+                "2fdda95fe300c78ceef2c266ec1755bfd9fbc43887bd57a0cfa7b97d4dfe1680");
+        FROZEN.put(
+                "V164__operators_can_cancel_payment_requests.sql",
+                "4fd90fd3aaf8f0758adc732137e2cf3106c35207baf594c8887b884ef630db65");
+        FROZEN.put(
+                "V165__setting_env_overrides_and_guild_roles.sql",
+                "9af5c074d26a6769ad07b970a87b395fc9355bcb7efed1562bb4212847c71c60");
+        FROZEN.put(
+                "V166__npc_equipment_allows_plain_catalogue_items.sql",
+                "d832333098a74c2f6339cfa165fadf7b3b5b25738ec7257a30eb8a07cc37d34f");
+        FROZEN.put(
+                "V167__announcements_pin_discord_delivery_revisions.sql",
+                "7a8565f0809a868a738c5ce67b23c6da8dee5a13027eb641334d463f4cbaaca6");
+        FROZEN.put(
+                "V168__manual_payment_bookings_record_the_operators_note.sql",
+                "7cda7ed295c4508ed82e997f4c0a2772b504b2bf71c9cda51fb3fed4c55e555b");
+        FROZEN.put(
+                "V169__volume_restore_can_skip_its_pre_restore_backup.sql",
+                "bef91a46da89c2d10a4dfa9d8d73451098a077174c3337479dbe5f642aaa83b1");
+        FROZEN.put(
+                "V170__a_rollback_names_the_failed_update.sql",
+                "3e25eceece67002cba77eb470c6bbe141300c65c098caf8ed0e6e05cdbd711e6");
     }
 
     @Test

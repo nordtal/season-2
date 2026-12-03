@@ -64,6 +64,9 @@ public final class ComposeTopology {
     /** The names a service's own secrets file must hold, space-separated; an update names each one missing. */
     public static final String SECRETS = "eu.nordtal.secrets";
 
+    /** The Steward overview group of a service: {@code game}, {@code network} or {@code infrastructure}. */
+    public static final String GROUP = "eu.nordtal.group";
+
     private static final java.util.regex.Pattern SECRET_NAME =
             java.util.regex.Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
@@ -132,18 +135,21 @@ public final class ComposeTopology {
                     service.has("labels") && service.get("labels").isJsonObject()
                             ? service.getAsJsonObject("labels")
                             : new JsonObject();
+            final Topology.@Nullable Service server = server(name, labels);
+            final AgentWire.@Nullable Wiring wiring = wiring(labels);
             all.add(new AgentWire.Service(
                     name,
                     text(service, "image"),
                     "true".equals(text(labels, CONSOLE)),
                     "stop".equals(text(labels, BACKUP)),
-                    server(name, labels),
+                    server,
                     text(labels, STANDBY_OF),
                     renewal(name, text(labels, RENEW)),
-                    wiring(labels),
+                    wiring,
                     // Compose's word for a process that exits by design. A missing policy stays long-running.
                     "no".equals(text(service, "restart")),
-                    secrets(name, labels)));
+                    secrets(name, labels),
+                    group(name, text(labels, GROUP), server, wiring)));
             for (final JsonObject mount : mounts(service)) {
                 final String target = text(mount, "target");
                 if (target != null && target.startsWith(root) && target.length() > root.length()) {
@@ -228,6 +234,32 @@ public final class ComposeTopology {
                     name + "'s " + RENEW + " label says '" + label + "', which is none of run, after and last",
                     unknown);
         }
+    }
+
+    private static AgentWire.ServiceGroup group(
+            final String name,
+            final @Nullable String label,
+            final Topology.@Nullable Service server,
+            final AgentWire.@Nullable Wiring wiring) {
+        if (label != null && !label.isBlank()) {
+            try {
+                return AgentWire.ServiceGroup.valueOf(label.strip().toUpperCase(java.util.Locale.ROOT));
+            } catch (final IllegalArgumentException unknown) {
+                throw new IllegalStateException(
+                        name + "'s " + GROUP + " label says '" + label
+                                + "', which is none of game, network and infrastructure",
+                        unknown);
+            }
+        }
+        if (server != null) {
+            return server.kind() == Topology.Kind.VELOCITY
+                    ? AgentWire.ServiceGroup.NETWORK
+                    : AgentWire.ServiceGroup.GAME;
+        }
+        if (wiring != null && "Discord".equalsIgnoreCase(wiring.section())) {
+            return AgentWire.ServiceGroup.GAME;
+        }
+        return AgentWire.ServiceGroup.INFRASTRUCTURE;
     }
 
     /** The services but the agent with a mount of {@code source}, in file order. */

@@ -1,5 +1,6 @@
 pluginManagement {
-    includeBuild("build-logic")
+    // The Steward UI stack keeps its included build outputs in a Docker volume.
+    includeBuild(providers.gradleProperty("buildLogicDir").getOrElse("build-logic"))
     repositories {
         gradlePluginPortal()
         // Fabric Loom, for :bridge-mod.

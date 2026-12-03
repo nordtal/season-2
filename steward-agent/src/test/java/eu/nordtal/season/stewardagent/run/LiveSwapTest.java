@@ -8,8 +8,8 @@ import eu.nordtal.season.common.time.Waiting;
 import eu.nordtal.season.database.TestDatabase;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.SmpRequest;
+import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.database.season.SeasonDirectory;
-import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.database.update.RunStage;
 import eu.nordtal.season.database.update.UpdateDirectory;
 import eu.nordtal.season.database.update.UpdateKind;
@@ -109,7 +109,7 @@ class LiveSwapTest {
 
     @Test
     void aSwapCountsDownThenHasSmpSendThePackAndStopsNothing() {
-        PackWriter.write(SettingStore.using(database.dataSource()), URL, SHA1);
+        PackWriter.write(PublishedPackStore.using(database.dataSource()), URL, SHA1);
         final UpdateRequest request = swap();
 
         final Outcome outcome = runner.run(request, progress::add);
@@ -121,7 +121,7 @@ class LiveSwapTest {
 
     @Test
     void aSwapSmpLeavesUnansweredFails() {
-        PackWriter.write(SettingStore.using(database.dataSource()), URL, SHA1);
+        PackWriter.write(PublishedPackStore.using(database.dataSource()), URL, SHA1);
         smpAnswers = false;
         final UpdateRequest request = swap();
 
@@ -144,7 +144,7 @@ class LiveSwapTest {
 
     @Test
     void aSwapWhileSmpIsDownHasNothingToDo() {
-        PackWriter.write(SettingStore.using(database.dataSource()), URL, SHA1);
+        PackWriter.write(PublishedPackStore.using(database.dataSource()), URL, SHA1);
         containers.stop("smp-container");
         containers.calls.clear();
         final UpdateRequest request = swap();
@@ -158,22 +158,22 @@ class LiveSwapTest {
 
     @Test
     void anUpdateThatChangesThePackRecordsItsInstallAndKeepsThePackBefore() {
-        final SettingStore settings = SettingStore.using(database.dataSource());
-        PackWriter.write(settings, URL, SHA1);
+        final PublishedPackStore packs = PublishedPackStore.using(database.dataSource());
+        PackWriter.write(packs, URL, SHA1);
         final UpdateRequest request = update();
 
         final Optional<PackState> before = UpdatePack.build(
-                runner.buildingPack(() -> PackWriter.write(settings, OTHER_URL, OTHER_SHA1)),
+                runner.buildingPack(() -> PackWriter.write(packs, OTHER_URL, OTHER_SHA1)),
                 new Steps(directory.recorder(), request.id()));
 
         assertEquals(Optional.of(new PackState(URL, SHA1)), before);
-        assertEquals(OTHER_SHA1, PackState.read(settings).sha1());
+        assertEquals(OTHER_SHA1, PackState.read(packs).sha1());
         assertEquals(List.of("INSTALL DONE"), steps(request.id()));
     }
 
     @Test
     void anUpdateWhosePackStaysRecordsNothing() {
-        PackWriter.write(SettingStore.using(database.dataSource()), URL, SHA1);
+        PackWriter.write(PublishedPackStore.using(database.dataSource()), URL, SHA1);
         final UpdateRequest request = update();
 
         final Optional<PackState> before =
@@ -185,12 +185,12 @@ class LiveSwapTest {
 
     @Test
     void aCancelledUpdateOffersThePackBeforeItAgain() {
-        final SettingStore settings = SettingStore.using(database.dataSource());
-        PackWriter.write(settings, OTHER_URL, OTHER_SHA1);
+        final PublishedPackStore packs = PublishedPackStore.using(database.dataSource());
+        PackWriter.write(packs, OTHER_URL, OTHER_SHA1);
 
         UpdatePack.restore(runner, update(), new PackState(URL, SHA1));
 
-        assertEquals(new PackState(URL, SHA1), PackState.read(settings));
+        assertEquals(new PackState(URL, SHA1), PackState.read(packs));
     }
 
     private UpdateRequest update() {
@@ -222,19 +222,7 @@ class LiveSwapTest {
     }
 
     private static RunSpec defaults() {
-        return new RunSpec() {
-
-            @Override
-            public RunSpec.BackupSpec backup() {
-                return new RunSpec.BackupSpec() {
-
-                    @Override
-                    public RetentionSpec retention() {
-                        return new RetentionSpec() {};
-                    }
-                };
-            }
-        };
+        return new RunSpec() {};
     }
 
     /** A clock that moves only when the run sleeps, and a stand-in smp that settles each pack request it sees. */

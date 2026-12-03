@@ -4,16 +4,16 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.util.Set;
 
-/** A live {@code LISTEN} connection that reports only whether anything arrived, not on which channel. */
+/** A live {@code LISTEN} connection that reports which channels received notifications. */
 public interface Notifications extends AutoCloseable {
 
     /**
      * Blocks until a notification arrives or the timeout ends.
      *
-     * @return whether a notification arrived
+     * @return the notified channels, or an empty set when the timeout elapsed with none
      * @throws SQLException if the connection is gone, which tells the caller to reconnect
      */
-    boolean awaitNotification(Duration timeout) throws SQLException;
+    Set<Channel> awaitNotification(Duration timeout) throws SQLException;
 
     /** Closes the connection. It is idempotent and never throws. */
     @Override

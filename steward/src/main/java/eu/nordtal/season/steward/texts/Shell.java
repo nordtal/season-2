@@ -67,6 +67,30 @@ public interface Shell {
     @Name("Settings")
     MessageRef settings();
 
+    @Name("Changed settings filter")
+    MessageRef changedSettings();
+
+    @Name("Environment settings filter")
+    MessageRef environmentSettings();
+
+    @Name("Unsaved changes of a page")
+    MessageRef unsaved(@Arg("count") @Example("2") int count);
+
+    @Name("Unsaved group")
+    MessageRef unsavedGroup(@Arg("count") @Example("2") int count);
+
+    @Name("Skip to content")
+    MessageRef skipToContent();
+
+    @Name("List shortcut: search")
+    MessageRef listSearch();
+
+    @Name("List shortcut: move")
+    MessageRef listMove();
+
+    @Name("List shortcut: open")
+    MessageRef listOpen();
+
     @Name("Run hit")
     MessageRef runHit(@Arg("run") @Example("42") int run, @Arg("kind") @Example("Update") String kind);
 

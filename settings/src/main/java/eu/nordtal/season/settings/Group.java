@@ -1,5 +1,6 @@
 package eu.nordtal.season.settings;
 
+import com.google.gson.JsonObject;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -47,5 +48,10 @@ public record Group<T>(
         final Map<String, Object> more = new LinkedHashMap<>(defaults);
         more.put(path, value);
         return new Group<>(name, spec, check, live, network, more);
+    }
+
+    /** Deserializes {@code tree} as this group's spec and runs its custom {@link Check}. */
+    public void checkValues(final JsonObject tree) {
+        check.check(SpecJson.read(tree, spec));
     }
 }

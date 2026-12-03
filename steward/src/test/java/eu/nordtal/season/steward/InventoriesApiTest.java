@@ -92,13 +92,24 @@ class InventoriesApiTest extends WebTestSupport {
                     + "', 'Bea', 'smp', now())");
             final Inbox<SmpRequest> smp = Inbox.over(WebFixture.postgres.dataSource(), SmpRequest.TABLE);
 
-            final CompletableFuture<HttpResponse<String>> read =
-                    CompletableFuture.supplyAsync(() -> call(inventories()));
-            assertTrue(answer(smp, SmpRequest.StoreModeState.class, Outcome.done(null)));
-            assertEquals(200, read.get().statusCode(), read.get().body());
+            final HttpResponse<String> read = get(inventories());
+            assertEquals(200, read.statusCode(), read.body());
+            assertEquals(
+                    0,
+                    count("SELECT count(*) FROM smp_inbox WHERE id IN"
+                            + " (SELECT request FROM smp_store_mode_state WHERE player = '" + PLAYER + "')"),
+                    "GET /inventories must not write to smp_inbox");
             assertEquals(
                     "smp",
-                    GSON.fromJson(read.get().body(), JsonObject.class)
+                    GSON.fromJson(read.body(), JsonObject.class).get("online").getAsString());
+
+            final CompletableFuture<HttpResponse<String>> refreshed =
+                    CompletableFuture.supplyAsync(() -> postCall(inventories() + "/refresh"));
+            assertTrue(answer(smp, SmpRequest.StoreModeState.class, Outcome.done(null)));
+            assertEquals(200, refreshed.get().statusCode(), refreshed.get().body());
+            assertEquals(
+                    "smp",
+                    GSON.fromJson(refreshed.get().body(), JsonObject.class)
                             .get("online")
                             .getAsString());
 
@@ -192,9 +203,9 @@ class InventoriesApiTest extends WebTestSupport {
         return false;
     }
 
-    private static HttpResponse<String> call(final String path) {
+    private static HttpResponse<String> postCall(final String path) {
         try {
-            return get(path);
+            return post(path, "");
         } catch (final Exception failed) {
             throw new IllegalStateException(failed);
         }

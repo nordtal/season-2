@@ -17,7 +17,8 @@ final class ApiRoots {
 
     /** The records and enums that routes answer or read. {@link ApiTypes} reaches everything they hold. */
     static final List<Class<?>> ROOTS = Stream.of(
-                    List.<Class<?>>of(LiveEvent.class, DiscordApi.Guild.class), StewardWire.ROOTS)
+                    List.<Class<?>>of(LiveEvent.class, DiscordApi.Guild.class, DiscordApi.RoleList.class),
+                    StewardWire.ROOTS)
             .flatMap(List::stream)
             .toList();
 
@@ -32,6 +33,8 @@ final class ApiRoots {
         names.put(Alert.Level.class, "AlertLevel");
         names.put(DiscordApi.Guild.class, "GuildList");
         names.put(DiscordApi.Pick.class, "GuildEntry");
+        names.put(DiscordApi.RoleList.class, "GuildRoleList");
+        names.put(DiscordApi.RolePick.class, "GuildRoleEntry");
         names.putAll(StewardWire.NAMES);
         return Map.copyOf(names);
     }

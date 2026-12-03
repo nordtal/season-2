@@ -6,7 +6,6 @@ import eu.nordtal.season.messagerendering.MessageRenderer;
 import eu.nordtal.season.messages.document.DocumentSpec;
 import eu.nordtal.season.messages.document.Sent;
 import eu.nordtal.season.messages.value.Example;
-import eu.nordtal.season.proxy.config.GateSpec;
 import eu.nordtal.season.proxy.launch.LaunchCountdown;
 import java.time.Instant;
 import java.util.Locale;
@@ -20,10 +19,6 @@ public final class GateMessages {
 
     record Code(@Example("K7Q2MX") String code) {}
 
-    /** @param invite the Discord invite, {@code null} without one */
-    record Invite(
-            @Example("https://discord.gg/nordtal") @Nullable String invite) {}
-
     record Full(@Example("100") int online, @Example("100") int max) {}
 
     record Minutes(@Example("5") long minutes) {}
@@ -34,17 +29,17 @@ public final class GateMessages {
     static final DocumentSpec<Code> NOT_LINKED =
             screen("not-linked", Code.class).titled("Account not linked, with the code");
     /** Under the screen in every language, in English. */
-    static final DocumentSpec<Invite> NOT_LINKED_INVITE =
-            screen("not-linked-invite", Invite.class).titled("Discord invitation for an unlinked account");
+    static final DocumentSpec<DocumentSpec.None> NOT_LINKED_INVITE =
+            screen("not-linked-invite", DocumentSpec.None.class).titled("Discord invitation for an unlinked account");
 
     static final DocumentSpec<DocumentSpec.None> UNLINKED =
             screen("unlinked", DocumentSpec.None.class).titled("Account no longer linked");
     static final DocumentSpec<DocumentSpec.None> RESTARTING =
             screen("restarting", DocumentSpec.None.class).titled("Network restarting");
-    static final DocumentSpec<Invite> NOT_MEMBER =
-            screen("not-member", Invite.class).titled("Not on the Discord server");
-    static final DocumentSpec<Invite> NO_ACCESS =
-            screen("no-access", Invite.class).titled("No access");
+    static final DocumentSpec<DocumentSpec.None> NOT_MEMBER =
+            screen("not-member", DocumentSpec.None.class).titled("Not on the Discord server");
+    static final DocumentSpec<DocumentSpec.None> NO_ACCESS =
+            screen("no-access", DocumentSpec.None.class).titled("No access");
     static final DocumentSpec<DocumentSpec.None> MAINTENANCE =
             screen("maintenance", DocumentSpec.None.class).titled("Closed for maintenance");
     static final DocumentSpec<DocumentSpec.None> NO_SERVER =
@@ -52,9 +47,10 @@ public final class GateMessages {
     static final DocumentSpec<DocumentSpec.None> TROUBLE =
             screen("trouble", DocumentSpec.None.class).titled("Access check unavailable");
     static final DocumentSpec<Full> FULL = screen("full", Full.class).titled("Network full");
-    static final DocumentSpec<Invite> CLOSED = screen("closed", Invite.class).titled("Season closed, no launch date");
-    static final DocumentSpec<Invite> COUNTDOWN_BUY =
-            screen("countdown-buy", Invite.class).titled("Before launch, access not paid");
+    static final DocumentSpec<DocumentSpec.None> CLOSED =
+            screen("closed", DocumentSpec.None.class).titled("Season closed, no launch date");
+    static final DocumentSpec<DocumentSpec.None> COUNTDOWN_BUY =
+            screen("countdown-buy", DocumentSpec.None.class).titled("Before launch, access not paid");
     static final DocumentSpec<Ready> COUNTDOWN_READY =
             screen("countdown-ready", Ready.class).titled("Before launch, all set");
     static final DocumentSpec<DocumentSpec.None> EXPIRED =
@@ -69,21 +65,17 @@ public final class GateMessages {
             .titled("Access ends in minutes");
 
     private final MessageRenderer renderer;
-    private final GateSpec config;
 
-    public GateMessages(final MessageRenderer renderer, final GateSpec config) {
+    public GateMessages(final MessageRenderer renderer) {
         this.renderer = renderer;
-        this.config = config;
     }
 
     /** The screen of an unlinked account, in English and under it in every other language. */
     Component notLinked(final String code, final @Nullable Instant launch, final @Nullable Instant now) {
-        Component result = inEveryLanguage(renderer, NOT_LINKED.with(new Code(code)));
-        if (invite().invite() != null) {
-            result = result.appendNewline()
-                    .appendNewline()
-                    .append(renderer.format(Locale.ENGLISH, NOT_LINKED_INVITE.with(invite())));
-        }
+        final Component result = inEveryLanguage(renderer, NOT_LINKED.with(new Code(code)))
+                .appendNewline()
+                .appendNewline()
+                .append(renderer.format(Locale.ENGLISH, Sent.of(NOT_LINKED_INVITE)));
         return withCountdown(result, Locale.ENGLISH, launch, now);
     }
 
@@ -99,12 +91,12 @@ public final class GateMessages {
 
     /** The screen for an account that is not a Discord member or is banned. */
     public Component notMember(final Locale locale) {
-        return renderer.format(locale, NOT_MEMBER.with(invite()));
+        return renderer.format(locale, Sent.of(NOT_MEMBER));
     }
 
     /** The screen for a member without a running period. */
     public Component noAccess(final Locale locale) {
-        return renderer.format(locale, NO_ACCESS.with(invite()));
+        return renderer.format(locale, Sent.of(NO_ACCESS));
     }
 
     /** The screen for maintenance when {@code gate#server-limbo} names no registered server. */
@@ -131,9 +123,8 @@ public final class GateMessages {
         final Locale locale = state.locale();
         final Instant launch = state.season().launch();
         return switch (outcome) {
-            case CLOSED -> renderer.format(locale, CLOSED.with(invite()));
-            case COUNTDOWN_BUY ->
-                withCountdown(renderer.format(locale, COUNTDOWN_BUY.with(invite())), locale, launch, now);
+            case CLOSED -> renderer.format(locale, Sent.of(CLOSED));
+            case COUNTDOWN_BUY -> withCountdown(renderer.format(locale, Sent.of(COUNTDOWN_BUY)), locale, launch, now);
             case COUNTDOWN_READY ->
                 withCountdown(
                         renderer.format(locale, COUNTDOWN_READY.with(new Ready(state.accessBought()))),
@@ -174,12 +165,6 @@ public final class GateMessages {
     /** The disconnect screen when the period ends. */
     Component expired(final Locale locale) {
         return renderer.format(locale, Sent.of(EXPIRED));
-    }
-
-    /** Returns the configured invite, {@code null} when it is blank. */
-    private Invite invite() {
-        final String url = config.discordInviteUrl();
-        return new Invite(url == null || url.isBlank() ? null : url);
     }
 
     /** Renders the document in the default language and under it in every other language, grey and italic. */

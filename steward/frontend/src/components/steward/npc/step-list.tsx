@@ -58,7 +58,7 @@ export function StepList({
         const indent = DEPTH_INDENT[Math.min(depth, DEPTH_INDENT.length - 1)]
         const thenLabel =
           step.menu !== undefined
-            ? menuName(menus, step.menu)
+            ? menuName(menus, step.menu, language)
             : step.next === undefined
               ? t("steward.npcs.end")
               : t("steward.npcs.step-number", { number: numbers.get(step.next) ?? 1 })
@@ -118,11 +118,18 @@ export function StepList({
                         >
                           {text || t("steward.npcs.no-text")}
                         </span>
-                        <span className="shrink-0 text-muted-foreground tnum">
-                          {nextNum !== undefined
-                            ? t("steward.npcs.step-number", { number: nextNum })
-                            : t("steward.npcs.end")}
-                        </span>
+                        {answer.menu !== undefined ? (
+                          <span className="inline-flex max-w-28 shrink-0 items-center gap-1 text-muted-foreground">
+                            <ArrowSquareOutIcon aria-hidden className="size-3 shrink-0" />
+                            <span className="truncate">{menuName(menus, answer.menu, language)}</span>
+                          </span>
+                        ) : (
+                          <span className="shrink-0 text-muted-foreground tnum">
+                            {nextNum !== undefined
+                              ? t("steward.npcs.step-number", { number: nextNum })
+                              : t("steward.npcs.end")}
+                          </span>
+                        )}
                       </div>
                     )
                   })}

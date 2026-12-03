@@ -14,6 +14,7 @@ repositories {
 dependencies {
     // A settings group is a spec.
     api(project(":spec"))
+    api(project(":settings"))
     // Its tasks run through paper-common's scheduler; smp, which hosts it, ships paper-common.
     compileOnly(project(":paper-common"))
 

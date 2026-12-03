@@ -1,21 +1,24 @@
-import type { ReactNode } from "react"
-import { ArrowRightIcon, ShieldWarningIcon } from "@/components/ui/icons"
+import { useState, type ReactNode } from "react"
+import { ArrowLeftIcon, ShieldWarningIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { Link, Navigate, useParams } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
 
 import type { Run } from "@/lib/api"
 import { dateTime, parseInstant, relative, NO_VALUE } from "@/lib/format"
-import { useAskForRun, useCancelRun, useRun, useServices } from "@/lib/queries"
+import { useAskForRun, useAvailable, useCancelRun, useRetryRun, useRun, useServices } from "@/lib/queries"
 import { useRunLock } from "@/lib/run-lock"
 import { runPath } from "@/lib/run-path"
 import { choice, span, t } from "@/lib/texts"
+import { useNow } from "@/lib/use-now"
+import { serviceTitle } from "@/lib/words"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { Actor } from "@/components/steward/entity"
+import { RestoreDialog } from "@/components/steward/restore-dialog"
 import { RunRail } from "@/components/steward/run-rail"
-import { Hint, runKind, RunStatus, StatusBadge, type Tone } from "@/components/steward/status"
+import { Hint, RunState, runKind } from "@/components/steward/status"
 import { Empty, Loading, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -25,24 +28,8 @@ import { Button } from "@/components/ui/button"
  * The vocabulary of a run, shared by Updates, Backups and a service's page. A run is a row in Steward's inbox and never a call to a container.
  */
 
-function stageLabel(stage: string): string {
-  return t("steward.operations.step", { stage: choice(stage) })
-}
-
 /** The four stages a run stops at. `NOTHING_TO_DO` is not a kind of "done". */
 export const ENDINGS = new Set(["DONE", "NOTHING_TO_DO", "FAILED", "CANCELLED"])
-
-/** Grey for `NOTHING_TO_DO`, so a run that changed nothing never looks like a finished update. */
-function stageTone(stage: string): Tone {
-  if (stage === "DONE") return "ok"
-  if (stage === "FAILED") return "down"
-  if (stage === "NOTHING_TO_DO" || stage === "CANCELLED") return "idle"
-  return "warn"
-}
-
-export function StageBadge({ stage }: { stage: string }) {
-  return <StatusBadge tone={stageTone(stage)}>{stageLabel(stage)}</StatusBadge>
-}
 
 export function runSeconds(run: Run): number | null {
   const started = parseInstant(run.started)
@@ -55,24 +42,18 @@ export function runSeconds(run: Run): number | null {
  * Returns whether the backend would still take this row back, as `UpdateDirectory#cancelCountdown` does.
  */
 export function cancellable(run: Run, now = new Date()): boolean {
-  if (!CANCELLABLE_KINDS.has(run.kind)) return false
-  const moment =
-    run.status === "PENDING"
-      ? parseInstant(run.scheduledFor)
-      : run.status === "RUNNING"
-        ? parseInstant(run.countdownEnd)
-        : null
+  if (run.status === "PENDING") return true
+  const moment = run.status === "RUNNING" && run.kind !== "START" ? parseInstant(run.countdownEnd) : null
   return moment !== null && moment.getTime() > now.getTime()
 }
 
-/** The kinds a countdown runs for, as in Steward's SQL. */
-const CANCELLABLE_KINDS = new Set(["RESTART", "UPDATE", "BACKUP", "DOWN", "SWITCH_MODE", "LIVE_SWAP"])
-
-/** Returns the archives a run saved, one per finished save step, which holds before the catalogue too. */
+/** Returns the archives a run saved, counting catalogued archives per step and falling back to finished save steps before the catalogue existed. */
 export function savedCount(run: Run): number {
-  return run.steps.filter(
-    (step) => (step.step === "DUMP_DATABASE" || step.step === "SAVE_VOLUME") && step.outcome === "DONE",
-  ).length
+  return run.steps.reduce((sum, step) => {
+    if (step.step !== "DUMP_DATABASE" && step.step !== "SAVE_VOLUME") return sum
+    if (step.saved.length > 0) return sum + step.saved.length
+    return step.outcome === "DONE" ? sum + 1 : sum
+  }, 0)
 }
 
 /** Returns what a run did, one fact per line, counted out of its steps. */
@@ -144,13 +125,23 @@ export function AskButton({
   const title = t("steward.operations.ask", { kind: choice(kind) })
   const warning = t("steward.operations.ask-warning", { kind: choice(kind) })
   const scoped = services !== undefined && services.length > 0
+  const serviceNames = services?.map(serviceTitle) ?? []
   const table = useServices(kind === "UPDATE")
+  const available = useAvailable()
+  const pendingUpdates =
+    kind === "UPDATE" && Array.isArray(available.data?.changes)
+      ? available.data.changes.filter(
+          (change) => change.work && (!scoped || (change.service !== undefined && services.includes(change.service))),
+        )
+      : undefined
   const localBuilds =
     kind === "UPDATE"
       ? (table.data?.services ?? [])
           .filter((row) => row.localBuild && (!scoped || services.includes(row.service)))
           .map((row) =>
-            row.localBuild?.jars.length ? `${row.service} (${row.localBuild.jars.join(", ")})` : row.service,
+            row.localBuild?.jars.length
+              ? `${serviceTitle(row.service)} (${row.localBuild.jars.join(", ")})`
+              : serviceTitle(row.service),
           )
       : []
 
@@ -180,7 +171,7 @@ export function AskButton({
           </Hint>
         ) : null
       }
-      title={scoped ? t("steward.operations.scoped", { ask: title, services }) : title}
+      title={scoped ? t("steward.operations.scoped", { ask: title, services: serviceNames }) : title}
       action={t("steward.operations.now", { kind: choice(kind) })}
       destructive={kind === "RESTART" || kind === "DOWN"}
       act={submit}
@@ -189,6 +180,20 @@ export function AskButton({
         <p className="flex items-start gap-2 text-sm text-warning">
           <TERM_ICON.warning className="mt-0.5 size-4 shrink-0" aria-hidden />
           {warning}
+        </p>
+      ) : null}
+      {pendingUpdates !== undefined ? (
+        <p className="text-sm text-muted-foreground">
+          {pendingUpdates.length > 0
+            ? t("steward.operations.update-summary", {
+                count: pendingUpdates.length,
+                artefacts: pendingUpdates
+                  .map((change) =>
+                    change.service ? `${serviceTitle(change.service)} ${change.artifact}` : change.artifact,
+                  )
+                  .join(", "),
+              })
+            : t("steward.operations.update-none-pending")}
         </p>
       ) : null}
       {localBuilds.length > 0 ? (
@@ -204,17 +209,17 @@ export function AskButton({
 /**
  * Takes a run back from its row, with no confirmation because it undoes one. A 409 means that the countdown ran out first, and the backend's sentence is shown as it came.
  */
-export function CancelButton({ run }: { run: Run }) {
+export function CancelButton({ run, size = "sm" }: { run: Run; size?: "xs" | "sm" }) {
   const cancel = useCancelRun()
 
   return (
     <Button
       type="button"
       variant="outline"
-      size="sm"
+      size={size}
       disabled={cancel.isPending}
       onClick={() =>
-        cancel.mutate(undefined, {
+        cancel.mutate(run.id, {
           onSuccess: (cancelled) => {
             toast.success(t("steward.operations.cancelled", { run: cancelled.id }), {
               description: t("steward.operations.cancelled-note"),
@@ -232,59 +237,44 @@ export function CancelButton({ run }: { run: Run }) {
   )
 }
 
-/** The page of one update run. A backup run goes to its page under Backups. */
-export function UpdateRunPage() {
-  const { id } = useParams({ from: "/updates/$id" })
-  return (
-    <RunPage
-      id={id}
-      title={t("steward.operations.run", { id })}
-      list={{ to: "/updates", label: t("steward.operations.all-updates") }}
-    />
-  )
-}
-
-/**
- * One run, drawn and not dumped, under the page of its kind, which `runPath` names; a run of another kind goes to its own page. `useRun` polls while the run is unfinished, so its steps grow on screen.
- */
-export function RunPage({
-  id,
-  title,
-  list,
-  children,
-}: {
-  id: string
-  title: string
-  /** The page of the kind's runs, which the button leads back to. */
-  list: { to: "/updates" | "/backups"; label: string }
-  /** What the kind adds, drawn before the report. The run is undefined while it loads. */
-  children?: (run: Run | undefined) => ReactNode
-}) {
+/** Shows the state, actions and report of one run. */
+export function RunPage({ id, children }: { id: string; children?: (run: Run) => ReactNode }) {
   const numeric = /^\d+$/.test(id)
   const run = useRun(id, numeric)
-
-  // A Discord card or a journal line can name a run under the other kind's page.
-  if (run.data && runPath(run.data).to !== `${list.to}/$id`) return <Navigate {...runPath(run.data)} replace />
+  const now = useNow()
 
   return (
     <div className="flex flex-col gap-6">
       <PageHead
-        title={numeric ? title : t("steward.operations.a-run")}
+        title={
+          !numeric
+            ? t("steward.operations.a-run")
+            : run.data?.kind === "BACKUP"
+              ? t("steward.backups.backup", { id })
+              : t("steward.operations.run", { id })
+        }
         actions={
-          <Button asChild variant="outline">
-            <Link to={list.to}>
-              <ArrowRightIcon aria-hidden />
-              {list.label}
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline">
+              <Link to="/operations" search={{ tab: "runs" }}>
+                <ArrowLeftIcon aria-hidden />
+                {t("steward.backups.runs")}
+              </Link>
+            </Button>
+            {run.data && cancellable(run.data, new Date(now)) ? <CancelButton run={run.data} /> : null}
+            {run.data?.status === "FAILED" && run.data.kind !== "INSTALL" ? (
+              <RetryRun key={run.data.id} run={run.data} />
+            ) : null}
+          </div>
         }
       />
 
       {!numeric ? (
         <Empty title={t("steward.operations.not-a-number")} />
       ) : (
-        /** A missing row arrives as a 404 failure. */
-        <QueryState query={run}>{(data) => <RunDetail run={data}>{children?.(data)}</RunDetail>}</QueryState>
+        <QueryState query={run}>
+          {(data) => <RunDetail run={data}>{data ? children?.(data) : null}</RunDetail>}
+        </QueryState>
       )}
     </div>
   )
@@ -311,7 +301,7 @@ function RunDetail({ run, children }: { run?: Run; children?: ReactNode }) {
         ) : run.steps.length === 0 ? (
           <Empty title={t("steward.operations.nothing-written")} />
         ) : (
-          <RunRail steps={run.steps} at={run.stage} />
+          <RunRail steps={run.steps} at={run.stage} kind={run.kind} />
         )}
       </Panel>
 
@@ -348,17 +338,19 @@ function RunHeader({ run, finished }: { run?: Run; finished: boolean }) {
       <div className="flex flex-wrap items-center gap-2">
         {Icon ? <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" /> : null}
         <span className="font-heading text-heading font-medium">{runKind(run.kind)}</span>
-        {run.stage ? <StageBadge stage={run.stage} /> : <RunStatus status={run.status} />}
+        <RunState run={run} />
         {run.scope.map((service) => (
-          <Badge key={service} variant="outline" className="font-normal">
-            <TERM_ICON.service aria-hidden className="size-3 text-muted-foreground" />
-            {service}
+          <Badge asChild key={service} variant="outline" className="font-normal">
+            <Link to="/services/$name" params={{ name: service }}>
+              <TERM_ICON.service aria-hidden className="size-3 text-muted-foreground" />
+              {serviceTitle(service)}
+            </Link>
           </Badge>
         ))}
       </div>
       <dl className="flex flex-wrap gap-x-8 gap-y-3">
         <Fact label={t("steward.operations.requested-by")} hint={dateTime(run.requested)}>
-          <Actor kind={run.actorKind} id={run.actorId} />
+          <Actor kind={run.actorKind} id={run.actorId} name={run.actor?.name} />
         </Fact>
         {later ? <Fact label={t("steward.operations.no-earlier-than")}>{dateTime(run.scheduledFor)}</Fact> : null}
         <Fact label={t("steward.operations.started")} hint={run.started ? relative(run.started) : undefined}>
@@ -372,6 +364,46 @@ function RunHeader({ run, finished }: { run?: Run; finished: boolean }) {
         </Fact>
       </dl>
     </div>
+  )
+}
+
+function RetryRun({ run }: { run: Run }) {
+  const lock = useRunLock()
+  const retry = useRetryRun()
+  const navigate = useNavigate()
+  const [restoreOpen, setRestoreOpen] = useState(false)
+  const label = t("steward.operations.run-again")
+  if (run.kind === "RESTORE") {
+    return run.restoreArchive ? (
+      <RestoreDialog
+        open={restoreOpen}
+        chosen={run.restoreArchive}
+        onOpenChange={setRestoreOpen}
+        triggerLabel={label}
+      />
+    ) : null
+  }
+
+  return (
+    <AskThenAct
+      trigger={
+        <Hint tip={lock.title}>
+          <Button type="button" disabled={lock.locked}>
+            <TERM_ICON.restart aria-hidden />
+            {label}
+          </Button>
+        </Hint>
+      }
+      title={t("steward.operations.run-again-title", { id: String(run.id) })}
+      description={t("steward.operations.ask-warning", { kind: choice(run.kind) }) || undefined}
+      action={label}
+      disabled={lock.locked}
+      act={async () => {
+        const requested = await retry.mutateAsync(run.id)
+        toast.success(t("steward.operations.entered", { kind: runKind(requested.kind), run: requested.id }))
+        void navigate(runPath(requested))
+      }}
+    />
   )
 }
 

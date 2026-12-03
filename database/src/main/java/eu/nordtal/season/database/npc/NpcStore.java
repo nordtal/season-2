@@ -93,7 +93,12 @@ public interface NpcStore {
     Map<UUID, Integer> published();
 
     /** Removes an NPC with its skips, keeps the removal as a version without a dialogue, and signals. */
-    void remove(UUID id, Actor actor);
+    default void remove(final UUID id, final Actor actor) {
+        remove(id, actor, null);
+    }
+
+    /** Removes this NPC only at the given publication version, when supplied. */
+    boolean remove(UUID id, Actor actor, @Nullable Integer version);
 
     /** Returns every publication and every removal of an NPC, the newest first. */
     List<Version> versions(UUID id);

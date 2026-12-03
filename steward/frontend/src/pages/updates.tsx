@@ -1,80 +1,108 @@
-import { Link, useNavigate } from "@tanstack/react-router"
+import { useState } from "react"
+import { Link } from "@tanstack/react-router"
 import { ArrowRightIcon } from "@/components/ui/icons"
 import { ServiceName } from "@/components/steward/service-name"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 
-import type { AvailableChange, Run } from "@/lib/api"
+import type { AvailableChange } from "@/lib/api"
 import { LOCALE, count, dateTime, relative, NO_VALUE } from "@/lib/format"
 import { message, t } from "@/lib/texts"
 import { versionJump } from "@/lib/version-jump"
 import { alertsForPath, alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
-import { useAlerts, useAvailable, useRefreshAvailable, useRuns, useSchedule } from "@/lib/queries"
-import { Actor } from "@/components/steward/entity"
-import { PageHead } from "@/components/steward/page-head"
+import { useAlerts, useAvailable, useRefreshAvailable, useSchedule } from "@/lib/queries"
+import { useRunLock } from "@/lib/run-lock"
 import { Panel } from "@/components/steward/panel"
+import { RowActions } from "@/components/steward/row-actions"
 import { RunRail } from "@/components/steward/run-rail"
 import { Stat } from "@/components/steward/stat"
-import { AlertCue, AlertsUnavailableBadge, AvailableBadge, RunStatus, Tip, runKind } from "@/components/steward/status"
-import { Failure, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
+import { AlertCue, AlertsUnavailableBadge, Status, Tip } from "@/components/steward/status"
+import { Failure, QueryState, Skeleton } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/steward/data-table"
-import { AskButton, CancelButton, ENDINGS, StageBadge, cancellable, summaryOf } from "@/pages/operations"
-import { ScheduleDialog } from "@/components/steward/group-form"
+import { AskButton } from "@/pages/operations"
 
-/**
- * The updates page: a header, three numbers and the lists. `update.at` is empty by default and schedules the same request that the button writes.
- */
-export function UpdatesPage() {
-  const refresh = useRefreshAvailable()
+/** State badges for the Available tab, hoisted into OperationsHub's PageHead. */
+export function AvailableOperationsState() {
   const alerts = useAlerts()
   const alertsUnavailable = alertsUnavailableCause(alerts)
   const updateAlerts = alertsForPath("/updates", currentAlerts(alerts))
+  if (alertsUnavailable) return <AlertsUnavailableBadge cause={alertsUnavailable} />
+  if (updateAlerts.length > 0) return <AlertCue alerts={updateAlerts} />
+  return null
+}
+
+/** Tab-level actions for the Available tab, hoisted into OperationsHub's PageHead. */
+export function AvailableOperationsActions() {
+  const available = useAvailable()
+  const refresh = useRefreshAvailable()
+  const lock = useRunLock()
+  const [restartOpen, setRestartOpen] = useState(false)
+  const hasUpdates = (available.data?.changes.filter((change) => change.work).length ?? 0) > 0
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHead
-        title={t("steward.updates.title")}
-        state={
-          alertsUnavailable ? (
-            <AlertsUnavailableBadge cause={alertsUnavailable} />
-          ) : updateAlerts.length > 0 ? (
-            <AlertCue alerts={updateAlerts} />
-          ) : undefined
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        variant={hasUpdates ? "outline" : "default"}
+        size="sm"
+        /** Steward holds a reading for six hours and asks every source again here. */
+        disabled={refresh.isPending}
+        onClick={() =>
+          refresh.mutate(undefined, {
+            onError: (failure) =>
+              toast.error(t("steward.updates.check-again-failed"), { description: failure.message }),
+          })
         }
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <ScheduleDialog job="update" empty={t("steward.updates.no-section")} noDay={t("steward.updates.no-day")} />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              /** Steward holds a reading for six hours and asks every source again here. */
-              disabled={refresh.isPending}
-              onClick={() =>
-                refresh.mutate(undefined, {
-                  onError: (failure) =>
-                    toast.error(t("steward.updates.check-again-failed"), { description: failure.message }),
-                })
-              }
-            >
-              <TERM_ICON.checkForUpdates aria-hidden className={refresh.isPending ? "animate-spin" : undefined} />
-              {t("steward.updates.check-again")}
-            </Button>
-            <AskButton kind="RESTART" label={t("steward.updates.restart-everything")} size="sm" />
-            <AskButton kind="UPDATE" variant="default" label={t("steward.updates.update-everything")} size="sm" />
-          </div>
-        }
+      >
+        <TERM_ICON.checkForUpdates aria-hidden className={refresh.isPending ? "animate-spin" : undefined} />
+        {t("steward.updates.check-again")}
+      </Button>
+      <AskButton
+        kind="UPDATE"
+        variant={hasUpdates ? "default" : "outline"}
+        label={t("steward.updates.update-everything")}
+        size="sm"
       />
+      <RowActions
+        triggerVariant="outline"
+        size="sm"
+        label={t("steward.updates.more-actions")}
+        actions={[
+          {
+            key: "restart",
+            label: t("steward.updates.restart-everything"),
+            icon: <TERM_ICON.restart aria-hidden />,
+            destructive: true,
+            disabled: lock.locked,
+            onSelect: () => setRestartOpen(true),
+          },
+        ]}
+      />
+      <AskButton
+        kind="RESTART"
+        label={t("steward.updates.restart-everything")}
+        open={restartOpen}
+        onOpenChange={setRestartOpen}
+        trigger={false}
+      />
+    </div>
+  )
+}
 
+/**
+ * The updates panel: three numbers and the lists. `update.at` is empty by default and schedules the same request that
+ * the button writes.
+ */
+export function AvailableOperations() {
+  return (
+    <div className="flex flex-col gap-6">
       <Summary />
 
       <Available />
 
       <PlanNotes />
-
-      <Runs />
     </div>
   )
 }
@@ -152,14 +180,22 @@ function Jump({ change }: { change: AvailableChange }) {
 }
 
 function Pair({ from, to, exact }: { from: string; to: string; exact: boolean }) {
-  const face = exact ? "tnum" : "font-mono break-all"
+  const face = exact ? "tnum" : "font-mono max-md:break-all"
   return (
-    <span className="flex flex-wrap items-baseline gap-1 text-xs">
+    <span className="flex flex-wrap items-baseline gap-1 text-xs md:flex-nowrap md:whitespace-nowrap">
       <span className={face}>{from}</span>
       <ArrowRightIcon aria-hidden className="size-3 shrink-0 self-center text-muted-foreground" />
       <span className={cn(face, "text-foreground")}>{to}</span>
     </span>
   )
+}
+
+/** Formats non-plugin platform artefacts consistently with service names. */
+function artifactLabel(artifact: string): string {
+  if (artifact === "resource-pack") return t("steward.updates.resource-pack")
+  if (artifact === "paper") return "Paper"
+  if (artifact === "velocity") return "Velocity"
+  return artifact
 }
 
 /**
@@ -207,19 +243,22 @@ function Available() {
                           <ServiceName service={change.service} />
                         </Link>
                       ) : (
-                        <span className="text-muted-foreground">{t("steward.updates.resource-pack")}</span>
+                        <span className="inline-flex min-w-0 items-center gap-1.5">
+                          <TERM_ICON.pack aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                          <span className="truncate">{t("steward.updates.resource-pack")}</span>
+                        </span>
                       ),
                   },
                   {
                     head: t("steward.updates.plugin"),
                     grow: true,
                     phone: { line: 2, side: "start" },
-                    render: (change) => change.artifact,
+                    render: (change) => artifactLabel(change.artifact),
                   },
                   {
                     head: t("steward.updates.change"),
                     phone: { line: 2, side: "end" },
-                    className: "text-muted-foreground",
+                    className: "text-muted-foreground md:whitespace-nowrap",
                     render: (change) => <Jump change={change} />,
                   },
                   {
@@ -227,7 +266,7 @@ function Available() {
                     end: true,
                     phone: { line: 1, side: "end" },
                     waiting: <Skeleton className="ml-auto h-5 w-20 rounded-full" />,
-                    render: (change) => <AvailableBadge status={change.status} />,
+                    render: (change) => <Status domain="artifact" value={change.status} />,
                   },
                 ]}
               />
@@ -245,97 +284,7 @@ function PlanNotes() {
   if (!available.data || available.data.steps.length === 0) return null
   return (
     <Panel title={t("steward.operations.notes")}>
-      <RunRail steps={available.data.steps} />
-    </Panel>
-  )
-}
-
-/** Returns the runs that install or restart. */
-export function updateRuns(runs: Run[] | undefined): Run[] {
-  return (runs ?? []).filter((run) => run.kind === "UPDATE" || run.kind === "RESTART" || run.kind === "INSTALL")
-}
-
-function Runs() {
-  const navigate = useNavigate()
-  const runs = useRuns(40)
-  const rows = updateRuns(runs.data).slice(0, 8)
-
-  return (
-    <Panel title={t("steward.updates.runs")}>
-      <QueryState query={runs} isEmpty={() => rows.length === 0} empty={{ title: t("steward.updates.no-run") }}>
-        {(answer) => (
-          <DataTable
-            rows={answer ? rows : undefined}
-            waiting={4}
-            rowKey={(run) => run.id}
-            onRowClick={(run) => navigate({ to: "/updates/$id", params: { id: String(run.id) } })}
-            columns={[
-              {
-                head: t("steward.updates.run"),
-                phone: { line: 1, side: "start" },
-                className: "font-medium tnum",
-                waiting: <SkeletonText width="short" />,
-                render: (run) => (
-                  <Link
-                    to="/updates/$id"
-                    params={{ id: String(run.id) }}
-                    className="underline-offset-4 tap-target hover:text-primary hover:underline"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    #{run.id}
-                  </Link>
-                ),
-              },
-              {
-                head: t("steward.updates.when"),
-                phone: { line: 2, side: "start" },
-                render: (run) => dateTime(run.started || run.requested),
-              },
-              {
-                head: t("steward.updates.kind"),
-                phone: { line: 2, side: "end" },
-                render: (run) => runKind(run.kind),
-              },
-              {
-                head: t("steward.updates.status"),
-                phone: { line: 1, side: "end" },
-                waiting: <Skeleton className="h-5 w-20 rounded-full" />,
-                render: (run) => (
-                  <div className="flex items-center gap-1.5" onClick={(event) => event.stopPropagation()}>
-                    <RunStatus status={run.status} />
-                    {run.stage && !ENDINGS.has(run.stage) ? <StageBadge stage={run.stage} /> : null}
-                    {cancellable(run) ? <CancelButton run={run} /> : null}
-                  </div>
-                ),
-              },
-              {
-                head: t("steward.updates.result"),
-                grow: true,
-                phone: { line: 3, side: "start" },
-                render: (run) =>
-                  run.stage === "NOTHING_TO_DO" ? (
-                    <span className="flex items-center gap-1.5 text-muted-foreground">
-                      <TERM_ICON.nothingToDo className="size-3.5 shrink-0" aria-hidden />
-                      {t("steward.operations.nothing-to-do")}
-                    </span>
-                  ) : (
-                    <div className="flex flex-col gap-0.5">
-                      {summaryOf(run).map((part, partIndex) => (
-                        <span key={partIndex}>{part}</span>
-                      ))}
-                    </div>
-                  ),
-              },
-              {
-                head: t("steward.updates.initiated-by"),
-                phone: { line: 3, side: "end" },
-                className: "text-muted-foreground",
-                render: (run) => <Actor kind={run.actorKind} id={run.actorId} />,
-              },
-            ]}
-          />
-        )}
-      </QueryState>
+      <RunRail steps={available.data.steps} kind="UPDATE" />
     </Panel>
   )
 }

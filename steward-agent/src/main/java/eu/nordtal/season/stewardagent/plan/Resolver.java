@@ -6,7 +6,7 @@ import eu.nordtal.season.common.Platform;
 import eu.nordtal.season.internalapi.agent.JarName;
 import eu.nordtal.season.internalapi.agent.Topology;
 import eu.nordtal.season.messages.MessageRef;
-import eu.nordtal.season.stewardagent.config.RunSpec;
+import eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec;
 import eu.nordtal.season.stewardagent.source.GitHubReleases;
 import eu.nordtal.season.stewardagent.source.Modrinth;
 import eu.nordtal.season.stewardagent.source.PaperFill;
@@ -34,7 +34,7 @@ import org.jspecify.annotations.Nullable;
 @Slf4j
 public final class Resolver {
 
-    private final RunSpec config;
+    private final AgentEnvironmentSpec config;
     private final String seasonRepository;
     private final GitHubReleases github;
     private final Modrinth modrinth;
@@ -51,7 +51,7 @@ public final class Resolver {
      * @param plugins merged in by {@code PluginDirectory#servicesWith}; {@code PluginDirectory#NONE} without a database
      */
     public Resolver(
-            final RunSpec config,
+            final AgentEnvironmentSpec config,
             final String seasonRepository,
             final GitHubReleases github,
             final Modrinth modrinth,

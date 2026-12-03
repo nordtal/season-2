@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import eu.nordtal.season.messages.context.NetworkContext;
 import eu.nordtal.season.messages.document.DocumentSpec;
+import eu.nordtal.season.messages.document.Sent;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -17,13 +19,13 @@ import org.junit.jupiter.api.Test;
 /** The texts of {@code /discord} and {@code /rules}. */
 class InfoTextTest {
 
-    private static final String INVITE = "https://discord.gg/test-invite";
+    private static final String INVITE = NetworkContext.NORDTAL.invite();
 
-    private static final List<DocumentSpec<InfoTexts.Invite>> TEXTS = List.of(InfoTexts.DISCORD, InfoTexts.RULES);
+    private static final List<DocumentSpec<DocumentSpec.None>> TEXTS = List.of(InfoTexts.DISCORD, InfoTexts.RULES);
 
     @Test
     void bothAreThereInBothLanguages() {
-        for (final DocumentSpec<InfoTexts.Invite> text : TEXTS) {
+        for (final DocumentSpec<DocumentSpec.None> text : TEXTS) {
             assertFalse(plain(Locale.ENGLISH, text).isBlank(), text.name());
             assertNotEquals(
                     plain(Locale.ENGLISH, text),
@@ -34,14 +36,13 @@ class InfoTextTest {
 
     @Test
     void bothLinkTheInvite() {
-        for (final DocumentSpec<InfoTexts.Invite> text : TEXTS) {
+        for (final DocumentSpec<DocumentSpec.None> text : TEXTS) {
             for (final Locale locale : List.of(Locale.ENGLISH, Locale.GERMAN)) {
                 assertTrue(
-                        opens(RENDERER.format(locale, text.with(new InfoTexts.Invite(INVITE)))),
+                        opens(RENDERER.format(locale, Sent.of(text))),
                         text.name() + " (" + locale.getLanguage() + ") does not link the Discord"
-                                + " invite. It is gate.yml's one copy of that link, and a text"
-                                + " that spells the URL out itself is the copy that goes stale -"
-                                + " read by exactly the people who cannot get in.");
+                                + " invite. It is network/season's one copy of that link, and a text"
+                                + " that spells the URL out itself is the copy that goes stale.");
             }
         }
     }
@@ -68,9 +69,8 @@ class InfoTextTest {
         }
     }
 
-    private static String plain(final Locale locale, final DocumentSpec<InfoTexts.Invite> text) {
-        return PlainTextComponentSerializer.plainText()
-                .serialize(RENDERER.format(locale, text.with(new InfoTexts.Invite(INVITE))));
+    private static String plain(final Locale locale, final DocumentSpec<DocumentSpec.None> text) {
+        return PlainTextComponentSerializer.plainText().serialize(RENDERER.format(locale, Sent.of(text)));
     }
 
     /** Returns whether a part of the text opens the invite on a click. */

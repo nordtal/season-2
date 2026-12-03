@@ -5,6 +5,7 @@ import { alertAccessibleSummary, alertParts, worstAlertLevel } from "@/lib/alert
 import { choice, t } from "@/lib/texts"
 import { QuestionIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
+import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { ComponentProps, ReactElement, ReactNode } from "react"
@@ -169,7 +170,13 @@ export function Tip({ content, children, className }: { content: ReactNode; chil
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span tabIndex={0} className={cn("inline-flex max-w-full rounded-full focus-visible:outline-none", className)}>
+        <span
+          tabIndex={0}
+          className={cn(
+            "inline-flex max-w-full rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            className,
+          )}
+        >
           {children}
         </span>
       </TooltipTrigger>
@@ -385,32 +392,6 @@ export function HealthDot({
   return tip ? <Hint tip={word}>{dot}</Hint> : dot
 }
 
-/**
- * The tone of each resolve status. A status that Steward does not know yet is neutral and never green.
- */
-const AVAILABLE_TONE: Record<string, Tone> = {
-  UP_TO_DATE: "ok",
-  OUTDATED: "warn",
-  MISSING: "warn",
-  UNSUPPORTED: "idle",
-  NOT_IN_RELEASE: "idle",
-  UNRESOLVED: "down",
-  MOUNT_MISSING: "down",
-}
-
-/**
- * "could not ask" never looks like "up to date", because a silent source looks like one with no change.
- * "not installed" is normal on a fresh volume. On a running server it means a new file or a renamed jar.
- * "unsupported" means that the source has no build for the network's Minecraft version. Nothing failed, and the artefact stays listed so the next run picks up a build when one appears.
- */
-export function AvailableBadge({ status }: { status: string }) {
-  return (
-    <StatusBadge tone={AVAILABLE_TONE[status] ?? "idle"}>
-      {t("steward.artifact.status", { status: choice(status) })}
-    </StatusBadge>
-  )
-}
-
 const DRIFT_TONE: Record<string, Tone> = { UP_TO_DATE: "ok", OUTDATED: "warn" }
 
 /**
@@ -506,15 +487,89 @@ export function driftTip(drift: ImageState, image?: string, localBuild?: LocalBu
   )
 }
 
-export function RunStatus({ status }: { status: string }) {
-  const tone: Tone = status === "DONE" ? "ok" : status === "FAILED" ? "down" : status === "RUNNING" ? "warn" : "idle"
-  return <StatusBadge tone={tone}>{runStatus(status)}</StatusBadge>
-}
-
 export function runStatus(status: string): string {
   return t("run.status", { status: choice(status) })
 }
 
 export function runKind(kind: string): string {
   return t("run.kind", { kind: choice(kind) })
+}
+
+/** A kind of state that Steward shows as a badge: a run, a run's stage, an artefact's resolve status or a payment. */
+export type StatusDomain = "run" | "stage" | "artifact" | "payment"
+
+/**
+ * The tone of each value per domain. A value that Steward does not know yet is neutral and never green.
+ * A stage of `NOTHING_TO_DO` is grey, so a run that changed nothing never looks like a finished update. A stage still
+ * under way is amber.
+ */
+const DOMAIN_TONES: Record<StatusDomain, Readonly<Record<string, Tone>>> = {
+  run: { DONE: "ok", FAILED: "down", RUNNING: "warn" },
+  stage: { DONE: "ok", FAILED: "down", NOTHING_TO_DO: "idle", CANCELLED: "idle" },
+  /**
+   * "could not ask" never looks like "up to date", because a silent source looks like one with no change.
+   * "not installed" is normal on a fresh volume. On a running server it means a new file or a renamed jar.
+   * "unsupported" means that the source has no build for the network's Minecraft version. Nothing failed, and the artefact stays listed so the next run picks up a build when one appears.
+   */
+  artifact: {
+    UP_TO_DATE: "ok",
+    OUTDATED: "warn",
+    MISSING: "warn",
+    UNSUPPORTED: "idle",
+    NOT_IN_RELEASE: "idle",
+    UNRESOLVED: "down",
+    MOUNT_MISSING: "down",
+  },
+  payment: { PAID: "ok" },
+}
+
+/** The tone of a domain's value. */
+export function statusOf(domain: StatusDomain, value: string): Tone {
+  return DOMAIN_TONES[domain][value] ?? (domain === "stage" ? "warn" : "idle")
+}
+
+const DOMAIN_WORDS: Record<StatusDomain, (value: string) => string> = {
+  run: runStatus,
+  stage: (value) => t("steward.operations.step", { stage: choice(value) }),
+  artifact: (value) => t("steward.artifact.status", { status: choice(value) }),
+  payment: (value) => t("steward.payments.state", { status: choice(value) }),
+}
+
+/** A domain's value as a badge with its tone and its word. */
+export function Status({ domain, value, tipContent }: { domain: StatusDomain; value: string; tipContent?: ReactNode }) {
+  return (
+    <StatusBadge tone={statusOf(domain, value)} tipContent={tipContent}>
+      {DOMAIN_WORDS[domain](value)}
+    </StatusBadge>
+  )
+}
+
+/** A run's badge: its stage while it has one, its status otherwise. */
+export function RunState({ run }: { run: { status: string; stage?: string | null } }) {
+  return run.stage ? <Status domain="stage" value={run.stage} /> : <Status domain="run" value={run.status} />
+}
+
+/** The number of items in a list or a filter, beside its heading or its trigger. */
+export function CountBadge({
+  count,
+  muted = false,
+  className,
+}: {
+  count: number
+  /** Grey text, for a count that only informs. */
+  muted?: boolean
+  className?: string
+}) {
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        "h-4 px-1.5 text-badge tabular-nums",
+        muted ? "text-muted-foreground" : "text-foreground",
+        className,
+      )}
+    >
+      {count}
+    </Badge>
+  )
 }

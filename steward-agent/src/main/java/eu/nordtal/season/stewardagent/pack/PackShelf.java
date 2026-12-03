@@ -1,6 +1,6 @@
 package eu.nordtal.season.stewardagent.pack;
 
-import eu.nordtal.season.database.setting.SettingStore;
+import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.settings.PackState;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -85,11 +85,11 @@ final class PackShelf {
     }
 
     /** Deletes the old packs, keeping {@code built} and both packs the proxy offers, and logs what went. */
-    void prune(final SettingStore settings, final String built) {
+    void prune(final PublishedPackStore packs, final String built) {
         try {
             final Set<String> active = new HashSet<>();
             active.add(built);
-            Stream.of(PackState.read(settings), PackState.readMap(settings))
+            Stream.of(PackState.read(packs), PackState.readMap(packs))
                     .map(PackState::sha1)
                     .filter(Objects::nonNull)
                     .forEach(active::add);

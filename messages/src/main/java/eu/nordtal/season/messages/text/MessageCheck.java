@@ -96,7 +96,13 @@ public final class MessageCheck {
     }
 
     public static List<String> errors(final String text, final Declaration declaration, final Mode mode) {
-        return check(text, declaration, mode).stream()
+        return errors(text, declaration, mode, PACKAGED_BLOCKS);
+    }
+
+    /** Returns the English error lines of {@code text} checked against {@code blocks}. */
+    public static List<String> errors(
+            final String text, final Declaration declaration, final Mode mode, final Filling.Blocks blocks) {
+        return check(text, declaration, mode, blocks).stream()
                 .filter(Problem::error)
                 .map(problem -> english(problem.text()))
                 .toList();
@@ -196,7 +202,7 @@ public final class MessageCheck {
     /** Each value of the block is bound to a value of this text, or takes one of the same name. */
     private void block(final Node.Block reference) {
         final String key = reference.key();
-        final Declaration block = Messages.blocks().get(key);
+        final Declaration block = blocks.declaration(key);
         if (block == null) {
             error(SAYS.block().unknown(key));
             return;
@@ -257,8 +263,9 @@ public final class MessageCheck {
     }
 
     /** Returns the cases that the English text of block {@code key} names for its choice {@code role}. */
-    private static List<String> cases(final String key, final String role) {
-        final Filling.Block block = Packaged.BLOCKS.block(key);
+    private List<String> cases(final String key, final String role) {
+        final Filling.Block resolved = blocks.block(key);
+        final Filling.Block block = resolved != null ? resolved : Packaged.BLOCKS.block(key);
         final List<String> cases = new ArrayList<>();
         if (block != null) {
             collect(block.text().nodes(), role, cases);

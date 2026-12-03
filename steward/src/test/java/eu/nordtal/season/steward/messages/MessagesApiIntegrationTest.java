@@ -11,6 +11,7 @@ import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.TestDatabase;
 import eu.nordtal.season.database.document.DocumentStore;
 import eu.nordtal.season.database.inbox.MessagePreview;
+import eu.nordtal.season.database.message.AdminBlockStore;
 import eu.nordtal.season.database.message.MessageOverrideStore;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.internalapi.agent.AgentClient;
@@ -21,6 +22,7 @@ import eu.nordtal.season.messages.Tone;
 import eu.nordtal.season.messages.spec.Display;
 import eu.nordtal.season.messages.value.Kind;
 import eu.nordtal.season.steward.ErrorHandlers;
+import eu.nordtal.season.steward.PackagedCatalog;
 import eu.nordtal.season.steward.texts.WebTexts;
 import eu.nordtal.season.stewardagent.AgentStandIn;
 import eu.nordtal.season.stewardagent.PluginJars;
@@ -80,12 +82,15 @@ class MessagesApiIntegrationTest {
         store = MessageOverrideStore.using(database);
         settings = SettingStore.using(database);
         final AgentClient client = new AgentClient(agent.client());
-        final MessagesApi messages = new MessagesApi(
-                client, store, settings, new DocumentsApi(client, DocumentStore.using(database), settings, store));
+        final PackagedCatalog catalog = PackagedCatalog.uncached(client);
+        final DocumentsApi documents = new DocumentsApi(
+                catalog, DocumentStore.using(database), settings, store, AdminBlockStore.using(database));
+        final MessagesApi messages = new MessagesApi(catalog, store, settings, documents, List::of, List::of);
         app = Javalin.create(config -> {
                     config.jsonMapper(new JavalinGson(new Gson(), true));
                     ErrorHandlers.install(config, WebTexts.load().messages(), Messages.load("messages/database"));
                     config.routes.get("/api/messages", messages::list);
+                    config.routes.get("/api/message-versions", messages::versions);
                     config.routes.get("/api/message-fallbacks", messages::fallbacks);
                     config.routes.get("/api/message-check", messages::check);
                     config.routes.get("/api/message-syntax", messages::syntax);
@@ -142,6 +147,29 @@ class MessagesApiIntegrationTest {
         assertEquals(List.of("Willkommen"), texts(welcome, "texts", "de"));
         assertEquals(List.of("Servus"), texts(welcome, "overrides", "de"));
         assertFalse(welcome.getAsJsonObject("overrides").has("en"), "no override means no language: " + welcome);
+        assertTrue(
+                texts.getAsJsonArray("globals").asList().stream()
+                        .anyMatch(item -> "network.address"
+                                .equals(item.getAsJsonObject().get("name").getAsString())),
+                "globals are sent once at the top level");
+    }
+
+    @Test
+    void stewardOwnInterfaceBundleLeavesMessagesApi() throws Exception {
+        PluginJars.smp(
+                configs.resolve("smp/smp-0.9.1.jar"),
+                java.util.Map.of(
+                        "messages/smp/en.properties", "welcome=Welcome\n",
+                        "messages/steward/en.properties", "steward.shell.title=Steward\n"));
+
+        final JsonObject texts = GSON.fromJson(get("/api/messages"), JsonObject.class);
+        assertEquals(1, texts.getAsJsonArray("texts").size(), texts.toString());
+        assertEquals(
+                "smp",
+                text(texts, "smp", "welcome")
+                        .getAsJsonObject("entry")
+                        .get("bundle")
+                        .getAsString());
     }
 
     @Test
@@ -332,7 +360,6 @@ class MessagesApiIntegrationTest {
         assertTrue(refused.body().contains("greeting"), refused.body());
     }
 
-    /** Tests that a network language is offered before a bundle has it and that tones are per service. */
     @Test
     void theTextsNameTheNetworksLanguagesAndEachServicesColoursAndAPreviewNamesTheServiceAskedFor() throws Exception {
         PluginJars.smp(
@@ -350,15 +377,14 @@ class MessagesApiIntegrationTest {
                 "language-and-time",
                 java.util.Map.of("languages", "[\"de\", \"en\", \"nl\"]"),
                 Actor.STEWARD,
-                current -> true);
-        settings.change("smp", "colours", java.util.Map.of("bad", "\"#123456\""), Actor.STEWARD, current -> true);
-
+                c -> true);
+        settings.change(
+                SettingStore.NETWORK, "colours", java.util.Map.of("bad", "\"#123456\""), Actor.STEWARD, c -> true);
         final JsonObject texts = GSON.fromJson(get("/api/messages"), JsonObject.class);
         assertEquals(GSON.fromJson("[\"en\", \"de\", \"nl\"]", JsonArray.class), texts.getAsJsonArray("languages"));
         final JsonObject smp = texts.getAsJsonObject("colours").getAsJsonObject("smp");
         assertEquals("#123456", smp.get("bad").getAsString());
         assertEquals(Tone.GOOD.hex(), smp.get("good").getAsString());
-
         send("POST", "/api/message-preview", """
                 {"bundle": "smp/smp", "key": "greeting", "language": "nl", "text": "<bad>Hallo</bad>", "shown": "CHAT",
                  "service": "smp"}
@@ -553,25 +579,22 @@ class MessagesApiIntegrationTest {
                         {"parts":[{"type":"CONTAINER","parts":[{"type":"TEXT","lines":[{"text":{"en":"%s"}}]}]}]}""".formatted(text)));
         final String change = "{\"changes\":{\"terms\":{\"terms.access\":{\"en\":[\"access to the whole network\"]}}}}";
 
-        final JsonObject document = GSON.fromJson(
-                        send("POST", "/api/message-changes", change).body(), JsonObject.class)
-                .getAsJsonArray("documents")
-                .get(0)
-                .getAsJsonObject();
+        final JsonObject field = GSON
+                .fromJson(send("POST", "/api/message-changes", change).body(), JsonObject.class)
+                .getAsJsonArray("impacts")
+                .asList()
+                .stream()
+                .map(com.google.gson.JsonElement::getAsJsonObject)
+                .filter(row -> row.get("language").getAsString().equals("en"))
+                .findFirst()
+                .orElseThrow();
         final HttpResponse<String> refused = send("PUT", "/api/messages", change);
 
-        assertEquals(
-                "notice", document.getAsJsonObject("declaration").get("name").getAsString(), document.toString());
-        assertEquals("en", document.get("language").getAsString());
-        assertTrue(
-                document.getAsJsonObject("before").get("discord").toString().contains("x access\""),
-                document.toString());
-        // The bot cuts a text that Discord does not take.
-        assertTrue(
-                document.getAsJsonObject("after").get("discord").toString().contains("x acces…\""),
-                document.toString());
-        assertTrue(errors(document.getAsJsonObject("before")).isEmpty(), document.toString());
-        assertFalse(errors(document.getAsJsonObject("after")).isEmpty(), document.toString());
+        assertEquals("smp/notice", field.get("id").getAsString(), field.toString());
+        assertEquals("parts/0/parts/0/lines/0/variants/0", field.get("path").getAsString());
+        assertTrue(field.get("before").getAsString().endsWith("x access"), field.toString());
+        assertTrue(field.get("after").getAsString().endsWith("x access to the whole network"), field.toString());
+        assertFalse(field.getAsJsonArray("issues").isEmpty(), field.toString());
         assertEquals(400, refused.statusCode(), refused.body());
         assertTrue(refused.body().contains("smp/notice"), refused.body());
         assertEquals(List.of(), store.overrides(Set.of("terms")), "a refused save must not write anything");
@@ -597,7 +620,7 @@ class MessagesApiIntegrationTest {
                 "{\"changes\":{\"terms\":{\"terms.access\":{\"en\":[\"access to the whole network\"]}}}}");
 
         assertEquals(400, refused.statusCode(), refused.body());
-        assertTrue(refused.body().contains("Building block not saved: a text block in English:"), refused.body());
+        assertTrue(refused.body().contains("A text field in English:"), refused.body());
         assertTrue(refused.body().contains("Affected text: smp/notice."), refused.body());
     }
 
@@ -622,21 +645,13 @@ class MessagesApiIntegrationTest {
         final JsonObject uses =
                 GSON.fromJson(get("/api/messages"), JsonObject.class).getAsJsonObject("uses");
 
-        assertEquals(GSON.fromJson("""
-                        {"terms.access":{"texts":["smp/welcome"],"documents":["smp/notice"]},
-                         "terms.network":{"texts":["terms/terms.whole"],"documents":[]},
-                         "terms.whole":{"texts":[],"documents":[]}}""", JsonObject.class), uses);
-    }
-
-    /** Returns the text of each error of a drawing. */
-    private static List<String> errors(final JsonObject drawing) {
-        final List<String> errors = new java.util.ArrayList<>();
-        drawing.getAsJsonArray("problems").forEach(problem -> {
-            if (problem.getAsJsonObject().get("error").getAsBoolean()) {
-                errors.add(problem.getAsJsonObject().get("text").getAsString());
-            }
-        });
-        return errors;
+        final JsonObject expected = GSON.fromJson("""
+                {"terms.access":{"texts":["smp/welcome"],"documents":["smp/notice"],"blocks":[],"announcements":[],"announcementTemplates":[],"npcs":[],
+                   "places":[{"consumer":"TEXT","id":"smp/welcome","path":"variants/0","language":"en"}, {"consumer":"DOCUMENT","id":"smp/notice","path":"parts/0/lines/0/variants/0","language":"en"}]},
+                 "terms.network":{"texts":[],"documents":[],"blocks":["terms.whole"],"announcements":[],"announcementTemplates":[],"npcs":[], "places":[{"consumer":"BLOCK","id":"terms.whole","path":"variants/0","language":"en"}]},
+                 "terms.whole":{"texts":[],"documents":[],"blocks":[],"announcements":[],"announcementTemplates":[],"npcs":[],"places":[]}}
+                """, JsonObject.class);
+        expected.entrySet().forEach(entry -> assertEquals(entry.getValue(), uses.get(entry.getKey()), entry.getKey()));
     }
 
     /** Returns the variants of a language under {@code field} of one entry. */
@@ -665,6 +680,51 @@ class MessagesApiIntegrationTest {
                            "shown": ["DISCORD_EMBED"], "args": []}],
                          "contexts": {}, "globals": []}
                         """));
+    }
+
+    @Test
+    void saveEnforcesOptimisticRevisionsEvenWithOrphanedRowsAndRecordsVersions() throws Exception {
+        smpBundle();
+        assertEquals(
+                428,
+                sendRaw("PUT", "/api/messages", "{\"changes\":{\"smp\":{\"welcome\":{\"en\":[\"No revision\"]}}}}")
+                        .statusCode());
+        final String initialRev = GSON.fromJson(get("/api/messages"), JsonObject.class)
+                .getAsJsonObject("revisions")
+                .get("smp")
+                .getAsString();
+
+        put("/api/messages", """
+                {"revisions": {"smp": "%s"},
+                 "changes": {"smp": {"welcome": {"en": ["Hello there"]}}}}
+                """.formatted(initialRev));
+
+        final HttpResponse<String> stale = send("PUT", "/api/messages", """
+                {"revisions": {"smp": "%s"},
+                 "changes": {"smp": {"welcome": {"en": ["Stale write"]}}}}
+                """.formatted(initialRev));
+        assertEquals(409, stale.statusCode(), stale.body());
+
+        // An orphaned override row for a key removed from jars must not cause a permanent 409.
+        store.change("smp", "removed.key", "en", List.of("Legacy"), List.of("Legacy"), Actor.STEWARD);
+        final String revWithOrphan = GSON.fromJson(get("/api/messages"), JsonObject.class)
+                .getAsJsonObject("revisions")
+                .get("smp")
+                .getAsString();
+        put("/api/messages", """
+                {"revisions": {"smp": "%s"},
+                 "changes": {"smp": {"welcome": {"en": ["Updated"]}}}}
+                """.formatted(revWithOrphan));
+
+        final var versions = GSON.fromJson(
+                get("/api/message-versions?bundle=smp&key=welcome&language=en"), com.google.gson.JsonArray.class);
+        assertEquals(2, versions.size());
+        assertEquals(
+                "Updated",
+                versions.get(0).getAsJsonObject().getAsJsonArray("texts").get(0).getAsString());
+        assertEquals(
+                "Hello there",
+                versions.get(1).getAsJsonObject().getAsJsonArray("texts").get(0).getAsString());
     }
 
     private void smpBundle() throws IOException {
@@ -697,17 +757,35 @@ class MessagesApiIntegrationTest {
     }
 
     private String put(final String path, final String body) throws Exception {
-        final HttpResponse<String> response = http.send(
-                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-                        .header("Content-Type", "application/json")
-                        .PUT(HttpRequest.BodyPublishers.ofString(body))
-                        .build(),
-                HttpResponse.BodyHandlers.ofString());
+        final HttpResponse<String> response = send("PUT", path, body);
         assertEquals(200, response.statusCode(), path + " answered " + response.body());
         return response.body();
     }
 
     private HttpResponse<String> send(final String method, final String path, final String body) throws Exception {
+        return sendRaw(method, path, withRevisions(method, path, body));
+    }
+
+    private String withRevisions(final String method, final String path, final String body) throws Exception {
+        if (!method.equals("PUT") || !path.equals("/api/messages")) {
+            return body;
+        }
+        final JsonObject request;
+        try {
+            request = GSON.fromJson(body, JsonObject.class);
+        } catch (final com.google.gson.JsonParseException malformed) {
+            return body;
+        }
+        if (request == null || request.has("revisions") || !request.has("changes")) {
+            return body;
+        }
+        request.add(
+                "revisions",
+                GSON.fromJson(get("/api/messages"), JsonObject.class).get("revisions"));
+        return request.toString();
+    }
+
+    private HttpResponse<String> sendRaw(final String method, final String path, final String body) throws Exception {
         return http.send(
                 HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                         .header("Content-Type", "application/json")
@@ -717,8 +795,6 @@ class MessagesApiIntegrationTest {
     }
 
     private HttpResponse<String> raw(final String path) throws Exception {
-        final HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
-        request.GET();
-        return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        return sendRaw("GET", path, "");
     }
 }

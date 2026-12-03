@@ -1,7 +1,9 @@
 package eu.nordtal.season.database.message;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
@@ -73,5 +75,41 @@ class MessageOverrideStoreIntegrationTest {
                 UnableToExecuteStatementException.class,
                 () -> MessageOverrideStore.using(database.dataSourceAs(DatabaseRole.SMP))
                         .change("smp", "tab.footer", "de", List.of("Moin"), List.of(), Actor.HOST));
+    }
+
+    @Test
+    void changeAllWritesAtomicallyChecksExpectedAndKeepsVersionHistory() {
+        final TestDatabase database = TestDatabase.fresh();
+        final MessageOverrideStore steward = MessageOverrideStore.using(database.dataSourceAs(DatabaseRole.STEWARD));
+
+        final boolean first = steward.changeAll(
+                List.of(
+                        new MessageOverrideStore.Change(
+                                "smp", "tab.footer", "en", List.of("First"), List.of("Packaged")),
+                        new MessageOverrideStore.Change("proxy", "motd", "en", List.of("Hello"), List.of("Old"))),
+                ADMIN,
+                List::isEmpty);
+        assertTrue(first);
+
+        final boolean rejected = steward.changeAll(
+                List.of(new MessageOverrideStore.Change(
+                        "smp", "tab.footer", "en", List.of("Stale"), List.of("Packaged"))),
+                ADMIN,
+                List::isEmpty);
+        assertFalse(rejected);
+        assertEquals(
+                List.of("First"),
+                steward.overrides(Set.of("smp")).stream()
+                        .map(MessageOverride::text)
+                        .toList());
+
+        assertTrue(steward.changeAll(
+                List.of(new MessageOverrideStore.Change("smp", "tab.footer", "en", List.of(), List.of())),
+                Actor.STEWARD,
+                rows -> rows.size() == 1));
+        final List<MessageOverrideStore.Version> versions = steward.versions("smp", "tab.footer", "en");
+        assertEquals(2, versions.size());
+        assertEquals(List.of(), versions.get(0).texts());
+        assertEquals(List.of("First"), versions.get(1).texts());
     }
 }

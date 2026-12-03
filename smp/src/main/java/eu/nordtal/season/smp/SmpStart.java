@@ -331,7 +331,8 @@ final class SmpStart {
                         DialogueTexts.skipNotice(plugin.renderer()),
                         menus,
                         new NpcNamePlates(plugin.nameTags.getNameTagManager(), plugin.identities()::languageOf),
-                        () -> Feel.of(plugin.npcDialogueSettings.get())));
+                        () -> Feel.of(plugin.npcDialogueSettings.get()),
+                        plugin.renderer()::plainText));
         dialogues.start();
         final PaperScheduler scheduler = PaperScheduler.of(plugin);
         store.follow(plugin.hub(), npcs -> scheduler.onMain(() -> dialogues.apply(npcs)));

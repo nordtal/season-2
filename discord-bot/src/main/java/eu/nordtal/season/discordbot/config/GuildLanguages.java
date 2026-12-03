@@ -3,14 +3,13 @@ package eu.nordtal.season.discordbot.config;
 import eu.nordtal.season.common.language.Languages;
 import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.discordbot.Mark;
-import java.util.HashSet;
+import eu.nordtal.season.settings.DiscordSettingRules;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * The role name and channels of each network language, keyed by its tag.
@@ -56,16 +55,23 @@ public final class GuildLanguages {
     }
 
     /**
-     * Builds the languages from entries, one per network language in any order. The result has the network's order.
+     * Builds the languages from optional per-language bindings in any order.
+     * Unbound network languages get an empty-channel binding with their default role name and emoji.
      *
-     * @throws IllegalArgumentException if the entry tags are not exactly the network's tags
+     * @throws IllegalArgumentException if any entry tag is duplicated or not spoken by the network
      */
     public static GuildLanguages of(final List<Language> languages, final Languages network) {
         final List<String> tags = languages.stream().map(Language::tag).toList();
         requireTagsOf(network, tags);
         final Map<String, Language> entries = new LinkedHashMap<>();
         languages.forEach(language -> entries.put(language.tag(), language));
-        return new GuildLanguages(network.tags().stream().map(entries::get).toList());
+        return new GuildLanguages(network.tags().stream()
+                .map(tag -> entries.getOrDefault(tag, unbound(tag)))
+                .toList());
+    }
+
+    private static Language unbound(final String tag) {
+        return new Language(tag, DiscordSettingRules.roleNameOf(tag, ""), "", "", "", "", "", "", emojiOf(tag, ""));
     }
 
     /**
@@ -74,25 +80,7 @@ public final class GuildLanguages {
      * @throws IllegalArgumentException naming the first tag that is listed twice, missing or not spoken
      */
     public static void requireTagsOf(final Languages network, final List<String> tags) {
-        final Set<String> seen = new HashSet<>();
-        for (final String tag : tags) {
-            if (!seen.add(tag)) {
-                throw new IllegalArgumentException(
-                        "languages has two entries for '" + tag + "'. Tags identify a language and must be unique.");
-            }
-            if (!network.tags().contains(tag)) {
-                throw new IllegalArgumentException(
-                        "languages has an entry for '" + tag
-                                + "', which the network does not speak. Add it to the network's languages or remove the entry.");
-            }
-        }
-        for (final String tag : network.tags()) {
-            if (!seen.contains(tag)) {
-                throw new IllegalArgumentException(
-                        "languages has no entry for '" + tag
-                                + "', which the network speaks. Every network language needs the role and channels of its entry.");
-            }
-        }
+        DiscordSettingRules.requireTagsOf(network, tags);
     }
 
     public List<Language> all() {
@@ -126,12 +114,7 @@ public final class GuildLanguages {
 
     /** Returns the configured role name, or the language's own name when none is configured. */
     static String roleNameOf(final AccessSpec.LanguageSpec language) {
-        final String configured =
-                language.roleName() == null ? "" : language.roleName().strip();
-        if (!configured.isEmpty()) {
-            return configured;
-        }
-        return Locales.ownName(Locales.parse(language.tag() == null ? "" : language.tag()));
+        return DiscordSettingRules.roleNameOf(language.tag(), language.roleName());
     }
 
     /**

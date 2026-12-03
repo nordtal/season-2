@@ -39,10 +39,11 @@ public final class PushEndpoints {
 
     public void publicKey(final Context ctx) {
         if (vapidKeys == null) {
-            throw new RequestRefused(404, ANSWER.pushUnconfigured());
+            ctx.json(new WebPushPublicKey(false, null));
+            return;
         }
         ctx.json(new WebPushPublicKey(
-                Base64.getUrlEncoder().withoutPadding().encodeToString(vapidKeys.getApplicationServerKey())));
+                true, Base64.getUrlEncoder().withoutPadding().encodeToString(vapidKeys.getApplicationServerKey())));
     }
 
     public void subscribe(final Context ctx) {
@@ -90,7 +91,9 @@ public final class PushEndpoints {
             Instant subscribedAt,
             @Nullable Instant lastSentAt) {}
 
-    public record WebPushPublicKey(String publicKey) {}
+    /** The server's VAPID public key when web push is configured, otherwise {@code configured = false}. */
+    public record WebPushPublicKey(
+            boolean configured, @Nullable String publicKey) {}
 
     public void devices(final Context ctx) {
         final Sessions.Session who = sessions.apply(ctx);

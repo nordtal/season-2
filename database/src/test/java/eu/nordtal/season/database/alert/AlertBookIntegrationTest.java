@@ -155,7 +155,7 @@ class AlertBookIntegrationTest {
                                 new JournalDetail.FailedStep(
                                         RunStep.Kind.CLEANUP, null, RunStep.Outcome.WARNING, null))),
                 read.detail());
-        assertEquals("/updates/" + run, read.path());
+        assertEquals("/runs/" + run, read.path());
         assertEquals(3, read.lines().size(), "the run and its two steps");
     }
 
@@ -242,7 +242,9 @@ class AlertBookIntegrationTest {
                 .listen(Set.of(Channel.ALERT))) {
             bot.raise(DM, Actor.BOT);
 
-            assertTrue(listening.awaitNotification(Duration.ofSeconds(10)), "nobody heard of the alert");
+            assertTrue(
+                    listening.awaitNotification(Duration.ofSeconds(10)).contains(Channel.ALERT),
+                    "nobody heard of the alert");
         }
     }
 

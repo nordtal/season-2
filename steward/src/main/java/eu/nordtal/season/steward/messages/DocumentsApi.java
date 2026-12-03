@@ -6,17 +6,22 @@ import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.database.document.DocumentStore;
 import eu.nordtal.season.database.inbox.DocumentPreview;
+import eu.nordtal.season.database.message.AdminBlockStore;
 import eu.nordtal.season.database.message.MessageOverrideStore;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.discordrendering.DiscordRenderer;
 import eu.nordtal.season.discordrendering.DocumentRenderer;
-import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.messagerendering.GameDocument;
 import eu.nordtal.season.messagerendering.MessageRenderer;
+import eu.nordtal.season.messages.AdminBlock;
 import eu.nordtal.season.messages.MessageOverride;
 import eu.nordtal.season.messages.Messages;
+import eu.nordtal.season.messages.PackagedTexts;
+import eu.nordtal.season.messages.Palette;
+import eu.nordtal.season.messages.Tone;
 import eu.nordtal.season.messages.Viewer;
+import eu.nordtal.season.messages.context.MessageEnvironment;
 import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.messages.document.DocumentCheck;
 import eu.nordtal.season.messages.document.DocumentDeclaration;
@@ -24,12 +29,18 @@ import eu.nordtal.season.messages.document.DocumentMerge;
 import eu.nordtal.season.messages.document.DocumentSpec;
 import eu.nordtal.season.messages.document.Documents;
 import eu.nordtal.season.messages.document.Part;
-import eu.nordtal.season.messages.document.Text;
 import eu.nordtal.season.messages.document.Value;
 import eu.nordtal.season.messages.text.Filling;
 import eu.nordtal.season.messages.text.MessageCheck;
-import eu.nordtal.season.messages.text.MessageSyntaxException;
-import eu.nordtal.season.messages.text.MessageText;
+import eu.nordtal.season.settings.Colours;
+import eu.nordtal.season.settings.DatabaseSettings;
+import eu.nordtal.season.settings.SettingsException;
+import eu.nordtal.season.settings.network.LanguageAndTimeSpec;
+import eu.nordtal.season.settings.network.NetworkSettings;
+import eu.nordtal.season.settings.network.SeasonSpec;
+import eu.nordtal.season.spec.Specs;
+import eu.nordtal.season.steward.EditorialRevision;
+import eu.nordtal.season.steward.PackagedCatalog;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.http.Context;
@@ -37,18 +48,16 @@ import io.javalin.http.HttpResponseException;
 import io.javalin.http.HttpStatus;
 import io.javalin.http.NotFoundResponse;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.TreeSet;
+import java.util.Optional;
+import java.util.TreeMap;
 import java.util.function.Function;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -66,74 +75,56 @@ public final class DocumentsApi {
     private static final StewardTexts.Steward.Answer ANSWER =
             StewardTexts.TEXTS.steward().answer();
 
-    /** A shared part's name, as a document's name is written. */
-    private static final Pattern SHARED_PART_NAME = Pattern.compile("^[a-z][a-z0-9]*(-[a-z0-9]+)*$");
-
-    private static final Document NONE = new Document(List.of());
-
-    /** The prefix of a shared part's name in the journal. */
-    private static final String SHARED_PARTS = "shared-parts/";
-
-    private final AgentClient agent;
+    private final PackagedCatalog catalog;
     private final DocumentStore store;
     private final SettingStore settings;
     private final MessageOverrideStore overrides;
+    private final AdminBlockStore adminBlocks;
     private volatile @Nullable Renderer renderer;
 
     /**
-     * @param store     the admins' documents and images
-     * @param settings  the network's languages and prices
-     * @param overrides the admins' texts, of which the building blocks fill every drawing
+     * @param catalog     the shared packaged-bundle catalog
+     * @param store       the admins' documents and images
+     * @param settings    the network's languages and prices
+     * @param overrides   the admins' texts, of which the building blocks fill every drawing
+     * @param adminBlocks the admin-defined building blocks
      */
     public DocumentsApi(
-            final AgentClient agent,
+            final PackagedCatalog catalog,
             final DocumentStore store,
             final SettingStore settings,
-            final MessageOverrideStore overrides) {
-        this.agent = agent;
+            final MessageOverrideStore overrides,
+            final AdminBlockStore adminBlocks) {
+        this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.store = store;
         this.settings = settings;
         this.overrides = overrides;
+        this.adminBlocks = adminBlocks;
     }
 
     /**
      * Every document once, with the one an admin wrote over it.
      *
+     * @param globals   the global placeholders every document can name, sent once at the top level
      * @param languages the network's languages, the default first
-     * @param sharedParts every shared part, by name
      */
-    public record DocumentList(
-            List<DocumentView> documents, List<String> languages, List<SharedPartView> sharedParts) {}
+    public record DocumentList(List<DocumentView> documents, Map<String, Value> globals, List<String> languages) {}
 
     /**
-     * A part an admin saved for reuse.
-     *
-     * @param documents every admin's document that names it, directly or through another, as {@code namespace/name}
-     */
-    public record SharedPartView(String name, Part part, List<String> documents) {}
-
-    /**
-     * An admin's document that names a shared part, as it draws before and after a change of the part.
-     *
-     * @param problems the check's errors of {@code after} that {@code before} lacks, which refuse the change
-     */
-    public record SharedPartChange(
-            DocumentDeclaration declaration, boolean game, Document before, Document after, List<String> problems) {}
-
-    /**
-     * @param services the services whose jars ship it
-     * @param game     whether the game draws it rather than Discord, as {@link DocumentSpec.Shape#game()} says
-     * @param packaged the document the jar ships
-     * @param hash     the SHA-256 of the packaged declaration and document
-     * @param named    every value a text may name, as {@link DocumentDeclaration#named()} lists them
-     * @param written  the admin's document, carried over to the jar's declaration, or {@code null} for none
-     * @param outdated whether the admin's document was written over another packaged one than the jar's
-     * @param adapted  what the carry-over changed
-     * @param status   per-item and per-language status metadata
+     * @param slotLabels each button slot's label placeholder ({@code <slot>.label}), apart from local values and
+     *                   globals
+     * @param services   the services whose jars ship it
+     * @param game       whether the game draws it rather than Discord, as {@link DocumentSpec.Shape#game()} says
+     * @param packaged   the document the jar ships
+     * @param hash       the SHA-256 of the packaged declaration and document
+     * @param written    the admin's document, carried over to the jar's declaration, or {@code null} for none
+     * @param outdated   whether the admin's document was written over another packaged one than the jar's
+     * @param adapted    what the carry-over changed
+     * @param status     per-item and per-language status metadata
      */
     public record DocumentView(
             DocumentDeclaration declaration,
-            Map<String, Value> named,
+            Map<String, Value> slotLabels,
             List<String> services,
             boolean game,
             Document packaged,
@@ -141,7 +132,8 @@ public final class DocumentsApi {
             @Nullable Document written,
             boolean outdated,
             List<DocumentMerge.Adaptation> adapted,
-            TranslationStatus status) {}
+            TranslationStatus status,
+            String revision) {}
 
     /**
      * A document to draw, with the declaration whose examples fill it.
@@ -177,37 +169,8 @@ public final class DocumentsApi {
 
     public record Uploaded(long id, String address) {}
 
-    /**
-     * One save of a document, newest first.
-     *
-     * @param document what was saved, carried over to the jar's declaration, or {@code null} for the packaged one
-     */
+    /** One saved document version, with no document when the packaged one was restored. */
     public record DocumentVersion(long id, @Nullable Document document, Actor actor, Instant saved) {}
-
-    /**
-     * A document in one language that names a building block an admin changes, drawn before and after the change.
-     *
-     * @param document the admin's document, else the packaged one
-     */
-    public record BlockChange(
-            DocumentDeclaration declaration,
-            Document document,
-            String language,
-            DocumentDrawing before,
-            DocumentDrawing after) {
-
-        /** Returns each error of {@code after} that {@code before} does not have. */
-        public List<String> breaks() {
-            final Set<String> had = before.problems().stream()
-                    .filter(DocumentCheck.Problem::error)
-                    .map(DocumentCheck.Problem::text)
-                    .collect(Collectors.toSet());
-            return after.problems().stream()
-                    .filter(problem -> problem.error() && !had.contains(problem.text()))
-                    .map(DocumentCheck.Problem::text)
-                    .toList();
-        }
-    }
 
     public void list(final Context ctx) {
         ctx.json(documents());
@@ -225,10 +188,9 @@ public final class DocumentsApi {
     /** Draws a document in {@code language} with {@code renderer}, and refuses one the renderer cannot draw. */
     private static DocumentDrawing draw(
             final DocumentDeclaration declaration,
-            final Document written,
+            final Document document,
             final String language,
             final Renderer renderer) {
-        final Document document = written.resolved(renderer.shared());
         final @Nullable String drawn;
         final @Nullable MenuDrawing menu;
         final @Nullable List<String> game;
@@ -257,77 +219,35 @@ public final class DocumentsApi {
     }
 
     /**
-     * Returns each document that names a building block of {@code keys}, in each of its languages.
-     * Each one is drawn with the stored building blocks and with {@code after}.
-     *
-     * @param after every admin's text of the block bundles once the change is written
-     */
-    List<BlockChange> blockChanges(final Set<String> keys, final Renderer after) {
-        final Renderer before = renderer(after.languages());
-        final List<BlockChange> changes = new ArrayList<>();
-        for (final DocumentView view : documents().documents()) {
-            final Document document = Objects.requireNonNullElse(view.written(), view.packaged());
-            if (!names(document.resolved(before.shared()), keys) && !names(document.resolved(after.shared()), keys)) {
-                continue;
-            }
-            for (final String language : document.languages()) {
-                changes.add(new BlockChange(
-                        view.declaration(),
-                        document,
-                        language,
-                        draw(view.declaration(), document, language, before),
-                        draw(view.declaration(), document, language, after)));
-            }
-        }
-        return changes;
-    }
-
-    /** Returns whether a text of {@code document} names one of the building blocks {@code keys} itself. */
-    private static boolean names(final Document document, final Set<String> keys) {
-        return blocksOf(document).stream().anyMatch(keys::contains);
-    }
-
-    /** Returns every building block that a text of {@code document} names itself, in any language. */
-    static Set<String> blocksOf(final Document document) {
-        final Set<String> blocks = new TreeSet<>();
-        for (final Text text : document.texts()) {
-            for (final List<String> versions : text.languages().values()) {
-                for (final String version : versions) {
-                    try {
-                        blocks.addAll(MessageText.parse(version, false).blocks());
-                    } catch (final MessageSyntaxException unreadable) {
-                        // The check reports it.
-                    }
-                }
-            }
-        }
-        return blocks;
-    }
-
-    /**
      * {@code POST /api/document-preview} reads a {@link DocumentDraft} to show the admin alone.
      * The bot sends a Discord one as a direct message, the game server the admin is on shows a game one. It refuses a
      * draft that no message holds, one a save would refuse and one the renderer cannot draw.
      */
     public DocumentPreview preview(final Context ctx) {
-        final DocumentDraft drafted = draftOf(ctx);
-        final DocumentDeclaration declaration = drafted.declaration();
-        final DocumentDraft draft =
-                new DocumentDraft(declaration, resolved(drafted.document(), renderer(languages())), drafted.language());
+        final DocumentDraft draft = draftOf(ctx);
+        final DocumentDeclaration declaration = draft.declaration();
         final DocumentSpec.Shape shape = declaration.shape();
         if (!shape.game() && shape != DocumentSpec.Shape.MESSAGE && shape != DocumentSpec.Shape.PLAIN) {
             throw new RequestRefused(400, ANSWER.draftNotMessage(declaration.id()));
         }
-        final List<String> problems;
+        final List<DocumentCheck.Problem> errors;
         try {
-            problems = DocumentCheck.errors(
-                    declaration, draft.document(), MessageCheck.Mode.OVERRIDE, renderer(languages())::blocks);
+            errors =
+                    DocumentCheck.check(
+                                    declaration,
+                                    draft.document(),
+                                    MessageCheck.Mode.OVERRIDE,
+                                    renderer(languages())::blocks)
+                            .stream()
+                            .filter(DocumentCheck.Problem::error)
+                            .toList();
         } catch (final RuntimeException unreadable) {
             throw new RequestRefused(
                     400, ANSWER.draftRefused(declaration.id(), String.valueOf(unreadable.getMessage())));
         }
-        if (!problems.isEmpty()) {
-            throw new RequestRefused(400, ANSWER.draftRefused(declaration.id(), problems.getFirst()));
+        if (!errors.isEmpty()) {
+            throw RequestRefused.withProblems(
+                    400, ANSWER.draftRefused(declaration.id(), errors.getFirst().text()), errors);
         }
         final Documents.Packaged packaged = new Documents.Packaged(declaration, draft.document());
         final List<Locale> languages = languages();
@@ -374,24 +294,23 @@ public final class DocumentsApi {
     public String save(final Context ctx, final Actor actor) {
         final Documents.Packaged packaged = packagedOf(ctx);
         final DocumentDeclaration declaration = packaged.declaration();
-        final Document document;
-        try {
-            document = Document.decode(ctx.body());
-        } catch (final RuntimeException malformed) {
-            throw new RequestRefused(400, ANSWER.notJson());
-        }
-        if (document == null) {
-            throw new RequestRefused(400, ANSWER.empty());
-        }
+        final TextRevisions.DocumentSave parsed = TextRevisions.parseDocumentSave(ctx);
+        final Document document = parsed.document();
+        final String expectedRevision = EditorialRevision.require(parsed.revision());
         check(declaration, document);
+        final boolean saved;
         try {
-            store.change(
+            saved = store.change(
                     new DocumentStore.StoredDocument(
                             declaration.namespace(), declaration.name(), document, packaged.hash()),
-                    actor);
+                    actor,
+                    current -> TextRevisions.ofDocument(current).equals(expectedRevision));
         } catch (final IllegalArgumentException missing) {
             throw new RequestRefused(
                     400, ANSWER.documentRefused(declaration.id(), String.valueOf(missing.getMessage())));
+        }
+        if (!saved) {
+            throw new RequestRefused(409, ANSWER.documentChanged(declaration.namespace(), declaration.name()));
         }
         ctx.json(documents());
         return declaration.id();
@@ -411,16 +330,20 @@ public final class DocumentsApi {
 
     private void check(final DocumentDeclaration declaration, final Document document) {
         final Renderer renderer = renderer(languages());
-        final Document drawn = resolved(document, renderer);
-        final List<String> problems;
+        final List<DocumentCheck.Problem> errors;
         try {
-            problems = DocumentCheck.errors(declaration, drawn, MessageCheck.Mode.OVERRIDE, renderer::blocks);
+            errors = DocumentCheck.check(declaration, document, MessageCheck.Mode.OVERRIDE, renderer::blocks).stream()
+                    .filter(DocumentCheck.Problem::error)
+                    .toList();
         } catch (final RuntimeException unreadable) {
             throw new RequestRefused(
                     400, ANSWER.documentRefused(declaration.id(), String.valueOf(unreadable.getMessage())));
         }
-        if (!problems.isEmpty()) {
-            throw new RequestRefused(400, ANSWER.documentRefused(declaration.id(), problems.getFirst()));
+        if (!errors.isEmpty()) {
+            throw RequestRefused.withProblems(
+                    400,
+                    ANSWER.documentRefused(declaration.id(), errors.getFirst().text()),
+                    errors);
         }
     }
 
@@ -431,7 +354,14 @@ public final class DocumentsApi {
      */
     public String reset(final Context ctx, final Actor actor) {
         final DocumentDeclaration declaration = packagedOf(ctx).declaration();
-        store.remove(declaration.namespace(), declaration.name(), actor);
+        final String expected = EditorialRevision.require(ctx);
+        if (!store.remove(
+                declaration.namespace(),
+                declaration.name(),
+                actor,
+                current -> TextRevisions.ofDocument(current).equals(expected))) {
+            throw new RequestRefused(409, ANSWER.documentChanged(declaration.namespace(), declaration.name()));
+        }
         ctx.json(documents());
         return declaration.id();
     }
@@ -443,6 +373,7 @@ public final class DocumentsApi {
     public void versions(final Context ctx) {
         final Documents.Packaged packaged = packagedOf(ctx);
         final DocumentDeclaration declaration = packaged.declaration();
+        final Renderer activeRenderer = renderer(languages());
         ctx.json(store.versions(declaration.namespace(), declaration.name()).stream()
                 .map(version -> {
                     final DocumentStore.StoredDocument saved = version.document();
@@ -450,148 +381,16 @@ public final class DocumentsApi {
                             version.id(),
                             saved == null
                                     ? null
-                                    : DocumentMerge.merge(packaged, saved.document(), saved.replaced())
+                                    : DocumentMerge.merge(
+                                                    packaged,
+                                                    saved.document(),
+                                                    saved.replaced(),
+                                                    activeRenderer::blocks)
                                             .document(),
                             version.actor(),
                             version.saved());
                 })
                 .toList());
-    }
-
-    /**
-     * {@code POST /api/shared-parts/{name}/changes} answers each admin's document that names the shared part.
-     * It draws each before and after the part in the body is saved, and changes nothing.
-     */
-    public void sharedPartChanges(final Context ctx) {
-        ctx.json(changes(sharedPartName(ctx), partOf(ctx)));
-    }
-
-    /**
-     * {@code PUT /api/shared-parts/{name}} stores the part in the body as the shared part.
-     * It writes nothing where the check refuses one document that names it.
-     *
-     * @return the shared part's {@code shared-parts/name}
-     */
-    public String saveSharedPart(final Context ctx, final Actor actor) {
-        final String name = sharedPartName(ctx);
-        final Part part = partOf(ctx);
-        for (final SharedPartChange each : changes(name, part)) {
-            if (!each.problems().isEmpty()) {
-                throw new RequestRefused(
-                        400,
-                        ANSWER.documentRefused(
-                                each.declaration().id(), each.problems().getFirst()));
-            }
-        }
-        return writeSharedPart(ctx, name, part, actor);
-    }
-
-    /**
-     * {@code DELETE /api/shared-parts/{name}} removes the shared part, and refuses while a document names it.
-     *
-     * @return the shared part's {@code shared-parts/name}
-     */
-    public String removeSharedPart(final Context ctx, final Actor actor) {
-        final String name = sharedPartName(ctx);
-        final List<SharedPartChange> naming = changes(name, null);
-        if (!naming.isEmpty()) {
-            throw new RequestRefused(
-                    400,
-                    ANSWER.sharedPartNamed(name, naming.getFirst().declaration().id()));
-        }
-        return writeSharedPart(ctx, name, null, actor);
-    }
-
-    private String writeSharedPart(final Context ctx, final String name, final @Nullable Part part, final Actor actor) {
-        try {
-            store.changeSharedPart(name, part, actor);
-        } catch (final IllegalArgumentException missing) {
-            throw new RequestRefused(
-                    400, ANSWER.documentRefused(SHARED_PARTS + name, String.valueOf(missing.getMessage())));
-        }
-        ctx.json(documents());
-        return SHARED_PARTS + name;
-    }
-
-    /** Returns each admin's document that names {@code name} before and after it becomes {@code part}, or a loop. */
-    private List<SharedPartChange> changes(final String name, final @Nullable Part part) {
-        final Renderer drawing = renderer(languages());
-        final Map<String, Part> changed = new HashMap<>(drawing.shared());
-        if (part == null) {
-            changed.remove(name);
-        } else {
-            changed.put(name, part);
-            if (new Document(List.of(part)).sharedParts(changed).contains(name)) {
-                throw new RequestRefused(400, ANSWER.sharedPartLoop(name));
-            }
-        }
-        final List<SharedPartChange> changes = new ArrayList<>();
-        for (final DocumentView view : documents().documents()) {
-            final Document written = view.written();
-            if (written == null
-                    || !(written.sharedParts(drawing.shared()).contains(name)
-                            || written.sharedParts(changed).contains(name))) {
-                continue;
-            }
-            final Document before = written.resolved(drawing.shared());
-            final Document after = written.resolved(changed);
-            final List<String> had = errors(view.declaration(), before, drawing);
-            changes.add(new SharedPartChange(
-                    view.declaration(),
-                    view.game(),
-                    before,
-                    after,
-                    errors(view.declaration(), after, drawing).stream()
-                            .filter(error -> !had.contains(error))
-                            .toList()));
-        }
-        return changes;
-    }
-
-    private static List<String> errors(
-            final DocumentDeclaration declaration, final Document document, final Renderer renderer) {
-        try {
-            return DocumentCheck.errors(declaration, document, MessageCheck.Mode.OVERRIDE, renderer::blocks);
-        } catch (final RuntimeException unreadable) {
-            return List.of(String.valueOf(unreadable.getMessage()));
-        }
-    }
-
-    /** Returns {@code document} with each shared part it names in its place, and refuses a name no part is saved as. */
-    private static Document resolved(final Document document, final Renderer renderer) {
-        for (final String name : document.sharedParts(renderer.shared())) {
-            if (!renderer.shared().containsKey(name)) {
-                throw new RequestRefused(400, ANSWER.sharedPartUnknown(name));
-            }
-        }
-        return document.resolved(renderer.shared());
-    }
-
-    private static String sharedPartName(final Context ctx) {
-        final String name = ctx.pathParam("name");
-        if (name.length() > 64 || !SHARED_PART_NAME.matcher(name).matches()) {
-            throw new RequestRefused(400, ANSWER.sharedPartName(name));
-        }
-        return name;
-    }
-
-    /** Returns every saved shared part by name. */
-    private Map<String, Part> sharedParts() {
-        return store.sharedParts().stream()
-                .collect(Collectors.toMap(DocumentStore.SharedPart::name, DocumentStore.SharedPart::part));
-    }
-
-    private static Part partOf(final Context ctx) {
-        final @Nullable Part part;
-        try {
-            part = Json.decode(ctx.body(), Part.class);
-        } catch (final RuntimeException malformed) {
-            throw new RequestRefused(400, ANSWER.notJson());
-        }
-        if (part == null) {
-            throw new RequestRefused(400, ANSWER.empty());
-        }
-        return part;
     }
 
     /**
@@ -645,12 +444,74 @@ public final class DocumentsApi {
         final Document document = store.documents(List.of(namespace)).stream()
                 .filter(stored -> stored.name().equals(name))
                 .findFirst()
-                .map(stored -> DocumentMerge.merge(own, stored.document(), stored.replaced())
+                .map(stored -> DocumentMerge.merge(own, stored.document(), stored.replaced(), drawing::blocks)
                         .document())
                 .orElse(own.document());
-        final Documents.Packaged applied =
-                new Documents.Packaged(own.declaration(), document.resolved(drawing.shared()));
+        final Documents.Packaged applied = new Documents.Packaged(own.declaration(), document);
         return values -> new GameDocument(drawing.game(), applied, Viewer.of(Locales.DEFAULT), values).plainLine();
+    }
+
+    /** Returns the revision of the blocks and network settings that affect previews. */
+    public String renderingRevision() {
+        final Renderer current = renderer(languages());
+        return PackagedTexts.hash(List.of(
+                TextRevisions.ofOverrides(current.blocks()),
+                Json.encode(current.adminBlocks()),
+                Json.encode(current.languages().stream().map(Locales::tag).toList()),
+                current.environment().revision()));
+    }
+
+    /** Draws the announcement in each approved channel language from a single renderer snapshot. */
+    public eu.nordtal.season.database.announce.AnnouncementBook.DeliveryDraft freezeAnnouncement(
+            final eu.nordtal.season.database.announce.AnnouncementBook.Announcement announcement) {
+        final DocumentView base = findDocument("discord", "announcement")
+                .orElseThrow(() -> new NotFoundResponse("The announcement template is unavailable."));
+        final Renderer drawing = renderer(languages());
+        final Map<String, String> payloads = new LinkedHashMap<>();
+        for (final var target : announcement.targets()) {
+            final DocumentDrawing rendered =
+                    draw(base.declaration(), announcement.document(), target.language(), drawing);
+            final List<DocumentCheck.Problem> errors = rendered.problems().stream()
+                    .filter(DocumentCheck.Problem::error)
+                    .toList();
+            if (!errors.isEmpty()) {
+                throw RequestRefused.withProblems(
+                        400,
+                        ANSWER.documentRefused(
+                                base.declaration().id(), errors.getFirst().text()),
+                        errors);
+            }
+            payloads.put(
+                    target.language(),
+                    Objects.requireNonNull(rendered.discord()).toString());
+        }
+        return new eu.nordtal.season.database.announce.AnnouncementBook.DeliveryDraft(
+                deliverySource(base, announcement.document(), drawing), payloads);
+    }
+
+    /** Returns the current revision of the template and every rendering dependency used by this announcement. */
+    public String announcementSource(final Document document) {
+        return findDocument("discord", "announcement")
+                .map(base -> deliverySource(base, document, renderer(languages())))
+                .orElse("");
+    }
+
+    private static String deliverySource(final DocumentView base, final Document document, final Renderer drawing) {
+        return PackagedTexts.hash(List.of(
+                base.revision(),
+                Json.encode(base.declaration()),
+                Json.encode(base.packaged()),
+                Json.encode(ContentDependencies.blockSources(document, drawing)),
+                drawing.environment().revision(),
+                Json.encode(drawing.languages().stream().map(Locales::tag).toList())));
+    }
+
+    /** Resolves building blocks and environment values in a plain-text template for {@code locale}. */
+    public String plainText(final Locale locale, final String text) {
+        if (!text.contains("{")) {
+            return text;
+        }
+        return renderer(languages()).messages().formatPlain(Viewer.of(locale), text, "npc");
     }
 
     /** Returns the network's languages, the default first. */
@@ -659,48 +520,152 @@ public final class DocumentsApi {
     }
 
     /**
-     * Returns the renderers of drafts in {@code languages} with the stored building blocks.
-     * It returns the last ones again while the languages and the blocks stay.
+     * Returns the renderers of drafts in {@code languages} with the stored building blocks and live network globals.
+     * It returns the last ones again while languages, blocks and network environment settings stay unchanged.
      */
     Renderer renderer(final List<Locale> languages) {
         final List<MessageOverride> blocks = overrides.overrides(Messages.BLOCKS);
-        final Map<String, Part> shared = sharedParts();
+        final List<AdminBlock> custom = adminBlocks.blocks();
+        final EnvironmentKey env = environmentKey();
         final Renderer last = renderer;
         if (last != null
                 && last.languages().equals(languages)
                 && last.blocks().equals(blocks)
-                && last.shared().equals(shared)) {
+                && last.adminBlocks().equals(custom)
+                && last.environment().equals(env)) {
             return last;
         }
-        final Renderer made = renderer(languages, blocks, shared);
+        final Renderer made = renderer(languages, blocks, custom, env);
         renderer = made;
         return made;
     }
 
-    /** Returns renderers of drafts in {@code languages} with the admins' block texts and the shared parts by name. */
+    private EnvironmentKey environmentKey() {
+        return EnvironmentKey.of(
+                currentSeason(), currentLanguageAndTime(), Map.copyOf(Colours.current(settings, SettingStore.NETWORK)));
+    }
+
+    private SeasonSpec currentSeason() {
+        try {
+            return DatabaseSettings.current(settings, SettingStore.NETWORK, NetworkSettings.SEASON);
+        } catch (final SettingsException unreadable) {
+            return Specs.createDefault(SeasonSpec.class);
+        }
+    }
+
+    private LanguageAndTimeSpec currentLanguageAndTime() {
+        try {
+            return DatabaseSettings.current(settings, SettingStore.NETWORK, NetworkSettings.LANGUAGE_AND_TIME);
+        } catch (final SettingsException unreadable) {
+            return Specs.createDefault(LanguageAndTimeSpec.class);
+        }
+    }
+
+    /** Returns renderers of drafts in {@code languages} with the admins' block texts and custom blocks. */
+    static Renderer renderer(final List<Locale> languages, final List<MessageOverride> blocks) {
+        return renderer(languages, blocks, List.of());
+    }
+
     static Renderer renderer(
-            final List<Locale> languages, final List<MessageOverride> blocks, final Map<String, Part> shared) {
+            final List<Locale> languages, final List<MessageOverride> blocks, final List<AdminBlock> custom) {
+        return renderer(languages, blocks, custom, EnvironmentKey.DEFAULTS);
+    }
+
+    static Renderer renderer(
+            final List<Locale> languages,
+            final List<MessageOverride> blocks,
+            final List<AdminBlock> custom,
+            final EnvironmentKey env) {
         final Messages messages = Messages.load(
-                DocumentsApi.class.getClassLoader(), DocumentRenderer.BUNDLES, languages.toArray(Locale[]::new));
+                        DocumentsApi.class.getClassLoader(), DocumentRenderer.BUNDLES, languages.toArray(Locale[]::new))
+                .within(env.toMessageEnvironment());
         messages.override(blocks);
+        messages.adminBlocks(custom);
         return new Renderer(
                 languages,
                 List.copyOf(blocks),
-                Map.copyOf(shared),
+                List.copyOf(custom),
+                env,
                 messages,
                 new DocumentRenderer(DiscordRenderer.of(messages)),
                 MessageRenderer.of(messages));
     }
 
+    /** Snapshot of the network environment settings that invalidate the cached renderer. */
+    static final class EnvironmentKey {
+
+        static final EnvironmentKey DEFAULTS =
+                of(Specs.createDefault(SeasonSpec.class), Specs.createDefault(LanguageAndTimeSpec.class), Map.of());
+
+        private final int seasonNumber;
+        private final String seasonName;
+        private final String serverAddress;
+        private final String discordInvite;
+        private final ZoneId zone;
+        private final Map<Tone, String> colours;
+        private final MessageEnvironment environment;
+
+        private EnvironmentKey(
+                final SeasonSpec season, final LanguageAndTimeSpec languageAndTime, final Map<Tone, String> colours) {
+            this.seasonNumber = season.number();
+            this.seasonName = season.name();
+            this.serverAddress = season.serverAddress();
+            this.discordInvite = season.discordInvite();
+            this.zone = NetworkSettings.zone(languageAndTime);
+            this.colours = Map.copyOf(colours);
+            final Palette palette = tone -> this.colours.getOrDefault(tone, tone.hex());
+            this.environment = NetworkSettings.environment("steward", season, languageAndTime, palette);
+        }
+
+        static EnvironmentKey of(
+                final SeasonSpec season, final LanguageAndTimeSpec languageAndTime, final Map<Tone, String> colours) {
+            return new EnvironmentKey(season, languageAndTime, colours);
+        }
+
+        String revision() {
+            return PackagedTexts.hash(List.of(
+                    Integer.toString(seasonNumber),
+                    seasonName,
+                    serverAddress,
+                    discordInvite,
+                    zone.getId(),
+                    Json.encode(new TreeMap<>(colours))));
+        }
+
+        MessageEnvironment toMessageEnvironment() {
+            return environment;
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            if (!(other instanceof EnvironmentKey that)) {
+                return false;
+            }
+            return seasonNumber == that.seasonNumber
+                    && seasonName.equals(that.seasonName)
+                    && serverAddress.equals(that.serverAddress)
+                    && discordInvite.equals(that.discordInvite)
+                    && zone.equals(that.zone)
+                    && colours.equals(that.colours);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(seasonNumber, seasonName, serverAddress, discordInvite, zone, colours);
+        }
+    }
+
     /**
-     * @param blocks the admins' texts of the block bundles that {@code messages} holds
-     * @param shared the shared parts by name, which a document draws where it names them
-     * @param game   the game's renderer, which draws a menu
+     * @param blocks      the admins' texts of the block bundles that {@code messages} holds
+     * @param adminBlocks the admin-defined building blocks loaded into {@code messages}
+     * @param environment the network globals, zone and palette snapshot held by {@code messages}
+     * @param game        the game's renderer, which draws a menu
      */
     record Renderer(
             List<Locale> languages,
             List<MessageOverride> blocks,
-            Map<String, Part> shared,
+            List<AdminBlock> adminBlocks,
+            EnvironmentKey environment,
             Messages messages,
             DocumentRenderer documents,
             MessageRenderer game) {
@@ -716,10 +681,14 @@ public final class DocumentsApi {
 
     /** Every document the jars ship, by {@code namespace/name}. */
     private Map<String, Shipped> shipped() {
+        final PackagedCatalog.Snapshot snapshot = catalog.snapshot();
         final Map<String, Shipped> shipped = new LinkedHashMap<>();
-        for (final AgentWire.BundleRef location : agent.bundles()) {
-            for (final JsonObject json :
-                    agent.bundle(location.service(), location.module()).documents()) {
+        for (final AgentWire.BundleRef location : snapshot.refs()) {
+            final var bundle = snapshot.bundle(location);
+            if (bundle == null) {
+                continue;
+            }
+            for (final JsonObject json : bundle.documents()) {
                 final DocumentDeclaration declaration =
                         Json.decode(json.get("declaration").toString(), DocumentDeclaration.class);
                 final List<String> services = shipped.computeIfAbsent(
@@ -749,41 +718,63 @@ public final class DocumentsApi {
                         .toList())
                 .forEach(document -> written.put(document.namespace() + "/" + document.name(), document));
         final List<String> networkLanguages = MessagesApi.languages(settings);
+        final Renderer activeRenderer =
+                renderer(networkLanguages.stream().map(Locales::parse).toList());
         final List<DocumentView> views = new ArrayList<>();
-        shipped.forEach((id, each) -> {
-            final Documents.Packaged own = each.packaged();
-            final DocumentStore.StoredDocument admin = written.get(id);
-            final DocumentMerge.Merged merged = admin == null
-                    ? new DocumentMerge.Merged(own.document(), List.of())
-                    : DocumentMerge.merge(own, admin.document(), admin.replaced());
-            final @Nullable Document writtenDocument = admin == null ? null : merged.document();
-            final boolean outdated = admin != null && !admin.replaced().equals(own.hash());
-            final TranslationStatus status = TranslationStatus.ofDocument(
-                    own.declaration(), own.document(), writtenDocument, merged.adaptations(), networkLanguages);
-            views.add(new DocumentView(
-                    own.declaration().withExampleValues(),
-                    Value.withExampleValues(own.declaration().named()),
-                    List.copyOf(each.services()),
-                    own.declaration().shape().game(),
-                    own.document(),
-                    own.hash(),
-                    writtenDocument,
-                    outdated,
-                    merged.adaptations(),
-                    status));
-        });
-        final Map<String, Part> byName = sharedParts();
-        final List<SharedPartView> sharedParts = store.sharedParts().stream()
-                .map(shared -> new SharedPartView(
-                        shared.name(),
-                        shared.part(),
-                        views.stream()
-                                .filter(view -> Objects.requireNonNullElse(view.written(), NONE)
-                                        .sharedParts(byName)
-                                        .contains(shared.name()))
-                                .map(view -> view.declaration().id())
-                                .toList()))
-                .toList();
-        return new DocumentList(views, networkLanguages, sharedParts);
+        shipped.forEach((id, each) -> views.add(viewOf(each, written.get(id), networkLanguages, activeRenderer)));
+        return new DocumentList(views, Value.withExampleValues(DocumentDeclaration.globals()), networkLanguages);
+    }
+
+    /** Returns one packaged/overridden document without building the entire catalog, or empty when absent. */
+    public Optional<DocumentView> findDocument(final String namespace, final String name) {
+        final Shipped each = shipped().get(namespace + "/" + name);
+        if (each == null) {
+            return Optional.empty();
+        }
+        final DocumentStore.StoredDocument admin = store.documents(List.of(namespace)).stream()
+                .filter(stored -> stored.name().equals(name))
+                .findFirst()
+                .orElse(null);
+        final List<String> networkLanguages = MessagesApi.languages(settings);
+        final Renderer activeRenderer =
+                renderer(networkLanguages.stream().map(Locales::parse).toList());
+        return Optional.of(viewOf(each, admin, networkLanguages, activeRenderer));
+    }
+
+    private static DocumentView viewOf(
+            final Shipped each,
+            final DocumentStore.@Nullable StoredDocument admin,
+            final List<String> networkLanguages,
+            final Renderer activeRenderer) {
+        final Documents.Packaged own = each.packaged();
+        final DocumentMerge.Merged merged = admin == null
+                ? new DocumentMerge.Merged(own.document(), List.of())
+                : DocumentMerge.merge(own, admin.document(), admin.replaced(), activeRenderer::blocks);
+        final @Nullable Document writtenDocument = admin == null ? null : merged.document();
+        final boolean outdated = admin != null && !admin.replaced().equals(own.hash());
+        final TranslationStatus status = TranslationStatus.ofDocument(
+                own.declaration(), own.document(), writtenDocument, merged.adaptations(), networkLanguages);
+        return new DocumentView(
+                own.declaration().withExampleValues(),
+                Value.withExampleValues(own.declaration().slotLabels()),
+                List.copyOf(each.services()),
+                own.declaration().shape().game(),
+                own.document(),
+                own.hash(),
+                writtenDocument,
+                outdated,
+                merged.adaptations(),
+                status,
+                TextRevisions.ofDocument(admin));
+    }
+
+    /** Returns the global placeholders every document can name, with example values. */
+    public Map<String, Value> globals() {
+        return Value.withExampleValues(DocumentDeclaration.globals());
+    }
+
+    /** Returns the network's configured language tags, default language first. */
+    public List<String> networkLanguages() {
+        return MessagesApi.languages(settings);
     }
 }

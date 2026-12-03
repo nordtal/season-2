@@ -37,6 +37,9 @@ public @interface Refers {
         DAMAGE_TYPE,
         COLOUR,
         DISCORD_CHANNEL,
+        DISCORD_TEXT_CHANNEL,
+        DISCORD_CATEGORY,
+        DISCORD_ROLE,
         DISCORD_USER,
         /** A world the setting's own server had loaded when it last started, by name. */
         WORLD

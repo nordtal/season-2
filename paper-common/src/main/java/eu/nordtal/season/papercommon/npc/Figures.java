@@ -16,6 +16,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
@@ -191,8 +192,19 @@ public final class Figures implements Listener {
 
     private void wear(final Mannequin mannequin, final Npc npc, final Npc.Slot slot, final Npc.Equipment item) {
         try {
-            final ItemStack stack =
-                    ItemStack.deserializeBytes(Base64.getDecoder().decode(item.data()));
+            final ItemStack stack;
+            if (item.data().isBlank()) {
+                final @Nullable Material material = Material.matchMaterial(item.item());
+                if (material == null || !material.isItem()) {
+                    plugin.getLogger()
+                            .warning("npc catalogue item unknown: npc=" + npc.id() + " slot=" + slot + " item="
+                                    + item.item());
+                    return;
+                }
+                stack = ItemStack.of(material);
+            } else {
+                stack = ItemStack.deserializeBytes(Base64.getDecoder().decode(item.data()));
+            }
             Objects.requireNonNull(mannequin.getEquipment(), "equipment").setItem(slot(slot), stack);
         } catch (final RuntimeException failure) {
             plugin.getLogger()

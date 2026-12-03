@@ -61,3 +61,4 @@ bunq-config.conf
 
 ### The Minecraft instance the resource pack is installed into, one per machine ###
 /resource-pack/minecraft-instance.properties
+__pycache__/

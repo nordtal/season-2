@@ -1,6 +1,8 @@
-import { Hint } from "@/components/steward/status"
+import { revisionOfDocument } from "@/lib/documents"
+import { focusLinkedField } from "@/lib/linked-field"
+import { Hint, StatusBadge } from "@/components/steward/status"
 import { CaretRightIcon, PaperPlaneTiltIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type {
   Document,
@@ -30,14 +32,15 @@ import {
   withLine,
   type PartPath,
 } from "@/lib/document-edit"
-import { languagesOf } from "@/lib/documents"
+import { documentNamed, languagesOf } from "@/lib/documents"
+import { notify } from "@/lib/notify"
 import { ENGLISH, type Language } from "@/lib/message-text"
 import { useDocumentDrawing, useDocuments, useGameAction, useSaveDocument } from "@/lib/queries"
 import { choice, t } from "@/lib/texts"
 import { useDebounced } from "@/lib/use-debounced"
-import { useShortcut } from "@/lib/shortcuts"
+import { useDraftScope } from "@/lib/draft-scope"
+import { DOCUMENTS_FILE } from "@/lib/drafts"
 import { cn } from "@/lib/utils"
-import { toast } from "sonner"
 import { RequestIcon } from "@/components/steward/game-actions"
 import { PinnedRow } from "@/components/steward/settings-view"
 import { Failure } from "@/components/steward/query-state"
@@ -46,29 +49,24 @@ import {
   AddButton,
   argsOf,
   CodeMark,
+  findFirstTextPath,
   IconButton,
   ImageField,
   Images,
   Labelled,
+  mergeProblems,
   Move,
+  partMissingLanguages,
   Required,
   TextField,
   WhenField,
   type Context,
 } from "@/components/steward/document-fields"
-import { SharedPartMenu } from "@/components/steward/shared-parts"
-import { DocumentVersions } from "@/components/steward/document-versions"
-import { DocumentPreview, PAUSE_MS } from "@/components/steward/message-editor/document-preview"
+import { DocumentVersions, Outdated, ProblemList } from "@/components/steward/document-versions"
+import { PAUSE_MS } from "@/components/steward/message-editor/document-preview"
 import { useDrawLine } from "@/components/steward/message-editor/examples"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
@@ -86,7 +84,7 @@ const ADDED: Exclude<DocumentPartType, "LANGUAGES" | "ITEM" | "LABEL">[] = [
 const STYLES: DocumentLineStyle[] = ["TITLE", "HEADING"]
 
 /**
- * A document's editor: every part of its structure folded to a line, its texts in the one language picked and what a
+ * A document's editor: every part of its structure folded to a line, its texts in all languages side by side and what a
  * save would be refused for. A save is live at once.
  */
 export function DocumentEditor({
@@ -94,48 +92,82 @@ export function DocumentEditor({
   draft,
   onDraft,
   language,
+  languages,
+  globals: providedGlobals,
+  onActiveLanguage,
+  externalProblems,
+  focusPart,
   renderActions,
+  foldPreviewOnPhone = false,
   hideActions = false,
   onSaved,
+  draftRevision,
 }: {
   view: DocumentView
+  draftRevision?: string
   draft: Document
   onDraft: (draft: Document | undefined) => void
-  /** The language edited and previewed, which the page holds. */
+  /** The language previewed, which the page holds. */
   language: Language
+  /** The languages edited simultaneously. Clamped to English for English-only documents. */
+  languages?: readonly Language[]
+  /** Global placeholders supplied directly by the caller, avoiding a separate `/api/documents` request. */
+  globals?: Record<string, DocumentValue>
+  /** Syncs the docked preview language when an admin focuses an EN or DE field. */
+  onActiveLanguage?: (language: Language) => void
+  /** Structured problems returned by a 400 save refusal, highlighted inline beside live problems. */
+  externalProblems?: readonly DocumentProblem[]
+  /** Part to expand and focus when jumping from a save-bar error. */
+  focusPart?: { path: PartPath; seq: number } | null
   /**
    * The pinned row's buttons beside the test send, in place of discard and save, for a page that keeps the document
    * itself. Its versions are left out with them. `refused` says whether the draft has a problem a save is refused for.
    */
-  renderActions?: (refused: boolean) => ReactNode
-  /** Omits the inline action bar and Mod+S shortcut when the workspace docks a `DocumentSaveBar` outside the scroll pane. */
+  renderActions?: (refused: boolean, preview?: { label: string; disabled: boolean; onSend: () => void }) => ReactNode
+  /** Hides the standalone preview icon button below `sm` when `renderActions` folds it into an overflow menu. */
+  foldPreviewOnPhone?: boolean
+  /** Omits the inline action bar and its draft scope when the workspace docks a `DocumentSaveBar` outside the scroll pane. */
   hideActions?: boolean
-  /** Called after a save succeeds. */
-  onSaved?: () => void
+  /** Clears the draft snapshot that was open when a save, reset or restore began. */
+  onSaved?: (snapshot: Document, revision: string | undefined) => void
 }) {
-  const save = useSaveDocument()
+  const save = useSaveDocument(view.declaration)
   // The same debounced draft the preview draws, so both share one drawing.
   const drawing = useDocumentDrawing(view.declaration, useDebounced(draft, PAUSE_MS), language)
   const shown = view.written ?? view.packaged
   const changed = JSON.stringify(draft) !== JSON.stringify(shown)
-  const problems = drawing.data?.problems ?? []
+  const problems = useMemo(
+    () => mergeProblems(drawing.data?.problems ?? [], externalProblems),
+    [drawing.data?.problems, externalProblems],
+  )
   const refused = problems.some((problem) => problem.error)
-  const sharedParts = useDocuments().data?.sharedParts ?? []
+  const documentsQuery = useDocuments(providedGlobals === undefined)
+  const globals = providedGlobals ?? documentsQuery.data?.globals ?? {}
   const [added, setAdded] = useState<PartPath>()
+  const editLanguages = useMemo<readonly Language[]>(() => {
+    if (view.declaration.englishOnly) return [ENGLISH]
+    const all = languages && languages.length > 0 ? languages : [language]
+    return [...new Set([ENGLISH, ...all, ...languagesOf(draft)])]
+  }, [view.declaration.englishOnly, languages, language, draft])
+  const firstTextPath = useMemo(() => findFirstTextPath(draft.parts), [draft.parts])
   const context: Context = {
     view,
     language,
-    sharedParts,
+    editLanguages,
+    onActiveLanguage,
+    globals,
     problems,
     onPart: (path, change) => onDraft({ parts: changePart(draft.parts, path, change) }),
     onMove: (path, by) => onDraft({ parts: movePart(draft.parts, path, by) }),
-    languages: languagesOf(draft, sharedParts),
+    languages: editLanguages,
     onAdd: (path, part) => {
       const parts = addPart(draft.parts, path, part)
       setAdded(lastPath(parts, path))
       onDraft({ parts })
     },
     added,
+    firstTextPath,
+    focusPart,
   }
   const name = view.declaration.title
   // A modal and a channel's name are no direct message; a game text goes to the admin's player.
@@ -144,33 +176,39 @@ export function DocumentEditor({
   const send = useGameAction()
   function submit(document: Document | null = draft) {
     save.mutate(
-      { declaration: view.declaration, document },
+      { document, revision: draftRevision ?? view.revision },
       {
-        onSuccess: () => {
-          onDraft(undefined)
-          toast.success(t("steward.document-editor.saved", { document: name }))
-          onSaved?.()
+        onSuccess: (saved) => {
+          onSaved?.(draft, revisionOfDocument(saved, view.declaration))
+          notify.saved(t("steward.document-editor.saved", { document: name }))
         },
       },
     )
   }
 
-  useShortcut(
-    {
-      id: "document.save",
-      keys: "Mod+S",
-      label: t("steward.document-editor.save"),
-      scope: "Editor",
-      allowInInput: true,
-      run: () => {
-        if (changed && !refused && !save.isPending) submit()
-      },
+  useDraftScope({
+    files: [DOCUMENTS_FILE],
+    label: name,
+    changes: !hideActions && !renderActions && changed ? 1 : 0,
+    errors: refused ? problems.filter((problem) => problem.error).map((problem) => problem.text) : [],
+    save: () => {
+      if (changed && !refused && !save.isPending) submit()
     },
-    !hideActions && !renderActions && changed,
-  )
+    discard: () => onDraft(undefined),
+  })
+
+  const sendPreview = () =>
+    send.mutate({
+      path: "/api/document-preview",
+      body: { declaration: view.declaration, document: draft, language },
+    })
+
+  const previewAction = sendable
+    ? { label: sendLabel, disabled: refused || send.isPending, onSend: sendPreview }
+    : undefined
 
   const actionBar = hideActions ? null : (
-    <div className="pointer-events-auto flex min-w-0 flex-1 flex-wrap items-center gap-1 rounded-md border bg-card/95 p-1 backdrop-blur md:gap-2 md:p-2">
+    <div className="pointer-events-auto flex min-w-0 flex-1 flex-wrap items-center gap-1 rounded-md border border-border bg-card p-1 shadow-sm md:gap-2 md:p-2">
       {sendable ? (
         <Hint tip={sendLabel}>
           <Button
@@ -180,19 +218,15 @@ export function DocumentEditor({
             aria-label={sendLabel}
             aria-invalid={send.isError || undefined}
             disabled={refused || send.isPending}
-            onClick={() =>
-              send.mutate({
-                path: "/api/document-preview",
-                body: { declaration: view.declaration, document: draft, language },
-              })
-            }
+            className={cn(foldPreviewOnPhone && "max-sm:hidden")}
+            onClick={sendPreview}
           >
             <RequestIcon request={send} icon={PaperPlaneTiltIcon} />
           </Button>
         </Hint>
       ) : null}
       {renderActions ? (
-        renderActions(refused)
+        renderActions(refused, previewAction)
       ) : (
         <span className="ml-auto flex items-center gap-1 md:gap-2">
           <Button
@@ -214,7 +248,15 @@ export function DocumentEditor({
 
   const body = (
     <>
-      {view.outdated ? <Outdated view={view} language={language} /> : null}
+      {view.outdated ? (
+        <Outdated
+          view={view}
+          language={language}
+          busy={save.isPending}
+          onResetToPackaged={() => submit(null)}
+          onKeepVersion={() => submit()}
+        />
+      ) : null}
       {/* A problem in no part, or in a part the draft no longer has. */}
       <ProblemList problems={problems.filter((problem) => draft.parts[problem.part[0] ?? -1] === undefined)} />
       <Parts parts={draft.parts} path={[]} context={context} />
@@ -225,74 +267,20 @@ export function DocumentEditor({
       {actionBar ? <PinnedRow>{actionBar}</PinnedRow> : null}
     </>
   )
-
-  if (hideActions) {
-    return <div className="flex min-w-0 flex-col gap-3">{body}</div>
-  }
-
-  return (
+  return hideActions ? (
+    <div className="flex min-w-0 flex-col gap-3">{body}</div>
+  ) : (
     <section aria-label={name} className="flex min-w-0 flex-col gap-3">
       {body}
     </section>
   )
 }
 
-/** A Discord document's count of components against Discord's most, from the drawing its preview shares. */
-export function ComponentCount({ view, draft, language }: { view: DocumentView; draft: Document; language: Language }) {
-  const drawing = useDocumentDrawing(view.declaration, useDebounced(draft, PAUSE_MS), language)
-  if (!drawing.data || view.game) return null
-  return (
-    <Badge
-      variant="outline"
-      className={cn("shrink-0 tabular-nums", drawing.data.components > drawing.data.most && "text-destructive")}
-    >
-      {t("steward.document-editor.components", {
-        count: drawing.data.components,
-        most: drawing.data.most,
-      })}
-    </Badge>
-  )
-}
-
-/** The packaged document beside the admin's, when a release changed the packaged one after the admin saved. */
-function Outdated({ view, language }: { view: DocumentView; language: Language }) {
-  return (
-    <>
-      {view.adapted.length > 0 ? (
-        <ul aria-label={t("steward.document-editor.adaptations")} className="flex flex-col gap-1 text-xs">
-          {view.adapted.map(({ change, subject }) => (
-            <li key={change + subject} className="flex flex-wrap gap-x-2 text-warning">
-              <span>{t("steward.document-editor.adapted", { change: choice(change) })}</span>
-              {/* A slot is named by its id; a set-aside names the check's reason. */}
-              <span className={cn("min-w-0 break-words", change !== "SET_ASIDE" && "font-mono")}>{subject}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
-        {(
-          [
-            ["packaged", view.packaged],
-            ["saved", view.written ?? view.packaged],
-          ] as const
-        ).map(([version, document]) => (
-          <div key={version} className="flex min-w-0 flex-col gap-1">
-            <h4 className="text-xs font-medium text-muted-foreground">
-              {t("steward.document-editor.version", { version })}
-            </h4>
-            <DocumentPreview declaration={view.declaration} game={view.game} document={document} language={language} />
-          </div>
-        ))}
-      </div>
-    </>
-  )
-}
-
 function Parts({ parts, path, context }: { parts: DocumentPart[]; path: PartPath; context: Context }) {
   return (
-    <ol className="flex flex-col gap-2">
+    <ol className={cn("flex flex-col divide-y divide-border", path.length > 0 && "border-l border-border pl-3")}>
       {parts.map((part, index) => (
-        <li key={index}>
+        <li key={index} className="py-2.5 first:pt-0 last:pb-0">
           <PartEditor part={part} path={[...path, index]} last={index === parts.length - 1} context={context} />
         </li>
       ))}
@@ -320,22 +308,56 @@ function PartEditor({
   const at = path[path.length - 1]
   // The part added last and every part it holds mount together, and all of them start open.
   const [added] = useState(context.added?.every((index, level) => path[level] === index) ?? false)
-  const [open, setOpen] = useState(added || (path.length === 1 && at === 0))
+  const onFirstTextBranch =
+    context.firstTextPath !== undefined &&
+    path.length <= context.firstTextPath.length &&
+    path.every((index, level) => context.firstTextPath?.[level] === index)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (added && path.length === context.added?.length) box.current?.scrollIntoView?.({ block: "nearest" })
   }, [added, path.length, context.added?.length])
+  const focusSeq = context.focusPart?.seq
+  const focusTarget = context.focusPart?.path
+  const [seenFocusSeq, setSeenFocusSeq] = useState(focusSeq)
+  const onFocusBranch =
+    focusTarget !== undefined &&
+    focusTarget.length > 0 &&
+    path.length <= focusTarget.length &&
+    path.every((index, level) => focusTarget[level] === index)
+  const [open, setOpen] = useState(added || (path.length === 1 && at === 0) || onFirstTextBranch || onFocusBranch)
+  if (focusSeq !== undefined && focusSeq !== seenFocusSeq) {
+    setSeenFocusSeq(focusSeq)
+    if (onFocusBranch) setOpen(true)
+  }
+  const focusField = useEffectEvent(() => focusLinkedField(box.current, context.language))
+  useEffect(() => {
+    if (focusSeq === undefined || !onFocusBranch || !focusTarget || path.length !== focusTarget.length) return
+    box.current?.scrollIntoView?.({ block: "nearest" })
+    focusField()
+  }, [focusSeq, focusTarget, onFocusBranch, path.length])
   // A separator holds nothing to open.
   const empty = part.type === "SEPARATOR"
-  const saved = context.sharedParts.find((each) => each.name === part.shared)?.part
+  const missingLangs = partMissingLanguages(part, context.editLanguages ?? [context.language])
+  const partProblems = context.problems.filter(
+    (problem) =>
+      path.every((index, level) => problem.part[level] === index) &&
+      // Folded, a part shows the problems of what it holds too; open, each inner part shows its own.
+      (!open || part.parts?.[problem.part[path.length] ?? -1] === undefined),
+  )
+  const hasError = partProblems.some((problem) => problem.error)
   const drawLine = useDrawLine()
-  const first = firstWords(saved ?? part, context.language)
+  const first = firstWords(part, context.language)
   const words =
-    first && drawLine(first.source, view.game ? "MINIMESSAGE" : "DISCORD_MARKDOWN", argsOf(view.named), first.language)
+    first &&
+    drawLine(
+      first.source,
+      view.game ? "MINIMESSAGE" : "DISCORD_MARKDOWN",
+      argsOf({ ...view.declaration.values, ...view.slotLabels }, context.globals),
+      first.language,
+    )
   return (
-    <div ref={box} className={cn("min-w-0 rounded-md border", open && !empty && "bg-muted/40")}>
-      {/* The row is one line on every width. Only a shared part's badge wraps, onto a line of its own on a phone. */}
-      <div className="flex min-w-0 items-center gap-1 p-1 max-md:flex-wrap">
+    <div ref={box} className="min-w-0">
+      <div className="flex min-w-0 items-center gap-1 max-md:flex-wrap">
         <span className="flex shrink-0 items-center">
           <Move first={at === 0} last={last} onMove={(by) => context.onMove(path, by)} />
           {holdsRequired(view.declaration, slotsOf(part)) ? (
@@ -370,44 +392,32 @@ function PartEditor({
             <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{words}</span>
           )}
         </button>
-        <SharedPartMenu part={part} context={context} set={set} />
+        {hasError ? (
+          <StatusBadge tone="down" className="shrink-0">
+            {t("steward.document-editor.error-count", {
+              count: partProblems.filter((problem) => problem.error).length,
+            })}
+          </StatusBadge>
+        ) : !open && missingLangs.length > 0 ? (
+          <StatusBadge tone="warn" className="shrink-0">
+            {t("steward.texts.status", { status: choice("MISSING") })}
+          </StatusBadge>
+        ) : null}
       </div>
-      <ProblemList
-        problems={context.problems.filter(
-          (problem) =>
-            path.every((index, level) => problem.part[level] === index) &&
-            // Folded, a part shows the problems of what it holds too; open, each inner part shows its own.
-            (!open || part.parts?.[problem.part[path.length] ?? -1] === undefined),
-        )}
-        className="px-2 pb-1"
-      />
-      {open && (!empty || Object.keys(view.named).length > 0) ? (
-        <div className="flex min-w-0 flex-col gap-2 border-t p-2">
-          <WhenField view={view} of="PART" when={part.when} onWhen={(when) => set((it) => ({ ...it, when }))} />
-          {empty ? null : part.shared ? (
-            <p className="text-xs text-muted-foreground">
-              {t("steward.document-editor.shared-part-drawn", { name: part.shared })}
-            </p>
-          ) : (
-            <PartBody part={part} path={path} context={context} set={set} />
-          )}
+      <ProblemList problems={partProblems} className="pt-1" />
+      {open && (!empty || Object.keys(documentNamed(view, context.globals)).length > 0) ? (
+        <div className="flex min-w-0 flex-col gap-2.5 pt-2">
+          <WhenField
+            view={view}
+            of="PART"
+            globals={context.globals}
+            when={part.when}
+            onWhen={(when) => set((it) => ({ ...it, when }))}
+          />
+          {empty ? null : <PartBody part={part} path={path} context={context} set={set} />}
         </div>
       ) : null}
     </div>
-  )
-}
-
-/** The check's problems, an error in red and a warning in amber. */
-function ProblemList({ problems, className }: { problems: readonly DocumentProblem[]; className?: string }) {
-  if (problems.length === 0) return null
-  return (
-    <ul className={cn("flex flex-col gap-1 text-xs", className)}>
-      {problems.map((problem, index) => (
-        <li key={index} className={problem.error ? "text-destructive" : "text-warning"}>
-          {problem.text}
-        </li>
-      ))}
-    </ul>
   )
 }
 
@@ -586,7 +596,14 @@ function LineEditor({
           </Select>
         )}
         <span className="flex-1" />
-        <WhenField view={view} of="LINE" values={entry} when={line.when} onWhen={(when) => onLine({ ...line, when })} />
+        <WhenField
+          view={view}
+          of="LINE"
+          values={entry}
+          globals={context.globals}
+          when={line.when}
+          onWhen={(when) => onLine({ ...line, when })}
+        />
         {removable ? (
           <IconButton label={t("steward.document-editor.remove")} onPress={() => onLine(undefined)}>
             <TrashIcon aria-hidden />
@@ -625,7 +642,12 @@ function ItemEditor({
           <span className="text-xs">{t("steward.document-editor.link")}</span>
         )}
         <span className="flex-1" />
-        <WhenField view={view} when={item.when} onWhen={(when) => onItem({ ...item, when })} />
+        <WhenField
+          view={view}
+          globals={context.globals}
+          when={item.when}
+          onWhen={(when) => onItem({ ...item, when })}
+        />
         {locked ? (
           <Required />
         ) : (
@@ -722,9 +744,9 @@ function SectionBeside({
   )
 }
 
-/** The menu that adds a part, a shared part drawn in its place, or a slot the code fills that no part places yet. */
+/** The menu that adds a part or a slot the code fills that no part places yet. */
 function AddPart({ parts, path, context }: { parts: DocumentPart[]; path: PartPath; context: Context }) {
-  const { view, sharedParts, languages } = context
+  const { view, languages } = context
   const inside = path.length > 0
   const onAdd = (part: DocumentPart) => context.onAdd(path, part)
   const slots = inside ? [] : unplacedSlots(view.declaration, [])
@@ -738,25 +760,24 @@ function AddPart({ parts, path, context }: { parts: DocumentPart[]; path: PartPa
         : inside
           ? ADDED.filter((type) => type !== "CONTAINER")
           : ADDED
-  const insertable = sharedParts.filter((shared) => (kinds as readonly string[]).includes(shared.part.type))
+  if (kinds.length === 0 && missing.length === 0) return null
+  const addLabel = inside
+    ? t("steward.document-editor.add-inside-embed")
+    : parts.some((part) => part.type === "CONTAINER")
+      ? t("steward.document-editor.add-top-level")
+      : t("steward.document-editor.add")
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button type="button" variant="outline" size="sm" className="self-start">
           <PlusIcon aria-hidden />
-          {t("steward.document-editor.add")}
+          {addLabel}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-auto">
         {kinds.map((type) => (
           <DropdownMenuItem key={type} onSelect={() => onAdd(newPart(type, languages))}>
             {t("steward.document-editor.part", { part: choice(type) })}
-          </DropdownMenuItem>
-        ))}
-        {insertable.length > 0 ? <DropdownMenuSeparator /> : null}
-        {insertable.map((shared) => (
-          <DropdownMenuItem key={shared.name} onSelect={() => onAdd({ type: shared.part.type, shared: shared.name })}>
-            {t("steward.document-editor.insert-shared-part", { name: shared.name })}
           </DropdownMenuItem>
         ))}
         {missing.map((slot) => (

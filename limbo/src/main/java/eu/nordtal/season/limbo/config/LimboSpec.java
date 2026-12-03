@@ -36,7 +36,7 @@ public interface LimboSpec {
 
     /** The seconds between two sends of the title. */
     @Order(3)
-    @Name("Title refresh (seconds)")
+    @Name("Title refresh")
     @Key("title-refresh-seconds")
     @Positive
     @Explain("Too long and the screen goes black between refreshes, which looks like a crash.")

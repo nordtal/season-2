@@ -86,13 +86,26 @@ public interface StewardTexts {
 
         NpcsPage npcs();
 
-        BackupDialogs backupSettings();
-
         ShortcutsTexts shortcuts();
 
         SystemPage system();
 
         AccountPage account();
+
+        TableControls table();
+
+        @Name("Table")
+        interface TableControls {
+
+            @Name("Sort by")
+            MessageRef sortBy();
+
+            @Name("Sort descending")
+            MessageRef sortDescending();
+
+            @Name("Sort ascending")
+            MessageRef sortAscending();
+        }
 
         @Name("Service")
         interface Service {
@@ -161,6 +174,9 @@ public interface StewardTexts {
         @Name("Answer")
         interface Answer {
 
+            @Name("Manual settlement needs an amount and reason")
+            MessageRef settleEvidence();
+
             @Name("No longer an admin")
             MessageRef notAdmin();
 
@@ -197,6 +213,9 @@ public interface StewardTexts {
             @Name("No such announcement")
             MessageRef noAnnouncement(@Arg("announcement") @Example("7") long announcement);
 
+            @Name("No such announcement template")
+            MessageRef noAnnouncementTemplate(@Arg("template") @Example("7") long template);
+
             @Name("No such bundle")
             MessageRef noBundle(@Arg("bundle") @Example("smp-chat") String bundle);
 
@@ -209,8 +228,28 @@ public interface StewardTexts {
             @Name("Announcement already sent")
             MessageRef announcementSent();
 
+            @Name("Announcement already scheduled")
+            MessageRef announcementScheduled();
+
             @Name("Announcement without a channel")
             MessageRef noAnnouncementChannel();
+
+            @Name("Announcement schedule in the past")
+            MessageRef announcementSchedulePast();
+
+            @Name("Announcement cannot be edited on Discord")
+            MessageRef announcementNotEditable();
+
+            @Name("Announcement language not configured")
+            MessageRef announcementLanguage(@Arg("language") @Example("fr") String language);
+
+            @Name("Invalid configuration file")
+            MessageRef invalidConfigFile(
+                    @Arg("format") @Example("YAML") String format,
+                    @Arg("detail") @Example("at line 2, column 1: expected key") String detail);
+
+            @Name("Run cannot be repeated")
+            MessageRef cannotRunAgain();
 
             @Name("Countdown over")
             MessageRef tooLate();
@@ -323,12 +362,6 @@ public interface StewardTexts {
                     @Arg("expected") Expected expected,
                     @Arg("text") @Example("far") String text);
 
-            @Name("A section that has to stay")
-            MessageRef keepSection(
-                    @Arg("path") @Example("rewards") String path,
-                    @Arg("field") @Example("name") String field,
-                    @Arg("value") @Example("Diamond") String value);
-
             @Name("No such backup")
             MessageRef noBackup(@Arg("backup") @Example("17") String backup);
 
@@ -354,6 +387,9 @@ public interface StewardTexts {
             MessageRef noMessage(
                     @Arg("bundle") @Example("steward") String bundle,
                     @Arg("key") @Example("steward.answer.no-bundle") String key);
+
+            @Name("Messages changed meanwhile")
+            MessageRef messagesChanged(@Arg("bundle") @Example("smp") String bundle);
 
             @Name("Override refused")
             MessageRef overrideRefused(
@@ -387,23 +423,14 @@ public interface StewardTexts {
             MessageRef noDocument(
                     @Arg("namespace") @Example("bot") String namespace, @Arg("name") @Example("rules") String name);
 
+            @Name("Document changed meanwhile")
+            MessageRef documentChanged(
+                    @Arg("namespace") @Example("bot") String namespace, @Arg("name") @Example("rules") String name);
+
             @Name("Document refused")
             MessageRef documentRefused(
                     @Arg("document") @Example("rules") String document,
                     @Arg("problem") @Example("the title is empty") String problem);
-
-            @Name("Shared part name refused")
-            MessageRef sharedPartName(@Arg("name") @Example("Footer") String name);
-
-            @Name("Shared part not saved")
-            MessageRef sharedPartUnknown(@Arg("name") @Example("footer") String name);
-
-            @Name("Shared part still named")
-            MessageRef sharedPartNamed(
-                    @Arg("name") @Example("footer") String name, @Arg("document") @Example("rules") String document);
-
-            @Name("Shared part draws itself")
-            MessageRef sharedPartLoop(@Arg("name") @Example("footer") String name);
 
             @Name("Draft not sent")
             MessageRef draftRefused(
@@ -564,6 +591,12 @@ public interface StewardTexts {
 
             @Name("Discord channels not listed")
             MessageRef guildNotListed();
+
+            @Name("The roles not published")
+            MessageRef rolesNotPublished();
+
+            @Name("Discord roles not listed")
+            MessageRef guildRolesNotListed();
 
             @Name("A service's own words")
             MessageRef words(@Arg("text") @Example("The End opens tonight at eight.") String text);

@@ -197,6 +197,9 @@ class NightlyClockTest {
                                         .update()
                                         .runOpen(open.id(), open.kind(), open.status()));
                     }
+                    if (method.getName().equals("hasRunSince")) {
+                        return false;
+                    }
                     throw new AssertionError("the clock asked the database: " + method.getName());
                 });
     }
@@ -243,7 +246,7 @@ class NightlyClockTest {
         final NightlyClock clock = NightlyClock.from(recording(submitted), "04:45", Clock.system(BERLIN))
                 .orElseThrow();
 
-        clock.start(scheduler);
+        clock.start(scheduler, false);
         final Duration first = scheduler.pending().getFirst().delay();
         assertTrue(
                 first.isPositive() && first.compareTo(Duration.ofDays(1).plusSeconds(1)) <= 0,
@@ -261,10 +264,68 @@ class NightlyClockTest {
 
     /** A directory that records every submit and answers with request 12. */
     private static UpdateDirectory recording(final List<Object[]> submitted) {
+        return directoryWithHistory(submitted, true);
+    }
+
+    @Test
+    void restartingWithinPatienceWithoutARunRecoversTheDeferredJob() {
+        final List<Object[]> submitted = new java.util.ArrayList<>();
+        final ManualScheduler scheduler = new ManualScheduler();
+        final ZonedDateTime now = ZonedDateTime.of(2026, 9, 13, 5, 15, 0, 0, BERLIN);
+        final Clock fixed = Clock.fixed(now.toInstant(), BERLIN);
+        final UpdateDirectory dir = directoryWithHistory(submitted, false);
+        final NightlyClock clock = NightlyClock.from(dir, "04:45", fixed).orElseThrow();
+
+        clock.start(scheduler, true);
+        assertEquals(Duration.ofSeconds(1), scheduler.pending().getFirst().delay());
+
+        scheduler.runPending();
+        assertEquals(1, submitted.size(), "missed backup within patience is recovered immediately");
+        assertEquals(
+                eu.nordtal.season.database.update.UpdateKind.BACKUP, submitted.get(0)[0]);
+        clock.close();
+    }
+
+    @Test
+    void restartingWithinPatienceAfterARunAlreadyStartedDoesNotDuplicateIt() {
+        final List<Object[]> submitted = new java.util.ArrayList<>();
+        final ManualScheduler scheduler = new ManualScheduler();
+        final ZonedDateTime now = ZonedDateTime.of(2026, 9, 13, 5, 15, 0, 0, BERLIN);
+        final Clock fixed = Clock.fixed(now.toInstant(), BERLIN);
+        final UpdateDirectory dir = directoryWithHistory(submitted, true);
+        final NightlyClock clock = NightlyClock.from(dir, "04:45", fixed).orElseThrow();
+
+        clock.start(scheduler, true);
+        assertTrue(
+                scheduler.pending().getFirst().delay().compareTo(Duration.ofHours(23)) > 0,
+                "already ran today: wait for tomorrow");
+        clock.close();
+    }
+
+    @Test
+    void restartingAfterPatienceExpiredWaitsForTheNextScheduledDay() {
+        final List<Object[]> submitted = new java.util.ArrayList<>();
+        final ManualScheduler scheduler = new ManualScheduler();
+        final ZonedDateTime now = ZonedDateTime.of(2026, 9, 13, 7, 0, 0, 0, BERLIN);
+        final Clock fixed = Clock.fixed(now.toInstant(), BERLIN);
+        final UpdateDirectory dir = directoryWithHistory(submitted, false);
+        final NightlyClock clock = NightlyClock.from(dir, "04:45", fixed).orElseThrow();
+
+        clock.start(scheduler, true);
+        assertTrue(
+                scheduler.pending().getFirst().delay().compareTo(Duration.ofHours(21)) > 0,
+                "outside patience window: wait for tomorrow");
+        clock.close();
+    }
+
+    private static UpdateDirectory directoryWithHistory(final List<Object[]> submitted, final boolean alreadyRan) {
         return (UpdateDirectory) java.lang.reflect.Proxy.newProxyInstance(
                 UpdateDirectory.class.getClassLoader(),
                 new Class<?>[] {UpdateDirectory.class},
                 (proxy, method, args) -> {
+                    if (method.getName().equals("hasRunSince")) {
+                        return alreadyRan;
+                    }
                     if (method.getName().equals("submit")) {
                         submitted.add(args);
                         return new eu.nordtal.season.database.update.UpdateRequest(

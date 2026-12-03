@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,8 +12,6 @@ import eu.nordtal.season.discordbot.Mark;
 import eu.nordtal.season.settings.MemorySettingStore;
 import eu.nordtal.season.settings.SettingsException;
 import eu.nordtal.season.settings.network.NetworkSettings;
-import eu.nordtal.season.spec.annotation.Protected;
-import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -82,7 +79,6 @@ class BotSettingsTest {
         final AccessSpec config = taken(access());
 
         assertAll(
-                () -> assertEquals("1", config.guildId()),
                 () -> assertEquals("Access", config.roleNames().access()),
                 () -> assertEquals("Admin", config.roleNames().admin()),
                 () -> assertEquals("24", config.channels().admin()),
@@ -138,11 +134,10 @@ class BotSettingsTest {
 
     @Test
     void theGuildIdIsTheOneValueTheBotCannotStartWithout() {
-        final Map<String, Object> values = access();
-        values.put("guild-id", "");
-
-        final String message = refused(values);
-        assertTrue(message.contains("guild-id"), message);
+        final SettingsException error = assertThrows(
+                SettingsException.class,
+                () -> BotSettings.accessEnvironment(BotSettings.ENVIRONMENT.reading(key -> null)));
+        assertTrue(error.getMessage().contains("guild-id"), error.getMessage());
     }
 
     @Test
@@ -211,21 +206,12 @@ class BotSettingsTest {
     }
 
     @Test
-    void aLanguageListWithoutTheDefaultLanguageStopsTheBotNamingIt() {
-        final String message = refused(access(List.of(language("de", 33, 40))));
-
-        assertTrue(message.contains("no entry for 'en'"), message);
-    }
-
-    @Test
-    void aNetworkLanguageWithoutAnEntryStopsTheBotNamingIt() {
-        final String message = refused(
+    void aNetworkLanguageWithoutAnEntryStillStartsTheBot() throws Exception {
+        final AccessSpec config = taken(
                 access(List.of(language("en", 30, 39), language("de", 33, 40))),
                 new Languages(List.of("en", "de", "fr")));
 
-        assertAll(
-                () -> assertTrue(message.contains("no entry for 'fr'"), message),
-                () -> assertTrue(message.contains("the network speaks"), message));
+        assertEquals(2, config.languages().size());
     }
 
     @Test
@@ -239,10 +225,10 @@ class BotSettingsTest {
     }
 
     @Test
-    void anEmptyLanguageListStopsTheBot() {
-        final String message = refused(access(List.of()));
+    void anEmptyLanguageListStillStartsTheBot() throws Exception {
+        final AccessSpec config = taken(access(List.of()));
 
-        assertTrue(message.contains("no entry for 'en'"), message);
+        assertEquals(0, config.languages().size());
     }
 
     @Test
@@ -359,35 +345,15 @@ class BotSettingsTest {
 
     @Test
     void theBotRefusesToStartWhileTheCredentialsAreEmpty() {
-        final SettingsException error =
-                assertThrows(SettingsException.class, () -> BotSettings.bot(store.settings(BotSettings.SERVICE)));
+        final SettingsException error = assertThrows(
+                SettingsException.class,
+                () -> BotSettings.botEnvironment(BotSettings.ENVIRONMENT.reading(key -> null)));
 
         assertAll(
                 () -> assertTrue(error.getMessage().contains("token"), error.getMessage()),
                 () -> assertTrue(
                         error.getMessage().contains("NORDTAL_BOT_TOKEN"),
                         "the message has to name the variable to set: " + error.getMessage()));
-    }
-
-    /** The {@code @Protected} annotation and the startup rule of the bot name the same fallback language.
-     *
-     * Steward holds the removal refusal, so nothing at runtime detects a difference.
-     */
-    @Test
-    void theLanguageStewardRefusesToRemoveIsTheOneThisBotFallsBackTo() throws Exception {
-        final Method languages = AccessSpec.class.getMethod("languages");
-        final Protected annotation = languages.getAnnotation(Protected.class);
-        assertNotNull(
-                annotation,
-                "AccessSpec#languages() must carry @Protected - without it"
-                        + " steward lets an operator remove the fallback language through the API,"
-                        + " and the bot only notices on its next restart");
-        assertEquals("tag", annotation.field(), "@Protected has to match on the element's own tag field");
-        assertEquals(
-                NetworkSettings.defaultLanguages().tags().getFirst(),
-                annotation.value(),
-                "the protected tag and the fallback tag are the same language or the rule protects"
-                        + " the wrong entry");
     }
 
     @Test
@@ -404,14 +370,19 @@ class BotSettingsTest {
         final AccessSpec taken = BotSettings.access(
                         store.settings(
                                 BotSettings.SERVICE,
-                                BotSettings.ENVIRONMENT.reading(Map.of("NORDTAL_ACCESS_GUILD_ID", "2")::get)),
+                                BotSettings.ENVIRONMENT.reading(Map.of("NORDTAL_ACCESS_CHANNELS_ADMIN", "99")::get)),
                         NETWORK)
                 .get();
 
-        assertEquals("2", taken.guildId());
+        assertEquals("99", taken.channels().admin());
         assertEquals(
-                List.of("guild-id"),
+                List.of("channels.admin"),
                 store.group(BotSettings.SERVICE, "access").orElseThrow().environment());
+        assertEquals(
+                "2",
+                BotSettings.accessEnvironment(
+                                BotSettings.ENVIRONMENT.reading(Map.of("NORDTAL_ACCESS_GUILD_ID", "2")::get))
+                        .guildId());
     }
 
     private OnboardingSpec onboarding(final Map<String, Object> values) throws SettingsException {

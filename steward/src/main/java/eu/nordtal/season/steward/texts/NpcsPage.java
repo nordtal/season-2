@@ -11,6 +11,24 @@ import eu.nordtal.season.messages.value.Example;
 @Name("NPCs page")
 public interface NpcsPage {
 
+    @Name("Browser preview")
+    MessageRef browserPreview();
+
+    @Name("Playthrough keys")
+    MessageRef playthroughKeys();
+
+    @Name("Restart preview")
+    MessageRef previewRestart();
+
+    @Name("Continue preview")
+    MessageRef previewContinue();
+
+    @Name("Missing step")
+    MessageRef previewMissingStep();
+
+    @Name("Undo version load")
+    MessageRef loadedUndo();
+
     @Name("Title")
     MessageRef title();
 
@@ -46,6 +64,9 @@ public interface NpcsPage {
 
     @Name("New NPC")
     MessageRef unnamed();
+
+    @Name("German name missing")
+    MessageRef noGermanName();
 
     @Name("Name")
     MessageRef name();
@@ -103,6 +124,15 @@ public interface NpcsPage {
 
     @Name("Publish")
     MessageRef publish();
+
+    @Name("Ask before publishing")
+    MessageRef publishAsk(@Arg("name") @Example("Mara") String name);
+
+    @Name("Publish note")
+    MessageRef publishNote(@Arg("count") @Example("3") int count);
+
+    @Name("First publish note")
+    MessageRef publishFirst(@Arg("name") @Example("Mara") String name);
 
     @Name("Publishing")
     MessageRef publishing();
@@ -166,6 +196,12 @@ public interface NpcsPage {
     @Name("Unknown menu problem")
     MessageRef problemMenuUnknown(@Arg("number") @Example("2") int number, @Arg("menu") @Example("wheel") String menu);
 
+    @Name("Unknown answer menu problem")
+    MessageRef problemAnswerMenuUnknown(
+            @Arg("number") @Example("2") int number,
+            @Arg("index") @Example("1") int index,
+            @Arg("menu") @Example("wheel") String menu);
+
     @Name("Unlinked step warning")
     MessageRef warningUnlinked(@Arg("number") @Example("3") int number);
 
@@ -225,6 +261,9 @@ public interface NpcsPage {
 
     @Name("Arrange the steps")
     MessageRef arrange();
+
+    @Name("Steps arranged")
+    MessageRef arranged();
 
     @Name("Undo")
     MessageRef undo();
@@ -304,6 +343,12 @@ public interface NpcsPage {
     @Name("Remove a page")
     MessageRef removePage(@Arg("index") @Example("2") int index);
 
+    @Name("Move a page up")
+    MessageRef movePageUp(@Arg("index") @Example("2") int index);
+
+    @Name("Move a page down")
+    MessageRef movePageDown(@Arg("index") @Example("1") int index);
+
     @Name("Page too tall")
     MessageRef tooTall(@Arg("limit") @Example("6") int limit);
 
@@ -349,6 +394,12 @@ public interface NpcsPage {
     @Name("Remove an answer")
     MessageRef removeAnswer(@Arg("index") @Example("2") int index);
 
+    @Name("Move an answer up")
+    MessageRef moveAnswerUp(@Arg("index") @Example("2") int index);
+
+    @Name("Move an answer down")
+    MessageRef moveAnswerDown(@Arg("index") @Example("1") int index);
+
     @Name("Start here")
     MessageRef startHere();
 
@@ -387,6 +438,9 @@ public interface NpcsPage {
 
     @Name("Remove an item")
     MessageRef removeItem(@Arg("slot") Npc.Slot slot);
+
+    @Name("Pick an item from the catalogue")
+    MessageRef pickItem();
 
     @Name("Skin")
     MessageRef skin();
@@ -485,10 +539,46 @@ public interface NpcsPage {
     @Name("Deleted")
     MessageRef deleted(@Arg("name") @Example("Warden Runa") String name);
 
+    @Name("Search NPCs")
+    MessageRef search();
+
+    @Name("Search hint")
+    MessageRef searchHint();
+
+    @Name("World filter")
+    MessageRef worldFilter();
+
+    @Name("Row actions for an NPC")
+    MessageRef actionsOf(@Arg("name") @Example("Warden Runa") String name);
+
+    @Name("Edit NPC")
+    MessageRef edit();
+
+    @Name("Duplicate NPC")
+    MessageRef duplicate();
+
+    @Name("Duplicated draft")
+    MessageRef duplicatedDraft(@Arg("name") @Example("Warden Runa (Copy)") String name);
+
+    @Name("Dialogue defaults")
+    MessageRef dialogueDefaults();
+
+    @Name("Version changes")
+    MessageRef versionChanges();
+
+    @Name("No version changes")
+    MessageRef versionNoChanges();
+
+    @Name("Initial version")
+    MessageRef versionInitial();
+
+    @Name("No matching NPCs")
+    MessageRef noMatch();
+
     /** A tab of the editor. */
     enum Tab {
         DIALOGUE,
-        SETTINGS
+        CHARACTER
     }
 
     /** A language an NPC speaks. */

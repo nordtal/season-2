@@ -9,6 +9,7 @@ import com.google.gson.JsonObject;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.steward.auth.Sessions;
 import eu.nordtal.season.steward.auth.TestAuthenticator;
+import java.io.IOException;
 import java.net.CookieManager;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -116,6 +117,36 @@ abstract class WebTestSupport extends WebFixture {
             statement.setString(1, csrf);
             assertEquals(1, statement.executeUpdate(), "no session matched that browser");
         }
+    }
+
+    static void installAnnouncementFixture() throws IOException {
+        eu.nordtal.season.stewardagent.PluginJars.smp(
+                agent.configs.resolve("smp/smp-0.80.0.jar"),
+                java.util.Map.of(
+                        "documents/discord/declarations.json", """
+                        [{"namespace":"discord","name":"announcement","title":"New announcement","area":"Announcements",
+                          "shape":"MESSAGE","values":{},"slots":[]}]""",
+                        "documents/discord/announcement.json", """
+                        {"parts":[{"type":"TEXT","lines":[{"text":{"en":"News"}}]}]}"""));
+    }
+
+    static HttpResponse<String> mutate(final String method, final String path, final String body, final String revision)
+            throws Exception {
+        return mutate(http, method, path, body, revision);
+    }
+
+    static HttpResponse<String> mutate(
+            final HttpClient browser, final String method, final String path, final String body, final String revision)
+            throws Exception {
+        final JsonObject me = GSON.fromJson(get(browser, "/api/me").body(), JsonObject.class);
+        final var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + webPort + path))
+                .header("Content-Type", "application/json")
+                .header("X-Steward-CSRF", me.get("csrf").getAsString())
+                .method(method, HttpRequest.BodyPublishers.ofString(body));
+        if (!revision.isEmpty()) {
+            request.header("If-Match", revision);
+        }
+        return browser.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     static HttpResponse<String> delete(final HttpClient browser, final String path) throws Exception {

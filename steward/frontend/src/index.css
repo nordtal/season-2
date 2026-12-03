@@ -53,7 +53,8 @@
   --success-foreground: #080807;
   --warning: #d9a13b;
   --warning-foreground: #080807;
-  --destructive: #d8534a;
+  --destructive: #c63d35;
+  --destructive-hover: #b0322b;
   --destructive-foreground: #fffcf6;
 
   /* An enchantment's badge: the purple of the game's enchanted glint, lifted so it reads on the dark tones. */
@@ -138,6 +139,7 @@
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-hover: var(--destructive-hover);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-enchantment: var(--enchantment);
   --color-overlay: var(--overlay);
@@ -204,19 +206,20 @@
   /* The NPC dialogue workspace: full viewport below the editor head, docked inspector and step card widths. */
   --spacing-npc-canvas: calc(var(--app-height) - var(--content-top, 0px) - var(--content-bottom, 1.5rem) - 8rem);
   --spacing-npc-inspector: 25rem;
-  --spacing-npc-node: 14rem;
+  --spacing-npc-node: 17rem;
 
   /* A settings topic's frame: the viewport below the page head and its tabs. */
   --spacing-settings-workspace: calc(
     var(--app-height) - var(--content-top, 0px) - var(--content-bottom, 1.5rem) - 8rem
   );
 
-  /* The Translations three-pane workspace: full viewport below the page head, 20 rem list and 24 rem docked preview. */
+  /* The Translations three-pane workspace: full viewport below the page head, 18 rem list and 20 rem docked preview. */
   --spacing-translations-workspace: calc(
     var(--app-height) - var(--content-top, 0px) - var(--content-bottom, 1.5rem) - 5.5rem
   );
-  --spacing-translations-list: 20rem;
-  --spacing-translations-preview: 24rem;
+  --spacing-translations-list: 18rem;
+  --spacing-translations-preview: 20rem;
+  --spacing-insert-menu: 24rem;
 
   /* Six type roles (title 20 px, heading 15 px, body 14 px, label 13 px, caption 12 px, figure 24 px) plus 11 px badge floor. */
   --text-title: 1.25rem;
@@ -504,6 +507,11 @@
 
   .steward-table td[data-labelled] {
     grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .steward-table td[data-phone="end"][data-labelled] {
+    grid-template-columns: auto auto;
+    justify-content: end;
   }
 
   .steward-table td[data-labelled] > * {

@@ -28,6 +28,7 @@ import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.notify.SignalHub;
 import eu.nordtal.season.database.online.OnlineDirectory;
 import eu.nordtal.season.database.online.OnlineRoster;
+import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.database.season.SeasonDirectory;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.database.update.UpdateDirectory;
@@ -35,14 +36,18 @@ import eu.nordtal.season.messagerendering.MessageRenderer;
 import eu.nordtal.season.messagerendering.Names;
 import eu.nordtal.season.messagerendering.ToneColours;
 import eu.nordtal.season.messages.Messages;
+import eu.nordtal.season.proxy.ProxyState.Loaded;
+import eu.nordtal.season.proxy.ProxyState.Reads;
+import eu.nordtal.season.proxy.ProxyState.Shared;
+import eu.nordtal.season.proxy.ProxyState.Updates;
 import eu.nordtal.season.proxy.command.CommandGate;
 import eu.nordtal.season.proxy.command.CommandTrees;
 import eu.nordtal.season.proxy.command.InfoTexts;
 import eu.nordtal.season.proxy.command.PrivateMessages;
+import eu.nordtal.season.proxy.config.GateServersSpec;
 import eu.nordtal.season.proxy.config.GateSpec;
 import eu.nordtal.season.proxy.config.NetworkSpec;
 import eu.nordtal.season.proxy.config.PackSpec;
-import eu.nordtal.season.proxy.config.ProxySettings;
 import eu.nordtal.season.proxy.config.QueueSpec;
 import eu.nordtal.season.proxy.feedback.ProxySounds;
 import eu.nordtal.season.proxy.gate.BackendHealth;
@@ -99,6 +104,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
@@ -124,7 +130,7 @@ public final class ProxyPlugin {
     private final Clock clock = NetworkTime.clock();
 
     /** The languages of the network, the defaults until the settings are read. */
-    private Languages languages = NetworkSettings.defaultLanguages();
+    private volatile Languages languages = NetworkSettings.defaultLanguages();
 
     /** The message bundle, set after the settings. */
     private @Nullable Messages messages;
@@ -150,45 +156,6 @@ public final class ProxyPlugin {
     private @Nullable PlaytimeWriter playtime;
     private Scheduler.@Nullable Task heartbeat;
 
-    /** The settings groups and the pool. */
-    private record Loaded(
-            HikariDataSource pool,
-            DatabaseSpec database,
-            GateSpec gate,
-            Setting<PackSpec> pack,
-            NetworkSpec network,
-            Messages messages,
-            DatabaseSettings settings,
-            Setting<PlayersSpec> players,
-            Setting<PrestigeSpec> prestigeSetting,
-            Setting<QueueSpec> queue) {}
-
-    /** The objects that several features use. */
-    private record Shared(
-            Loaded loaded,
-            AccessDirectory access,
-            LoginRoster roster,
-            MessageRenderer renderer,
-            GateMessages gateMessages,
-            FallbackCache fallback,
-            NetworkServers servers,
-            ProxyRole role,
-            SeasonRouting routing,
-            SeasonWatch seasonWatch,
-            ParkedSeats parkedSeats,
-            SwapStore swaps,
-            @Nullable InetSocketAddress publicAddress,
-            @Nullable InetSocketAddress standbyAddress,
-            BackendHealth backendHealth,
-            Homecoming homecoming,
-            AtomicReference<PlayerRouter> routerRef) {}
-
-    /** The two update tasks that the signal hub triggers. */
-    private record Updates(RestartWatch restartWatch, Evacuation evacuation) {}
-
-    /** The two further checks that the signal hub triggers. */
-    private record Reads(ProxySwap swap, ExpiryWatch expiry) {}
-
     @Inject
     public ProxyPlugin(final ProxyServer proxy, final Logger logger, @DataDirectory final Path dataDirectory) {
         this.proxy = proxy;
@@ -212,37 +179,61 @@ public final class ProxyPlugin {
     /** Opens the pool and reads the settings groups. */
     private Loaded load() throws SettingsException {
         final Environment environment = Environment.of("NORDTAL_PROXY").withMain("proxy");
-        final DatabaseSpec database = EnvironmentSettings.of(environment)
-                .load(Group.of("database", DatabaseSpec.class).checkedBy(DatabasePool::check))
+        final EnvironmentSettings deploy = EnvironmentSettings.of(environment);
+        final DatabaseSpec database = deploy.load(
+                        Group.of("database", DatabaseSpec.class).checkedBy(DatabasePool::check))
                 .get();
+        final GateServersSpec gateServers =
+                deploy.load(Group.of("gate", GateServersSpec.class)).get();
+        final NetworkSpec network =
+                deploy.load(Group.of("network", NetworkSpec.class)).get();
         final HikariDataSource opened = DatabasePool.open(database, "proxy-access");
         this.pool = opened;
         final DatabaseSettings settings =
                 DatabaseSettings.over(SettingStore.using(opened), "proxy", environment, logger);
         final GateSpec gate = settings.load(Group.of("gate", GateSpec.class)).get();
-        final Setting<PackSpec> pack = settings.load(Group.of("pack", PackSpec.class)
-                .checkedBy(ProxySettings::checkPack)
-                .whileRunning());
-        final NetworkSpec network = settings.load(
-                        Group.of("network", NetworkSpec.class).whileRunning())
-                .get();
+        final Setting<PackSpec> pack =
+                settings.load(Group.of("pack", PackSpec.class).whileRunning());
+        final PublishedPackStore publishedPackStore = PublishedPackStore.using(opened);
+        final AtomicReference<Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack>> publishedPacks =
+                new AtomicReference<>(publishedPackStore.readAll());
         final Setting<QueueSpec> queue =
                 settings.load(Group.of("queue", QueueSpec.class).whileRunning());
-        final ToneColours colours =
-                ToneColours.parse(Colours.declared(settings.load(Colours.GROUP).get()), logger::warn);
+        final Setting<eu.nordtal.season.settings.ColoursSpec> coloursSetting = settings.load(Colours.GROUP);
+        final ToneColours initialColours = ToneColours.parse(Colours.declared(coloursSetting.get()), logger::warn);
+        final AtomicReference<ToneColours> colours = new AtomicReference<>(initialColours);
         final Setting<PlayersSpec> players = settings.load(NetworkSettings.PLAYERS);
         final Setting<PrestigeSpec> prestigeSetting = settings.load(NetworkSettings.PRESTIGE);
         prestige = NetworkSettings.prestige(prestigeSetting.get());
-        final SeasonSpec season = settings.load(NetworkSettings.SEASON).get();
-        final LanguageAndTimeSpec languageAndTime =
-                settings.load(NetworkSettings.LANGUAGE_AND_TIME).get();
-        languages = NetworkSettings.languages(languageAndTime);
+        final Setting<SeasonSpec> season = settings.load(NetworkSettings.SEASON);
+        final Setting<LanguageAndTimeSpec> languageAndTime = settings.load(NetworkSettings.LANGUAGE_AND_TIME);
+        languages = NetworkSettings.languages(languageAndTime.get());
         final Messages loadedMessages = Messages.load(
                         getClass().getClassLoader(), List.of("messages/database"), languages.locales())
-                .within(NetworkSettings.environment("proxy", season, languageAndTime, colours));
+                .within(() -> NetworkSettings.environment(
+                        "proxy",
+                        season.get(),
+                        languageAndTime.get(),
+                        java.util.Objects.requireNonNullElse(colours.get(), initialColours)));
         this.messages = loadedMessages;
         return new Loaded(
-                opened, database, gate, pack, network, loadedMessages, settings, players, prestigeSetting, queue);
+                opened,
+                database,
+                gate,
+                gateServers,
+                pack,
+                publishedPackStore,
+                publishedPacks,
+                network,
+                loadedMessages,
+                settings,
+                coloursSetting,
+                colours,
+                languageAndTime,
+                players,
+                prestigeSetting,
+                season,
+                queue);
     }
 
     /** Creates every feature, registers the event handlers in order, then starts the signal hub and the heartbeat. */
@@ -290,7 +281,7 @@ public final class ProxyPlugin {
         final LoginRoster roster = new LoginRoster();
         final MessageRenderer renderer = MessageRenderer.of(loaded.messages(), Names.BARE, roster.cards(() -> prestige))
                 .reading(documents);
-        final NetworkServers servers = NetworkServers.from(loaded.gate());
+        final NetworkServers servers = NetworkServers.from(loaded.gateServers());
         final ProxyRole role = ProxyRole.of(loaded.network().standby());
         final InetSocketAddress publicAddress =
                 SwapAddresses.publicAddress(loaded.network().publicAddress()).orElse(null);
@@ -312,7 +303,7 @@ public final class ProxyPlugin {
                 access,
                 roster,
                 renderer,
-                new GateMessages(renderer, loaded.gate()),
+                new GateMessages(renderer),
                 new FallbackCache(Duration.ofMinutes(loaded.gate().fallbackCacheWindowMinutes()), clock),
                 servers,
                 role,
@@ -351,7 +342,11 @@ public final class ProxyPlugin {
     private PackStation wirePackStation(final Shared shared) {
         final Setting<PackSpec> config = shared.loaded().pack();
         final PackMessages packMessages = new PackMessages(shared.renderer());
-        logPack(config.get(), "resource pack configured");
+        logPack(
+                config.get(),
+                java.util.Objects.requireNonNullElse(
+                        shared.loaded().publishedPacks().get(), Map.of()),
+                "resource pack configured");
         final WaitingBook book = new WaitingBook(
                 () -> config.get().enabled(),
                 () -> Duration.ofSeconds(config.get().applyTimeoutSeconds()),
@@ -370,6 +365,8 @@ public final class ProxyPlugin {
                 shared.roster(),
                 packMessages,
                 config::get,
+                () -> java.util.Objects.requireNonNullElse(
+                        shared.loaded().publishedPacks().get(), Map.of()),
                 book,
                 shared.backendHealth());
         packs.registerChannel();
@@ -593,8 +590,7 @@ public final class ProxyPlugin {
         logger.info("command allowlist loaded: commands=\"{}\"", players.commandAllowlist());
         final PrivateMessages privateMessages = new PrivateMessages(proxy, shared.roster(), shared.renderer(), logger);
         proxy.getEventManager().register(this, privateMessages);
-        final InfoTexts infoTexts =
-                new InfoTexts(shared.renderer(), shared.loaded().gate().discordInviteUrl(), shared.roster());
+        final InfoTexts infoTexts = new InfoTexts(shared.renderer(), shared.roster());
         final CommandManager commands = proxy.getCommandManager();
         final List<BrigadierCommand> registered = new ArrayList<>(privateMessages.commands());
         registered.addAll(infoTexts.commands());
@@ -623,8 +619,18 @@ public final class ProxyPlugin {
         this.signals = hub;
         hub.on(Channel.SEASON, "the season state", shared.seasonWatch()::refresh);
         loaded.settings().listen(hub, () -> reloadNetwork(loaded, packs));
+        hub.watch(
+                Channel.PACK_BUILD,
+                "published resource packs",
+                loaded.publishedPacks().get(),
+                loaded.publishedPackStore()::readAll,
+                updated -> {
+                    loaded.publishedPacks().set(updated);
+                    logPack(loaded.pack().get(), updated, "resource pack changed");
+                    final var _ = packs.packChanged();
+                });
         MessageOverrideStore.using(loaded.pool()).follow(loaded.messages(), hub);
-        documents.follow(DocumentStore.using(loaded.pool()), hub, () -> {});
+        documents.follow(DocumentStore.using(loaded.pool()), loaded.messages(), hub, () -> {});
         hub.on(Channel.ADMIN, "the admin roster", () -> refreshAdmins(shared, router));
         hub.on(
                 Channel.IDENTITY,
@@ -696,41 +702,29 @@ public final class ProxyPlugin {
         }
     }
 
-    /** Reads the live groups again: players, crests and the queue. An invalid change keeps the old values. */
+    /** Reads the live groups again: pack, colours, language, players, crests, season and queue. */
     private void reloadNetwork(final Loaded loaded, final PackStation packs) {
-        final Setting<PrestigeSpec> prestigeSettings = loaded.prestigeSetting();
-        try {
-            if (loaded.pack().reload()) {
-                logPack(loaded.pack().get(), "resource pack changed");
-                final var _ = packs.packChanged();
-            }
-        } catch (final SettingsException refused) {
-            logger.warn("resource pack setting refused, running pack kept: cause={}", refused.getMessage());
-        }
-        try {
-            loaded.players().reload();
-        } catch (final SettingsException refused) {
-            logger.warn("network setting refused, running value kept: cause={}", refused.getMessage());
-        }
-        try {
-            prestigeSettings.reload();
-            prestige = NetworkSettings.prestige(prestigeSettings.get());
-        } catch (final SettingsException refused) {
-            logger.warn("prestige tiers refused, running tiers kept: cause={}", refused.getMessage());
-        }
-        try {
-            loaded.queue().reload();
-        } catch (final SettingsException refused) {
-            logger.warn("queue interval refused, running value kept: cause={}", refused.getMessage());
-        }
+        ProxySettingsReload.reloadAll(
+                logger,
+                loaded.pack(),
+                loaded.publishedPacks(),
+                packs,
+                loaded.coloursSetting(),
+                loaded.colours(),
+                loaded.languageAndTime(),
+                updated -> languages = updated,
+                loaded.players(),
+                loaded.prestigeSetting(),
+                updated -> prestige = updated,
+                loaded.season(),
+                loaded.queue());
     }
 
-    private void logPack(final PackSpec pack, final String event) {
-        if (pack.enabled()) {
-            logger.info("{}: sha1={} map_sha1={} force={}", event, pack.sha1(), pack.mapSha1(), pack.force());
-        } else {
-            logger.warn("resource pack disabled");
-        }
+    private void logPack(
+            final PackSpec pack,
+            final Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack> published,
+            final String event) {
+        ProxySettingsReload.logPack(logger, pack, published, event);
     }
 
     /** Runs the evacuation first and the proxy swap second. */
@@ -739,7 +733,7 @@ public final class ProxyPlugin {
         swap.check();
     }
 
-    /** Starts the {@link Readiness} heartbeat. {@link #failClosed} does not call it. */
+    /** Refreshes the readiness heartbeat while the proxy is running. */
     private void startHeartbeat() {
         final Readiness readiness = Readiness.onDefaultPath(clock, logger::warn);
         heartbeat = scheduler.every(Duration.ZERO, Readiness.BEAT, readiness::refresh);
@@ -748,26 +742,19 @@ public final class ProxyPlugin {
     /** Registers a login handler that refuses every login. */
     private void failClosed(final Exception failure) {
         logger.error("proxy not started, every login refused", failure);
-
         try {
-            final Messages shown = messages != null
-                    ? messages
-                    : Messages.load(getClass().getClassLoader(), "messages/database", languages.locales());
-            proxy.getEventManager()
-                    .register(
-                            this,
-                            new MisconfiguredGate(
-                                    logger,
-                                    MessageRenderer.of(shown)
-                                            .reading(new AppliedDocuments(
-                                                    getClass().getClassLoader(), Set.of("proxy")))));
+            final ClassLoader loader = getClass().getClassLoader();
+            final Messages shown =
+                    messages != null ? messages : Messages.load(loader, "messages/database", languages.locales());
+            final MessageRenderer renderer =
+                    MessageRenderer.of(shown).reading(new AppliedDocuments(loader, Set.of("proxy")));
+            proxy.getEventManager().register(this, new MisconfiguredGate(logger, renderer));
         } catch (final RuntimeException broken) {
             logger.error("packaged messages unreadable, proxy stopped", broken);
             closeResources();
             proxy.shutdown();
             return;
         }
-
         closeResources();
     }
 

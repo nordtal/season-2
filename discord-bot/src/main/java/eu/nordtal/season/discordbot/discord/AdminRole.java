@@ -5,7 +5,6 @@ import eu.nordtal.season.database.access.AdminTree;
 import eu.nordtal.season.database.alert.DiscordRole;
 import eu.nordtal.season.discordbot.AdminLog;
 import eu.nordtal.season.discordbot.AlertOnce;
-import eu.nordtal.season.discordbot.config.AccessSpec;
 import eu.nordtal.season.discordbot.roles.GuildRoles;
 import java.util.HashSet;
 import java.util.Set;
@@ -25,19 +24,19 @@ import org.jspecify.annotations.Nullable;
 public final class AdminRole {
 
     private final JDA jda;
-    private final AccessSpec config;
+    private final String guildId;
     private final GuildRoles roles;
     private final AdminTree admins;
     private final AlertOnce alerts;
 
     public AdminRole(
             final JDA jda,
-            final AccessSpec config,
+            final String guildId,
             final GuildRoles roles,
             final AdminTree admins,
             final AdminLog adminLog) {
         this.jda = jda;
-        this.config = config;
+        this.guildId = guildId;
         this.roles = roles;
         this.admins = admins;
         this.alerts = new AlertOnce(adminLog::alert);
@@ -49,9 +48,9 @@ public final class AdminRole {
     }
 
     public void reconcile() {
-        final Guild guild = jda.getGuildById(config.guildId());
+        final Guild guild = jda.getGuildById(guildId);
         if (guild == null) {
-            log.error("discord server unavailable, admin role not reconciled: guild={}", config.guildId());
+            log.error("discord server unavailable, admin role not reconciled: guild={}", guildId);
             return;
         }
         final Role role = roles.role(guild, GuildRoles.ADMIN).orElse(null);

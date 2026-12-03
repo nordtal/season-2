@@ -17,7 +17,6 @@ import org.jspecify.annotations.Nullable;
  * @param type the type of the value for a scalar, the type of the entries for a list, {@code null} for a map
  * @param choices the allowed or suggested values and whether the list is closed, or {@code null} for none
  * @param children the nested settings of a map, or the shape of one element of a list of nested specs, else empty
- * @param protectedEntry the entry that {@code @Protected} marks and a consumer never removes, else {@code null}
  */
 public record SchemaNode(
         SettingKind kind,
@@ -27,8 +26,7 @@ public record SchemaNode(
         boolean secret,
         @Nullable SettingType type,
         @Nullable Choices choices,
-        Map<String, SchemaNode> children,
-        @Nullable ProtectedEntry protectedEntry) {
+        Map<String, SchemaNode> children) {
 
     /** Copies {@code children} into an unmodifiable map that keeps the order. */
     public SchemaNode {
@@ -48,12 +46,4 @@ public record SchemaNode(
             values = List.copyOf(values);
         }
     }
-
-    /**
-     * Identifies the list entry that a consumer never removes (see {@code @Protected}).
-     *
-     * @param field the field of the entry to compare, such as {@code tag}
-     * @param value the value that the field has in the protected entry
-     */
-    public record ProtectedEntry(String field, String value) {}
 }

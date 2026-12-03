@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.components.buttons.ButtonStyle;
@@ -65,7 +66,7 @@ public final class OnboardingFlow extends ListenerAdapter {
             .titled("Region and language confirmed");
 
     private final Onboarding onboarding;
-    private final GuildLanguages languages;
+    private final Supplier<GuildLanguages> languages;
     private final GuildRoles roles;
     private final DocumentRenderer documents;
     private final PrivateReplies replies;
@@ -74,6 +75,16 @@ public final class OnboardingFlow extends ListenerAdapter {
     public OnboardingFlow(
             final Onboarding onboarding,
             final GuildLanguages languages,
+            final GuildRoles roles,
+            final DocumentRenderer documents,
+            final PrivateReplies replies,
+            final Executor lane) {
+        this(onboarding, () -> languages, roles, documents, replies, lane);
+    }
+
+    public OnboardingFlow(
+            final Onboarding onboarding,
+            final Supplier<GuildLanguages> languages,
             final GuildRoles roles,
             final DocumentRenderer documents,
             final PrivateReplies replies,
@@ -131,7 +142,7 @@ public final class OnboardingFlow extends ListenerAdapter {
 
     /** Opens the confirm dialog for the country chosen in the choose channel. */
     private void open(final InteractionHook hook, final String country, final Locale client) {
-        final Locale reads = languages.forLocale(client).locale();
+        final Locale reads = languages.get().forLocale(client).locale();
         try {
             final Optional<Choices.Choice> chosen = onboarding.choices().byValue(Choices.Kind.COUNTRY, country);
             if (chosen.isEmpty()) {
@@ -213,7 +224,7 @@ public final class OnboardingFlow extends ListenerAdapter {
             reads = language.locale();
             hook.editOriginal(settings(
                                     documents,
-                                    languages,
+                                    languages.get(),
                                     onboarding.choices(),
                                     language,
                                     held(member, Choices.Kind.COUNTRY)
@@ -232,7 +243,7 @@ public final class OnboardingFlow extends ListenerAdapter {
     }
 
     private DocumentRenderer.Drawn draft(final Draft draft) {
-        return dialog(documents, languages, onboarding.choices(), draft);
+        return dialog(documents, languages.get(), onboarding.choices(), draft);
     }
 
     /** Draws the confirm dialog in the draft's language, with both selects preset and the green Confirm button. */
@@ -300,7 +311,8 @@ public final class OnboardingFlow extends ListenerAdapter {
     }
 
     private GuildLanguages.Language languageOf(final Draft draft) {
-        return languages.byTag(draft.language()).orElse(languages.fallback());
+        final GuildLanguages current = languages.get();
+        return current.byTag(draft.language()).orElse(current.fallback());
     }
 
     private static Member fresh(final Member member) {
@@ -311,9 +323,10 @@ public final class OnboardingFlow extends ListenerAdapter {
     }
 
     private GuildLanguages.Language language(final Member member, final Locale client) {
+        final GuildLanguages current = languages.get();
         return held(member, Choices.Kind.LANGUAGE)
-                .flatMap(choice -> languages.byTag(choice.value()))
-                .orElseGet(() -> languages.forLocale(client));
+                .flatMap(choice -> current.byTag(choice.value()))
+                .orElseGet(() -> current.forLocale(client));
     }
 
     private Optional<Choices.Choice> held(final Member member, final Choices.Kind kind) {

@@ -1,5 +1,6 @@
 package eu.nordtal.season.database.online;
 
+import java.time.Duration;
 import java.time.InstantSource;
 import java.util.Collection;
 import java.util.List;
@@ -13,6 +14,9 @@ import org.jspecify.annotations.Nullable;
  * Unlike {@link OnlineDirectory#write}, {@link #replace} deletes every row not given.
  */
 public interface OnlineRoster {
+
+    /** The age after which an online presence row counts as absent. */
+    Duration STALE_AFTER = OnlineDirectory.WRITE_INTERVAL.multipliedBy(3);
 
     /** Returns a roster that borrows {@code dataSource}. */
     static OnlineRoster using(final DataSource dataSource, final InstantSource clock) {
@@ -28,7 +32,7 @@ public interface OnlineRoster {
      */
     void replace(Collection<Presence> connected);
 
-    /** Returns every player that the proxy last wrote, in no order. */
+    /** Returns every player that the proxy wrote within {@link #STALE_AFTER}, in no order. */
     List<OnlinePlayer> current();
 
     /**

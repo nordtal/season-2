@@ -2,7 +2,7 @@
  * Every setting group as its spec declares it: the schema, the defaults and the values a group's document holds, read
  * from `settings.gen.json`. A renamed field changes `SettingValues`, so a UI that still names it stops compiling.
  */
-import type { ConfigDocument, ConfigEntry, ConfigReference, Shape } from "@/lib/api"
+import type { ConfigDocument, ConfigReference, Shape } from "@/lib/api"
 import packaged from "@/lib/settings.gen.json"
 import type { SettingValues } from "@/lib/settings.gen"
 import type { Json, JsonObject, Labelled } from "@/lib/setting-rules"
@@ -116,37 +116,19 @@ export function fieldPaths(schema: SettingNode, prefix = ""): string[] {
   return paths
 }
 
-function scalar(node: SettingNode, text: string): Json {
-  if (node.type === "INTEGER" || node.type === "DECIMAL") {
-    const number = Number(text)
-    return text.trim() === "" || Number.isNaN(number) ? 0 : number
-  }
-  return node.type === "BOOLEAN" ? text === "true" : text
-}
-
-function record(node: SettingNode, fields: ConfigEntry[]): JsonObject {
-  const values: JsonObject = {}
-  for (const field of fields) {
-    const child = node.children?.[field.key]
-    if (child !== undefined && !child.secret) values[field.key] = held(child, field)
-  }
-  return values
-}
-
-function held(node: SettingNode, entry: ConfigEntry): Json {
-  if (entry.kind === "SECTIONS") return (entry.sections ?? []).map((fields) => record(node, fields))
-  if (entry.kind === "LIST") return (entry.items ?? []).map((item) => scalar(node, item))
-  return scalar(node, entry.value ?? "")
+/** Answers whether `value` is a JSON object, not an array or null. */
+export function isJsonObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 /** The values a group's document holds, typed as its schema names them. A value the document lacks is its default. */
 export function valuesOf(group: SettingGroup, document: ConfigDocument): JsonObject {
   const values: JsonObject = structuredClone(group.defaults)
-  const entries = new Map(document.entries.map((entry) => [entry.path, entry]))
+  const raw = document.values
+  if (!isJsonObject(raw)) return values
   for (const path of leafPaths(group.schema)) {
-    const entry = entries.get(path)
-    const node = nodeAt(group.schema, path)
-    if (entry !== undefined && node !== undefined) put(values, path, held(node, entry))
+    const held = valueAt(raw, path)
+    if (held !== undefined) put(values, path, structuredClone(held))
   }
   return values
 }
@@ -154,17 +136,25 @@ export function valuesOf(group: SettingGroup, document: ConfigDocument): JsonObj
 /** Returns `values` with `value` at the dotted path of a leaf. */
 export function put(values: JsonObject, path: string, value: Json): JsonObject {
   const segments = path.split(".")
+  if (segments.some((segment) => segment === "__proto__" || segment === "constructor" || segment === "prototype")) {
+    return values
+  }
   let object = values
   for (const segment of segments.slice(0, -1)) {
-    const nested = object[segment]
-    if (typeof nested === "object" && nested !== null && !Array.isArray(nested)) object = nested
+    const nested = Object.hasOwn(object, segment) ? object[segment] : undefined
+    if (isJsonObject(nested)) object = nested
     else {
       const made: JsonObject = {}
-      object[segment] = made
+      Object.defineProperty(object, segment, { value: made, writable: true, enumerable: true, configurable: true })
       object = made
     }
   }
-  object[segments.at(-1) ?? path] = value
+  Object.defineProperty(object, segments.at(-1) ?? path, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  })
   return values
 }
 

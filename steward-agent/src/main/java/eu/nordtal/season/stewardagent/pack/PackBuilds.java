@@ -3,14 +3,28 @@ package eu.nordtal.season.stewardagent.pack;
 import eu.nordtal.season.common.time.Scheduler;
 import eu.nordtal.season.database.document.AppliedDocuments;
 import eu.nordtal.season.database.document.DocumentStore;
+import eu.nordtal.season.database.message.AdminBlockStore;
+import eu.nordtal.season.database.message.MessageOverrideStore;
 import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.notify.SignalHub;
 import eu.nordtal.season.database.npc.NpcStore;
 import eu.nordtal.season.database.pack.PackBuildStore;
+import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.database.setting.SettingStore;
+import eu.nordtal.season.messages.Messages;
+import eu.nordtal.season.messages.Palette;
+import eu.nordtal.season.messages.Tone;
+import eu.nordtal.season.messages.context.MessageEnvironment;
 import eu.nordtal.season.packbuilder.PackBuilderMain;
 import eu.nordtal.season.packbuilder.zip.ReproducibleZip;
+import eu.nordtal.season.settings.Colours;
+import eu.nordtal.season.settings.DatabaseSettings;
 import eu.nordtal.season.settings.PackState;
+import eu.nordtal.season.settings.SettingsException;
+import eu.nordtal.season.settings.network.LanguageAndTimeSpec;
+import eu.nordtal.season.settings.network.NetworkSettings;
+import eu.nordtal.season.settings.network.SeasonSpec;
+import eu.nordtal.season.spec.Specs;
 import eu.nordtal.season.stewardagent.apply.PackWriter;
 import java.io.IOException;
 import java.net.URISyntaxException;
@@ -26,6 +40,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -53,7 +69,7 @@ public final class PackBuilds {
 
     private final Source source;
     private final PackBuildStore record;
-    private final SettingStore settings;
+    private final PublishedPackStore packs;
     private final PackShelf shelf;
     private final PackZipper zipper;
     private final Path facts;
@@ -84,7 +100,7 @@ public final class PackBuilds {
     PackBuilds(
             final Source source,
             final PackBuildStore record,
-            final SettingStore settings,
+            final PublishedPackStore packs,
             final PackShelf shelf,
             final PackZipper zipper,
             final Path facts,
@@ -93,7 +109,7 @@ public final class PackBuilds {
             final Clock clock) {
         this.source = Objects.requireNonNull(source, "source");
         this.record = Objects.requireNonNull(record, "record");
-        this.settings = Objects.requireNonNull(settings, "settings");
+        this.packs = Objects.requireNonNull(packs, "packs");
         this.shelf = Objects.requireNonNull(shelf, "shelf");
         this.zipper = Objects.requireNonNull(zipper, "zipper");
         this.facts = Objects.requireNonNull(facts, "facts");
@@ -114,6 +130,9 @@ public final class PackBuilds {
     static final String IMAGE_MARK = "image";
 
     private @Nullable AppliedDocuments documents;
+    private @Nullable Messages messages;
+    private @Nullable MessageOverrideStore overrideStore;
+    private @Nullable AdminBlockStore adminBlockStore;
 
     /**
      * Returns the pack builds from the files this agent's image ships.
@@ -131,13 +150,14 @@ public final class PackBuilds {
             final Scheduler scheduler,
             final Clock clock)
             throws IOException {
-        final AppliedDocuments documents = imageDocuments(image);
+        final Messages messages = loadMessages(settings);
+        final AppliedDocuments documents = imageDocuments(image, messages);
         final Path prizes = image.resolve("wheel-prizes.json");
         Files.createDirectories(shelf);
         final PackBuilds builds = new PackBuilds(
-                () -> PackInputs.read(settings, documents, prizes, NpcStore.using(dataSource)),
+                () -> PackInputs.read(settings, documents, messages, prizes, NpcStore.using(dataSource)),
                 PackBuildStore.using(dataSource),
-                settings,
+                PublishedPackStore.using(dataSource),
                 new PackShelf(shelf, KEEP, clock),
                 new ChildZipper(TIMEOUT),
                 image.resolve("vanilla-facts.zip"),
@@ -145,9 +165,44 @@ public final class PackBuilds {
                 baseUrl,
                 clock);
         builds.documents = documents;
+        builds.messages = messages;
+        builds.overrideStore = MessageOverrideStore.using(dataSource);
+        builds.adminBlockStore = AdminBlockStore.using(dataSource);
         builds.code = builderCode();
         builds.debounceWith(new Debounce(scheduler, QUIET, scheduler.serial(), builds::build));
         return builds;
+    }
+
+    private static Messages loadMessages(final SettingStore settings) {
+        Locale[] locales;
+        try {
+            locales = NetworkSettings.languages(
+                            DatabaseSettings.current(settings, SettingStore.NETWORK, NetworkSettings.LANGUAGE_AND_TIME))
+                    .locales();
+        } catch (final SettingsException unreadable) {
+            locales = NetworkSettings.defaultLanguages().locales();
+        }
+        return Messages.load(PackBuilds.class.getClassLoader(), List.of("messages/" + Messages.TERMS), locales)
+                .within(() -> currentEnvironment(settings));
+    }
+
+    private static MessageEnvironment currentEnvironment(final SettingStore settings) {
+        SeasonSpec season;
+        try {
+            season = DatabaseSettings.current(settings, SettingStore.NETWORK, NetworkSettings.SEASON);
+        } catch (final SettingsException unreadable) {
+            season = Specs.createDefault(SeasonSpec.class);
+        }
+        LanguageAndTimeSpec languageAndTime;
+        try {
+            languageAndTime =
+                    DatabaseSettings.current(settings, SettingStore.NETWORK, NetworkSettings.LANGUAGE_AND_TIME);
+        } catch (final SettingsException unreadable) {
+            languageAndTime = Specs.createDefault(LanguageAndTimeSpec.class);
+        }
+        final Map<Tone, String> colours = Colours.current(settings, "smp");
+        final Palette palette = tone -> colours.getOrDefault(tone, tone.hex());
+        return NetworkSettings.environment("smp", season, languageAndTime, palette);
     }
 
     /**
@@ -183,9 +238,17 @@ public final class PackBuilds {
     }
 
     private void holdTexts(final DocumentStore store) {
+        if (messages != null && adminBlockStore != null && overrideStore != null) {
+            try {
+                messages.adminBlocks(adminBlockStore.blocks());
+                messages.override(overrideStore.overrides(messages.bundles()));
+            } catch (final RuntimeException unreadable) {
+                log.warn("building blocks unreadable, packaged blocks used: cause={}", unreadable.getMessage());
+            }
+        }
         if (documents != null) {
             try {
-                documents.hold(store.applied(Set.of(NAMESPACE)));
+                documents.hold(store.documents(Set.of(NAMESPACE)));
             } catch (final RuntimeException unreadable) {
                 log.warn("wheel text overrides unreadable, packaged texts used: cause={}", unreadable.getMessage());
             }
@@ -194,7 +257,7 @@ public final class PackBuilds {
 
     /** Takes the active pack's inputs as built when it is on the shelf and was built from this image. */
     private void adopt() {
-        final String sha1 = PackState.read(settings).sha1();
+        final String sha1 = PackState.read(packs).sha1();
         if (sha1 == null || !shelf.has(sha1) || !builtFromThisImage()) {
             return;
         }
@@ -213,9 +276,13 @@ public final class PackBuilds {
         // The hub re-reads on every wake, so a build runs only when the ask moved on since the last read.
         signals.watch(
                 Channel.PACK_BUILD, "a pack build asked for", askedAtListen(), record::asked, asked -> buildNow());
+        if (messages != null && overrideStore != null) {
+            overrideStore.follow(messages, signals);
+        }
         if (documents != null) {
             documents.follow(store, signals, this::requestIfChanged);
         }
+        signals.on(Channel.MESSAGES, "building blocks for the wheel", this::requestIfChanged);
     }
 
     /** Returns the last ask as the agent starts, so an ask from before the start builds nothing again. */
@@ -260,13 +327,13 @@ public final class PackBuilds {
         }
         try {
             shelf.clearUnfinished();
-            final String sha1 = PackState.read(settings).sha1();
+            final String sha1 = PackState.read(packs).sha1();
             if (sha1 == null || !shelf.has(sha1)) {
                 log.info("active pack missing, build selected: sha1={}", sha1);
                 build();
                 return;
             }
-            if (PackWriter.write(settings, url(sha1), sha1)) {
+            if (PackWriter.write(packs, url(sha1), sha1)) {
                 log.info("resource pack url set: url={}", url(sha1));
             }
             if (builtFromThisImage()) {
@@ -366,12 +433,12 @@ public final class PackBuilds {
             final byte[] bytes = Files.readAllBytes(zip);
             final String sha1 = ReproducibleZip.sha1(bytes);
             shelf.put(zip, sha1);
-            PackWriter.write(settings, url(sha1), sha1);
+            PackWriter.write(packs, url(sha1), sha1);
             built = inputs;
             markImage();
             log.info("pack built: id={} sha1={} bytes={}", id, sha1, bytes.length);
             succeed(id, sha1, bytes.length);
-            shelf.prune(settings, sha1);
+            shelf.prune(packs, sha1);
             return Optional.of(sha1);
         } catch (final IOException | RuntimeException failure) {
             log.warn("pack build failed, active pack kept: id={} cause={}", id, failure.getMessage());
@@ -432,6 +499,12 @@ public final class PackBuilds {
         return new AppliedDocuments(loader, Set.of(NAMESPACE));
     }
 
+    static AppliedDocuments imageDocuments(final Path image, final Messages messages) throws IOException {
+        final URLClassLoader loader =
+                new URLClassLoader(new URL[] {image.toUri().toURL()}, null);
+        return new AppliedDocuments(loader, Set.of(NAMESPACE), messages);
+    }
+
     /** Returns the jar the pack builder runs from, none when it runs from a folder of classes, as in a test. */
     private static List<Path> builderCode() {
         try {
@@ -475,10 +548,10 @@ public final class PackBuilds {
         return HexFormat.of().formatHex(digest.digest());
     }
 
-    /** Returns the SHA-1 the proxy offers now, empty if none or if the settings cannot be read. */
+    /** Returns the SHA-1 the proxy offers now, empty if none or if the published pack cannot be read. */
     private Optional<String> active() {
         try {
-            return Optional.ofNullable(PackState.read(settings).sha1());
+            return Optional.ofNullable(PackState.read(packs).sha1());
         } catch (final RuntimeException unreadable) {
             log.warn("active pack unreadable: cause={}", unreadable.getMessage());
             return Optional.empty();

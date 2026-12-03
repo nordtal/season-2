@@ -130,6 +130,26 @@ describe("guildChoices", () => {
     ])
   })
 
+  it("includes only categories for DISCORD_CATEGORY and only text and announcement channels for DISCORD_TEXT_CHANNEL", () => {
+    const guild = {
+      available: true,
+      entries: [
+        { id: "1", name: "Community", type: 4 },
+        { id: "2", name: "general", type: 0 },
+        { id: "3", name: "Lounge", type: 2 },
+        { id: "4", name: "news", type: 5 },
+        { id: "5", name: "Stage", type: 13 },
+        { id: "6", name: "ideas", type: 15 },
+        { id: "7", name: "media", type: 16 },
+      ],
+    }
+    expect(guildChoices(guild, "DISCORD_CATEGORY").choices).toEqual([{ id: "1", name: "Community" }])
+    expect(guildChoices(guild, "DISCORD_TEXT_CHANNEL").choices).toEqual([
+      { id: "2", name: "general", channel: "text" },
+      { id: "4", name: "news", channel: "text" },
+    ])
+  })
+
   it("passes on why the guild cannot be listed", () => {
     expect(guildChoices({ available: false, reason: words("no bot token"), entries: [] }).unavailable).toBe(
       "no bot token",

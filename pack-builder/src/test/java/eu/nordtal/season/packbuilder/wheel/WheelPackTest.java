@@ -108,6 +108,19 @@ class WheelPackTest {
         assertTrue(table.contains("lines=12"), table);
     }
 
+    @Test
+    void labelsReadsBothStringAndVariantListValues() {
+        final Map<String, Object> document = Map.of(
+                "parts",
+                List.of(Map.of(
+                        "slot",
+                        "spin-button",
+                        "lines",
+                        List.of(Map.of("text", Map.of("en", List.of("Spin!", "Go!"), "de", "Drehen"))))));
+        final Map<String, String> labels = WheelPack.labels(document);
+        assertEquals(Map.of("de", "Drehen", "en", "Spin!"), labels);
+    }
+
     private static byte[] bytes(final String text) {
         return text.getBytes(StandardCharsets.UTF_8);
     }

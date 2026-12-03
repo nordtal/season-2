@@ -2,27 +2,16 @@ package eu.nordtal.season.steward.config;
 
 import eu.nordtal.season.settings.Refers;
 import eu.nordtal.season.settings.rule.Between;
-import eu.nordtal.season.settings.rule.Positive;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
 import eu.nordtal.season.spec.annotation.Explain;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
 import eu.nordtal.season.spec.annotation.Order;
-import eu.nordtal.season.spec.annotation.Secret;
 
-/** Holds the {@code web} group. Its secrets are environment variables. */
+/** Holds the {@code web} group. Deploy port and secrets live in {@link WebEnvironmentSpec}. */
 @ConfigSpec
 public interface WebSpec {
-
-    @Order(1)
-    @Name("Port")
-    @Key("port")
-    @Positive
-    @NoExplanationNeeded
-    default int port() {
-        return 8080;
-    }
 
     @Order(2)
     @Name("Public URL")
@@ -39,7 +28,7 @@ public interface WebSpec {
     DiscordSpec discord();
 
     @Order(4)
-    @Name("Session length (days)")
+    @Name("Session length")
     @Key("session-days")
     // The ceiling keeps Max-Age within an int, and no session outlasts a season.
     @Between(least = 1, most = 365)
@@ -66,33 +55,6 @@ public interface WebSpec {
     @NoExplanationNeeded
     WebPushSpec webPush();
 
-    @Order(8)
-    @Name("Authenticator app key")
-    @Key("totp-key")
-    @Secret
-    @Explain("Use 64 hex digits. Changing this key disables existing authenticator apps.")
-    default String totpKey() {
-        return "";
-    }
-
-    @Order(9)
-    @Name("Backup key")
-    @Key("backup-key")
-    @Secret
-    @Explain("Use 64 hex digits. Changing this key makes connected Google accounts and backup passwords unreadable.")
-    default String backupKey() {
-        return "";
-    }
-
-    @Order(10)
-    @Name("Plane backup token")
-    @Key("plane-backup-token")
-    @Secret
-    @Explain("The host's Plane backup job sends this token. An empty value refuses the job.")
-    default String planeBackupToken() {
-        return "";
-    }
-
     @Order(11)
     @Name("Google Drive")
     @Key("google-drive")
@@ -108,15 +70,6 @@ public interface WebSpec {
         @Key("client-id")
         @NoExplanationNeeded
         default String clientId() {
-            return "";
-        }
-
-        @Order(2)
-        @Name("Client secret")
-        @Key("client-secret")
-        @Secret
-        @Explain("An empty value hides Google Drive on the backups page.")
-        default String clientSecret() {
             return "";
         }
     }
@@ -142,15 +95,6 @@ public interface WebSpec {
         @Key("public-key")
         @NoExplanationNeeded
         default String publicKey() {
-            return "";
-        }
-
-        @Order(2)
-        @Name("Private key")
-        @Key("private-key")
-        @Secret
-        @NoExplanationNeeded
-        default String privateKey() {
             return "";
         }
 
@@ -184,15 +128,6 @@ public interface WebSpec {
         @Key("client-id")
         @NoExplanationNeeded
         default String clientId() {
-            return "";
-        }
-
-        @Order(2)
-        @Name("Client secret")
-        @Key("client-secret")
-        @Secret
-        @Explain("An empty value disables sign-in.")
-        default String clientSecret() {
             return "";
         }
 

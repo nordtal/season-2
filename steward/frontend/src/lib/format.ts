@@ -185,3 +185,15 @@ export function splitPlaytime(seconds: number | null | undefined): {
     minutes: whole % 60,
   }
 }
+
+const REGION_NAMES = new Intl.DisplayNames([LOCALE], { type: "region" })
+
+/** Formats an ISO 3166-1 alpha-2 region code such as `AT` or `DE` into a readable English name. */
+export function regionName(code: string | null | undefined): string {
+  if (!code) return NO_VALUE
+  try {
+    return REGION_NAMES.of(code.toUpperCase()) ?? code
+  } catch {
+    return code
+  }
+}

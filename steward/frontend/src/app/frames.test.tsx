@@ -1,6 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from "@tanstack/react-router"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  useRouterState,
+} from "@tanstack/react-router"
+import { useEffect, useState, type ReactNode } from "react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { AppFrame } from "@/app/frames"
@@ -8,6 +16,40 @@ import type { Me } from "@/lib/api"
 import { NETWORK_MAP } from "@/lib/query-fixtures"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { TooltipProvider } from "@/components/ui/tooltip"
+
+function APage() {
+  return <p>a page</p>
+}
+
+/** A page whose title renders a moment after the page, as one does that waits for its data. */
+function SlowTitlePage() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setReady(true), 50)
+    return () => clearTimeout(timer)
+  }, [])
+  return (
+    <div>
+      {ready ? <h1>{`Title of ${pathname}`}</h1> : null}
+      <button type="button">Row</button>
+    </div>
+  )
+}
+
+/** A page that puts the focus on its own field as it opens, as a link to one field does. */
+function FieldPage() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  useEffect(() => {
+    document.querySelector<HTMLElement>(`[data-page="${pathname}"]`)?.focus()
+  }, [pathname])
+  return (
+    <div>
+      <h1>Field page</h1>
+      <input data-page={pathname} aria-label="Linked field" />
+    </div>
+  )
+}
 
 /** jsdom has no layout, so a browser checks how each shape looks. */
 const ME: Me = {
@@ -38,7 +80,7 @@ const PATHS = [
   "/account",
 ]
 
-function drawAt(path: string, { open = true }: { open?: boolean } = {}) {
+function drawAt(path: string, { open = true, page: Page = APage }: { open?: boolean; page?: () => ReactNode } = {}) {
   const root = createRootRoute({
     component: () => (
       <TooltipProvider delayDuration={300}>
@@ -49,18 +91,21 @@ function drawAt(path: string, { open = true }: { open?: boolean } = {}) {
     ),
   })
   const children = [
-    createRoute({ getParentRoute: () => root, path: "/", component: () => <p>a page</p> }),
-    ...PATHS.map((to) => createRoute({ getParentRoute: () => root, path: to, component: () => <p>a page</p> })),
+    createRoute({ getParentRoute: () => root, path: "/", component: Page }),
+    ...PATHS.map((to) => createRoute({ getParentRoute: () => root, path: to, component: Page })),
   ]
   const router = createRouter({
     routeTree: root.addChildren(children),
     history: createMemoryHistory({ initialEntries: [path] }),
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
+  return Object.assign(
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    ),
+    { router },
   )
 }
 
@@ -95,6 +140,61 @@ afterEach(() => {
 })
 
 describe("the frame on a desktop", () => {
+  it("moves the focus to the new page's title once it renders, after a row inside the old page opened it", async () => {
+    atWidth(1280)
+    const { router } = drawAt("/users", { page: SlowTitlePage })
+    const row = await screen.findByRole("button", { name: "Row" })
+    row.focus()
+    await act(() => router.navigate({ to: "/payments" }))
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Title of /payments"))
+  })
+
+  it("keeps the focus on a field the new page focused as it opened", async () => {
+    atWidth(1280)
+    const { router } = drawAt("/users", { page: FieldPage })
+    await screen.findByRole("textbox", { name: "Linked field" })
+    screen.getByRole("heading", { name: "Field page" }).tabIndex = -1
+    screen.getByRole("heading", { name: "Field page" }).focus()
+    await act(() => router.navigate({ to: "/payments" }))
+    const field = await screen.findByRole("textbox", { name: "Linked field" })
+    await waitFor(() => expect(document.activeElement).toBe(field))
+  })
+
+  it("moves the focus to the new page's title after a sidebar link opened it", async () => {
+    atWidth(1280)
+    drawAt("/users", { page: SlowTitlePage })
+    const sidebar = await screen.findByRole("complementary", { name: "Navigation" })
+    fireEvent.click(await within(sidebar).findByRole("link", { name: /Payments/ }))
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Title of /payments"))
+  })
+
+  it("goes to Hunger Games with G then H while the service runs", async () => {
+    atWidth(1280)
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async (url: string) =>
+          new Response(
+            JSON.stringify(
+              url === "/api/topology"
+                ? NETWORK_MAP
+                : {
+                    services: [{ service: "hunger-games", containerId: "c1", state: "running", name: "hunger-games" }],
+                  },
+            ),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+      ),
+    )
+    const { router } = drawAt("/network")
+    await screen.findByRole("link", { name: /Hunger Games/ })
+    await waitFor(() => {
+      fireEvent.keyDown(window, { key: "g" })
+      fireEvent.keyDown(window, { key: "h" })
+      expect(router.state.location.pathname).toBe("/services/hunger-games")
+    })
+  })
+
   it("draws the page it was asked for, with no header anywhere in the shell", async () => {
     atWidth(1280)
     drawAt("/services/smp")

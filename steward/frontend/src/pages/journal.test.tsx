@@ -81,8 +81,42 @@ describe("JournalPage - profiles, never user ids", () => {
     )
     draw(<JournalPage />)
 
-    await screen.findByText("Typed “list” into the console of smp.")
+    await screen.findByText("Typed “list” into the console of SMP.")
     expect((await screen.findAllByText("Host"))[0].closest("[data-entity='unknown']")).toBeNull()
+  })
+
+  it("resolves Discord display names and service titles inside journal lines", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        journal: () => [
+          {
+            id: "j4",
+            occurred: "2026-09-18T09:05:00Z",
+            action: "REVOKE_ADMIN",
+            actor: { kind: "PERSON", person: "214906139328839681" },
+            line: {
+              key: "journal.revoke-admin",
+              args: { count: { kind: "number", value: 1 }, below: { kind: "text", value: "@300000000000000002" } },
+            },
+          },
+          {
+            id: "j5",
+            occurred: "2026-09-18T09:00:00Z",
+            action: "SAVE_SETTINGS",
+            actor: { kind: "PERSON", person: "214906139328839681" },
+            line: {
+              key: "journal.save-settings",
+              args: { group: { kind: "text", value: "round" }, service: { kind: "text", value: "hunger-games" } },
+            },
+          },
+        ],
+      }),
+    )
+    draw(<JournalPage />)
+
+    expect(await screen.findByText("Removed the admin role, and from bob below.")).toBeTruthy()
+    expect(screen.getByText("Saved round of Hunger Games.")).toBeTruthy()
   })
 
   it("draws Steward itself when no admin was behind the line", async () => {
@@ -116,12 +150,14 @@ describe("JournalPage - profiles, never user ids", () => {
 })
 
 const ALERT: Omit<Alert, "level"> = {
+  actor: { kind: "STEWARD" },
   type: "service",
   subject: "smp",
   title: { key: "alert.not-running", args: { service: { kind: "text", value: "smp" } } },
   detail: [],
   measured: [{ gauge: "CONTAINER_STATE", subject: "smp", state: "exited" }],
   path: "/services/smp",
+  target: { kind: "service", id: "smp" },
 }
 const STEWARD: Actor = { kind: "STEWARD" }
 
@@ -236,7 +272,7 @@ describe("JournalPage - a run is one row that links to its page", () => {
     draw(<JournalPage />)
 
     const link = await screen.findByRole("link", { name: "Update" })
-    expect(link.getAttribute("href")).toBe("/updates/42")
+    expect(link.getAttribute("href")).toBe("/runs/42")
     expect(screen.getByText("pull failed")).toBeTruthy()
     expect(screen.getAllByText("failed").length).toBeGreaterThan(0)
   })
@@ -260,7 +296,7 @@ describe("JournalPage - a backup run", () => {
     draw(<JournalPage />)
 
     const link = await screen.findByRole("link", { name: "Backup" })
-    expect(link.getAttribute("href")).toBe("/backups/249")
+    expect(link.getAttribute("href")).toBe("/runs/249")
   })
 })
 
@@ -280,7 +316,8 @@ describe("JournalPage - open now", () => {
     )
     draw(<JournalPage />)
 
-    expect(await screen.findByRole("link", { name: "SMP is not running" })).toBeTruthy()
+    expect(await screen.findByText("SMP is not running")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Open SMP" }).getAttribute("href")).toBe("/services/smp")
     expect(document.querySelector("[data-alert='down']")).toBeTruthy()
   })
 
@@ -294,6 +331,7 @@ describe("JournalPage - open now", () => {
               level: "down",
               alerts: [
                 {
+                  actor: { kind: "STEWARD" },
                   type: "service",
                   level: "down",
                   subject: "hunger-games",
@@ -321,8 +359,42 @@ describe("JournalPage - open now", () => {
     )
     draw(<JournalPage />)
 
-    expect(await screen.findByRole("link", { name: "Hunger Games is not running" })).toBeTruthy()
+    expect(await screen.findByText("Hunger Games is not running")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Open Hunger Games" }).getAttribute("href")).toBe("/services/hunger-games")
     expect(screen.getByText("Hunger Games: Docker reports the state exited.")).toBeTruthy()
+  })
+
+  it("shows a Discord name or the unknown-name label in role alert details", async () => {
+    const member = "200000000000000003"
+    const fetched = backend({
+      stream: () => [
+        {
+          key: "role-not-changed",
+          occurred: "2026-09-18T09:00:00Z",
+          actor: STEWARD,
+          alert: {
+            actor: STEWARD,
+            type: "bot",
+            level: "warn",
+            subject: "discord-bot",
+            title: { key: "alert.role-not-changed", args: { role: "access", given: true } },
+            detail: ["Lars", member].map((name) => ({
+              key: "alert.failed-for",
+              args: { person: { kind: "mention", value: { member, name } }, error: "Missing Permissions" },
+            })),
+            measured: [],
+            path: "/users",
+            target: { kind: "users" },
+          },
+        },
+      ],
+    })
+    vi.stubGlobal("fetch", fetched)
+    draw(<JournalPage />)
+
+    expect(await screen.findByText("@Lars: Missing Permissions")).toBeTruthy()
+    expect(screen.getByText("Discord name unknown: Missing Permissions")).toBeTruthy()
+    expect(document.body.textContent).not.toContain(member)
   })
 
   it("says nothing is open when nothing is", async () => {
@@ -333,7 +405,7 @@ describe("JournalPage - open now", () => {
 })
 
 describe("JournalPage - one search field", () => {
-  it("asks for the typed words once Enter is pressed and shows how the server read them", async () => {
+  it("filters as the admin types after a short debounce and shows how the server read the words", async () => {
     const fetched = backend({ journal: JOURNAL_ENTRIES })
     const asked: string[] = []
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
@@ -355,13 +427,12 @@ describe("JournalPage - one search field", () => {
 
     const field = await screen.findByRole<HTMLInputElement>("searchbox", { name: "Search the journal" })
     fireEvent.change(field, { target: { value: " nt-abcdef 30d grant " } })
-    expect(asked.some((url) => url.includes("q="))).toBe(false)
-    fireEvent.submit(field)
     await waitFor(() => expect(asked).toContain("/api/journal?limit=50&q=nt-abcdef+30d+grant"))
     expect(await screen.findByText("NT-ABCDEF")).toBeTruthy()
     expect(screen.getByText("30 days or more")).toBeTruthy()
     // A word that names one action also matches names, so the badge says the word, not the action.
     expect(screen.getByText("“grant”")).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Open now" })).toBeNull()
   })
 
   it("asks for the next page after the last one's cursor", async () => {
@@ -381,5 +452,95 @@ describe("JournalPage - one search field", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Older entries" }))
     await waitFor(() => expect(asked).toContain("/api/journal?limit=50&after=2026-09-18T09%3A00%3A00Z_ej1"))
+  })
+
+  it("filters by category chip and time-window pill through structured query parameters", async () => {
+    const fetched = backend({ journal: JOURNAL_ENTRIES })
+    const asked: string[] = []
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      asked.push(url)
+      return fetched(url, init)
+    })
+    draw(<JournalPage />)
+
+    fireEvent.click(await screen.findByRole("radio", { name: "Alerts" }))
+    await waitFor(() => expect(asked.some((url) => url.includes("/api/journal?limit=50&kind=ALERTS"))).toBe(true))
+
+    fireEvent.click(screen.getByRole("radio", { name: "7 d" }))
+    await waitFor(() => expect(asked.some((url) => url.includes("kind=ALERTS") && url.includes("since="))).toBe(true))
+  })
+
+  it("links open alerts via their structured target and suppresses duplicate active raises in the unfiltered stream", async () => {
+    const fetched = backend({
+      stream: () => [
+        { key: "e1", occurred: "2026-09-18T09:00:00Z", actor: STEWARD, alert: { ...ALERT, level: "down" } },
+      ],
+    })
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      url === "/api/alerts"
+        ? new Response(
+            JSON.stringify({
+              checkedAt: "2026-09-18T09:30:00Z",
+              level: "down",
+              alerts: [
+                { ...ALERT, level: "down" },
+                { ...ALERT, level: "down" },
+              ],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          )
+        : fetched(url, init),
+    )
+    draw(<JournalPage />)
+
+    const openLinks = await screen.findAllByRole("link", { name: "Open SMP" })
+    expect(openLinks).toHaveLength(1)
+    expect(openLinks[0].getAttribute("href")).toBe("/services/smp")
+    expect(document.querySelectorAll("[data-key='e1']")).toHaveLength(0)
+    expect(screen.getByText("No earlier entries")).toBeTruthy()
+    expect(screen.queryByText("No entries")).toBeNull()
+  })
+
+  it("omits the redundant Alert thresholds sub-header when embedded on the journal tab", async () => {
+    vi.stubGlobal("fetch", backend({}))
+    draw(<JournalPage />, "/journal#alert-thresholds")
+
+    expect(await screen.findByRole("region", { name: "Alert thresholds" })).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Alert thresholds" })).toBeNull()
+    expect(screen.getByRole("tab", { name: "Alert thresholds" }).getAttribute("aria-selected")).toBe("true")
+    expect(screen.queryByRole("searchbox")).toBeNull()
+  })
+
+  it("links No offsite copy yet in Open now to /operations?tab=backups instead of legacy /backups", async () => {
+    const fetched = backend({})
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      url === "/api/alerts"
+        ? new Response(
+            JSON.stringify({
+              checkedAt: "2026-09-18T09:30:00Z",
+              level: "warn",
+              alerts: [
+                {
+                  type: "backup",
+                  level: "warn",
+                  subject: "offsite copy",
+                  title: { key: "alert.no-offsite", args: {} },
+                  detail: [],
+                  measured: [],
+                  path: "/backups",
+                  target: { kind: "backups" },
+                  actor: { kind: "STEWARD", name: "Steward" },
+                },
+              ],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          )
+        : fetched(url, init),
+    )
+    draw(<JournalPage />)
+
+    expect(await screen.findByText("No offsite copy yet")).toBeTruthy()
+    const link = screen.getByRole("link", { name: "Open Backups" })
+    expect(link.getAttribute("href")).toBe("/operations?tab=backups")
   })
 })

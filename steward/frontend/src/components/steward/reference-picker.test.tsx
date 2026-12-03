@@ -1,7 +1,7 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import type { ConfigReference, GameData, GuildList } from "@/lib/api"
+import type { ConfigReference, GameData, GuildList, Person } from "@/lib/api"
 import { queryResult, words } from "@/lib/query-fixtures"
 import { ReferencePicker, SettingsService } from "@/components/steward/reference-picker"
 
@@ -33,15 +33,28 @@ const CHANNELS: GuildList = {
   entries: [{ id: "11", name: "admin-log", type: 0 }],
 }
 
+const ROLES = {
+  available: true,
+  entries: [
+    { id: "r1", name: "Admin", color: 0xe74c3c },
+    { id: "r2", name: "Access", color: 0x2ecc71 },
+  ],
+}
+
 let channels: GuildList = CHANNELS
+let roles = ROLES
+let people: Person[] = []
 
 vi.mock("@/lib/queries", () => ({
   useGameData: () => queryResult(game),
   useGuildChannels: () => queryResult(channels),
-  usePeople: () => queryResult([]),
+  useGuildRoles: () => queryResult(roles),
+  usePeople: () => queryResult(people),
 }))
 
 const ITEM: ConfigReference = { to: "ITEM", optional: false }
+
+const itemOptions = () => within(screen.getByRole("listbox", { name: "Items" })).getAllByRole("option")
 
 function draw(reference: ConfigReference, values: string[], multi: boolean, service = "smp") {
   const onChange = vi.fn<(values: string[]) => void>()
@@ -66,6 +79,7 @@ afterEach(() => {
   cleanup()
   game = GAME
   channels = CHANNELS
+  people = []
 })
 
 describe("ReferencePicker", () => {
@@ -94,6 +108,24 @@ describe("ReferencePicker", () => {
     fireEvent.click(within(list).getByRole("option"))
 
     expect(onChange).toHaveBeenLastCalledWith(["minecraft:oak_log", "minecraft:stone"])
+  })
+
+  it("moves through the options with the arrow keys, back to the search, and picks the first match with Enter", async () => {
+    const onChange = draw(ITEM, [], false)
+
+    fireEvent.click(document.getElementById("field")!)
+    const search = await screen.findByRole("searchbox", { name: "Search Items" })
+    fireEvent.keyDown(search, { key: "ArrowDown" })
+    expect(document.activeElement).toBe(itemOptions()[0])
+    fireEvent.keyDown(itemOptions()[0], { key: "ArrowDown" })
+    expect(document.activeElement).toBe(itemOptions()[1])
+    fireEvent.keyDown(itemOptions()[1], { key: "ArrowUp" })
+    fireEvent.keyDown(itemOptions()[0], { key: "ArrowUp" })
+    expect(document.activeElement).toBe(search)
+
+    fireEvent.change(search, { target: { value: "sto" } })
+    fireEvent.keyDown(search, { key: "Enter" })
+    expect(onChange).toHaveBeenLastCalledWith(["minecraft:stone"])
   })
 
   it("adds a tag's members, never the tag", async () => {
@@ -131,11 +163,18 @@ describe("ReferencePicker", () => {
     expect(cleared).toHaveBeenLastCalledWith([])
   })
 
-  it("offers no none for a required value", async () => {
-    draw({ to: "DISCORD_CHANNEL", optional: false }, ["11"], false)
+  it("offers no none for a required value and hides raw Discord snowflake IDs inline", async () => {
+    channels = {
+      available: true,
+      entries: [{ id: "123456789012345678", name: "admin-log", type: 0 }],
+    }
+    draw({ to: "DISCORD_CHANNEL", optional: false }, ["123456789012345678"], false)
 
-    fireEvent.click(screen.getByRole("button", { name: /admin-log/ }))
-    await screen.findByRole("option", { name: /^admin-log/ })
+    const trigger = screen.getByRole("button", { name: /admin-log/ })
+    expect(trigger.textContent).not.toContain("123456789012345678")
+    fireEvent.click(trigger)
+    const option = await screen.findByRole("option", { name: /^admin-log/ })
+    expect(option.textContent).not.toContain("123456789012345678")
     expect(screen.queryByRole("option", { name: "none" })).toBeNull()
   })
 
@@ -185,6 +224,14 @@ describe("ReferencePicker", () => {
     expect(option.querySelector("svg")).toBeTruthy()
   })
 
+  it("draws the generic item icon for an item while the game gives no icons", async () => {
+    draw(ITEM, [], false)
+
+    fireEvent.click(screen.getByRole("button", { name: "none" }))
+    const option = within(await screen.findByRole("listbox", { name: "Items" })).getByRole("option", { name: /Stone/ })
+    expect(option.firstElementChild?.querySelector("svg")).toBeTruthy()
+  })
+
   it("falls back to typing, with the reason, where nothing can be listed", () => {
     channels = {
       available: false,
@@ -199,5 +246,72 @@ describe("ReferencePicker", () => {
     game = undefined
     draw(ITEM, [], true)
     expect(screen.getByText("Game data has not been reported by any server yet.")).toBeTruthy()
+  })
+
+  it("keeps manual entry alongside the picker for DISCORD_USER when the roster loads", async () => {
+    people = [
+      {
+        discordId: "214906139328839681",
+        memberState: "ACTIVE",
+        donor: false,
+        admin: false,
+        locale: "en",
+        updated: "2026-12-01T00:00:00Z",
+        accessActive: true,
+        discordDisplayName: "Ada",
+        discordUsername: "ada",
+        aura: 0,
+        spins: 0,
+        online: false,
+      },
+    ]
+    const onChange = draw({ to: "DISCORD_USER", optional: true }, ["999888777666555444"], false)
+
+    expect(screen.getByText("typed")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Search Items" }))
+    fireEvent.click(await screen.findByRole("option", { name: /Ada/ }))
+    expect(onChange).toHaveBeenLastCalledWith(["214906139328839681"])
+  })
+
+  it("picks a Discord role by name when published and falls back to typing when the bot is offline", async () => {
+    roles = ROLES
+    const onChange = draw({ to: "DISCORD_ROLE", optional: false }, ["Access"], false)
+
+    expect(screen.getByText("typed")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Search Items" }))
+    const search = await screen.findByRole("searchbox", { name: "Search Items" })
+    fireEvent.change(search, { target: { value: "adm" } })
+    fireEvent.keyDown(search, { key: "ArrowDown" })
+    const admin = screen.getByRole("option", { name: "Admin" })
+    expect(document.activeElement).toBe(admin)
+    // The browser activates the focused option on Enter.
+    fireEvent.click(admin)
+    expect(onChange).toHaveBeenLastCalledWith(["Admin"])
+
+    cleanup()
+    roles = { available: false, entries: [] }
+    draw({ to: "DISCORD_ROLE", optional: false }, ["Access"], false)
+    expect(screen.getByText("typed")).toBeTruthy()
+    roles = ROLES
+  })
+
+  it("shows a Close button on a phone sheet and closes on one Escape press", async () => {
+    const previousWidth = window.innerWidth
+    window.innerWidth = 390
+    window.dispatchEvent(new Event("resize"))
+    try {
+      draw(ITEM, [], true)
+      fireEvent.click(screen.getByRole("button", { name: "Add to Items" }))
+
+      const close = await screen.findByRole("button", { name: "Close" })
+      const sheet = close.closest('[data-slot="drawer-content"]')
+      expect(sheet?.getAttribute("data-state")).toBe("open")
+
+      fireEvent.keyDown(screen.getByRole("searchbox", { name: "Search Items" }), { key: "Escape" })
+      await waitFor(() => expect(sheet?.getAttribute("data-state")).toBe("closed"))
+    } finally {
+      window.innerWidth = previousWidth
+      window.dispatchEvent(new Event("resize"))
+    }
   })
 })

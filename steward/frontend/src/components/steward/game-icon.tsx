@@ -3,7 +3,15 @@ import { cn } from "@/lib/utils"
 
 const CELL = 32
 
-/** It draws an empty square of the same size when the item has none. */
+/** Short two-letter fallback monogram derived from a Minecraft item id when no sprite sheet entry exists. */
+function fallbackGlyph(item: string): string {
+  const path = item.includes(":") ? item.slice(item.indexOf(":") + 1) : item
+  const parts = path.split(/[_\s-]+/).filter(Boolean)
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
+  return path.slice(0, 2).toUpperCase()
+}
+
+/** Draws the item sprite from the atlas, or a readable two-letter fallback monogram when no sprite exists. */
 export function GameIcon({
   icons,
   item,
@@ -17,22 +25,33 @@ export function GameIcon({
 }) {
   const slot = icons && item !== undefined ? icons.slots[item] : undefined
   const scale = size / CELL
+  if (icons && slot !== undefined) {
+    return (
+      <span
+        aria-hidden
+        data-icon={item}
+        className={cn("inline-block shrink-0 [image-rendering:pixelated]", className)}
+        style={{
+          width: size,
+          height: size,
+          backgroundImage: `url(${icons.url})`,
+          backgroundSize: `${icons.columns * CELL * scale}px auto`,
+          backgroundPosition: `-${(slot % icons.columns) * size}px -${Math.floor(slot / icons.columns) * size}px`,
+        }}
+      />
+    )
+  }
   return (
     <span
       aria-hidden
-      data-icon={slot === undefined ? undefined : item}
-      className={cn("inline-block shrink-0 [image-rendering:pixelated]", className)}
-      style={{
-        width: size,
-        height: size,
-        ...(icons && slot !== undefined
-          ? {
-              backgroundImage: `url(${icons.url})`,
-              backgroundSize: `${icons.columns * CELL * scale}px auto`,
-              backgroundPosition: `-${(slot % icons.columns) * size}px -${Math.floor(slot / icons.columns) * size}px`,
-            }
-          : {}),
-      }}
-    />
+      data-icon-fallback={item}
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center font-mono text-badge leading-none text-muted-foreground select-none",
+        className,
+      )}
+      style={{ width: size, height: size }}
+    >
+      {item ? fallbackGlyph(item) : null}
+    </span>
   )
 }

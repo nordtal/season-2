@@ -13,6 +13,7 @@ import eu.nordtal.season.database.announce.AnnouncementBook;
 import eu.nordtal.season.database.command.CommandTreeStore;
 import eu.nordtal.season.database.game.GameDataStore;
 import eu.nordtal.season.database.guild.GuildChannels;
+import eu.nordtal.season.database.guild.GuildRoles;
 import eu.nordtal.season.database.message.MessageOverrideStore;
 import eu.nordtal.season.database.metric.Metric;
 import eu.nordtal.season.database.notify.Channel;
@@ -34,6 +35,7 @@ import eu.nordtal.season.steward.alert.AlertRouter;
 import eu.nordtal.season.steward.alert.AlertRoutes;
 import eu.nordtal.season.steward.alert.PushEndpoints;
 import eu.nordtal.season.steward.alert.Thresholds;
+import eu.nordtal.season.steward.auth.ActorRef;
 import eu.nordtal.season.steward.auth.AdminApi;
 import eu.nordtal.season.steward.auth.AuthFlow;
 import eu.nordtal.season.steward.auth.AuthRoutes;
@@ -66,6 +68,7 @@ import eu.nordtal.season.steward.journal.Journaling;
 import eu.nordtal.season.steward.journal.Unjournaled;
 import eu.nordtal.season.steward.live.LaunchBell;
 import eu.nordtal.season.steward.live.LiveFeed;
+import eu.nordtal.season.steward.live.LiveVersions;
 import eu.nordtal.season.steward.live.Topic;
 import eu.nordtal.season.steward.messages.DocumentsApi;
 import eu.nordtal.season.steward.metric.Metrics;
@@ -84,14 +87,12 @@ import eu.nordtal.season.steward.update.Updates;
 import io.javalin.Javalin;
 import io.javalin.config.JavalinConfig;
 import io.javalin.http.Context;
-import io.javalin.http.NotFoundResponse;
 import io.javalin.http.UnauthorizedResponse;
 import io.javalin.http.staticfiles.Location;
 import io.javalin.json.JavalinGson;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -193,23 +194,12 @@ public final class Web {
     private final WebTexts texts = WebTexts.load();
 
     /** The database bundle in the network's languages. It words a refused write and a server's refusal. */
-    private final Messages database;
+    private final Supplier<Languages> languages;
+
+    private volatile Languages databaseLanguages;
+    private volatile Messages database;
 
     private final MessageOverrideStore overrides;
-
-    /** The channels whose signals can change what a page shows. See {@link #listen}. */
-    private static final List<Channel> LIVE_CHANNELS = List.of(
-            Channel.UPDATE,
-            Channel.SERVER,
-            Channel.BOT,
-            Channel.PAYMENT,
-            Channel.ADMIN,
-            Channel.SEASON,
-            Channel.SETTINGS,
-            Channel.ALERT,
-            Channel.GAME_DATA,
-            Channel.COMMAND_TREE,
-            Channel.PACK);
 
     /** How often {@link AlertMonitor#poll} reads the stack. */
     private static final Duration ALERT_POLL = Duration.ofSeconds(30);
@@ -238,9 +228,8 @@ public final class Web {
                         stack.plainLine("smp", "milestone-name"), stack.plainLine("smp", "objective-name")));
     }
 
-    private static Authenticators authenticatorsOf(final WebSpec config, final Data data, final Clock clock) {
-        return new Authenticators(
-                data.dataSource(), SecretBox.of(config.totpKey()).orElse(null), clock);
+    private static Authenticators authenticatorsOf(final String totpKey, final Data data, final Clock clock) {
+        return new Authenticators(data.dataSource(), SecretBox.of(totpKey).orElse(null), clock);
     }
 
     /**
@@ -249,120 +238,193 @@ public final class Web {
      */
     public Web(
             final WebSpec config,
+            final eu.nordtal.season.steward.config.WebEnvironmentSpec webEnvironment,
+            final Settings.SystemEnvironment systemEnvironment,
             final Supplier<Thresholds> thresholds,
             final DiscordAuth discord,
             final StackApi stack,
             final AgentClient agent,
             final String agentToken,
             final Data data,
-            final Languages languages,
+            final Supplier<Languages> languages,
             final Clock clock,
             final Scheduler scheduler) {
         this.config = config;
         this.scheduler = scheduler;
         this.alertLane = scheduler.serial();
-        this.database = databaseMessages(languages);
+        this.languages = languages;
+        this.databaseLanguages = languages.get();
+        this.database = databaseMessages(this.databaseLanguages);
         this.stack = stack;
         this.data = data;
+        this.live = new LiveFeed(Waiting.on(clock), scheduler);
         this.sessions = new Sessions(data.dataSource(), Duration.ofDays(config.sessionDays()));
+        final ActorRef.Resolver actors = new ActorRef.Resolver(this.sessions, data.access());
         final Credentials localCredentials = new Credentials(data.dataSource());
-        final WebAuthn localWebauthn =
-                new WebAuthn(config.webauthn().relyingPartyId(), config.publicUrl(), localCredentials);
-        final Authenticators localApps = authenticatorsOf(config, data, clock);
+        final WebAuthn localWebauthn = webAuthnOf(config, localCredentials);
+        final Authenticators localApps = authenticatorsOf(webEnvironment.totpKey(), data, clock);
         this.secondFactor = new SecondFactor(
                 this::requireSession, localCredentials, this.sessions, localWebauthn, localApps, clock);
         this.authenticatorApp = new AuthenticatorApp(this::requireSession, secondFactor, localApps, this.sessions);
         this.gatekeeper = new Gatekeeper(this::session, this.secondFactor);
         this.journal = new Journaling(data.audit(), ctx -> account(ctx).map(DiscordAuth.Account::actor));
         this.metrics = new Metrics(data, clock);
-        this.guild = new DiscordApi(config.discord(), GuildChannels.using(data.dataSource()));
-        this.commands = new CommandApi(data, ctx -> account(ctx).orElseThrow(), database);
+        this.guild = new DiscordApi(
+                config.discord(), GuildChannels.using(data.dataSource()), GuildRoles.using(data.dataSource()));
+        this.commands = new CommandApi(data, ctx -> account(ctx).orElseThrow(), this::database);
         this.games = new GameActions(data.dataSource(), commands, trackNames(stack, clock));
         this.inventories = new Inventories(data, games, ctx -> account(ctx).orElseThrow(), Waiting.on(clock));
-        this.announcements = announcementsOf(data, stack, ctx -> account(ctx).orElseThrow());
-        this.npcs = npcsOf(data, commands, ctx -> account(ctx).orElseThrow());
-        this.access = new AccessApi(data, ctx -> account(ctx).orElseThrow());
-        this.roster = new RosterRoutes(data, texts.messages());
-        this.gameData = new GameDataRoutes(GameDataStore.using(data.dataSource()));
-        this.consoleCommands = new ConsoleCommands(CommandTreeStore.using(data.dataSource()));
-        this.settings = new Settings(config);
         this.admins = AdminTree.using(data.dataSource());
-        this.adminApi = new AdminApi(admins, ctx -> account(ctx).orElseThrow());
+        this.announcements = announcementsOf(config, data, stack, clock);
+        this.gameData = new GameDataRoutes(GameDataStore.using(data.dataSource()));
+        this.npcs =
+                npcsOf(data, actors, stack, commands, ctx -> account(ctx).orElseThrow(), texts.messages(), gameData);
+        this.access = new AccessApi(data, ctx -> account(ctx).orElseThrow());
+        this.roster = new RosterRoutes(
+                data, admins, texts.messages(), ctx -> account(ctx).orElseThrow(), actors);
+        this.consoleCommands = new ConsoleCommands(CommandTreeStore.using(data.dataSource()));
+        this.settings = new Settings(config, systemEnvironment);
+        this.adminApi = new AdminApi(admins, this.sessions, ctx -> account(ctx).orElseThrow());
         this.packExemptionApi = new PackExemptionApi(
                 PackExemptions.using(data.dataSource()), ctx -> account(ctx).orElseThrow());
-        this.authFlow = new AuthFlow(config, discord, data, this.sessions, admins, clock);
-        this.updates = new Updates(data, ctx -> account(ctx).orElseThrow(), secondFactor::requireStepUp);
+        this.authFlow = new AuthFlow(
+                config, webEnvironment.discord().clientSecret(), discord, data, this.sessions, admins, clock);
+        this.updates = new Updates(data, ctx -> account(ctx).orElseThrow(), secondFactor::requireStepUp, actors);
         this.pack = new PackApi(PackBuildStore.using(data.dataSource()));
-        this.season = new SeasonRoutes(data, ctx -> account(ctx).orElseThrow(), stack::online, clock);
+        this.season = new SeasonRoutes(
+                data, ctx -> account(ctx).orElseThrow(), stack::online, secondFactor::requireStepUp, clock);
         this.deployments = new AgentApi(agent, !agentToken.isBlank());
-        this.backupDestinations = backupDestinationsOf(config, agentToken, data, clock);
+        this.backupDestinations = backupDestinationsOf(config, webEnvironment, agentToken, data, clock);
         final PushSubscriptions localPushSubscriptions = new PushSubscriptions(data.dataSource());
-        this.profile = new Profile(
-                this::requireSession,
-                this::session,
-                localCredentials,
-                localApps,
-                data,
-                authFlow::whatIsMissing,
-                localWebauthn,
-                new ExampleValues(data.dataSource()));
-        final com.interaso.webpush.@Nullable VapidKeys localVapidKeys = WebPushSender.keysOf(config.webPush());
+        this.profile = profileOf(localCredentials, localApps, data, localWebauthn);
         final AlertWiring wiring =
-                wireAlerts(config, thresholds, stack, data, localPushSubscriptions, localVapidKeys, clock);
+                wireAlerts(config, webEnvironment, thresholds, stack, data, localPushSubscriptions, clock);
         this.alertMonitor = wiring.monitor();
         this.alertRouter = wiring.router();
-        this.alerts = new AlertRoutes(this::requireSession, wiring.monitor(), wiring.preferences());
-        this.push = new PushEndpoints(this::requireSession, localPushSubscriptions, wiring.router(), localVapidKeys);
-        this.live = watchLive(data, clock);
+        this.alerts = new AlertRoutes(this::requireSession, wiring.monitor(), wiring.preferences(), actors);
+        this.push = pushEndpointsOf(config, webEnvironment, localPushSubscriptions, wiring);
+        watchLive(this.live, data, clock);
         this.overrides = MessageOverrideStore.using(data.dataSource());
+    }
+
+    private static WebAuthn webAuthnOf(final WebSpec config, final Credentials credentials) {
+        return new WebAuthn(config.webauthn().relyingPartyId(), config.publicUrl(), credentials);
+    }
+
+    private DestinationRoutes backupDestinationsOf(
+            final WebSpec config,
+            final eu.nordtal.season.steward.config.WebEnvironmentSpec webEnvironment,
+            final String agentToken,
+            final Data data,
+            final Clock clock) {
+        return backupDestinationsOf(
+                config,
+                webEnvironment,
+                agentToken,
+                data,
+                clock,
+                () -> live.ring(Topic.BACKUP_DESTINATIONS, Topic.JOURNAL));
+    }
+
+    private PushEndpoints pushEndpointsOf(
+            final WebSpec config,
+            final eu.nordtal.season.steward.config.WebEnvironmentSpec webEnvironment,
+            final PushSubscriptions subscriptions,
+            final AlertWiring wiring) {
+        return new PushEndpoints(
+                this::requireSession,
+                subscriptions,
+                wiring.router(),
+                WebPushSender.keysOf(config.webPush(), webEnvironment.webPush().privateKey()));
+    }
+
+    private Profile profileOf(
+            final Credentials credentials, final Authenticators apps, final Data data, final WebAuthn webauthn) {
+        return new Profile(
+                this::requireSession,
+                this::session,
+                credentials,
+                apps,
+                data,
+                authFlow::whatIsMissing,
+                webauthn,
+                new ExampleValues(data.dataSource()));
     }
 
     /** The routes that connect Google accounts for remote backup copies. Without a backup key they offer nothing. */
     private DestinationRoutes backupDestinationsOf(
-            final WebSpec config, final String agentToken, final Data data, final Clock clock) {
-        final @Nullable SecretBox box = SecretBox.of(config.backupKey()).orElse(null);
+            final WebSpec config,
+            final eu.nordtal.season.steward.config.WebEnvironmentSpec webEnvironment,
+            final String agentToken,
+            final Data data,
+            final Clock clock,
+            final Runnable onChange) {
+        final @Nullable SecretBox box = SecretBox.of(webEnvironment.backupKey()).orElse(null);
         return new DestinationRoutes(
                 box == null ? null : new Destinations(data.dataSource(), box),
                 new GoogleDrive(
                         config.googleDrive().clientId(),
-                        config.googleDrive().clientSecret(),
+                        webEnvironment.googleDrive().clientSecret(),
                         GoogleDrive.Endpoints.GOOGLE),
                 config.publicUrl(),
-                Map.of(BackupDestinationWire.STACK, agentToken, BackupDestinationWire.PLANE, config.planeBackupToken()),
+                Map.of(
+                        BackupDestinationWire.STACK,
+                        agentToken,
+                        BackupDestinationWire.PLANE,
+                        webEnvironment.planeBackupToken()),
                 data.audit(),
                 ctx -> account(ctx).orElseThrow(),
-                clock);
+                clock,
+                onChange);
     }
 
     /** The NPC editor's routes, which preview a draft through the SMP's inbox. */
     private static NpcApi npcsOf(
-            final Data data, final CommandApi commands, final Function<Context, DiscordAuth.Account> accounts) {
+            final Data data,
+            final ActorRef.Resolver actors,
+            final StackApi stack,
+            final CommandApi commands,
+            final Function<Context, DiscordAuth.Account> accounts,
+            final Messages texts,
+            final GameDataRoutes gameData) {
         return new NpcApi(
                 NpcStore.using(data.dataSource()),
                 NpcMenuStore.using(data.dataSource()),
                 NpcSkins.mojang(),
                 accounts,
-                commands::previewNpc);
+                (ctx, npc, language) -> GameActions.answer(ctx, commands.previewNpc(ctx, npc, language)),
+                texts,
+                stack::plainText,
+                discordId -> actors.name(eu.nordtal.season.common.id.DiscordId.of(discordId))
+                        .orElse(null),
+                gameData::smpItems);
     }
 
     /** The announcement routes, which check a draft against the bot's announcement document. */
-    private static Announcements announcementsOf(
-            final Data data, final StackApi stack, final Function<Context, DiscordAuth.Account> accounts) {
+    private Announcements announcementsOf(
+            final WebSpec config, final Data data, final StackApi stack, final Clock clock) {
         return new Announcements(
                 AnnouncementBook.using(data.dataSource()),
-                accounts,
+                ctx -> account(ctx).orElseThrow(),
+                admins::isAdmin,
                 document -> stack.documents()
-                        .check(Announcements.TEMPLATE_NAMESPACE, Announcements.TEMPLATE_NAME, document));
+                        .check(Announcements.TEMPLATE_NAMESPACE, Announcements.TEMPLATE_NAME, document),
+                () -> stack.documents().findDocument(Announcements.TEMPLATE_NAMESPACE, Announcements.TEMPLATE_NAME),
+                () -> stack.documents().globals(),
+                () -> stack.documents().networkLanguages(),
+                stack::announcementChannels,
+                () -> config.discord().guildId(),
+                clock,
+                () -> live.ring(Topic.ANNOUNCEMENTS),
+                stack.documents()::freezeAnnouncement,
+                stack.documents()::announcementSource);
     }
 
-    /** Maps each topic of the live stream to the reads that its routes answer with. */
-    private LiveFeed watchLive(final Data data, final Clock clock) {
-        final LiveFeed live = new LiveFeed(Waiting.on(clock), scheduler);
+    /** Maps each topic of the live stream to the lightweight version or read that backs it. */
+    private void watchLive(final LiveFeed live, final Data data, final Clock clock) {
+        final LiveVersions versions = new LiveVersions(data.dataSource());
         stack.watch(live);
-        live.watch(
-                Topic.RUNS,
-                () -> Arrays.asList(
-                        data.updates().recent(20), data.updates().open().orElse(null)));
+        live.watch(Topic.RUNS, versions::runs);
         live.watch(
                 Topic.REQUESTS,
                 () -> List.of(
@@ -370,13 +432,8 @@ public final class Web {
                         data.hungerGames().version(),
                         data.bot().version()));
         live.watch(Topic.JOURNAL, () -> data.journal().page(List.of(), null, 1));
-        live.watch(
-                Topic.PEOPLE,
-                () -> List.of(
-                        data.access().people(500),
-                        data.payments().recent(200),
-                        data.payments().allOpen()));
-        final LaunchBell launch = new LaunchBell(scheduler, clock, live::ring);
+        live.watch(Topic.PEOPLE, versions::people);
+        final LaunchBell launch = new LaunchBell(scheduler, clock, () -> live.ring(Topic.SEASON));
         live.watch(Topic.SEASON, () -> {
             final SeasonRoutes.Router router = season.read();
             launch.arm(router.launch());
@@ -395,7 +452,10 @@ public final class Web {
         live.watch(Topic.GAME_DATA, gameData::changes);
         live.watch(Topic.COMMANDS, consoleCommands::published);
         live.watch(Topic.PACK, pack::read);
-        return live;
+        live.watch(Topic.NPCS, versions::npcs);
+        live.watch(Topic.CONTENT, versions::content);
+        live.watch(Topic.ANNOUNCEMENTS, versions::announcements);
+        live.watch(Topic.BACKUP_DESTINATIONS, backupDestinations::version);
     }
 
     private record AlertWiring(AlertMonitor monitor, AlertRouter router, AlertPreferences preferences) {}
@@ -403,12 +463,14 @@ public final class Web {
     /** Measures the stack, raises alerts as rows and routes them to push and the admin channel. */
     private AlertWiring wireAlerts(
             final WebSpec config,
+            final eu.nordtal.season.steward.config.WebEnvironmentSpec webEnvironment,
             final Supplier<Thresholds> thresholds,
             final StackApi stack,
             final Data data,
             final PushSubscriptions localPushSubscriptions,
-            final com.interaso.webpush.@Nullable VapidKeys localVapidKeys,
             final Clock clock) {
+        final com.interaso.webpush.@Nullable VapidKeys localVapidKeys =
+                WebPushSender.keysOf(config.webPush(), webEnvironment.webPush().privateKey());
         final AlertBook book = AlertBook.using(data.dataSource());
         final AdminTree tree = admins;
         final AlertPreferences preferences = new AlertPreferences(data.dataSource());
@@ -433,12 +495,13 @@ public final class Web {
      */
     public void listen(final SignalHub hub) {
         overrides.follow(texts.messages(), hub);
-        overrides.follow(database, hub);
+        overrides.follow(database(), hub);
         hub.on(Channel.ALERT, "alert routing", () -> alertLane.execute(alertRouter::route));
         hub.on(Channel.UPDATE, "failed runs", () -> alertLane.execute(alertMonitor::runs));
-        for (final Channel channel : LIVE_CHANNELS) {
-            hub.on(channel, "the live stream", live::ring);
-        }
+        hub.on(Channel.UPDATE, "agent topology cache", stack::invalidateTopology);
+        Topic.byChannel()
+                .forEach((channel, topics) ->
+                        hub.on(channel, "live topics for " + channel.sqlName(), () -> live.ring(topics)));
     }
 
     public Javalin start(final int port) {
@@ -447,6 +510,7 @@ public final class Web {
 
     /** Starts the web interface on {@code host} (or every interface when {@code null}) and {@code port}. */
     public Javalin start(final @Nullable String host, final int port) {
+        final EditorialWrites editorial = new EditorialWrites(data.dataSource());
         final Javalin created = Javalin.create(cfg -> {
             // Javalin's default refuses a body above a megabyte, and a document's image may be larger.
             cfg.http.maxRequestSize = DocumentsApi.IMAGE_BYTES;
@@ -456,26 +520,27 @@ public final class Web {
             registerLiveRoute(cfg);
             alerts.register(cfg, push);
             // Registers before the update routes: /api/updates/available must precede /api/updates/{id}.
-            stack.register(cfg, caller());
+            stack.register(cfg, caller(), editorial);
             deployments.register(cfg);
             backupDestinations.register(cfg);
             metrics.register(cfg);
             updates.register(cfg);
             pack.register(cfg);
-            GameRoutes.register(cfg, commands, games, inventories, announcements, gameData, consoleCommands);
-            npcs.register(cfg);
+            GameRoutes.register(cfg, commands, games, inventories, announcements, gameData, consoleCommands, editorial);
+            npcs.register(cfg, editorial);
             registerPreviewRoutes(cfg);
             guild.register(cfg);
             settings.register(cfg);
             AccessRoutes.register(cfg, roster, access, packExemptionApi);
             season.register(cfg);
             registerFallbackRoutes(cfg);
-            ErrorHandlers.install(cfg, texts.messages(), database);
+            ErrorHandlers.install(cfg, texts.messages(), this::database);
         });
         app = host == null ? created.start(port) : created.start(host, port);
 
         timed.add(scheduler.every(Duration.ZERO, AuthFlow.SWEEP, authFlow::sweepSessions));
         timed.add(scheduler.every(Duration.ZERO, ALERT_POLL, () -> alertLane.execute(alertMonitor::poll)));
+        timed.add(scheduler.every(Duration.ofSeconds(15), Duration.ofSeconds(15), announcements::dispatchScheduled));
         live.start();
         authFlow.whatIsMissing()
                 .ifPresent(missing -> log.warn("sign-in unavailable, setting empty: key=\"{}\"", missing));
@@ -500,6 +565,22 @@ public final class Web {
 
         // This hook sees both static files and the single-page fallback.
         cfg.routes.after(Gatekeeper::cacheHeaders);
+    }
+
+    /** Returns the database bundle in the network's current languages, reloading it when they change. */
+    private Messages database() {
+        final Languages current = languages.get();
+        if (!current.equals(databaseLanguages)) {
+            synchronized (this) {
+                if (!current.equals(databaseLanguages)) {
+                    final Messages reloaded = databaseMessages(current);
+                    reloaded.override(overrides.overrides(reloaded.bundles()));
+                    database = reloaded;
+                    databaseLanguages = current;
+                }
+            }
+        }
+        return database;
     }
 
     /** Loads the database's message bundle in every language the network offers. */
@@ -554,19 +635,19 @@ public final class Web {
     }
 
     private void registerFallbackRoutes(final JavalinConfig cfg) {
-        // These routes register last. Without them an unmatched call returns 500 instead of 404.
-        cfg.routes.get(
-                "/api/<path>",
-                ctx -> {
-                    throw new NotFoundResponse("no such endpoint: " + ctx.path());
-                },
-                Gate.ANYONE);
-        cfg.routes.get(
-                "/auth/<path>",
-                ctx -> {
-                    throw new NotFoundResponse("no such endpoint: " + ctx.path());
-                },
-                Gate.ANYONE);
+        // These routes register last. Without them an unmatched call returns 500 or HTML instead of JSON 404.
+        for (final String path : List.of("/api/<path>", "/auth/<path>")) {
+            cfg.routes.get(path, Web::notFoundJson, Gate.ANYONE);
+            cfg.routes.head(path, Web::notFoundJson, Gate.ANYONE);
+            cfg.routes.post(path, Web::notFoundJson, Gate.ANYONE, Unjournaled.FALLBACK);
+            cfg.routes.put(path, Web::notFoundJson, Gate.ANYONE, Unjournaled.FALLBACK);
+            cfg.routes.patch(path, Web::notFoundJson, Gate.ANYONE, Unjournaled.FALLBACK);
+            cfg.routes.delete(path, Web::notFoundJson, Gate.ANYONE, Unjournaled.FALLBACK);
+        }
+    }
+
+    private static void notFoundJson(final Context ctx) {
+        ctx.status(404).json(Map.of("error", "no such endpoint: " + ctx.path()));
     }
 
     /** Answers 200 when the database and steward-agent answer and 503 otherwise. Anyone may call it. */
@@ -595,7 +676,7 @@ public final class Web {
 
             @Override
             public boolean stillSignedIn(final Context ctx) {
-                return sessions.find(ctx.cookie(Sessions.COOKIE)).isPresent();
+                return readSession(ctx).isPresent();
             }
         };
     }
@@ -615,8 +696,15 @@ public final class Web {
         if (parked.isPresent()) {
             return parked;
         }
+        final Optional<Sessions.Session> found = readSession(ctx);
+        found.ifPresent(session -> ctx.attribute(PARKED, session));
+        return found;
+    }
+
+    /** Reads the current session from PostgreSQL and ends it when the account is no longer an admin. */
+    private Optional<Sessions.Session> readSession(final Context ctx) {
         Optional<Sessions.Session> found = sessions.find(ctx.cookie(Sessions.COOKIE));
-        // The admin check runs on every request, so a revocation ends the session at its next request.
+        // The admin check runs on every request and SSE check, so a revocation ends the session immediately.
         if (found.isPresent()
                 && found.get().signedIn()
                 && !admins.isAdmin(found.get().signedInDiscordId())) {
@@ -627,7 +715,6 @@ public final class Web {
                     found.get().signedInDiscordId());
             found = Optional.empty();
         }
-        found.ifPresent(session -> ctx.attribute(PARKED, session));
         return found;
     }
 

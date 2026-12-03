@@ -28,18 +28,28 @@ class PluginReleaseRowTest {
                 null,
                 null,
                 null,
-                null);
+                null,
+                List.of());
     }
 
     @Test
-    void aNotedJarCarriesItsReleaseAndOthersCarryNone() {
+    void aNotedJarCarriesItsNormalizedReleaseAndOthersCarryNone() {
         final List<AgentWire.Plugin> noted = PluginsApi.noteReleases(
-                List.of(row("smp-0.11.0.jar"), row("worldedit-bukkit-7.3.jar"), row("smp-0.10.3.jar"), row("")),
-                Map.of("smp-0.11.0.jar", "0.11.0", "voicechat-bukkit-2.6.1.jar", "0.10.3"));
+                List.of(
+                        row("smp-0.11.0.jar"),
+                        row("limbo-0.80.0.jar"),
+                        row("worldedit-bukkit-7.3.jar"),
+                        row("smp-0.10.3.jar"),
+                        row("")),
+                Map.of(
+                        "smp-0.11.0.jar", "v0.11.0",
+                        "limbo-0.80.0.jar", "vv0.80.0",
+                        "voicechat-bukkit-2.6.1.jar", "0.10.3"));
 
         assertEquals("0.11.0", noted.get(0).release());
-        assertNull(noted.get(1).release());
-        assertNull(noted.get(2).release(), "a file the note does not name is not its artefact's release");
-        assertNull(noted.get(3).release());
+        assertEquals("0.80.0", noted.get(1).release());
+        assertNull(noted.get(2).release());
+        assertNull(noted.get(3).release(), "a file the note does not name is not its artefact's release");
+        assertNull(noted.get(4).release());
     }
 }

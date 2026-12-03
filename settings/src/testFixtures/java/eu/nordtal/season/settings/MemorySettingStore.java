@@ -31,6 +31,8 @@ public final class MemorySettingStore implements SettingStore {
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
     private final Map<String, Group> groups = new TreeMap<>();
+    private final Map<String, Map<String, List<EnvOverride>>> consumerEnv = new TreeMap<>();
+    private final Map<String, Map<String, String>> consumerProblems = new TreeMap<>();
     private final Map<String, Value> values = new TreeMap<>();
     private final Map<String, Actor> actors = new TreeMap<>();
 
@@ -65,8 +67,11 @@ public final class MemorySettingStore implements SettingStore {
         final String owner = group.network() ? NETWORK : service;
         values.forEach((path, value) -> set(owner, group.name(), path, value));
         final T taken = settings(service).load(group).get();
-        final @Nullable String problem =
-                group(owner, group.name()).map(Group::problem).orElse(null);
+        final @Nullable String problem = group.network()
+                ? consumerProblems
+                        .getOrDefault(owner + "/" + group.name(), Map.of())
+                        .get(service)
+                : group(owner, group.name()).map(Group::problem).orElse(null);
         if (problem != null) {
             throw new SettingsException(problem);
         }
@@ -86,9 +91,37 @@ public final class MemorySettingStore implements SettingStore {
             final String defaults,
             final List<String> environment,
             final boolean live) {
+        publishDetailed(
+                service,
+                name,
+                schema,
+                defaults,
+                environment.stream()
+                        .map(path -> new EnvOverride(path, "", null))
+                        .toList(),
+                live);
+    }
+
+    @Override
+    public synchronized void publishDetailed(
+            final String service,
+            final String name,
+            final String schema,
+            final String defaults,
+            final List<EnvOverride> environmentOverrides,
+            final boolean live) {
         groups.put(
                 service + "/" + name,
-                new Group(service, name, asJsonb(schema), asJsonb(defaults), environment, live, null, Instant.EPOCH));
+                new Group(
+                        service,
+                        name,
+                        asJsonb(schema),
+                        asJsonb(defaults),
+                        environmentOverrides.stream().map(EnvOverride::path).toList(),
+                        live,
+                        null,
+                        Instant.EPOCH,
+                        environmentOverrides));
     }
 
     @Override
@@ -105,7 +138,48 @@ public final class MemorySettingStore implements SettingStore {
                             group.environment(),
                             group.live(),
                             problem,
-                            group.published()));
+                            group.published(),
+                            group.environmentOverrides()));
+        }
+    }
+
+    @Override
+    public synchronized void reportConsumer(
+            final String service, final String name, final String consumer, final List<String> environment) {
+        reportConsumerDetailed(
+                service,
+                name,
+                consumer,
+                environment.stream()
+                        .map(path -> new EnvOverride(path, "", null))
+                        .toList());
+    }
+
+    @Override
+    public synchronized void reportConsumerDetailed(
+            final String service,
+            final String name,
+            final String consumer,
+            final List<EnvOverride> environmentOverrides) {
+        final String key = service + "/" + name;
+        consumerEnv.computeIfAbsent(key, ignored -> new TreeMap<>()).put(consumer, List.copyOf(environmentOverrides));
+        final Map<String, String> problems = consumerProblems.get(key);
+        if (problems != null) {
+            problems.remove(consumer);
+        }
+    }
+
+    @Override
+    public synchronized void consumerProblem(
+            final String service, final String name, final String consumer, final @Nullable String problem) {
+        final String key = service + "/" + name;
+        if (problem == null) {
+            final Map<String, String> problems = consumerProblems.get(key);
+            if (problems != null) {
+                problems.remove(consumer);
+            }
+        } else {
+            consumerProblems.computeIfAbsent(key, ignored -> new TreeMap<>()).put(consumer, problem);
         }
     }
 
@@ -118,12 +192,43 @@ public final class MemorySettingStore implements SettingStore {
 
     @Override
     public synchronized List<Group> groups() {
-        return List.copyOf(groups.values());
+        return groups.values().stream().map(this::withConsumers).toList();
     }
 
     @Override
     public synchronized Optional<Group> group(final String service, final String name) {
-        return Optional.ofNullable(groups.get(service + "/" + name));
+        return Optional.ofNullable(groups.get(service + "/" + name)).map(this::withConsumers);
+    }
+
+    private Group withConsumers(final Group group) {
+        final String key = group.service() + "/" + group.name();
+        final Map<String, List<EnvOverride>> envMap = consumerEnv.getOrDefault(key, Map.of());
+        final Map<String, String> problemMap = consumerProblems.getOrDefault(key, Map.of());
+        if (envMap.isEmpty() && problemMap.isEmpty()) {
+            return group;
+        }
+        final Map<String, EnvOverride> mergedOverrides = new TreeMap<>();
+        group.environmentOverrides().forEach(override -> mergedOverrides.put(override.path(), override));
+        envMap.values()
+                .forEach(list -> list.forEach(override -> mergedOverrides.putIfAbsent(override.path(), override)));
+        final java.util.Set<String> mergedEnv = new java.util.TreeSet<>(group.environment());
+        mergedEnv.addAll(mergedOverrides.keySet());
+        final java.util.List<String> allProblems = new java.util.ArrayList<>();
+        if (group.problem() != null && !group.problem().isBlank()) {
+            allProblems.add(group.problem());
+        }
+        problemMap.forEach((consumer, problem) -> allProblems.add(consumer + ": " + problem));
+        final @Nullable String mergedProblem = allProblems.isEmpty() ? null : String.join("; ", allProblems);
+        return new Group(
+                group.service(),
+                group.name(),
+                group.schema(),
+                group.defaults(),
+                List.copyOf(mergedEnv),
+                group.live(),
+                mergedProblem,
+                group.published(),
+                List.copyOf(mergedOverrides.values()));
     }
 
     @Override
@@ -150,6 +255,33 @@ public final class MemorySettingStore implements SettingStore {
             }
         });
         return true;
+    }
+
+    @Override
+    public synchronized Optional<String> changeAll(final List<BatchChange> batch, final Actor actor) {
+        for (final BatchChange item : batch) {
+            final List<Value> mine = values.values().stream()
+                    .filter(value -> value.service().equals(item.service())
+                            && value.group().equals(item.name()))
+                    .toList();
+            if (!item.current().test(mine)) {
+                return Optional.of(item.service() + "/" + item.name());
+            }
+        }
+        for (final BatchChange item : batch) {
+            item.values().forEach((path, value) -> {
+                if (value == null) {
+                    values.remove(key(item.service(), item.name(), path));
+                    actors.remove(key(item.service(), item.name(), path));
+                } else {
+                    values.put(
+                            key(item.service(), item.name(), path),
+                            new Value(item.service(), item.name(), path, value));
+                    actors.put(key(item.service(), item.name(), path), actor);
+                }
+            });
+        }
+        return Optional.empty();
     }
 
     private static String key(final String service, final String group, final String path) {

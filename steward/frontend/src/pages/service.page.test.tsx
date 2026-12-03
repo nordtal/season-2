@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from "@tanstack/react-router"
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ServicePage, offline, serviceSearch } from "@/pages/service"
@@ -47,12 +47,39 @@ function backend(
       return json(200, [
         {
           service: "smp",
-          name: "config.yml",
-          path: "smp/config.yml",
-          label: "",
+          name: "worlds",
+          path: "smp/worlds",
+          label: "Worlds",
+          live: false,
+          readable: true,
+          writable: true,
+          overrides: {},
+          environment: [],
+          environmentOverrides: {},
+        },
+        {
+          service: "smp",
+          name: "border",
+          path: "smp/border",
+          label: "Border",
           live: true,
           readable: true,
           writable: true,
+          overrides: {},
+          environment: [],
+          environmentOverrides: {},
+        },
+        {
+          service: "smp",
+          name: "wheel",
+          path: "smp/wheel",
+          label: "Wheel",
+          live: true,
+          readable: true,
+          writable: true,
+          overrides: {},
+          environment: [],
+          environmentOverrides: {},
         },
       ])
     }
@@ -78,11 +105,17 @@ function draw(url: string) {
   const root = createRootRoute()
   const history = createMemoryHistory({ initialEntries: [url] })
   const routeTree = root.addChildren([
+    createRoute({ getParentRoute: () => root, path: "/runs/$id", component: () => null }),
     createRoute({
       getParentRoute: () => root,
       path: "/services/$name",
       component: ServicePage,
       validateSearch: serviceSearch,
+    }),
+    createRoute({
+      getParentRoute: () => root,
+      path: "/announcements",
+      component: () => <div>Announcements destination</div>,
     }),
   ])
   const router = createRouter({ routeTree, history })
@@ -114,6 +147,147 @@ describe("ServicePage - the head and the tabs", () => {
     expect(screen.getByText("players online")).toBeTruthy()
   })
 
+  it("shows the incident for an exited container and offers Start and Recreate", async () => {
+    vi.stubGlobal("EventSource", SilentEventSource)
+    const base = backend(row("hunger-games", { state: "exited" }))
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      if (urlOf(input) === "/api/updates/failed/hunger-games") {
+        return Promise.resolve(
+          json(200, {
+            failed: {
+              id: 22,
+              kind: "START",
+              steps: [
+                {
+                  service: "hunger-games",
+                  outcome: "FAILED",
+                  lines: [{ key: "run.reason", args: { reason: { kind: "choice", value: "tool-failed" } } }],
+                },
+              ],
+            },
+            rollback: [],
+          }),
+        )
+      }
+      return base(input, init)
+    })
+    draw("/services/hunger-games")
+
+    const incident = within(await screen.findByRole("region", { name: "Service incident" }))
+    expect(incident.getByRole("button", { name: "Start" })).toBeTruthy()
+    expect(incident.getByRole("button", { name: "Recreate" })).toBeTruthy()
+    expect((await incident.findByRole("link", { name: "Run #22" })).getAttribute("href")).toBe("/runs/22")
+    expect(screen.queryByText("Take down")).toBeNull()
+  })
+
+  it("shows actionable plugin drift in the header and offers Update in Plugins", async () => {
+    const base = backend(row("smp", { hasPlugins: true, drift: "UP_TO_DATE" }))
+    vi.stubGlobal("EventSource", SilentEventSource)
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      switch (urlOf(input)) {
+        case "/api/updates/available":
+          return Promise.resolve(
+            json(200, {
+              changes: [{ service: "smp", artifact: "Chunky", status: "OUTDATED", work: true, held: false }],
+            }),
+          )
+        case "/api/services/smp/plugins":
+          return Promise.resolve(json(200, { mounted: true, plugins: [] }))
+        default:
+          return base(input, init)
+      }
+    })
+    draw("/services/smp?tab=plugins")
+
+    const header = within(await screen.findByRole("banner"))
+    expect(await header.findByText("plugin update available")).toBeTruthy()
+    expect(header.queryByText("up to date")).toBeNull()
+
+    const plugins = within(screen.getByRole("tabpanel", { name: "Plugins" }))
+    expect(plugins.queryByRole("button", { name: "Update" })).toBeNull()
+    fireEvent.click(header.getByRole("button", { name: "Update" }))
+    expect(await screen.findByRole("alertdialog", { name: /Update.*SMP/i })).toBeTruthy()
+  })
+
+  it("keeps service-scoped Update in the Plugins toolbar during an incident only when a plugin is outdated", async () => {
+    vi.stubGlobal("EventSource", SilentEventSource)
+    const base = backend(row("smp", { hasPlugins: true, state: "exited", drift: "UP_TO_DATE" }))
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      switch (urlOf(input)) {
+        case "/api/updates/available":
+          return Promise.resolve(
+            json(200, {
+              changes: [{ service: "smp", artifact: "Chunky", status: "OUTDATED", work: true, held: false }],
+            }),
+          )
+        case "/api/services/smp/plugins":
+          return Promise.resolve(json(200, { mounted: true, plugins: [] }))
+        default:
+          return base(input, init)
+      }
+    })
+    draw("/services/smp?tab=plugins")
+
+    const header = within(await screen.findByRole("banner"))
+    expect(await header.findByText("plugin update available")).toBeTruthy()
+    expect(header.queryByRole("button", { name: "Update" })).toBeNull()
+
+    const plugins = within(screen.getByRole("tabpanel", { name: "Plugins" }))
+    const update = await plugins.findByRole("button", { name: "Update" })
+    fireEvent.click(update)
+    expect(await screen.findByRole("alertdialog", { name: /Update.*SMP/i })).toBeTruthy()
+
+    cleanup()
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      switch (urlOf(input)) {
+        case "/api/updates/available":
+          return Promise.resolve(json(200, { changes: [] }))
+        case "/api/services/smp/plugins":
+          return Promise.resolve(json(200, { mounted: true, plugins: [] }))
+        default:
+          return base(input, init)
+      }
+    })
+    draw("/services/smp?tab=plugins")
+
+    await screen.findByRole("region", { name: "Service incident" })
+    const cleanPlugins = within(screen.getByRole("tabpanel", { name: "Plugins" }))
+    expect(cleanPlugins.queryByRole("button", { name: "Update" })).toBeNull()
+  })
+
+  it("shows the full incident report on Console and a compact summary with link on Settings", async () => {
+    vi.stubGlobal("EventSource", SilentEventSource)
+    const stoppedSmp = row("smp", { state: "exited", health: undefined })
+    const alertBody = json(200, {
+      level: "down",
+      alerts: [
+        {
+          type: "service",
+          level: "down",
+          subject: "smp",
+          title: { key: "alert.not-running", args: { service: { kind: "text", value: "smp" } } },
+          detail: [],
+          measured: [],
+          path: "/services/smp",
+          target: { kind: "service", id: "smp" },
+          actor: { kind: "STEWARD", name: "Steward" },
+        },
+      ],
+    })
+    vi.stubGlobal("fetch", backend(stoppedSmp, { run: null }, alertBody))
+    draw("/services/smp?tab=settings")
+
+    const summary = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-incident-summary="compact"]')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    expect(screen.queryByRole("heading", { name: "Recent diagnostic output" })).toBeNull()
+    fireEvent.click(within(summary).getByRole("button", { name: "Console" }))
+
+    expect(await screen.findByRole("heading", { name: "Recent diagnostic output" })).toBeTruthy()
+  })
+
   it("shows Alerts unavailable with cause in the head when /api/alerts is unreadable", async () => {
     vi.stubGlobal("EventSource", SilentEventSource)
     vi.stubGlobal(
@@ -134,31 +308,21 @@ describe("ServicePage - the head and the tabs", () => {
     expect(tipOf(badge)).toContain("docker socket refused")
   })
 
-  it("puts the milestone track under the console, which a phone then reaches first", async () => {
-    vi.stubGlobal("EventSource", SilentEventSource)
-    vi.stubGlobal("fetch", backend(row("smp", { hasPlugins: true })))
-    draw("/services/smp")
-
-    const track = await screen.findByText("Milestone track")
-    const console = screen.getByRole("region", { name: "Console" })
-    expect(console.compareDocumentPosition(track) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
-  it("gives the bot an Announcements tab, and no other service", async () => {
+  it("omits Announcements from discord-bot tabs and redirects legacy announcement links to /announcements", async () => {
     vi.stubGlobal("EventSource", SilentEventSource)
     vi.stubGlobal("fetch", backend(row("discord-bot", { hasPlugins: false })))
     draw("/services/discord-bot")
 
-    const tab = await screen.findByRole("tab", { name: /announcements/i })
-    const tabs = screen.getAllByRole("tab").map((each) => each.textContent)
-    expect(tabs.indexOf(tab.textContent)).toBe(tabs.length - 1)
-    expect(screen.queryByText("Write announcement")).toBeNull()
+    expect(await screen.findByRole("tab", { name: /console/i })).toBeTruthy()
+    expect(screen.queryByRole("tab", { name: /announcements/i })).toBeNull()
 
     cleanup()
-    vi.stubGlobal("fetch", backend(row("smp", { hasPlugins: true })))
-    draw("/services/smp")
-    expect(await screen.findByText("Milestone track")).toBeTruthy()
-    expect(screen.queryByRole("tab", { name: /announcements/i })).toBeNull()
+    vi.stubGlobal("fetch", backend(row("discord-bot", { hasPlugins: false })))
+    const router = draw("/services/discord-bot?tab=announcements&announcement=7")
+
+    expect(await screen.findByText("Announcements destination")).toBeTruthy()
+    expect(router.state.location.pathname).toBe("/announcements")
+    expect(router.state.location.search).toEqual({ announcement: 7 })
   })
 
   it("gives postgres Console alone and no online line", async () => {
@@ -191,16 +355,17 @@ describe("ServicePage - the head and the tabs", () => {
     expect(console.getAttribute("aria-selected")).toBe("true")
   })
 
-  it("draws Update, Take down and Recreate, each with a symbol of its own", async () => {
+  it("draws Update as the visible header action and folds Take down and Recreate into the overflow menu", async () => {
     vi.stubGlobal("EventSource", SilentEventSource)
     vi.stubGlobal("fetch", backend(row("smp", { hasPlugins: true })))
     draw("/services/smp")
 
     const update = await screen.findByRole("button", { name: "Update" })
-    const down = await screen.findByRole("button", { name: "Take down" })
-    const recreate = screen.getByRole("button", { name: "Recreate" })
-    const icons = [update, down, recreate].map((button) => button.querySelector("svg")?.innerHTML)
-    expect(new Set(icons).size).toBe(3)
+    const more = screen.getByRole("button", { name: "More actions" })
+    expect(update.querySelector("svg")).not.toBeNull()
+    expect(more.querySelector("svg")).not.toBeNull()
+    expect(screen.queryByRole("button", { name: "Take down" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Recreate" })).toBeNull()
     expect(screen.queryByText("Put down")).toBeNull()
   })
 
@@ -242,58 +407,25 @@ const openRun = (over: Partial<Run> = {}): Run => ({
 })
 
 describe("ServicePage - a run that is open", () => {
-  it("names it on a page in its scope, offers Cancel in its countdown, and locks every action", async () => {
+  it("locks service actions without rendering a duplicate per-service ActiveRunLine", async () => {
     vi.stubGlobal("EventSource", SilentEventSource)
     vi.stubGlobal("fetch", backend(row("limbo"), { run: openRun({ scope: ["smp", "limbo"] }) }))
     draw("/services/limbo")
 
-    expect(await screen.findByRole("link", { name: "Take down #41" })).toBeTruthy()
-    expect(screen.getByText("smp, limbo")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Cancel run" })).toBeTruthy()
     await waitFor(() => {
-      for (const name of ["Update", "Take down", "Recreate"]) {
-        expect(asButton(screen.getByRole("button", { name })).disabled).toBe(true)
-      }
+      expect(asButton(screen.getByRole("button", { name: "Update" })).disabled).toBe(true)
     })
-  })
-
-  it("is not shown on a page outside its scope, which may still recreate but not start a run", async () => {
-    vi.stubGlobal("EventSource", SilentEventSource)
-    vi.stubGlobal("fetch", backend(row("limbo"), { run: openRun() }))
-    draw("/services/limbo")
-
-    await waitFor(() => expect(asButton(screen.getByRole("button", { name: "Update" })).disabled).toBe(true))
-    expect(asButton(screen.getByRole("button", { name: "Take down" })).disabled).toBe(true)
-    expect(asButton(screen.getByRole("button", { name: "Recreate" })).disabled).toBe(false)
     expect(screen.queryByRole("link", { name: /#41/ })).toBeNull()
     expect(screen.queryByRole("button", { name: "Cancel run" })).toBeNull()
   })
 
-  it("is shown on every page when it covers the whole network", async () => {
+  it("locks Update while a whole-network run is open", async () => {
     vi.stubGlobal("EventSource", SilentEventSource)
     vi.stubGlobal("fetch", backend(row("limbo"), { run: openRun({ kind: "UPDATE", scope: [] }) }))
     draw("/services/limbo")
 
-    expect(await screen.findByRole("link", { name: "Update #41" })).toBeTruthy()
-    await waitFor(() => expect(asButton(screen.getByRole("button", { name: "Recreate" })).disabled).toBe(true))
-  })
-
-  it("shows the stage once the countdown is over, and no Cancel", async () => {
-    vi.stubGlobal("EventSource", SilentEventSource)
-    vi.stubGlobal(
-      "fetch",
-      backend(row("smp"), {
-        run: openRun({
-          status: "RUNNING",
-          countdownEnd: "2026-09-24T20:00:30Z",
-          stage: "STOPPING",
-        }),
-      }),
-    )
-    draw("/services/smp")
-
-    expect(await screen.findByText("stopping")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Cancel run" })).toBeNull()
+    await waitFor(() => expect(asButton(screen.getByRole("button", { name: "Update" })).disabled).toBe(true))
+    expect(screen.queryByRole("link", { name: /#41/ })).toBeNull()
   })
 
   it("leaves the actions alone when no run is open", async () => {
@@ -339,14 +471,13 @@ describe("ServicePage - the actions arrive together", () => {
     draw("/services/smp")
 
     const slots = await screen.findAllByTestId("action-skeleton")
-    expect(slots.length).toBeGreaterThanOrEqual(3)
+    expect(slots.length).toBeGreaterThanOrEqual(2)
     expect(screen.queryByRole("button", { name: "Update" })).toBeNull()
-    expect(screen.queryByRole("button", { name: "Recreate" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull()
 
     answer(json(200, row("smp", { hasPlugins: true })))
     expect(await screen.findByRole("button", { name: "Update" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Take down" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Recreate" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "More actions" })).toBeTruthy()
     expect(screen.queryAllByTestId("action-skeleton")).toHaveLength(0)
   })
 })
@@ -358,7 +489,7 @@ describe("ServicePage - leaving Settings on a wide screen", () => {
     vi.stubGlobal("fetch", backend(row("smp", { hasPlugins: true })))
     const router = draw("/services/smp?tab=settings")
 
-    await screen.findByRole("button", { name: /config/i })
+    await screen.findByRole("button", { name: /worlds/i })
     await waitFor(() => expect(router.state.location.search).toEqual({ tab: "settings" }))
 
     const console = screen.getByRole("tab", { name: /console/i })
@@ -376,7 +507,7 @@ describe("ServicePage - leaving Settings on a wide screen", () => {
     vi.stubGlobal("fetch", backend(row("smp", { hasPlugins: true })))
     const router = draw("/services/smp?tab=settings")
 
-    await screen.findByRole("button", { name: /config/i })
+    await screen.findByRole("button", { name: /worlds/i })
     await router.navigate({ to: "/services/$name", params: { name: "proxy" }, search: {} })
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(router.state.location.pathname).toBe("/services/proxy")

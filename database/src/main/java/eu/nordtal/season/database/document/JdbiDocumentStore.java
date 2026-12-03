@@ -1,16 +1,15 @@
 package eu.nordtal.season.database.document;
 
 import eu.nordtal.season.common.id.Actor;
-import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.database.Jdbis;
+import eu.nordtal.season.database.LayoutImages;
 import eu.nordtal.season.messages.document.Document;
-import eu.nordtal.season.messages.document.Part;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Stream;
+import java.util.function.Predicate;
 import javax.sql.DataSource;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
@@ -43,15 +42,42 @@ final class JdbiDocumentStore implements DocumentStore {
 
     @Override
     public void change(final StoredDocument document, final Actor actor) {
-        jdbi.useTransaction(handle -> {
+        change(document, actor, ignored -> true);
+    }
+
+    @Override
+    public boolean change(
+            final StoredDocument document, final Actor actor, final Predicate<@Nullable StoredDocument> expected) {
+        return jdbi.inTransaction(handle -> {
+            lock(handle, document.namespace(), document.name());
+            final @Nullable StoredDocument current = current(handle, document.namespace(), document.name());
+            if (!expected.test(current)) {
+                return false;
+            }
             write(handle, document, actor);
             signal(handle, document.namespace());
+            return true;
         });
+    }
+
+    private static @Nullable StoredDocument current(final Handle handle, final String namespace, final String name) {
+        return handle.createQuery("""
+                            SELECT namespace, name, document::text AS document, replaced FROM document_override
+                            WHERE namespace = :namespace AND name = :name FOR UPDATE""")
+                .bind("namespace", namespace)
+                .bind("name", name)
+                .map((rows, context) -> new StoredDocument(
+                        rows.getString("namespace"),
+                        rows.getString("name"),
+                        Document.decode(rows.getString("document")),
+                        rows.getString("replaced")))
+                .findFirst()
+                .orElse(null);
     }
 
     // Writes an admin's document and keeps it as a version.
     private static void write(final Handle handle, final StoredDocument document, final Actor actor) {
-        requireStored(handle, document.document());
+        LayoutImages.requireStored(handle, document.document());
         handle.createUpdate("""
                         INSERT INTO document_override (namespace, name, document, replaced, actor_kind, actor_id, changed)
                         VALUES (:namespace, :name, CAST(:document AS jsonb), :replaced, :kind, :id, now())
@@ -66,39 +92,6 @@ final class JdbiDocumentStore implements DocumentStore {
                 .bind("id", actor.id())
                 .execute();
         keep(handle, document.namespace(), document.name(), document, actor);
-    }
-
-    @Override
-    public List<SharedPart> sharedParts() {
-        return jdbi.withHandle(handle -> handle.createQuery(
-                        "SELECT name, part::text AS part FROM shared_part ORDER BY name")
-                .map((rows, context) ->
-                        new SharedPart(rows.getString("name"), Json.decode(rows.getString("part"), Part.class)))
-                .list());
-    }
-
-    @Override
-    public void changeSharedPart(final String name, final @Nullable Part part, final Actor actor) {
-        jdbi.useTransaction(handle -> {
-            if (part == null) {
-                handle.createUpdate("DELETE FROM shared_part WHERE name = :name")
-                        .bind("name", name)
-                        .execute();
-            } else {
-                requireStored(handle, new Document(List.of(part)));
-                handle.createUpdate("""
-                                INSERT INTO shared_part (name, part, actor_kind, actor_id, changed)
-                                VALUES (:name, CAST(:part AS jsonb), :kind, :id, now())
-                                ON CONFLICT (name) DO UPDATE SET part = excluded.part, actor_kind = excluded.actor_kind,
-                                    actor_id = excluded.actor_id, changed = excluded.changed""")
-                        .bind("name", name)
-                        .bind("part", Json.encode(part))
-                        .bind("kind", actor.kind().name())
-                        .bind("id", actor.id())
-                        .execute();
-            }
-            signal(handle, "shared-parts");
-        });
     }
 
     // Keeps a save as a version in the transaction that wrote it; a removal keeps no document.
@@ -141,35 +134,33 @@ final class JdbiDocumentStore implements DocumentStore {
                 .list());
     }
 
-    private static Stream<String> uploads(final Document document) {
-        return document.allParts().stream()
-                .flatMap(part -> Stream.concat(part.allMedia().stream(), Stream.ofNullable(part.thumbnail())))
-                .filter(address -> address.startsWith(Image.SCHEME));
-    }
-
     @Override
-    public void remove(final String namespace, final String name, final Actor actor) {
-        jdbi.useTransaction(handle -> {
+    public boolean remove(
+            final String namespace,
+            final String name,
+            final Actor actor,
+            final Predicate<@Nullable StoredDocument> expected) {
+        return jdbi.inTransaction(handle -> {
+            lock(handle, namespace, name);
+            if (!expected.test(current(handle, namespace, name))) {
+                return false;
+            }
             handle.createUpdate("DELETE FROM document_override WHERE namespace = :namespace AND name = :name")
                     .bind("namespace", namespace)
                     .bind("name", name)
                     .execute();
             keep(handle, namespace, name, null, actor);
             signal(handle, namespace);
+            return true;
         });
     }
 
-    private static void requireStored(final Handle handle, final Document document) {
-        for (final String address : uploads(document).toList()) {
-            final long id = Image.idOf(address).orElseThrow();
-            if (handle.createQuery("SELECT count(*) FROM layout_image WHERE id = :id")
-                            .bind("id", id)
-                            .mapTo(Integer.class)
-                            .one()
-                    == 0) {
-                throw new IllegalArgumentException("no image is stored as " + address);
-            }
-        }
+    // Serializes concurrent first saves and removals when no row exists yet for FOR UPDATE.
+    private static void lock(final Handle handle, final String namespace, final String name) {
+        handle.createQuery("SELECT pg_advisory_xact_lock(hashtext(:lockKey)) IS NULL")
+                .bind("lockKey", "document_override:" + namespace + "/" + name)
+                .mapTo(Boolean.class)
+                .one();
     }
 
     // Sends the signal in the transaction that wrote the row.

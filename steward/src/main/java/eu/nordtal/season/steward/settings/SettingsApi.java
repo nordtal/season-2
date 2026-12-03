@@ -3,20 +3,25 @@ package eu.nordtal.season.steward.settings;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import eu.nordtal.season.common.Sha256;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.inbox.SettingsChange;
 import eu.nordtal.season.database.message.MessageOverrideStore;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.messages.MessageRef;
+import eu.nordtal.season.steward.PackagedCatalog;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.http.BadRequestResponse;
 import io.javalin.http.Context;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -30,7 +35,7 @@ public final class SettingsApi {
             StewardTexts.TEXTS.steward().answer();
 
     private final SettingStore store;
-    private final AgentClient agent;
+    private final PackagedCatalog catalog;
     private final MessageOverrideStore overrides;
     private final ServerTrial trial;
 
@@ -39,29 +44,128 @@ public final class SettingsApi {
             final AgentClient agent,
             final MessageOverrideStore overrides,
             final ServerTrial trial) {
+        this(store, PackagedCatalog.uncached(agent), overrides, trial);
+    }
+
+    public SettingsApi(
+            final SettingStore store,
+            final PackagedCatalog catalog,
+            final MessageOverrideStore overrides,
+            final ServerTrial trial) {
         this.store = store;
-        this.agent = agent;
+        this.catalog = catalog;
         this.overrides = overrides;
         this.trial = trial;
     }
 
+    /** Answers every group with its changed values, read in one query, so a search or an index asks nothing else. */
     public void list(final Context ctx) {
-        ctx.json(store.groups().stream().map(SettingsDocument::describe).toList());
+        ctx.json(summaries());
     }
 
-    public java.util.List<Object> read() {
-        final java.util.List<SettingStore.Group> groups = store.groups();
-        final java.util.List<String> services =
-                groups.stream().map(SettingStore.Group::service).distinct().toList();
-        return java.util.List.of(groups.stream().map(SettingsDocument::describe).toList(), store.overrides(services));
+    /** Returns every group with its changed values and environment-pinned paths. */
+    public List<SettingsDocument.Location> summaries() {
+        final List<SettingStore.Group> groups = store.groups();
+        final Map<String, List<SettingStore.Value>> stored = overridesByGroup(groups);
+        return groups.stream()
+                .map(group -> SettingsDocument.of(
+                                group,
+                                stored.getOrDefault(group.service() + "/" + group.name(), List.of()),
+                                key -> null)
+                        .location())
+                .toList();
+    }
+
+    /** Fingerprint of one setting group for the live settings topic, covering stored rows, secrets and env locks. */
+    public record GroupVersion(
+            String service,
+            String name,
+            boolean live,
+            @Nullable String problem,
+            String revision,
+            List<String> environment,
+            String environmentHash,
+            String schemaHash,
+            String defaultsHash) {}
+
+    /**
+     * Returns the live version snapshot of every setting group.
+     * Covers each group's full stored-row revision (secrets included), schema and default hashes, problem state and
+     * merged consumer environment locks.
+     */
+    public List<GroupVersion> liveVersions() {
+        final List<SettingStore.Group> groups = store.groups();
+        final Map<String, List<SettingStore.Value>> stored = overridesByGroup(groups);
+        return groups.stream()
+                .map(group -> new GroupVersion(
+                        group.service(),
+                        group.name(),
+                        group.live(),
+                        group.problem(),
+                        SettingsDocument.revisionOf(
+                                stored.getOrDefault(group.service() + "/" + group.name(), List.of())),
+                        group.environment().stream().sorted().toList(),
+                        Sha256.hex(group.environmentOverrides().toString()),
+                        Sha256.hex(group.schema()),
+                        Sha256.hex(group.defaults())))
+                .toList();
+    }
+
+    private Map<String, List<SettingStore.Value>> overridesByGroup(final List<SettingStore.Group> groups) {
+        final Map<String, List<SettingStore.Value>> stored = new HashMap<>();
+        for (final SettingStore.Value value : store.overrides(
+                groups.stream().map(SettingStore.Group::service).distinct().toList())) {
+            stored.computeIfAbsent(value.service() + "/" + value.group(), key -> new ArrayList<>())
+                    .add(value);
+        }
+        return stored;
     }
 
     public void one(final Context ctx) {
         ctx.json(documentOf(groupOf(ctx)).document());
     }
 
+    /** Returns the default Discord announcement channel per language tag from {@code discord-bot/access}. */
+    public Map<String, String> announcementChannels() {
+        final SettingStore.Group group = store.group("discord-bot", "access").orElse(null);
+        if (group == null) {
+            return Map.of();
+        }
+        final var languages = documentOf(group).document().values().get("languages");
+        if (languages == null || !languages.isJsonArray()) {
+            return Map.of();
+        }
+        final Map<String, String> result = new LinkedHashMap<>();
+        for (final var element : languages.getAsJsonArray()) {
+            if (!element.isJsonObject()) {
+                continue;
+            }
+            final JsonObject entry = element.getAsJsonObject();
+            final String tag = textField(entry, "tag");
+            final String channel = textField(entry, "announcement-channel");
+            if (!tag.isEmpty() && !channel.isEmpty()) {
+                result.put(tag, channel);
+            }
+        }
+        return Map.copyOf(result);
+    }
+
+    private static String textField(final JsonObject object, final String key) {
+        final var value = object.get(key);
+        return value != null && value.isJsonPrimitive() ? value.getAsString().trim() : "";
+    }
+
     /** The answer of a save: the group as stored now, and whether the change applies at once. */
     public record Saved(SettingsDocument.Document document, Reloading reload) {}
+
+    /** One group inside a batch save request. */
+    public record GroupSaveRequest(String service, String name, String revision, JsonObject changes) {}
+
+    /** Atomic batch save request for several setting groups at once. */
+    public record BatchSaveRequest(List<GroupSaveRequest> groups) {}
+
+    /** Answer of an atomic batch save: every saved group in request order. */
+    public record BatchSaved(List<Saved> groups) {}
 
     /** Writes the changed values as rows when the revision matches, and answers {@link Saved}. */
     public void save(final Context ctx, final Actor actor) {
@@ -74,7 +178,8 @@ public final class SettingsApi {
         }
         final SettingsDocument document = documentOf(group);
         final Map<String, @Nullable String> rows = document.rowsFor(changes.getAsJsonObject());
-        document.requireRules(rows);
+        final JsonObject merged = document.requireRules(rows);
+        GroupChecks.check(group, merged, store);
         final ServerTrial.Verdict verdict = trial.ask(group.service(), changeOf(group, rows), actor);
         if (verdict.kind() == ServerTrial.Verdict.Kind.REFUSED) {
             throw verdict.refusal() == null
@@ -94,6 +199,116 @@ public final class SettingsApi {
                 store.group(group.service(), group.name()).orElse(group);
         ctx.json(new Saved(
                 documentOf(now).document(), outcomeOf(now, verdict.kind() == ServerTrial.Verdict.Kind.UNANSWERED)));
+    }
+
+    /** Parses the groups of an atomic batch save request. */
+    public List<GroupSaveRequest> parseBatch(final String rawBody) {
+        final JsonObject body = bodyOf(rawBody);
+        final JsonElement groupsEl = body.get("groups");
+        if (groupsEl == null
+                || !groupsEl.isJsonArray()
+                || groupsEl.getAsJsonArray().isEmpty()) {
+            throw new BadRequestResponse("a batch save sends a non-empty groups array");
+        }
+        final List<GroupSaveRequest> items = new ArrayList<>();
+        final Set<String> seen = new HashSet<>();
+        for (final JsonElement element : groupsEl.getAsJsonArray()) {
+            if (!element.isJsonObject()) {
+                throw new BadRequestResponse("each entry of groups must be a JSON object");
+            }
+            final JsonObject obj = element.getAsJsonObject();
+            final JsonElement service = obj.get("service");
+            final JsonElement name = obj.get("name");
+            final JsonElement revision = obj.get("revision");
+            final JsonElement changes = obj.get("changes");
+            if (service == null
+                    || !service.isJsonPrimitive()
+                    || name == null
+                    || !name.isJsonPrimitive()
+                    || revision == null
+                    || !revision.isJsonPrimitive()
+                    || changes == null
+                    || !changes.isJsonObject()) {
+                throw new BadRequestResponse("each group save sends service, name, revision and changes");
+            }
+            final String serviceName = service.getAsString();
+            final String groupName = name.getAsString();
+            if (!seen.add(serviceName + "/" + groupName)) {
+                throw new BadRequestResponse("duplicate group in batch save: " + serviceName + "/" + groupName);
+            }
+            items.add(new GroupSaveRequest(serviceName, groupName, revision.getAsString(), changes.getAsJsonObject()));
+        }
+        return items;
+    }
+
+    /** Validates and commits every group in {@code items} atomically in one transaction. */
+    public BatchSaved saveBatch(final List<GroupSaveRequest> items, final Actor actor) {
+        record Prepared(
+                SettingStore.Group group, String revision, Map<String, @Nullable String> rows, JsonObject merged) {}
+        final List<Prepared> prepared = new ArrayList<>(items.size());
+        final Map<String, JsonObject> pending = new LinkedHashMap<>();
+        for (final GroupSaveRequest item : items) {
+            final SettingStore.Group group = store.group(item.service(), item.name())
+                    .orElseThrow(() -> new RequestRefused(404, ANSWER.noSettings(item.service(), item.name())));
+            final SettingsDocument document = documentOf(group);
+            if (!document.revision().equals(item.revision())) {
+                throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()));
+            }
+            final Map<String, @Nullable String> rows;
+            final JsonObject merged;
+            try {
+                rows = document.rowsFor(item.changes());
+                merged = document.requireRules(rows);
+            } catch (final SettingsRefusal refused) {
+                throw refused.inGroup(group.service(), group.name());
+            }
+            prepared.add(new Prepared(group, item.revision(), rows, merged));
+            pending.put(group.service() + "/" + group.name(), merged);
+        }
+        for (final Prepared entry : prepared) {
+            try {
+                GroupChecks.check(entry.group(), entry.merged(), store, pending);
+            } catch (final RequestRefused refused) {
+                throw refused.inSettingGroup(
+                        entry.group().service(), entry.group().name());
+            }
+        }
+        final List<ServerTrial.Verdict> verdicts = new ArrayList<>(prepared.size());
+        for (final Prepared entry : prepared) {
+            verdicts.add(trialForBatch(entry.group(), entry.rows(), actor));
+        }
+        final List<SettingStore.BatchChange> batch = prepared.stream()
+                .map(entry -> new SettingStore.BatchChange(
+                        entry.group().service(),
+                        entry.group().name(),
+                        entry.rows(),
+                        held -> SettingsDocument.revisionOf(held).equals(entry.revision())))
+                .toList();
+        final java.util.Optional<String> conflict = store.changeAll(batch, actor);
+        if (conflict.isPresent()) {
+            final String[] parts = conflict.get().split("/", 2);
+            throw new RequestRefused(409, ANSWER.settingsChanged(parts[0], parts.length > 1 ? parts[1] : ""));
+        }
+        final List<Saved> saved = new ArrayList<>(prepared.size());
+        for (int index = 0; index < prepared.size(); index++) {
+            final SettingStore.Group group = prepared.get(index).group();
+            final SettingStore.Group now =
+                    store.group(group.service(), group.name()).orElse(group);
+            final boolean unchecked = verdicts.get(index).kind() == ServerTrial.Verdict.Kind.UNANSWERED;
+            saved.add(new Saved(documentOf(now).document(), outcomeOf(now, unchecked)));
+        }
+        return new BatchSaved(saved);
+    }
+
+    private ServerTrial.Verdict trialForBatch(
+            final SettingStore.Group group, final Map<String, @Nullable String> rows, final Actor actor) {
+        final ServerTrial.Verdict verdict = trial.ask(group.service(), changeOf(group, rows), actor);
+        if (verdict.kind() == ServerTrial.Verdict.Kind.REFUSED) {
+            throw verdict.refusal() == null
+                    ? new RequestRefused(422, ANSWER.settingsRefused("")).inSettingGroup(group.service(), group.name())
+                    : SettingsRefusal.ofServer(verdict.refusal()).inGroup(group.service(), group.name());
+        }
+        return verdict;
     }
 
     private static SettingsChange changeOf(final SettingStore.Group group, final Map<String, @Nullable String> rows) {
@@ -119,7 +334,7 @@ public final class SettingsApi {
         final List<SettingStore.Value> stored = store.overrides(List.of(group.service())).stream()
                 .filter(value -> value.group().equals(group.name()))
                 .toList();
-        return SettingsDocument.of(group, stored, PluginNames.of(agent, overrides, group.service()));
+        return SettingsDocument.of(group, stored, PluginNames.of(catalog, overrides, group.service()));
     }
 
     private static Reloading outcomeOf(final SettingStore.Group group, final boolean unchecked) {

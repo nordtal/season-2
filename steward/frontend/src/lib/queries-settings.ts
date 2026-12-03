@@ -1,36 +1,51 @@
-import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useIsMutating,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 
 import {
   api,
   ApiError,
   shapedAs,
   isGlyphInfoList,
+  type ConfigBatchSaved,
   type ConfigChanges,
   type ConfigDocument,
+  type ConfigGroupSaveRequest,
   type ConfigSaved,
   type ConfigLocation,
+  type SystemEnvironment,
   type Document,
   type DocumentDeclaration,
   type DocumentDrawing,
-  type SharedPartChange,
   type DocumentList,
-  type DocumentPart,
+  type AnnouncementList,
   type DocumentVersion,
   type Uploaded,
   type MessageChanges,
   type MessageSaveResult,
   type MessageTexts,
+  type MessageVersion,
   type MessageExamples,
   type MessageSyntax,
   type MessageFallback,
   type MessageProblem,
+  type AdminBlock,
+  type AdminBlockDraft,
+  type Evaluation,
+  type BlockVersion,
+  type Catalog,
   type TranslationHit,
-  type PluginDescriptor,
   type PluginFiles,
   type PluginFileSaved,
   type PluginFileView,
   type GameData,
 } from "@/lib/api"
+import { TEMPLATE, templateOf } from "@/lib/announcements"
 import { live } from "@/lib/live"
 import type { Json } from "@/lib/setting-rules"
 import { SECOND, keys } from "@/lib/query-keys"
@@ -45,11 +60,17 @@ export function useConfigs(enabled = true) {
   })
 }
 
-export function useConfig(file: string, enabled = true) {
-  return useQuery({
+export function configDocumentOptions(file: string) {
+  return {
     queryKey: keys.config(file),
     queryFn: () => api<ConfigDocument>(`/api/setting-groups/${encodePath(file)}`),
     ...live("SETTINGS"),
+  }
+}
+
+export function useConfig(file: string, enabled = true) {
+  return useQuery({
+    ...configDocumentOptions(file),
     enabled: enabled && Boolean(file),
   })
 }
@@ -69,6 +90,8 @@ export function useSaveConfig(file: string) {
       }),
     onSuccess: (saved) => {
       client.setQueryData(keys.config(file), saved.document)
+      // The group list carries each group's changed values, which the save just changed.
+      void client.invalidateQueries({ queryKey: keys.configs })
       void client.invalidateQueries({ queryKey: keys.schedule })
     },
     onError: (failure) => {
@@ -77,6 +100,42 @@ export function useSaveConfig(file: string) {
         void client.invalidateQueries({ queryKey: keys.config(file) })
       }
     },
+  })
+}
+
+/** Saves several groups atomically in one transaction. A 409 refreshes every group in the batch. */
+export function useSaveConfigBatch() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (groups: ConfigGroupSaveRequest[]) =>
+      api<ConfigBatchSaved>("/api/setting-groups", {
+        method: "PUT",
+        body: { groups },
+      }),
+    onSuccess: (saved) => {
+      for (const item of saved.groups) {
+        client.setQueryData(keys.config(item.document.path), item.document)
+      }
+      void client.invalidateQueries({ queryKey: keys.configs })
+      void client.invalidateQueries({ queryKey: keys.schedule })
+    },
+    onError: (failure, groups) => {
+      if (failure instanceof ApiError && failure.status === 409) {
+        for (const item of groups) {
+          void client.invalidateQueries({ queryKey: keys.config(`${item.service}/${item.name}`) })
+        }
+      }
+    },
+  })
+}
+
+/** Read-only deploy constants and configured flags for Steward's environment-only secrets. */
+export function useSystemEnvironment(enabled = true) {
+  return useQuery({
+    queryKey: ["system-environment"] as const,
+    queryFn: () => api<SystemEnvironment>("/api/system/environment"),
+    staleTime: 5 * 60 * SECOND,
+    enabled,
   })
 }
 
@@ -138,20 +197,109 @@ export function useSavePluginFile(service: string, plugin: string, path: string)
   })
 }
 
-export function useDescriptors(enabled = true) {
-  return useQuery({
-    queryKey: keys.descriptors,
-    queryFn: () => api<PluginDescriptor[]>("/api/descriptors"),
-    staleTime: 5 * 60 * SECOND,
-    enabled,
-  })
-}
-
 export function useMessageTexts(enabled = true) {
   return useQuery({
     queryKey: keys.messageTexts,
     queryFn: () => api<MessageTexts>("/api/messages"),
     enabled,
+  })
+}
+
+/** Every packaged and admin building block with its parameters and rendered examples. */
+export function useTranslationBlocks(enabled = true) {
+  return useQuery({
+    queryKey: keys.translationBlocks,
+    queryFn: () => api<Catalog>("/api/translation-blocks"),
+    staleTime: 60 * SECOND,
+    ...live("CONTENT", "NPCS", "ANNOUNCEMENTS"),
+    enabled,
+  })
+}
+
+/** Creates or updates an admin building block (`snippets.*`) and refreshes the catalog and text caches. */
+export function useSaveTranslationBlock() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ key, draft, revision }: { key: string; draft: AdminBlockDraft; revision?: string }) =>
+      api<Catalog>(`/api/translation-blocks/${encodeURIComponent(key)}`, {
+        method: "PUT",
+        body: draft,
+        headers: revision ? { "If-Match": revision } : undefined,
+      }),
+    onSuccess: (catalog, { key }) => {
+      client.setQueryData(keys.translationBlocks, catalog)
+      void client.invalidateQueries({ queryKey: keys.blockVersions(key) })
+      void client.invalidateQueries({ queryKey: keys.messageTexts })
+      void client.invalidateQueries({ queryKey: keys.documents })
+    },
+  })
+}
+
+/** Deletes an unused admin building block (`snippets.*`) and refreshes the catalog. */
+export function useDeleteTranslationBlock() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ key, revision }: { key: string; revision: string }) =>
+      api<Catalog>(`/api/translation-blocks/${encodeURIComponent(key)}`, {
+        method: "DELETE",
+        headers: { "If-Match": revision },
+      }),
+    onSuccess: (catalog, { key }) => {
+      client.setQueryData(keys.translationBlocks, catalog)
+      void client.invalidateQueries({ queryKey: keys.blockVersions(key) })
+    },
+  })
+}
+
+/** Every saved version of an admin building block, newest first. */
+export function useTranslationBlockVersions(key: string, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.blockVersions(key),
+    queryFn: () => api<BlockVersion[]>(`/api/translation-blocks/${encodeURIComponent(key)}/versions`),
+    enabled,
+  })
+}
+
+/** Restores a previous version of an admin building block. */
+export function useRestoreTranslationBlockVersion() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ key, id, revision }: { key: string; id: number; revision: string }) =>
+      api<Catalog>(`/api/translation-blocks/${encodeURIComponent(key)}/versions/${id}/restore`, {
+        method: "POST",
+        headers: { "If-Match": revision },
+      }),
+    onSuccess: (catalog, { key }) => {
+      client.setQueryData(keys.translationBlocks, catalog)
+      void client.invalidateQueries({ queryKey: keys.blockVersions(key) })
+      void client.invalidateQueries({ queryKey: keys.messageTexts })
+      void client.invalidateQueries({ queryKey: keys.documents })
+    },
+  })
+}
+
+/** Every saved version of a packaged message or building block in one language, newest first. */
+export function useMessageVersions(bundle: string, key: string, language: string, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.messageVersions(bundle, key, language),
+    queryFn: () => {
+      const query = new URLSearchParams({ bundle, key, language })
+      return api<MessageVersion[]>(`/api/message-versions?${query}`)
+    },
+    enabled,
+  })
+}
+
+/** Previews every field affected by a packaged or admin building-block edit. */
+export function useMessageChanges(body: MessageChanges | { adminBlock: AdminBlock } | null) {
+  const serialized = useDebounced(body ? JSON.stringify(body) : "", 300)
+  const renderingRevision = useTranslationBlocks().data?.renderingRevision
+  return useQuery({
+    queryKey: [...keys.messageChanges(serialized), renderingRevision],
+    ...live("CONTENT", "NPCS", "ANNOUNCEMENTS"),
+    queryFn: () => api<Evaluation>("/api/message-changes", { method: "POST", body: JSON.parse(serialized) }),
+    enabled: body !== null && serialized !== "",
+    placeholderData: keepPreviousData,
   })
 }
 
@@ -180,8 +328,13 @@ export function useDocuments(enabled = true) {
 /** Draws a draft with the bot's renderer. While the next draft is drawn, the last drawing stays. */
 export function useDocumentDrawing(declaration: DocumentDeclaration, document: Document, language: string) {
   const draft = JSON.stringify(document)
+  const renderingRevision = useTranslationBlocks().data?.renderingRevision
   return useQuery({
-    queryKey: keys.documentDrawing(`${declaration.namespace}/${declaration.name}`, language, draft),
+    queryKey: [
+      ...keys.documentDrawing(`${declaration.namespace}/${declaration.name}`, language, draft),
+      declaration,
+      renderingRevision,
+    ],
     queryFn: () =>
       api<DocumentDrawing>("/api/documents/render", { method: "POST", body: { declaration, document, language } }),
     placeholderData: keepPreviousData,
@@ -203,49 +356,38 @@ export function useDocumentVersions(declaration: DocumentDeclaration, enabled: b
  * Saves an admin's document over the packaged one, or with `null` makes the packaged one live again. The answer replaces
  * the list, the save is a new version, and the bot edits its messages.
  */
-export function useSaveDocument() {
+export function useSaveDocument(declaration: DocumentDeclaration) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ declaration, document }: { declaration: DocumentDeclaration; document: Document | null }) =>
-      api<DocumentList>(
+    mutationKey: documentSaveKey(declaration),
+    mutationFn: ({ document, revision }: { document: Document | null; revision: string }) => {
+      const headers = { "If-Match": revision }
+      return api<DocumentList>(
         `/api/documents/${documentPath(declaration)}`,
-        document ? { method: "PUT", body: document } : { method: "DELETE" },
-      ),
-    onSuccess: (list, { declaration }) => {
+        document ? { method: "PUT", body: document, headers } : { method: "DELETE", headers },
+      )
+    },
+    onSuccess: async (list) => {
       client.setQueryData(keys.documents, list)
       void client.invalidateQueries({ queryKey: keys.documentVersions(documentPath(declaration)) })
+      void client.invalidateQueries({ queryKey: keys.translationBlocks })
+      if (declaration.namespace === TEMPLATE.namespace && declaration.name === TEMPLATE.name) {
+        const template = templateOf(list.documents)
+        client.setQueryData<AnnouncementList>(keys.announcements, (current) =>
+          current ? { ...current, template } : undefined,
+        )
+        await client.invalidateQueries({ queryKey: keys.announcements })
+      }
     },
   })
 }
 
-/** Each admin's document that names the shared part, drawn before and after `part` is saved as it. */
-export function useSharedPartChanges(name: string, part: DocumentPart, enabled: boolean) {
-  const body = JSON.stringify(part)
-  return useQuery({
-    queryKey: keys.sharedPartChanges(name, body),
-    queryFn: () =>
-      api<SharedPartChange[]>(`/api/shared-parts/${encodeURIComponent(name)}/changes`, { method: "POST", body: part }),
-    enabled,
-  })
+export function useDocumentSaving(declaration: DocumentDeclaration): boolean {
+  return useIsMutating({ mutationKey: documentSaveKey(declaration) }) > 0
 }
 
-/**
- * Saves `part` as the shared part, which every document that names it draws from then on, or with `null` removes it.
- * The answer replaces the list.
- */
-export function useSaveSharedPart() {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: ({ name, part }: { name: string; part: DocumentPart | null }) =>
-      api<DocumentList>(
-        `/api/shared-parts/${encodeURIComponent(name)}`,
-        part ? { method: "PUT", body: part } : { method: "DELETE" },
-      ),
-    onSuccess: (list) => {
-      client.setQueryData(keys.documents, list)
-      void client.invalidateQueries({ queryKey: ["shared-part-changes"] })
-    },
-  })
+function documentSaveKey(declaration: DocumentDeclaration) {
+  return ["save-document", documentPath(declaration)]
 }
 
 function documentPath(declaration: DocumentDeclaration): string {
@@ -263,10 +405,25 @@ export function useUploadImage() {
 export function useSaveMessageTexts() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (body: MessageChanges) => api<MessageSaveResult>("/api/messages", { method: "PUT", body }),
+    mutationFn: (body: MessageChanges) => {
+      let payload = body
+      if (!body.revisions) {
+        const cached = client.getQueryData<MessageTexts>(keys.messageTexts)
+        if (cached?.revisions) {
+          const picked: Record<string, string> = {}
+          for (const bundle of Object.keys(body.changes)) {
+            const revision = cached.revisions[bundle]
+            if (revision) picked[bundle] = revision
+          }
+          if (Object.keys(picked).length > 0) payload = { ...body, revisions: picked }
+        }
+      }
+      return api<MessageSaveResult>("/api/messages", { method: "PUT", body: payload })
+    },
     onSuccess: (saved) => {
       client.setQueryData(keys.messageTexts, saved.texts)
       void client.invalidateQueries({ queryKey: keys.messageFallbacks })
+      void client.invalidateQueries({ queryKey: keys.translationBlocks })
     },
   })
 }
@@ -297,8 +454,9 @@ export function useMessageFallbacks(enabled = true) {
 }
 
 export function useMessageCheck(bundle: string, key: string, text: string | null) {
+  const renderingRevision = useTranslationBlocks().data?.renderingRevision
   return useQuery({
-    queryKey: keys.messageCheck(bundle, key, text ?? ""),
+    queryKey: [...keys.messageCheck(bundle, key, text ?? ""), renderingRevision],
     queryFn: () => {
       const query = new URLSearchParams({ bundle, key, text: text ?? "" })
       return api<MessageProblem[]>(`/api/message-check?${query}`)
@@ -319,18 +477,6 @@ export function useGlyphs() {
       return shapedAs(await response.json(), isGlyphInfoList, "/glyphs/manifest.json")
     },
     staleTime: Infinity,
-  })
-}
-
-/** The keys are shared with {@link useConfig}, so a loaded group costs nothing again. */
-export function useConfigDocuments(files: string[], enabled: boolean) {
-  return useQueries({
-    queries: files.map((file) => ({
-      queryKey: keys.config(file),
-      queryFn: () => api<ConfigDocument>(`/api/setting-groups/${encodePath(file)}`),
-      staleTime: 5 * 60 * SECOND,
-      enabled,
-    })),
   })
 }
 

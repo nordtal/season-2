@@ -47,7 +47,9 @@ a statement without a grant fails in `check`.
 ## What it does
 
 - **Runs:** The agent writes the stage of a run into its `steward_inbox` row and each step into
-  `run_step`, and the interface follows the run on `nordtal_update`.
+  `run_step`. Run lifecycle changes and ended `VERIFY` steps notify `nordtal_update`, where
+  steward, steward-agent, the proxy and the bot's update feed listen. Every step start and end
+  notifies `nordtal_run_step`, where Steward's live run view listens.
 - **Containers and images:** The agent supplies state, health and the last sample. A console suggests
   commands from the `command_tree` of its server. An image whose registry did not answer shows as
   unchecked.
@@ -77,8 +79,9 @@ route that owns the topic.
 
 - `LiveFeed` reads a topic with the reads those routes use and announces it when the hash changes. It
   reads only while a browser listens.
-- The hub triggers it on the channels in `Web.LIVE_CHANNELS` and every minute. `nordtal_smp` is not a
-  channel.
+- The hub triggers it on the channels in `Topic.byChannel()` and every minute. `Topic.SETTINGS` listens on
+  both `nordtal_settings` (stored setting overrides) and `nordtal_setting_meta` (published schemas, problems
+  and consumer environment locks), so services reload only on override changes.
 - Steward reads the topics only the agent knows (containers, host, topology) every ten seconds.
 - Logs have their own follow, which Steward relays from the agent.
 
@@ -114,12 +117,10 @@ Admins can override it like any other text.
 
 - `GET /api/game-data` serves the union of the servers' catalogues for the newest version with the index
   of the icon sheet. Steward caches the sheet per version.
-- The settings form draws a picker for each field whose schema sets `refers`. If nothing can be listed,
-  the form shows the typed field.
+- Settings pages draw pickers for fields that reference game data or Discord channels. If nothing can be
+  listed, the field accepts typed input.
 - Channels come from the list discord-bot publishes into `guild_channels`. Steward holds no bot token and
   shows the last list while the bot is down.
-- A plugin's descriptor may name a custom editor per group. The registry draws it only when the editor
-  reads the document it received. An editor knows its structure, never a label or a reference.
 
 ### Plugin config files
 
@@ -180,11 +181,6 @@ refuses one that `DocumentCheck` refuses; the bot follows the change and edits i
 at once. Each save is kept as a version with its admin and time: `GET /api/documents/{namespace}/{name}/versions`
 answers them newest first, each carried over to the jar's declaration, and the editor restores one by saving it again.
 `DELETE /api/documents/{namespace}/{name}` makes the packaged document live again and is kept as a version too.
-A shared part is a part an admin saved under a name (`shared_part`); a document holds a copy of it, marked
-with its name. `POST /api/shared-parts/{name}/changes` answers each saved document that holds a copy,
-before and after, with what the check refuses. `PUT /api/shared-parts/{name}` stores the part and
-rewrites every copy in one transaction, each rewrite kept as a version, and refuses all of it if the
-check refuses one document. `DELETE` removes the shared part and leaves its copies as plain parts.
 `POST /api/documents/render` draws a draft, every value at its declared example, and answers
 what a save would be refused for. A Discord document is drawn with the bot's own renderer from
 `discord-rendering` as Discord's JSON, which the preview only draws, with the count of components. A

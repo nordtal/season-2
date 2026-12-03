@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import {
   api,
@@ -11,23 +11,29 @@ import {
   type NpcVersion,
   type NpcView,
 } from "@/lib/api"
+import { live } from "@/lib/live"
 import { LONGEST_TEXT } from "@/lib/npc"
-import { retryUnless404 } from "@/lib/queries-settings"
+import { retryUnless404, useTranslationBlocks } from "@/lib/queries-settings"
 import { keys } from "@/lib/query-keys"
 
-/** The NPC editor's hooks, one per endpoint. No topic tells of another admin's publication, so a stale draft meets a 409. */
+/** The NPC editor's hooks, one per endpoint. */
 
 export function useNpcs(enabled = true) {
-  return useQuery({ queryKey: keys.npcs, queryFn: () => api<NpcView[]>("/api/npcs"), enabled })
+  return useQuery({ queryKey: keys.npcs, queryFn: () => api<NpcView[]>("/api/npcs"), ...live("NPCS"), enabled })
 }
 
-/** One NPC as published. A 404 is an NPC that was never published, or one that was deleted. */
-export function useNpc(id: string) {
-  return useQuery({
+/** The read of one NPC as published. A 404 is an NPC that was never published, or one that was deleted. */
+export function npcQuery(id: string) {
+  return queryOptions({
     queryKey: keys.npc(id),
     queryFn: () => api<NpcView>(`/api/npcs/${id}`),
     retry: retryUnless404,
   })
+}
+
+/** The published NPC. `enabled` is false for a draft that was never published, which the server does not know. */
+export function useNpc(id: string, enabled = true) {
+  return useQuery({ ...npcQuery(id), enabled })
 }
 
 export function useNpcVersions(id: string, enabled: boolean) {
@@ -46,9 +52,9 @@ export function useNpcMenus() {
 /** The most texts one measurement takes, as the route refuses more. */
 const MEASURED_AT_ONCE = 64
 
-/** How one text is looked up among the measurements: by its place on the panel and the text itself. */
+/** How one text is looked up among the measurements: by its place on the panel, language, and the text itself. */
 export function measureKey(request: NpcTextMeasureRequest): string {
-  return `${request.kind}:${request.answers}:${request.text.slice(0, LONGEST_TEXT)}`
+  return `${request.kind}:${request.answers}:${request.language ?? "en"}:${request.text.slice(0, LONGEST_TEXT)}`
 }
 
 /**
@@ -62,8 +68,9 @@ export function useNpcMeasurements(requests: NpcTextMeasureRequest[]) {
       requests.map((request) => [measureKey(request), { ...request, text: request.text.slice(0, LONGEST_TEXT) }]),
     ).values(),
   ]
+  const renderingRevision = useTranslationBlocks().data?.renderingRevision
   return useQuery({
-    queryKey: keys.npcMeasure(JSON.stringify(unique)),
+    queryKey: [...keys.npcMeasure(JSON.stringify(unique)), renderingRevision],
     queryFn: async () => {
       const measured = new Map<string, NpcTextMeasurement>()
       for (let at = 0; at < unique.length; at += MEASURED_AT_ONCE) {
@@ -99,9 +106,23 @@ export function usePublishNpc() {
 export function useRemoveNpc() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) => api<void>(`/api/npcs/${id}`, { method: "DELETE" }),
-    onSuccess: (_, id) => {
+    mutationFn: ({ id, version }: { id: string; version: number }) =>
+      api<void>(`/api/npcs/${id}`, { method: "DELETE", headers: { "If-Match": String(version) } }),
+    onSuccess: (_, { id }) => {
       client.removeQueries({ queryKey: keys.npc(id) })
+      void client.invalidateQueries({ queryKey: keys.npcs, exact: true })
+      void client.invalidateQueries({ queryKey: ["journal"] })
+    },
+  })
+}
+
+/** Publishes a copy of an existing NPC under a new id. */
+export function useDuplicateNpc() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api<NpcView>(`/api/npcs/${id}/duplicate`, { method: "POST" }),
+    onSuccess: (view) => {
+      client.setQueryData(keys.npc(view.npc.id), view)
       void client.invalidateQueries({ queryKey: keys.npcs, exact: true })
       void client.invalidateQueries({ queryKey: ["journal"] })
     },

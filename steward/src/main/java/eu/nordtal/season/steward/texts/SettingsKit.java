@@ -9,6 +9,9 @@ import eu.nordtal.season.messages.value.Example;
 @Name("Settings kit")
 public interface SettingsKit {
 
+    @Name("Next scheduled run preview")
+    MessageRef nextRunPreview(@Arg("at") @Example("Oct 20, 2026, 4:00 AM (Europe/Berlin)") String at);
+
     @Name("Topic gameplay")
     MessageRef topicGameplay();
 
@@ -17,6 +20,63 @@ public interface SettingsKit {
 
     @Name("Topic border")
     MessageRef topicBorder();
+
+    @Name("Topic spawn")
+    MessageRef topicSpawn();
+
+    @Name("Topic duels")
+    MessageRef topicDuels();
+
+    @Name("Topic milestones")
+    MessageRef topicMilestones();
+
+    @Name("Topic wheel")
+    MessageRef topicWheel();
+
+    @Name("Topic worlds")
+    MessageRef topicWorlds();
+
+    @Name("Topic nametags")
+    MessageRef topicNametags();
+
+    @Name("Topic limbo")
+    MessageRef topicLimbo();
+
+    @Name("Topic Hunger Games")
+    MessageRef topicHungerGames();
+
+    @Name("Topic season")
+    MessageRef topicSeason();
+
+    @Name("Topic languages")
+    MessageRef topicLanguages();
+
+    @Name("Topic prestige")
+    MessageRef topicPrestige();
+
+    @Name("Topic appearance")
+    MessageRef topicAppearance();
+
+    @Name("Topic proxy gate")
+    MessageRef topicProxyGate();
+
+    @Name("Topic Discord access")
+    MessageRef topicDiscordAccess();
+
+    @Name("Topic Discord onboarding")
+    MessageRef topicDiscordOnboarding();
+
+    @Name("Topic alerts")
+    MessageRef topicAlerts();
+
+    @Name("Topic backup policy")
+    MessageRef topicBackupPolicy();
+
+    @Name("Topic Steward web and integrations")
+    MessageRef topicStewardWeb();
+
+    @Name("Topic Steward agent and runtime")
+    MessageRef topicStewardAgent();
 
     @Name("Section world")
     MessageRef sectionWorld();
@@ -41,6 +101,12 @@ public interface SettingsKit {
 
     @Name("Restart band")
     MessageRef restartBand(@Arg("service") @Example("SMP") String service);
+
+    @Name("Restart badge")
+    MessageRef restartBadge();
+
+    @Name("Unit chunks")
+    MessageRef unitChunks();
 
     @Name("Not published")
     MessageRef notPublished(@Arg("service") @Example("SMP") String service);
@@ -85,11 +151,23 @@ public interface SettingsKit {
     @Name("Unit blocks per second")
     MessageRef unitBlocksPerSecond();
 
+    @Name("Unit blocks per hour")
+    MessageRef unitBlocksPerHour();
+
     @Name("Unit blocks per second squared")
     MessageRef unitBlocksPerSecondSquared();
 
     @Name("Unit degrees")
     MessageRef unitDegrees();
+
+    @Name("Unit euros")
+    MessageRef unitEuros();
+
+    @Name("Prestige hours")
+    MessageRef prestigeHours();
+
+    @Name("Prestige colour")
+    MessageRef prestigeColour();
 
     @Name("Gameplay deaths")
     MessageRef gameplayDeaths();
@@ -145,4 +223,280 @@ public interface SettingsKit {
 
     @Name("Border corner axis")
     MessageRef borderCornerAxis(@Arg("index") @Example("2") int index, @Arg("axis") @Example("X") String axis);
+
+    @Name("Unit days")
+    MessageRef unitDays();
+
+    @Name("Unit weeks")
+    MessageRef unitWeeks();
+
+    @Name("Unit months")
+    MessageRef unitMonths();
+
+    @Name("Unit minutes")
+    MessageRef unitMinutes();
+
+    @Name("Unit seconds")
+    MessageRef unitSeconds();
+
+    @Name("Unit ticks")
+    MessageRef unitTicks();
+
+    @Name("Unit percent")
+    MessageRef unitPercent();
+
+    @Name("Alerts thresholds")
+    MessageRef alertsThresholds();
+
+    @Name("Appearance colours")
+    MessageRef appearanceColours();
+
+    @Name("Appearance sounds")
+    MessageRef appearanceSounds();
+
+    @Name("Backup schedule")
+    MessageRef backupSchedule();
+
+    @Name("Backup schedule no day")
+    MessageRef backupScheduleNoDay();
+
+    @Name("Backup retention")
+    MessageRef backupRetention();
+
+    @Name("Backup storage")
+    MessageRef backupStorage();
+
+    @Name("Discord roles")
+    MessageRef discordRoles();
+
+    @Name("Discord timers")
+    MessageRef discordTimers();
+
+    @Name("Discord unbound")
+    MessageRef discordUnbound();
+
+    @Name("Discord bind")
+    MessageRef discordBind(@Arg("language") @Example("English") String language);
+
+    @Name("Discord no bindings")
+    MessageRef discordNoBindings();
+
+    @Name("Discord language fallback")
+    MessageRef discordLanguageFallback();
+
+    @Name("Discord language numbered")
+    MessageRef discordLanguageNumbered(@Arg("index") @Example("1") int index);
+
+    @Name("Discord onboarding channels")
+    MessageRef discordOnboardingChannels();
+
+    @Name("Discord no countries")
+    MessageRef discordNoCountries();
+
+    @Name("Discord country fallback")
+    MessageRef discordCountryFallback();
+
+    @Name("Discord country numbered")
+    MessageRef discordCountryNumbered(@Arg("index") @Example("1") int index);
+
+    @Name("Duels areas")
+    MessageRef duelsAreas();
+
+    @Name("Duels plan")
+    MessageRef duelsPlan();
+
+    @Name("Duels spots")
+    MessageRef duelsSpots();
+
+    @Name("Duels negotiation numbered")
+    MessageRef duelsNegotiationNumbered(@Arg("index") @Example("1") int index);
+
+    @Name("Duels arena numbered")
+    MessageRef duelsArenaNumbered(@Arg("index") @Example("1") int index);
+
+    @Name("Duels items count")
+    MessageRef duelsItemsCount(@Arg("count") @Example("4") int count);
+
+    @Name("Hunger Games round")
+    MessageRef hgRound();
+
+    @Name("Hunger Games no loot")
+    MessageRef hgNoLoot();
+
+    @Name("Hunger Games loot point")
+    MessageRef hgLootPoint();
+
+    @Name("Hunger Games tier numbered")
+    MessageRef hgTierNumbered(@Arg("index") @Example("1") int index);
+
+    @Name("Hunger Games distances")
+    MessageRef hgDistances();
+
+    @Name("Languages unbound")
+    MessageRef languagesUnbound();
+
+    @Name("Languages unbound note")
+    MessageRef languagesUnboundNote(@Arg("languages") @Example("de, fr") String languages);
+
+    @Name("Languages open access")
+    MessageRef languagesOpenAccess();
+
+    @Name("Limbo world")
+    MessageRef limboWorld();
+
+    @Name("Milestones empty")
+    MessageRef milestonesEmpty();
+
+    @Name("Milestones fallback")
+    MessageRef milestonesFallback();
+
+    @Name("Milestones numbered")
+    MessageRef milestonesNumbered(@Arg("index") @Example("1") int index);
+
+    @Name("Milestones missing border")
+    MessageRef milestonesMissingBorder();
+
+    @Name("Milestones add border area")
+    MessageRef milestonesAddBorderRegion();
+
+    @Name("Milestones no border areas")
+    MessageRef milestonesNoBorderPolygons();
+
+    @Name("Milestones all border areas")
+    MessageRef milestonesAllBorderPolygons();
+
+    @Name("Milestones objective numbered")
+    MessageRef milestonesObjectiveNumbered(@Arg("index") @Example("1") int index);
+
+    @Name("Milestones remove reward")
+    MessageRef milestonesRemoveReward();
+
+    @Name("Nametags visibility")
+    MessageRef nametagsVisibility();
+
+    @Name("Nametags appearance")
+    MessageRef nametagsAppearance();
+
+    @Name("Prestige admin badge")
+    MessageRef prestigeAdminBadge();
+
+    @Name("Prestige tiers")
+    MessageRef prestigeTiers();
+
+    @Name("Prices no tiers")
+    MessageRef pricesNoTiers();
+
+    @Name("Prices donations")
+    MessageRef pricesDonations();
+
+    @Name("Proxy gate")
+    MessageRef proxyGate();
+
+    @Name("Proxy queue")
+    MessageRef proxyQueue();
+
+    @Name("Proxy pack")
+    MessageRef proxyPack();
+
+    @Name("Season section")
+    MessageRef seasonSection();
+
+    @Name("Season players")
+    MessageRef seasonPlayers();
+
+    @Name("Spawn marker")
+    MessageRef spawnMarker();
+
+    @Name("Spawn exception fallback")
+    MessageRef spawnExceptionFallback();
+
+    @Name("Steward updates")
+    MessageRef stewardUpdates();
+
+    @Name("Steward updates no day")
+    MessageRef stewardUpdatesNoDay();
+
+    @Name("Steward updates time placeholder")
+    MessageRef stewardUpdatesAtPlaceholder();
+
+    @Name("Steward updates disabled")
+    MessageRef stewardUpdatesDisabled();
+
+    @Name("Steward web and security keys")
+    MessageRef stewardWebKeys();
+
+    @Name("Steward Discord sign-in")
+    MessageRef stewardDiscord();
+
+    @Name("Steward Web Push")
+    MessageRef stewardWebPush();
+
+    @Name("Steward Google Drive backups")
+    MessageRef stewardGoogleDrive();
+
+    @Name("Steward avatars")
+    MessageRef stewardAvatars();
+
+    @Name("Steward agent")
+    MessageRef stewardAgent();
+
+    @Name("Steward runtime")
+    MessageRef stewardRuntime();
+
+    @Name("Wheel no blocks")
+    MessageRef wheelNoBlocks();
+
+    @Name("Wheel no prizes")
+    MessageRef wheelNoPrizes();
+
+    @Name("Wheel new prize")
+    MessageRef wheelNewPrize();
+
+    @Name("Wheel prize fallback")
+    MessageRef wheelPrizeFallback();
+
+    @Name("bunq polling")
+    MessageRef bunqPolling();
+
+    @Name("Environment")
+    MessageRef environment();
+
+    @Name("Environment port")
+    MessageRef environmentPort();
+
+    @Name("Environment agent")
+    MessageRef environmentAgent();
+
+    @Name("Environment bunq")
+    MessageRef environmentBunq();
+
+    @Name("Secret Discord client")
+    MessageRef secretDiscordClient();
+
+    @Name("Secret authenticator")
+    MessageRef secretAuthenticator();
+
+    @Name("Secret backup")
+    MessageRef secretBackup();
+
+    @Name("Secret Plane backup")
+    MessageRef secretPlaneBackup();
+
+    @Name("Secret Google Drive")
+    MessageRef secretGoogleDrive();
+
+    @Name("Secret Web Push")
+    MessageRef secretWebPush();
+
+    @Name("Secret agent")
+    MessageRef secretAgent();
+
+    @Name("Secret bunq")
+    MessageRef secretBunq();
+
+    @Name("Secret configured")
+    MessageRef secretConfigured();
+
+    @Name("Secret not set")
+    MessageRef secretNotSet();
 }

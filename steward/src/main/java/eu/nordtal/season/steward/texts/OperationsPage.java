@@ -13,6 +13,15 @@ import java.util.List;
 @Name("Operations page")
 public interface OperationsPage {
 
+    @Name("Operations")
+    MessageRef title();
+
+    @Name("Available")
+    MessageRef available();
+
+    @Name("All kinds")
+    MessageRef allKinds();
+
     @Name("A stage on the trail")
     MessageRef step(@Arg("stage") RunStage stage);
 
@@ -40,6 +49,14 @@ public interface OperationsPage {
     @Name("What a run costs")
     MessageRef askWarning(@Arg("kind") @Example("restart") UpdateKind kind);
 
+    @Name("Pending updates summary")
+    MessageRef updateSummary(
+            @Arg("count") @Example("3") int count,
+            @Arg("artefacts") @Example("SMP paper, Proxy proxy") String artefacts);
+
+    @Name("No updates pending")
+    MessageRef updateNonePending();
+
     @Name("Local builds an update replaces")
     MessageRef localBuilds(@Arg("builds") @Example("smp,proxy") List<String> builds);
 
@@ -65,14 +82,20 @@ public interface OperationsPage {
     @Name("Cancel run")
     MessageRef cancel();
 
+    @Name("When a queued run starts")
+    MessageRef runStarts(@Arg("at") @Example("Oct 20, 2026, 4:00 AM") String at);
+
+    @Name("Run again")
+    MessageRef runAgain();
+
+    @Name("Repeat run confirmation")
+    MessageRef runAgainTitle(@Arg("id") @Example("42") String id);
+
     @Name("A run's title")
     MessageRef run(@Arg("id") @Example("42") String id);
 
     @Name("A run")
     MessageRef aRun();
-
-    @Name("All updates")
-    MessageRef allUpdates();
 
     @Name("Not a run number")
     MessageRef notANumber();
@@ -149,6 +172,7 @@ public interface OperationsPage {
     /** A stage on the run page's rail, which gathers the step kinds of one part of a run. */
     enum Stage {
         RESOLVE,
+        PREPARE,
         STANDBY,
         COUNTDOWN,
         PLAYERS,

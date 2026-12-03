@@ -2,6 +2,7 @@ package eu.nordtal.season.database.update;
 
 import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.notify.Notifies;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.jdbi.v3.sqlobject.config.RegisterConstructorMapper;
@@ -40,6 +41,29 @@ interface UpdateDao {
             """)
     Optional<UpdateRequest> lastStartedSwitch();
 
+    /** Returns the newest finished start of {@code service} alone, at or after {@code since} when given. */
+    @SqlQuery(RUN + """
+            WHERE r.kind = 'START'
+              AND r.status = 'DONE'
+              AND r.finished IS NOT NULL
+              AND (cast(:since AS timestamptz) IS NULL OR r.finished >= cast(:since AS timestamptz))
+              AND EXISTS (SELECT 1 FROM run_service s WHERE s.run = r.id AND s.named AND s.service = :service)
+              AND NOT EXISTS (SELECT 1 FROM run_service s WHERE s.run = r.id AND s.named AND s.service <> :service)
+            ORDER BY r.id DESC
+            LIMIT 1
+            """)
+    Optional<UpdateRequest> lastHandStart(@Bind("service") String service, @Bind("since") @Nullable Instant since);
+
+    /** Returns the last failure recorded against this service. */
+    @SqlQuery(RUN + """
+            WHERE r.status = 'FAILED'
+              AND (EXISTS (SELECT 1 FROM run_service s WHERE s.run = r.id AND s.service = :service)
+                   OR EXISTS (SELECT 1 FROM run_step s WHERE s.run = r.id AND s.service = :service))
+            ORDER BY r.id DESC
+            LIMIT 1
+            """)
+    Optional<UpdateRequest> lastFailed(@Bind("service") String service);
+
     /** Returns the oldest pending or running run, which refuses a new one. */
     @SqlQuery(RUN + """
             WHERE status IN ('PENDING', 'RUNNING')
@@ -51,6 +75,13 @@ interface UpdateDao {
     /** Returns the services a run's request names, empty for a whole-network run and for no row. */
     @SqlQuery("SELECT service FROM run_service WHERE run = :id AND named ORDER BY service")
     List<String> scope(@Bind("id") long id);
+
+    /** Returns the named services for every run in {@code runs}. */
+    @SqlQuery("SELECT run, service FROM run_service WHERE run = ANY(:runs) AND named ORDER BY run, service")
+    @RegisterConstructorMapper(ScopeRow.class)
+    List<ScopeRow> scopes(@Bind("runs") Long[] runs);
+
+    record ScopeRow(long run, String service) {}
 
     /** Names the services a new request is for. Steward may insert them, but not update them. */
     @SqlUpdate("""
@@ -72,6 +103,20 @@ interface UpdateDao {
 
     @SqlQuery(RUN + "ORDER BY id DESC LIMIT :limit")
     java.util.List<UpdateRequest> recent(@Bind("limit") int limit);
+
+    /** Returns newest runs filtered by optional kinds and exclusive upper id cursor. */
+    @SqlQuery(RUN + """
+            WHERE (cast(:kinds AS text[]) IS NULL OR r.kind = ANY(cast(:kinds AS text[])))
+              AND (cast(:before AS bigint) IS NULL OR r.id < cast(:before AS bigint))
+            ORDER BY r.id DESC
+            LIMIT :limit
+            """)
+    java.util.List<UpdateRequest> recentFiltered(
+            @Bind("kinds") String @Nullable [] kinds, @Bind("before") @Nullable Long before, @Bind("limit") int limit);
+
+    /** Returns whether any run of {@code kind} was requested at or after {@code since}. */
+    @SqlQuery("SELECT EXISTS (SELECT 1 FROM steward_inbox WHERE kind = :kind AND requested >= :since)")
+    boolean hasRunSince(@Bind("kind") String kind, @Bind("since") Instant since);
 
     @SqlQuery("SELECT coalesce(max(id), 0) FROM steward_inbox")
     long latestId();
@@ -193,11 +238,9 @@ interface UpdateDao {
             WITH cancellable AS (
                 SELECT id
                 FROM steward_inbox
-                -- Exactly what countingDown() finds: the button says "Stop the countdown", and a
-                -- countdown it could not stop would be worse than no button.
-                WHERE kind <> 'START'
-                  AND ((status = 'PENDING' AND scheduled_for > now())
-                       OR (status = 'RUNNING' AND countdown_end > now()))
+                WHERE (CAST(:id AS bigint) IS NULL OR id = :id)
+                  AND ((status = 'PENDING' AND (:id IS NOT NULL OR (kind <> 'START' AND scheduled_for > now())))
+                       OR (kind <> 'START' AND status = 'RUNNING' AND countdown_end > now()))
                 ORDER BY coalesce(countdown_end, scheduled_for), id
                 LIMIT 1
                 FOR UPDATE SKIP LOCKED
@@ -210,7 +253,7 @@ interface UpdateDao {
             )
             SELECT cancelled.id, pg_notify(:channel, '') AS notified FROM cancelled
             """)
-    Optional<Long> cancelCountdown();
+    Optional<Long> cancelCountdown(@Bind("id") @Nullable Long id);
 
     /** Names the container that runs a running request. Zero rows if it is not running. */
     @SqlUpdate("UPDATE steward_inbox SET runner = :runner WHERE id = :id AND status = 'RUNNING'")

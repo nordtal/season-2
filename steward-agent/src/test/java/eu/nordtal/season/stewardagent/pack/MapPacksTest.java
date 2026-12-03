@@ -7,8 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.time.ManualScheduler;
+import eu.nordtal.season.database.pack.MemoryPublishedPackStore;
+import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.packbuilder.map.MapPack;
-import eu.nordtal.season.settings.MemorySettingStore;
 import eu.nordtal.season.settings.PackState;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -37,13 +38,13 @@ class MapPacksTest {
     @TempDir
     Path shelfDir;
 
-    private final MemorySettingStore settings = new MemorySettingStore();
+    private final MemoryPublishedPackStore packs = new MemoryPublishedPackStore();
     private final ManualScheduler scheduler = new ManualScheduler();
 
     private MapPacks maps() {
         return new MapPacks(
                 tiles,
-                settings,
+                packs,
                 new PackShelf(shelfDir, 5, Clock.systemUTC()),
                 (from, zip) -> Files.write(zip, MapPack.build(from)),
                 "https://pack.example/",
@@ -68,7 +69,7 @@ class MapPacksTest {
 
     /** Returns the map pack the proxy offers. */
     private PackState offered() {
-        return PackState.readMap(settings);
+        return PackState.readMap(packs);
     }
 
     @Test
@@ -88,8 +89,7 @@ class MapPacksTest {
 
     @Test
     void aChangedTileSetsANewMapPackAndKeepsTheLanguagePack() throws IOException {
-        settings.set("proxy", "pack", "url", "https://pack.example/" + LANGUAGE + ".zip")
-                .set("proxy", "pack", "sha1", LANGUAGE);
+        packs.publish(PublishedPackStore.Kind.MAIN, "https://pack.example/" + LANGUAGE + ".zip", LANGUAGE);
         tile(0xFF336699);
         final MapPacks maps = maps();
         maps.build();
@@ -99,7 +99,7 @@ class MapPacksTest {
 
         assertTrue(maps.build());
         assertNotEquals(first, offered().sha1());
-        assertEquals(LANGUAGE, PackState.read(settings).sha1());
+        assertEquals(LANGUAGE, PackState.read(packs).sha1());
     }
 
     @Test
@@ -130,7 +130,7 @@ class MapPacksTest {
         final PackState before = offered();
         final MapPacks failing = new MapPacks(
                 tiles,
-                settings,
+                packs,
                 new PackShelf(shelfDir, 5, Clock.systemUTC()),
                 (from, zip) -> {
                     throw new IOException("the pack builder exited with 1");

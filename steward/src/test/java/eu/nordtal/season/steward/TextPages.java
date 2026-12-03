@@ -269,6 +269,9 @@ public final class TextPages {
 
         /** The page a route is: its last plain segment that names one, or the overview for the root. */
         private static String pageOf(final String path) {
+            if (path.equals("/runs/$id")) {
+                return page(Shell.Page.OPERATIONS);
+            }
             final Set<String> known = new HashSet<>();
             for (final Shell.Page page : Shell.Page.values()) {
                 known.add(page(page));

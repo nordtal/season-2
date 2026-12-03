@@ -11,6 +11,9 @@ import eu.nordtal.season.database.JournalDetail.Announced;
 import eu.nordtal.season.database.JournalDetail.AuraSet;
 import eu.nordtal.season.database.JournalDetail.AuthenticatorRemoved;
 import eu.nordtal.season.database.JournalDetail.AuthenticatorUsed;
+import eu.nordtal.season.database.JournalDetail.BackupAccountChosen;
+import eu.nordtal.season.database.JournalDetail.BackupAccountConnected;
+import eu.nordtal.season.database.JournalDetail.BackupAccountDisconnected;
 import eu.nordtal.season.database.JournalDetail.BackupDownloaded;
 import eu.nordtal.season.database.JournalDetail.ConsoleTyped;
 import eu.nordtal.season.database.JournalDetail.FactorsForgotten;
@@ -21,10 +24,12 @@ import eu.nordtal.season.database.JournalDetail.KeyRenamed;
 import eu.nordtal.season.database.JournalDetail.MessagesSaved;
 import eu.nordtal.season.database.JournalDetail.MilestoneUnlocked;
 import eu.nordtal.season.database.JournalDetail.ObjectiveCompleted;
+import eu.nordtal.season.database.JournalDetail.PaymentCancelled;
 import eu.nordtal.season.database.JournalDetail.PlaytimeSet;
 import eu.nordtal.season.database.JournalDetail.PluginAdded;
 import eu.nordtal.season.database.JournalDetail.PluginRemoved;
 import eu.nordtal.season.database.JournalDetail.PushTested;
+import eu.nordtal.season.database.JournalDetail.RecoveryFileDownloaded;
 import eu.nordtal.season.database.JournalDetail.RestoreAsked;
 import eu.nordtal.season.database.JournalDetail.RunAsked;
 import eu.nordtal.season.database.JournalDetail.RunCancelled;
@@ -81,6 +86,7 @@ public final class AuditEntryMapper implements RowMapper<AuditEntry> {
                     REMOVE_STACK,
                     UNLINK,
                     SETTLE,
+                    CANCEL_PAYMENT,
                     REVOKE_ADMIN -> person(action, rs);
             case ANNOUNCE, COMPLETE_OBJECTIVE, UNLOCK_MILESTONE, RESET_TRACK -> season(action, rs);
             case SET_LAUNCH_DATE, LAUNCH_NOW, CLOSE_SEASON, SET_MAINTENANCE, SWITCH_MODE -> launch(action, rs);
@@ -105,7 +111,7 @@ public final class AuditEntryMapper implements RowMapper<AuditEntry> {
                 null;
             case WEB_PUSH_UNSUBSCRIBE, START_GAME, OPEN_INVENTORY, LINK_CODES_EXHAUSTED, SAVE_NPC, REMOVE_NPC -> null;
             case CONNECT_BACKUP_ACCOUNT, DISCONNECT_BACKUP_ACCOUNT, CHOOSE_BACKUP_ACCOUNT, DOWNLOAD_RECOVERY_FILE ->
-                null;
+                backupDestination(action, rs);
             case SERVICE_DOWN,
                     BACKUP_STALE,
                     DISK_FULL,
@@ -171,8 +177,13 @@ public final class AuditEntryMapper implements RowMapper<AuditEntry> {
                                 days,
                                 rs.getInt("ordered"),
                                 received == null ? null : Money.euroCents(received),
-                                Money.euroCents(rs.getInt("donation_cents")));
+                                Money.euroCents(rs.getInt("donation_cents")),
+                                rs.getString("operator_note"));
             }
+            case CANCEL_PAYMENT ->
+                new PaymentCancelled(
+                        Objects.requireNonNull(rs.getObject("payment", UUID.class), "payment"),
+                        Objects.requireNonNull(rs.getString("reference"), "reference"));
             case REVOKE_ADMIN -> new AdminRevoked(strings(rs.getArray("below")));
             default -> throw new IllegalArgumentException(action + " is not a person action");
         };
@@ -322,6 +333,22 @@ public final class AuditEntryMapper implements RowMapper<AuditEntry> {
                 yield archive == null ? null : new BackupDownloaded(archive, rs.getObject("size_bytes", Long.class));
             }
             default -> throw new IllegalArgumentException(action + " is not a stack action");
+        };
+    }
+
+    private static @Nullable JournalDetail backupDestination(final JournalAction action, final ResultSet rs)
+            throws SQLException {
+        final String email = rs.getString("backup_email");
+        final String folder = rs.getString("backup_folder");
+        final String series = rs.getString("backup_series");
+        return switch (action) {
+            case CONNECT_BACKUP_ACCOUNT ->
+                email == null || folder == null ? null : new BackupAccountConnected(email, folder);
+            case DISCONNECT_BACKUP_ACCOUNT -> email == null ? null : new BackupAccountDisconnected(email);
+            case CHOOSE_BACKUP_ACCOUNT -> series == null ? null : new BackupAccountChosen(series, email);
+            case DOWNLOAD_RECOVERY_FILE ->
+                series == null || email == null ? null : new RecoveryFileDownloaded(series, email);
+            default -> throw new IllegalArgumentException(action + " is not a backup destination action");
         };
     }
 

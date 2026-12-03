@@ -7,8 +7,10 @@ import { lockTitle, touches, useRunLock } from "@/lib/run-lock"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { Hint, restingMode, runKind } from "@/components/steward/status"
+import { Hint, StatusBadge, restingMode, runKind } from "@/components/steward/status"
+import { useRestartPending } from "@/lib/restart-pending"
 import { message, t } from "@/lib/texts"
+import { serviceTitle } from "@/lib/words"
 
 /** It is a run like any other, so players are warned and moved before the container goes. */
 export function RecreateButton({
@@ -21,6 +23,7 @@ export function RecreateButton({
   open: openProp,
   onOpenChange,
   trigger = true,
+  label = runKind("RECREATE"),
 }: {
   service: string
   /**
@@ -39,6 +42,8 @@ export function RecreateButton({
   onOpenChange?: (open: boolean) => void
   /** `false` draws the dialog alone, for a caller that opens it from somewhere else. */
   trigger?: boolean
+  /** The button's word, such as Apply and restart for a saved change that waits for it. */
+  label?: string
 }) {
   const [ownOpen, setOwnOpen] = useState(false)
   const open = openProp ?? ownOpen
@@ -48,6 +53,7 @@ export function RecreateButton({
   }
   const ask = useAskForRun()
   const { unavailable, title } = useRecreateGate(service)
+  const displayName = serviceTitle(service)
 
   if (service === "steward-agent") return null
 
@@ -60,7 +66,7 @@ export function RecreateButton({
               variant={variant}
               size="icon-xs"
               disabled={unavailable}
-              aria-label={t("steward.service-page.recreate-service", { service })}
+              aria-label={t("steward.service-page.recreate-service", { service: displayName })}
               onClick={() => setOpen(true)}
             >
               <TERM_ICON.recreate aria-hidden />
@@ -76,18 +82,18 @@ export function RecreateButton({
             size={size}
             className={className}
             disabled={unavailable}
-            aria-label={labelClassName ? runKind("RECREATE") : undefined}
+            aria-label={labelClassName ? label : undefined}
             onClick={() => setOpen(true)}
           >
             <TERM_ICON.recreate className="size-3.5" aria-hidden />
-            <span className={labelClassName}>{runKind("RECREATE")}</span>
+            <span className={labelClassName}>{label}</span>
           </Button>
         </Hint>
       )}
       <AskThenAct
         open={open}
         onOpenChange={setOpen}
-        title={t("steward.service-page.recreate-title", { service })}
+        title={t("steward.service-page.recreate-title", { service: displayName })}
         action={runKind("RECREATE")}
         act={() =>
           ask
@@ -128,4 +134,24 @@ export function useRecreateGate(service: string): { unavailable: boolean; title:
             ? undefined
             : t("steward.service-page.agent-not-yet"))
   return { unavailable, title }
+}
+
+/**
+ * The service page's mark for a saved setting or plugin file that waits for a restart, with the restart beside it. The
+ * restart is a Recreate run, which warns the players and counts down before the container goes.
+ */
+export function RestartPendingCue({ service, startedAt }: { service: string; startedAt: string | undefined }) {
+  const pending = useRestartPending(service, startedAt)
+  if (!pending) return null
+  return (
+    <span className="inline-flex max-w-full flex-wrap items-center gap-2">
+      <StatusBadge
+        tone="warn"
+        tipContent={t("steward.service-page.restart-pending-detail", { service: serviceTitle(service) })}
+      >
+        {t("steward.service-page.restart-pending")}
+      </StatusBadge>
+      <RecreateButton service={service} size="sm" label={t("steward.service-page.apply-and-restart")} />
+    </span>
+  )
 }

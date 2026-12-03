@@ -115,7 +115,7 @@ services:
   postgres:
     profiles: ["db"]
     # A run renews its image last of all, since the run's report goes through it.
-    labels: { eu.nordtal.renew: last, eu.nordtal.section: Database }
+    labels: { eu.nordtal.renew: last, eu.nordtal.section: Database, eu.nordtal.group: infrastructure }
     # On every network a process with a database login is on; see `networks:` at the foot.
     networks: ["default", "steward", "agent-database"]
     # The version the integration tests run against.
@@ -161,6 +161,7 @@ services:
     labels:
       eu.nordtal.renew: run
       eu.nordtal.section: Discord
+      eu.nordtal.group: game
       eu.nordtal.stores-in: postgres
       # What its own secrets file must hold; an update names each one missing.
       eu.nordtal.secrets: NORDTAL_BOT_TOKEN
@@ -220,6 +221,7 @@ services:
       eu.nordtal.renew: run
       eu.nordtal.console: "true"
       eu.nordtal.section: Entry
+      eu.nordtal.group: network
       eu.nordtal.entry: "true"
       eu.nordtal.reaches: smp hunger-games limbo
       eu.nordtal.stores-in: postgres
@@ -291,6 +293,7 @@ services:
       eu.nordtal.renew: run
       eu.nordtal.console: "true"
       eu.nordtal.section: Paper
+      eu.nordtal.group: game
       eu.nordtal.stores-in: postgres
     # Holds nothing that cannot be rebuilt, so the OOM killer should take it first.
     oom_score_adj: 500
@@ -341,6 +344,7 @@ services:
       eu.nordtal.console: "true"
       eu.nordtal.backup: stop
       eu.nordtal.section: Paper
+      eu.nordtal.group: game
       eu.nordtal.stores-in: postgres
     # As the proxy's.
     mem_limit: ${HUNGER_GAMES_MEMORY:-6g}
@@ -376,6 +380,7 @@ services:
       eu.nordtal.console: "true"
       eu.nordtal.backup: stop
       eu.nordtal.section: Paper
+      eu.nordtal.group: game
       eu.nordtal.stores-in: postgres
     # As the proxy's.
     mem_limit: ${SMP_MEMORY:-9g}
@@ -411,6 +416,7 @@ services:
     labels:
       eu.nordtal.renew: run
       eu.nordtal.section: Steward
+      eu.nordtal.group: infrastructure
       eu.nordtal.reaches: steward-agent steward-bunq
       eu.nordtal.stores-in: postgres
       eu.nordtal.secrets: NORDTAL_STEWARD_WEB_DISCORD_CLIENT_SECRET NORDTAL_STEWARD_WEB_WEB_PUSH_PRIVATE_KEY NORDTAL_STEWARD_WEB_TOTP_KEY NORDTAL_STEWARD_WEB_BACKUP_KEY NORDTAL_STEWARD_WEB_PLANE_BACKUP_TOKEN
@@ -509,7 +515,7 @@ services:
   # to a one-shot from this service at that release, `<project>-steward-agent-run`, which renews it last.
   # No profile: the Minecraft services wait for it.
   steward-agent:
-    labels: { eu.nordtal.section: Steward }
+    labels: { eu.nordtal.section: Steward, eu.nordtal.group: infrastructure }
     build:
       <<: *jvm-build
       args: { MODULE: steward-agent }
@@ -610,7 +616,7 @@ services:
     <<: *confined
     user: "10003:10003"
     profiles: ["steward"]
-    labels: { eu.nordtal.renew: run, eu.nordtal.section: Steward }
+    labels: { eu.nordtal.renew: run, eu.nordtal.section: Steward, eu.nordtal.group: infrastructure }
     build:
       <<: *jvm-build
       args: { MODULE: steward-bunq }
@@ -652,6 +658,7 @@ services:
     labels:
       eu.nordtal.renew: after
       eu.nordtal.section: Entry
+      eu.nordtal.group: infrastructure
       eu.nordtal.entry: "true"
       eu.nordtal.reaches: steward
     build:

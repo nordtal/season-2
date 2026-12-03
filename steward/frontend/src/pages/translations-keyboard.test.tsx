@@ -3,7 +3,18 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { resetDrafts } from "@/lib/drafts"
 import { asTextArea } from "@/lib/test-elements"
-import { backend, draw, listing, openItem, Page, source, text } from "@/pages/translations.fixtures"
+import {
+  backend,
+  documents,
+  draw,
+  listing,
+  openFilters,
+  openItem,
+  Page,
+  source,
+  text,
+  view,
+} from "@/pages/translations.fixtures"
 
 vi.mock("sonner", () => ({
   toast: {
@@ -53,6 +64,39 @@ describe("Ctrl+Enter focus transfer", () => {
     const secondFirstField = await within(secondArticle).findByRole("textbox", { name: "Second (EN)" })
     await waitFor(() => expect(document.activeElement).toBe(secondFirstField))
   })
+
+  it("lands Enter from the list on the first text field of a Discord document, not its accent colour picker", async () => {
+    const discordDoc = view(
+      { name: "welcome", title: "Welcome panel" },
+      {
+        parts: [
+          {
+            type: "CONTAINER",
+            accent: "#4a63d8",
+            parts: [{ type: "TEXT", lines: [{ text: { en: "Hello", de: "Hallo" }, style: "TITLE" }] }],
+          },
+        ],
+      },
+    )
+    vi.stubGlobal(
+      "fetch",
+      backend(listing([], { languages: ["en", "de"] }), undefined, {
+        documents: documents([discordDoc]),
+        render: () => ({ components: [] }),
+      }),
+    )
+    draw(<Page />)
+    const card = await openItem("Welcome panel", /^Discord/)
+
+    const row = screen.getByRole("button", { name: "Welcome panel" })
+    row.focus()
+    fireEvent.keyDown(row, { key: "Enter" })
+
+    const active = document.activeElement
+    expect(active).not.toBeNull()
+    expect(active?.closest('[data-document-text-field="true"]')).not.toBeNull()
+    expect(within(card).queryByLabelText("Accent")).not.toBe(active)
+  })
 })
 
 describe("Round 4 defect regressions", () => {
@@ -82,12 +126,12 @@ describe("Round 4 defect regressions", () => {
     expect(linkEvent.defaultPrevented).toBe(false)
     expect(document.activeElement).toBe(link)
 
-    const sw = screen.getByRole("switch", { name: "Steward texts" })
-    sw.focus()
-    const swEvent = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
-    sw.dispatchEvent(swEvent)
-    expect(swEvent.defaultPrevented).toBe(false)
-    expect(document.activeElement).toBe(sw)
+    const filtersBtn = screen.getByRole("button", { name: "Filters" })
+    filtersBtn.focus()
+    const filtersEvent = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+    filtersBtn.dispatchEvent(filtersEvent)
+    expect(filtersEvent.defaultPrevented).toBe(false)
+    expect(document.activeElement).toBe(filtersBtn)
 
     const addVariant = screen.getAllByRole("button", { name: "Add a variant" })[0]
     addVariant.focus()
@@ -149,6 +193,7 @@ describe("Round 4 defect regressions", () => {
     )
     draw(<Page />)
     await screen.findByRole("article", { name: "First" })
+    await openFilters()
     fireEvent.click(screen.getByRole("button", { name: /^Missing language/ }))
 
     const deSource = await source("First (DE)")
@@ -183,8 +228,10 @@ describe("Round 4 defect regressions", () => {
       ),
     )
     draw(<Page />)
+    await openFilters()
     await screen.findByRole("button", { name: /^Missing language/ })
     fireEvent.click(screen.getByRole("button", { name: /^Missing language/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }))
     await openItem("Second")
 
     const deSource = await source("Second (DE)")
@@ -310,6 +357,7 @@ describe("Round 4 defect regressions", () => {
     expect(within(article).queryByText("Not translated")).toBeNull()
     expect(within(article).getAllByText("Missing language").length).toBeGreaterThanOrEqual(2)
 
+    await openFilters()
     const serviceGroup = screen.getByRole("group", { name: "Service" })
     expect(within(serviceGroup).getByRole("button", { name: /SMP\s*2/ })).toBeTruthy()
     expect(within(serviceGroup).getByRole("button", { name: /Discord bot\s*1/ })).toBeTruthy()
@@ -429,5 +477,74 @@ describe("Round 5 closing review regressions", () => {
     secondRow.dispatchEvent(selectedEnter)
     expect(selectedEnter.defaultPrevented).toBe(true)
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Second (EN)" }))
+  })
+
+  it("keeps toolbar buttons, Visual/Source switch, and short-text actions keyboard reachable with roving tabIndex", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend(
+        listing([
+          text({
+            key: "a",
+            name: "First",
+            texts: { en: ["One"], de: ["one-de"] },
+            overrides: { en: ["Custom"] },
+            args: [{ name: "player", kind: "name", global: false, action: false }],
+          }),
+        ]),
+      ),
+    )
+    draw(<Page />)
+    const article = await openItem("First")
+    const toolbar = within(article).getAllByRole("toolbar")[0]
+    const insertButton = within(toolbar).getByRole("button", { name: "Insert value or building block" })
+    const previewButton = within(toolbar).getByRole("button", { name: "Preview" })
+    const sourceButton = within(toolbar).getByRole("button", { name: "Source" })
+    expect(insertButton.tabIndex).toBe(0)
+    expect(previewButton.tabIndex).toBe(0)
+    expect(sourceButton.tabIndex).toBe(0)
+
+    insertButton.focus()
+    fireEvent.keyDown(insertButton, { key: "ArrowRight" })
+    expect(document.activeElement).not.toBe(insertButton)
+
+    const addVariant = within(article).getAllByRole("button", { name: "Add a variant" })[0]
+    expect(addVariant.tabIndex).toBe(0)
+    const resetButton = within(article).getByRole("button", { name: "Reset to the packaged text" })
+    expect(resetButton.tabIndex).toBe(0)
+  })
+
+  it("closes inline completion on Escape without stealing focus to the search field, and opens list drawer on Escape at 768 px", async () => {
+    stubViewportWidth(768)
+    vi.stubGlobal(
+      "fetch",
+      backend(
+        listing([
+          text({
+            key: "a",
+            name: "First",
+            texts: { en: ["Hello"], de: ["Hallo"] },
+            args: [{ name: "player", kind: "name", global: false, action: false }],
+          }),
+        ]),
+      ),
+    )
+    draw(<Page />)
+    await screen.findByRole("article", { name: "First" })
+
+    const field = await source("First (EN)")
+    field.focus()
+    fireEvent.change(field, { target: { value: "Hello {", selectionStart: 7, selectionEnd: 7 } })
+    fireEvent.select(field, { target: { selectionStart: 7, selectionEnd: 7 } })
+    await screen.findByRole("listbox", { name: "Insert value or building block" })
+
+    fireEvent.keyDown(field, { key: "Escape" })
+    await waitFor(() => expect(screen.queryByRole("listbox", { name: "Insert value or building block" })).toBeNull())
+    expect(document.activeElement).toBe(field)
+
+    // Second Escape (no completion open) opens the 768 px list drawer and focuses search.
+    fireEvent.keyDown(field, { key: "Escape" })
+    const searchInput = await screen.findByRole("searchbox", { name: "Search the texts" })
+    await waitFor(() => expect(document.activeElement).toBe(searchInput))
   })
 })

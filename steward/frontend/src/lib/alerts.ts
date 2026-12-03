@@ -1,6 +1,5 @@
 import { pathMatches, resolveHref, type NavGroup } from "@/app/navigation"
-import { errorMessage, type Alert, type AlertLevel, type Alerts } from "@/lib/api"
-import { isInfraService } from "@/lib/services"
+import { errorMessage, type Alert, type AlertLevel, type Alerts, type Service } from "@/lib/api"
 import { message, type MessageRef } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 
@@ -68,16 +67,24 @@ export function worstAlertLevel(alerts: readonly Alert[]): OpenAlertLevel | unde
 
 const REDUNDANT_MISSING_TITLES = new Set(["alert.no-offsite", "alert.no-backup", "alert.no-dump"])
 
+/** Returns the non-redundant formatted detail lines of an alert, sentence-cased when a line starts lowercase. */
+export function alertDetailLines(alert: Alert): string[] {
+  const title = formatAlertMessage(alert.title)
+  const lines: string[] = []
+  for (const line of alert.detail) {
+    if (line.key === "alert.missing" && REDUNDANT_MISSING_TITLES.has(alert.title.key)) continue
+    const formatted = formatAlertMessage(line)
+    if (!formatted || formatted === title) continue
+    lines.push(line.key === "alert.missing" ? formatted[0].toUpperCase() + formatted.slice(1) : formatted)
+  }
+  return lines
+}
+
 /** Returns the headline and detail lines of one alert in plain readable text. */
 export function alertParts(alert: Alert): { title: string; detail?: string } {
   const title = formatAlertMessage(alert.title)
-  const firstDetail = alert.detail[0]
-  if (!firstDetail) return { title }
-  if (firstDetail.key === "alert.missing" && REDUNDANT_MISSING_TITLES.has(alert.title.key)) {
-    return { title }
-  }
-  const detail = formatAlertMessage(firstDetail)
-  return { title, detail: detail && detail !== title ? detail : undefined }
+  const [detail] = alertDetailLines(alert)
+  return { title, detail }
 }
 
 function ensurePeriod(text: string): string {
@@ -97,10 +104,45 @@ export function alertAccessibleSummary(alerts: readonly Alert[]): string {
 
 /**
  * Maps an open alert to the sidebar navigation entry ID that leads to its target page.
- * Services without their own sidebar link route to `system` for infrastructure services and `network` otherwise.
+ * Uses the structured `alert.target` so sidebar dots attribute to the exact service or `/system` without flagging Network.
  */
-export function navEntryIdForAlert(alert: Alert, groups: readonly NavGroup[]): string | null {
+export function navEntryIdForAlert(
+  alert: Alert,
+  groups: readonly NavGroup[],
+  services?: readonly Pick<Service, "service" | "group">[],
+): string | null {
+  if (alert.target) {
+    switch (alert.target.kind) {
+      case "service": {
+        const id = alert.target.id
+        if (id) {
+          for (const group of groups) {
+            for (const entry of group.entries) {
+              if (entry.service === id) return entry.id
+            }
+          }
+          const matched = services?.find((row) => row.service === id)
+          if (matched?.group === "infrastructure") return "system"
+        }
+        return "overview"
+      }
+      case "system":
+        return "system"
+      case "backups":
+      case "updates":
+        return "operations"
+      case "network":
+        return "network"
+      case "payments":
+        return "payments"
+      case "users":
+        return "users"
+      case "overview":
+        return "overview"
+    }
+  }
   const path = alert.path || "/"
+  if (path === "/backups" || path === "/updates") return "operations"
   let best: string | null = null
   let longest = -1
   for (const group of groups) {
@@ -113,10 +155,11 @@ export function navEntryIdForAlert(alert: Alert, groups: readonly NavGroup[]): s
     }
   }
   if (best) return best
-  if (path === "/") return "overview"
+  if (path === "/" || path === "/overview") return "overview"
   if (path.startsWith("/services/")) {
     const service = decodeURIComponent(path.slice("/services/".length).split("/")[0] ?? "")
-    return isInfraService(service) ? "system" : "network"
+    const matched = services?.find((row) => row.service === service)
+    return matched?.group === "infrastructure" ? "system" : "overview"
   }
   return "journal"
 }
@@ -126,9 +169,10 @@ export function alertsForNavEntry(
   entryId: string,
   alerts: readonly Alert[] | undefined,
   groups: readonly NavGroup[],
+  services?: readonly Pick<Service, "service" | "group">[],
 ): Alert[] {
   if (!alerts || alerts.length === 0) return []
-  return deduplicateAlerts(alerts).filter((alert) => navEntryIdForAlert(alert, groups) === entryId)
+  return deduplicateAlerts(alerts).filter((alert) => navEntryIdForAlert(alert, groups, services) === entryId)
 }
 
 /** Returns all deduplicated open alerts for a specific service row or service page. */

@@ -17,15 +17,17 @@ public final class AccessRoutes {
             final AccessApi access,
             final PackExemptionApi packExemptions) {
         cfg.routes.get("/api/people", roster::people, Gate.KEY_HELD);
+        cfg.routes.get("/api/people/{id}", roster::person, Gate.KEY_HELD);
         cfg.routes.get("/api/people/{id}/grants", roster::grants, Gate.KEY_HELD);
         cfg.routes.get("/api/people/{id}/payments", roster::paymentsOf, Gate.KEY_HELD);
         cfg.routes.get("/api/payments", roster::payments, Gate.KEY_HELD);
+        cfg.routes.post("/api/payments/cancel", access::cancelPayment, Gate.KEY_FRESH, Unjournaled.IN_THE_CHANGE);
         cfg.routes.get("/api/payments/open", roster::openPayments, Gate.KEY_HELD);
         cfg.routes.get("/api/journal", roster::journal, Gate.KEY_HELD);
 
         // Each route writes one request into the bot's inbox, and the bot carries it out; see AccessApi.
         cfg.routes.post("/api/access/grant", access::grant, Gate.KEY_FRESH, Unjournaled.IN_THE_CHANGE);
-        cfg.routes.post("/api/access/revoke", access::revoke, Gate.KEY_HELD, Unjournaled.IN_THE_CHANGE);
+        cfg.routes.post("/api/access/revoke", access::revoke, Gate.KEY_FRESH, Unjournaled.IN_THE_CHANGE);
         cfg.routes.post("/api/access/unlink", access::unlink, Gate.KEY_FRESH, Unjournaled.IN_THE_CHANGE);
         cfg.routes.post("/api/access/settle", access::settle, Gate.KEY_FRESH, Unjournaled.IN_THE_CHANGE);
         cfg.routes.post("/api/people/{id}/playtime", access::playtime, Gate.KEY_HELD, Unjournaled.IN_THE_CHANGE);

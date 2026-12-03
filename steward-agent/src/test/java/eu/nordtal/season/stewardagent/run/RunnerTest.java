@@ -18,8 +18,8 @@ import eu.nordtal.season.database.update.UpdateStatus;
 import eu.nordtal.season.internalapi.agent.SnapshotResult;
 import eu.nordtal.season.settings.Database;
 import eu.nordtal.season.settings.DatabaseSpec;
+import eu.nordtal.season.settings.network.BackupSpec;
 import eu.nordtal.season.stewardagent.config.RunSpec;
-import eu.nordtal.season.stewardagent.config.RunSpec.BackupSpec;
 import eu.nordtal.season.stewardagent.schema.Schema;
 import java.time.Duration;
 import java.time.Instant;
@@ -275,7 +275,7 @@ class RunnerTest {
         assertEquals(UpdateStatus.DONE, outcome.status(), steps().toString());
         assertEquals(
                 List.of(
-                        "prune:" + defaults().backup().retention().daily(),
+                        "prune:" + backupDefaults().retention().daily(),
                         "room:4",
                         "dump",
                         "stop:smp-container",
@@ -283,7 +283,7 @@ class RunnerTest {
                         "backup:nordtal-s2_mc-smp-plugins",
                         "backup:nordtal-s2_mc-hunger-games",
                         "backup:nordtal-s2_mc-hunger-games-plugins",
-                        "prune:" + defaults().backup().retention().daily(),
+                        "prune:" + backupDefaults().retention().daily(),
                         "start:smp-container"),
                 containers.calls);
         assertEquals(List.of("smp"), directory.find(request.id()).orElseThrow().moving());
@@ -313,7 +313,7 @@ class RunnerTest {
         final Outcome outcome = runner.run(request, progress::add);
 
         assertEquals(UpdateStatus.FAILED, outcome.status(), steps().toString());
-        assertEquals(List.of("prune:" + defaults().backup().retention().daily(), "room:4"), containers.calls);
+        assertEquals(List.of("prune:" + backupDefaults().retention().daily(), "room:4"), containers.calls);
         assertEquals(List.of("PRUNE DONE", "ROOM_CHECK FAILED NO_ROOM"), steps(request.id()));
         assertEquals(List.of(RunStage.PLANNED), progress, "its steps are shown under a stage");
     }
@@ -348,7 +348,7 @@ class RunnerTest {
         assertEquals(UpdateStatus.DONE, outcome.status(), steps().toString());
         final int started = containers.calls.indexOf("start:smp-container");
         final int copied = containers.calls.indexOf(
-                "offsite:" + defaults().backup().retention().daily());
+                "offsite:" + backupDefaults().retention().daily());
         assertTrue(started >= 0 && copied > started, "the upload must not keep the servers down: " + containers.calls);
         assertTrue(
                 steps(request.id()).contains("OFFSITE_COPY DONE"),
@@ -684,18 +684,10 @@ class RunnerTest {
     }
 
     private static RunSpec defaults() {
-        return new RunSpec() {
+        return new RunSpec() {};
+    }
 
-            @Override
-            public BackupSpec backup() {
-                return new BackupSpec() {
-
-                    @Override
-                    public RetentionSpec retention() {
-                        return new RetentionSpec() {};
-                    }
-                };
-            }
-        };
+    private static BackupSpec backupDefaults() {
+        return eu.nordtal.season.spec.Specs.createDefault(BackupSpec.class);
     }
 }

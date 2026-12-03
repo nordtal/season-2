@@ -12,7 +12,7 @@ import org.jdbi.v3.core.mapper.RowMapper;
 import org.jdbi.v3.core.statement.StatementContext;
 import org.jspecify.annotations.Nullable;
 
-/** Maps a row of {@link PersonDao#people(int)}, reading timestamps through {@link OffsetDateTime}. */
+/** Maps a row of {@link PersonDao#people(int, OffsetDateTime)}, reading timestamps through {@link OffsetDateTime}. */
 public final class PersonMapper implements RowMapper<Person> {
 
     @Override

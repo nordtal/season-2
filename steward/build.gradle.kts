@@ -382,9 +382,6 @@ dependencies {
     testImplementation(testFixtures(project(":steward-agent")))
     testImplementation(libs.cbor)
 
-    // ConfigFilesOwnershipTest needs a file owned by another user, which only an in-memory filesystem gives.
-    testImplementation(libs.jimfs)
-
     compileOnly(libs.lombok)
     annotationProcessor(libs.lombok)
     testCompileOnly(libs.lombok)

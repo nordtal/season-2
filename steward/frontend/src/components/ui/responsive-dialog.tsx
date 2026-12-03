@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import { useIsMobile } from "@/hooks/use-mobile"
+import { useTier } from "@/lib/viewport"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -46,7 +46,7 @@ export function ResponsiveDialog({ children, ...props }: React.ComponentProps<ty
   /**
    * Crossing the breakpoint while the dialog is open swaps the root, which remounts the dialog.
    */
-  const sheet = useIsMobile()
+  const sheet = useTier() === "phone"
   const Root = sheet ? Drawer : Dialog
 
   return (
@@ -61,10 +61,12 @@ export function ResponsiveDialogTrigger(props: React.ComponentProps<typeof Dialo
   return <Trigger {...props} />
 }
 
-export function ResponsiveDialogContent({ showCloseButton, ...props }: React.ComponentProps<typeof DialogContent>) {
-  /** A sheet closes by flicking it away or tapping the overlay, so it has no close button. */
+export function ResponsiveDialogContent({
+  showCloseButton = true,
+  ...props
+}: React.ComponentProps<typeof DialogContent>) {
   if (useSheet()) {
-    return <DrawerContent {...props} />
+    return <DrawerContent showCloseButton={showCloseButton} {...props} />
   }
   return <DialogContent showCloseButton={showCloseButton} {...props} />
 }
@@ -98,7 +100,7 @@ export function ResponsiveDialogClose(props: React.ComponentProps<typeof DialogC
 
 /** Flicking the sheet away answers no, like a click on the dialog's overlay. */
 export function ResponsiveAlertDialog({ children, ...props }: React.ComponentProps<typeof AlertDialog>) {
-  const sheet = useIsMobile()
+  const sheet = useTier() === "phone"
   const Root = sheet ? Drawer : AlertDialog
 
   return (

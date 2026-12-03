@@ -40,10 +40,17 @@ public record Environment(String prefix, String main, Function<String, @Nullable
 
     /** Overrides {@code values} wherever a variable is set. A network-wide group takes none. */
     List<String> applyTo(final Group<?> group, final Object values) {
+        return applyDetailed(group, values).stream()
+                .map(EnvOverlay.Applied::path)
+                .toList();
+    }
+
+    /** Overrides {@code values} and returns each applied variable with its non-secret JSON value. */
+    List<EnvOverlay.Applied> applyDetailed(final Group<?> group, final Object values) {
         if (group.network()) {
             return List.of();
         }
         return EnvOverlay.forSpec(group.spec(), prefixOf(group.name()), variables, SpecJson.GSON)
-                .applyTo(values);
+                .applyDetailed(values, SpecJson.secrets(group.spec()));
     }
 }

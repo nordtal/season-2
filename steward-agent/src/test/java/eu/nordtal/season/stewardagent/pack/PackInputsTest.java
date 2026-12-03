@@ -4,11 +4,23 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import eu.nordtal.season.messages.AdminBlock;
+import eu.nordtal.season.messages.Messages;
+import eu.nordtal.season.messages.Tone;
+import eu.nordtal.season.messages.context.MessageEnvironment;
+import eu.nordtal.season.messages.context.NetworkContext;
+import eu.nordtal.season.messages.context.SeasonContext;
+import eu.nordtal.season.messages.document.Document;
+import eu.nordtal.season.packbuilder.json.Json;
+import eu.nordtal.season.packbuilder.wheel.WheelPack;
 import eu.nordtal.season.settings.MemorySettingStore;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.ZoneId;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -78,5 +90,26 @@ class PackInputsTest {
 
         assertFalse(after.drawsSame(before));
         assertTrue(after.drawsSame(after));
+    }
+
+    @Test
+    void expandSpinButtonResolvesAdminBlocksAndEnvironmentGlobals() {
+        final Messages messages = Messages.load(
+                        PackInputsTest.class.getClassLoader(), List.of("messages/terms"), Locale.ENGLISH, Locale.GERMAN)
+                .within(MessageEnvironment.of(
+                        "smp",
+                        new SeasonContext(9, "Season 9"),
+                        new NetworkContext("Nordtal", "play.nordtal.eu", "discord.gg/test"),
+                        ZoneId.of("Europe/Berlin"),
+                        Tone::hex));
+        messages.adminBlocks(List.of(new AdminBlock(
+                "snippets.spin", "Spin", List.of(), Map.of("en", "Spin {season.name}", "de", "Dreh {season.name}"))));
+        final Document wheel = Document.decode("""
+                {"parts":[{"type":"TEXT","slot":"spin-button","lines":[{"text":{"en":"{@snippets.spin}","de":"{@snippets.spin}"}}]}]}""");
+
+        final Document expanded = PackInputs.expandSpinButton(wheel, messages);
+        assertEquals(
+                Map.of("de", "Dreh Season 9", "en", "Spin Season 9"),
+                WheelPack.labels(Json.parse(expanded.json().getBytes(StandardCharsets.UTF_8))));
     }
 }

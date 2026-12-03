@@ -65,6 +65,23 @@ class SeasonApiTest extends WebTestSupport {
     }
 
     @Test
+    void enablingMaintenanceRequiresStepUpWhileDisablingDoesNot() throws Exception {
+        try {
+            assertEquals(204, delete(http, "/api/step-up").statusCode());
+            assertEquals(403, post("/api/season/maintenance", "{\"on\":true}").statusCode());
+
+            holdTheKey(http, authenticator);
+            assertEquals(200, post("/api/season/maintenance", "{\"on\":true}").statusCode());
+
+            assertEquals(204, delete(http, "/api/step-up").statusCode());
+            assertEquals(200, post("/api/season/maintenance", "{\"on\":false}").statusCode());
+        } finally {
+            holdTheKey(http, authenticator);
+            post("/api/season/maintenance", "{\"on\":false}");
+        }
+    }
+
+    @Test
     void aSwitchIsARunWithItsReason() throws Exception {
         final SeasonMode active = data.season().state().mode();
         assertEquals(400, post("/api/season/switch", "{}").statusCode());

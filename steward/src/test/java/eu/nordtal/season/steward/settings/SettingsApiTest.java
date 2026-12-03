@@ -2,6 +2,7 @@ package eu.nordtal.season.steward.settings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonElement;
@@ -18,6 +19,7 @@ import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.settings.Environment;
 import eu.nordtal.season.settings.Group;
 import eu.nordtal.season.settings.MemorySettingStore;
+import eu.nordtal.season.settings.network.NetworkSettings;
 import eu.nordtal.season.steward.ErrorHandlers;
 import eu.nordtal.season.steward.WireJson;
 import eu.nordtal.season.steward.config.WebSpec;
@@ -34,6 +36,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -130,7 +133,7 @@ class SettingsApiTest {
     }
 
     @Test
-    void theSettingsApiMasksTheDiscordSignInSecretAndTheGitHubToken() throws Exception {
+    void deployOnlySecretsAreAbsentFromPublishedSettingsGroups() throws Exception {
         store.settings("steward").load(Group.of("web", WebSpec.class));
         store.set("steward", "web", "discord.client-secret", "stored-discord-secret");
         store.settings("steward-agent").load(AgentSettings.runsGroup());
@@ -141,22 +144,160 @@ class SettingsApiTest {
         final HttpResponse<String> webAnswer = read("steward", "web");
         assertEquals(200, webAnswer.statusCode());
         assertFalse(webAnswer.body().contains("stored-discord-secret"), webAnswer.body());
-        final JsonObject discordSecret = entryOf(webAnswer.body(), "discord.client-secret");
-        assertTrue(discordSecret.get("secret").getAsBoolean());
-        assertFalse(discordSecret.get("editable").getAsBoolean());
-        assertNoValue(discordSecret);
+        assertFalse(webAnswer.body().contains("\"discord.client-secret\""), webAnswer.body());
 
         final HttpResponse<String> runsAnswer = read("steward-agent", "runs");
         assertEquals(200, runsAnswer.statusCode());
         assertFalse(runsAnswer.body().contains("stored-github-token"), runsAnswer.body());
-        final JsonObject githubToken = entryOf(runsAnswer.body(), "github-token");
-        assertTrue(githubToken.get("secret").getAsBoolean());
-        assertFalse(githubToken.get("editable").getAsBoolean());
-        assertNoValue(githubToken);
+        assertFalse(runsAnswer.body().contains("\"github-token\""), runsAnswer.body());
     }
 
-    private void startServer() {
-        final SettingsApi api = new SettingsApi(
+    @Test
+    void theGroupListCarriesEachChangedValueByItsPathAndNoSecret() throws Exception {
+        store.settings("smp").load(EXAMPLE);
+        store.set("smp", "example", "motd", "Hi");
+        store.set("smp", "example", "token", "stored-token");
+        store.settings("steward").load(Group.of("web", WebSpec.class));
+
+        final Map<String, Map<String, JsonElement>> overrides = api().summaries().stream()
+                .collect(Collectors.toMap(SettingsDocument.Location::path, SettingsDocument.Location::overrides));
+
+        assertEquals(Map.of("motd", JsonParser.parseString("\"Hi\"")), overrides.get("smp/example"));
+        assertEquals(Map.of(), overrides.get("steward/web"));
+    }
+
+    @Test
+    void theGroupListCarriesEnvironmentPinnedPathsFromPublisherAndConsumers() throws Exception {
+        store.settings(
+                        "smp",
+                        Environment.of("NORDTAL").withMain("example").reading(Map.of("NORDTAL_MAX_PLAYERS", "5")::get))
+                .load(EXAMPLE);
+        store.reportConsumer("smp", "example", "proxy", List.of("motd"));
+
+        final Map<String, List<String>> env = api().summaries().stream()
+                .collect(Collectors.toMap(SettingsDocument.Location::path, SettingsDocument.Location::environment));
+
+        assertEquals(List.of("max-players", "motd"), env.get("smp/example"));
+    }
+
+    @Test
+    void liveVersionsChangeWhenSecretRowOrConsumerEnvironmentLockChanges() throws Exception {
+        store.settings("smp").load(EXAMPLE);
+        final SettingsApi api = api();
+
+        final List<SettingsApi.GroupVersion> baseline = api.liveVersions();
+        final List<SettingsDocument.Location> baselineSummaries = api.summaries();
+
+        store.set("smp", "example", "token", "secret-v1");
+        final List<SettingsApi.GroupVersion> afterSecret = api.liveVersions();
+        assertEquals(baselineSummaries, api.summaries(), "summaries omit secret rows");
+        assertNotEquals(baseline, afterSecret, "live version changes when a secret row changes");
+
+        store.set("smp", "example", "token", "secret-v2");
+        final List<SettingsApi.GroupVersion> afterSecretUpdate = api.liveVersions();
+        assertNotEquals(afterSecret, afterSecretUpdate, "live version changes when a secret row updates");
+
+        store.reportConsumer("smp", "example", "proxy", List.of("max-players"));
+        final List<SettingsApi.GroupVersion> afterConsumerEnv = api.liveVersions();
+        assertNotEquals(afterSecretUpdate, afterConsumerEnv, "live version changes when a consumer env lock changes");
+        assertEquals(List.of("max-players"), afterConsumerEnv.getFirst().environment());
+    }
+
+    @Test
+    void batchSaveCommitsAtomicallyAndRollsBackOnRevisionConflict() throws Exception {
+        store.settings("smp").load(EXAMPLE);
+        store.settings("steward").load(Group.of("web", WebSpec.class));
+        final String smpRev = SettingsDocument.revisionOf(store.overrides(List.of("smp")));
+        final String webRev = SettingsDocument.revisionOf(store.overrides(List.of("steward")));
+
+        startServer();
+
+        final String conflictBody = "{\"groups\":["
+                + "{\"service\":\"smp\",\"name\":\"example\",\"revision\":\"" + smpRev
+                + "\",\"changes\":{\"motd\":\"Hi\"}},"
+                + "{\"service\":\"steward\",\"name\":\"web\",\"revision\":\"stale\",\"changes\":{\"session-days\":14}}"
+                + "]}";
+        final HttpResponse<String> conflict = putBatch(conflictBody);
+        assertEquals(409, conflict.statusCode());
+        assertEquals(List.of(), store.overrides(List.of("smp")), "first group rolled back on second conflict");
+
+        final String okBody = "{\"groups\":["
+                + "{\"service\":\"smp\",\"name\":\"example\",\"revision\":\"" + smpRev
+                + "\",\"changes\":{\"motd\":\"Hi\"}},"
+                + "{\"service\":\"steward\",\"name\":\"web\",\"revision\":\"" + webRev
+                + "\",\"changes\":{\"session-days\":14}}"
+                + "]}";
+        final HttpResponse<String> ok = putBatch(okBody);
+        assertEquals(200, ok.statusCode(), ok.body());
+        assertEquals(1, store.overrides(List.of("smp")).size());
+        assertEquals(1, store.overrides(List.of("steward")).size());
+    }
+
+    @Test
+    void aBatchRefusalNamesTheGroupItRefused() throws Exception {
+        store.settings("smp").load(EXAMPLE);
+        store.settings("steward").load(Group.of("web", WebSpec.class));
+        final String smpRev = SettingsDocument.revisionOf(store.overrides(List.of("smp")));
+        final String webRev = SettingsDocument.revisionOf(store.overrides(List.of("steward")));
+
+        startServer();
+
+        final HttpResponse<String> answer = putBatch("{\"groups\":["
+                + "{\"service\":\"smp\",\"name\":\"example\",\"revision\":\"" + smpRev
+                + "\",\"changes\":{\"motd\":\"Hi\"}},"
+                + "{\"service\":\"steward\",\"name\":\"web\",\"revision\":\"" + webRev
+                + "\",\"changes\":{\"session-days\":0}}"
+                + "]}");
+
+        assertEquals(422, answer.statusCode(), answer.body());
+        final JsonObject body = JsonParser.parseString(answer.body()).getAsJsonObject();
+        assertEquals("steward/web", body.get("group").getAsString(), answer.body());
+        assertEquals(
+                "session-days", body.getAsJsonObject("refusal").get("setting").getAsString());
+    }
+
+    @Test
+    void aBatchRefusalFromACustomValidatorNamesTheGroupAndLeavesTheOtherDraftUnwritten() throws Exception {
+        store.settings("smp").load(EXAMPLE);
+        store.settings("steward").load(NetworkSettings.LANGUAGE_AND_TIME);
+        final String revision = SettingsDocument.revisionOf(List.of());
+        startServer();
+
+        final HttpResponse<String> answer = putBatch("""
+                {"groups":[
+                  {"service":"smp","name":"example","revision":"%s","changes":{"motd":"Hi"}},
+                  {"service":"network","name":"language-and-time","revision":"%s",
+                   "changes":{"default-time-zone":"Invalid/Zone"}}
+                ]}
+                """.formatted(revision, revision));
+
+        assertEquals(422, answer.statusCode(), answer.body());
+        final JsonObject body = JsonParser.parseString(answer.body()).getAsJsonObject();
+        assertEquals("network/language-and-time", body.get("group").getAsString());
+        assertTrue(body.get("error").getAsString().contains("Invalid/Zone"));
+        assertTrue(store.overrides(List.of("smp", "network")).isEmpty());
+    }
+
+    @Test
+    void aBatchSaveRejectsDuplicateGroups() throws Exception {
+        store.settings("smp").load(EXAMPLE);
+        final String smpRev = SettingsDocument.revisionOf(store.overrides(List.of("smp")));
+
+        startServer();
+
+        final HttpResponse<String> answer = putBatch("{\"groups\":["
+                + "{\"service\":\"smp\",\"name\":\"example\",\"revision\":\"" + smpRev
+                + "\",\"changes\":{\"motd\":\"First\"}},"
+                + "{\"service\":\"smp\",\"name\":\"example\",\"revision\":\"" + smpRev
+                + "\",\"changes\":{\"motd\":\"Second\"}}"
+                + "]}");
+
+        assertEquals(400, answer.statusCode(), answer.body());
+        assertEquals(List.of(), store.overrides(List.of("smp")));
+    }
+
+    private SettingsApi api() {
+        return new SettingsApi(
                 store,
                 new AgentClient(new InternalClient(AgentWire.SERVICE, "http://127.0.0.1:1", "", Duration.ofSeconds(1))),
                 unread(),
@@ -164,14 +305,29 @@ class SettingsApiTest {
                     asked.add(service);
                     return verdict;
                 });
+    }
+
+    private void startServer() {
+        final SettingsApi api = api();
         web = Javalin.create(cfg -> {
                     cfg.jsonMapper(new JavalinGson(WireJson.gson(), true));
                     cfg.startup.showJavalinBanner = false;
                     ErrorHandlers.install(cfg, WebTexts.load().messages(), Messages.load("messages/database"));
                     cfg.routes.get("/settings/{service}/{name}", api::one);
                     cfg.routes.post("/settings/{service}/{name}", ctx -> api.save(ctx, Actor.STEWARD));
+                    cfg.routes.put(
+                            "/settings", ctx -> ctx.json(api.saveBatch(api.parseBatch(ctx.body()), Actor.STEWARD)));
                 })
                 .start("127.0.0.1", 0);
+    }
+
+    private HttpResponse<String> putBatch(final String body) throws Exception {
+        return HttpClient.newHttpClient()
+                .send(
+                        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + web.port() + "/settings"))
+                                .PUT(HttpRequest.BodyPublishers.ofString(body))
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> read(final String service, final String name) throws Exception {
@@ -182,22 +338,6 @@ class SettingsApiTest {
                                 .GET()
                                 .build(),
                         HttpResponse.BodyHandlers.ofString());
-    }
-
-    private static JsonObject entryOf(final String body, final String path) {
-        for (final JsonElement element :
-                JsonParser.parseString(body).getAsJsonObject().getAsJsonArray("entries")) {
-            final JsonObject entry = element.getAsJsonObject();
-            if (path.equals(entry.get("path").getAsString())) {
-                return entry;
-            }
-        }
-        throw new AssertionError("No entry for path " + path + " in " + body);
-    }
-
-    private static void assertNoValue(final JsonObject entry) {
-        final JsonElement value = entry.get("value");
-        assertTrue(value == null || value.isJsonNull(), "expected masked value, got " + value);
     }
 
     private HttpResponse<String> save(final String changes) throws Exception {

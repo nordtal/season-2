@@ -65,19 +65,7 @@ public sealed interface JournalDetail {
         if (detail != null) {
             return detail.line();
         }
-        return switch (action) {
-            case ADMIN_ROOT -> TEXTS.journal().adminRoot();
-            case GRANT_ADMIN -> TEXTS.journal().grantAdmin();
-            case ENFORCE_PACK -> TEXTS.journal().enforcePack();
-            case EXEMPT_PACK -> TEXTS.journal().exemptPack();
-            case LINK -> TEXTS.journal().link();
-            case ADD_AUTHENTICATOR -> TEXTS.journal().addAuthenticator();
-            case WEB_PUSH_SUBSCRIBE -> TEXTS.journal().webPushSubscribe();
-            case WEB_PUSH_UNSUBSCRIBE -> TEXTS.journal().webPushUnsubscribe();
-            case START_GAME -> TEXTS.journal().startGame();
-            case LINK_CODES_EXHAUSTED -> TEXTS.journal().linkCodesExhausted();
-            default -> TEXTS.journal().action(action);
-        };
+        return JournalLines.withoutDetail(action);
     }
 
     record AccessGranted(int days, Instant until) implements JournalDetail {
@@ -193,19 +181,39 @@ public sealed interface JournalDetail {
             int days,
             int ordered,
             @Nullable Money received,
-            Money donation)
+            Money donation,
+            @Nullable String note)
             implements JournalDetail {
+        public Settled(
+                final UUID payment,
+                final String reference,
+                final PaymentMatch matched,
+                final int days,
+                final int ordered,
+                final @Nullable Money received,
+                final Money donation) {
+            this(payment, reference, matched, days, ordered, received, donation, null);
+        }
+
         @Override
         public MessageRef line() {
-            return received == null
-                    ? TEXTS.journal().settleByHand(reference, days, ordered, donation)
-                    : TEXTS.journal().settle(reference, matched, days, ordered, received, donation);
+            return JournalLines.settled(this);
         }
 
         @Override
         public void insert(final Handle handle, final UUID entry) {
-            row(handle, "journal_booking", entry, "days", days, "donation_cents", donation.minor());
+            JournalRows.booking(handle, entry, days, donation.minor(), note);
         }
+    }
+
+    record PaymentCancelled(UUID payment, String reference) implements JournalDetail {
+        @Override
+        public MessageRef line() {
+            return TEXTS.journal().cancelPayment(reference);
+        }
+
+        @Override
+        public void insert(final Handle handle, final UUID entry) {}
     }
 
     /** The values of a change of the launch date, maintenance or the game mode, in {@link SeasonDetail}. */
@@ -372,7 +380,6 @@ public sealed interface JournalDetail {
         }
     }
 
-    /** A plugin removal. */
     record PluginRemoved(Long run, String service, String artifact) implements JournalDetail {
         @Override
         public MessageRef line() {
@@ -431,6 +438,57 @@ public sealed interface JournalDetail {
         @Override
         public void insert(final Handle handle, final UUID entry) {
             row(handle, "journal_backup", entry, "archive", archive, "size_bytes", bytes);
+        }
+    }
+
+    record BackupAccountConnected(String email, String folderName) implements JournalDetail {
+        @Override
+        public MessageRef line() {
+            return TEXTS.journal().connectBackupAccount(email, folderName);
+        }
+
+        @Override
+        public void insert(final Handle handle, final UUID entry) {
+            row(handle, "journal_backup_destination", entry, "email", email, "folder_name", folderName);
+        }
+    }
+
+    record BackupAccountDisconnected(String email) implements JournalDetail {
+        @Override
+        public MessageRef line() {
+            return TEXTS.journal().disconnectBackupAccount(email);
+        }
+
+        @Override
+        public void insert(final Handle handle, final UUID entry) {
+            row(handle, "journal_backup_destination", entry, "email", email);
+        }
+    }
+
+    record BackupAccountChosen(String series, @Nullable String email) implements JournalDetail {
+        @Override
+        public MessageRef line() {
+            final var known = AdminTexts.Journal.BackupSeries.from(series);
+            return email == null
+                    ? TEXTS.journal().clearBackupAccount(known)
+                    : TEXTS.journal().chooseBackupAccount(known, email);
+        }
+
+        @Override
+        public void insert(final Handle handle, final UUID entry) {
+            row(handle, "journal_backup_destination", entry, "series", series, "email", email);
+        }
+    }
+
+    record RecoveryFileDownloaded(String series, String email) implements JournalDetail {
+        @Override
+        public MessageRef line() {
+            return TEXTS.journal().downloadRecoveryFile(AdminTexts.Journal.BackupSeries.from(series), email);
+        }
+
+        @Override
+        public void insert(final Handle handle, final UUID entry) {
+            row(handle, "journal_backup_destination", entry, "series", series, "email", email);
         }
     }
 

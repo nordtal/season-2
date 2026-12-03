@@ -31,7 +31,7 @@ public interface NpcDialogueSpec {
     }
 
     @Order(3)
-    @Name("End distance (blocks)")
+    @Name("End distance")
     @Key("end-distance")
     @Positive
     @Explain("A dialogue ends once the player walks this far beyond where they stood when it began.")
@@ -40,7 +40,7 @@ public interface NpcDialogueSpec {
     }
 
     @Order(4)
-    @Name("End angle (degrees)")
+    @Name("End angle")
     @Key("end-angle")
     @Positive
     @Explain("A dialogue ends once the player turns this far away from the NPC.")

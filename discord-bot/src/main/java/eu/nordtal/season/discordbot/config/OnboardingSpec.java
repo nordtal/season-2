@@ -22,7 +22,7 @@ public interface OnboardingSpec {
     @Name("Choose channel")
     @Key("channel")
     @Explain("Only members without a region see it. Its message is in English.")
-    @Refers(value = Refers.To.DISCORD_CHANNEL, optional = true)
+    @Refers(value = Refers.To.DISCORD_TEXT_CHANNEL, optional = true)
     default String channel() {
         return "";
     }
@@ -32,7 +32,7 @@ public interface OnboardingSpec {
     @Name("Change channel")
     @Key("change-language-channel")
     @Explain("Locked members do not see it. The bot posts its message here in English.")
-    @Refers(value = Refers.To.DISCORD_CHANNEL, optional = true)
+    @Refers(value = Refers.To.DISCORD_TEXT_CHANNEL, optional = true)
     default String changeChannel() {
         return "";
     }
@@ -50,6 +50,7 @@ public interface OnboardingSpec {
     @Name("Lock role")
     @Key("lock-role")
     @NoExplanationNeeded
+    @Refers(Refers.To.DISCORD_ROLE)
     default String lockRole() {
         return "Onboarding";
     }

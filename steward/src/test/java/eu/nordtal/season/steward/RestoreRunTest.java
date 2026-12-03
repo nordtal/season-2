@@ -35,8 +35,8 @@ class RestoreRunTest extends WebTestSupport {
     }
 
     @Test
-    void aVolumeArchiveConfirmedByItsVolumeIsARestoreRunNamingIt() throws Exception {
-        final HttpResponse<String> asked = restore(ARCHIVE, "nordtal-s2_mc-smp");
+    void aVolumeArchiveConfirmedByItsDisplayNameIsARestoreRunNamingIt() throws Exception {
+        final HttpResponse<String> asked = restore(ARCHIVE, "SMP");
 
         assertEquals(202, asked.statusCode(), asked.body());
         assertEquals(
@@ -44,6 +44,20 @@ class RestoreRunTest extends WebTestSupport {
                 count("select count(*) from steward_inbox join steward_restore on request = id"
                         + " where kind = 'RESTORE' and status = 'PENDING'"
                         + " and archive = '" + ARCHIVE + "' and actor_id = '1'"));
+    }
+
+    @Test
+    void aFailedRestoreNamesItsArchiveAndStillRequiresRestoreConfirmation() throws Exception {
+        final HttpResponse<String> original = restore(ARCHIVE, "nordtal-s2_mc-smp");
+        assertEquals(202, original.statusCode(), original.body());
+        final long id =
+                GSON.fromJson(original.body(), JsonObject.class).get("id").getAsLong();
+        sql("update steward_inbox set status = 'FAILED', started = now(), finished = now(), stage = 'FAILED'"
+                + " where id = " + id);
+
+        final JsonObject run = GSON.fromJson(get("/api/updates/" + id).body(), JsonObject.class);
+        assertEquals(ARCHIVE, run.get("restoreArchive").getAsString());
+        assertEquals(409, post("/api/updates/" + id + "/retry", "").statusCode());
     }
 
     @Test

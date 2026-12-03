@@ -26,9 +26,12 @@ Then open http://localhost:5173. The page is already signed in.
 - **psql**: `docker compose exec postgres psql -U postgres`. The preview's database is the newest
   `test_<n>`.
 
+Compose passes `buildLogicDir` for the included Gradle build. Its inputs link back to the checkout
+while its outputs and Gradle metadata stay in the `build` volume.
+
 The preview signs in as an invented admin whose key counts as freshly held, so step-up dialogs pass.
 The stand-in agent shows the services of `compose.yml`, and none of them run. Nothing reaches
 Discord, bunq or a Docker daemon. `StewardPreview` in the steward tests holds the details.
 
 The build writes only into volumes, so the checkout's own `build/` and `node_modules/` stay those
-of the host. `STEWARD_UI_PORT` and `STEWARD_UI_POSTGRES_PORT` move the published ports.
+of the host. `STEWARD_UI_PORT`, `STEWARD_UI_PREVIEW_PORT` and `STEWARD_UI_POSTGRES_PORT` move the published ports.

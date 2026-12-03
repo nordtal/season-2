@@ -11,8 +11,8 @@ import eu.nordtal.season.internalapi.agent.Retention;
 import eu.nordtal.season.internalapi.agent.SnapshotResult;
 import eu.nordtal.season.internalapi.agent.Topology;
 import eu.nordtal.season.settings.PackState;
+import eu.nordtal.season.settings.network.BackupSpec;
 import eu.nordtal.season.stewardagent.apply.ApplyResult;
-import eu.nordtal.season.stewardagent.config.RunSpec.BackupSpec;
 import eu.nordtal.season.stewardagent.plan.UpdatePlan;
 import eu.nordtal.season.stewardagent.plan.Work;
 import eu.nordtal.season.stewardagent.schema.Schema;
@@ -80,7 +80,7 @@ final class Kinds {
         // Held services are removed first, since starting one to verify it is what the hold forbids.
         final List<String> holds = runner.held();
         final AgentWire.Topology topology = runner.topology();
-        final UpdatePlan plan = Runs.resolve(runner.config, topology, runner.plugins)
+        final UpdatePlan plan = Runs.resolve(runner.config, runner.environment, topology, runner.plugins)
                 .onlyServices(scope)
                 .withoutServices(holds);
         final Work planned = ForeignImages.withImages(Work.of(plan), images, topology, scope)
@@ -297,7 +297,8 @@ final class Kinds {
                 log.warn("migration not run: cause={}", migrated.message());
                 throw new Run.Abort();
             }
-            final ApplyResult result = Runs.apply(runner.config, runner.topology(), plan, runner.plugins);
+            final ApplyResult result =
+                    Runs.apply(runner.config, runner.environment, runner.topology(), plan, runner.plugins);
             final List<String> installed = new ArrayList<>(state.services());
             installed.addAll(resting);
             Installed.record(record, planned, result, installed);
@@ -387,7 +388,7 @@ final class Kinds {
     }
 
     private static Retention policyOf(final Runner runner) {
-        final BackupSpec.RetentionSpec keep = runner.config.backup().retention();
+        final BackupSpec.RetentionSpec keep = runner.backupConfig.get().retention();
         return new Retention(keep.daily(), keep.weekly(), keep.monthly(), keep.collapseAfterDays());
     }
 

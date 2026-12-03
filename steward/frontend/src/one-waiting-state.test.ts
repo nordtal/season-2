@@ -29,6 +29,16 @@ const NO_WAITING_SHAPE = new Map<string, string>([
       " skeleton rows of their own shape, and HealthDot in components/steward/status.tsx draws its own.",
   ],
   [
+    "components/steward/announcement-draft-actions.tsx",
+    "It imports only the type of useSendAnnouncement and draws buttons for a draft the admin already has. Nothing" +
+      " here waits to draw.",
+  ],
+  [
+    "components/steward/document-save-bar.tsx",
+    "It draws its SaveBar only for a draft the admin already has, and its drawing only adds the draft's problems to" +
+      " it. Nothing here waits to draw.",
+  ],
+  [
     "components/steward/recreate.tsx",
     "useAskForRun is a mutation, and useAgent only gates the button, whose title says when its state is not" +
       " known yet. Nothing here waits to draw.",
@@ -37,6 +47,11 @@ const NO_WAITING_SHAPE = new Map<string, string>([
     "components/steward/console.tsx",
     "useConsole is a mutation. The log is a stream, not a query, and says" +
       ' "Waiting for the log" in its own window until the first line arrives.',
+  ],
+  ["components/steward/active-run-strip.tsx", "The shell shows the strip only while a run is open."],
+  [
+    "components/steward/settings-kit/schedule-fields.tsx",
+    "The schedule fields draw with their settings group. Only the preview waits for the schedule time zone.",
   ],
   ["app/hold-key.tsx", "useHoldKey is a mutation. Nothing here is read."],
   [
@@ -59,28 +74,9 @@ const NO_WAITING_SHAPE = new Map<string, string>([
     "The tones and glyphs only colour a line of text drawn from the start; until they arrive it is drawn plain.",
   ],
   [
-    "components/steward/game-item.tsx",
-    "The catalogue only names an item's enchantments and translated text, which show by their id until it arrives;" +
-      " the tile or dialog that draws the item waited for its group.",
-  ],
-  [
-    "components/steward/config-controls.tsx",
-    "The catalogue only adds a choice's icon beside its name, which is drawn from the start.",
-  ],
-  [
-    "components/steward/milestones/parts.tsx",
-    "The catalogue only adds the objective type's icon, drawn by its name until then, and hides a subject field" +
-      " for a statistic that counts none; the editor that draws them waited for the group.",
-  ],
-  [
     "app/step-up.tsx",
     "useMe is read for one number in a sentence, behind a default of five minutes. There is no" +
       " surface to reserve.",
-  ],
-  [
-    "components/steward/game-groups/area-3d-editor.tsx",
-    "useSaveConfig is a mutation, and useConfig reads smp/worlds only to list world names beside the" +
-      " areas already loaded with the group. The editor waited for its group.",
   ],
   [
     "components/steward/message-editor/short-text-editor.tsx",
@@ -90,6 +86,15 @@ const NO_WAITING_SHAPE = new Map<string, string>([
     "components/steward/translations-view.tsx",
     "useTranslationSearch adds server hits to the local list already drawn from the start; the page waited for the texts.",
   ],
+  [
+    "components/steward/game-item.tsx",
+    "The catalogue only names an item's enchantments and translated text, which show by their id until it arrives;" +
+      " the tile or dialog that draws the item waited for its group.",
+  ],
+  [
+    "components/steward/settings-topics/milestones.tsx",
+    "useGameData only hides the subjects field when a statistic has no subject registry; SettingsWorkspace handles the loading state.",
+  ],
 ])
 
 /** The views that still draw flat grey bars, each with its reason. */
@@ -98,11 +103,6 @@ const FLAT_BARS_ALLOWED = new Map<string, string>([
     "pages/operations.tsx",
     "The run being looked up is one row out of a list, so there is no shape to draw until it is" +
       " known which run it is. The card holds its height instead.",
-  ],
-  [
-    "components/steward/group-form.tsx",
-    "The schedule dialog is a form whose fields come from the groups it edits. A form cannot draw" +
-      " fields it does not know the names of yet.",
   ],
 ])
 

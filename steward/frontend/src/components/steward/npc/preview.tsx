@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react"
+import { cn } from "@/lib/utils"
 import type { Npc, NpcStep, NpcTextMeasurement, NpcTextMeasureRequest, PlateColour, PlateIcon } from "@/lib/api"
 import { type Language, MOST_ANSWERS } from "@/lib/npc"
 import { artworkAddress, measureKey } from "@/lib/queries-npcs"
@@ -76,19 +77,22 @@ function shade(hex: string, factor: number, lighter = false): string {
 /** The requests that measure one step in one language: the name, each page and each answer. */
 export function requestsOf(npc: Npc, step: NpcStep, language: Language): NpcTextMeasureRequest[] {
   return [
-    { text: npc.name[language], kind: "NAME", answers: 0 },
+    { text: npc.name[language], kind: "NAME", answers: 0, language },
     ...step.pages.map((page, index) => ({
       text: page[language],
       kind: "BODY" as const,
       answers: index === step.pages.length - 1 ? step.answers.length : 0,
+      language,
     })),
-    ...step.answers.map((answer) => ({ text: answer.text[language], kind: "ANSWER" as const, answers: 0 })),
+    ...step.answers.map((answer) => ({ text: answer.text[language], kind: "ANSWER" as const, answers: 0, language })),
   ]
 }
 
-/** The lines the panel shows for one page: the fitted ones from Steward, or the raw text until they arrive. */
+/** The lines the panel shows for one page: the fitted ones from Steward, or the raw lines until they arrive. */
 function linesOf(measurement: NpcTextMeasurement | undefined, text: string, limit: number): string[] {
-  if (measurement === undefined) return text === "" ? [] : [text]
+  if (measurement === undefined) {
+    return text === "" ? [] : text.replace(/\r\n?/g, "\n").split("\n").slice(0, limit)
+  }
   return measurement.fitted.slice(0, limit)
 }
 
@@ -243,6 +247,23 @@ export function FigureCard({ npc, className }: { npc: Npc; className?: string })
   return (
     <svg viewBox="0 0 64 104" aria-hidden className={className}>
       <Figure skin={skinAddress(npc)} slim={npc.skinModel === "SLIM"} x={20} y={4} scale={3} />
+    </svg>
+  )
+}
+
+/** The NPC's face and hat layer from its skin, or a neutral silhouette when using the default skin. */
+export function NpcHead({ npc, className }: { npc: Npc; className?: string }) {
+  const skin = skinAddress(npc)
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden className={cn("size-6 shrink-0 rounded-sm bg-control", className)}>
+      {skin ? (
+        <Limb skin={skin} base={[8, 8, 8, 8]} over={[40, 8, 8, 8]} x={0} y={0} scale={3} />
+      ) : (
+        <g className="fill-muted-foreground/55">
+          <rect x={8} y={4} width={8} height={8} rx={1.5} />
+          <path d="M5 20v-2.5a3.5 3.5 0 0 1 3.5-3.5h7a3.5 3.5 0 0 1 3.5 3.5V20Z" />
+        </g>
+      )}
     </svg>
   )
 }
@@ -446,6 +467,7 @@ export function DialoguePreview({
     ),
   ]
   const shownName = nameMeasurement?.fitted[0] ?? name.text
+  const hasNameTab = shownName.trim() !== "" || npc.plate.icon !== undefined
   const nameWidth = Math.min(NAME_ROOM, nameMeasurement?.width ?? name.text.length * (ADVANCE + 1))
   const tab = TAB.padding + icon + nameWidth + TAB.padding
   return (
@@ -473,42 +495,44 @@ export function DialoguePreview({
           <Bust skin={skin} slim={npc.skinModel === "SLIM"} x={left + PANEL.portrait + 6} y={row(top + 10) + 6} />
         </>
       )}
-      <g>
-        <rect
-          x={left + PANEL.tab}
-          y={row(top + 7) + 1}
-          width={tab}
-          height={TAB.height - 2}
-          fill={shade(colour, 0.45)}
-        />
-        <rect
-          x={left + PANEL.tab + 1}
-          y={row(top + 7)}
-          width={tab - 2}
-          height={TAB.height}
-          fill={shade(colour, 0.45)}
-        />
-        <rect x={left + PANEL.tab + 1} y={row(top + 7) + 1} width={tab - 2} height={TAB.height - 2} fill={colour} />
-        <rect
-          x={left + PANEL.tab + 1}
-          y={row(top + 7) + 1}
-          width={tab - 2}
-          height={1}
-          fill={shade(colour, 0.25, true)}
-        />
-        {npc.plate.icon === undefined ? null : (
-          <PlateSymbol icon={npc.plate.icon} x={left + PANEL.tab + TAB.padding} y={row(top + 4)} colour="#ffffff" />
-        )}
-        <Line
-          x={left + PANEL.tab + TAB.padding + icon}
-          y={row(top + 4)}
-          room={Math.max(1, nameWidth)}
-          fill="#ffffff"
-          bold
-        >
-          {shownName}
-        </Line>
-      </g>
+      {hasNameTab ? (
+        <g>
+          <rect
+            x={left + PANEL.tab}
+            y={row(top + 7) + 1}
+            width={tab}
+            height={TAB.height - 2}
+            fill={shade(colour, 0.45)}
+          />
+          <rect
+            x={left + PANEL.tab + 1}
+            y={row(top + 7)}
+            width={tab - 2}
+            height={TAB.height}
+            fill={shade(colour, 0.45)}
+          />
+          <rect x={left + PANEL.tab + 1} y={row(top + 7) + 1} width={tab - 2} height={TAB.height - 2} fill={colour} />
+          <rect
+            x={left + PANEL.tab + 1}
+            y={row(top + 7) + 1}
+            width={tab - 2}
+            height={1}
+            fill={shade(colour, 0.25, true)}
+          />
+          {npc.plate.icon === undefined ? null : (
+            <PlateSymbol icon={npc.plate.icon} x={left + PANEL.tab + TAB.padding} y={row(top + 4)} colour="#ffffff" />
+          )}
+          <Line
+            x={left + PANEL.tab + TAB.padding + icon}
+            y={row(top + 4)}
+            room={Math.max(1, nameWidth)}
+            fill="#ffffff"
+            bold
+          >
+            {shownName}
+          </Line>
+        </g>
+      ) : null}
       {lines.map((line, index) => (
         <Line key={index} x={left + PANEL.text} y={row(firstLineBottom(height) - 10 * index)} room={226} fill={INK}>
           {line}
@@ -536,11 +560,11 @@ export function DialoguePreview({
         )
       })}
       {pageCount > 1 && rows === 0 ? (
-        <Line x={left + 284} y={row(27)} room={16} fill={FAINT} end small>
+        <Line x={left + 284} y={row(23)} room={16} fill={FAINT} end small>
           {`${shownIndex + 1}/${pageCount}`}
         </Line>
       ) : null}
-      {rows === 0 ? <Art name="more" x={left + PANEL.mark} y={row(26)} width={5} height={3} /> : null}
+      {rows === 0 ? <Art name="more" x={left + PANEL.mark} y={row(22)} width={5} height={3} /> : null}
       <HintMarks answers={rows > 0} right={left + 298} y={row(11)} />
     </svg>
   )

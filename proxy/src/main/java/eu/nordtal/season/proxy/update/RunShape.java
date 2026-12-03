@@ -66,7 +66,7 @@ public record RunShape(
             case DOWN, SWITCH_MODE -> Occasion.DOWN;
             case RESTART, RESTORE, RECREATE, DEPLOY, REMOVE_PLUGIN -> Occasion.RECREATE;
             case BACKUP -> Occasion.BACKUP;
-            case UPDATE, START, INSTALL -> Occasion.UPDATE;
+            case UPDATE, START, INSTALL, ROLLBACK -> Occasion.UPDATE;
             case LIVE_SWAP -> Occasion.PACK;
         };
     }

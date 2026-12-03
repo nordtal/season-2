@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import type { ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import { CheckIcon } from "@/components/ui/icons"
@@ -6,27 +6,33 @@ import { cn } from "@/lib/utils"
 
 import type { Icon } from "@/components/ui/icons"
 
-import { formatAlertMessage } from "@/lib/alerts"
-import type { Alert, AlertLevel, AlertType, JournalItem, JournalTerm, Measure } from "@/lib/api"
+import { alertDetailLines, deduplicateAlerts, formatAlertMessage } from "@/lib/alerts"
+import type { Alert, AlertLevel, AlertType, JournalItem, JournalTerm, Measure, Person } from "@/lib/api"
 import { LOCALE, relative, time } from "@/lib/format"
-import { useAlerts, useJournal } from "@/lib/queries"
+import { useAlerts, useJournal, usePeople, type JournalFilter } from "@/lib/queries"
 import { runPath } from "@/lib/run-path"
-import { choice, message, t } from "@/lib/texts"
+import { choice, message, t, type MessageRef } from "@/lib/texts"
+import { useDebounced } from "@/lib/use-debounced"
 import { useNow } from "@/lib/use-now"
 import { actionIcon } from "@/components/steward/actions"
 import { MessageText } from "@/components/steward/message-text"
 import { Actor, Entity } from "@/components/steward/entity"
-import { FilterBar, SearchField } from "@/components/steward/filter-bar"
+import { FilterBar, SEARCH_DELAY_MS, SearchField } from "@/components/steward/filter-bar"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
-import { RunStatus, StatusBadge, runKind, runStatus } from "@/components/steward/status"
+import { Segmented, type SegmentedOption } from "@/components/steward/segmented"
+import { AlertsSettings } from "@/components/steward/settings-topics/alerts"
+import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
+import { homeSearch } from "@/lib/setting-home"
+import { Status, StatusBadge, runKind, runStatus } from "@/components/steward/status"
 import { TERM_ICON, type Glyph } from "@/components/steward/term-icons"
 import { serviceGlyph } from "@/components/steward/service-name"
 import { serviceTitle } from "@/lib/words"
 import { When } from "@/components/steward/when"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { TabsContent } from "@/components/ui/tabs"
 
 const FILL: Record<AlertLevel, string> = {
   ok: "bg-muted-foreground/45",
@@ -129,11 +135,12 @@ function Meter({ measure, level }: { measure: Measure; level: AlertLevel }) {
 
 /** An alert's lines say what it measured; a measure with a limit also draws its meter. */
 function AlertLines({ alert, meters }: { alert: Alert; meters: boolean }) {
+  const lines = alertDetailLines(alert)
   return (
     <>
-      {alert.detail.map((line, index) => (
+      {lines.map((line, index) => (
         <p key={index} className="text-sm break-words whitespace-pre-line text-muted-foreground">
-          <MessageText text={formatAlertMessage(line)} />
+          <MessageText text={line} />
         </p>
       ))}
       {meters
@@ -145,15 +152,87 @@ function AlertLines({ alert, meters }: { alert: Alert; meters: boolean }) {
   )
 }
 
-/** The alerts open now: each row shows its status dot and word, with neutral rules between rows. */
+type KindChoice = "all" | "ALERTS" | "RUNS" | "ACCESS" | "SETTINGS"
+type WindowChoice = "all" | "24h" | "7d" | "30d"
+
+const WINDOW_HOURS: Record<Exclude<WindowChoice, "all">, number> = {
+  "24h": 24,
+  "7d": 24 * 7,
+  "30d": 24 * 30,
+}
+
+function alertKey(alert: Alert): string {
+  return `${alert.type}:${alert.subject}:${alert.title.key}`
+}
+
+/** Resolves the route and action label for an open alert, mapping legacy `/backups` and `/updates` paths to Operations. */
+function alertTargetLink(alert: Alert): { to: string; search?: Record<string, string>; label: string } {
+  const rawPath = alert.path || "/"
+  const resolved =
+    rawPath === "/backups"
+      ? { to: "/operations", search: { tab: "backups" } }
+      : rawPath === "/updates"
+        ? { to: "/operations" }
+        : { to: rawPath }
+  const target = alert.target
+  if (target) {
+    switch (target.kind) {
+      case "service":
+        if (target.id) {
+          return { ...resolved, label: t("steward.journal.open-target", { target: serviceTitle(target.id) }) }
+        }
+        break
+      case "backups":
+        return {
+          ...resolved,
+          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "backups" }) }),
+        }
+      case "updates":
+        return {
+          ...resolved,
+          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "updates" }) }),
+        }
+      case "system":
+        return {
+          ...resolved,
+          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "system" }) }),
+        }
+      case "network":
+        return {
+          ...resolved,
+          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "network" }) }),
+        }
+      case "payments":
+        return {
+          ...resolved,
+          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "payments" }) }),
+        }
+      case "users":
+        return {
+          ...resolved,
+          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "users" }) }),
+        }
+      case "overview":
+        return {
+          ...resolved,
+          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "overview" }) }),
+        }
+    }
+  }
+  const labelTarget = alert.type === "service" ? serviceTitle(alert.subject) : alert.subject
+  return { ...resolved, label: t("steward.journal.open-target", { target: labelTarget }) }
+}
+
+/** The alerts open now: deduplicated, each with its status dot, word, and direct link to its target. */
 function OpenNow() {
   const alerts = useAlerts()
   const now = useNow()
   return (
     <Panel title={t("steward.journal.open-now")}>
       <QueryState query={alerts} rows={2}>
-        {(data) =>
-          data.alerts.length === 0 && !data.unreadable ? (
+        {(data) => {
+          const open = deduplicateAlerts(data.alerts)
+          return open.length === 0 && !data.unreadable ? (
             <p className="flex items-center gap-2 text-sm">
               <CheckIcon aria-hidden className="size-4 text-muted-foreground" />
               <span className="font-medium">{t("steward.journal.nothing-open")}</span>
@@ -174,27 +253,34 @@ function OpenNow() {
                   <p className="text-sm break-words text-muted-foreground">{data.unreadable}</p>
                 </li>
               ) : null}
-              {data.alerts.map((alert) => (
-                <li
-                  key={`${alert.type} ${alert.subject}`}
-                  data-alert={alert.level}
-                  className="flex flex-col gap-2 py-3"
-                >
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <StatusBadge tone={alert.level}>{t("alert.level", { level: alert.level })}</StatusBadge>
-                    <Link
-                      to={alert.path}
-                      className="min-w-0 text-sm font-medium break-words underline-offset-4 tap-target hover:underline"
-                    >
-                      {formatAlertMessage(alert.title)}
-                    </Link>
-                  </div>
-                  <AlertLines alert={alert} meters />
-                </li>
-              ))}
+              {open.map((alert) => {
+                const action = alertTargetLink(alert)
+                return (
+                  <li
+                    key={alertKey(alert)}
+                    data-alert={alert.level}
+                    className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
+                  >
+                    <div className="flex min-w-0 flex-1 flex-col gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <StatusBadge tone={alert.level}>{t("alert.level", { level: alert.level })}</StatusBadge>
+                        <span className="min-w-0 text-sm font-medium break-words">
+                          {formatAlertMessage(alert.title)}
+                        </span>
+                      </div>
+                      <AlertLines alert={alert} meters />
+                    </div>
+                    <Button asChild variant="outline" size="sm" className="shrink-0 self-start">
+                      <Link to={action.to} search={action.search}>
+                        {action.label}
+                      </Link>
+                    </Button>
+                  </li>
+                )
+              })}
             </ul>
           )
-        }
+        }}
       </QueryState>
     </Panel>
   )
@@ -265,16 +351,51 @@ function itemIcon(item: JournalItem) {
   return actionIcon(item.entry?.action ?? "")
 }
 
+const DISCORD_MENTION = /@(\d{17,20})/g
+
+/** Formats a journal message ref with service display names and resolved Discord display names. */
+function formatJournalMessage(ref: MessageRef, people: readonly Person[] | undefined): string {
+  const args = ref.args
+  if (!args) return message(ref)
+  const byId = people ? new Map(people.map((person) => [person.discordId, person])) : undefined
+  const resolveMentions = (text: string) =>
+    text.replace(DISCORD_MENTION, (full, id: string) => {
+      const found = byId?.get(id)
+      return found?.discordDisplayName ?? found?.discordUsername ?? found?.mcName ?? full
+    })
+  const nextArgs = { ...args }
+  for (const [key, arg] of Object.entries(args)) {
+    if (arg.kind !== "text") continue
+    if (key === "service") {
+      nextArgs[key] = { kind: "text", value: serviceTitle(arg.value) }
+    } else if (key === "services") {
+      nextArgs[key] = {
+        kind: "text",
+        value: arg.value
+          .split(",")
+          .map((part) => serviceTitle(part.trim()))
+          .join(", "),
+      }
+    } else if (DISCORD_MENTION.test(arg.value)) {
+      DISCORD_MENTION.lastIndex = 0
+      nextArgs[key] = { kind: "text", value: resolveMentions(arg.value) }
+    }
+  }
+  return message({ ...ref, args: nextArgs })
+}
+
 /** One item: what happened with its time at the right, its facts below, and who did it at the end. */
 function JournalRow({
   item,
   edge,
   person,
+  people,
   stamp,
 }: {
   item: JournalItem
   edge: AlertLevel | undefined
   person?: string
+  people?: readonly Person[]
   stamp: (iso: string) => ReactNode
 }) {
   const icons = { Icon: itemIcon(item) }
@@ -296,7 +417,7 @@ function JournalRow({
             <icons.Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <ItemTitle item={item} />
           </div>
-          {run ? <RunStatus status={run.status} /> : null}
+          {run ? <Status domain="run" value={run.status} /> : null}
           {alert ? <StatusBadge tone={alert.level}>{t("alert.level", { level: alert.level })}</StatusBadge> : null}
           {alert?.level === "ok" && item.opened ? (
             <span className="text-xs text-muted-foreground tnum">{lasted(item.opened, item.occurred)}</span>
@@ -315,7 +436,7 @@ function JournalRow({
       ) : null}
       {run?.why.map((line, index) => (
         <p key={index} className="text-sm break-words text-muted-foreground">
-          <MessageText text={message(line)} />
+          <MessageText text={formatJournalMessage(line, people)} />
         </p>
       ))}
       {alert && alert.level !== "ok" ? <AlertLines alert={alert} meters={false} /> : null}
@@ -325,13 +446,19 @@ function JournalRow({
           {!concerns && entry.mcUuid ? <Entity id={entry.mcUuid} kind="minecraft" /> : null}
           {Object.keys(entry.line.args ?? {}).length > 0 ? (
             <span className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
-              <MessageText text={message(entry.line)} />
+              <MessageText text={formatJournalMessage(entry.line, people)} />
             </span>
           ) : null}
         </div>
       ) : null}
-      <div className="min-w-0">
-        <Actor kind={item.actor.kind} id={item.actor.person ?? ""} className="text-muted-foreground" />
+      <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        {concerns ? <span>{t("steward.journal.actor-by")}</span> : null}
+        <Actor
+          kind={item.actor.kind}
+          id={item.actor.person ?? ""}
+          name={item.actor.name}
+          className="text-muted-foreground"
+        />
       </div>
     </li>
   )
@@ -363,6 +490,8 @@ export function JournalStream({
   limit = 50,
   paged = true,
   person,
+  filter,
+  suppressOpen,
   empty,
 }: {
   q: string
@@ -372,20 +501,50 @@ export function JournalStream({
   paged?: boolean
   /** The person the caller is about, whom no row names again. */
   person?: string
+  /** Structured category and time-window filters. */
+  filter?: JournalFilter
+  /** Active open alert keys already shown in OpenNow, suppressed once from the unfiltered stream. */
+  suppressOpen?: ReadonlySet<string>
   empty: string
 }) {
-  const journal = useJournal(q, limit)
+  const journal = useJournal(q, limit, true, filter)
+  const people = usePeople()
   const now = useNow()
-  const items = journal.data?.pages.flatMap((page) => page.items)
+  const rawItems = journal.data?.pages.flatMap((page) => page.items)
+  const { list, edge } = useMemo(() => {
+    const all = rawItems ?? []
+    const allEdges = edges(all)
+    if (!suppressOpen || suppressOpen.size === 0) return { list: all, edge: allEdges }
+    const suppressed = new Set<string>()
+    const keptItems: JournalItem[] = []
+    const keptEdges: (AlertLevel | undefined)[] = []
+    all.forEach((item, index) => {
+      if (item.alert && item.alert.level !== "ok") {
+        const key = alertKey(item.alert)
+        if (suppressOpen.has(key) && !suppressed.has(key)) {
+          suppressed.add(key)
+          return
+        }
+      }
+      keptItems.push(item)
+      keptEdges.push(allEdges[index])
+    })
+    return { list: keptItems, edge: keptEdges }
+  }, [rawItems, suppressOpen])
   const stamp = days
     ? (iso: string) => <time dateTime={iso}>{time(iso)}</time>
     : (iso: string) => <When at={iso} now={now} />
-  const list = items ?? []
-  const edge = edges(list)
   const rows = (from: number, to: number) => (
     <ul className="flex flex-col">
       {list.slice(from, to).map((item, index) => (
-        <JournalRow key={item.key} item={item} edge={edge[from + index]} person={person} stamp={stamp} />
+        <JournalRow
+          key={item.key}
+          item={item}
+          edge={edge[from + index]}
+          person={person}
+          people={people.data}
+          stamp={stamp}
+        />
       ))}
     </ul>
   )
@@ -409,11 +568,7 @@ export function JournalStream({
     ) : null
 
   return (
-    <QueryState
-      query={journal}
-      isEmpty={(data) => data.pages.every((page) => page.items.length === 0)}
-      empty={{ title: empty }}
-    >
+    <QueryState query={journal} isEmpty={() => list.length === 0 && !journal.hasNextPage} empty={{ title: empty }}>
       {(data) =>
         data === undefined ? (
           <WaitingRows count={Math.min(limit, 6)} />
@@ -438,8 +593,8 @@ export function JournalStream({
 }
 
 /** The words the server recognised in the query, each as one badge. */
-function Terms({ q }: { q: string }) {
-  const journal = useJournal(q)
+function Terms({ q, filter }: { q: string; filter?: JournalFilter }) {
+  const journal = useJournal(q, 50, true, filter)
   const terms = journal.data?.pages[0]?.terms ?? []
   if (terms.length === 0) return null
   return (
@@ -451,28 +606,122 @@ function Terms({ q }: { q: string }) {
   )
 }
 
-/** The journal: what is open now, one search field, and the stream of entries, alerts and runs by day. */
+const KIND_OPTIONS: readonly SegmentedOption<KindChoice>[] = [
+  {
+    value: "all",
+    label: t("steward.journal.kind", { kind: "all" }),
+    compactLabel: t("steward.journal.all-categories"),
+  },
+  { value: "ALERTS", label: t("steward.journal.kind", { kind: "alerts" }) },
+  { value: "RUNS", label: t("steward.journal.kind", { kind: "runs" }) },
+  { value: "ACCESS", label: t("steward.journal.kind", { kind: "access" }) },
+  { value: "SETTINGS", label: t("steward.journal.kind", { kind: "settings" }) },
+]
+
+const WINDOW_OPTIONS: readonly SegmentedOption<WindowChoice>[] = [
+  { value: "all", label: t("steward.journal.window", { window: "all" }) },
+  { value: "24h", label: t("steward.journal.window", { window: "day" }) },
+  { value: "7d", label: t("steward.journal.window", { window: "week" }) },
+  { value: "30d", label: t("steward.journal.window", { window: "month" }) },
+]
+
+/** The journal: what is open now, structured filters and search, and the stream of entries, alerts and runs by day. */
 export function JournalPage() {
+  const field = useRouteField()
+  const [tab, setTab] = useRouteTab(JOURNAL_TABS, {
+    fallback: "stream",
+    legacyHashes: { "alert-thresholds": "alerts" },
+  })
+  return (
+    <PageTabs value={tab} onValueChange={setTab} className="max-w-page gap-6">
+      <PageHead
+        title={t("steward.journal.title")}
+        tabs={
+          <PageTabList
+            tabs={[
+              { value: "stream", label: t("steward.journal.stream") },
+              { value: "alerts", label: t("steward.settings-kit.alerts-thresholds") },
+            ]}
+          />
+        }
+      />
+      <TabsContent value="stream">
+        <JournalStreamTab />
+      </TabsContent>
+      <TabsContent value="alerts">
+        <AlertsSettings title={t("steward.settings-kit.alerts-thresholds")} focus={field} embedded hideHeader />
+      </TabsContent>
+    </PageTabs>
+  )
+}
+
+type JournalTab = "stream" | "alerts"
+
+const JOURNAL_TABS: readonly JournalTab[] = ["stream", "alerts"]
+
+/** What `/journal` keeps in its URL: the open tab and the setting a link leads to. */
+export function journalSearch(search: Record<string, unknown>): { tab?: "alerts"; field?: string } {
+  return homeSearch(search, "alerts")
+}
+
+function JournalStreamTab() {
   const [typed, setTyped] = useState("")
-  const [q, setQ] = useState("")
+  const [kind, setKind] = useState<KindChoice>("all")
+  const [windowChoice, setWindowChoice] = useState<WindowChoice>("all")
+  const [since, setSince] = useState("")
+  const alerts = useAlerts()
+  const q = useDebounced(typed, SEARCH_DELAY_MS).trim()
+
+  const handleWindowChange = (next: WindowChoice) => {
+    setWindowChoice(next)
+    setSince(next === "all" ? "" : new Date(Date.now() - WINDOW_HOURS[next] * 3_600_000).toISOString())
+  }
+
+  const filter = useMemo<JournalFilter>(() => {
+    const kinds = kind === "all" ? [] : [kind]
+    return { kinds, since }
+  }, [kind, since])
+
+  const showOpenNow = q === "" && (kind === "all" || kind === "ALERTS") && windowChoice === "all"
+  const openAlerts = alerts.data?.alerts
+  const openKeys = useMemo(() => {
+    if (!showOpenNow || !openAlerts) return undefined
+    return new Set(deduplicateAlerts(openAlerts).map(alertKey))
+  }, [openAlerts, showOpenNow])
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHead title={t("steward.journal.title")} />
+    <div id="stream" className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
         <FilterBar>
           <SearchField
             value={typed}
             onValueChange={setTyped}
-            onSubmit={setQ}
             label={t("steward.journal.search")}
             placeholder={t("steward.journal.search-hint")}
           />
+          <Segmented
+            value={kind}
+            options={KIND_OPTIONS}
+            onChange={setKind}
+            ariaLabel={t("steward.journal.kind-filter")}
+          />
+          <Segmented
+            value={windowChoice}
+            options={WINDOW_OPTIONS}
+            onChange={handleWindowChange}
+            ariaLabel={t("steward.journal.window-filter")}
+          />
         </FilterBar>
-        <Terms q={q} />
+        <Terms q={q} filter={filter} />
       </div>
-      <OpenNow />
-      <JournalStream q={q} days empty={t("steward.journal.no-entry")} />
+      {showOpenNow ? <OpenNow /> : null}
+      <JournalStream
+        q={q}
+        days
+        filter={filter}
+        suppressOpen={openKeys}
+        empty={openKeys && openKeys.size > 0 ? t("steward.journal.no-earlier-entry") : t("steward.journal.no-entry")}
+      />
     </div>
   )
 }

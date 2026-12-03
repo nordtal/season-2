@@ -100,17 +100,8 @@ public interface MilestonesSpec {
             return "HAND_IN";
         }
 
-        /** The engine does not read {@code role}. */
-        @Order(3)
-        @Name("Role")
-        @Key("role")
-        @NoExplanationNeeded
-        default String role() {
-            return "";
-        }
-
         /** The target of a live objective may be lowered. The target of a completed objective is refused. */
-        @Order(4)
+        @Order(3)
         @Name("Target")
         @Key("target")
         @NoExplanationNeeded

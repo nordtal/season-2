@@ -6,7 +6,8 @@ import { ListRow } from "@/components/steward/list-row"
 import { cn } from "@/lib/utils"
 
 /**
- * A list of rich records beside a panel that edits the selected one in place. Arrow keys move through the list.
+ * A list of rich records beside a panel that edits the selected one in place. Arrow keys move through the list. A
+ * `sticky` one keeps the list and the panel in view while a long record scrolls.
  */
 export function ListInspector<R>({
   id,
@@ -14,6 +15,7 @@ export function ListInspector<R>({
   rows,
   rowKey,
   rowLabel,
+  renderLabel,
   renderDetail,
   selected,
   onSelect,
@@ -22,13 +24,15 @@ export function ListInspector<R>({
   inspectorTitle,
   inspectorActions,
   children,
+  sticky = false,
   className,
 }: {
   id?: string
   label: string
   rows: R[]
   rowKey: (row: R, index: number) => string
-  rowLabel: (row: R, index: number) => ReactNode
+  rowLabel?: (row: R, index: number) => ReactNode
+  renderLabel?: (row: R, index: number) => ReactNode
   renderDetail?: (row: R, index: number) => ReactNode
   selected: number | null
   onSelect: (index: number) => void
@@ -39,6 +43,7 @@ export function ListInspector<R>({
   inspectorActions?: ReactNode
   /** The fields of the selected record. */
   children: ReactNode
+  sticky?: boolean
   className?: string
 }) {
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -55,10 +60,16 @@ export function ListInspector<R>({
       data-slot="list-inspector"
       className={cn(
         "grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,var(--spacing-inspector))]",
+        sticky && "items-start",
         className,
       )}
     >
-      <div className="flex min-w-0 flex-col gap-2">
+      <div
+        className={cn(
+          "flex min-w-0 flex-col gap-2",
+          sticky && "lg:sticky lg:top-0 lg:max-h-settings-workspace lg:overflow-y-auto",
+        )}
+      >
         {rows.length === 0 ? (
           <EmptyState title={empty} action={actions} />
         ) : (
@@ -81,7 +92,7 @@ export function ListInspector<R>({
                   trailing={renderDetail?.(row, index)}
                   onClick={() => onSelect(index)}
                 >
-                  {rowLabel(row, index)}
+                  {renderLabel ? renderLabel(row, index) : rowLabel?.(row, index)}
                 </ListRow>
               ))}
             </div>
@@ -93,7 +104,7 @@ export function ListInspector<R>({
         <Inspector
           title={inspectorTitle}
           actions={inspectorActions}
-          className="rounded-lg border border-border lg:w-full"
+          className={cn("rounded-lg border border-border lg:w-full", sticky && "lg:sticky lg:top-0")}
         >
           {children}
         </Inspector>

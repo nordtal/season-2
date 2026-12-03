@@ -16,6 +16,12 @@ public interface DocumentEditorTexts {
     @Name("Add a part")
     MessageRef add();
 
+    @Name("Add inside embed")
+    MessageRef addInsideEmbed();
+
+    @Name("Add a top-level part")
+    MessageRef addTopLevel();
+
     @Name("A slot the code fills")
     MessageRef slot(@Arg("slot") @Example("welcome") String slot);
 
@@ -48,6 +54,12 @@ public interface DocumentEditorTexts {
 
     @Name("Shown when")
     MessageRef when(@Arg("of") Of of);
+
+    @Name("Add condition")
+    MessageRef addCondition();
+
+    @Name("Preview paused")
+    MessageRef previewPaused();
 
     @Name("Condition")
     MessageRef condition(@Arg("condition") Condition condition);
@@ -100,6 +112,21 @@ public interface DocumentEditorTexts {
     @Name("Release changed")
     MessageRef outdated();
 
+    @Name("Compare with packaged")
+    MessageRef comparePackaged();
+
+    @Name("Hide comparison")
+    MessageRef hideComparison();
+
+    @Name("Reset to packaged")
+    MessageRef resetPackaged();
+
+    @Name("Keep my version")
+    MessageRef keepVersion();
+
+    @Name("Dismiss")
+    MessageRef dismiss();
+
     @Name("Packaged and saved")
     MessageRef version(@Arg("version") Version version);
 
@@ -127,47 +154,8 @@ public interface DocumentEditorTexts {
     @Name("Live version")
     MessageRef live();
 
-    @Name("Shared part mark")
-    MessageRef sharedPart(@Arg("name") @Example("footer") String name);
-
-    @Name("Shared part menu")
-    MessageRef sharedPartMenu();
-
-    @Name("Save as a shared part")
-    MessageRef saveSharedPart();
-
-    @Name("Save a named shared part")
-    MessageRef saveSharedPartNamed(@Arg("name") @Example("footer") String name);
-
-    @Name("Detach from a shared part")
-    MessageRef detachSharedPart();
-
-    @Name("Shared part drawn in place")
-    MessageRef sharedPartDrawn(@Arg("name") @Example("footer") String name);
-
-    @Name("Insert a shared part")
-    MessageRef insertSharedPart(@Arg("name") @Example("footer") String name);
-
-    @Name("Shared part name")
-    MessageRef sharedPartName();
-
-    @Name("Shared part name rule")
-    MessageRef sharedPartNameRule();
-
-    @Name("Shared part exists")
-    MessageRef sharedPartExists(@Arg("name") @Example("footer") String name);
-
-    @Name("Shared part unused")
-    MessageRef sharedPartUnused();
-
-    @Name("Before and after")
-    MessageRef beforeAfter(@Arg("state") State state);
-
-    @Name("Shared part saved")
-    MessageRef sharedPartSaved(@Arg("name") @Example("footer") String name, @Arg("deleted") boolean deleted);
-
-    @Name("Delete a shared part")
-    MessageRef deleteSharedPart();
+    @Name("Error count")
+    MessageRef errorCount(@Arg("count") @Example("2") int count);
 
     /** A kind of part, as {@code Part.Type} names it. */
     enum Part {
@@ -212,11 +200,5 @@ public interface DocumentEditorTexts {
     enum Version {
         PACKAGED,
         SAVED
-    }
-
-    /** Which side of a shared part change a drawing shows. */
-    enum State {
-        BEFORE,
-        AFTER
     }
 }

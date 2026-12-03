@@ -279,8 +279,64 @@ class JournalStreamIntegrationTest {
         return new Term(kind, value, List.of(value));
     }
 
+    @Test
+    void kindFiltersSelectOnlyMatchingCategories() {
+        about(JournalAction.LINK, ALICE);
+        journal.record(AuditLine.of(JournalAction.SAVE_SETTINGS, admin(), null));
+        final long doneRun = run("BACKUP", "DONE", ADMIN);
+        final long failedRun = run("UPDATE", "FAILED", ADMIN, "smp");
+        alerts.raise(down("smp"), Actor.STEWARD);
+
+        assertEquals(
+                List.of("alert SERVICE_DOWN", "run " + failedRun),
+                shown(List.of(), new JournalStream.Filter(Set.of(JournalKind.ALERTS), null, null)));
+        assertEquals(
+                List.of("run " + failedRun, "run " + doneRun),
+                shown(List.of(), new JournalStream.Filter(Set.of(JournalKind.RUNS), null, null)));
+        assertEquals(
+                List.of("entry LINK"),
+                shown(List.of(), new JournalStream.Filter(Set.of(JournalKind.ACCESS), null, null)));
+        assertEquals(
+                List.of("entry SAVE_SETTINGS"),
+                shown(List.of(), new JournalStream.Filter(Set.of(JournalKind.SETTINGS), null, null)));
+        assertEquals(
+                List.of("entry SAVE_SETTINGS", "entry LINK"),
+                shown(
+                        List.of(),
+                        new JournalStream.Filter(Set.of(JournalKind.ACCESS, JournalKind.SETTINGS), null, null)));
+    }
+
+    @Test
+    void sinceAndUntilFilterByEventTimestampInsteadOfGrantDays() {
+        about(JournalAction.LINK, ALICE);
+        about(JournalAction.UNLINK, BOB);
+        final Instant oldAt = Instant.parse("2026-09-01T10:00:00Z");
+        final Instant recentAt = Instant.parse("2026-10-01T10:00:00Z");
+        execute("UPDATE journal_entry SET occurred = '" + oldAt + "' WHERE action = 'LINK'");
+        execute("UPDATE journal_entry SET occurred = '" + recentAt + "' WHERE action = 'UNLINK'");
+
+        assertEquals(
+                List.of("entry UNLINK"),
+                shown(List.of(), new JournalStream.Filter(Set.of(), Instant.parse("2026-09-15T00:00:00Z"), null)));
+        assertEquals(
+                List.of("entry LINK"),
+                shown(List.of(), new JournalStream.Filter(Set.of(), null, Instant.parse("2026-09-15T00:00:00Z"))));
+        assertEquals(
+                List.of(),
+                shown(
+                        List.of(),
+                        new JournalStream.Filter(
+                                Set.of(),
+                                Instant.parse("2026-09-10T00:00:00Z"),
+                                Instant.parse("2026-09-20T00:00:00Z"))));
+    }
+
     private List<String> shown(final List<Term> terms) {
-        return stream.page(terms, null, 50).items().stream()
+        return shown(terms, JournalStream.Filter.NONE);
+    }
+
+    private List<String> shown(final List<Term> terms, final JournalStream.Filter filter) {
+        return stream.page(terms, filter, null, 50).items().stream()
                 .map(JournalStreamIntegrationTest::label)
                 .toList();
     }

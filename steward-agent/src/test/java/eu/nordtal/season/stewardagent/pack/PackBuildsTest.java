@@ -5,11 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.time.ManualScheduler;
+import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.notify.Notifications;
 import eu.nordtal.season.database.notify.SignalHub;
+import eu.nordtal.season.database.pack.MemoryPublishedPackStore;
 import eu.nordtal.season.database.pack.PackBuildStore;
+import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.packbuilder.zip.ReproducibleZip;
-import eu.nordtal.season.settings.MemorySettingStore;
 import eu.nordtal.season.settings.PackState;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -24,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.Semaphore;
@@ -40,7 +43,7 @@ class PackBuildsTest {
     @TempDir
     Path shelfDir;
 
-    private final MemorySettingStore settings = new MemorySettingStore();
+    private final MemoryPublishedPackStore settings = new MemoryPublishedPackStore();
     private final Recorded record = new Recorded();
     private final AtomicReference<PackInputs> inputs = new AtomicReference<>(
             new PackInputs("[{\"item\":\"diamond\",\"amount\":2}]", "{}", Map.of("de", "Drehen"), "{}", "{}"));
@@ -101,7 +104,7 @@ class PackBuildsTest {
 
     private String shelved(final String sha1) throws IOException {
         Files.writeString(shelfDir.resolve(sha1 + ".zip"), "pack");
-        settings.set("proxy", "pack", "sha1", sha1);
+        settings.publish(PublishedPackStore.Kind.MAIN, "https://pack.example/" + sha1 + ".zip", sha1);
         Files.writeString(
                 shelfDir.resolve(PackBuilds.IMAGE_MARK),
                 PackBuilds.fingerprint(shelfDir.resolve("facts.zip"), List.of()));
@@ -296,7 +299,8 @@ class PackBuildsTest {
 
     @Test
     void aStartWithoutAPackOnTheShelfBuildsOneNow() {
-        settings.set("proxy", "pack", "sha1", "a".repeat(40));
+        settings.publish(
+                PublishedPackStore.Kind.MAIN, "https://pack.example/" + "a".repeat(40) + ".zip", "a".repeat(40));
 
         builds().start();
 
@@ -309,7 +313,7 @@ class PackBuildsTest {
     void aStartWithItsPackOnTheShelfBuildsNothing() throws IOException {
         final String sha1 = "b".repeat(40);
         Files.writeString(shelfDir.resolve(sha1 + ".zip"), "pack");
-        settings.set("proxy", "pack", "sha1", sha1);
+        settings.publish(PublishedPackStore.Kind.MAIN, "https://pack.example/" + sha1 + ".zip", sha1);
 
         builds().start();
 
@@ -350,12 +354,12 @@ class PackBuildsTest {
         final PackBuilds builds = builds();
         // An ask from before the start, which the start settled.
         record.asked = Optional.of(Instant.EPOCH);
-        final BlockingQueue<Boolean> wakes = new LinkedBlockingQueue<>();
+        final BlockingQueue<Set<Channel>> wakes = new LinkedBlockingQueue<>();
         final Semaphore waiting = new Semaphore(0);
         final SignalHub hub = new SignalHub(
                 channels -> new Notifications() {
                     @Override
-                    public boolean awaitNotification(final Duration timeout) throws SQLException {
+                    public Set<Channel> awaitNotification(final Duration timeout) throws SQLException {
                         waiting.release();
                         try {
                             return wakes.take();
@@ -367,7 +371,7 @@ class PackBuildsTest {
 
                     @Override
                     public void close() {
-                        wakes.add(Boolean.TRUE);
+                        wakes.add(Set.of());
                     }
                 },
                 "pack-builds-test",
@@ -377,15 +381,15 @@ class PackBuildsTest {
         try {
             waitForRound(waiting);
             for (int wake = 0; wake < 3; wake++) {
-                wakes.add(Boolean.TRUE);
+                wakes.add(Set.of(Channel.PACK_BUILD));
                 waitForRound(waiting);
             }
             assertEquals(0, zips.get(), "the hub's wakes alone build nothing");
 
             record.asked = Optional.of(Instant.EPOCH.plusSeconds(1));
-            wakes.add(Boolean.TRUE);
+            wakes.add(Set.of(Channel.PACK_BUILD));
             waitForRound(waiting);
-            wakes.add(Boolean.TRUE);
+            wakes.add(Set.of(Channel.PACK_BUILD));
             waitForRound(waiting);
 
             assertEquals(1, zips.get(), "one ask builds once");

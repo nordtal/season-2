@@ -33,6 +33,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,6 +52,9 @@ public final class Messages {
 
     public static final String TERMS = "terms";
 
+    /** The namespace of admin-defined plain-text building blocks. */
+    public static final String SNIPPETS = AdminBlock.NAMESPACE;
+
     /** The bundles of the building blocks, which lie under every other bundle so any text can name them. */
     private static final List<Class<?>> BLOCK_SPECS = List.of(ValueMessages.class, TermMessages.class);
 
@@ -61,7 +65,7 @@ public final class Messages {
     private final List<String> bundles;
 
     private final List<Locale> locales;
-    private final MessageEnvironment environment;
+    private final Supplier<MessageEnvironment> environment;
 
     private final Map<String, Map<String, Map<String, List<String>>>> packaged;
 
@@ -74,6 +78,8 @@ public final class Messages {
 
     private volatile List<MessageOverride> overrides = List.of();
 
+    private final BlockCatalog blockCatalog;
+
     private volatile Map<String, Map<String, List<MessageText>>> byLanguage;
 
     /** The keys and the pairs of key and placeholder already logged. */
@@ -82,10 +88,11 @@ public final class Messages {
     private Messages(
             final List<String> bundles,
             final List<Locale> locales,
-            final MessageEnvironment environment,
+            final Supplier<MessageEnvironment> environment,
             final Map<String, Map<String, Map<String, List<String>>>> packaged,
             final Map<String, MessageSchema.Bundle> schemas,
-            final List<MessageOverride> overrides) {
+            final List<MessageOverride> overrides,
+            final BlockCatalog blockCatalog) {
         this.bundles = bundles;
         this.locales = locales;
         this.environment = environment;
@@ -93,6 +100,7 @@ public final class Messages {
         this.schemas = schemas;
         this.declarations = declarations(bundles, schemas);
         this.formats = formats(bundles, schemas);
+        this.blockCatalog = blockCatalog;
         this.byLanguage = compose(overrides);
         this.overrides = overrides;
     }
@@ -166,10 +174,11 @@ public final class Messages {
         return new Messages(
                 List.copyOf(bundles),
                 loaded,
-                MessageEnvironment.NONE,
+                () -> MessageEnvironment.NONE,
                 Map.copyOf(packaged),
                 Map.copyOf(schemas),
-                List.of());
+                List.of(),
+                new BlockCatalog());
     }
 
     /** Maps {@code messages/smp} and {@code messages/smp/} to the bundle {@code smp}. */
@@ -224,12 +233,24 @@ public final class Messages {
         }
     }
 
-    /** Returns the building blocks as a reader of {@code language} sees them, overrides included. */
+    /** Returns the live building-block catalog held by this instance. */
+    public BlockCatalog blockCatalog() {
+        return blockCatalog;
+    }
+
+    /** Returns the building blocks as a reader of {@code language} sees them, overrides and admin blocks included. */
     public Filling.Blocks blocks(final Locale language) {
-        return key -> {
+        return blockCatalog.blocks(language, key -> {
             final Declaration declaration = Blocks.DECLARED.get(key);
             return declaration == null ? null : new Filling.Block(text(language, key), declaration.values(), language);
-        };
+        });
+    }
+
+    /** Layers admin-defined plain-text building blocks over the packaged blocks and re-checks overrides. */
+    public void adminBlocks(final List<AdminBlock> blocks) {
+        blockCatalog.update(blocks);
+        byLanguage = compose(overrides);
+        reported.clear();
     }
 
     private static Map<String, TextFormat> formats(
@@ -249,12 +270,27 @@ public final class Messages {
      * A process calls it once at startup.
      */
     public Messages within(final MessageEnvironment environment) {
+        final MessageEnvironment fixed = Objects.requireNonNull(environment, "environment");
+        return within(() -> fixed);
+    }
+
+    /**
+     * Returns the same bundles reading a live environment supplier on every render.
+     * Processes with live-reloaded network settings use this so globals update without restart.
+     */
+    public Messages within(final Supplier<MessageEnvironment> environment) {
         return new Messages(
-                bundles, locales, Objects.requireNonNull(environment, "environment"), packaged, schemas, overrides);
+                bundles,
+                locales,
+                Objects.requireNonNull(environment, "environment"),
+                packaged,
+                schemas,
+                overrides,
+                blockCatalog);
     }
 
     public MessageEnvironment environment() {
-        return environment;
+        return Objects.requireNonNull(environment.get(), "environment");
     }
 
     /** Returns the loaded bundles and those that a key moved out of. */
@@ -356,8 +392,9 @@ public final class Messages {
         if (declaration == null) {
             return true;
         }
+        final Filling.Blocks checkBlocks = blockCatalog.forCheck(language);
         for (final String text : texts) {
-            final List<String> errors = MessageCheck.errors(text, declaration, MessageCheck.Mode.OVERRIDE);
+            final List<String> errors = MessageCheck.errors(text, declaration, MessageCheck.Mode.OVERRIDE, checkBlocks);
             if (!errors.isEmpty()) {
                 LOGGER.warn(
                         "override refused, packaged text used: bundle={} key={} language={} cause={}",
@@ -516,10 +553,11 @@ public final class Messages {
             final Map<String, Kind> kinds,
             final TextFormat format,
             final String source) {
-        final ZoneId zone = viewer.zone() == null ? environment.zone() : viewer.zone();
+        final MessageEnvironment current = environment();
+        final ZoneId zone = viewer.zone() == null ? current.zone() : viewer.zone();
         final List<Piece> pieces = Filling.fill(
                 MessageText.parse(text, format == TextFormat.MINIMESSAGE),
-                Contexts.flatten(values, environment, viewer.player()),
+                Contexts.flatten(values, current, viewer.player()),
                 kinds,
                 name -> reportMissingValue(source, name),
                 blocks(viewer.language()));
@@ -528,9 +566,10 @@ public final class Messages {
     }
 
     private Prepared prepare(final Viewer viewer, final MessageRef message, final MessageText text) {
+        final MessageEnvironment current = environment();
         final Locale language = viewer.language();
-        final ZoneId zone = viewer.zone() == null ? environment.zone() : viewer.zone();
-        final Map<String, Object> values = Contexts.flatten(message.args(), environment, viewer.player());
+        final ZoneId zone = viewer.zone() == null ? current.zone() : viewer.zone();
+        final Map<String, Object> values = Contexts.flatten(message.args(), current, viewer.player());
         final Declaration declaration = declarations.get(message.key());
         final List<Piece> pieces = Filling.fill(
                 text,
@@ -562,6 +601,19 @@ public final class Messages {
     public String format(final Viewer viewer, final MessageRef message) {
         final Prepared prepared = prepare(viewer, message);
         return PlainText.of(prepared.pieces(), prepared.language(), prepared.zone(), prepared.words());
+    }
+
+    /** Renders a plain-text template with building blocks and environment values, falling back on syntax errors. */
+    public String formatPlain(final Viewer viewer, final String text, final String source) {
+        if (!text.contains("{")) {
+            return text;
+        }
+        try {
+            final Prepared prepared = prepare(viewer, text, Map.of(), Map.of(), TextFormat.PLAIN, source);
+            return PlainText.of(prepared.pieces(), prepared.language(), prepared.zone(), prepared.words());
+        } catch (final RuntimeException unreadable) {
+            return text;
+        }
     }
 
     private Words words(final Viewer reader) {

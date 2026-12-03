@@ -115,6 +115,13 @@ final class Steps {
             end(Outcome.FAILED, reason);
         }
 
+        void failed(final Reason reason, final @Nullable String detail) {
+            end(Outcome.FAILED, reason);
+            if (detail != null && !detail.isBlank()) {
+                refusal(detail);
+            }
+        }
+
         /** Fails the step as refused and keeps the answer it got, in the step and in the log. */
         void refused(final String answer) {
             log.warn("run step refused: run={} step={} service={} answer={}", run, kind, service, answer);
@@ -138,6 +145,10 @@ final class Steps {
             failed = true;
             if (id != 0) {
                 write(() -> recorder.end(run, id, Outcome.FAILED, Reason.TOOL_FAILED, result.exitCode()));
+                final String message = result.message();
+                if (message != null && !message.isBlank()) {
+                    refusal(message);
+                }
             } else {
                 unkept(Outcome.FAILED, Reason.TOOL_FAILED);
             }

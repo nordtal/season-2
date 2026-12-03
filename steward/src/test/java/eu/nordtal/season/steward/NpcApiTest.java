@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import eu.nordtal.season.database.game.GameCatalogue;
+import eu.nordtal.season.database.game.GameDataStore;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.Outcome;
 import eu.nordtal.season.database.inbox.Request;
@@ -19,6 +21,8 @@ import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -43,7 +47,9 @@ class NpcApiTest extends WebTestSupport {
             assertEquals(
                     1,
                     GSON.fromJson(first.body(), JsonObject.class).get("version").getAsInt());
-            assertTrue(listening.awaitNotification(Duration.ofSeconds(10)), "the game heard of no change");
+            assertTrue(
+                    listening.awaitNotification(Duration.ofSeconds(10)).contains(Channel.NPC),
+                    "the game heard of no change");
         }
         final HttpResponse<String> second = put(npcs(id), publication(id, "Welcome back.", 1));
         assertEquals(200, second.statusCode(), second.body());
@@ -69,6 +75,114 @@ class NpcApiTest extends WebTestSupport {
         removedKeepingItsVersions(id);
     }
 
+    @Test
+    void plainEquipmentMustBeInTheSmpItemRegistryWhenItIsAvailable() throws Exception {
+        final UUID id = UUID.randomUUID();
+        final String plain = publication(id, "Hello.", 0).replace("AAAA", "");
+        final GameDataStore game = GameDataStore.using(postgres.dataSource());
+        game.publish(
+                "smp",
+                new GameCatalogue(
+                        "26.2",
+                        List.of(),
+                        Map.of("item", List.of(GameCatalogue.Entry.named("minecraft:stone", null, null))),
+                        Map.of(),
+                        List.of()));
+        try {
+            final HttpResponse<String> refused = put(npcs(id), plain);
+            assertEquals(400, refused.statusCode(), refused.body());
+            assertTrue(refused.body().contains("equipment.HAND"), refused.body());
+            assertEquals(404, get(npcs(id)).statusCode());
+
+            final HttpResponse<String> known = put(npcs(id), plain.replace("minecraft:iron_sword", "stone"));
+            assertEquals(200, known.statusCode(), known.body());
+            final HttpResponse<String> captured = put(npcs(id), publication(id, "Hello.", 1));
+            assertEquals(200, captured.statusCode(), captured.body());
+        } finally {
+            removeEditorial(npcs(id));
+            try (var connection = postgres.dataSource().getConnection();
+                    var statement = connection.createStatement()) {
+                statement.execute("DELETE FROM game_catalogue WHERE server = 'smp'");
+            }
+        }
+
+        final UUID withoutCatalogue = UUID.randomUUID();
+        final HttpResponse<String> accepted =
+                put(npcs(withoutCatalogue), plain.replace(id.toString(), withoutCatalogue.toString()));
+        assertEquals(200, accepted.statusCode(), accepted.body());
+        removeEditorial(npcs(withoutCatalogue));
+    }
+
+    @Test
+    void aBuildingBlockEditOrRestoreCannotOverflowAPublishedNpcPage() throws Exception {
+        final UUID id = UUID.randomUUID();
+        final String leaf = "/api/translation-blocks/snippets.npc-leaf";
+        final String nested = "/api/translation-blocks/snippets.npc-nested";
+        final String tall = blockWithGerman("Hallo ".repeat(80).strip());
+        final String shortText = blockWithGerman("Hallo.");
+        try {
+            assertEquals(200, put(leaf, tall).statusCode());
+            assertEquals(
+                    200, mutate("PUT", leaf, shortText, blockRevision(leaf)).statusCode());
+            assertEquals(
+                    200, put(nested, blockWithGerman("{@snippets.npc-leaf}")).statusCode());
+            final HttpResponse<String> live =
+                    put(npcs(id), publication(id, "Hello.", 0).replace("[de] Hello.", "{@snippets.npc-nested}"));
+            assertEquals(200, live.statusCode(), live.body());
+
+            final HttpResponse<String> refused = mutate("PUT", leaf, tall, blockRevision(leaf));
+            assertEquals(400, refused.statusCode(), refused.body());
+            assertTrue(refused.body().contains("German"), refused.body());
+
+            final JsonArray versions = GSON.fromJson(get(leaf + "/versions").body(), JsonArray.class);
+            assertEquals(2, versions.size());
+            final long first = versions.get(1).getAsJsonObject().get("id").getAsLong();
+            final HttpResponse<String> restored =
+                    mutate("POST", leaf + "/versions/" + first + "/restore", "", blockRevision(leaf));
+            assertEquals(400, restored.statusCode(), restored.body());
+            assertTrue(restored.body().contains("German"), restored.body());
+            assertEquals(
+                    200,
+                    mutate("PUT", leaf, blockWithGerman("Hi."), blockRevision(leaf))
+                            .statusCode());
+        } finally {
+            removeEditorial(npcs(id));
+            removeEditorial(nested);
+            removeEditorial(leaf);
+        }
+    }
+
+    private static HttpResponse<String> removeEditorial(final String path) throws Exception {
+        if (path.startsWith("/api/npcs/")) {
+            final HttpResponse<String> found = get(path);
+            final String revision = found.statusCode() == 404
+                    ? "0"
+                    : GSON.fromJson(found.body(), JsonObject.class)
+                            .get("version")
+                            .getAsString();
+            return mutate("DELETE", path, "", revision);
+        }
+        return mutate("DELETE", path, "", blockRevision(path));
+    }
+
+    private static String blockRevision(final String path) throws Exception {
+        final String key = path.substring(path.lastIndexOf('/') + 1);
+        return GSON
+                .fromJson(get("/api/translation-blocks").body(), JsonObject.class)
+                .getAsJsonArray("blocks")
+                .asList()
+                .stream()
+                .map(com.google.gson.JsonElement::getAsJsonObject)
+                .filter(row -> row.get("key").getAsString().equals(key))
+                .map(row -> row.get("revision").getAsString())
+                .findFirst()
+                .orElse("0");
+    }
+
+    private static String blockWithGerman(final String german) {
+        return GSON.toJson(Map.of("name", "NPC greeting", "texts", Map.of("en", "Hello.", "de", german)));
+    }
+
     private static void removedKeepingItsVersions(final UUID id) throws Exception {
         final JsonArray versions = GSON.fromJson(get(npcs(id) + "/versions").body(), JsonArray.class);
         assertEquals(2, versions.size());
@@ -76,9 +190,11 @@ class NpcApiTest extends WebTestSupport {
         assertFalse(versions.get(0).getAsJsonObject().get("removal").getAsBoolean());
         assertEquals("Hello there.", greeting(versions.get(1).getAsJsonObject().getAsJsonObject("npc")));
 
-        assertEquals(204, delete(http, npcs(id)).statusCode());
+        assertEquals(428, mutate("DELETE", npcs(id), "", "").statusCode());
+        assertEquals(409, mutate("DELETE", npcs(id), "", "1").statusCode());
+        assertEquals(204, removeEditorial(npcs(id)).statusCode());
         assertEquals(404, get(npcs(id)).statusCode());
-        assertEquals(404, delete(http, npcs(id)).statusCode());
+        assertEquals(404, removeEditorial(npcs(id)).statusCode());
         final JsonArray kept = GSON.fromJson(get(npcs(id) + "/versions").body(), JsonArray.class);
         assertEquals(3, kept.size());
         assertTrue(kept.get(0).getAsJsonObject().get("removal").getAsBoolean());
@@ -112,6 +228,66 @@ class NpcApiTest extends WebTestSupport {
         assertEquals(400, elsewhere.statusCode(), elsewhere.body());
         assertEquals(400, put(npcs(id), "{\"npc\":").statusCode());
         assertEquals(404, get(npcs(id)).statusCode(), "a refused NPC is not written");
+    }
+
+    @Test
+    void multipleValidationProblemsAreReturnedTogetherWithStepIndices() throws Exception {
+        final UUID id = UUID.randomUUID();
+        final String broken = publication(id, "", 0)
+                .replace("\"pitch\":1.2", "\"pitch\":7")
+                .replace("\"menu\":\"objectives\"", "\"menu\":\"bank\"");
+        final HttpResponse<String> refused = put(npcs(id), broken);
+        assertEquals(400, refused.statusCode(), refused.body());
+        final JsonObject body = GSON.fromJson(refused.body(), JsonObject.class);
+        assertEquals("NPC_REFUSED", body.get("code").getAsString());
+        final JsonArray problems = body.getAsJsonArray("problems");
+        assertTrue(problems.size() >= 3, refused.body());
+        assertTrue(
+                problems.asList().stream()
+                        .anyMatch(item -> item.getAsJsonObject()
+                                .get("field")
+                                .getAsString()
+                                .equals("pitch")),
+                refused.body());
+        assertTrue(
+                problems.asList().stream()
+                        .anyMatch(item -> item.getAsJsonObject()
+                                        .get("field")
+                                        .getAsString()
+                                        .equals("pages[0].en")
+                                && item.getAsJsonObject().get("stepIndex").getAsInt() == 0),
+                refused.body());
+        assertTrue(
+                problems.asList().stream()
+                        .anyMatch(item -> item.getAsJsonObject()
+                                        .get("field")
+                                        .getAsString()
+                                        .equals("menu")
+                                && item.getAsJsonObject().get("stepIndex").getAsInt() == 1),
+                refused.body());
+    }
+
+    @Test
+    void duplicatingAnNpcPublishesACopyUnderANewId() throws Exception {
+        final UUID sourceId = UUID.randomUUID();
+        assertEquals(
+                200,
+                put(npcs(sourceId), publication(sourceId, "Hello there.", 0)).statusCode());
+
+        final HttpResponse<String> created = post(npcs(sourceId) + "/duplicate", "");
+        assertEquals(201, created.statusCode(), created.body());
+        final JsonObject copy = GSON.fromJson(created.body(), JsonObject.class);
+        assertEquals(1, copy.get("version").getAsInt());
+        final JsonObject npc = copy.getAsJsonObject("npc");
+        final String copyId = npc.get("id").getAsString();
+        assertFalse(sourceId.toString().equals(copyId));
+        assertEquals("Ida (Copy)", npc.getAsJsonObject("name").get("en").getAsString());
+        assertEquals("Ida (Kopie)", npc.getAsJsonObject("name").get("de").getAsString());
+        assertEquals("Hello there.", greeting(npc));
+
+        assertEquals(404, post(npcs(UUID.randomUUID()) + "/duplicate", "").statusCode());
+        assertEquals(204, removeEditorial(npcs(sourceId)).statusCode());
+        assertEquals(204, removeEditorial("/api/npcs/" + copyId).statusCode());
     }
 
     @Test

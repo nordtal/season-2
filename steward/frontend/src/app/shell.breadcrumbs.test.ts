@@ -12,15 +12,15 @@ describe("breadcrumbsFor", () => {
   })
 
   it("names the sections it knows and builds each href cumulatively", () => {
-    expect(breadcrumbsFor("/updates/27")).toEqual([
+    expect(breadcrumbsFor("/runs/27")).toEqual([
       { label: "Overview", href: "/" },
-      { label: "Updates", href: "/updates" },
-      { label: "Run #27", href: "/updates/27" },
+      { label: "Operations", href: "/operations", search: { tab: "runs" } },
+      { label: "Run #27", href: "/runs/27" },
     ])
   })
 
   it.each([
-    ["/backups/12", "Backup #12"],
+    ["/backups/12", "Run #12"],
     ["/updates/249", "Run #249"],
   ])("names the run %s by its kind and number", (path, label) => {
     expect(breadcrumbsFor(path).at(-1)?.label).toBe(label)
@@ -36,6 +36,7 @@ describe("breadcrumbsFor", () => {
 
   it.each([
     ["/translations", "Translations"],
+    ["/announcements", "Announcements"],
     ["/network", "Network"],
     ["/system", "System"],
     ["/account", "Account"],

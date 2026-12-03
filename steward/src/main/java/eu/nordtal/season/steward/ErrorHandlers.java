@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -31,23 +32,20 @@ public final class ErrorHandlers {
      * @param database the database bundle with the admins' overrides, which words a {@link Refused}
      */
     public static void install(final JavalinConfig cfg, final Messages texts, final Messages database) {
+        install(cfg, texts, () -> Objects.requireNonNull(database, "database"));
+    }
+
+    /** Installs the handlers using a live supplier for the database bundle. */
+    public static void install(final JavalinConfig cfg, final Messages texts, final Supplier<Messages> database) {
         Objects.requireNonNull(texts, "texts");
         Objects.requireNonNull(database, "database");
         // The page recovers from SECOND_FACTOR_REQUIRED by running the ceremony and retrying the request.
         cfg.routes.exception(RequestRefused.class, (refused, ctx) -> {
-            final Map<String, Object> body = new LinkedHashMap<>();
-            body.put("error", texts.format(Locales.DEFAULT, refused.why()));
-            if (refused.code() != null) {
-                body.put("code", refused.code());
-            }
-            if (refused.retryable()) {
-                body.put("retryable", true);
-            }
             final Duration wait = refused.retryAfter();
             if (wait != null) {
                 ctx.header("Retry-After", String.valueOf(wait.toSeconds()));
             }
-            ctx.status(refused.status()).json(body);
+            ctx.status(refused.status()).json(requestRefusedBody(texts, refused));
         });
 
         // The form marks the setting by the refusal's setting, rule and entries, and shows the error beside it.
@@ -60,17 +58,21 @@ public final class ErrorHandlers {
                                         StewardTexts.TEXTS
                                                 .steward()
                                                 .answer()
-                                                .settingsRefused(database.format(Locales.DEFAULT, refused.why()))),
+                                                .settingsRefused(
+                                                        database.get().format(Locales.DEFAULT, refused.why()))),
                                 "SETTINGS_REFUSED",
-                                refused.breach())));
+                                refused.breach(),
+                                refused.group())));
 
         cfg.routes.exception(
                 Refused.class,
                 (refused, ctx) -> ctx.status(409)
                         .json(Map.of(
                                 "error",
-                                database.format(
-                                        Locales.DEFAULT, refused.refusal().message()),
+                                database.get()
+                                        .format(
+                                                Locales.DEFAULT,
+                                                refused.refusal().message()),
                                 "code",
                                 refused.reason().name())));
 
@@ -88,5 +90,23 @@ public final class ErrorHandlers {
                             "detail",
                             failure.body() == null ? "" : failure.body()));
         });
+    }
+
+    private static Map<String, Object> requestRefusedBody(final Messages texts, final RequestRefused refused) {
+        final Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", texts.format(Locales.DEFAULT, refused.why()));
+        if (refused.code() != null) {
+            body.put("code", refused.code());
+        }
+        if (refused.group() != null) {
+            body.put("group", refused.group());
+        }
+        if (refused.retryable()) {
+            body.put("retryable", true);
+        }
+        if (refused.problems() != null) {
+            body.put("problems", refused.problems());
+        }
+        return body;
     }
 }

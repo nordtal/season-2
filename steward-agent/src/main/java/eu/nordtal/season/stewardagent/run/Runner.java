@@ -13,6 +13,7 @@ import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.RuntimeResult;
 import eu.nordtal.season.internalapi.agent.Topology;
 import eu.nordtal.season.settings.Database;
+import eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec;
 import eu.nordtal.season.stewardagent.config.RunSpec;
 import java.time.Duration;
 import java.time.Instant;
@@ -37,6 +38,8 @@ public final class Runner implements RequestRunner {
     private static final Duration COUNTDOWN_TICK = Duration.ofSeconds(1);
 
     final RunSpec config;
+    final java.util.function.Supplier<eu.nordtal.season.settings.network.BackupSpec> backupConfig;
+    final AgentEnvironmentSpec environment;
     final Database database;
     final ContainerOps containers;
     final Snapshots backups;
@@ -142,11 +145,71 @@ public final class Runner implements RequestRunner {
             final Waiting waiting,
             final eu.nordtal.season.stewardagent.plugin.PluginDirectory plugins,
             final PluginRemoval removal) {
-        this(config, database, containers, backups, directory, waiting, plugins, removal, false, PackBuild.NONE);
+        this(
+                config,
+                new AgentEnvironmentSpec() {},
+                database,
+                containers,
+                backups,
+                directory,
+                waiting,
+                plugins,
+                removal);
+    }
+
+    Runner(
+            final RunSpec config,
+            final AgentEnvironmentSpec environment,
+            final Database database,
+            final ContainerOps containers,
+            final Snapshots backups,
+            final UpdateDirectory directory,
+            final Waiting waiting,
+            final eu.nordtal.season.stewardagent.plugin.PluginDirectory plugins,
+            final PluginRemoval removal) {
+        this(
+                config,
+                () -> eu.nordtal.season.spec.Specs.createDefault(eu.nordtal.season.settings.network.BackupSpec.class),
+                environment,
+                database,
+                containers,
+                backups,
+                directory,
+                waiting,
+                plugins,
+                removal);
+    }
+
+    public Runner(
+            final RunSpec config,
+            final java.util.function.Supplier<eu.nordtal.season.settings.network.BackupSpec> backupConfig,
+            final AgentEnvironmentSpec environment,
+            final Database database,
+            final ContainerOps containers,
+            final Snapshots backups,
+            final UpdateDirectory directory,
+            final Waiting waiting,
+            final eu.nordtal.season.stewardagent.plugin.PluginDirectory plugins,
+            final PluginRemoval removal) {
+        this(
+                config,
+                backupConfig,
+                environment,
+                database,
+                containers,
+                backups,
+                directory,
+                waiting,
+                plugins,
+                removal,
+                false,
+                PackBuild.NONE);
     }
 
     private Runner(
             final RunSpec config,
+            final java.util.function.Supplier<eu.nordtal.season.settings.network.BackupSpec> backupConfig,
+            final AgentEnvironmentSpec environment,
             final Database database,
             final ContainerOps containers,
             final Snapshots backups,
@@ -161,6 +224,8 @@ public final class Runner implements RequestRunner {
         this.plugins = plugins;
         this.removal = removal;
         this.config = config;
+        this.backupConfig = backupConfig;
+        this.environment = environment;
         this.database = database;
         this.containers = containers;
         this.backups = backups;
@@ -169,12 +234,36 @@ public final class Runner implements RequestRunner {
     }
 
     public Runner asOneShot() {
-        return new Runner(config, database, containers, backups, directory, waiting, plugins, removal, true, pack);
+        return new Runner(
+                config,
+                backupConfig,
+                environment,
+                database,
+                containers,
+                backups,
+                directory,
+                waiting,
+                plugins,
+                removal,
+                true,
+                pack);
     }
 
     /** Returns this runner building the pack with {@code builds} before an update's countdown. */
     public Runner buildingPack(final PackBuild builds) {
-        return new Runner(config, database, containers, backups, directory, waiting, plugins, removal, oneShot, builds);
+        return new Runner(
+                config,
+                backupConfig,
+                environment,
+                database,
+                containers,
+                backups,
+                directory,
+                waiting,
+                plugins,
+                removal,
+                oneShot,
+                builds);
     }
 
     @Override
@@ -225,6 +314,7 @@ public final class Runner implements RequestRunner {
             case DEPLOY -> Kinds.remake(this, request, true, record);
             case REMOVE_PLUGIN -> Kinds.removePlugin(this, request, record);
             case RESTORE -> Restores.restore(this, request, record);
+            case ROLLBACK -> Rollbacks.plan(this, request, record);
             case INSTALL -> throw new IllegalStateException("a start-up install is written settled and never claimed");
             case SWITCH_MODE -> ModeSwitch.plan(this, request, record);
             case LIVE_SWAP -> LiveSwap.carryOut(this, request, progress, record);

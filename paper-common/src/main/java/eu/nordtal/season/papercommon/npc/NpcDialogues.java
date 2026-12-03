@@ -60,6 +60,7 @@ public final class NpcDialogues implements Listener {
     private final BiFunction<Locale, String, Component> skipNotice;
     private final NpcMenus menus;
     private final Supplier<Feel> feel;
+    private final BiFunction<Locale, String, String> resolveText;
     private final DialogueSounds sounds = new DialogueSounds();
     private final DialoguePacketGuard packetGuard;
     private final NamespacedKey zoomKey;
@@ -77,7 +78,21 @@ public final class NpcDialogues implements Listener {
             BiFunction<Locale, String, Component> skipNotice,
             NpcMenus menus,
             NamePlates plates,
-            Supplier<Feel> feel) {}
+            Supplier<Feel> feel,
+            BiFunction<Locale, String, String> resolveText) {
+
+        /** Creates parts without building-block text resolution. */
+        public Parts(
+                final Hud hud,
+                final Function<UUID, Locale> languageOf,
+                final Function<Locale, Labels> labels,
+                final BiFunction<Locale, String, Component> skipNotice,
+                final NpcMenus menus,
+                final NamePlates plates,
+                final Supplier<Feel> feel) {
+            this(hud, languageOf, labels, skipNotice, menus, plates, feel, (locale, text) -> text);
+        }
+    }
 
     public NpcDialogues(final Plugin plugin, final NpcStore store, final Parts parts) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
@@ -89,6 +104,7 @@ public final class NpcDialogues implements Listener {
         this.skipNotice = parts.skipNotice();
         this.menus = parts.menus();
         this.feel = parts.feel();
+        this.resolveText = Objects.requireNonNull(parts.resolveText(), "resolveText");
         this.packetGuard = new DialoguePacketGuard(this::scheduleResync, this::scheduleConfirm);
         this.zoomKey = new NamespacedKey(plugin, "npc_zoom");
     }
@@ -310,6 +326,7 @@ public final class NpcDialogues implements Listener {
                 locale,
                 now,
                 labels.apply(locale),
+                resolveText,
                 skipped,
                 start == SkipChoice.Start.REPLAY,
                 player.isSneaking());
@@ -336,6 +353,7 @@ public final class NpcDialogues implements Listener {
                 locale,
                 now,
                 labels.apply(locale),
+                resolveText,
                 null,
                 false,
                 player.isSneaking());

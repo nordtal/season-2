@@ -1,27 +1,49 @@
-import { useMemo, useRef } from "react"
-import type { CSSProperties, ReactNode } from "react"
+import { useMemo, useRef, useState } from "react"
+import type { CSSProperties, KeyboardEvent, ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
-import type { GlyphInfo, MessageArg } from "@/lib/api"
+import type { GlyphInfo, MessageArg, TranslationBlock } from "@/lib/api"
 import { argumentText, marksOf, type Mark } from "@/lib/message-tree"
 import { capabilities, hexOf, isColour, parse, serialize } from "@/lib/rich-text"
 import type { Format, Style } from "@/lib/rich-text"
 import type { TextNode } from "@/lib/texts"
 import type { Fill } from "@/components/steward/message-editor/examples"
-import { GlyphMenu, PlaceholderMenu, StyleButtons } from "@/components/steward/message-editor/parts"
+import { GlyphMenu, StyleButtons } from "@/components/steward/message-editor/parts"
 import { BreakButton, Toolbar } from "@/components/steward/message-editor/tools"
 import type { Tones } from "@/components/steward/message-editor/preview"
+import {
+  defaultBindingsFor,
+  findInlineTrigger,
+  formatBlockRef,
+  usedPlaceholders,
+} from "@/components/steward/message-editor/block-utils"
+import {
+  completionCandidates,
+  InlineCompletion,
+  InsertMenu,
+  type CompletionCandidate,
+  type InsertPayload,
+} from "@/components/steward/message-editor/insert-menu"
 
 export type SourceEditorProps = {
   text: string
   onChange: (text: string) => void
   format: Format
   args: MessageArg[]
+  slotLabels?: MessageArg[]
+  blocks?: TranslationBlock[]
   glyphs: GlyphInfo[]
   fill: Fill
   tones: Tones
+  kinds?: Record<string, string[]>
   label: string
+  language?: string
   disabled?: boolean
+  compact?: boolean
+  singleLine?: boolean
+  focusField?: string
+  onFocus?: () => void
+  onQuickNext?: () => void
   /** Controls drawn at the end of the tool row. */
   trailing?: ReactNode
 }
@@ -36,29 +58,118 @@ export function SourceEditor({
   onChange,
   format,
   args,
+  slotLabels = [],
+  blocks = [],
   glyphs,
   fill,
   tones,
+  kinds = {},
   label,
+  language = "en",
   disabled,
+  compact,
+  singleLine,
+  focusField,
+  onFocus,
+  onQuickNext,
   trailing,
 }: SourceEditorProps) {
   const area = useRef<HTMLTextAreaElement>(null)
   const under = useRef<HTMLPreElement>(null)
+  const [caret, setCaret] = useState<number | null>(null)
+  const [dismissedAt, setDismissedAt] = useState<number | null>(null)
+  const [completionIndex, setCompletionIndex] = useState(0)
   const can = capabilities(format)
   const toneTags = useMemo(() => Object.keys(tones), [tones])
+  const allArgs = useMemo(() => [...args, ...slotLabels], [args, slotLabels])
+  const used = useMemo(() => usedPlaceholders(null, text), [text])
   const pieces = useMemo(() => highlight(text, format === "MINIMESSAGE", tones), [text, format, tones])
+
+  const inlineTrigger = useMemo(() => {
+    if (disabled || caret === null || dismissedAt === caret) return null
+    return findInlineTrigger(text.slice(0, caret))
+  }, [disabled, caret, dismissedAt, text])
+
+  const candidates = useMemo(
+    () => (inlineTrigger ? completionCandidates(inlineTrigger, args, slotLabels, blocks, used, fill, language) : []),
+    [inlineTrigger, args, slotLabels, blocks, used, fill, language],
+  )
+  const activeCompletion = candidates.length === 0 ? 0 : Math.min(completionIndex, candidates.length - 1)
+
+  function replaceRange(from: number, to: number, inserted: string) {
+    const element = area.current
+    onChange(text.slice(0, from) + inserted + text.slice(to))
+    const nextCaret = from + inserted.length
+    setCaret(nextCaret)
+    setDismissedAt(null)
+    requestAnimationFrame(() => {
+      element?.focus()
+      element?.setSelectionRange(nextCaret, nextCaret)
+    })
+  }
 
   function replaceSelection(make: (selected: string) => string) {
     const element = area.current
     if (!element) return
     const { selectionStart: from, selectionEnd: to } = element
-    const inserted = make(text.slice(from, to))
-    onChange(text.slice(0, from) + inserted + text.slice(to))
-    requestAnimationFrame(() => {
-      element.focus()
-      element.setSelectionRange(from + inserted.length, from + inserted.length)
-    })
+    replaceRange(from, to, make(text.slice(from, to)))
+  }
+
+  function handleInsert(payload: InsertPayload) {
+    if (payload.kind === "block") {
+      replaceSelection(() => payload.source)
+      return
+    }
+    const token =
+      payload.style && payload.arg.kind
+        ? `{${payload.arg.name}, ${payload.arg.kind}, ${payload.style}}`
+        : `{${payload.arg.name}}`
+    replaceSelection(() => token)
+  }
+
+  function acceptCandidate(candidate: CompletionCandidate) {
+    if (!inlineTrigger || caret === null) return
+    const token =
+      candidate.kind === "placeholder"
+        ? `{${candidate.arg.name}}`
+        : formatBlockRef(candidate.block.key, defaultBindingsFor(candidate.block, allArgs))
+    replaceRange(inlineTrigger.start, caret, token)
+    setCompletionIndex(0)
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (candidates.length > 0) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault()
+        setCompletionIndex((activeCompletion + 1) % candidates.length)
+        return
+      }
+      if (event.key === "ArrowUp") {
+        event.preventDefault()
+        setCompletionIndex((activeCompletion - 1 + candidates.length) % candidates.length)
+        return
+      }
+      if (event.key === "Enter" || event.key === "Tab") {
+        event.preventDefault()
+        acceptCandidate(candidates[activeCompletion])
+        return
+      }
+      if (event.key === "Escape") {
+        event.preventDefault()
+        event.stopPropagation()
+        event.nativeEvent.stopPropagation()
+        setDismissedAt(caret)
+        return
+      }
+    }
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && onQuickNext) {
+      event.preventDefault()
+      onQuickNext()
+      return
+    }
+    if (singleLine && event.key === "Enter") {
+      event.preventDefault()
+    }
   }
 
   /** They restyle the selection through the runs when the selection reads on its own. */
@@ -78,18 +189,20 @@ export function SourceEditor({
   return (
     <div className="flex min-w-0 flex-col">
       <Toolbar label={label} end={trailing}>
-        {args.some((arg) => !arg.action) ? (
-          <PlaceholderMenu
-            args={args}
-            fill={fill}
-            disabled={disabled}
-            onPick={(arg) => replaceSelection(() => `{${arg.name}}`)}
-          />
-        ) : null}
+        <InsertMenu
+          args={args}
+          slotLabels={slotLabels}
+          blocks={blocks}
+          used={used}
+          fill={fill}
+          kinds={kinds}
+          disabled={disabled}
+          onInsert={handleInsert}
+        />
         {can.glyph ? (
           <GlyphMenu glyphs={glyphs} disabled={disabled} onPick={(name) => replaceSelection(() => `<glyph:${name}>`)} />
         ) : null}
-        {can.breaks ? (
+        {can.breaks && !singleLine ? (
           <BreakButton
             disabled={disabled}
             onPress={() => replaceSelection(() => (format === "MINIMESSAGE" ? "<newline>" : "\n"))}
@@ -100,7 +213,7 @@ export function SourceEditor({
             format={format}
             style={{}}
             tones={tones}
-            args={args}
+            args={allArgs}
             fill={fill}
             disabled={disabled}
             onStyle={restyle}
@@ -112,29 +225,60 @@ export function SourceEditor({
         <pre
           ref={under}
           aria-hidden
-          className={cn(MONO, "pointer-events-none m-0 min-h-24 px-2.5 py-2 break-words whitespace-pre-wrap")}
+          className={cn(
+            MONO,
+            compact ? (singleLine ? "min-h-8 px-2 py-1" : "min-h-10 px-2 py-1") : "min-h-24 px-2.5 py-2",
+            "pointer-events-none m-0 break-words whitespace-pre-wrap",
+          )}
         >
           {pieces}
           {"\n"}
         </pre>
         <textarea
           ref={area}
+          lang={language}
           aria-label={label}
           data-slot="input-group-control"
+          data-focus-field={focusField}
           value={text}
           disabled={disabled}
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"
-          onChange={(event) => onChange(event.target.value)}
+          onFocus={(event) => {
+            setCaret(event.currentTarget.selectionStart)
+            onFocus?.()
+          }}
+          onBlur={() => setCaret(null)}
+          onClick={(event) => {
+            setCaret(event.currentTarget.selectionStart)
+            setDismissedAt(null)
+          }}
+          onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+          onKeyUp={(event) => setCaret(event.currentTarget.selectionStart)}
+          onKeyDown={handleKeyDown}
+          onChange={(event) => {
+            const next = singleLine ? event.target.value.replace(/\s*\n\s*/g, " ") : event.target.value
+            onChange(next)
+            setCaret(event.target.selectionStart)
+            setDismissedAt(null)
+            setCompletionIndex(0)
+          }}
           onScroll={(event) => {
             if (under.current) under.current.scrollTop = event.currentTarget.scrollTop
           }}
           className={cn(
             MONO,
-            "absolute inset-0 h-full w-full resize-none overflow-hidden bg-transparent px-2.5 py-2 break-words whitespace-pre-wrap text-transparent caret-foreground outline-none",
+            compact ? "px-2 py-1" : "px-2.5 py-2",
+            "absolute inset-0 h-full w-full resize-none overflow-hidden bg-transparent break-words whitespace-pre-wrap text-transparent caret-foreground outline-none",
             "selection:bg-primary/25 selection:text-transparent",
           )}
+        />
+        <InlineCompletion
+          candidates={candidates}
+          activeIndex={activeCompletion}
+          onHover={setCompletionIndex}
+          onSelect={acceptCandidate}
         />
       </div>
     </div>
@@ -161,7 +305,7 @@ export function highlight(text: string, markup: boolean, tones: Tones): ReactNod
   if (at < end) out.push(text.slice(at, end))
   if (error !== null) {
     out.push(
-      <span key="error" className="rounded-sm bg-destructive/15 text-destructive underline decoration-wavy">
+      <span key="error" className="text-destructive underline decoration-wavy">
         {text.slice(error) || " "}
       </span>,
     )

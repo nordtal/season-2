@@ -2,7 +2,7 @@ import { InfoIcon } from "@/components/ui/icons"
 import { cloneElement, isValidElement, useId, type ReactNode } from "react"
 
 import { Hint } from "@/components/steward/status"
-import { t } from "@/lib/texts"
+import { DraftDot } from "@/components/steward/draft-dot"
 import { cn } from "@/lib/utils"
 
 export type FieldWidth = "xs" | "sm" | "md" | "lg" | "full"
@@ -77,14 +77,18 @@ export function Field({
     : children
 
   return (
-    <div data-slot="field" className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+    <div
+      data-slot="field"
+      className={cn(
+        "flex min-w-0 flex-col gap-1.5 rounded-md transition-shadow data-[field-highlight=true]:ring-2 data-[field-highlight=true]:ring-primary data-[field-highlight=true]:ring-offset-2 data-[field-highlight=true]:ring-offset-background",
+        className,
+      )}
+    >
       <div className="flex min-w-0 items-center gap-1.5">
         <label htmlFor={fieldId} className="truncate text-label font-medium text-foreground">
           {label}
         </label>
-        {changed ? (
-          <span aria-label={t("steward.settings.changed")} className="size-1.5 shrink-0 rounded-full bg-primary" />
-        ) : null}
+        {changed ? <DraftDot /> : null}
         {hint ? (
           <Hint tip={hint}>
             <span
@@ -96,16 +100,6 @@ export function Field({
           </Hint>
         ) : null}
       </div>
-      {explanation ? (
-        <p id={explanationId} className="text-caption text-muted-foreground">
-          {explanation}
-        </p>
-      ) : null}
-      {note ? (
-        <p id={noteId} className="text-caption text-muted-foreground">
-          {note}
-        </p>
-      ) : null}
       <div className="flex min-w-0 items-center gap-1">
         <div className={cn("relative min-w-0", WIDTH_CLASS[width])}>
           {control}
@@ -120,8 +114,18 @@ export function Field({
         </div>
         {action}
       </div>
+      {explanation ? (
+        <p id={explanationId} className="wrap-anywhere text-caption text-muted-foreground">
+          {explanation}
+        </p>
+      ) : null}
+      {note ? (
+        <p id={noteId} className="wrap-anywhere text-caption text-muted-foreground">
+          {note}
+        </p>
+      ) : null}
       {error ? (
-        <p id={errorId} role="alert" className="text-caption text-destructive">
+        <p id={errorId} role="alert" className="wrap-anywhere text-caption text-destructive">
           {error}
         </p>
       ) : null}

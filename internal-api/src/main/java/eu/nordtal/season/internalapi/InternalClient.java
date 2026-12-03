@@ -67,8 +67,13 @@ public final class InternalClient {
      * @param accept the media type asked for, {@code text/event-stream} for events
      */
     public InputStream stream(final String path, final String accept) {
+        return openStream(path, accept).body();
+    }
+
+    /** Opens a GET whose body is read as it arrives, preserving the upstream {@code Content-Length} if present. */
+    public WebClient.Stream openStream(final String path, final String accept) {
         try {
-            return web.stream(uri(path), timeout, accept);
+            return web.openStream(uri(path), timeout, accept);
         } catch (final HttpFailure refused) {
             throw new Failure(
                     service, refused.status(), service + " answered " + refused.status() + " for " + path, null);

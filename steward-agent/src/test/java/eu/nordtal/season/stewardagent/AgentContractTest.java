@@ -72,10 +72,35 @@ class AgentContractTest {
                                         List.of("voicechat"),
                                         java.util.Map.of("packetevents", "packetevents-spigot")),
                                 null,
-                                AgentWire.Renewal.RUN),
-                        new AgentWire.Service("steward-agent", "ghcr.io/nordtal/steward-agent:latest", false, false),
+                                AgentWire.Renewal.RUN,
+                                null,
+                                false,
+                                List.of(),
+                                AgentWire.ServiceGroup.GAME),
                         new AgentWire.Service(
-                                "postgres", "postgres:18", false, false, null, null, AgentWire.Renewal.LAST)),
+                                "steward-agent",
+                                "ghcr.io/nordtal/steward-agent:latest",
+                                false,
+                                false,
+                                null,
+                                null,
+                                null,
+                                null,
+                                false,
+                                List.of(),
+                                AgentWire.ServiceGroup.INFRASTRUCTURE),
+                        new AgentWire.Service(
+                                "postgres",
+                                "postgres:18",
+                                false,
+                                false,
+                                null,
+                                null,
+                                AgentWire.Renewal.LAST,
+                                null,
+                                false,
+                                List.of(),
+                                AgentWire.ServiceGroup.INFRASTRUCTURE)),
                 topology.services());
         assertTrue(topology.hasPlugins("smp"), "the server and its plugins reach steward intact");
         // The agent's mounts name the backup set and the label names the stop set.
@@ -169,11 +194,14 @@ class AgentContractTest {
 
         assertTrue(client.archives().stream()
                 .anyMatch(archive -> archive.name().equals("smp-data-20261001T120000Z.tar.zst") && !archive.partial()));
-        try (InputStream body = client.archive("smp-data-20261001T120000Z.tar.zst")) {
+        final eu.nordtal.season.common.http.WebClient.Stream archive =
+                client.openArchive("smp-data-20261001T120000Z.tar.zst");
+        assertEquals((long) bytes.length, archive.contentLength());
+        try (InputStream body = archive.body()) {
             assertArrayEquals(bytes, body.readAllBytes());
         }
         final InternalClient.Failure outside =
-                assertThrows(InternalClient.Failure.class, () -> client.archive("../sources"));
+                assertThrows(InternalClient.Failure.class, () -> client.openArchive("../sources"));
         assertEquals(400, outside.status());
     }
 

@@ -4,7 +4,6 @@ import type { DocumentDeclaration, DocumentPart } from "@/lib/api"
 import {
   changePart,
   holdsRequired,
-  insertValue,
   movePart,
   newLink,
   newPart,
@@ -72,9 +71,7 @@ describe("document edits", () => {
     expect(readWhen("tier=gold")).toEqual({ mode: "EQUALS", value: "tier", constant: "gold" })
   })
 
-  it("inserts a value at the caret and keeps one version as a plain string", () => {
-    expect(insertValue("Hi !", "player", 3)).toBe("Hi {player}!")
-    expect(insertValue("Hi", "player", null)).toBe("Hi{player}")
+  it("keeps one version as a plain string", () => {
     expect(withVersions({ en: "a" }, "de", ["b"])).toEqual({ en: "a", de: "b" })
     expect(withVersions({ en: "a" }, "en", ["a", "b"])).toEqual({ en: ["a", "b"] })
   })

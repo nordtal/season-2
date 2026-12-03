@@ -35,23 +35,28 @@ services:
       - sh
       - -c
       - >-
+        set -eu;
+        mkdir -p /build/preview-tree/build-logic;
+        for entry in gradle resource-pack designer .githooks; do
+          ln -sfn "/src/$$entry" "/build/preview-tree/$$entry";
+        done;
+        for entry in settings.gradle.kts build.gradle.kts src; do
+          ln -sfn "/src/build-logic/$$entry" "/build/preview-tree/build-logic/$$entry";
+        done;
         args="--port 18180 --state /state/state.json";
         if [ -n "$$STEWARD_UI_DUMP" ]; then args="$$args --dump /dumps/$$STEWARD_UI_DUMP"; fi;
         exec sh gradlew --console=plain --project-cache-dir /build/project-cache -PbuildRoot=/build/modules
-        :steward:preview --args="$$args"
+        -PbuildLogicDir=/build/preview-tree/build-logic :steward:preview --args="$$args"
     volumes:
       - ../..:/src
       # Everything the build writes stays in volumes, so the checkout's own build/ and node_modules/ stay this host's.
       - gradle:/gradle
       - build:/build
-      - build-logic:/src/build-logic/build
-      - build-logic-gradle:/src/build-logic/.gradle
-      - kotlin:/src/build-logic/.kotlin
       - node-modules:/src/steward/frontend/node_modules
       - state:/state
       - ${STEWARD_UI_DUMPS:-./dumps}:/dumps:ro
     ports:
-      - "127.0.0.1:18180:18180"
+      - "127.0.0.1:${STEWARD_UI_PREVIEW_PORT:-18180}:18180"
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://localhost:18180/api/health >/dev/null && test -s /state/state.json"]
       interval: 5s
@@ -80,8 +85,5 @@ services:
 volumes:
   gradle:
   build:
-  build-logic:
-  build-logic-gradle:
-  kotlin:
   node-modules:
   state:

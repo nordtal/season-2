@@ -13,6 +13,7 @@ import com.velocitypowered.api.proxy.server.ServerInfo;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.common.time.ManualScheduler;
 import eu.nordtal.season.database.access.AccessState;
+import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.database.season.SeasonDirectory;
 import eu.nordtal.season.limboprotocol.LimboProtocol;
 import eu.nordtal.season.limboprotocol.WaitReason;
@@ -50,12 +51,12 @@ class PackChangeOfferTest {
     private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "hunger-games", "smp");
 
     private final MutableClock clock = new MutableClock(Instant.parse("2026-11-14T03:29:08Z"));
-    private final AtomicReference<PackSpec> spec = new AtomicReference<>(pack(OLD, true));
+    private final AtomicReference<PackConfig> spec = new AtomicReference<>(pack(OLD, true));
     /** The one instance the station reads, whose values change like those of a running setting. */
     private final PackSpec live = live(spec);
 
     private final WaitingBook book = new WaitingBook(
-            () -> spec.get().enabled(),
+            () -> spec.get().spec().enabled(),
             () -> Duration.ofSeconds(180),
             Duration.ofSeconds(5),
             ProxyRole.LIVE,
@@ -81,6 +82,7 @@ class PackChangeOfferTest {
             roster,
             new PackMessages(ProxyRenderer.RENDERER),
             () -> live,
+            () -> spec.get().published(),
             book,
             new BackendHealth(clock));
 
@@ -439,76 +441,61 @@ class PackChangeOfferTest {
         return new PlayerResourcePackStatusEvent(player.player(), PackOffer.idOf(sha1), status, null);
     }
 
-    private static PackSpec live(final AtomicReference<PackSpec> current) {
+    private record PackConfig(
+            PackSpec spec, java.util.Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack> published) {}
+
+    private static PackSpec live(final AtomicReference<PackConfig> current) {
         return new PackSpec() {
             @Override
             public boolean enabled() {
-                return current.get().enabled();
-            }
-
-            @Override
-            public String url() {
-                return current.get().url();
-            }
-
-            @Override
-            public String sha1() {
-                return current.get().sha1();
+                return current.get().spec().enabled();
             }
 
             @Override
             public boolean force() {
-                return current.get().force();
-            }
-
-            @Override
-            public String mapUrl() {
-                return current.get().mapUrl();
-            }
-
-            @Override
-            public String mapSha1() {
-                return current.get().mapSha1();
+                return current.get().spec().force();
             }
 
             @Override
             public int applyTimeoutSeconds() {
-                return current.get().applyTimeoutSeconds();
+                return current.get().spec().applyTimeoutSeconds();
             }
         };
     }
 
-    private static PackSpec pack(final String sha1, final boolean enabled) {
+    private static PackConfig pack(final String sha1, final boolean enabled) {
         return pack(sha1, enabled, "");
     }
 
-    private static PackSpec pack(final String sha1, final boolean enabled, final String mapSha1) {
-        return new PackSpec() {
-            @Override
-            public boolean enabled() {
-                return enabled;
-            }
-
-            @Override
-            public String url() {
-                return "https://pack.nordtal.eu/" + sha1 + ".zip";
-            }
-
-            @Override
-            public String sha1() {
-                return sha1;
-            }
-
-            @Override
-            public String mapUrl() {
-                return mapSha1.isEmpty() ? "" : "https://pack.nordtal.eu/" + mapSha1 + ".zip";
-            }
-
-            @Override
-            public String mapSha1() {
-                return mapSha1;
-            }
-        };
+    private static PackConfig pack(final String sha1, final boolean enabled, final String mapSha1) {
+        final java.util.Map<PublishedPackStore.Kind, PublishedPackStore.PublishedPack> published =
+                new java.util.EnumMap<>(PublishedPackStore.Kind.class);
+        if (!sha1.isEmpty()) {
+            published.put(
+                    PublishedPackStore.Kind.MAIN,
+                    new PublishedPackStore.PublishedPack(
+                            PublishedPackStore.Kind.MAIN,
+                            "https://pack.nordtal.eu/" + sha1 + ".zip",
+                            sha1,
+                            Instant.EPOCH));
+        }
+        if (!mapSha1.isEmpty()) {
+            published.put(
+                    PublishedPackStore.Kind.MAP,
+                    new PublishedPackStore.PublishedPack(
+                            PublishedPackStore.Kind.MAP,
+                            "https://pack.nordtal.eu/" + mapSha1 + ".zip",
+                            mapSha1,
+                            Instant.EPOCH));
+        }
+        return new PackConfig(
+                new PackSpec() {
+                    @Override
+                    public boolean enabled() {
+                        return enabled;
+                    }
+                },
+                java.util.Map.copyOf(published));
     }
 
     private static final class FakePlayer {

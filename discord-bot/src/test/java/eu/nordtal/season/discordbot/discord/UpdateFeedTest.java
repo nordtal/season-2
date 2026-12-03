@@ -625,7 +625,7 @@ class UpdateFeedTest {
 
         final Button posted =
                 java.util.Objects.requireNonNull(link(board.posted.getFirst().card()));
-        assertEquals("https://steward.example/updates/7", posted.getUrl());
+        assertEquals("https://steward.example/runs/7", posted.getUrl());
         assertEquals("Open the run in Steward", posted.getLabel());
         assertEquals(
                 posted.getUrl(),

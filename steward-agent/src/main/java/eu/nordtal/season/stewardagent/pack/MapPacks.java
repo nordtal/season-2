@@ -1,7 +1,7 @@
 package eu.nordtal.season.stewardagent.pack;
 
 import eu.nordtal.season.common.time.Scheduler;
-import eu.nordtal.season.database.setting.SettingStore;
+import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.packbuilder.zip.ReproducibleZip;
 import eu.nordtal.season.settings.PackState;
 import eu.nordtal.season.stewardagent.apply.PackWriter;
@@ -38,7 +38,7 @@ public final class MapPacks {
     static final Duration SOON = Duration.ofMinutes(1);
 
     private final Path tiles;
-    private final SettingStore settings;
+    private final PublishedPackStore packs;
     private final PackShelf shelf;
     private final MapZipper zipper;
     private final String baseUrl;
@@ -53,7 +53,7 @@ public final class MapPacks {
      */
     MapPacks(
             final Path tiles,
-            final SettingStore settings,
+            final PublishedPackStore packs,
             final PackShelf shelf,
             final MapZipper zipper,
             final String baseUrl,
@@ -61,7 +61,7 @@ public final class MapPacks {
             final ZoneId zone,
             final Clock clock) {
         this.tiles = Objects.requireNonNull(tiles, "tiles");
-        this.settings = Objects.requireNonNull(settings, "settings");
+        this.packs = Objects.requireNonNull(packs, "packs");
         this.shelf = Objects.requireNonNull(shelf, "shelf");
         this.zipper = Objects.requireNonNull(zipper, "zipper");
         this.baseUrl = Objects.requireNonNull(baseUrl, "baseUrl").replaceAll("/+$", "");
@@ -77,7 +77,7 @@ public final class MapPacks {
      */
     public static MapPacks fromTiles(
             final Path tiles,
-            final SettingStore settings,
+            final PublishedPackStore packs,
             final Path shelf,
             final String baseUrl,
             final Scheduler scheduler,
@@ -87,7 +87,7 @@ public final class MapPacks {
         Files.createDirectories(shelf);
         return new MapPacks(
                 tiles,
-                settings,
+                packs,
                 new PackShelf(shelf, PackBuilds.KEEP, clock),
                 new ChildZipper(TIMEOUT),
                 baseUrl,
@@ -138,14 +138,14 @@ public final class MapPacks {
             zipper.map(tiles, zip);
             final byte[] bytes = Files.readAllBytes(zip);
             final String sha1 = ReproducibleZip.sha1(bytes);
-            if (sha1.equals(PackState.readMap(settings).sha1()) && shelf.has(sha1)) {
+            if (sha1.equals(PackState.readMap(packs).sha1()) && shelf.has(sha1)) {
                 log.info("map unchanged, map pack kept: sha1={}", sha1);
                 return false;
             }
             shelf.put(zip, sha1);
-            PackWriter.writeMap(settings, PackShelf.url(baseUrl, sha1), sha1);
+            PackWriter.writeMap(packs, PackShelf.url(baseUrl, sha1), sha1);
             log.info("map pack built: sha1={} bytes={}", sha1, bytes.length);
-            shelf.prune(settings, sha1);
+            shelf.prune(packs, sha1);
             return true;
         } catch (final IOException | RuntimeException failure) {
             log.warn("map pack build failed, active map pack kept: cause={}", failure.getMessage());

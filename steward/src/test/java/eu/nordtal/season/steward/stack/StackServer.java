@@ -76,8 +76,12 @@ public final class StackServer {
                 null,
                 new PluginsForward(agent, updates),
                 MessageOverrideStore.using(database),
+                eu.nordtal.season.database.message.AdminBlockStore.using(database),
                 DocumentStore.using(database),
+                eu.nordtal.season.database.announce.AnnouncementBook.using(database),
                 SettingStore.using(database),
+                null,
+                eu.nordtal.season.database.npc.NpcStore.using(database)::npcs,
                 ServerTrial.NONE,
                 java.util.Optional::empty,
                 clock,
@@ -90,7 +94,11 @@ public final class StackServer {
                     cfg.jsonMapper(new JavalinGson(Json.gson(), true));
                     cfg.startup.showJavalinBanner = false;
                     ErrorHandlers.install(cfg, WebTexts.load().messages(), Messages.load("messages/database"));
-                    api.register(cfg, ALWAYS);
+                    api.register(
+                            cfg,
+                            ALWAYS,
+                            new eu.nordtal.season.steward.EditorialWrites(
+                                    TestDatabase.fresh().dataSource()));
                 })
                 .start("127.0.0.1", port);
     }

@@ -368,6 +368,25 @@ class RosterIntegrationTest {
         assertNotNull(grants.getFirst().id());
         assertNotNull(grants.getFirst().created());
         assertNull(grants.getFirst().paymentRequestId(), "no payment behind a hand-written grant");
+        assertNull(grants.getFirst().paymentReference(), "no payment reference without a payment request");
+    }
+
+    @Test
+    void grantsOfIncludesPaymentReferenceFromPaymentRequest() {
+        person(DiscordId.of(ALICE));
+        execute("""
+                INSERT INTO payment_request (id, reference, discord_id, days, amount_cents, donation_cents, status, expires, settled)
+                VALUES ('11111111-1111-1111-1111-111111111111', 'NT-8001', '%s', 30, 500, 0, 'PAID', now() + interval '7 days', now())
+                """.formatted(ALICE));
+        execute("""
+                INSERT INTO access_grant (discord_id, valid_from, valid_until, source, payment_request_id)
+                VALUES ('%s', now(), now() + interval '30 days', 'PURCHASE', '11111111-1111-1111-1111-111111111111')
+                """.formatted(ALICE));
+
+        final List<AccessGrant> grants = directory.grantsOf(DiscordId.of(ALICE));
+
+        assertEquals(1, grants.size());
+        assertEquals("NT-8001", grants.getFirst().paymentReference());
     }
 
     @Test

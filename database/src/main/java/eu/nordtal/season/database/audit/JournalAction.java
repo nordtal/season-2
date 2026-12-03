@@ -17,6 +17,7 @@ public enum JournalAction {
     LINK,
     UNLINK,
     SETTLE,
+    CANCEL_PAYMENT,
     REGISTER_KEY,
     HELD_KEY,
     RENAME_KEY,

@@ -6,8 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import eu.nordtal.season.stewardagent.config.RunSpec;
-import eu.nordtal.season.stewardagent.config.RunSpec.BackupSpec;
 import eu.nordtal.season.stewardagent.plan.Change;
 import eu.nordtal.season.stewardagent.plan.UpdatePlan;
 import eu.nordtal.season.stewardagent.source.Fetcher;
@@ -430,24 +428,14 @@ class ApplierTest {
     }
 
     private ApplyResult apply(final Fetcher fetcher, final UpdatePlan plan) {
-        final RunSpec config = new RunSpec() {
+        final eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec config =
+                new eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec() {
 
-            @Override
-            public String volumesRoot() {
-                return volumes.toString();
-            }
-
-            @Override
-            public BackupSpec backup() {
-                // This test is not about a backup.
-                return new BackupSpec() {
                     @Override
-                    public RetentionSpec retention() {
-                        return new RetentionSpec() {};
+                    public String volumesRoot() {
+                        return volumes.toString();
                     }
                 };
-            }
-        };
         return new Applier(config, fetcher, DeclaredTopology.topology()).apply(plan);
     }
 

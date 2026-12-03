@@ -5,6 +5,9 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
@@ -24,11 +27,17 @@ public final class PostgresNotifications implements Notifications {
     private final Connection connection;
     private final PGConnection pg;
     private final Set<Channel> channels;
+    private final Map<String, Channel> bySqlName;
 
     private PostgresNotifications(final Connection connection, final Set<Channel> channels) throws SQLException {
         this.connection = connection;
         this.pg = connection.unwrap(PGConnection.class);
         this.channels = channels;
+        final Map<String, Channel> names = new HashMap<>(channels.size());
+        for (final Channel channel : channels) {
+            names.put(channel.sqlName(), channel);
+        }
+        this.bySqlName = Map.copyOf(names);
     }
 
     /**
@@ -85,17 +94,24 @@ public final class PostgresNotifications implements Notifications {
      * A liveness check follows every timeout, as a dead peer also returns null.
      */
     @Override
-    public boolean awaitNotification(final Duration timeout) throws SQLException {
+    public Set<Channel> awaitNotification(final Duration timeout) throws SQLException {
         final PGNotification[] notifications = pg.getNotifications((int) Math.max(1L, timeout.toMillis()));
         if (notifications != null && notifications.length > 0) {
-            return true;
+            final EnumSet<Channel> arrived = EnumSet.noneOf(Channel.class);
+            for (final PGNotification notification : notifications) {
+                final Channel channel = bySqlName.get(notification.getName());
+                if (channel != null) {
+                    arrived.add(channel);
+                }
+            }
+            return arrived.isEmpty() ? channels : arrived;
         }
         if (!connection.isValid(LIVENESS_CHECK_SECONDS)) {
             throw new SQLException("The listening connection for "
                     + channels.stream().map(Channel::sqlName).sorted().collect(Collectors.joining(", "))
                     + " is no longer valid");
         }
-        return false;
+        return Set.of();
     }
 
     @Override

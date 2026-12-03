@@ -3,7 +3,8 @@ import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, crea
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { UpdateRunPage } from "@/pages/operations"
+import { RunDetailPage } from "@/pages/operations-hub"
+import { asButton } from "@/lib/test-elements"
 import { urlOf } from "@/lib/query-fixtures"
 import { TooltipProvider } from "@/components/ui/tooltip"
 
@@ -35,17 +36,22 @@ function backend(
   stage = "DONE",
   kind = "UPDATE",
   scheduledFor = "2026-09-20T18:00:00Z",
+  locked = false,
 ): typeof fetch {
   const impl: typeof fetch = async (input) => {
     const url = urlOf(input)
-    if (url.startsWith("/api/updates/79")) {
+    if (url === "/api/updates/active")
+      return json(200, locked ? { run: { id: 80, kind: "BACKUP", status: "RUNNING" } } : {})
+    if (url === "/api/updates/79/retry") return json(202, { id: 81, kind })
+    if (url === "/api/updates/81") return new Promise<Response>(() => {})
+    if (url === "/api/updates/79") {
       return json(200, {
         id: 79,
         kind,
-        status: "DONE",
+        status: stage === "FAILED" ? "FAILED" : "DONE",
         actorKind: "HOST",
         actorId: "",
-        scope: [],
+        scope: stage === "FAILED" ? ["proxy"] : [],
         requested: "2026-09-20T18:00:00Z",
         scheduledFor,
         countdownEnd: "2026-09-20T18:01:00Z",
@@ -66,15 +72,15 @@ function draw() {
   const routeTree = root.addChildren([
     createRoute({
       getParentRoute: () => root,
-      path: "/updates/$id",
-      component: UpdateRunPage,
+      path: "/runs/$id",
+      component: RunDetailPage,
     }),
-    createRoute({ getParentRoute: () => root, path: "/updates", component: () => null }),
-    createRoute({ getParentRoute: () => root, path: "/backups/$id", component: () => null }),
+    createRoute({ getParentRoute: () => root, path: "/services/$name", component: () => null }),
+    createRoute({ getParentRoute: () => root, path: "/operations", component: () => null }),
   ])
   const router = createRouter({
     routeTree,
-    history: createMemoryHistory({ initialEntries: ["/updates/79"] }),
+    history: createMemoryHistory({ initialEntries: ["/runs/79"] }),
   })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
@@ -99,7 +105,7 @@ describe("a run's stages give their coarse facts and open to their steps", () =>
     draw()
 
     const stage = await screen.findByRole("button", { name: "Install" })
-    expect(screen.getByText("proxy 0.9.3 → 0.9.4")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "proxy 0.9.3 → 0.9.4" }).getAttribute("href")).toBe("/services/proxy")
     expect(stage.getAttribute("aria-expanded")).toBe("false")
 
     fireEvent.click(stage)
@@ -168,11 +174,12 @@ describe("a run's stages give their coarse facts and open to their steps", () =>
     expect(within(players.parentElement!).getByText("No players to move")).toBeTruthy()
   })
 
-  it("sends a backup run to its page under Backups", async () => {
+  it("uses the common route for a backup run", async () => {
     vi.stubGlobal("fetch", backend([], "DONE", "BACKUP"))
     const router = draw()
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/backups/79"))
+    expect(await screen.findByRole("heading", { name: "Backup #79" })).toBeTruthy()
+    expect(router.state.location.pathname).toBe("/runs/79")
   })
 
   it("says nothing is written yet while a run has no step", async () => {
@@ -191,6 +198,24 @@ describe("a run's header is compact", () => {
     await screen.findByText("Requested by")
     expect(screen.getAllByText(/^done$/i)).toHaveLength(1)
     expect(screen.getByText("Host")).toBeTruthy()
+  })
+
+  it("links scoped services and opens the new run after retrying a failure", async () => {
+    vi.stubGlobal("fetch", backend(STEPS, "FAILED"))
+    const router = draw()
+    expect((await screen.findByRole("link", { name: "Proxy" })).getAttribute("href")).toBe("/services/proxy")
+
+    fireEvent.click(await screen.findByRole("button", { name: "Run again" }))
+    const dialog = await screen.findByRole("alertdialog", { name: "Run #79 again?" })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Run again" }))
+    await waitFor(() => expect(router.state.location.pathname).toBe("/runs/81"))
+  })
+
+  it("disables retry while another run is active", async () => {
+    vi.stubGlobal("fetch", backend(STEPS, "FAILED", "UPDATE", undefined, true))
+    draw()
+    const retry = await screen.findByRole("button", { name: "Run again" })
+    await waitFor(() => expect(asButton(retry).disabled).toBe(true))
   })
 
   it("names the earliest start only when it is not the moment of asking", async () => {

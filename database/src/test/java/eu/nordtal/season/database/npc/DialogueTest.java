@@ -67,4 +67,37 @@ class DialogueTest {
                         "Step d offers 4 answers, at most 3."),
                 dialogue.problems(Set.of("objectives")));
     }
+
+    @Test
+    void anAnswerCanOpenAMenuDirectlyAndIsCheckedAgainstOfferedMenus() {
+        final Dialogue valid = new Dialogue(
+                "start",
+                List.of(new Step(
+                        "start",
+                        0,
+                        0,
+                        List.of(new Words("Choose.", "Wähle.")),
+                        List.of(
+                                new Answer(new Words("Wheel", "Rad"), null, "wheel"),
+                                new Answer(new Words("Bye", "Tschüss"), null)),
+                        null,
+                        null)));
+        assertEquals(List.of(), valid.problems(Set.of("wheel")));
+
+        final Dialogue broken = new Dialogue(
+                "start",
+                List.of(new Step(
+                        "start",
+                        0,
+                        0,
+                        List.of(new Words("Choose.", "Wähle.")),
+                        List.of(new Answer(new Words("Both", "Beides"), "start", "missing")),
+                        null,
+                        null)));
+        assertEquals(
+                List.of(
+                        "Answer 1 of step start opens a menu and also goes on to a step.",
+                        "Answer 1 of step start opens the menu missing, which no server offers."),
+                broken.problems(Set.of("wheel")));
+    }
 }

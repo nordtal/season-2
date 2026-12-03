@@ -4,19 +4,31 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.database.document.AppliedDocuments;
 import eu.nordtal.season.database.npc.NpcArtwork;
 import eu.nordtal.season.database.npc.NpcSkin;
 import eu.nordtal.season.database.npc.NpcStore;
 import eu.nordtal.season.database.pack.PackBuildStore;
 import eu.nordtal.season.database.setting.SettingStore;
+import eu.nordtal.season.messages.Messages;
+import eu.nordtal.season.messages.Viewer;
+import eu.nordtal.season.messages.document.Document;
+import eu.nordtal.season.messages.document.Line;
+import eu.nordtal.season.messages.document.Part;
+import eu.nordtal.season.messages.document.Text;
+import eu.nordtal.season.messages.spec.TextFormat;
+import eu.nordtal.season.messages.text.MessageSyntaxException;
+import eu.nordtal.season.messages.text.PlainText;
 import eu.nordtal.season.packbuilder.json.Json;
 import eu.nordtal.season.packbuilder.wheel.WheelPack;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
@@ -80,10 +92,13 @@ record PackInputs(
     static PackInputs read(
             final SettingStore settings,
             final AppliedDocuments documents,
+            final Messages messages,
             final Path shippedPrizes,
             final NpcStore npcs)
             throws IOException {
-        final String texts = documents.applied(SERVICE, DOCUMENT).document().json();
+        final Document expanded =
+                expandSpinButton(documents.applied(SERVICE, DOCUMENT).document(), messages);
+        final String texts = expanded.json();
         final Map<UUID, NpcSkin> skins = npcs.skins();
         final Map<UUID, NpcArtwork> pictures = npcs.artworks();
         return new PackInputs(
@@ -94,6 +109,52 @@ record PackInputs(
                 ids(pictures, NpcArtwork::id),
                 skins,
                 pictures);
+    }
+
+    /** Renders building blocks in the wheel's {@code spin-button} label per language through {@code messages}. */
+    static Document expandSpinButton(final Document document, final Messages messages) {
+        final List<Part> parts = document.parts().stream()
+                .map(part -> "spin-button".equals(part.slot()) ? expandPart(part, messages) : part)
+                .toList();
+        return new Document(parts);
+    }
+
+    private static Part expandPart(final Part part, final Messages messages) {
+        final List<Line> lines = part.allLines().stream()
+                .map(line -> {
+                    final Map<String, List<String>> rendered = new LinkedHashMap<>();
+                    line.text()
+                            .languages()
+                            .forEach((language, variants) -> rendered.put(
+                                    language,
+                                    variants.stream()
+                                            .map(source -> renderPlain(messages, language, source))
+                                            .toList()));
+                    return new Line(new Text(rendered), line.style(), line.when(), line.list());
+                })
+                .toList();
+        return new Part(
+                part.type(),
+                part.when(),
+                part.accent(),
+                part.parts(),
+                lines,
+                part.button(),
+                part.thumbnail(),
+                part.media(),
+                part.items(),
+                part.slot());
+    }
+
+    private static String renderPlain(final Messages messages, final String language, final String source) {
+        final Locale locale = Locales.parse(language);
+        try {
+            final Messages.Prepared prepared =
+                    messages.prepare(Viewer.of(locale), source, Map.of(), Map.of(), TextFormat.PLAIN, "smp/wheel");
+            return PlainText.of(prepared.pieces(), prepared.language(), prepared.zone(), prepared.words());
+        } catch (final MessageSyntaxException unreadable) {
+            return source;
+        }
     }
 
     /**

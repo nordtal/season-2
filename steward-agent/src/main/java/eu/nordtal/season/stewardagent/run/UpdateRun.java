@@ -263,10 +263,10 @@ final class UpdateRun {
                         step.done();
                         continue;
                     }
-                    final RunStep.Reason ended = state == null ? null : gaveUp(state, restartsBefore);
+                    final GaveUp ended = state == null ? null : gaveUp(state, restartsBefore);
                     if (ended != null) {
                         settled.add(service);
-                        step.failed(ended);
+                        step.failed(ended.reason(), ended.cause());
                     }
                 }
                 pending.removeAll(settled);
@@ -275,8 +275,12 @@ final class UpdateRun {
                 break;
             }
             if (!clock.now().isBefore(deadline)) {
-                pending.forEach(service ->
-                        Objects.requireNonNull(verifying.get(service)).failed(RunStep.Reason.NOT_HEALTHY));
+                pending.forEach(service -> {
+                    final Steps.Step step = Objects.requireNonNull(verifying.get(service));
+                    final ServiceRuntime state =
+                            now.reached() ? now.service(service).orElse(null) : null;
+                    step.failed(RunStep.Reason.NOT_HEALTHY, unhealthyCause(state));
+                });
                 break;
             }
             if (!clock.sleep(HEALTH_POLL)) {
@@ -291,7 +295,7 @@ final class UpdateRun {
      * Returns why the wait for a service ends early, or null while it may still come up.
      * A held refusal is the last line of its log, and a restart is a climb over the count first seen.
      */
-    private RunStep.@Nullable Reason gaveUp(final ServiceRuntime state, final Map<String, Integer> restartsBefore) {
+    private @Nullable GaveUp gaveUp(final ServiceRuntime state, final Map<String, Integer> restartsBefore) {
         final String id = state.containerId();
         if (id == null) {
             return null;
@@ -299,11 +303,10 @@ final class UpdateRun {
         final List<String> last = containers.lastLines(id, 1);
         if (!last.isEmpty() && last.getLast().contains(REFUSED)) {
             final String line = last.getLast();
-            log.warn(
-                    "service refused to start: service={} cause={}",
-                    state.service(),
-                    line.substring(line.indexOf(REFUSED) + REFUSED.length()));
-            return RunStep.Reason.REFUSED;
+            final String cause =
+                    line.substring(line.indexOf(REFUSED) + REFUSED.length()).strip();
+            log.warn("service refused to start: service={} cause={}", state.service(), cause);
+            return new GaveUp(RunStep.Reason.REFUSED, cause);
         }
         final int before = restartsBefore.computeIfAbsent(state.service(), ignored -> state.restarts());
         if (state.restarts() <= before) {
@@ -311,8 +314,28 @@ final class UpdateRun {
         }
         final String why = restartCause(containers.lastLines(id, RESTART_LINES));
         log.warn("service restarted while starting: service={} cause={}", state.service(), why);
-        return RunStep.Reason.NOT_HEALTHY;
+        return new GaveUp(RunStep.Reason.NOT_HEALTHY, why);
     }
+
+    /** Returns the diagnostic line for a service that stayed unhealthy until the deadline, or its container state. */
+    private @Nullable String unhealthyCause(final @Nullable ServiceRuntime state) {
+        if (state == null) {
+            return null;
+        }
+        final String id = state.containerId();
+        if (id != null) {
+            final List<String> lines = containers.lastLines(id, RESTART_LINES);
+            if (!lines.isEmpty()) {
+                final String cause = restartCause(lines);
+                if (!cause.isBlank()) {
+                    return cause;
+                }
+            }
+        }
+        return state.describe();
+    }
+
+    private record GaveUp(RunStep.Reason reason, String cause) {}
 
     /** The newest line of a restarted log that says why it stopped, else its last line, else that it had none. */
     static String restartCause(final List<String> lines) {

@@ -12,6 +12,7 @@ import java.sql.Statement;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -221,6 +222,23 @@ class RunStepsIntegrationTest {
     }
 
     @Test
+    void theCatalogueNamesTheRunVolumeAndDurationOfEachArchiveOnDisk() {
+        final long run =
+                updates.submit(UpdateKind.BACKUP, Actor.HOST, Duration.ZERO).id();
+        final long save = recorder.begin(run, RunStep.Kind.SAVE_VOLUME, "nordtal-s2_mc-smp");
+        recorder.archive(save, "nordtal-s2_mc-smp", "nordtal-s2_mc-smp-1.tar.zst", 900, Duration.ofSeconds(40), true);
+
+        assertEquals(
+                Map.of(
+                        "nordtal-s2_mc-smp-1.tar.zst",
+                        new UpdateDirectory.CataloguedArchive(
+                                run, "nordtal-s2_mc-smp", "nordtal-s2_mc-smp-1.tar.zst", 900, 40_000, true)),
+                updates.cataloguedArchives(
+                        List.of("nordtal-s2_mc-smp-1.tar.zst", "made-before-the-catalogue.tar.zst")));
+        assertEquals(Map.of(), updates.cataloguedArchives(List.of()));
+    }
+
+    @Test
     void aStepThatFailedOnAToolKeepsItsExitCodeAndNoOtherStepHasOne() {
         final long run =
                 updates.submit(UpdateKind.BACKUP, Actor.HOST, Duration.ZERO).id();
@@ -255,6 +273,38 @@ class RunStepsIntegrationTest {
         assertEquals(
                 java.util.Arrays.asList("stopping 3f2a9c1b: No such container: 3f2a9c1b", null),
                 updates.recordOf(run).steps().stream().map(RunStep.Row::refusal).toList());
+    }
+
+    @Test
+    void unhealthyAndToolFailedStepsKeepTheirDiagnosticOutput() {
+        final long run =
+                updates.submit(UpdateKind.UPDATE, Actor.HOST, Duration.ZERO).id();
+        final long verify = recorder.begin(run, RunStep.Kind.VERIFY, "smp");
+        recorder.refusal(verify, "container exited with status 137");
+        recorder.end(run, verify, RunStep.Outcome.FAILED, RunStep.Reason.NOT_HEALTHY);
+        final long dump = recorder.begin(run, RunStep.Kind.DUMP_DATABASE, "database");
+        recorder.end(run, dump, RunStep.Outcome.FAILED, RunStep.Reason.TOOL_FAILED, 1);
+        recorder.refusal(dump, "pg_dump: connection to server failed");
+
+        assertEquals(
+                List.of("container exited with status 137", "pg_dump: connection to server failed"),
+                updates.recordOf(run).steps().stream().map(RunStep.Row::refusal).toList());
+    }
+
+    @Test
+    void orphanRecoveryClosesOpenStepsThatAlreadyWroteDiagnosticOutput() {
+        final long run =
+                updates.submit(UpdateKind.UPDATE, Actor.HOST, Duration.ZERO).id();
+        assertEquals(run, updates.claimNext().orElseThrow().id());
+        final long verify = recorder.begin(run, RunStep.Kind.VERIFY, "smp");
+        recorder.refusal(verify, "container exited with status 137");
+
+        assertEquals(1, updates.settleOrphans(name -> false));
+
+        final RunStep.Row row = updates.recordOf(run).steps().getFirst();
+        assertEquals(RunStep.Outcome.FAILED, row.outcome());
+        assertEquals(RunStep.Reason.INTERRUPTED, row.reason());
+        assertEquals("container exited with status 137", row.refusal());
     }
 
     @Test

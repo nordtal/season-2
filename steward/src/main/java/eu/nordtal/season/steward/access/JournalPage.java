@@ -7,8 +7,10 @@ import eu.nordtal.season.database.journal.JournalRun;
 import eu.nordtal.season.database.journal.JournalSearch.Term;
 import eu.nordtal.season.database.journal.JournalStream;
 import eu.nordtal.season.steward.alert.AlertRoutes.CurrentAlert;
+import eu.nordtal.season.steward.auth.ActorRef;
 import java.time.Instant;
 import java.util.List;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -18,8 +20,10 @@ import org.jspecify.annotations.Nullable;
  */
 public record JournalPage(List<Item> items, @Nullable String next, List<Term> terms) {
 
-    static JournalPage of(final JournalStream.Page page, final List<Term> terms) {
-        return new JournalPage(page.items().stream().map(Item::of).toList(), page.next(), terms);
+    static JournalPage of(final JournalStream.Page page, final List<Term> terms, final ActorRef.Resolver actors) {
+        final Function<Actor, ActorRef> resolve = actors.forPage();
+        return new JournalPage(
+                page.items().stream().map(item -> Item.of(item, resolve)).toList(), page.next(), terms);
     }
 
     /**
@@ -30,19 +34,20 @@ public record JournalPage(List<Item> items, @Nullable String next, List<Term> te
     public record Item(
             String key,
             Instant occurred,
-            Actor actor,
+            ActorRef actor,
             @Nullable AuditEntry entry,
             @Nullable CurrentAlert alert,
             @Nullable Instant opened,
             @Nullable JournalRun run) {
 
-        static Item of(final JournalItem item) {
+        static Item of(final JournalItem item, final Function<Actor, ActorRef> resolve) {
+            final ActorRef actor = resolve.apply(item.actor());
             return new Item(
                     item.key(),
                     item.occurred(),
-                    item.actor(),
+                    actor,
                     item.entry(),
-                    item.alert() == null ? null : CurrentAlert.of(item.alert().alert()),
+                    item.alert() == null ? null : CurrentAlert.of(item.alert().alert(), actor, resolve),
                     item.opened(),
                     item.run());
         }

@@ -1,8 +1,8 @@
 import { ArrowSquareOutIcon } from "@/components/ui/icons"
 import { cn } from "@/lib/utils"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useMemo, useState } from "react"
 
-import type { Document, DocumentDeclaration, MenuDrawing } from "@/lib/api"
+import type { Document, DocumentDeclaration, DocumentDrawing, MenuDrawing } from "@/lib/api"
 import { useDocumentDrawing, useGlyphs, useMessageSyntax } from "@/lib/queries"
 import { ENGLISH, type Language } from "@/lib/message-text"
 import { markdownRuns, parse, textRuns } from "@/lib/rich-text"
@@ -24,6 +24,18 @@ import {
 /** How long typing pauses before the server draws the draft again. */
 export const PAUSE_MS = 300
 
+function isGameDrawable(drawn: DocumentDrawing, toneTags: readonly string[]): boolean {
+  if ((drawn.problems ?? []).some((problem) => problem.error)) return false
+  if (drawn.game) {
+    return drawn.game.every((line) => parse(line, "MINIMESSAGE", toneTags) !== null)
+  }
+  if (drawn.menu) {
+    if (parse(drawn.menu.title, "MINIMESSAGE", toneTags) === null) return false
+    return drawn.menu.parts.every((part) => part.lines.every((line) => parse(line, "MINIMESSAGE", toneTags) !== null))
+  }
+  return true
+}
+
 /**
  * A Discord document as the bot draws it, or as its modal, or a game text as the game draws it. The server draws it with the
  * bot's or the game's own renderer, every value at its declared example; this only draws what comes back.
@@ -44,8 +56,34 @@ export function DocumentPreview({
 }) {
   const draft = useDebounced(document, PAUSE_MS)
   const drawing = useDocumentDrawing(declaration, draft, language)
+  const syntax = useMessageSyntax()
+  const toneTags = useMemo(() => Object.keys(syntax.data?.tones ?? {}), [syntax.data?.tones])
+  const scopeKey = `${declaration.namespace}/${declaration.name}/${language}`
+  const [lastValid, setLastValid] = useState<{ key: string; drawn: DocumentDrawing } | null>(null)
+
+  const current = drawing.data
+  const currentValid = current !== undefined && (!game || isGameDrawable(current, toneTags))
+  if (currentValid && (lastValid?.key !== scopeKey || lastValid.drawn !== current)) {
+    setLastValid({ key: scopeKey, drawn: current })
+  }
+
+  const cached = lastValid?.key === scopeKey ? lastValid.drawn : undefined
+  const paused = Boolean(current && !currentValid) || (drawing.isError && cached !== undefined)
+  const shown = currentValid ? current : cached
+  const parseError = (current?.problems ?? []).find((problem) => problem.error)?.text
+
   const Frame = declaration.shape === "MODAL" ? DiscordModal : DiscordMessage
   if (declaration.shape === "MENU") {
+    if (shown?.menu) {
+      return (
+        <div className="flex min-w-0 flex-col gap-1.5">
+          {paused ? (
+            <p className="text-caption text-muted-foreground">{t("steward.document-editor.preview-paused")}</p>
+          ) : null}
+          <MenuPreview declaration={declaration} menu={shown.menu} className={className} />
+        </div>
+      )
+    }
     return (
       <QueryState query={drawing}>
         {(drawn) =>
@@ -59,6 +97,23 @@ export function DocumentPreview({
     )
   }
   if (game) {
+    if (shown?.game) {
+      return (
+        <div className="flex min-w-0 flex-col gap-1.5">
+          {paused ? (
+            <p className="text-caption text-muted-foreground">{t("steward.document-editor.preview-paused")}</p>
+          ) : null}
+          <GamePreview shape={declaration.shape} lines={shown.game} className={className} />
+        </div>
+      )
+    }
+    if (current && !currentValid) {
+      return (
+        <p role="status" className="text-caption text-destructive">
+          {parseError ?? t("steward.document-editor.preview-paused")}
+        </p>
+      )
+    }
     return (
       <QueryState query={drawing}>
         {(drawn) =>
@@ -85,6 +140,17 @@ export function DocumentPreview({
         </Frame>
       )}
     </QueryState>
+  )
+}
+
+/** Displays the approved components stored with a scheduled announcement. */
+export function FrozenDiscordPreview({ payload, language }: { payload: Record<string, unknown>; language: Language }) {
+  return (
+    <DiscordMessage>
+      <div className="mt-1 flex max-w-[480px] flex-col gap-2">
+        <Drawn shape="MESSAGE" discord={payload} language={language} />
+      </div>
+    </DiscordMessage>
   )
 }
 

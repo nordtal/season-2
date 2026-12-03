@@ -53,10 +53,11 @@ class PlainLineIntegrationTest {
         final DataSource database = TestDatabase.fresh().dataSource();
         store = DocumentStore.using(database);
         documents = new DocumentsApi(
-                new AgentClient(agent.client()),
+                eu.nordtal.season.steward.PackagedCatalog.uncached(new AgentClient(agent.client())),
                 store,
                 SettingStore.using(database),
-                MessageOverrideStore.using(database));
+                MessageOverrideStore.using(database),
+                eu.nordtal.season.database.message.AdminBlockStore.using(database));
     }
 
     @AfterEach

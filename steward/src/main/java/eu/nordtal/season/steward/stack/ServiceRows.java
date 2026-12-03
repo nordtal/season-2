@@ -32,6 +32,7 @@ public final class ServiceRows {
     static final Duration AFTER_RUN = Duration.ofMinutes(2);
 
     private final AgentClient agent;
+    private final Supplier<AgentWire.Topology> topology;
     private final UpdateDirectory updates;
     private final ServicesApi players;
     private final Supplier<Optional<SeasonMode>> mode;
@@ -39,10 +40,12 @@ public final class ServiceRows {
     /** @param mode the active game mode, empty while it cannot be read */
     ServiceRows(
             final AgentClient agent,
+            final Supplier<AgentWire.Topology> topology,
             final UpdateDirectory updates,
             final ServicesApi players,
             final Supplier<Optional<SeasonMode>> mode) {
         this.agent = agent;
+        this.topology = topology;
         this.updates = updates;
         this.players = players;
         this.mode = mode;
@@ -65,6 +68,8 @@ public final class ServiceRows {
             String state,
             @Nullable String status,
             boolean hasConsole,
+            AgentWire.ServiceGroup group,
+            boolean inTopology,
             ImageResult.State drift,
             ImageResult.@Nullable LocalBuild localBuild,
             @Nullable Integer players,
@@ -114,6 +119,8 @@ public final class ServiceRows {
                     state,
                     status,
                     hasConsole,
+                    group,
+                    inTopology,
                     drift,
                     localBuild,
                     players,
@@ -227,7 +234,7 @@ public final class ServiceRows {
     }
 
     AgentWire.Topology topology() {
-        return agent.topology();
+        return topology.get();
     }
 
     /** Returns the server of the game mode that is not active, or {@code null} while the mode cannot be read. */
@@ -292,6 +299,13 @@ public final class ServiceRows {
                 false,
                 0,
                 null));
+        final AgentWire.@Nullable Service declared = topology.services().stream()
+                .filter(entry -> entry.name().equals(service))
+                .findFirst()
+                .orElse(null);
+        final AgentWire.ServiceGroup group =
+                declared != null && declared.group() != null ? declared.group() : AgentWire.ServiceGroup.INFRASTRUCTURE;
+        final boolean inTopology = declared != null && declared.wiring() != null;
         return new Service(
                 service,
                 container.id(),
@@ -299,6 +313,8 @@ public final class ServiceRows {
                 container.state(),
                 container.status(),
                 consoles(topology).contains(service),
+                group,
+                inTopology,
                 drift.state(service),
                 drift.localBuilds().get(service),
                 counts.counts().get(service),

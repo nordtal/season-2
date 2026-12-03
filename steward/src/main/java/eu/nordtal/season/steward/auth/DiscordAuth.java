@@ -47,23 +47,30 @@ public final class DiscordAuth {
     static final Duration MAX_BACKOFF = Duration.ofMinutes(10);
 
     private final WebSpec.DiscordSpec config;
+    private final String clientSecret;
     private final String redirectUri;
     private final String api;
     private final InstantSource clock;
     private final WebClient web;
     private final AtomicReference<Instant> blockedUntil = new AtomicReference<>(Instant.EPOCH);
 
-    public DiscordAuth(final WebSpec.DiscordSpec config, final String publicUrl) {
-        this(config, publicUrl, DISCORD_API, InstantSource.system());
-    }
-
-    public DiscordAuth(final WebSpec.DiscordSpec config, final String publicUrl, final String api) {
-        this(config, publicUrl, api, InstantSource.system());
+    public DiscordAuth(final WebSpec.DiscordSpec config, final String clientSecret, final String publicUrl) {
+        this(config, clientSecret, publicUrl, DISCORD_API, InstantSource.system());
     }
 
     public DiscordAuth(
-            final WebSpec.DiscordSpec config, final String publicUrl, final String api, final InstantSource clock) {
+            final WebSpec.DiscordSpec config, final String clientSecret, final String publicUrl, final String api) {
+        this(config, clientSecret, publicUrl, api, InstantSource.system());
+    }
+
+    public DiscordAuth(
+            final WebSpec.DiscordSpec config,
+            final String clientSecret,
+            final String publicUrl,
+            final String api,
+            final InstantSource clock) {
         this.config = config;
+        this.clientSecret = Objects.requireNonNull(clientSecret, "clientSecret");
         this.redirectUri = publicUrl + "/auth/callback";
         this.api = plaintextOnlyToOurselves(api);
         this.clock = Objects.requireNonNull(clock, "clock");
@@ -94,7 +101,7 @@ public final class DiscordAuth {
         if (config.clientId().isBlank()) {
             return Optional.of("discord.client-id");
         }
-        if (config.clientSecret().isBlank()) {
+        if (clientSecret.isBlank()) {
             return Optional.of("discord.client-secret (an environment variable)");
         }
         if (config.guildId().isBlank()) {
@@ -152,7 +159,7 @@ public final class DiscordAuth {
     private String exchange(final String code) {
         final Map<String, String> form = new LinkedHashMap<>();
         form.put("client_id", config.clientId());
-        form.put("client_secret", config.clientSecret());
+        form.put("client_secret", clientSecret);
         form.put("grant_type", "authorization_code");
         form.put("code", code);
         form.put("redirect_uri", redirectUri);

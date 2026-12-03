@@ -5,12 +5,10 @@ import eu.nordtal.season.database.document.DocumentStore;
 import eu.nordtal.season.discordrendering.DiscordRenderer;
 import eu.nordtal.season.discordrendering.DocumentRenderer;
 import eu.nordtal.season.messages.Messages;
-import eu.nordtal.season.messages.document.Part;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 
 public final class StoredDocumentsStandIn {
 
@@ -49,23 +47,17 @@ public final class StoredDocumentsStandIn {
             }
 
             @Override
-            public void remove(final String namespace, final String name, final Actor actor) {
+            public boolean remove(
+                    final String namespace,
+                    final String name,
+                    final Actor actor,
+                    final java.util.function.Predicate<@org.jspecify.annotations.Nullable StoredDocument> expected) {
                 throw new UnsupportedOperationException("the stand-in is read only");
             }
 
             @Override
             public List<Version> versions(final String namespace, final String name) {
                 throw new UnsupportedOperationException("the stand-in keeps no versions");
-            }
-
-            @Override
-            public List<SharedPart> sharedParts() {
-                return List.of();
-            }
-
-            @Override
-            public void changeSharedPart(final String name, final @Nullable Part part, final Actor actor) {
-                throw new UnsupportedOperationException("the stand-in is read only");
             }
 
             @Override

@@ -7,7 +7,7 @@ import type { Router, Run, RunStep, StepKind } from "@/lib/api"
 import { asButton, asInput } from "@/lib/test-elements"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { RouterTab } from "@/components/steward/router/router-tab"
-import { localInput } from "@/components/steward/router/launch-card"
+import { localInput } from "@/components/steward/router/gate-bar"
 
 /**
  * The Router tab in each state of its cards, and that each dialog sends its change only from its last step.
@@ -310,6 +310,34 @@ describe("RouterTab - the game mode card", () => {
     expect(within(asked).getByText(/Confirm your identity next/)).toBeTruthy()
     fireEvent.click(within(asked).getByRole("button", { name: "Switch game mode" }))
     await waitFor(() => expect(sent).toEqual([{ url: "/api/season/switch", body: { target: "HUNGER_GAMES" } }]))
+  })
+
+  it("lets the game mode card span full width when no switch run card is shown", async () => {
+    backend(season())
+    const { container } = draw()
+    await screen.findByText("Game mode")
+    expect(container.querySelector(".lg\\:grid-cols-2 > [data-slot='card']")).toBeNull()
+  })
+
+  it("shows the active-round warning only when Hunger Games is running", async () => {
+    backend(season({ mode: "HUNGER_GAMES" }), [
+      server("hunger-games", "exited", 0, { alert: "down" }),
+      server("smp", "exited", 0, { inactiveMode: true }),
+    ])
+    draw()
+    await press(/^Switch game mode/)
+    const exitedDialog = await dialog()
+    expect(within(exitedDialog).queryByText("The running Hunger Games round ends.")).toBeNull()
+    cleanup()
+
+    backend(season({ mode: "HUNGER_GAMES" }), [
+      server("hunger-games", "running", 4),
+      server("smp", "exited", 0, { inactiveMode: true }),
+    ])
+    draw()
+    await press(/^Switch game mode/)
+    const runningDialog = await dialog()
+    expect(within(runningDialog).getByText("The running Hunger Games round ends.")).toBeTruthy()
   })
 })
 

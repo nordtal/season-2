@@ -22,18 +22,16 @@ describe("AccessPage - the whole row opens the person's page", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/users/214906139328839681"))
   })
 
-  it("leaves a click on a value to its own dialog, and a click inside that dialog too", async () => {
+  it("leaves a click on the row actions trigger to its menu without navigating", async () => {
     vi.stubGlobal("fetch", backend({ people: () => [person({ discordUsername: "alice", aura: 10 })] }))
     const { router } = draw(<AccessPage />)
 
     const row = await rowFor("alice")
-    fireEvent.click(assertElement(within(row).getAllByRole("button", { name: /^aura/i })[0] ?? null, "the aura"))
-    const dialog = await screen.findByRole("alertdialog")
-    fireEvent.click(within(dialog).getByLabelText(/^aura$/i))
-    await new Promise((resolve) => setTimeout(resolve, 0))
-
+    const trigger = within(row).getByRole("button", { name: "Actions for alice" })
+    fireEvent.pointerDown(trigger)
+    fireEvent.click(trigger)
+    expect(await screen.findByRole("menu")).toBeTruthy()
     expect(router.state.location.pathname).toBe("/")
-    expect(screen.getByRole("alertdialog")).toBeTruthy()
   })
 
   it("leaves a tap on a tooltip to the tooltip, while a mouse click there opens the page", async () => {
@@ -55,13 +53,13 @@ describe("AccessPage - the whole row opens the person's page", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/users/100000000000000001"))
   })
 
-  it("draws last seen after the badges on a phone, on the person's one line", async () => {
+  it("draws badges and a labelled last seen below the person on a phone", async () => {
     vi.stubGlobal("fetch", backend({ people: () => [person({ discordUsername: "boss", admin: true })] }))
     draw(<AccessPage />)
 
-    const line = assertElement(badges(await rowFor("boss")).firstElementChild, "the person's line")
-    const parts = [...line.children].map((part) => part.textContent)
+    const cell = assertElement(badges(await rowFor("boss")).firstElementChild, "the person's cell")
+    const parts = [...cell.children].map((part) => part.textContent)
     expect(parts.at(-2)).toContain("Admin")
-    expect(parts.at(-1)).toBe("Never")
+    expect(parts.at(-1)).toBe("Last seenNever")
   })
 })

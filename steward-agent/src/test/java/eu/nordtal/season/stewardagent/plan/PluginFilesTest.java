@@ -10,8 +10,8 @@ import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.internalapi.InternalClient;
 import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.internalapi.agent.AgentWire;
+import eu.nordtal.season.internalapi.agent.Topology;
 import eu.nordtal.season.stewardagent.AgentStandIn;
-import io.javalin.http.NotFoundResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -20,7 +20,6 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,8 +33,6 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class PluginFilesTest {
 
-    private static final String ICON = "https://cdn.modrinth.com/data/spark/icon.png";
-
     @TempDir
     Path scratch;
 
@@ -46,21 +43,9 @@ class PluginFilesTest {
     @BeforeEach
     void start() throws IOException {
         plugins = Files.createDirectories(scratch.resolve("volumes/smp/plugins"));
-        final List<AgentWire.Plugin> rows = List.of(
-                plugin("SMP", AgentWire.PluginGroup.NORDTAL, "smp", null),
-                // A Nordtal jar whose folder is not named after its prefix is still Nordtal's.
-                plugin("Proxy", AgentWire.PluginGroup.NORDTAL, "NordtalProxy", null),
-                plugin("spark", AgentWire.PluginGroup.PREINSTALLED, "spark", ICON),
-                plugin("CoreProtect", AgentWire.PluginGroup.ADDED, "CoreProtect", null),
-                plugin("FastAsyncWorldEdit", AgentWire.PluginGroup.ADDED, "FastAsyncWorldEdit", null),
-                plugin("No descriptor", AgentWire.PluginGroup.PREINSTALLED, null, null));
         final PluginFiles files = new PluginFiles(
-                service -> {
-                    if (!service.equals("smp")) {
-                        throw new NotFoundResponse(service + " is not a Minecraft service.");
-                    }
-                    return new AgentWire.Plugins("smp", "paper", "1.21.10", true, rows);
-                },
+                () -> List.of(new Topology.Service("smp", Topology.Kind.PAPER, List.of())),
+                null,
                 scratch.resolve("volumes"));
         agent = new AgentStandIn(scratch, 0, config -> {
             config.routes.get(AgentWire.PLUGIN_FILES, files::list);
@@ -75,30 +60,6 @@ class PluginFilesTest {
         agent.close();
     }
 
-    private static AgentWire.Plugin plugin(
-            final String name,
-            final AgentWire.PluginGroup group,
-            final @Nullable String dataFolder,
-            final @Nullable String iconUrl) {
-        return new AgentWire.Plugin(
-                name,
-                group,
-                null,
-                true,
-                false,
-                null,
-                null,
-                null,
-                null,
-                dataFolder,
-                null,
-                null,
-                null,
-                null,
-                iconUrl,
-                null);
-    }
-
     private Path write(final String path, final String text) throws IOException {
         final Path file = plugins.resolve(path);
         Files.createDirectories(file.getParent());
@@ -106,9 +67,8 @@ class PluginFilesTest {
     }
 
     private void fixture() throws IOException {
-        // Nordtal's own folders: by the jar's group, by the known name and the name tags no jar claims.
+        // Nordtal's own folders: by the known data-folder names and the name tags folder.
         write("smp/config.yml", "a: 1\n");
-        write("NordtalProxy/config.yml", "a: 1\n");
         write("hunger-games/config.yml", "a: 1\n");
         write("DisplayTags/config.yml", "a: 1\n");
 
@@ -187,14 +147,13 @@ class PluginFilesTest {
     }
 
     @Test
-    void aFileCarriesItsPluginsNameAndIconAndAnUnclaimedFolderNeither() throws IOException {
+    void filesAreListedWithoutScanningJarsOrModrinth() throws IOException {
         fixture();
         final Map<String, AgentWire.PluginFile> files = client.pluginFiles("smp").files().stream()
                 .collect(Collectors.toMap(file -> file.plugin() + "/" + file.path(), file -> file));
 
         final AgentWire.PluginFile spark = files.get("spark/config.json");
-        assertEquals("spark", spark.name());
-        assertEquals(ICON, spark.iconUrl());
+        assertEquals("spark", spark.plugin());
         assertEquals(3, spark.size());
         assertTrue(spark.readable() && spark.writable());
 

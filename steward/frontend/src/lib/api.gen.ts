@@ -16,6 +16,12 @@ export type GuildList = {
   entries: GuildEntry[]
 }
 
+export type GuildRoleList = {
+  available: boolean
+  reason?: MessageRef
+  entries: GuildRoleEntry[]
+}
+
 export type Me = {
   signedIn: boolean
   id?: string
@@ -36,7 +42,8 @@ export type Me = {
 }
 
 export type WebPushPublicKey = {
-  publicKey: string
+  configured: boolean
+  publicKey?: string
 }
 
 export type PushDevice = {
@@ -58,6 +65,12 @@ export type AlertPreference = {
   type: AlertType
   channel: AlertChannel
   enabled: boolean
+}
+
+export type AlertPreferenceRequest = {
+  type?: string
+  channel?: string
+  enabled?: boolean
 }
 
 export type Metrics = {
@@ -88,10 +101,24 @@ export type Run = {
   finished?: string
   stage?: RunStage
   steps: RunStep[]
+  restoreArchive?: string
+  actor?: ActorRef
 }
 
 export type ActiveRun = {
   run?: Run
+}
+
+export type Incident = {
+  failed?: Run
+  rollback: RunChange[]
+}
+
+export type RunAsk = {
+  kind?: string
+  delaySeconds?: number
+  services?: string[]
+  replaceLocal?: boolean
 }
 
 export type PackStatus = {
@@ -122,6 +149,13 @@ export type Switch = {
   run: Run
 }
 
+export type SeasonChangeRequest = {
+  at?: string
+  on?: boolean
+  target?: string
+  reason?: string
+}
+
 export type SeasonChange = {
   previous: SeasonState
   current: SeasonState
@@ -148,6 +182,7 @@ export type PlayerInventories = {
   linked: boolean
   online?: string
   states: InventoryState[]
+  operatorLinked: boolean
 }
 
 export type StackRemoval = {
@@ -210,7 +245,13 @@ export type NpcView = {
 
 export type NpcPublication = {
   npc: Npc
-  version: number
+  version?: number
+}
+
+export type NpcProblem = {
+  stepIndex?: number
+  field: string
+  message: string
 }
 
 export type NpcVersion = {
@@ -220,6 +261,7 @@ export type NpcVersion = {
   removal: boolean
   actor: Actor
   saved: string
+  actorName?: string
 }
 
 export type NpcSkinUploaded = {
@@ -246,6 +288,7 @@ export type NpcTextMeasureRequest = {
   text: string
   kind: NpcTextKind
   answers: number
+  language?: string
 }
 
 export type NpcTextMeasurement = {
@@ -269,15 +312,49 @@ export type AnnouncementsAsked = {
 export type AnnouncementList = {
   drafts: AnnouncementView[]
   sent: AnnouncementView[]
+  templates: AnnouncementTemplateView[]
+  languages: string[]
+  defaultChannels: Record<string, string>
+  guildId?: string
+  template?: DocumentView
+  globals: Record<string, DocumentValue>
 }
 
 export type AnnouncementDraft = {
   document: Document
   channels: Record<string, string>
+  sourceTemplate?: number
 }
 
 export type AnnouncementCreated = {
   id: number
+}
+
+export type AnnouncementTemplateView = {
+  id: number
+  name: string
+  document: Document
+  changed: string
+}
+
+export type AnnouncementTemplateDraft = {
+  name: string
+  document: Document
+}
+
+export type AnnouncementTemplateCreated = {
+  id: number
+}
+
+export type AnnouncementSchedule = {
+  scheduledAt?: string
+}
+
+export type AccessRequest = {
+  discordId?: string
+  days?: number
+  seconds?: number
+  reference?: string
 }
 
 export type Settled = {
@@ -285,6 +362,10 @@ export type Settled = {
   days?: number
   until?: string
   was?: string
+}
+
+export type CancelledPayment = {
+  outcome: CancelOutcome
 }
 
 export type Person = {
@@ -319,6 +400,23 @@ export type Person = {
   lastSeen?: string
 }
 
+export type PeopleView = {
+  items: Person[]
+  total: number
+  next?: string
+  adminNames: Record<string, string>
+  revocableBranchSizes: Record<string, number>
+  openPaymentDeadlines: Record<string, string>
+}
+
+export type PersonDetail = {
+  person: Person
+  adminGrantedByName?: string
+  packExemptByName?: string
+  canRevokeAdmin: boolean
+  adminBranchSize: number
+}
+
 export type Grant = {
   id: string
   discordId: string
@@ -326,6 +424,7 @@ export type Grant = {
   validUntil: string
   source: AccessSource
   paymentRequestId?: string
+  paymentReference?: string
   revoked?: string
   created: string
 }
@@ -351,6 +450,13 @@ export type Payment = {
   matchedBy?: PaymentMatch
 }
 
+export type PaymentsSlice = {
+  items: PaymentSummary[]
+  next?: string
+  total: number
+  totals: PaymentTotals
+}
+
 export type JournalEntry = {
   id: string
   occurred: string
@@ -365,6 +471,14 @@ export type JournalPage = {
   items: JournalItem[]
   next?: string
   terms: JournalTerm[]
+}
+
+export type JournalKind = "ALERTS" | "RUNS" | "ACCESS" | "SETTINGS"
+
+export type SecondFactorAnswer = {
+  label?: string
+  credential?: string
+  hold?: string
 }
 
 export type KeyRegistered = {
@@ -408,6 +522,20 @@ export type Exempted = {
 
 export type PageSettings = {
   minecraftHeadBaseUrl: string
+}
+
+export type SystemEnvironment = {
+  port: number
+  agentUrl: string
+  bunqUrl: string
+  discordClientSecretConfigured: boolean
+  totpKeyConfigured: boolean
+  backupKeyConfigured: boolean
+  planeBackupTokenConfigured: boolean
+  googleDriveClientSecretConfigured: boolean
+  webPushPrivateKeyConfigured: boolean
+  agentTokenConfigured: boolean
+  bunqTokenConfigured: boolean
 }
 
 export type GameData = {
@@ -461,6 +589,21 @@ export type Backup = {
   restoresInto?: string
   offsite: boolean
   inBackup: boolean
+  runId?: number
+  volume?: string
+  stopVerified?: boolean
+  tookMillis?: number
+  restoreName?: string
+  restoreStops?: string[]
+}
+
+export type BackupSummary = {
+  latestAt?: string
+  totalBytes: number
+  archiveCount: number
+  offsite: OffsiteStatus
+  diskUsableBytes?: number
+  diskTotalBytes?: number
 }
 
 export type ServicePlugins = {
@@ -495,6 +638,15 @@ export type RestoreAsked = {
   archive: string
 }
 
+export type RestoreConfirmation = {
+  confirm?: string
+  backupFirst?: boolean
+}
+
+export type ConsoleLine = {
+  command?: string
+}
+
 export type RemovalAsked = {
   id: number
   kind: UpdateKind
@@ -511,7 +663,6 @@ export type PluginFileView = {
   file: PluginFile
   text: string
   revision: string
-  entries?: ConfigEntry[]
 }
 
 export type PluginFileSaved = {
@@ -521,9 +672,8 @@ export type PluginFileSaved = {
 }
 
 export type PluginFileEdit = {
-  text?: string
+  text: string
   revision: string
-  changes?: Record<string, unknown>
 }
 
 export type ConfigLocation = {
@@ -535,6 +685,9 @@ export type ConfigLocation = {
   problem?: string
   readable: boolean
   writable: boolean
+  overrides: Record<string, unknown>
+  environment: string[]
+  environmentOverrides: Record<string, ConfigEnvOverride>
 }
 
 export type ConfigDocument = {
@@ -547,7 +700,34 @@ export type ConfigDocument = {
   readable: boolean
   writable: boolean
   revision: string
-  entries: ConfigEntry[]
+  values: Record<string, unknown>
+  overriddenPaths: string[]
+  environment: string[]
+  environmentOverrides: Record<string, ConfigEnvOverride>
+  choiceLabels?: Record<string, ConfigChoiceLabels>
+}
+
+export type ConfigEntry = {
+  path: string
+  key: string
+  label: string
+  explanation: string
+  noExplanationNeeded: boolean
+  kind: ConfigShape
+  type: SettingType
+  editable: boolean
+  secret: boolean
+  environmentOverridden: boolean
+  filled: boolean
+  value?: string
+  items?: string[]
+  template?: ConfigEntry[]
+  sections?: ConfigEntry[][]
+  choices?: ConfigChoices
+  refers?: ConfigReference
+  appliesWhen?: ConfigCondition
+  rules?: ConfigRule[]
+  position?: Shape
 }
 
 export type ConfigSaved = {
@@ -555,10 +735,19 @@ export type ConfigSaved = {
   reload: ReloadOutcome
 }
 
+export type ConfigBatchSaveRequest = {
+  groups: ConfigGroupSaveRequest[]
+}
+
+export type ConfigBatchSaved = {
+  groups: ConfigSaved[]
+}
+
 export type ConfigRefused = {
   error: string
   code: string
   refusal?: ConfigBreach
+  group?: string
 }
 
 export type PluginDescriptor = {
@@ -569,16 +758,30 @@ export type PluginDescriptor = {
 
 export type MessageTexts = {
   texts: MessageText[]
+  globals: MessageArg[]
   languages: string[]
   colours: Record<string, Record<string, string>>
   places: Record<string, MessageSurface>
-  uses: Record<string, BlockUses>
+  uses: Record<string, Usage>
+  revisions: Record<string, string>
 }
 
 export type MessageSaveResult = {
   texts: MessageTexts
   warnings: Warning[]
   reload: ReloadOutcome
+}
+
+export type MessageVersion = {
+  id: number
+  texts: string[]
+  actor: Actor
+  saved: string
+}
+
+export type Evaluation = {
+  impacts: Impact[]
+  issues: string[]
 }
 
 export type MessageFallback = {
@@ -599,8 +802,8 @@ export type MessageSyntax = {
 
 export type DocumentList = {
   documents: DocumentView[]
+  globals: Record<string, DocumentValue>
   languages: string[]
-  sharedParts: SharedPartView[]
 }
 
 export type DocumentDraft = {
@@ -630,12 +833,23 @@ export type DocumentVersion = {
   saved: string
 }
 
-export type SharedPartChange = {
-  declaration: DocumentDeclaration
-  game: boolean
-  before: Document
-  after: Document
-  problems: string[]
+export type Catalog = {
+  blocks: TranslationBlock[]
+  languages: string[]
+  renderingRevision?: string
+}
+
+export type AdminBlockDraft = {
+  name: string
+  parameters?: Parameter[]
+  texts: Record<string, string>
+}
+
+export type BlockVersion = {
+  id: number
+  block?: AdminBlock
+  actor: Actor
+  saved: string
 }
 
 export type MessageProblem = {
@@ -709,11 +923,21 @@ export type Topic =
   | "GAME_DATA"
   | "COMMANDS"
   | "PACK"
+  | "NPCS"
+  | "CONTENT"
+  | "ANNOUNCEMENTS"
+  | "BACKUP_DESTINATIONS"
 
 export type GuildEntry = {
   id: string
   name: string
   type: number
+}
+
+export type GuildRoleEntry = {
+  id: string
+  name: string
+  color: number
 }
 
 export type SecurityKey = {
@@ -745,6 +969,8 @@ export type Alert = {
   detail: MessageRef[]
   measured: Measure[]
   path: string
+  target: AlertTarget
+  actor: ActorRef
 }
 
 export type MetricPoint = {
@@ -765,6 +991,7 @@ export type UpdateKind =
   | "REMOVE_PLUGIN"
   | "SWITCH_MODE"
   | "LIVE_SWAP"
+  | "ROLLBACK"
   | "INSTALL"
 
 export type UpdateStatus = "PENDING" | "RUNNING" | "DONE" | "FAILED" | "CANCELLED"
@@ -801,6 +1028,19 @@ export type RunStep = {
   offsite?: RunOffsite
   saved: RunArchive[]
   pruned: RunArchive[]
+}
+
+export type ActorRef = {
+  kind: ActorKind
+  person?: string
+  name?: string
+}
+
+export type RunChange = {
+  artefact: string
+  from?: string
+  to?: string
+  image?: ChangeImage
 }
 
 export type PackBuild = {
@@ -853,6 +1093,7 @@ export type InventoryState = {
   level: number
   progress: number
   saved: string
+  editable: boolean
   stacks: InventoryStack[]
 }
 
@@ -925,7 +1166,34 @@ export type AnnouncementView = {
   document: Document
   changed: string
   sent?: string
+  scheduledAt?: string
+  scheduledBy?: Actor
   targets: AnnouncementTarget[]
+  frozenPreviews?: Record<string, Record<string, unknown>>
+  sourceChanged?: boolean
+}
+
+export type DocumentView = {
+  declaration: DocumentDeclaration
+  slotLabels: Record<string, DocumentValue>
+  services: string[]
+  game: boolean
+  packaged: Document
+  hash: string
+  written?: Document
+  outdated: boolean
+  adapted: DocumentAdaptation[]
+  status: TranslationStatus
+  revision: string
+}
+
+export type DocumentValue = {
+  kind: string
+  example: string
+  type?: string
+  choices?: string[]
+  takes?: string[]
+  exampleValue?: unknown
 }
 
 export type Document = {
@@ -933,6 +1201,8 @@ export type Document = {
 }
 
 export type SettleOutcome = "BOOKED" | "NOT_OPEN" | "UNKNOWN"
+
+export type CancelOutcome = "CANCELLED" | "NOT_OPEN" | "UNKNOWN"
 
 export type AccessSource = "PURCHASE" | "ADMIN"
 
@@ -951,6 +1221,41 @@ export type TabRefusal =
 
 export type PaymentMatch = "TAB" | "REFERENCE" | "MANUAL"
 
+export type PaymentSummary = {
+  id: string
+  reference: string
+  discordId: string
+  days: number
+  amountCents: number
+  donationCents: number
+  status: PaymentRequestStatus
+  bunqTabId?: number
+  shareUrl?: string
+  bunqPaymentId?: number
+  created: string
+  expires: string
+  settled?: string
+  tabRefusal?: TabRefusal
+  tabFailed?: string
+  tabCancelled?: string
+  matchedCents?: number
+  matchedBy?: PaymentMatch
+  discordUsername?: string
+  discordDisplayName?: string
+  discordAvatarUrl?: string
+  minecraftUuid?: string
+  mcName?: string
+}
+
+export type PaymentTotals = {
+  openCount: number
+  overdueCount: number
+  paidCount: number
+  paidCents: number
+  donationCents: number
+  requestedCents: number
+}
+
 export type JournalAction =
   | "ADMIN_ROOT"
   | "GRANT_ADMIN"
@@ -963,6 +1268,7 @@ export type JournalAction =
   | "LINK"
   | "UNLINK"
   | "SETTLE"
+  | "CANCEL_PAYMENT"
   | "REGISTER_KEY"
   | "HELD_KEY"
   | "RENAME_KEY"
@@ -1028,7 +1334,7 @@ export type JournalAction =
 export type JournalItem = {
   key: string
   occurred: string
-  actor: Actor
+  actor: ActorRef
   entry?: JournalEntry
   alert?: Alert
   opened?: string
@@ -1090,6 +1396,8 @@ export type Service = {
   state: string
   status?: string
   hasConsole: boolean
+  group: ServiceGroup
+  inTopology: boolean
   drift: ImageState
   localBuild?: LocalBuild
   players?: number
@@ -1120,6 +1428,8 @@ export type DriftReading = {
   message?: string
 }
 
+export type OffsiteStatus = "all" | "partial" | "none"
+
 export type ServicePlugin = {
   name: string
   group: PluginGroup
@@ -1137,6 +1447,7 @@ export type ServicePlugin = {
   addedBy?: Actor
   iconUrl?: string
   pageUrl?: string
+  configFiles: string[]
 }
 
 export type PluginHit = {
@@ -1183,33 +1494,57 @@ export type PluginFile = {
   writable: boolean
 }
 
-export type ConfigEntry = {
-  path: string
-  key: string
-  label: string
-  explanation: string
-  noExplanationNeeded: boolean
-  kind: ConfigShape
-  type: SettingType
-  editable: boolean
-  secret: boolean
-  environmentOverridden: boolean
-  filled: boolean
-  value?: string
-  items?: string[]
-  template?: ConfigEntry[]
-  sections?: ConfigEntry[][]
-  choices?: ConfigChoices
-  protectedEntry?: ConfigProtectedEntry
-  refers?: ConfigReference
-  appliesWhen?: ConfigCondition
-  rules?: ConfigRule[]
-  position?: Shape
-}
-
 export type ReloadOutcome = {
   status: ReloadStatus
   message: MessageRef
+}
+
+export type ConfigEnvOverride = {
+  variable: string
+  value?: unknown
+}
+
+export type ConfigChoiceLabels = {
+  names?: Record<string, string>
+  icons?: Record<string, string>
+}
+
+export type ConfigShape = "SCALAR" | "LIST" | "MAP" | "SECTIONS"
+
+export type SettingType = "STRING" | "INTEGER" | "DECIMAL" | "BOOLEAN"
+
+export type ConfigChoices = {
+  values: string[]
+  strict: boolean
+  names?: Record<string, string>
+  icons?: Record<string, string>
+}
+
+export type ConfigReference = {
+  to: ReferenceKind
+  dependsOn?: string
+  optional: boolean
+  except?: string[]
+}
+
+export type ConfigCondition = {
+  key: string
+  values: string[]
+}
+
+export type ConfigRule = {
+  rule: SettingRule
+  limit?: number
+  field?: string
+}
+
+export type Shape = "SPOT" | "BLOCK" | "AREA" | "CENTRE"
+
+export type ConfigGroupSaveRequest = {
+  service: string
+  name: string
+  revision: string
+  changes: Record<string, unknown>
 }
 
 export type ConfigBreach = {
@@ -1227,11 +1562,27 @@ export type MessageText = {
   status: TranslationStatus
 }
 
+export type MessageArg = {
+  name: string
+  kind?: string
+  type?: string
+  global: boolean
+  example?: string
+  action: boolean
+  takes?: string[]
+  exampleValue?: unknown
+}
+
 export type MessageSurface = "GAME" | "DISCORD" | "STEWARD"
 
-export type BlockUses = {
+export type Usage = {
   texts: string[]
   documents: string[]
+  blocks: string[]
+  announcements: number[]
+  announcementTemplates: number[]
+  npcs: NpcUse[]
+  places: UsePlace[]
 }
 
 export type Warning = {
@@ -1241,26 +1592,19 @@ export type Warning = {
   text: MessageRef
 }
 
+export type Impact = {
+  consumer: Consumer
+  id: string
+  label: string
+  path: string
+  language: string
+  before: string
+  after: string
+  issues: string[]
+  frozen: boolean
+}
+
 export type MessageFallbackReason = "STALE" | "REFUSED"
-
-export type DocumentView = {
-  declaration: DocumentDeclaration
-  named: Record<string, DocumentValue>
-  services: string[]
-  game: boolean
-  packaged: Document
-  hash: string
-  written?: Document
-  outdated: boolean
-  adapted: DocumentAdaptation[]
-  status: TranslationStatus
-}
-
-export type SharedPartView = {
-  name: string
-  part: DocumentPart
-  documents: string[]
-}
 
 export type DocumentDeclaration = {
   namespace: string
@@ -1285,7 +1629,32 @@ export type DocumentProblem = {
   part: number[]
 }
 
-export type TranslationKind = "TEXT" | "DOCUMENT" | "SHARED_PART"
+export type TranslationBlock = {
+  key: string
+  bundle: string
+  name: string
+  custom: boolean
+  parameters: BlockParameter[]
+  texts: Record<string, string>
+  examples: Record<string, string>
+  uses: Usage
+  revision?: string
+}
+
+export type Parameter = {
+  name: string
+  kind: string
+  example: string
+}
+
+export type AdminBlock = {
+  key: string
+  name: string
+  parameters: Parameter[]
+  texts: Record<string, string>
+}
+
+export type TranslationKind = "TEXT" | "DOCUMENT"
 
 export type TranslationField = "NAME" | "KEY" | "PARENT" | "TEXT"
 
@@ -1334,6 +1703,11 @@ export type Measure = {
   value?: number
   limit?: number
   state?: string
+}
+
+export type AlertTarget = {
+  kind: AlertTargetKind
+  id?: string
 }
 
 export type Resolution = "RAW" | "HOUR"
@@ -1405,13 +1779,6 @@ export type StepReason =
   | "MISSING_SECRET"
   | "PROTOCOL_MISMATCH"
 
-export type RunChange = {
-  artefact: string
-  from?: string
-  to?: string
-  image?: ChangeImage
-}
-
 export type RunMove = {
   from: string
   to: string
@@ -1438,6 +1805,8 @@ export type RunArchive = {
   rule?: PruneRule
 }
 
+export type ChangeImage = "PULLED" | "KEPT"
+
 export type PackBuildState = "BUILDING" | "ACTIVE" | "SUPERSEDED" | "FAILED"
 
 export type SmpObjective = {
@@ -1457,6 +1826,13 @@ export type InventoryStack = {
   slot: number
   item: string
   amount: number
+  displayName?: string
+  enchantments: Enchantment[]
+  lore: string[]
+  damage?: number
+  maxDamage?: number
+  contentsCount?: number
+  contents?: ContainedStack[]
 }
 
 export type Corner = {
@@ -1504,6 +1880,23 @@ export type AnnouncementTarget = {
   language: string
   channel: string
   delivery: Delivery
+  discordMessageId?: string
+  editedAt?: string
+  lastError?: DeliveryError
+  editing: boolean
+}
+
+export type DocumentAdaptation = {
+  change: DocumentChange
+  subject: string
+}
+
+export type TranslationStatus = {
+  changed: boolean
+  missing: boolean
+  identical: boolean
+  fallenBack: boolean
+  languages: Record<string, TranslationLanguageStatus>
 }
 
 export type DocumentPart = {
@@ -1517,7 +1910,6 @@ export type DocumentPart = {
   media?: string[]
   items?: DocumentItem[]
   slot?: string
-  shared?: string
 }
 
 export type JournalRun = {
@@ -1540,6 +1932,8 @@ export type TermKind =
   | "GAUGE"
   | "ACTION"
   | "NAME"
+
+export type ServiceGroup = "game" | "network" | "infrastructure"
 
 export type ImageState = "OUTDATED" | "UP_TO_DATE" | "LOCAL" | "UNKNOWN"
 
@@ -1565,43 +1959,27 @@ export type LastRun = {
 
 export type PluginGroup = "nordtal" | "preinstalled" | "added"
 
-export type ConfigShape = "SCALAR" | "LIST" | "MAP" | "SECTIONS"
-
-export type SettingType = "STRING" | "INTEGER" | "DECIMAL" | "BOOLEAN"
-
-export type ConfigChoices = {
-  values: string[]
-  strict: boolean
-  names?: Record<string, string>
-  icons?: Record<string, string>
-}
-
-export type ConfigProtectedEntry = {
-  field: string
-  value: string
-}
-
-export type ConfigReference = {
-  to: ReferenceKind
-  dependsOn?: string
-  optional: boolean
-  except?: string[]
-}
-
-export type ConfigCondition = {
-  key: string
-  values: string[]
-}
-
-export type ConfigRule = {
-  rule: SettingRule
-  limit?: number
-  field?: string
-}
-
-export type Shape = "SPOT" | "BLOCK" | "AREA" | "CENTRE"
-
 export type ReloadStatus = "APPLIED" | "RESTART_REQUIRED"
+
+export type ReferenceKind =
+  | "ITEM"
+  | "BLOCK"
+  | "ENTITY_TYPE"
+  | "ADVANCEMENT"
+  | "STATISTIC"
+  | "SUBJECT"
+  | "ENCHANTMENT"
+  | "BIOME"
+  | "MOB_EFFECT"
+  | "SOUND_EVENT"
+  | "DAMAGE_TYPE"
+  | "COLOUR"
+  | "DISCORD_CHANNEL"
+  | "DISCORD_TEXT_CHANNEL"
+  | "DISCORD_CATEGORY"
+  | "DISCORD_ROLE"
+  | "DISCORD_USER"
+  | "WORLD"
 
 export type SettingRule =
   | "REQUIRED"
@@ -1637,25 +2015,19 @@ export type MessageEntry = {
 
 export type MessagePreviewTarget = "GAME" | "DISCORD"
 
-export type TranslationStatus = {
-  changed: boolean
-  missing: boolean
-  identical: boolean
-  fallenBack: boolean
-  languages: Record<string, TranslationLanguageStatus>
+export type NpcUse = {
+  id: string
+  name: string
 }
 
-export type DocumentValue = {
-  kind: string
-  example: string
-  takes?: string[]
-  exampleValue?: unknown
+export type UsePlace = {
+  consumer: Consumer
+  id: string
+  path: string
+  language: string
 }
 
-export type DocumentAdaptation = {
-  change: DocumentChange
-  subject: string
-}
+export type Consumer = "TEXT" | "DOCUMENT" | "BLOCK" | "ANNOUNCEMENT" | "TEMPLATE" | "NPC"
 
 export type DocumentShape =
   | "MESSAGE"
@@ -1687,6 +2059,13 @@ export type MenuPart = {
   lines: string[]
 }
 
+export type BlockParameter = {
+  name: string
+  kind: string
+  example: string
+  choices?: string[]
+}
+
 export type Gauge =
   | "DISK_PERCENT"
   | "MEMORY_PERCENT"
@@ -1699,9 +2078,29 @@ export type Gauge =
   | "REGISTRY"
   | "PACK"
 
-export type ChangeImage = "PULLED" | "KEPT"
+export type AlertTargetKind =
+  | "service"
+  | "system"
+  | "backups"
+  | "updates"
+  | "network"
+  | "payments"
+  | "users"
+  | "overview"
 
 export type PruneRule = "RETENTION" | "OVER_BUDGET"
+
+export type Enchantment = {
+  id: string
+  level: number
+}
+
+export type ContainedStack = {
+  item: string
+  amount: number
+  displayName?: string
+  contents?: ContainedStack[]
+}
 
 export type PlateColour = "BLUE" | "RED" | "AMBER" | "GREEN" | "TEAL" | "VIOLET" | "ROSE" | "SLATE"
 
@@ -1724,9 +2123,29 @@ export type PlateIcon =
 export type NpcAnswer = {
   text: Words
   next?: string
+  menu?: string
 }
 
 export type Delivery = "UNSENT" | "SENDING" | "POSTED" | "NOT_POSTED"
+
+export type DeliveryError =
+  | "ANNOUNCEMENT_MISSING"
+  | "RENDER_FAILED"
+  | "CHANNEL_NOT_FOUND"
+  | "MISSING_PERMISSIONS"
+  | "MESSAGE_NOT_FOUND"
+  | "TIMED_OUT"
+  | "DISCORD_REJECTED"
+  | "DELIVERY_FAILED"
+
+export type DocumentChange = "SLOT_ADDED" | "SLOT_REMOVED" | "SET_ASIDE"
+
+export type TranslationLanguageStatus = {
+  changed: boolean
+  missing: boolean
+  identical: boolean
+  fallenBack: boolean
+}
 
 export type DocumentPartType =
   | "CONTAINER"
@@ -1755,43 +2174,6 @@ export type DocumentItem = {
   option?: Record<string, string | string[]>
   when?: string
 }
-
-export type ReferenceKind =
-  | "ITEM"
-  | "BLOCK"
-  | "ENTITY_TYPE"
-  | "ADVANCEMENT"
-  | "STATISTIC"
-  | "SUBJECT"
-  | "ENCHANTMENT"
-  | "BIOME"
-  | "MOB_EFFECT"
-  | "SOUND_EVENT"
-  | "DAMAGE_TYPE"
-  | "COLOUR"
-  | "DISCORD_CHANNEL"
-  | "DISCORD_USER"
-  | "WORLD"
-
-export type MessageArg = {
-  name: string
-  kind?: string
-  type?: string
-  global: boolean
-  example?: string
-  action: boolean
-  takes?: string[]
-  exampleValue?: unknown
-}
-
-export type TranslationLanguageStatus = {
-  changed: boolean
-  missing: boolean
-  identical: boolean
-  fallenBack: boolean
-}
-
-export type DocumentChange = "SLOT_ADDED" | "SLOT_REMOVED" | "SET_ASIDE"
 
 export type DocumentSlotType = "BUTTON" | "SELECT" | "LIST" | "LANGUAGES" | "INPUT" | "ITEM" | "LABEL"
 

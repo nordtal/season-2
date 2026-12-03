@@ -7,10 +7,21 @@ import java.util.Map;
 
 public final class Colours {
 
-    /** The tone colours of every Paper and proxy service. */
-    public static final Group<ColoursSpec> GROUP = Group.of("colours", ColoursSpec.class);
+    /** The unified tone colours shared across Paper servers and the proxy. */
+    public static final Group<ColoursSpec> GROUP = Group.of("colours", ColoursSpec.class)
+            .checkedBy(Colours::check)
+            .whileRunning()
+            .networkWide();
 
     private Colours() {}
+
+    /** Refuses any tone colour that is not a six-digit {@code #rrggbb} hex value. */
+    public static void check(final ColoursSpec spec) {
+        for (final Map.Entry<Tone, String> entry : declared(spec).entrySet()) {
+            eu.nordtal.season.settings.network.NetworkSettings.checkHexColour(
+                    entry.getKey().name().toLowerCase(java.util.Locale.ROOT), entry.getValue());
+        }
+    }
 
     /** Returns the colour of each tone that the settings of {@code service} name, the defaults where unreadable. */
     public static Map<Tone, String> current(final SettingStore store, final String service) {

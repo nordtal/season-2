@@ -124,7 +124,9 @@ const AVAILABLE = {
 function backend(available: () => Response) {
   return vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url: string) => {
     if (url === "/api/services/smp/plugins") return json(200, PLUGINS)
-    if (url === "/api/people") return json(200, [{ discordId: "300000000000000077", discordDisplayName: "Alex" }])
+    if (url.startsWith("/api/people")) {
+      return json(200, { items: [{ discordId: "300000000000000077", discordDisplayName: "Alex" }], total: 1 })
+    }
     if (url === "/api/settings") return json(200, { minecraftHeadBaseUrl: "" })
     if (url.startsWith("/api/updates/available")) return available()
     return json(404, { error: `not stubbed: ${url}` })
@@ -285,5 +287,59 @@ describe("ServicePlugins", () => {
     for (const call of fetch.mock.calls) {
       expect(call[1]?.method ?? "GET").toBe("GET")
     }
+  })
+
+  it("gives both single-file and multi-file config buttons accessible names, tooltips and multi-file affordance", async () => {
+    const withConfigs = {
+      ...PLUGINS,
+      plugins: [
+        {
+          name: "Chunky",
+          running: true,
+          removable: false,
+          fileName: "Chunky-Bukkit-1.5.3.jar",
+          dataFolder: "Chunky",
+          configFiles: ["config.yml"],
+          group: "preinstalled",
+        },
+        {
+          name: "LuckPerms",
+          running: true,
+          removable: false,
+          fileName: "LuckPerms-5.4.jar",
+          dataFolder: "LuckPerms",
+          configFiles: ["config.yml", "storage.json"],
+          group: "preinstalled",
+        },
+      ],
+    }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<(url: string) => Promise<Response>>(async (url) => {
+        if (url === "/api/services/smp/plugins") return json(200, withConfigs)
+        if (url.startsWith("/api/updates/available")) return json(200, AVAILABLE)
+        return json(404, {})
+      }),
+    )
+    const opened: string[] = []
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <ServicePlugins service="smp" onOpenFile={(id) => opened.push(id)} />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    )
+
+    const chunkyBtn = await screen.findByRole("button", { name: "Config file for Chunky: config.yml" })
+    expect(tipOf(chunkyBtn)).toBe("Config file for Chunky: config.yml")
+    expect(chunkyBtn.textContent).toContain("Config file")
+    expect(chunkyBtn.textContent).not.toContain("Config files")
+    fireEvent.click(chunkyBtn)
+    expect(opened).toEqual(["plugin:smp:Chunky/config.yml"])
+
+    const lpBtn = screen.getByRole("button", { name: "Config files for LuckPerms" })
+    expect(tipOf(lpBtn)).toBe("Config files for LuckPerms")
+    expect(lpBtn.textContent).toContain("2")
   })
 })

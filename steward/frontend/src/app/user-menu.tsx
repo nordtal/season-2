@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router"
 import { useState } from "react"
 
 import { api } from "@/lib/api"
+import { setDraftAccount } from "@/lib/drafts"
 import { useEndStepUp } from "@/lib/queries"
 import { useNow } from "@/lib/use-now"
 import type { Me } from "@/lib/api"
@@ -10,6 +11,13 @@ import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { t } from "@/lib/texts"
 import { NO_VALUE } from "@/lib/format"
+
+/** Ends the current session and returns to the sign-in screen. */
+export async function signOutSession(): Promise<void> {
+  await api<void>("/auth/logout", { method: "POST" })
+  setDraftAccount(undefined)
+  window.location.assign("/")
+}
 
 export function UserAvatar({ me, url, className }: { me: Me | undefined; url?: string; className?: string }) {
   const [broken, setBroken] = useState(false)
@@ -45,9 +53,11 @@ export function StepUpHolding({ until }: { until: string | undefined }) {
   const now = useNow()
   if (!until || Date.parse(until) <= now) return null
   return (
-    <div className="flex items-center gap-2">
-      <LockOpenIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1 text-sm">{t("steward.keys.step-up-holds", { until })}</span>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex min-w-0 items-center gap-2">
+        <LockOpenIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <span className="text-sm">{t("steward.keys.step-up-holds", { until })}</span>
+      </div>
       <Button type="button" variant="outline" size="sm" disabled={end.isPending} onClick={() => end.mutate()}>
         {t("steward.keys.end-step-up")}
       </Button>
@@ -104,10 +114,7 @@ export function UserMenu({
             variant="ghost"
             size="sm"
             className="justify-start"
-            onClick={async () => {
-              await api<void>("/auth/logout", { method: "POST" })
-              window.location.assign("/")
-            }}
+            onClick={() => void signOutSession()}
           >
             <SignOutIcon aria-hidden />
             {t("steward.shell.sign-out")}

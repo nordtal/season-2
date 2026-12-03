@@ -50,10 +50,10 @@ public final class AccessApi {
     public void grant(final Context ctx) {
         final Body ask = bodyOf(ctx);
         final DiscordId discordId = discordId(ask);
-        if (ask.days == null || ask.days <= 0 || ask.days > MOST_DAYS) {
+        if (ask.days() == null || ask.days() <= 0 || ask.days() > MOST_DAYS) {
             throw new RequestRefused(400, ANSWER.grantDays(MOST_DAYS));
         }
-        submit(ctx, new BotRequest.Grant(discordId, ask.days));
+        submit(ctx, new BotRequest.Grant(discordId, ask.days()));
     }
 
     /** {@code POST /api/access/revoke} with {@code {discordId}}. */
@@ -82,13 +82,22 @@ public final class AccessApi {
             @Nullable Instant until,
             @Nullable String was) {}
 
-    /** {@code POST /api/access/settle} with {@code {reference}} books an open payment request by hand as ordered. */
+    /** Books the ordered access period and records the amount and the operator's note. */
     public void settle(final Context ctx) {
-        final Body ask = bodyOf(ctx);
-        if (ask.reference == null || ask.reference.isBlank()) {
+        final Settlement ask = ctx.bodyAsClass(Settlement.class);
+        if (ask == null || ask.reference() == null || ask.reference().isBlank()) {
             throw new BadRequestResponse("reference is the payment to settle");
         }
-        final String reference = ask.reference.trim();
+        final Integer received = ask.receivedCents();
+        final String note = ask.note();
+        if (received == null
+                || received <= 0
+                || note == null
+                || note.isBlank()
+                || note.strip().length() > 500) {
+            throw new RequestRefused(400, ANSWER.settleEvidence());
+        }
+        final String reference = ask.reference().trim();
         final Optional<PaymentRequest> found = data.payments().byReference(reference);
         if (found.isEmpty()) {
             ctx.json(new Settled(SettleOutcome.UNKNOWN, null, null, null));
@@ -98,7 +107,7 @@ public final class AccessApi {
         final Bookings.Booking booking = data.bookings()
                 .book(
                         found.get().id(),
-                        Bookings.Arrival.byHand(),
+                        Bookings.Arrival.byHand(received, note.strip()),
                         order -> Optional.of(order.asOrdered()),
                         Actor.person(DiscordId.of(who.id())));
         switch (booking) {
@@ -124,13 +133,40 @@ public final class AccessApi {
         }
     }
 
+    /** The outcome of cancelling a payment request. */
+    public enum CancelOutcome {
+        CANCELLED,
+        NOT_OPEN,
+        UNKNOWN
+    }
+
+    /** The answer of {@code POST /api/payments/cancel}. */
+    public record CancelledPayment(CancelOutcome outcome) {}
+
+    /** Closes an open payment request and queues cancellation of its bunq tab. */
+    public void cancelPayment(final Context ctx) {
+        final Body ask = bodyOf(ctx);
+        if (ask.reference() == null || ask.reference().isBlank()) {
+            throw new BadRequestResponse("reference is the payment to cancel");
+        }
+        final String reference = ask.reference().trim();
+        final Optional<PaymentRequest> found = data.payments().byReference(reference);
+        if (found.isEmpty()) {
+            ctx.json(new CancelledPayment(CancelOutcome.UNKNOWN));
+            return;
+        }
+        final DiscordAuth.Account who = accounts.apply(ctx);
+        final boolean cancelled = data.payments().cancelByOperator(found.get(), Actor.person(DiscordId.of(who.id())));
+        ctx.json(new CancelledPayment(cancelled ? CancelOutcome.CANCELLED : CancelOutcome.NOT_OPEN));
+    }
+
     /** {@code POST /api/people/{id}/playtime} with {@code {seconds}} sets the total play time. */
     public void playtime(final Context ctx) {
         final Body ask = bodyOf(ctx);
-        if (ask.seconds == null || ask.seconds < 0 || ask.seconds > MOST_PLAYTIME_SECONDS) {
+        if (ask.seconds() == null || ask.seconds() < 0 || ask.seconds() > MOST_PLAYTIME_SECONDS) {
             throw new RequestRefused(400, ANSWER.playtimeRange(Duration.ofSeconds(MOST_PLAYTIME_SECONDS)));
         }
-        submit(ctx, new BotRequest.SetPlaytime(discordId(ctx.pathParam("id")), ask.seconds));
+        submit(ctx, new BotRequest.SetPlaytime(discordId(ctx.pathParam("id")), ask.seconds()));
     }
 
     private void submit(final Context ctx, final BotRequest request) {
@@ -156,24 +192,30 @@ public final class AccessApi {
     }
 
     private static DiscordId discordId(final Body ask) {
-        if (ask.discordId == null || ask.discordId.isBlank()) {
+        if (ask.discordId() == null || ask.discordId().isBlank()) {
             throw new BadRequestResponse("discordId is whose access this is");
         }
-        return discordId(ask.discordId);
+        return discordId(ask.discordId());
     }
 
-    private static DiscordId discordId(final String id) {
-        try {
-            return DiscordId.of(id.trim());
-        } catch (final IllegalArgumentException notAnId) {
-            throw new BadRequestResponse(id + " is not a Discord id.");
+    static DiscordId discordId(final String id) {
+        final String trimmed = id.trim();
+        if (!trimmed.matches("\\d{1,32}")) {
+            throw new BadRequestResponse(id + " is not a Discord id");
         }
+        return DiscordId.of(trimmed);
     }
 
-    private static final class Body {
-        private @Nullable String discordId;
-        private @Nullable Integer days;
-        private @Nullable Long seconds;
-        private @Nullable String reference;
-    }
+    /** The body of a manual payment settlement. */
+    public record Settlement(
+            @Nullable String reference,
+            @Nullable Integer receivedCents,
+            @Nullable String note) {}
+
+    /** The body of an access, payment cancellation or playtime request. */
+    public record Body(
+            @Nullable String discordId,
+            @Nullable Integer days,
+            @Nullable Long seconds,
+            @Nullable String reference) {}
 }

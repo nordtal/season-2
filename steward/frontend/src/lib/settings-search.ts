@@ -1,54 +1,152 @@
-import type { ConfigDocument, ConfigEntry, ConfigLocation } from "@/lib/api"
+import type { ConfigLocation } from "@/lib/api"
 import type { Language } from "@/lib/message-text"
+import { isGroupId, leafPaths, nodeAt, settingGroup, valueAt, type SettingNode } from "@/lib/setting-groups"
+import { topicOfField } from "@/lib/settings-registry"
+import { t } from "@/lib/texts"
+import { serviceTitle } from "@/lib/words"
 
 /**
- * Settings search for one service's files and for the command palette. Both paths go through these functions, so the rule that a secret is never searched lives in one place.
+ * Settings search for the command palette over `settings.gen.json` and the changed values of the group list. Secrets
+ * are excluded by `leafPaths`, and Steward never sends one.
  */
 
-/** A `MAP` entry is a heading with no value of its own, so a hit on it would jump nowhere. */
-export function isSearchable(entry: ConfigEntry): boolean {
-  return entry.kind !== "MAP"
+export type SearchableSetting = {
+  path: string
+  label: string
+  explanation: string
+  valueText: string
+  environmentOverridden?: boolean
+  envVariable?: string
+  changed?: boolean
+  /** The labels of the nested groups above the setting, outermost first. */
+  trail: string[]
+  /** The localized title of the settings topic that edits this group, if any. */
+  topicTitle?: string
 }
 
-/**
- * Returns what one entry is found by, lower-cased: label, path, explanation and, never for a secret, its value. The secret check is repeated, whatever the wire sent.
- */
-export function entryHaystack(entry: ConfigEntry): string {
-  const parts = [entry.label, entry.path]
+/** Count of admin-changed values in a group, excluding paths pinned by environment variables. */
+export function effectiveChangedCount(location: ConfigLocation): number {
+  const pinned = new Set(location.environment)
+  return Object.keys(location.overrides).filter((path) => !pinned.has(path)).length
+}
+
+function flattenValue(value: unknown): string {
+  if (value === undefined || value === null) return ""
+  if (typeof value === "string") return value
+  if (typeof value === "number" || typeof value === "boolean") return String(value)
+  if (Array.isArray(value)) return value.map(flattenValue).filter(Boolean).join(" ")
+  if (typeof value === "object") return Object.values(value).map(flattenValue).filter(Boolean).join(" ")
+  return ""
+}
+
+export function entryHaystack(entry: SearchableSetting): string {
+  const parts = [entry.label, entry.path, ...entry.trail]
+  if (entry.topicTitle) parts.push(entry.topicTitle)
   if (entry.explanation) parts.push(entry.explanation)
-  if (!entry.secret) {
-    if (entry.value) parts.push(entry.value)
-    if (entry.items && entry.items.length > 0) parts.push(...entry.items)
-  }
+  if (entry.envVariable) parts.push(entry.envVariable)
+  if (entry.valueText) parts.push(entry.valueText)
   return parts.join("\n").toLowerCase()
 }
 
-export function matchesQuery(entry: ConfigEntry, query: string): boolean {
+export function matchesQuery(entry: SearchableSetting, query: string): boolean {
   const needle = query.trim().toLowerCase()
   if (!needle) return false
-  if (!isSearchable(entry)) return false
   return entryHaystack(entry).includes(needle)
 }
 
 export type ConfigSettingsHit = {
   kind: "config"
   location: ConfigLocation
-  entry: ConfigEntry
+  entry: SearchableSetting
 }
 
-export function searchAcross(
-  files: Array<{ location: ConfigLocation; document: ConfigDocument | undefined }>,
-  query: string,
+/** Lists individual non-secret settings across `locations`, optionally filtered by query, changed state and env lock. */
+export function indexSettings(
+  locations: readonly ConfigLocation[],
+  options: { query?: string; changedOnly?: boolean; envOnly?: boolean } = {},
 ): ConfigSettingsHit[] {
-  if (!query.trim()) return []
+  const query = options.query?.trim() ?? ""
+  const changedOnly = options.changedOnly === true
+  const envOnly = options.envOnly === true
   const hits: ConfigSettingsHit[] = []
-  for (const { location, document } of files) {
-    if (!document) continue
-    for (const entry of document.entries) {
-      if (matchesQuery(entry, query)) hits.push({ kind: "config", location, entry })
+  for (const location of locations) {
+    if (!isGroupId(location.path)) continue
+    const group = settingGroup(location.path)
+    const matchesService = rankValue(searchValue(location.service, serviceTitle(location.service)), query) > 0
+    const pinned = new Set(location.environment)
+    const envOverrides = location.environmentOverrides ?? {}
+    for (const path of leafPaths(group.schema)) {
+      const node = nodeAt(group.schema, path)
+      if (!node || node.secret) continue
+      const environmentOverridden = pinned.has(path)
+      const changed = !environmentOverridden && Object.hasOwn(location.overrides, path)
+      if (changedOnly && !changed) continue
+      if (envOnly && !environmentOverridden) continue
+      const envInfo = environmentOverridden ? envOverrides[path] : undefined
+      const held = environmentOverridden
+        ? envInfo?.value
+        : changed
+          ? location.overrides[path]
+          : valueAt(group.defaults, path)
+      const entry: SearchableSetting = {
+        path,
+        label: node.label,
+        explanation: node.explanation,
+        valueText: flattenValue(held),
+        environmentOverridden,
+        envVariable: envInfo?.variable || undefined,
+        changed,
+        trail: trailOf(group.schema, path),
+        topicTitle: topicTitleOf(location.path, path),
+      }
+      if (!query || matchesService || matchesQuery(entry, query)) hits.push({ kind: "config", location, entry })
     }
   }
   return hits
+}
+
+/** The palette's settings filters: a token typed before the query narrows the hits to changed or pinned settings. */
+export const SETTINGS_FILTERS = [
+  { token: "is:changed", label: "steward.shell.changed-settings" },
+  { token: "is:env", label: "steward.shell.environment-settings" },
+] as const
+
+/** Splits what was typed into the palette into its settings filters and the text that remains. */
+export function parseSettingsQuery(query: string): { text: string; changedOnly: boolean; envOnly: boolean } {
+  const words = query.trim().split(/\s+/)
+  const changedOnly = words.includes("is:changed")
+  const envOnly = words.includes("is:env")
+  const text = words.filter((word) => word !== "is:changed" && word !== "is:env").join(" ")
+  return { text, changedOnly, envOnly }
+}
+
+/** Finds the settings of the listed groups. A setting's value is its group's change, else its default. */
+export function searchAcross(locations: readonly ConfigLocation[], query: string): ConfigSettingsHit[] {
+  if (!query.trim()) return []
+  return indexSettings(locations, { query })
+}
+
+function topicTitleOf(group: string, path: string): string | undefined {
+  const topic = topicOfField(group, path)
+  return topic ? t(topic.title) : undefined
+}
+
+function trailOf(schema: SettingNode, path: string): string[] {
+  const trail: string[] = []
+  let node: SettingNode | undefined = schema
+  for (const segment of path.split(".").slice(0, -1)) {
+    node = node?.children?.[segment]
+    trail.push(node?.label || segment)
+  }
+  return trail
+}
+
+/** Joins the places above a setting with `›`, leaving out a place that only repeats the one before it. */
+export function breadcrumb(parts: ReadonlyArray<string | undefined>): string {
+  return parts
+    .filter((part): part is string => Boolean(part))
+    .filter((part, index, all) => index === 0 || part !== all[index - 1])
+    .join(" › ")
 }
 
 /**
@@ -96,36 +194,9 @@ export function rankHits(hits: ConfigSettingsHit[], query: string): ConfigSettin
   )
 }
 
-export type PendingJump = { file: string; path: string }
-
-/**
- * A module-level map, because the palette and the service page that it opens are never mounted together.
- */
-const pendingJumps = new Map<string, PendingJump>()
-
-/** Subscribers, because a jump to an open page remounts nothing. */
-const jumpSubscribers = new Set<() => void>()
-
-export function setPendingJump(service: string, jump: PendingJump): void {
-  pendingJumps.set(service, jump)
-  jumpSubscribers.forEach((subscriber) => subscriber())
-}
-
-/** Notifies `listener` on every config jump. The caller filters by service. */
-export function onPendingJump(listener: () => void): () => void {
-  jumpSubscribers.add(listener)
-  return () => jumpSubscribers.delete(listener)
-}
-
-export function takePendingJump(service: string): PendingJump | undefined {
-  const jump = pendingJumps.get(service)
-  pendingJumps.delete(service)
-  return jump
-}
-
 export type PendingTextJump = { id: string; language: Language }
 
-/** One slot, because there is one Translations page. It is kept apart from {@link PendingJump}. */
+/** One slot, because there is one Translations page. */
 let pendingTextJump: PendingTextJump | undefined
 
 /** Subscribers, because the Translations page may already be open. */

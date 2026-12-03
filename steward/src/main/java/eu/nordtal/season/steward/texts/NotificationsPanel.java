@@ -7,7 +7,7 @@ import eu.nordtal.season.messages.spec.Name;
 import eu.nordtal.season.messages.value.Example;
 import java.time.Instant;
 
-/** The texts of the notifications dialog: this device, the alert types, the thresholds and the devices. */
+/** The texts of the notifications dialog: this device, alert types, devices and alert thresholds link. */
 @Name("Notifications")
 public interface NotificationsPanel {
 
@@ -16,6 +16,9 @@ public interface NotificationsPanel {
 
     @Name("No push")
     MessageRef noPush();
+
+    @Name("Not configured")
+    MessageRef notConfigured();
 
     @Name("This device")
     MessageRef thisDevice();
@@ -51,21 +54,8 @@ public interface NotificationsPanel {
     MessageRef byChannel(
             @Arg("type") @Example("Payments") String type, @Arg("channel") @Example("Push") String channel);
 
-    @Name("Tell me when")
-    MessageRef tellMeWhen();
-
-    @Name("Disk in use")
-    MessageRef diskInUse();
-
-    @Name("Memory in use")
-    MessageRef memoryInUse();
-
-    @Name("Newest backup")
-    MessageRef newestBackup();
-
-    @Name("Read only")
-    MessageRef readOnly(
-            @Arg("group") @Example("Web Push") String group, @Arg("service") @Example("steward") String service);
+    @Name("Open alert thresholds")
+    MessageRef openThresholds();
 
     @Name("Devices")
     MessageRef devices();

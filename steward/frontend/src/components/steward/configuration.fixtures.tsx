@@ -43,6 +43,9 @@ export function location(over: Partial<ConfigLocation> & { path: string; name: s
     live: true,
     readable: true,
     writable: true,
+    overrides: {},
+    environment: [],
+    environmentOverrides: {},
     ...over,
   }
 }
@@ -101,20 +104,42 @@ export function nonNull<T>(value: T | null, what: string): T {
 
 export const GUILD_UNAVAILABLE = { available: false, reason: words("no bot token in this test"), entries: [] }
 
+/** The changed values a group's document holds, as the group list carries them. */
+function overridesOf(document: Record<string, unknown>): Record<string, unknown> {
+  const paths = Array.isArray(document.overriddenPaths) ? document.overriddenPaths : []
+  const overrides: Record<string, unknown> = {}
+  for (const path of paths) {
+    if (typeof path !== "string") continue
+    let value: unknown = document.values
+    for (const segment of path.split(".")) {
+      value = typeof value === "object" && value !== null ? Reflect.get(value, segment) : undefined
+    }
+    overrides[path] = value
+  }
+  return overrides
+}
+
 /** One `/api/setting-groups/<path>` answer per fixture file, keyed the way the route is called. */
 export function backend(
-  documents: Record<string, ConfigLocation & Record<string, unknown>>,
+  documents: Record<string, Omit<ConfigLocation, "overrides"> & Record<string, unknown>>,
   descriptors: PluginDescriptor[] = [],
   /** Third-party plugin files, by `<plugin>/<path>`; a service with none has no plugins folder. */
   plugins: Record<string, PluginFileView> = {},
 ) {
-  const listing = Object.values(documents).map(({ service, name, path, live, readable, writable }) => ({
-    service,
-    name,
-    path,
-    live,
-    readable,
-    writable,
+  const listing: ConfigLocation[] = Object.values(documents).map((document) => ({
+    service: document.service,
+    name: document.name,
+    path: document.path,
+    label: document.label,
+    live: document.live,
+    readable: document.readable,
+    writable: document.writable,
+    overrides: overridesOf(document),
+    environment: Array.isArray(document.environment) ? document.environment : [],
+    environmentOverrides:
+      typeof document.environmentOverrides === "object" && document.environmentOverrides !== null
+        ? document.environmentOverrides
+        : {},
   }))
   return vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url: string, init?: RequestInit) => {
     if (url === "/api/setting-groups") return json(listing)

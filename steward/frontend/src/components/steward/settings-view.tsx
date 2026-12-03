@@ -20,6 +20,7 @@ import { CONTROL, PhoneBarSlot } from "@/app/frames"
 import { Button } from "@/components/ui/button"
 import { FilterBar, SearchField } from "@/components/steward/filter-bar"
 import { t } from "@/lib/texts"
+import { DraftDot } from "@/components/steward/draft-dot"
 
 export type Target = { file: string; id: string; language?: Language; seq: number }
 
@@ -30,24 +31,6 @@ export type FileItem = {
   writable: boolean
   location: ConfigLocation
   editor?: string
-}
-
-export function useWide(): boolean {
-  const query = "(min-width: 64rem)"
-  const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia?.(query).matches)
-  useEffect(() => {
-    const media = window.matchMedia?.(query)
-    if (!media) return undefined
-    const update = () => setWide(media.matches)
-    update()
-    media.addEventListener("change", update)
-    return () => media.removeEventListener("change", update)
-  }, [])
-  return wide
-}
-
-export function DraftDot() {
-  return <span aria-label={t("steward.settings.changed")} className="size-1.5 shrink-0 rounded-full bg-primary" />
 }
 
 export type Highlight = { id: string; seq: number; language?: Language }
@@ -62,7 +45,7 @@ export function TreeView<L>({
   renderLeaf,
   save,
   above,
-  searchLabel = t("steward.settings.search-file"),
+  searchLabel,
 }: {
   file: string
   nodes: TreeNode<L>[]
@@ -73,7 +56,7 @@ export function TreeView<L>({
   renderLeaf: (leaf: TreeLeaf<L>, highlight: Highlight | null) => ReactNode
   save: ReactNode
   above?: ReactNode
-  searchLabel?: string
+  searchLabel: string
 }) {
   const [query, setQuery] = useState("")
   const [highlight, setHighlight] = useState<Highlight | null>(null)
@@ -128,9 +111,7 @@ export function TreeView<L>({
       {notice ? <p className="text-sm text-muted-foreground">{notice}</p> : null}
       {above}
       {shown.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {query.trim() ? t("steward.settings.no-match") : t("steward.settings.empty-file")}
-        </p>
+        <p className="text-sm text-muted-foreground">{t("steward.settings.no-match")}</p>
       ) : (
         <NodeList
           nodes={shown}
@@ -195,7 +176,7 @@ function scrollPageToTop(from: Element | null) {
 
 export function PinnedRow({ children }: { children: ReactNode }) {
   return (
-    <div className="pointer-events-none sticky bottom-(--content-bottom) mt-2 flex items-center justify-end gap-2">
+    <div className="pointer-events-none sticky bottom-(--content-bottom) z-20 mt-2 flex items-center justify-end gap-2 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-(--content-bottom) after:bg-background">
       {children}
     </div>
   )

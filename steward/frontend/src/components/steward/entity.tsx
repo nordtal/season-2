@@ -37,9 +37,18 @@ export function findPerson(people: Person[] | undefined, kind: EntityKind, id: s
   return undefined
 }
 
+export type EntityPerson = Pick<
+  Person,
+  "discordId" | "discordUsername" | "discordDisplayName" | "discordAvatarUrl" | "minecraftUuid" | "mcName"
+>
+
 export type EntityProps = {
   id?: string
   kind?: EntityKind
+  /** Known person summary, avoiding a roster fetch when the caller already has it. */
+  person?: EntityPerson
+  /** Server-resolved display name used when the roster page does not contain this person. */
+  fallbackName?: string
   /** Steward itself acted, such as the nightly clock. */
   system?: boolean
   interactive?: boolean
@@ -48,7 +57,7 @@ export type EntityProps = {
 }
 
 /** An unknown identifier shows a question mark and does not pass for a name. */
-export function Entity({ id, kind, system, interactive, face, className }: EntityProps) {
+export function Entity({ id, kind, person, fallbackName, system, interactive, face, className }: EntityProps) {
   /**
    * It looks the name up only when the identifier is neither a Discord id nor a UUID, the one case the shape cannot settle.
    */
@@ -57,7 +66,7 @@ export function Entity({ id, kind, system, interactive, face, className }: Entit
   const services = topology.data?.services.map((box) => box.name) ?? []
   const resolved: EntityKind | "unknown" = system ? "unknown" : (kind ?? entityKind(id ?? "", services))
   const isPerson = !system && (resolved === "discord" || resolved === "minecraft")
-  const people = usePeople(isPerson)
+  const people = usePeople(isPerson && person === undefined)
   const avatarBase = useAvatarBaseUrl(isPerson)
 
   if (system) return <PersonIdentity system className={className} />
@@ -75,7 +84,7 @@ export function Entity({ id, kind, system, interactive, face, className }: Entit
     /**
      * While the roster loads, the component would claim "nobody on record", a fact the page does not have. So it waits.
      */
-    if (people.isPending || avatarBase.isPending) {
+    if ((person === undefined && people.isPending) || avatarBase.isPending) {
       return (
         <span className={"inline-flex min-w-0 items-center gap-2 " + (className ?? "")}>
           <Skeleton className="size-5 shrink-0 rounded-full" />
@@ -83,14 +92,14 @@ export function Entity({ id, kind, system, interactive, face, className }: Entit
         </span>
       )
     }
-    const known = findPerson(people.data, resolved, value)
+    const known = person ?? findPerson(people.data, resolved, value)
     return (
       <PersonIdentity
         face={face ?? (resolved === "minecraft" ? "minecraft" : "discord")}
         interactive={interactive}
         discordId={resolved === "discord" ? value : known?.discordId}
         discordUsername={known?.discordUsername}
-        discordDisplayName={known?.discordDisplayName}
+        discordDisplayName={fallbackName ?? known?.discordDisplayName}
         discordAvatarUrl={known?.discordAvatarUrl}
         mcUuid={resolved === "minecraft" ? value : known?.minecraftUuid}
         mcName={known?.mcName}
@@ -130,8 +139,18 @@ export function Entity({ id, kind, system, interactive, face, className }: Entit
   )
 }
 
-export function Actor({ kind, id, className }: { kind: ActorKind; id: string; className?: string }) {
-  if (kind === "PERSON" && id) return <Entity id={id} kind="discord" className={className} />
+export function Actor({
+  kind,
+  id,
+  name,
+  className,
+}: {
+  kind: ActorKind
+  id: string
+  name?: string
+  className?: string
+}) {
+  if (kind === "PERSON" && id) return <Entity id={id} kind="discord" fallbackName={name} className={className} />
   // Someone at the host's terminal, whom no record names.
   if (kind === "HOST") return <span className={cn("text-sm", className)}>{t("steward.identity.host")}</span>
   if (kind === "BOT") return <Entity id="discord-bot" kind="service" className={className} />

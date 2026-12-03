@@ -1,4 +1,4 @@
-import type { ConfigDocument, ConfigEntry } from "@/lib/api"
+import type { ConfigDocument } from "@/lib/api"
 
 export const ACCESS_FILE = "discord-bot/access"
 
@@ -10,20 +10,22 @@ export type AnnouncementTargets = {
   overridden: boolean
 }
 
-function field(section: ConfigEntry[], key: string) {
-  return section.find((candidate) => candidate.key === key)?.value?.trim() ?? ""
+function stringOf(record: Record<string, unknown>, key: string): string {
+  const value = record[key]
+  return typeof value === "string" ? value.trim() : ""
 }
 
 /**
- * It returns null when the file has no `languages` cards. The page then writes in {@link FALLBACK_LANGUAGES} with no channel.
+ * It returns null when the file has no `languages` entries. The page then writes in {@link FALLBACK_LANGUAGES} with no channel.
  */
 export function announcementTargets(document: ConfigDocument | undefined): AnnouncementTargets | null {
   if (!document) return null
-  const entry = document.entries.find((candidate) => candidate.path === "languages")
-  if (!entry || entry.kind !== "SECTIONS" || !entry.sections) return null
-  const languages = entry.sections
-    .map((section) => ({ tag: field(section, "tag"), channel: field(section, "announcement-channel") }))
+  const raw = document.values.languages
+  if (!Array.isArray(raw)) return null
+  const languages = raw
+    .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
+    .map((section) => ({ tag: stringOf(section, "tag"), channel: stringOf(section, "announcement-channel") }))
     .filter((language) => language.tag !== "")
   if (languages.length === 0) return null
-  return { languages, overridden: entry.environmentOverridden }
+  return { languages, overridden: document.environment.includes("languages") }
 }

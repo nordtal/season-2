@@ -9,14 +9,20 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Overrides values of a spec with environment variables. A variable wins and is never written back.
  * Its name is {@code <PREFIX>_<PATH>}, upper-cased, dots and dashes as {@code _}.
  */
 public final class EnvOverlay {
+
+    /** One applied environment override: config path, variable name, and non-secret JSON value. */
+    public record Applied(
+            String path, String variable, @Nullable String value) {}
 
     private final Map<String, SpecPaths.Leaf> byVariable;
 
@@ -78,14 +84,22 @@ public final class EnvOverlay {
      * @return the overridden config paths in file order, never their values, which could be secrets
      */
     public List<String> applyTo(final Object spec) {
-        final List<String> overridden = new ArrayList<>();
+        return applyDetailed(spec, Set.of()).stream().map(Applied::path).toList();
+    }
+
+    /** Applies every set variable to {@code spec} and returns its variable name and non-secret JSON value. */
+    public List<Applied> applyDetailed(final Object spec, final Set<String> secrets) {
+        final List<Applied> overridden = new ArrayList<>();
         byVariable.forEach((variable, leaf) -> {
             final String raw = environment.apply(variable);
             if (raw == null || raw.isBlank()) {
                 return;
             }
-            SpecPaths.set(spec, leaf.path(), convert(raw.trim(), leaf, variable));
-            overridden.add(leaf.path());
+            final Object converted = convert(raw.trim(), leaf, variable);
+            SpecPaths.set(spec, leaf.path(), converted);
+            final @Nullable String jsonValue =
+                    secrets.contains(leaf.path()) ? null : gson.toJson(converted, leaf.genericType());
+            overridden.add(new Applied(leaf.path(), variable, jsonValue));
         });
         return overridden;
     }

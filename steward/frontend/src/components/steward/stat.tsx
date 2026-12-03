@@ -11,11 +11,11 @@ export function standsAlone(value: ReactNode): boolean {
   return typeof value === "number" || (typeof value === "string" && BARE_NUMBER.test(value) && /\d/.test(value))
 }
 
-/** Whether a string value reads as a figure or measurement (starts with a digit, currency symbol or sign). */
+/** Whether a string value reads as a bare figure or simple quantity (number, currency, percent or bytes). */
 function isFigure(value: ReactNode): boolean {
   if (typeof value === "number") return true
   if (typeof value !== "string") return false
-  return standsAlone(value) || /^[+\u2212\-€$£]?\d/u.test(value.trim())
+  return standsAlone(value) || /^[+\u2212\-€$£]?\d[\d.,\s]*(?:\s*(?:%|€|\$|£|[KMGTP]i?B|B))?$/u.test(value.trim())
 }
 
 /**

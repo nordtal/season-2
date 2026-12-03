@@ -9,7 +9,6 @@ import eu.nordtal.season.settings.Group;
 import eu.nordtal.season.settings.SettingsException;
 import eu.nordtal.season.settings.network.NetworkSettings;
 import eu.nordtal.season.steward.config.StewardSettings;
-import eu.nordtal.season.steward.config.WebSpec;
 import eu.nordtal.season.stewardagent.config.AgentSettings;
 import java.util.List;
 import org.slf4j.LoggerFactory;
@@ -23,7 +22,6 @@ import org.slf4j.LoggerFactory;
 public final class SettingRoots {
 
     private static final String SMP = "eu.nordtal.season.smp.config.";
-    private static final String SOUNDS = "eu.nordtal.season.papercommon.sound.SoundsSpec";
 
     /** A group and the service that loads it. A network group is published under {@link SettingStore#NETWORK}. */
     public record Root(String service, Group<?> group) {
@@ -52,33 +50,29 @@ public final class SettingRoots {
             live("smp", "rails", SMP + "RailsSpec"),
             live("smp", "tunnel-miner", SMP + "TunnelMinerSpec"),
             live("smp", "boards", SMP + "BoardsSpec"),
-            new Root("smp", Colours.GROUP.whileRunning()),
-            live("smp", "sounds", SOUNDS),
             live("smp", "nametags", "eu.nordtal.season.displaytags.config.spec.NameTagConfigurationSpec"),
             restart("hunger-games", "config", "eu.nordtal.season.hungergames.config.HungerGamesSpec"),
             new Root("hunger-games", distances(0, 0)),
-            new Root("hunger-games", Colours.GROUP.whileRunning()),
-            live("hunger-games", "sounds", SOUNDS),
             restart("limbo", "config", "eu.nordtal.season.limbo.config.LimboSpec"),
             new Root("limbo", distances(0, 0)),
-            new Root("limbo", Colours.GROUP.whileRunning()),
             live("proxy", "queue", "eu.nordtal.season.proxy.config.QueueSpec"),
-            new Root("proxy", NetworkSettings.PLAYERS),
-            new Root("proxy", NetworkSettings.SEASON),
-            new Root("proxy", NetworkSettings.LANGUAGE_AND_TIME),
-            new Root("proxy", NetworkSettings.PRESTIGE),
+            new Root("steward", NetworkSettings.PLAYERS),
+            new Root("steward", NetworkSettings.SEASON),
+            new Root("steward", NetworkSettings.LANGUAGE_AND_TIME),
+            new Root("steward", NetworkSettings.PRESTIGE),
+            new Root("steward", Colours.GROUP),
+            new Root("steward", NetworkSettings.SOUNDS),
+            new Root("steward", NetworkSettings.BACKUP),
             restart("proxy", "gate", "eu.nordtal.season.proxy.config.GateSpec"),
-            live("proxy", "network", "eu.nordtal.season.proxy.config.NetworkSpec"),
             live("proxy", "pack", "eu.nordtal.season.proxy.config.PackSpec"),
-            new Root("proxy", Colours.GROUP),
-            new Root("smp", NetworkSettings.NPC_DIALOGUE),
-            new Root("proxy", NetworkSettings.PRICES),
-            restart("discord-bot", "access", "eu.nordtal.season.discordbot.config.AccessSpec"),
+            new Root("steward", NetworkSettings.NPC_DIALOGUE),
+            new Root("steward", NetworkSettings.PRICES),
+            live("discord-bot", "access", "eu.nordtal.season.discordbot.config.AccessSpec"),
             live("discord-bot", "onboarding", "eu.nordtal.season.discordbot.config.OnboardingSpec"),
             restart("discord-bot", "bot", "eu.nordtal.season.discordbot.config.BotSpec"),
             new Root("steward", StewardSettings.stewardGroup()),
             new Root("steward", StewardSettings.alertsGroup()),
-            new Root("steward", Group.of("web", WebSpec.class)),
+            new Root("steward", StewardSettings.webGroup()),
             new Root("steward-agent", AgentSettings.runsGroup()));
 
     private SettingRoots() {}

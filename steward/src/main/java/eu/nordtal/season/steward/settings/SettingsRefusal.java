@@ -13,11 +13,19 @@ public final class SettingsRefusal extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 
-    /** The answer to a refused save: the reason in words, and the broken rule where one is named. */
-    public record Answer(String error, String code, SettingRules.@Nullable Breach refusal) {}
+    /**
+     * The answer to a refused save.
+     * It holds the reason in words, the broken rule where one is named, and the group a batch save refused it in.
+     */
+    public record Answer(
+            String error,
+            String code,
+            SettingRules.@Nullable Breach refusal,
+            @Nullable String group) {}
 
     private final transient MessageRef why;
     private final transient SettingRules.@Nullable Breach breach;
+    private final @Nullable String group;
 
     /**
      * Refuses a save.
@@ -26,9 +34,20 @@ public final class SettingsRefusal extends RuntimeException {
      * @param breach the broken rule, or {@code null} for a reason a rule does not name
      */
     public SettingsRefusal(final MessageRef why, final SettingRules.@Nullable Breach breach) {
+        this(why, breach, null);
+    }
+
+    private SettingsRefusal(
+            final MessageRef why, final SettingRules.@Nullable Breach breach, final @Nullable String group) {
         super(why.key(), null, false, false);
         this.why = Objects.requireNonNull(why, "why");
         this.breach = breach;
+        this.group = group;
+    }
+
+    /** Returns this refusal as one of the group {@code service/name} inside a batch save. */
+    SettingsRefusal inGroup(final String service, final String name) {
+        return new SettingsRefusal(why, breach, service + "/" + name);
     }
 
     /** Refuses with the first breach of the declared rules, worded with the index of each entry. */
@@ -58,5 +77,9 @@ public final class SettingsRefusal extends RuntimeException {
 
     public SettingRules.@Nullable Breach breach() {
         return breach;
+    }
+
+    public @Nullable String group() {
+        return group;
     }
 }

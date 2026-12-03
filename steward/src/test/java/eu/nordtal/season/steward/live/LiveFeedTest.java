@@ -90,4 +90,52 @@ class LiveFeedTest {
         feed.pass(true);
         assertNull(reader.poll(), "a failed read was announced as a change");
     }
+
+    @Test
+    void ringingOneTopicReadsAndAnnouncesOnlyThatTopic() {
+        final AtomicInteger serviceReads = new AtomicInteger();
+        final LiveFeed targeted = new LiveFeed(Waiting.on(Clock.systemUTC()), new ManualScheduler());
+        targeted.watch(Topic.RUNS, () -> {
+            reads.incrementAndGet();
+            return runs.get();
+        });
+        targeted.watch(Topic.SERVICES, () -> {
+            serviceReads.incrementAndGet();
+            return services.get();
+        });
+        final LiveFeed.Subscription reader = targeted.subscribe();
+        targeted.pass(true);
+        reads.set(0);
+        serviceReads.set(0);
+
+        runs.set("two runs");
+        services.set("smp stopped");
+        targeted.ring(Topic.RUNS);
+        targeted.pass(true);
+
+        assertEquals(1, reads.get(), "the rung topic was read");
+        assertEquals(0, serviceReads.get(), "an unrelated topic was read");
+        final LiveEvent event = reader.poll();
+        assertNotNull(event);
+        assertEquals(Topic.RUNS, event.topic());
+        assertNull(reader.poll(), "only the rung topic was announced");
+    }
+
+    @Test
+    void aStalledSubscriberCoalescesRepeatedChangesPerTopic() {
+        final LiveFeed.Subscription reader = feed.subscribe();
+        feed.pass(true);
+
+        for (int i = 0; i < 50; i++) {
+            runs.set("run-" + i);
+            feed.ring(Topic.RUNS);
+            feed.pass(true);
+        }
+
+        final LiveEvent event = reader.poll();
+        assertNotNull(event);
+        assertEquals(Topic.RUNS, event.topic());
+        assertEquals(LiveFeed.versionOf("run-49"), event.version());
+        assertNull(reader.poll(), "older versions of the same topic were not coalesced");
+    }
 }

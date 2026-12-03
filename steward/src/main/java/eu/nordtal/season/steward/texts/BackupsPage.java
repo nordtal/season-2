@@ -10,6 +10,16 @@ import eu.nordtal.season.messages.value.Example;
 @Name("Backups page")
 public interface BackupsPage {
 
+    @Name("Back up current data before restoring")
+    MessageRef saveFirst();
+
+    @Name("Running services that use the database stop and connected players are disconnected")
+    MessageRef databaseOutage();
+
+    @Name(
+            "Services using this volume stop while it is replaced. Players on those services may be moved or disconnected")
+    MessageRef volumeOutage();
+
     /** The series a backup copies, as the backup destination routes name them. */
     enum Series {
         STACK,
@@ -40,11 +50,88 @@ public interface BackupsPage {
     @Name("None finished")
     MessageRef noneFinished();
 
+    /** How much of a backup run has been copied offsite. */
+    enum OffsiteState {
+        ALL,
+        PARTIAL,
+        NONE
+    }
+
+    @Name("Schedule and storage tab")
+    MessageRef scheduleStorage();
+
+    @Name("Database archive filter")
+    MessageRef databaseFilter();
+
+    @Name("Archive contents filter")
+    MessageRef contentsFilter();
+
+    @Name("Archive copy filter")
+    MessageRef copyFilter();
+
+    @Name("No matching archives")
+    MessageRef noMatchingArchives();
+
+    @Name("Restore target")
+    MessageRef restoreTarget();
+
+    @Name("Choose a restore target")
+    MessageRef chooseTarget();
+
+    @Name("Snapshot")
+    MessageRef snapshot();
+
+    @Name("Server stop verified")
+    MessageRef stopVerified();
+
     @Name("Storage available")
     MessageRef storage();
 
-    @Name("Not tracked")
-    MessageRef notTracked();
+    @Name("Free disk space")
+    MessageRef storageFree(@Arg("free") @Example("42.5 GiB") String free);
+
+    @Name("Disk space used of total")
+    MessageRef storageOf(
+            @Arg("used") @Example("18.2 GiB") String used, @Arg("total") @Example("60.7 GiB") String total);
+
+    @Name("Disk space unavailable")
+    MessageRef storageUnavailable();
+
+    @Name("Archives count and total size")
+    MessageRef archivesSummary(@Arg("count") @Example("4") int count, @Arg("size") @Example("2.4 GiB") String size);
+
+    @Name("Offsite copy state")
+    MessageRef offsiteState(@Arg("offsite") OffsiteState offsite);
+
+    @Name("Server stop unverified")
+    MessageRef stopUnverified();
+
+    @Name("Archive group for a run")
+    MessageRef archiveGroupRun(@Arg("id") @Example("42") long id);
+
+    @Name("Archive group without a run")
+    MessageRef archiveGroupUncatalogued();
+
+    @Name("Archive group still being written")
+    MessageRef archiveGroupPartial();
+
+    @Name("Archive actions")
+    MessageRef archiveActions(@Arg("file") @Example("nordtal-s2_mc-smp-20260917T044500Z.tar.zst") String file);
+
+    @Name("No archives on disk")
+    MessageRef noArchivesOnDisk();
+
+    @Name("Offsite copy present")
+    MessageRef offsite();
+
+    @Name("Local copy only")
+    MessageRef localOnly();
+
+    @Name("Show all backup runs")
+    MessageRef showAllRuns(@Arg("count") @Example("12") int count);
+
+    @Name("Show fewer backup runs")
+    MessageRef showFewerRuns();
 
     @Name("Next")
     MessageRef next();
@@ -58,12 +145,6 @@ public interface BackupsPage {
     @Name("No run yet")
     MessageRef noRun();
 
-    @Name("Run")
-    MessageRef run();
-
-    @Name("When")
-    MessageRef when();
-
     @Name("Status")
     MessageRef status();
 
@@ -72,9 +153,6 @@ public interface BackupsPage {
 
     @Name("Took")
     MessageRef took();
-
-    @Name("Initiated by")
-    MessageRef initiatedBy();
 
     @Name("Restore")
     MessageRef restore();
@@ -112,14 +190,14 @@ public interface BackupsPage {
     @Name("The database")
     MessageRef database();
 
+    @Name("Service plugins volume")
+    MessageRef volumePlugins(@Arg("service") @Example("SMP") String service);
+
     @Name("Unknown")
     MessageRef unknown();
 
     @Name("A backup's title")
     MessageRef backup(@Arg("id") @Example("17") String id);
-
-    @Name("All backups")
-    MessageRef allBackups();
 
     @Name("No archive")
     MessageRef noArchive();

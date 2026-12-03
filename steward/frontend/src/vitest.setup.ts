@@ -3,11 +3,15 @@ import { configure } from "@testing-library/react"
 /** The one-second default fails on a busy host and not on the code. */
 configure({ asyncUtilTimeout: 5_000 })
 
-/** jsdom always answers no, because its 1024px window is a desktop. */
+/**
+ * jsdom has no `matchMedia`, so this one answers a width query against `innerWidth`, which a test sets to draw a phone.
+ * The window starts as a wide desktop.
+ */
 if (typeof window !== "undefined" && !window.matchMedia) {
+  window.innerWidth = 1920
   window.matchMedia = (query: string): MediaQueryList =>
     ({
-      matches: false,
+      matches: widthMatches(query, window.innerWidth),
       media: query,
       onchange: null,
       addEventListener: () => undefined,
@@ -16,6 +20,14 @@ if (typeof window !== "undefined" && !window.matchMedia) {
       removeListener: () => undefined,
       dispatchEvent: () => false,
     }) as MediaQueryList
+}
+
+function widthMatches(query: string, width: number): boolean {
+  const max = /^\(max-width:\s*(\d+)px\)$/.exec(query)
+  if (max) return width <= Number(max[1])
+  const min = /^\(min-width:\s*(\d+)px\)$/.exec(query)
+  if (min) return width >= Number(min[1])
+  return false
 }
 
 /** cmdk needs one, and there is no layout. */

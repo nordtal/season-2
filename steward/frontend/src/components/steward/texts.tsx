@@ -11,7 +11,9 @@ import type {
   Warning,
 } from "@/lib/api"
 import { announceSave } from "@/lib/announce-save"
-import { draftValue, setDraftValue, useDraft } from "@/lib/drafts"
+import { withGlobalArgs } from "@/lib/documents"
+import { advanceContentDraftRevision, contentDraftRevision, editContentDraft } from "@/lib/content-draft-revisions"
+import { clearSavedDraft, DOCUMENTS_FILE, draftValue, setDraftValue, useDraft } from "@/lib/drafts"
 import {
   currentOf,
   ENGLISH,
@@ -34,7 +36,6 @@ import type { Highlight } from "@/components/steward/settings-view"
 import { choice, message, t } from "@/lib/texts"
 
 export const TEXTS_FILE = "texts"
-const DOCUMENTS_FILE = "documents"
 
 /** Draws the text `id`, a `bundle/key`, in `language` on one line. */
 type DrawText = (id: string, language: Language) => string | null
@@ -95,10 +96,7 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
   const [warnings, setWarnings] = useState<Warning[]>([])
   const drafts = useDraft<Document>(DOCUMENTS_FILE, isDocumentDraftRecord)
   const views = useMemo(() => documents?.documents ?? [], [documents])
-  const nodes = useMemo(
-    () => textsTree(texts.texts, texts.places, views, undefined, documents?.sharedParts),
-    [texts.texts, texts.places, views, documents],
-  )
+  const nodes = useMemo(() => textsTree(texts.texts, texts.places, views), [texts.texts, texts.places, views])
   const byId = useMemo(() => new Map(texts.texts.map((text) => [textId(text.entry), text])), [texts.texts])
   const languages = useMemo(
     () =>
@@ -130,7 +128,7 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
     const entry = byId.get(id)?.entry
     if (!entry) return null
     const text = currentOf(entry, draft[id], language) || currentOf(entry, draft[id], ENGLISH)
-    return drawLine(text, formatOf(entry.format), entry.args, language, entry.bundle)
+    return drawLine(text, formatOf(entry.format), withGlobalArgs(entry.args, texts.globals), language, entry.bundle)
   }
 
   function set(id: string, language: Language, value: string[] | null | undefined) {
@@ -143,7 +141,12 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
     const changed: MessageDraft = { ...draft[id] }
     if (next === undefined) delete changed[language]
     else changed[language] = next
-    setDraftValue(TEXTS_FILE, id, Object.keys(changed).length > 0 ? changed : undefined)
+    editContentDraft(
+      TEXTS_FILE,
+      id,
+      Object.keys(changed).length > 0 ? changed : undefined,
+      texts.revisions[entry.bundle],
+    )
   }
 
   /** Saves the draft of the text `id` alone, keeping any edits typed while the save is in flight. */
@@ -153,10 +156,12 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
       onDone?.()
       return
     }
+    const bundle = byId.get(id)?.entry.bundle
+    const base = bundle ? (contentDraftRevision(TEXTS_FILE, id) ?? texts.revisions[bundle]) : undefined
     const snapshot = JSON.stringify(changed)
     const label = t("steward.settings.texts-saved", { count: Object.keys(changed).length })
     save.mutate(
-      { changes: changesOf({ [id]: changed }, byId) },
+      { changes: changesOf({ [id]: changed }, byId), revisions: bundle && base ? { [bundle]: base } : undefined },
       {
         onSuccess: (saved) => {
           const latest = draftValue(TEXTS_FILE, id)
@@ -171,6 +176,7 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
           } else {
             setDraftValue(TEXTS_FILE, id, undefined)
           }
+          advanceContentDraftRevision(TEXTS_FILE, id, bundle ? saved.texts.revisions[bundle] : undefined)
           setWarnings(saved.warnings)
           announceSave(label, saved.reload)
           onDone?.()
@@ -251,12 +257,12 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
     colours: colours ?? NETWORK_COLOURS,
     takeOverOf,
     takingOver: takeOver.isPending,
-    setDocumentDraft: (id: string, next: Document | undefined) => setDraftValue(DOCUMENTS_FILE, id, next),
-    clearDocumentDraftIfUnchanged: (id: string, sent: Document) => {
-      const latest = draftValue(DOCUMENTS_FILE, id)
-      if (latest === undefined || JSON.stringify(latest) === JSON.stringify(sent)) {
-        setDraftValue(DOCUMENTS_FILE, id, undefined)
-      }
+    documentDraftRevision: (id: string) => contentDraftRevision(DOCUMENTS_FILE, id),
+    setDocumentDraft: (id: string, next: Document | undefined, revision: string) =>
+      editContentDraft(DOCUMENTS_FILE, id, next, revision),
+    clearDocumentDraftIfUnchanged: (id: string, sent: Document, revision: string | undefined) => {
+      clearSavedDraft(DOCUMENTS_FILE, { [id]: sent })
+      advanceContentDraftRevision(DOCUMENTS_FILE, id, revision)
     },
     languagesOf: (bundle: string) => languages.get(bundle) ?? [ENGLISH],
     submit,

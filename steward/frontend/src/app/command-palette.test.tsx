@@ -1,10 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { resetDrafts, setDraftValue } from "@/lib/drafts"
 
 import { CommandPalette } from "@/app/command-palette"
 import { GERMAN_BACKUP_SYNONYM } from "@/app/run-search-terms"
 import {
-  useConfigDocuments,
   useConfigs,
   useDocuments,
   useMessageExamples,
@@ -14,17 +14,20 @@ import {
   useRuns,
   useServices,
   useTopology,
+  useTranslationBlocks,
   useTranslationSearch,
 } from "@/lib/queries"
+import { usePeoplePage, usePaymentsPage } from "@/lib/queries-access"
+import { useAnnouncements } from "@/lib/queries-announcements"
+import { useNpcs } from "@/lib/queries-npcs"
 import { NETWORK_MAP, queryResult } from "@/lib/query-fixtures"
 import { documents, view } from "@/pages/translations.fixtures"
-import { takePendingJump, takePendingTextJump } from "@/lib/settings-search"
+import { locationOf } from "@/lib/setting-fixtures"
+import { takePendingTextJump } from "@/lib/settings-search"
 import type {
-  ConfigEntry,
-  ConfigLocation,
   MessageEntry,
   MessageTexts,
-  ConfigDocument,
+  ConfigLocation,
   PluginFile,
   Run,
   ServiceTable,
@@ -37,27 +40,54 @@ vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigateSpy }))
 vi.mock("@/lib/queries", () => ({
   useRuns: vi.fn<typeof useRuns>(),
   useConfigs: vi.fn<typeof useConfigs>(),
-  useConfigDocuments: vi.fn<typeof useConfigDocuments>(),
   useMessageTexts: vi.fn<typeof useMessageTexts>(),
   useTopology: vi.fn<typeof useTopology>(),
   useServices: vi.fn<typeof useServices>(),
   usePluginFilesOf: vi.fn<typeof usePluginFilesOf>(),
+  useTranslationBlocks: vi.fn<typeof useTranslationBlocks>(),
   useTranslationSearch: vi.fn<typeof useTranslationSearch>(),
   useDocuments: vi.fn<typeof useDocuments>(),
   useMessageSyntax: vi.fn<typeof useMessageSyntax>(),
   useMessageExamples: vi.fn<typeof useMessageExamples>(),
 }))
 
+vi.mock("@/lib/queries-npcs", () => ({
+  useNpcs: vi.fn<typeof useNpcs>(),
+}))
+
+vi.mock("@/lib/queries-access", () => ({
+  usePeoplePage: vi.fn<typeof usePeoplePage>(),
+  usePaymentsPage: vi.fn<typeof usePaymentsPage>(),
+}))
+
+vi.mock("@/lib/queries-announcements", () => ({
+  useAnnouncements: vi.fn<typeof useAnnouncements>(),
+}))
+
 beforeEach(() => {
   vi.mocked(useRuns).mockReturnValue(queryResult([]))
+  vi.mocked(usePeoplePage).mockReturnValue(
+    queryResult({ items: [], total: 0, adminNames: {}, revocableBranchSizes: {}, openPaymentDeadlines: {} }),
+  )
+  vi.mocked(usePaymentsPage).mockReturnValue(
+    queryResult({
+      items: [],
+      total: 0,
+      totals: { openCount: 0, overdueCount: 0, paidCount: 0, paidCents: 0, donationCents: 0, requestedCents: 0 },
+    }),
+  )
+  vi.mocked(useAnnouncements).mockReturnValue(
+    queryResult({ drafts: [], sent: [], templates: [], languages: ["en"], defaultChannels: {}, globals: {} }),
+  )
+  vi.mocked(useNpcs).mockReturnValue(queryResult([]))
   vi.mocked(useConfigs).mockReturnValue(queryResult([]))
-  vi.mocked(useConfigDocuments).mockReturnValue([])
   oneBundle([])
   vi.mocked(useTopology).mockReturnValue(queryResult(NETWORK_MAP))
   vi.mocked(useServices).mockReturnValue(queryResult(services([])))
   vi.mocked(usePluginFilesOf).mockReturnValue([])
+  vi.mocked(useTranslationBlocks).mockReturnValue(queryResult({ blocks: [], languages: ["en", "de"] }))
   vi.mocked(useTranslationSearch).mockReturnValue(queryResult([]))
-  vi.mocked(useDocuments).mockReturnValue(queryResult({ documents: [], languages: ["en", "de"], sharedParts: [] }))
+  vi.mocked(useDocuments).mockReturnValue(queryResult({ documents: [], globals: {}, languages: ["en", "de"] }))
   vi.mocked(useMessageSyntax).mockReturnValue(queryResult({ tones: {}, kinds: {} }))
   vi.mocked(useMessageExamples).mockReturnValue(queryResult({}))
 })
@@ -67,8 +97,8 @@ afterEach(() => {
   window.innerWidth = 1024
   navigateSpy.mockClear()
   vi.mocked(useRuns).mockReset()
+  vi.mocked(useNpcs).mockReset()
   vi.mocked(useConfigs).mockReset()
-  vi.mocked(useConfigDocuments).mockReset()
   vi.mocked(useMessageTexts).mockReset()
   vi.mocked(useTopology).mockReset()
   vi.mocked(useServices).mockReset()
@@ -119,31 +149,8 @@ function services(rows: ServiceTable["services"]): ServiceTable {
   return { services: rows, drift: { checkedAt: "2026-10-19T00:00:00Z", reached: true, unverifiable: [] } }
 }
 
-function configLocation(over: Partial<ConfigLocation> & { path: string; name: string }): ConfigLocation {
-  return { service: "steward", label: "", live: true, readable: true, writable: true, ...over }
-}
-
-function configEntry(over: Partial<ConfigEntry> & { path: string; key: string }): ConfigEntry {
-  return {
-    label: over.key,
-    explanation: "",
-    noExplanationNeeded: false,
-    filled: true,
-    value: "",
-    items: [],
-    kind: "SCALAR",
-    type: "STRING",
-    editable: true,
-    secret: false,
-    environmentOverridden: false,
-    ...over,
-  }
-}
-
-function oneFile(loc: ConfigLocation, entries: ConfigEntry[]) {
-  vi.mocked(useConfigs).mockReturnValue(queryResult([loc]))
-  const document: ConfigDocument = { ...loc, revision: "r1", entries }
-  vi.mocked(useConfigDocuments).mockReturnValue([queryResult(document)])
+function oneGroup(location: ConfigLocation) {
+  vi.mocked(useConfigs).mockReturnValue(queryResult([location]))
 }
 
 function messageEntry(over: Partial<MessageEntry> & { key: string }): MessageEntry {
@@ -169,68 +176,18 @@ function oneBundle(entries: MessageEntry[]) {
       previews: {},
       status: { changed: false, missing: false, identical: false, fallenBack: false, languages: {} },
     })),
+    globals: [],
     languages: [],
     colours: {},
     places: {},
     uses: {},
+    revisions: {},
   }
   vi.mocked(useMessageTexts).mockReturnValue(queryResult(texts))
 }
 
-function accessFileScalar(path: string, key: string, label: string, explanation: string, value: string): ConfigEntry {
-  return {
-    path,
-    key,
-    label,
-    explanation,
-    noExplanationNeeded: false,
-    filled: true,
-    value,
-    items: [],
-    kind: "SCALAR",
-    type: "STRING",
-    editable: true,
-    secret: false,
-    environmentOverridden: false,
-  }
-}
-
-/** The file has no comments, so `role-names.donor` is found by label, path and `@Explain`. */
 function accessFile() {
-  const loc: ConfigLocation = {
-    service: "discord-bot",
-    name: "access",
-    path: "discord-bot/access",
-    label: "",
-    live: true,
-    readable: true,
-    writable: true,
-  }
-  const entries: ConfigEntry[] = [
-    accessFileScalar(
-      "donation-cents",
-      "donation-cents",
-      "Donation cents",
-      "The extra amount that grants the donor role - also how a payment above the order total is recognised as a donation.",
-      "500",
-    ),
-    accessFileScalar(
-      "role-names.access",
-      "access",
-      "Access role",
-      "Bot-managed: granting it by hand only holds until the next reconcile. Use /grant-access instead.",
-      "Access",
-    ),
-    accessFileScalar(
-      "role-names.donor",
-      "donor",
-      "Donor role",
-      "Granted on a donation and never revoked, so it is safe to hand out manually in Discord.",
-      "Donor",
-    ),
-  ]
-  vi.mocked(useConfigs).mockReturnValue(queryResult([loc]))
-  vi.mocked(useConfigDocuments).mockReturnValue([queryResult({ ...loc, revision: "r1", entries })])
+  oneGroup(locationOf("discord-bot/access", { "donor-role": "Donor" }))
 }
 
 function paletteItems(): string[] {
@@ -238,15 +195,21 @@ function paletteItems(): string[] {
 }
 
 function twoServicesWithTheSameSetting() {
-  const steward = configLocation({ path: "steward/steward", name: "steward" })
-  const bot = configLocation({ path: "discord-bot/steward.yml", name: "steward", service: "discord-bot" })
-  const same = configEntry({ path: "agent.base-url", key: "base-url", label: "Base url" })
-  vi.mocked(useConfigs).mockReturnValue(queryResult([steward, bot]))
-  vi.mocked(useConfigDocuments).mockReturnValue([
-    queryResult({ ...steward, revision: "r1", entries: [same] }),
-    queryResult({ ...bot, revision: "r1", entries: [{ ...same }] }),
-  ])
+  vi.mocked(useConfigs).mockReturnValue(queryResult([locationOf("smp/distances"), locationOf("limbo/distances")]))
 }
+
+describe("CommandPalette - unsaved drafts", () => {
+  it("lists every unsaved draft first and opens the page that edits it", async () => {
+    setDraftValue("smp/border", "start-border-diameter", 400)
+    render(<CommandPalette />)
+    ctrlK(document.body)
+
+    const group = await screen.findByRole("group", { name: "Unsaved (1)" })
+    fireEvent.click(within(group).getByText("Border"))
+    expect(navigateSpy).toHaveBeenCalledWith({ to: "/services/smp" })
+    resetDrafts()
+  })
+})
 
 describe("CommandPalette - Ctrl+K", () => {
   it("opens on Ctrl+K when nobody is typing", async () => {
@@ -268,28 +231,34 @@ describe("CommandPalette - Ctrl+K", () => {
     expect(searchInput()).toBeNull()
   })
 
-  it.each(["INPUT", "TEXTAREA", "SELECT"])(
-    "does not open while somebody is typing into a %s - the console line keeps its Ctrl+K",
-    (tag) => {
-      render(<CommandPalette />)
-      const field = document.createElement(tag.toLowerCase())
-      document.body.append(field)
-      ctrlK(field)
-      expect(searchInput()).toBeNull()
-      field.remove()
-    },
-  )
-
-  it("does not open from a contenteditable either", () => {
+  it.each(["INPUT", "TEXTAREA", "SELECT"])("opens from inside a focused %s", async (tag) => {
     render(<CommandPalette />)
-    const field = document.createElement("div")
-    field.contentEditable = "true"
-    // jsdom does not derive `isContentEditable` from the attribute, so the test sets it directly.
-    Object.defineProperty(field, "isContentEditable", { value: true })
+    const field = document.createElement(tag.toLowerCase())
+    document.body.append(field)
+    ctrlK(field)
+    await waitFor(() => expect(searchInput()).not.toBeNull())
+    field.remove()
+  })
+
+  it("leaves Ctrl+K to a field that handles it itself", () => {
+    render(<CommandPalette />)
+    const field = document.createElement("input")
+    field.addEventListener("keydown", (event) => event.preventDefault())
     document.body.append(field)
     ctrlK(field)
     expect(searchInput()).toBeNull()
     field.remove()
+  })
+
+  it("opens right after Escape closed a dialog that is still animating out", async () => {
+    render(<CommandPalette />)
+    const closing = document.createElement("div")
+    closing.setAttribute("role", "dialog")
+    closing.setAttribute("data-state", "closed")
+    document.body.append(closing)
+    ctrlK(document.body)
+    await waitFor(() => expect(searchInput()).not.toBeNull())
+    closing.remove()
   })
 
   it("closes again on Ctrl+K in its own input, which is the one typing that counts", async () => {
@@ -304,8 +273,14 @@ describe("CommandPalette - Ctrl+K", () => {
 
 describe("CommandPalette - finding a run", () => {
   it("still finds a page by its title", async () => {
-    await search("restore")
-    expect(screen.queryByText("Backups")).not.toBeNull()
+    await search("operations")
+    expect(screen.queryByText("Operations")).not.toBeNull()
+  })
+
+  it("finds and navigates to the Account page", async () => {
+    await search("account")
+    fireEvent.click(await screen.findByRole("option", { name: "Account" }))
+    expect(navigateSpy).toHaveBeenCalledWith({ to: "/account" })
   })
 
   it("names a service once, not again as its route's parameter", async () => {
@@ -343,7 +318,7 @@ describe("CommandPalette - finding a run", () => {
     const item = await screen.findByText(/Run #91/)
     fireEvent.click(item)
     expect(navigateSpy).toHaveBeenCalledWith({
-      to: "/backups/$id",
+      to: "/runs/$id",
       params: { id: "91" },
     })
   })
@@ -351,82 +326,55 @@ describe("CommandPalette - finding a run", () => {
 
 describe("CommandPalette - finding a setting", () => {
   it("finds a setting by its label and names the service it belongs to", async () => {
-    const loc = configLocation({ path: "steward/steward", name: "steward" })
-    oneFile(loc, [configEntry({ path: "agent.base-url", key: "base-url", label: "Base url" })])
+    oneGroup(locationOf("steward/web"))
 
-    await search("base url")
+    await search("public url")
 
-    expect(screen.queryByText("Base url")).not.toBeNull()
+    expect(screen.queryByText("Public URL")).not.toBeNull()
     expect(screen.queryByText(/Steward/)).not.toBeNull()
   })
 
   it("finds a setting by its current value", async () => {
-    const loc = configLocation({ path: "steward/steward", name: "steward" })
-    oneFile(loc, [
-      configEntry({ path: "agent.base-url", key: "base-url", label: "Base url", value: "http://steward:8081" }),
-    ])
+    oneGroup(locationOf("steward/web", { "public-url": "http://steward:8081" }))
 
     await search("8081")
 
-    expect(screen.queryByText("Base url")).not.toBeNull()
+    expect(screen.queryByText("Public URL")).not.toBeNull()
   })
 
-  it("never finds a secret by its value, even when it is the only thing typed", async () => {
-    const loc = configLocation({ path: "discord-bot/steward.yml", name: "steward", service: "discord-bot" })
-    const token = "super-secret-discord-token"
-    oneFile(loc, [
-      /** The test sends a secret's value to check that the client discards it. */
-      configEntry({
-        path: "discord.bot-token",
-        key: "bot-token",
-        label: "Bot token",
-        secret: true,
-        environmentOverridden: false,
-        value: token,
-      }),
-    ])
+  it("never finds a secret or unknown key by its value, even when it is the only thing typed", async () => {
+    const token = "super-secret-bunq-key"
+    oneGroup(locationOf("steward/steward", { "api-key": token }))
 
     await search(token)
 
-    expect(screen.queryByText("Bot token")).toBeNull()
+    expect(screen.queryByText("API key")).toBeNull()
   })
 
-  it("still finds that same secret entry by its label - only the value is excluded", async () => {
-    const loc = configLocation({ path: "discord-bot/steward.yml", name: "steward", service: "discord-bot" })
-    oneFile(loc, [
-      configEntry({
-        path: "discord.bot-token",
-        key: "bot-token",
-        label: "Bot token",
-        secret: true,
-        environmentOverridden: false,
-        value: "irrelevant",
-      }),
-    ])
+  it("still finds a non-secret setting in the same group by its label", async () => {
+    oneGroup(locationOf("steward/steward"))
 
-    await search("bot token")
+    await search("poll interval")
 
-    expect(screen.queryByText("Bot token")).not.toBeNull()
+    expect(screen.queryByText(/poll interval/i)).not.toBeNull()
   })
 
   it("shows nothing before anything is typed - not hundreds of settings on open", async () => {
-    const loc = configLocation({ path: "steward/steward", name: "steward" })
-    oneFile(loc, [configEntry({ path: "agent.base-url", key: "base-url", label: "Base url" })])
+    oneGroup(locationOf("steward/web"))
 
     render(<CommandPalette />)
     ctrlK(document.body)
     await waitFor(() => expect(searchInput()).not.toBeNull())
 
-    expect(screen.queryByText("Base url")).toBeNull()
+    expect(screen.queryByText("Public URL")).toBeNull()
   })
 
   it("keeps the trailing grey column off a phone entirely", async () => {
     /** The path is hidden below 640px. jsdom checks the classes only. */
-    const loc = configLocation({ path: "steward/steward", name: "steward" })
-    oneFile(loc, [configEntry({ path: "agent.base-url", key: "base-url", label: "Base url" })])
+    oneGroup(locationOf("steward/web"))
 
-    await search("base url")
-    await screen.findByText("Base url")
+    await search("public url")
+    await screen.findByText("Public URL")
 
     const trailing = document.querySelectorAll('[data-slot="command-shortcut"]')
     expect(trailing.length).toBeGreaterThan(0)
@@ -436,36 +384,112 @@ describe("CommandPalette - finding a setting", () => {
     }
   })
 
+  it("names every group above a nested setting, so two settings called X tell apart", async () => {
+    oneGroup(locationOf("smp/border"))
+
+    await search("border centre")
+
+    expect(await screen.findAllByText("SMP › Border › Border centre")).toHaveLength(2)
+  })
+
   it("selecting a hit of the network's settings navigates to the proxy's settings, where they are", async () => {
-    const loc = configLocation({ path: "network/players", name: "players", service: "network" })
-    oneFile(loc, [configEntry({ path: "max-players", key: "max-players", label: "Max players" })])
+    oneGroup(locationOf("network/players"))
 
     await search("max players")
     fireEvent.click(await screen.findByText("Max players"))
 
     expect(navigateSpy).toHaveBeenCalledWith({
       to: "/network",
-      search: { tab: "settings", file: "network/players" },
+      search: { tab: "settings", file: "topic:season", field: "network/players:max-players" },
     })
-    expect(takePendingJump("network")).toEqual({ file: "network/players", path: "max-players" })
   })
 
-  it("selecting a hit navigates to that service's page and hands it a jump", async () => {
-    const loc = configLocation({ path: "steward/steward", name: "steward" })
-    oneFile(loc, [configEntry({ path: "agent.base-url", key: "base-url", label: "Base url" })])
+  it("selecting an NPC setting hit opens dialogue defaults at that field", async () => {
+    oneGroup(locationOf("network/npc-dialogue"))
 
-    await search("base url")
-    fireEvent.click(await screen.findByText("Base url"))
+    await search("typing speed")
+    fireEvent.click(await screen.findByText("Typing speed (characters per second)"))
 
     expect(navigateSpy).toHaveBeenCalledWith({
+      to: "/npcs",
+      search: { tab: "defaults", field: "network/npc-dialogue:typing-speed" },
+    })
+  })
+
+  it("selecting a Steward setting hit navigates to /system instead of /services/steward", async () => {
+    oneGroup(locationOf("steward/web"))
+
+    await search("public url")
+    fireEvent.click(await screen.findByText("Public URL"))
+
+    expect(navigateSpy).toHaveBeenCalledWith({
+      to: "/system",
+      search: { tab: "settings", file: "topic:steward-web", field: "steward/web:public-url" },
+    })
+  })
+
+  it("routes each setting to its one home: alerts to Journal, backups to Backups, games to their service", async () => {
+    oneGroup(locationOf("steward/alerts"))
+    await search("disk usage")
+    fireEvent.click(await screen.findByText("Disk usage"))
+    expect(navigateSpy).toHaveBeenLastCalledWith({
+      to: "/journal",
+      search: { tab: "alerts", field: "steward/alerts:disk-percent" },
+    })
+
+    cleanup()
+    oneGroup(locationOf("network/backup"))
+    await search("disk budget")
+    fireEvent.click(await screen.findByText("Disk budget"))
+    expect(navigateSpy).toHaveBeenLastCalledWith({
+      to: "/operations",
+      search: { tab: "storage", field: "network/backup:budget-percent" },
+    })
+
+    cleanup()
+    oneGroup(locationOf("smp/distances"))
+    await search("view distance")
+    fireEvent.click(await screen.findByText("View distance"))
+    expect(navigateSpy).toHaveBeenLastCalledWith({
       to: "/services/$name",
-      params: { name: "steward" },
-      search: { tab: "settings", file: "steward/steward" },
+      params: { name: "smp" },
+      search: { tab: "settings", file: "topic:worlds", field: "smp/distances:view-distance" },
     })
-    expect(takePendingJump("steward")).toEqual({
-      file: "steward/steward",
-      path: "agent.base-url",
+  })
+
+  it('searching "alerts" returns both Journal and Alerts settings and routes Alerts hits to the Journal', async () => {
+    oneGroup(locationOf("steward/alerts"))
+    await search("alerts")
+
+    expect(screen.queryByText("Nothing found.")).toBeNull()
+    expect(screen.queryByRole("option", { name: "Journal" })).not.toBeNull()
+    const diskHit = await screen.findByText("Disk usage")
+    fireEvent.click(diskHit)
+
+    expect(navigateSpy).toHaveBeenCalledWith({
+      to: "/journal",
+      search: { tab: "alerts", field: "steward/alerts:disk-percent" },
     })
+  })
+
+  it("splits one group between homes: the bunq poll on Payments, the update time on Updates", async () => {
+    oneGroup(locationOf("steward/steward"))
+    await search("update")
+    const hits = await screen.findAllByRole("option")
+    const updateAt = hits.find((hit) => hit.getAttribute("data-value")?.includes("update.at"))
+    fireEvent.click(nonNull(updateAt ?? null, "the update time hit"))
+    expect(navigateSpy).toHaveBeenLastCalledWith({
+      to: "/operations",
+      search: { tab: "storage", field: "steward/steward:update.at" },
+    })
+  })
+
+  it("lists only changed or pinned settings after a filter token", async () => {
+    oneGroup(locationOf("steward/alerts", { "disk-percent": 70 }))
+    await search("is:changed")
+    expect(await screen.findByText("Disk usage")).toBeTruthy()
+    expect(screen.queryByText("Memory usage")).toBeNull()
+    expect(screen.queryByRole("option", { name: "Journal" })).toBeNull()
   })
 })
 
@@ -489,6 +513,8 @@ describe("CommandPalette - finding a plugin's file", () => {
             containerId: "c",
             state: "running",
             hasConsole: true,
+            group: "game",
+            inTopology: true,
             drift: "UP_TO_DATE",
             hasPlugins: true,
           },
@@ -504,7 +530,7 @@ describe("CommandPalette - finding a plugin's file", () => {
     expect(navigateSpy).toHaveBeenCalledWith({
       to: "/services/$name",
       params: { name: "smp" },
-      search: { tab: "settings", file: "plugin:LuckPerms/yaml-storage/groups/default.yml" },
+      search: { tab: "settings", file: "plugin:smp:LuckPerms/yaml-storage/groups/default.yml" },
     })
   })
 
@@ -526,6 +552,8 @@ describe("CommandPalette - finding a plugin's file", () => {
             containerId: "p",
             state: "running",
             hasConsole: true,
+            group: "network",
+            inTopology: true,
             drift: "UP_TO_DATE",
             hasPlugins: true,
           },
@@ -541,7 +569,7 @@ describe("CommandPalette - finding a plugin's file", () => {
 
     expect(navigateSpy).toHaveBeenCalledWith({
       to: "/network",
-      search: { tab: "settings", file: "plugin:MiniMOTD/main.conf" },
+      search: { tab: "settings", file: "plugin:proxy:MiniMOTD/main.conf" },
     })
   })
 })
@@ -626,7 +654,6 @@ describe("CommandPalette - finding a translation", () => {
 
     expect(navigateSpy).toHaveBeenCalledWith({ to: "/translations", search: {} })
     expect(takePendingTextJump()).toEqual({ id: "smp/grave.decay.announce", language: "de" })
-    expect(takePendingJump("smp")).toBeUndefined()
   })
 
   it("finds a document by its title and opens it in the language of the hit", async () => {
@@ -647,22 +674,6 @@ describe("CommandPalette - finding a translation", () => {
     fireEvent.click(await screen.findByText("Payment link"))
 
     expect(takePendingTextJump()).toEqual({ id: "document:discord/payment-link", language: "de" })
-  })
-
-  it("finds a shared part and opens it under Building blocks", async () => {
-    oneBundle([])
-    vi.mocked(useDocuments).mockReturnValue(
-      queryResult({
-        ...DOCUMENTS,
-        sharedParts: [{ name: "rule-links", part: { type: "TEXT", lines: [] }, documents: [] }],
-      }),
-    )
-    found([{ kind: "SHARED_PART", id: "rule-links", language: "de", field: "TEXT", exact: true, text: "Rules" }])
-
-    await search("rules")
-    fireEvent.click(await screen.findByText("rule-links"))
-
-    expect(takePendingTextJump()).toEqual({ id: "shared-part/rule-links", language: "de" })
   })
 
   it("asks nothing before anything is typed", async () => {
@@ -711,7 +722,7 @@ describe("CommandPalette - one row lights up, not every row that reads alike", (
   it("draws both hits, because they are two different settings in two different services", async () => {
     twoServicesWithTheSameSetting()
 
-    await search("base url")
+    await search("view distance")
 
     const rows = Array.from(document.querySelectorAll("[cmdk-item]"))
     expect(rows.length).toBe(2)
@@ -720,7 +731,7 @@ describe("CommandPalette - one row lights up, not every row that reads alike", (
   it("marks exactly one of them as selected", async () => {
     twoServicesWithTheSameSetting()
 
-    await search("base url")
+    await search("view distance")
 
     const selected = document.querySelectorAll('[cmdk-item][aria-selected="true"]')
     expect(selected.length).toBe(1)

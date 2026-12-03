@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { bytes, time } from "@/lib/format"
-import { pillsOf, type RailStep, stagesOf } from "@/lib/run-stages"
+import { pillsOf, type RailStep, stageName, stagesOf } from "@/lib/run-stages"
 
 function step(over: Partial<RailStep> & { step: string }): RailStep {
   return { started: "2026-10-01T04:00:00Z", finished: "2026-10-01T04:00:10Z", outcome: "DONE", lines: [], ...over }
@@ -74,9 +74,9 @@ describe("pillsOf - a stage's coarse facts, each from a typed value", () => {
     ])
     expect(found.map((stage) => pillsOf(stage, "DONE"))).toEqual([
       [
-        { text: "smp 248 → 249", services: true },
-        { text: "limbo", services: true },
-        { text: "proxy", services: true },
+        { text: "smp 248 → 249", service: "smp" },
+        { text: "limbo", service: "limbo" },
+        { text: "proxy", service: "proxy" },
         { text: "A secret is missing. Run ./nordtal.sh update on the host.", tone: "warn" },
       ],
     ])
@@ -153,5 +153,15 @@ describe("pillsOf - a stage's coarse facts, each from a typed value", () => {
   it("says a stage left out without a reason was skipped", () => {
     const [stage] = stagesOf([step({ step: "OFFSITE_COPY", outcome: "SKIPPED" })])
     expect(pillsOf(stage)).toEqual([{ text: "skipped", tone: "idle" }])
+  })
+})
+
+describe("stageName - resolves stage labels by run kind", () => {
+  it("uses Version lookup only for update runs and Preparation for other run kinds", () => {
+    expect(stageName("RESOLVE", "UPDATE")).toBe("Version lookup")
+    expect(stageName("RESOLVE", "BACKUP")).toBe("Preparation")
+    expect(stageName("RESOLVE", "RESTORE")).toBe("Preparation")
+    expect(stageName("RESOLVE", "RESTART")).toBe("Preparation")
+    expect(stageName("RESOLVE")).toBe("Preparation")
   })
 })

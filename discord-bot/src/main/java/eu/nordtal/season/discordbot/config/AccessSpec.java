@@ -1,6 +1,5 @@
 package eu.nordtal.season.discordbot.config;
 
-import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.settings.Refers;
 import eu.nordtal.season.settings.rule.Entries;
 import eu.nordtal.season.settings.rule.Longest;
@@ -11,7 +10,6 @@ import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
 import eu.nordtal.season.spec.annotation.Order;
-import eu.nordtal.season.spec.annotation.Protected;
 import eu.nordtal.season.spec.annotation.Reload;
 import java.util.List;
 
@@ -19,14 +17,6 @@ import java.util.List;
 public interface AccessSpec {
 
     @Order(1)
-    @Name("Guild ID")
-    @Key("guild-id")
-    @NoExplanationNeeded
-    default String guildId() {
-        return "";
-    }
-
-    @Order(2)
     @Name("Roles")
     @Key("role-names")
     @NoExplanationNeeded
@@ -42,8 +32,6 @@ public interface AccessSpec {
     @Name("Languages")
     @Key("languages")
     @Entries(most = BotSettings.MAX_CHOICES)
-    // BotSettings#validateLanguages and steward's schema reader both read this annotation.
-    @Protected(field = "tag", value = Locales.DEFAULT_TAG)
     @NoExplanationNeeded
     default List<LanguageSpec> languages() {
         return DefaultLanguages.LIST;
@@ -56,7 +44,7 @@ public interface AccessSpec {
     PaymentSpec payment();
 
     @Order(6)
-    @Name("Reminder before expiry (days)")
+    @Name("Reminder before expiry")
     @Key("expiry-reminder-lead-days")
     @Positive
     @NoExplanationNeeded
@@ -65,7 +53,7 @@ public interface AccessSpec {
     }
 
     @Order(7)
-    @Name("Role sync interval (minutes)")
+    @Name("Role sync interval")
     @Key("role-reconcile-interval-minutes")
     @Positive
     @NoExplanationNeeded
@@ -106,6 +94,7 @@ public interface AccessSpec {
         @Name("Role name")
         @Key("role-name")
         @NoExplanationNeeded
+        @Refers(value = Refers.To.DISCORD_ROLE, optional = true)
         default String roleName() {
             return "";
         }
@@ -114,7 +103,7 @@ public interface AccessSpec {
         @Name("Category")
         @Key("category")
         @Explain("Other languages cannot see this category or its channels.")
-        @Refers(value = Refers.To.DISCORD_CHANNEL, optional = true)
+        @Refers(value = Refers.To.DISCORD_CATEGORY, optional = true)
         default String category() {
             return "";
         }
@@ -123,7 +112,7 @@ public interface AccessSpec {
         @Name("Rules channel")
         @Key("rules-channel")
         @NoExplanationNeeded
-        @Refers(value = Refers.To.DISCORD_CHANNEL, optional = true)
+        @Refers(value = Refers.To.DISCORD_TEXT_CHANNEL, optional = true)
         default String rulesChannel() {
             return "";
         }
@@ -133,7 +122,7 @@ public interface AccessSpec {
         @Name("Join channel")
         @Key("link-channel")
         @NoExplanationNeeded
-        @Refers(Refers.To.DISCORD_CHANNEL)
+        @Refers(Refers.To.DISCORD_TEXT_CHANNEL)
         default String linkChannel() {
             return "";
         }
@@ -146,7 +135,7 @@ public interface AccessSpec {
         @Name("Hunger Games channel")
         @Key("hunger-games-channel")
         @NoExplanationNeeded
-        @Refers(Refers.To.DISCORD_CHANNEL)
+        @Refers(Refers.To.DISCORD_TEXT_CHANNEL)
         default String hungerGamesChannel() {
             return "";
         }
@@ -175,7 +164,7 @@ public interface AccessSpec {
         @Name("News channel")
         @Key("announcement-channel")
         @NoExplanationNeeded
-        @Refers(value = Refers.To.DISCORD_CHANNEL, optional = true)
+        @Refers(value = Refers.To.DISCORD_TEXT_CHANNEL, optional = true)
         default String announcementChannel() {
             return "";
         }
@@ -189,6 +178,7 @@ public interface AccessSpec {
         @Name("Access role")
         @Key("access")
         @NoExplanationNeeded
+        @Refers(Refers.To.DISCORD_ROLE)
         default String access() {
             return "Access";
         }
@@ -201,6 +191,7 @@ public interface AccessSpec {
         @Name("Donor role")
         @Key("donor")
         @NoExplanationNeeded
+        @Refers(Refers.To.DISCORD_ROLE)
         default String donor() {
             return "Donor";
         }
@@ -213,6 +204,7 @@ public interface AccessSpec {
         @Name("Admin role")
         @Key("admin")
         @NoExplanationNeeded
+        @Refers(Refers.To.DISCORD_ROLE)
         default String admin() {
             return "Admin";
         }
@@ -229,7 +221,7 @@ public interface AccessSpec {
         @Name("Admin channel")
         @Key("admin")
         @NoExplanationNeeded
-        @Refers(Refers.To.DISCORD_CHANNEL)
+        @Refers(Refers.To.DISCORD_TEXT_CHANNEL)
         default String admin() {
             return "";
         }
@@ -240,7 +232,7 @@ public interface AccessSpec {
 
         /** A late payment then needs manual handling in the admin channel. */
         @Order(2)
-        @Name("Request lifetime (hours)")
+        @Name("Request lifetime")
         @Key("request-ttl-hours")
         @Positive
         @NoExplanationNeeded

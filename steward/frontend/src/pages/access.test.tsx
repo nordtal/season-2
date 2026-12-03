@@ -41,6 +41,21 @@ describe("AccessPage - faces instead of identifiers", () => {
     expect(document.body.textContent).not.toContain("11111111-2222-3333-4444-555555555555")
   })
 
+  it("shows the signed-in admin's session name when Discord names are missing", async () => {
+    const fetch = backend({ people: () => [person({ discordId: ME, admin: true })] })
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url === "/api/me" ? Response.json({ signedIn: true, id: ME, name: "Preview" }) : fetch(url, init),
+    )
+    draw(<AccessPage />)
+
+    expect(
+      within(await rowFor("Preview"))
+        .getByRole("link", { name: /Preview/ })
+        .getAttribute("href"),
+    ).toBe(`/users/${ME}`)
+    expect(screen.queryByText("Discord name unknown")).toBeNull()
+  })
+
   it("links a name to that person's page, where the identity card is", async () => {
     vi.stubGlobal("fetch", backend())
     draw(<AccessPage />)
@@ -86,8 +101,8 @@ describe("AccessPage - search over four things", () => {
 
     fireEvent.change(screen.getByLabelText(/filter/i), { target: { value: "AliceMC" } })
 
+    await waitFor(() => expect(screen.queryByText("bob")).toBeNull())
     expect(await screen.findAllByText("Ally")).toBeTruthy()
-    expect(screen.queryByText("bob")).toBeNull()
   })
 
   it("finds an account by its Minecraft uuid, although the uuid is never shown", async () => {
@@ -99,6 +114,7 @@ describe("AccessPage - search over four things", () => {
       target: { value: "11111111-2222-3333-4444-555555555555" },
     })
 
+    await waitFor(() => expect(screen.queryByText("bob")).toBeNull())
     expect(await screen.findAllByText("Ally")).toBeTruthy()
     expect(IDENTIFIER_PATTERN.test(document.body.textContent ?? "")).toBe(false)
   })
@@ -110,8 +126,8 @@ describe("AccessPage - search over four things", () => {
 
     fireEvent.change(screen.getByLabelText(/filter/i), { target: { value: "214906139328839681" } })
 
+    await waitFor(() => expect(screen.queryByText("bob")).toBeNull())
     expect(await screen.findAllByText("Ally")).toBeTruthy()
-    expect(screen.queryByText("bob")).toBeNull()
   })
 
   it("finds an account by its Discord username", async () => {
@@ -121,8 +137,8 @@ describe("AccessPage - search over four things", () => {
 
     fireEvent.change(screen.getByLabelText(/filter/i), { target: { value: "bob" } })
 
+    await waitFor(() => expect(screen.queryByText("Ally")).toBeNull())
     expect(await screen.findAllByText("bob")).toBeTruthy()
-    expect(screen.queryByText("Ally")).toBeNull()
   })
 })
 
@@ -166,20 +182,25 @@ describe("AccessPage - pagination filters the whole roster before it pages", () 
     "holds 21 matches over two pages of at most 20, without the second page vanishing from the search",
     { timeout: 15_000 },
     async () => {
-      vi.stubGlobal("fetch", backend({ people: manyMatches }))
+      vi.stubGlobal(
+        "fetch",
+        backend({
+          people: () => [...manyMatches(), person({ discordId: "800000000000000000", discordUsername: "bystander" })],
+        }),
+      )
       draw(<AccessPage />)
 
-      await screen.findAllByText("searchable-0")
+      await screen.findByText("1 to 20 of 22 users")
 
       fireEvent.change(screen.getByLabelText(/filter/i), { target: { value: "searchable" } })
 
-      await waitFor(() => expect(document.querySelectorAll("tbody tr")).toHaveLength(20))
-      expect(screen.getByText("1-20 of 21 users")).toBeTruthy()
+      await screen.findByText("1 to 20 of 21 users")
+      expect(document.querySelectorAll("tbody tr")).toHaveLength(20)
 
       fireEvent.click(screen.getByRole("button", { name: /next/i }))
 
-      await waitFor(() => expect(document.querySelectorAll("tbody tr")).toHaveLength(1))
-      expect(screen.getByText("21-21 of 21 users")).toBeTruthy()
+      await screen.findByText("21 to 21 of 21 users")
+      expect(document.querySelectorAll("tbody tr")).toHaveLength(1)
     },
   )
 })
@@ -310,7 +331,7 @@ describe("AccessPage - aura and spins in the list, and settable", () => {
     )
     draw(<AccessPage />)
 
-    await clickRowAction(/^aura$/i)
+    await clickRowAction(/^edit aura$/i)
     const dialog = await screen.findByRole("alertdialog")
     fireEvent.change(within(dialog).getByLabelText(/^aura$/i), { target: { value: "-25" } })
     fireEvent.click(screen.getByRole("button", { name: /^save$/i }))
@@ -330,7 +351,7 @@ describe("AccessPage - aura and spins in the list, and settable", () => {
     )
     draw(<AccessPage />)
 
-    await clickRowAction(/^extra spins$/i)
+    await clickRowAction(/^edit extra spins$/i)
     const spins = within(await screen.findByRole("alertdialog")).getByLabelText(/^extra spins$/i)
     for (const refused of ["-1", "1.5", ""]) {
       fireEvent.change(spins, { target: { value: refused } })
@@ -350,7 +371,7 @@ describe("AccessPage - unlink as a row action", () => {
     draw(<AccessPage />)
 
     const actions = await openActions("Ally")
-    expect(within(actions).getByRole("button", { name: /unlink/i })).toBeTruthy()
+    expect(within(actions).getByRole("menuitem", { name: /unlink/i })).toBeTruthy()
   })
 
   it("sends that person's own Discord id, with no picker to get wrong", async () => {
@@ -359,7 +380,7 @@ describe("AccessPage - unlink as a row action", () => {
     draw(<AccessPage />)
 
     const actions = await openActions("Ally")
-    fireEvent.click(within(actions).getByRole("button", { name: /unlink/i }))
+    fireEvent.click(within(actions).getByRole("menuitem", { name: /unlink/i }))
     const dialog = await screen.findByRole("alertdialog")
     fireEvent.click(within(dialog).getByRole("button", { name: "Unlink Minecraft account" }))
 
@@ -450,11 +471,10 @@ describe("AccessPage - the actions of a row depend on that row", () => {
     expect(slots(await rowFor("quiet"))).toEqual(card)
     expect(slots(await rowFor("player"))).toEqual(card)
     const figures = assertElement((await rowFor("player")).querySelector(":scope > td:nth-child(3)"), "the figures")
-    expect(
-      within(figures)
-        .getAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual(["1h", "40", "2"])
+    expect(within(figures).queryAllByRole("button")).toEqual([])
+    expect(figures.textContent).toContain("1h")
+    expect(figures.textContent).toContain("40")
+    expect(figures.textContent).toContain("2")
   })
 
   it("names a paying person's missing Minecraft link and a left guild beside the name", async () => {
@@ -636,10 +656,8 @@ describe("AccessPage - the admin tree", () => {
     vi.stubGlobal("fetch", fetched)
     draw(<AccessPage />)
 
-    const row = await rowFor("plain")
-    const trigger = within(row).queryByRole("button", { name: /^Actions for/ })
-    const scope = trigger ? (fireEvent.click(trigger), await screen.findByRole("dialog")) : row
-    fireEvent.click(within(scope).getByRole("button", { name: /grant admin access/i }))
+    const scope = await openActions("plain")
+    fireEvent.click(within(scope).getByRole("menuitem", { name: /grant admin access/i }))
     const dialog = await screen.findByRole("alertdialog")
     fireEvent.click(within(dialog).getByRole("button", { name: "Grant admin access" }))
 
@@ -669,23 +687,24 @@ describe("AccessPage - playing without the resource pack", () => {
     person({ discordId: "520000000000000003", discordUsername: "unlinked" }),
   ]
 
-  it("offers Skip resource pack last, and only for somebody with a Minecraft account", async () => {
+  it("offers Exempt from resource pack last among non-destructive actions, and only for somebody with a Minecraft account", async () => {
     vi.stubGlobal("fetch", backend({ people: () => ROSTER }))
     draw(<AccessPage />)
     const actions = await actionsOf("painter")
-    expect(actions.at(-1)).toBe("Skip resource pack")
+    expect(actions.indexOf("Exempt from resource pack")).toBeGreaterThan(-1)
+    expect(actions.indexOf("Exempt from resource pack")).toBeLessThan(actions.indexOf("Unlink Minecraft account"))
     cleanup()
     draw(<AccessPage />)
-    expect(await actionsOf("unlinked")).not.toContain("Skip resource pack")
+    expect(await actionsOf("unlinked")).not.toContain("Exempt from resource pack")
   })
 
-  it("marks an exempt player in the list and offers to enforce the pack again", async () => {
+  it("marks an exempt player in the list and offers to require the pack again", async () => {
     vi.stubGlobal("fetch", backend({ people: () => ROSTER }))
     draw(<AccessPage />)
     const row = await rowFor("exempt")
-    expect(within(row).getByText("No resource pack")).toBeTruthy()
-    expect(within(await rowFor("painter")).queryByText("No resource pack")).toBeNull()
-    expect(await actionsOf("exempt")).toContain("Enforce resource pack")
+    expect(within(row).getByText("Resource pack exempt")).toBeTruthy()
+    expect(within(await rowFor("painter")).queryByText("Resource pack exempt")).toBeNull()
+    expect(await actionsOf("exempt")).toContain("Require resource pack")
   })
 
   it("sends the row's own Discord id to the exemption", async () => {
@@ -694,9 +713,9 @@ describe("AccessPage - playing without the resource pack", () => {
     draw(<AccessPage />)
 
     const scope = await openActions("painter")
-    fireEvent.click(within(scope).getByRole("button", { name: "Skip resource pack" }))
+    fireEvent.click(within(scope).getByRole("menuitem", { name: "Exempt from resource pack" }))
     const dialog = await screen.findByRole("alertdialog")
-    fireEvent.click(within(dialog).getByRole("button", { name: "Skip resource pack" }))
+    fireEvent.click(within(dialog).getByRole("button", { name: "Exempt from resource pack" }))
 
     await waitFor(() => {
       expect(fetched.mock.calls.find(([url]) => url === "/api/pack-exemptions/exempt")).toBeTruthy()

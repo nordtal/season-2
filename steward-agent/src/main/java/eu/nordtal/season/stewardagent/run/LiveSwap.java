@@ -6,7 +6,7 @@ import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.InboxStatus;
 import eu.nordtal.season.database.inbox.Request;
 import eu.nordtal.season.database.inbox.SmpRequest;
-import eu.nordtal.season.database.setting.SettingStore;
+import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.database.update.RunStage;
 import eu.nordtal.season.database.update.RunStep;
 import eu.nordtal.season.database.update.UpdateDirectory;
@@ -38,8 +38,8 @@ final class LiveSwap {
     static Kinds.Planned carryOut(
             final Runner runner, final UpdateRequest request, final Consumer<RunStage> progress, final Steps record) {
         final String smp = SeasonMode.SMP.server();
-        final SettingStore settings = SettingStore.using(runner.database.dataSource());
-        final PackState pack = PackState.read(settings);
+        final PublishedPackStore packs = PublishedPackStore.using(runner.database.dataSource());
+        final PackState pack = PackState.read(packs);
         if (!pack.present()) {
             // No build ever made a pack, so there is nothing to send.
             record.ended(RunStep.Kind.SCOPE, smp, RunStep.Outcome.SKIPPED, RunStep.Reason.UNKNOWN);
@@ -61,7 +61,7 @@ final class LiveSwap {
         progress.accept(RunStage.INSTALLING);
         final String url = Objects.requireNonNull(pack.url());
         final String sha1 = Objects.requireNonNull(pack.sha1());
-        final SmpRequest.SendPack swap = sendPack(url, sha1, PackState.readMap(settings));
+        final SmpRequest.SendPack swap = sendPack(url, sha1, PackState.readMap(packs));
         final Steps.Step install = record.begin(RunStep.Kind.INSTALL, smp).change(ARTEFACT, null, sha1, null);
         final Optional<Request<SmpRequest>> answer = Inbox.over(runner.database.dataSource(), SmpRequest.TABLE)
                 .ask(swap, Actor.STEWARD, PATIENCE, runner.waiting);

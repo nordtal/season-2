@@ -4,10 +4,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { toast } from "sonner"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { UpdatesPage } from "@/pages/updates"
+import { OperationsHub, operationsSearch } from "@/pages/operations-hub"
+import { clearDraft, draftValue, setDraftValue } from "@/lib/drafts"
 import { runPath } from "@/lib/run-path"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { changesOf, configSaved, words } from "@/lib/query-fixtures"
+import { documentOf } from "@/lib/setting-fixtures"
+import { asInput } from "@/lib/test-elements"
 
 /**
  * The Updates page saves `update.*`, lists only UPDATE, RESTART and INSTALL runs, and "Next" is the update clock's, off unless set.
@@ -22,46 +25,8 @@ function json(status: number, body: unknown): Response {
 
 const FILE = "steward/steward"
 
-function entry(over: Record<string, unknown>) {
-  return {
-    explanation: "",
-    noExplanationNeeded: true,
-    filled: false,
-    value: "",
-    items: [],
-    kind: "SCALAR",
-    type: "STRING",
-    editable: true,
-    secret: false,
-    environmentOverridden: false,
-    ...over,
-  }
-}
-
 function stewardConfig() {
-  return {
-    service: "steward",
-    name: "steward",
-    path: FILE,
-    label: "",
-    live: true,
-    readable: true,
-    writable: true,
-    revision: "rev-1",
-    entries: [
-      entry({ path: "backup.at", key: "at", label: "At", value: "04:45" }),
-      entry({ path: "backup.days", key: "days", label: "Days", kind: "LIST", value: undefined, items: ["MONDAY"] }),
-      entry({ path: "update.at", key: "at", label: "At", value: "" }),
-      entry({
-        path: "update.days",
-        key: "days",
-        label: "Days",
-        kind: "LIST",
-        value: undefined,
-        items: ["SUNDAY"],
-      }),
-    ],
-  }
+  return documentOf("steward/steward", { update: { at: "", days: ["SUNDAY"] } }, "rev-1")
 }
 
 function run(id: number, kind: string) {
@@ -82,17 +47,33 @@ function run(id: number, kind: string) {
   }
 }
 
-function backend(over: { schedule?: unknown; put?: (body: unknown) => Response; runs?: unknown[] } = {}) {
+function backend(
+  over: {
+    config?: unknown
+    schedule?: unknown
+    put?: (body: unknown) => Response
+    runs?: ReturnType<typeof run>[]
+  } = {},
+) {
   return vi.fn<(url: string, init?: { method?: string; body?: string }) => Promise<Response>>(async (url, init) => {
     if (url === "/api/setting-groups") {
       return json(200, [
-        { service: "steward", name: "steward", path: FILE, label: "", live: true, readable: true, writable: true },
+        {
+          service: "steward",
+          name: "steward",
+          path: FILE,
+          label: "",
+          live: true,
+          readable: true,
+          writable: true,
+          overrides: {},
+        },
       ])
     }
     if (url === `/api/setting-groups/${FILE}`) {
       if (init?.method === "PUT")
         return (over.put ?? (() => json(200, configSaved(stewardConfig()))))(JSON.parse(init?.body ?? ""))
-      return json(200, stewardConfig())
+      return json(200, over.config ?? stewardConfig())
     }
     if (url.startsWith("/api/updates/available")) {
       return json(200, {
@@ -104,7 +85,21 @@ function backend(over: { schedule?: unknown; put?: (body: unknown) => Response; 
         steps: [],
       })
     }
-    if (url.startsWith("/api/updates")) return json(200, over.runs ?? [])
+    if (url.startsWith("/api/updates")) {
+      const params = new URL(url, "http://localhost").searchParams
+      const kinds = params.getAll("kind")
+      const before = params.get("before") ? Number(params.get("before")) : undefined
+      const limit = params.get("limit") ? Number(params.get("limit")) : 20
+      const matching = (over.runs ?? []).filter(
+        (item) => (kinds.length === 0 || kinds.includes(item.kind)) && (before === undefined || item.id < before),
+      )
+      const page = matching.slice(0, limit)
+      const headers: Record<string, string> = { "Content-Type": "application/json" }
+      if (matching.length > limit && page.length > 0) {
+        headers["X-Next-Cursor"] = String(page[page.length - 1].id)
+      }
+      return new Response(JSON.stringify(page), { status: 200, headers })
+    }
     if (url === "/api/services") {
       return json(200, {
         services: [],
@@ -130,16 +125,21 @@ function backend(over: { schedule?: unknown; put?: (body: unknown) => Response; 
 /** A route this test only routes to. */
 const nothing = () => null
 
-function draw() {
+function draw(search = "") {
   const root = createRootRoute()
   const routeTree = root.addChildren([
-    createRoute({ getParentRoute: () => root, path: "/updates", component: UpdatesPage }),
-    createRoute({ getParentRoute: () => root, path: "/updates/$id", component: nothing }),
+    createRoute({
+      getParentRoute: () => root,
+      path: "/operations",
+      component: OperationsHub,
+      validateSearch: operationsSearch,
+    }),
+    createRoute({ getParentRoute: () => root, path: "/runs/$id", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/services/$name", component: nothing }),
   ])
   const router = createRouter({
     routeTree,
-    history: createMemoryHistory({ initialEntries: ["/updates"] }),
+    history: createMemoryHistory({ initialEntries: [`/operations${search}`] }),
   })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -153,11 +153,12 @@ function draw() {
 
 afterEach(() => {
   cleanup()
+  clearDraft(FILE)
   vi.unstubAllGlobals()
 })
 
 describe("UpdatesPage - its own schedule", () => {
-  it("saves the picked days under update.days and leaves backup.days alone", async () => {
+  it("saves the picked time and days from the inline update schedule panel", async () => {
     let sent: unknown
     vi.stubGlobal(
       "fetch",
@@ -168,53 +169,117 @@ describe("UpdatesPage - its own schedule", () => {
         },
       }),
     )
-    draw()
+    draw("?tab=storage")
 
-    fireEvent.click(await screen.findByRole("button", { name: "Schedule" }))
-    /**
-     * update.days is Sunday alone and backup.days is Monday, so an unpressed Monday proves that the update keys are read.
-     */
-    expect((await screen.findByRole("button", { name: "Sun" })).getAttribute("aria-pressed")).toBe("true")
-    expect(screen.getByRole("button", { name: "Mon" }).getAttribute("aria-pressed")).toBe("false")
+    const region = await screen.findByRole("region", { name: "Update schedule" })
+    expect(region.className).not.toContain("lg:h-settings-workspace")
+    expect(screen.queryByRole("button", { name: "Schedule" })).toBeNull()
 
-    fireEvent.click(screen.getByRole("button", { name: "Wed" }))
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    const panel = within(region)
+    expect((await panel.findByRole("button", { name: "Sun" })).getAttribute("aria-pressed")).toBe("true")
+    expect(panel.getByRole("button", { name: "Mon" }).getAttribute("aria-pressed")).toBe("false")
+
+    fireEvent.change(asInput(panel.getByPlaceholderText(/03:30/)), { target: { value: "03:30" } })
+    fireEvent.click(panel.getByRole("button", { name: "Wed" }))
+    fireEvent.click(panel.getByRole("button", { name: "Save" }))
 
     await waitFor(() => expect(sent).toBeTruthy())
-    expect(changesOf(sent)).toEqual({ "update.days": ["WEDNESDAY", "SUNDAY"] })
+    expect(changesOf(sent)).toEqual({ "update.at": "03:30", "update.days": ["WEDNESDAY", "SUNDAY"] })
   })
 
-  it("closes once the save is stored and says how the service applies it", async () => {
+  it("announces how the service applies a saved schedule and shows the restart band", async () => {
     const info = vi.spyOn(toast, "info")
     vi.stubGlobal(
       "fetch",
       backend({
         put: () =>
-          json(200, { ...stewardConfig(), reload: { status: "RESTART_REQUIRED", message: words("Restart steward.") } }),
+          json(200, {
+            ...configSaved(stewardConfig()),
+            reload: { status: "RESTART_REQUIRED", message: words("Restart steward.") },
+          }),
       }),
     )
-    draw()
+    draw("?tab=storage")
 
-    fireEvent.click(await screen.findByRole("button", { name: "Schedule" }))
-    fireEvent.click(await screen.findByRole("button", { name: "Wed" }))
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    const panel = within(await screen.findByRole("region", { name: "Update schedule" }))
+    fireEvent.click(await panel.findByRole("button", { name: "Wed" }))
+    fireEvent.click(panel.getByRole("button", { name: "Save" }))
 
-    await waitFor(() => expect(info).toHaveBeenCalledWith("Schedule saved.", { description: "Restart steward." }))
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await waitFor(() => expect(info).toHaveBeenCalledWith("One setting saved.", { description: "Restart steward." }))
+    await waitFor(() => expect(panel.getByRole("status")).toBeTruthy())
     info.mockRestore()
   })
 
-  it("keeps the dialog open and shows a refused save in it", async () => {
+  it("shows a refused save error inline inside the update schedule panel", async () => {
     vi.stubGlobal("fetch", backend({ put: () => json(409, { error: "steward/steward changed since it was read." }) }))
-    draw()
+    draw("?tab=storage")
 
-    fireEvent.click(await screen.findByRole("button", { name: "Schedule" }))
-    fireEvent.click(await screen.findByRole("button", { name: "Wed" }))
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    const panel = within(await screen.findByRole("region", { name: "Update schedule" }))
+    fireEvent.click(await panel.findByRole("button", { name: "Wed" }))
+    fireEvent.click(panel.getByRole("button", { name: "Save" }))
 
-    const dialog = await screen.findByRole("dialog")
-    await waitFor(() => expect(dialog.textContent).toContain("steward/steward changed since it was read."))
-    expect(within(dialog).getByRole("alert").textContent).toContain("The action could not be completed.")
+    await waitFor(() =>
+      expect(panel.getByRole("alert").textContent).toContain("steward/steward changed since it was read."),
+    )
+  })
+
+  it("ignores unrelated steward/steward drafts on dirty state, save, and discard", async () => {
+    let sent: unknown
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        put: (body) => {
+          sent = body
+          return json(200, configSaved(stewardConfig()))
+        },
+      }),
+    )
+    setDraftValue(FILE, "http-timeout-seconds", 45)
+    draw("?tab=storage")
+
+    const panel = within(await screen.findByRole("region", { name: "Update schedule" }))
+    await panel.findByRole("button", { name: "Sun" })
+    expect(panel.queryByRole("button", { name: "Save" })).toBeNull()
+
+    fireEvent.change(asInput(panel.getByPlaceholderText(/03:30/)), { target: { value: "04:00" } })
+    fireEvent.click(panel.getByRole("button", { name: "Discard" }))
+    expect(draftValue(FILE, "http-timeout-seconds")).toBe(45)
+    expect(draftValue(FILE, "update.at")).toBeUndefined()
+
+    fireEvent.change(asInput(panel.getByPlaceholderText(/03:30/)), { target: { value: "04:00" } })
+    fireEvent.click(panel.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(sent).toBeTruthy())
+    expect(changesOf(sent)).toEqual({ "update.at": "04:00" })
+    expect(draftValue(FILE, "http-timeout-seconds")).toBe(45)
+  })
+
+  it("warns when an update time is set without any selected weekday", async () => {
+    vi.stubGlobal("fetch", backend())
+    draw("?tab=storage")
+
+    const panel = within(await screen.findByRole("region", { name: "Update schedule" }))
+    fireEvent.change(asInput(await panel.findByPlaceholderText(/03:30/)), { target: { value: "03:30" } })
+    expect(panel.queryByText("Automatic updates will not run until you select a day.")).toBeNull()
+
+    fireEvent.click(panel.getByRole("button", { name: "Sun" }))
+    expect(panel.getByText("Automatic updates will not run until you select a day.")).toBeTruthy()
+
+    fireEvent.click(panel.getByRole("button", { name: "Mon" }))
+    expect(panel.queryByText("Automatic updates will not run until you select a day.")).toBeNull()
+  })
+
+  it("warns when stored update days contain only unrecognized weekday names", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        config: documentOf("steward/steward", { update: { at: "03:30", days: ["FUNDAY"] } }, "rev-1"),
+      }),
+    )
+    draw("?tab=storage")
+
+    const panel = within(await screen.findByRole("region", { name: "Update schedule" }))
+    expect(await panel.findByText("Automatic updates will not run until you select a day.")).toBeTruthy()
   })
 
   it("says there is no schedule when the update clock is off", async () => {
@@ -246,41 +311,61 @@ describe("UpdatesPage - its own schedule", () => {
 })
 
 describe("UpdatesPage - the runs and the buttons", () => {
-  it("lists update and restart runs, and no backup or single-service run", async () => {
+  it("lists all run kinds together", async () => {
     vi.stubGlobal(
       "fetch",
       backend({ runs: [run(5, "UPDATE"), run(4, "BACKUP"), run(3, "RESTART"), run(2, "DOWN"), run(1, "START")] }),
     )
-    draw()
+    draw("?tab=runs")
 
     expect(await screen.findByRole("link", { name: "#5" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "#3" })).toBeTruthy()
-    expect(screen.queryByRole("link", { name: "#4" })).toBeNull()
-    expect(screen.queryByRole("link", { name: "#2" })).toBeNull()
-    expect(screen.queryByRole("link", { name: "#1" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "#4" })).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "#2" })).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "#1" })).toBeTruthy()
   })
 
   it("lists the start-up install beside the updates, since it installs jars as they do", async () => {
     vi.stubGlobal("fetch", backend({ runs: [run(6, "INSTALL"), run(4, "BACKUP")] }))
-    draw()
+    draw("?tab=runs")
 
     expect(await screen.findByRole("link", { name: "#6" })).toBeTruthy()
     expect(screen.getByText("Start-up install")).toBeTruthy()
   })
 
-  it("offers updating and restarting everything, and checking again", async () => {
+  it("loads older runs using the server's X-Next-Cursor header", async () => {
+    const tenRuns = Array.from({ length: 10 }, (_, idx) => run(10 - idx, "UPDATE"))
+    vi.stubGlobal("fetch", backend({ runs: tenRuns }))
+    draw("?tab=runs")
+
+    expect(await screen.findByRole("link", { name: "#10" })).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "#2" })).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: "Load older runs" }))
+    expect(await screen.findByRole("link", { name: "#2" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "#1" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Load older runs" })).toBeNull()
+  })
+
+  it("makes check again primary when zero updates exist and keeps restart everything in the overflow menu", async () => {
     vi.stubGlobal("fetch", backend())
     draw()
 
-    expect(await screen.findByRole("button", { name: /update everything/i })).toBeTruthy()
-    expect(screen.getByRole("button", { name: /restart everything/i })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy()
+    const checkAgain = await screen.findByRole("button", { name: "Check again" })
+    const updateEverything = screen.getByRole("button", { name: /update everything/i })
+    expect(checkAgain.getAttribute("data-variant")).toBe("default")
+    expect(updateEverything.getAttribute("data-variant")).toBe("outline")
+    expect(screen.queryByRole("button", { name: /restart everything/i })).toBeNull()
+
+    const more = screen.getByRole("button", { name: "More actions" })
+    fireEvent.pointerDown(more)
+    expect(await screen.findByRole("menuitem", { name: /restart everything/i })).toBeTruthy()
   })
 })
 
 describe("runPath", () => {
-  it("sends a backup to Backups and every other kind to Updates", () => {
-    expect(runPath({ id: 7, kind: "BACKUP" })).toEqual({ to: "/backups/$id", params: { id: "7" } })
-    expect(runPath({ id: 8, kind: "DOWN" })).toEqual({ to: "/updates/$id", params: { id: "8" } })
+  it("sends every kind to Runs", () => {
+    expect(runPath({ id: 7, kind: "BACKUP" })).toEqual({ to: "/runs/$id", params: { id: "7" } })
+    expect(runPath({ id: 8, kind: "DOWN" })).toEqual({ to: "/runs/$id", params: { id: "8" } })
   })
 })

@@ -95,20 +95,4 @@ public final class SettingValues {
             default -> throw new NumberFormatException(text);
         };
     }
-
-    static void refuseRemovingTheProtected(final String path, final JsonObject node, final JsonElement value) {
-        if (!(node.get("protectedEntry") instanceof final JsonObject kept) || !value.isJsonArray()) {
-            return;
-        }
-        final String field = kept.get("field").getAsString();
-        final String wanted = kept.get("value").getAsString();
-        for (final JsonElement section : value.getAsJsonArray()) {
-            if (section instanceof final JsonObject object
-                    && object.get(field) instanceof final JsonPrimitive held
-                    && held.getAsString().equals(wanted)) {
-                return;
-            }
-        }
-        throw new RequestRefused(400, ANSWER.keepSection(path, field, wanted));
-    }
 }

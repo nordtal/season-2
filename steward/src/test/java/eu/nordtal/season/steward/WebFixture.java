@@ -74,6 +74,8 @@ abstract class WebFixture {
 
     static WebSpec config;
 
+    static eu.nordtal.season.steward.config.WebEnvironmentSpec webEnvironment;
+
     static String discordBase;
 
     /** Holds the daemon's socket and the backups directory, both short paths that a Unix socket can bind. */
@@ -85,6 +87,7 @@ abstract class WebFixture {
         startAgent();
         discordBase = fakeDiscord.start(0);
         config = buildConfig();
+        webEnvironment = buildWebEnvironment();
         startDatabase();
         web = newWeb();
         app = web.start("127.0.0.1", 0);
@@ -120,6 +123,20 @@ abstract class WebFixture {
             }
 
             @Override
+            public GoogleDriveSpec googleDrive() {
+                return new GoogleDriveSpec() {
+                    @Override
+                    public String clientId() {
+                        return "client-of-the-tests.apps.googleusercontent.com";
+                    }
+                };
+            }
+        };
+    }
+
+    private static eu.nordtal.season.steward.config.WebEnvironmentSpec buildWebEnvironment() {
+        return new eu.nordtal.season.steward.config.WebEnvironmentSpec() {
+            @Override
             public String totpKey() {
                 // A fixed key, so the authenticator app is offered. Only these tests seal with it.
                 return "0123456789abcdef".repeat(4);
@@ -136,18 +153,28 @@ abstract class WebFixture {
             }
 
             @Override
-            public GoogleDriveSpec googleDrive() {
-                return new GoogleDriveSpec() {
+            public DiscordSecrets discord() {
+                return new DiscordSecrets() {
                     @Override
-                    public String clientId() {
-                        return "client-of-the-tests.apps.googleusercontent.com";
+                    public String clientSecret() {
+                        return StandInDiscord.CLIENT_SECRET;
                     }
+                };
+            }
 
+            @Override
+            public GoogleDriveSecrets googleDrive() {
+                return new GoogleDriveSecrets() {
                     @Override
                     public String clientSecret() {
                         return "secret-of-the-tests";
                     }
                 };
+            }
+
+            @Override
+            public WebPushSecrets webPush() {
+                return new WebPushSecrets() {};
             }
         };
     }
@@ -193,13 +220,44 @@ abstract class WebFixture {
                 over.dataSource());
         return new Web(
                 config,
+                webEnvironment,
+                eu.nordtal.season.steward.settings.Settings.SystemEnvironment.of(
+                        webEnvironment,
+                        new eu.nordtal.season.steward.config.StewardEnvironmentSpec() {
+                            @Override
+                            public BunqSecrets bunq() {
+                                return new BunqSecrets() {};
+                            }
+
+                            @Override
+                            public AgentSecrets agent() {
+                                return new AgentSecrets() {
+                                    @Override
+                                    public String token() {
+                                        return AGENT_TOKEN;
+                                    }
+                                };
+                            }
+                        },
+                        new eu.nordtal.season.steward.config.ConnectionSpec() {
+                            @Override
+                            public String agentUrl() {
+                                return "http://steward-agent:8081";
+                            }
+
+                            @Override
+                            public String bunqUrl() {
+                                return "http://steward-bunq:8082";
+                            }
+                        }),
                 () -> new Thresholds(85, 90, 36),
-                new DiscordAuth(config.discord(), config.publicUrl(), discordBase),
+                new DiscordAuth(
+                        config.discord(), webEnvironment.discord().clientSecret(), config.publicUrl(), discordBase),
                 stack,
                 client,
                 AGENT_TOKEN,
                 over,
-                NetworkSettings.defaultLanguages(),
+                NetworkSettings::defaultLanguages,
                 Clock.systemUTC(),
                 TestScheduler.SHARED);
     }

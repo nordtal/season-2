@@ -12,6 +12,7 @@ vi.mock("@/lib/queries", () => ({
   useMessageExamples: () => queryResult(undefined),
   useMessageSyntax: () => queryResult(undefined),
   useMessageTexts: () => queryResult(undefined),
+  useTranslationBlocks: () => queryResult(undefined),
 }))
 
 afterEach(() => {

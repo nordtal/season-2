@@ -10,9 +10,6 @@ import eu.nordtal.season.messages.value.Example;
 @Name("Settings")
 public interface SettingsEditor {
 
-    @Name("Add region")
-    MessageRef addCountry();
-
     @Name("Applies after a restart")
     MessageRef appliesAfterRestart();
 
@@ -40,17 +37,17 @@ public interface SettingsEditor {
     @Name("Syntax error")
     MessageRef syntaxError();
 
+    @Name("Syntax errors")
+    MessageRef syntaxErrors(@Arg("count") @Example("2") int count);
+
     @Name("Changed")
     MessageRef changed();
 
-    @Name("Search this file")
-    MessageRef searchFile();
+    @Name("Changed settings of a topic")
+    MessageRef changedCount(@Arg("count") @Example("3") int count);
 
     @Name("No match")
     MessageRef noMatch();
-
-    @Name("Empty file")
-    MessageRef emptyFile();
 
     @Name("Back to the top")
     MessageRef backToTop();
@@ -69,12 +66,6 @@ public interface SettingsEditor {
             @Arg("setting") @Example("Duel kits") String setting,
             @Arg("rule") @Example("most-entries") SettingRule rule,
             @Arg("value") @Example("5") String value);
-
-    @Name("Invalid fields")
-    MessageRef invalidFields(@Arg("count") @Example("2") int count);
-
-    @Name("Not saved yet")
-    MessageRef notSaved();
 
     @Name("No worlds reported")
     MessageRef noWorlds(@Arg("service") @Example("smp") String service);
@@ -100,38 +91,30 @@ public interface SettingsEditor {
     @Name("Environment override")
     MessageRef envOverride();
 
+    @Name("Environment override with variable")
+    MessageRef envOverrideVar(@Arg("variable") @Example("NORDTAL_SMP_VIEW_DISTANCE") String variable);
+
+    @Name("Environment override with variable and saved value")
+    MessageRef envOverrideSaved(
+            @Arg("variable") @Example("NORDTAL_SMP_VIEW_DISTANCE") String variable,
+            @Arg("saved") @Example("10") String saved);
+
     @Name("Environment override tip")
     MessageRef envOverrideTip();
 
-    @Name("Entry")
-    MessageRef entry(@Arg("index") @Example("2") int index);
+    @Name("Environment override variable tip")
+    MessageRef envOverrideVarTip(@Arg("variable") @Example("NORDTAL_SMP_VIEW_DISTANCE") String variable);
 
-    @Name("Choose one")
-    MessageRef chooseOne();
+    @Name("Environment override saved value tip")
+    MessageRef envOverrideSavedTip(
+            @Arg("variable") @Example("NORDTAL_SMP_VIEW_DISTANCE") String variable,
+            @Arg("saved") @Example("10") String saved);
 
-    @Name("Choose a suggestion")
-    MessageRef chooseSuggestion();
+    @Name("Environment override badge")
+    MessageRef envShort();
 
-    @Name("Free text")
-    MessageRef freeText();
-
-    @Name("Set")
-    MessageRef set();
-
-    @Name("Not set")
-    MessageRef notSet();
-
-    @Name("Empty list")
-    MessageRef emptyList();
-
-    @Name("Remove entry")
-    MessageRef removeEntry(@Arg("index") @Example("2") int index);
-
-    @Name("Add entry")
-    MessageRef addEntry();
-
-    @Name("List full")
-    MessageRef listFull(@Arg("most") @Example("1") int most);
+    @Name("Environment overrides of a group")
+    MessageRef envPinnedCount(@Arg("count") @Example("2") int count);
 
     @Name("Pick a colour")
     MessageRef pickColour();
@@ -145,38 +128,8 @@ public interface SettingsEditor {
     @Name("No colour")
     MessageRef noColour();
 
-    @Name("Raw list")
-    MessageRef rawList();
-
-    @Name("No entries")
-    MessageRef noEntries();
-
-    @Name("Cannot remove")
-    MessageRef cannotRemove();
-
-    @Name("Entry cannot be removed")
-    MessageRef entryCannotRemove(@Arg("index") @Example("2") int index);
-
-    @Name("Remove")
-    MessageRef remove(@Arg("what") @Example("Diamond") String what);
-
-    @Name("Incomplete")
-    MessageRef incomplete(@Arg("missing") @Example("the name") String missing);
-
     @Name("Add to")
     MessageRef addTo(@Arg("what") @Example("Rewards") String what);
-
-    @Name("Remove question")
-    MessageRef removeAsk(@Arg("title") @Example("Diamond") String title);
-
-    @Name("Remove entry question")
-    MessageRef removeEntryAsk();
-
-    @Name("Keep the entry")
-    MessageRef keepIt();
-
-    @Name("Remove the entry")
-    MessageRef removeIt();
 
     @Name("None")
     MessageRef none();
@@ -205,6 +158,21 @@ public interface SettingsEditor {
     @Name("Add")
     MessageRef add();
 
-    @Name("Undo an entry")
-    MessageRef undoEntry(@Arg("what") @Example("Diamond") String what);
+    @Name("Add entry")
+    MessageRef addEntry();
+
+    @Name("Add region")
+    MessageRef addCountry();
+
+    @Name("Invalid time")
+    MessageRef invalidTime();
+
+    @Name("Invalid colour")
+    MessageRef invalidColour();
+
+    @Name("Invalid euros")
+    MessageRef invalidEuros();
+
+    @Name("Choose an option")
+    MessageRef chooseOne();
 }

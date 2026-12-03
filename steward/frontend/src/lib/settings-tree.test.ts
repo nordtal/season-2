@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest"
 
-import type { ConfigEntry, MessageEntry, MessageSurface, MessageText } from "@/lib/api"
+import type { MessageEntry, MessageSurface, MessageText } from "@/lib/api"
 import { view } from "@/pages/translations.fixtures"
-import { humanFileName } from "@/components/steward/config-controls"
 import {
   ancestorsOf,
-  configTree,
   filterTree,
   humanise,
   leafCount,
@@ -14,24 +12,6 @@ import {
   textsTree,
   type TreeNode,
 } from "@/lib/settings-tree"
-
-function config(over: Partial<ConfigEntry> & { path: string }): ConfigEntry {
-  const key = over.path.slice(over.path.lastIndexOf(".") + 1)
-  return {
-    key,
-    label: key,
-    kind: "SCALAR",
-    type: "STRING",
-    value: "",
-    explanation: "",
-    noExplanationNeeded: false,
-    filled: true,
-    editable: true,
-    secret: false,
-    environmentOverridden: false,
-    ...over,
-  }
-}
 
 function message(over: Partial<MessageEntry> & { key: string }): MessageEntry {
   return {
@@ -101,86 +81,16 @@ describe("humanise", () => {
     expect(
       pluginLabel({ service: "smp", plugin: "bStats", path: "config.yml", size: 0, readable: true, writable: true }),
     ).toBe("bStats")
-  })
-})
-
-describe("humanFileName", () => {
-  it("reads a file name by the same word rule", () => {
-    expect(humanFileName("bStats/config.yml")).toBe("bStats config")
-    expect(humanFileName("spark/config.json")).toBe("Spark config")
-    expect(humanFileName("discordSRV/config.yml")).toBe("Discord SRV config")
-  })
-})
-
-describe("a config file as a tree", () => {
-  it("hangs every key under the section it is in, named by the section's own label", () => {
-    const tree = configTree([
-      config({ path: "grave", kind: "MAP", label: "Graves" }),
-      config({ path: "grave.decay", label: "Decay" }),
-      config({ path: "grave.limit", label: "Limit" }),
-      config({ path: "language", label: "Language" }),
-    ])
-
-    expect(shape(tree)).toEqual(["[Graves]", "  grave.decay", "  grave.limit", "language"])
-  })
-
-  it("folds a chain of sections with one child each into one row", () => {
-    const tree = configTree([
-      config({ path: "a", kind: "MAP", label: "A" }),
-      config({ path: "a.b", kind: "MAP", label: "B" }),
-      config({ path: "a.b.c", label: "C" }),
-      config({ path: "a.b.d", label: "D" }),
-      config({ path: "top", label: "Top" }),
-    ])
-
-    expect(shape(tree)).toEqual(["[A > B]", "  a.b.c", "  a.b.d", "top"])
-  })
-
-  it("does not make a file click through its only section first", () => {
-    const tree = configTree([
-      config({ path: "agent", kind: "MAP", label: "Agent" }),
-      config({ path: "agent.url", label: "Url" }),
-      config({ path: "agent.token", label: "Token" }),
-    ])
-
-    expect(shape(tree)).toEqual(["agent.url", "agent.token"])
-  })
-
-  it("draws an area or a block, such as the arena or a fighter's start, as one leaf of its fields", () => {
-    const area = ["world", "min-x", "min-y", "min-z", "max-x", "max-y", "max-z"]
-    const tree = configTree([
-      config({ path: "arena", kind: "MAP", label: "Arena" }),
-      ...area.map((key) => config({ path: `arena.${key}` })),
-      config({ path: "exit", kind: "MAP", label: "Exit" }),
-      ...["world", "x", "y", "z", "yaw"].map((key) => config({ path: `exit.${key}` })),
-      config({ path: "grave", kind: "MAP", label: "Grave" }),
-      config({ path: "grave.world" }),
-      config({ path: "grave.x" }),
-      config({ path: "board", kind: "MAP", label: "Board" }),
-      ...["kind", "world", "x", "y", "z"].map((key) => config({ path: `board.${key}` })),
-    ])
-
-    expect(shape(tree)).toEqual([
-      "arena",
-      "exit",
-      "[Grave]",
-      "  grave.world",
-      "  grave.x",
-      "[Board]",
-      "  board.kind",
-      "  board.world",
-      "  board.x",
-      "  board.y",
-      "  board.z",
-    ])
-    const arena = tree[0]
-    expect(arena.kind === "leaf" && arena.ids).toEqual(area.map((key) => `arena.${key}`))
-  })
-
-  it("names a section the file never listed after its key", () => {
-    const tree = configTree([config({ path: "resource-pack.size", label: "Size" }), config({ path: "x", label: "X" })])
-
-    expect(shape(tree)).toEqual(["[Resource pack]", "  resource-pack.size", "x"])
+    expect(
+      pluginLabel({
+        service: "smp",
+        plugin: "LuckPerms",
+        path: "config.yml",
+        size: 0,
+        readable: true,
+        writable: true,
+      }),
+    ).toBe("LuckPerms")
   })
 })
 

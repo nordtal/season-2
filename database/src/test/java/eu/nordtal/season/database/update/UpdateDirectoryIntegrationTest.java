@@ -430,6 +430,7 @@ class UpdateDirectoryIntegrationTest {
     /** A request of each kind, including the two that name more than their services. */
     private static eu.nordtal.season.database.inbox.StewardRequest asked(final UpdateKind kind) {
         return switch (kind) {
+            case ROLLBACK -> new eu.nordtal.season.database.inbox.StewardRequest.Rollback(1L);
             case RESTORE -> new eu.nordtal.season.database.inbox.StewardRequest.Restore("db-20261002T030000Z.dump");
             case REMOVE_PLUGIN -> new eu.nordtal.season.database.inbox.StewardRequest.RemovePlugin("a");
             case SWITCH_MODE ->
@@ -535,6 +536,31 @@ class UpdateDirectoryIntegrationTest {
     }
 
     @Test
+    void aLateCancelCannotWithdrawTheNextRun() {
+        final UpdateRequest first = updates.submit(UpdateKind.RESTART, Actor.HOST, Duration.ofSeconds(60));
+        assertEquals(
+                first.id(), updates.cancelCountdown(first.id()).orElseThrow().id());
+        final UpdateRequest next = updates.submit(UpdateKind.BACKUP, Actor.HOST, Duration.ofSeconds(60));
+
+        assertTrue(updates.cancelCountdown(first.id()).isEmpty());
+        assertEquals(next.id(), updates.open().orElseThrow().id());
+        assertEquals(next.id(), updates.cancelCountdown(next.id()).orElseThrow().id());
+    }
+
+    @Test
+    void anExplicitCancelWithdrawsAnOverdueQueuedRunWithNoCountdown() {
+        final UpdateRequest queued = updates.submit(UpdateKind.START, Actor.HOST, Duration.ZERO, List.of("smp"));
+
+        assertTrue(updates.cancelCountdown().isEmpty());
+        assertEquals(
+                queued.id(), updates.cancelCountdown(queued.id()).orElseThrow().id());
+        assertTrue(updates.claimNext().isEmpty());
+        assertTrue(updates.open().isEmpty());
+        assertEquals(
+                UpdateStatus.CANCELLED, updates.find(queued.id()).orElseThrow().status());
+    }
+
+    @Test
     void cancellingAfterTheRunBeganAnswersEmptyRatherThanLying() {
         // A claimed row with no countdown answers "too late" and not "cancelled".
         updates.submit(UpdateKind.RESTART, Actor.HOST, Duration.ZERO);
@@ -588,6 +614,27 @@ class UpdateDirectoryIntegrationTest {
                 second.id(),
                 updates.latestId(),
                 "which is where a restarting bot begins, so it does not post the history again");
+    }
+
+    @Test
+    void hasRunSinceFiltersByKindAndRequestedBoundary() {
+        assertFalse(updates.hasRunSince(UpdateKind.BACKUP, Instant.EPOCH));
+
+        final UpdateRequest backup = queued(UpdateKind.BACKUP, Actor.HOST, Duration.ZERO);
+        final Instant requested = backup.requested();
+
+        assertTrue(updates.hasRunSince(UpdateKind.BACKUP, requested), "requested >= since is inclusive");
+        assertTrue(updates.hasRunSince(UpdateKind.BACKUP, requested.minusSeconds(1)));
+        assertFalse(updates.hasRunSince(UpdateKind.BACKUP, requested.plusMillis(1)));
+        assertFalse(
+                updates.hasRunSince(UpdateKind.UPDATE, requested.minusSeconds(60)),
+                "a backup row must not match an update query");
+
+        final UpdateRequest update = queued(UpdateKind.UPDATE, Actor.HOST, Duration.ZERO);
+        assertTrue(updates.hasRunSince(UpdateKind.UPDATE, update.requested()));
+        assertFalse(
+                updates.hasRunSince(UpdateKind.BACKUP, requested.plusMillis(1)),
+                "a newer run of another kind must not satisfy the backup check");
     }
 
     @Test

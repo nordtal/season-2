@@ -26,10 +26,13 @@ class ColumnsAreAtomicIntegrationTest {
             "game_catalogue.catalogue",
             "game_catalogue.datapacks",
             "guild_channels.channels",
+            "guild_roles.roles",
             "setting_group.defaults",
             "setting_group.environment",
             "setting_group.problem",
             "setting_group.schema",
+            "setting_group_consumer_env.value",
+            "setting_group_env.value",
             "steward_session.webauthn_request");
 
     /** The composite columns still to normalize. */
@@ -52,6 +55,8 @@ class ColumnsAreAtomicIntegrationTest {
             "smp_preview_document.document",
             "hunger_games_preview_document.document",
             "announcement.document",
+            "announcement_delivery_target.payload",
+            "announcement_template.document",
             "pack_build.prizes",
             "pack_build.label",
             "pack_build.npcs",

@@ -14,10 +14,10 @@ import eu.nordtal.season.common.RepositoryRoot;
 import eu.nordtal.season.internalapi.BankWire;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.Topology;
+import eu.nordtal.season.settings.network.BackupSpec;
 import eu.nordtal.season.stewardagent.AgentApi;
 import eu.nordtal.season.stewardagent.Compose;
 import eu.nordtal.season.stewardagent.config.RunSpec;
-import eu.nordtal.season.stewardagent.config.RunSpec.BackupSpec;
 import eu.nordtal.season.stewardagent.topology.DeclaredTopology;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -446,26 +446,13 @@ class TopologyDeploymentTest {
 
     /** A {@link RunSpec} with its defaults only. */
     private static RunSpec defaults() {
-        return new RunSpec() {
-
-            @Override
-            public BackupSpec backup() {
-                return new BackupSpec() {
-                    // backup.retention has no default of its own, so this hands its defaults back by name.
-
-                    @Override
-                    public RetentionSpec retention() {
-                        return new RetentionSpec() {};
-                    }
-                };
-            }
-        };
+        return new RunSpec() {};
     }
 
     @Test
     void theDatabaseCanWriteItsDumpWhereTheAgentLaterLooksForIt() {
         // pg_dump runs inside postgres, so the agent's backup directory is a path in that container too.
-        final BackupSpec backup = defaults().backup();
+        final BackupSpec backup = eu.nordtal.season.spec.Specs.createDefault(BackupSpec.class);
         final String directory = AgentApi.Paths.DEFAULTS.backups().toString();
 
         final String agent = writableMountAt(AgentWire.SERVICE, directory);

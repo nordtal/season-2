@@ -3,6 +3,7 @@ package eu.nordtal.season.stewardagent.docker;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.StandardProtocolFamily;
+import java.net.URLDecoder;
 import java.net.UnixDomainSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.channels.ServerSocketChannel;
@@ -11,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
@@ -71,6 +73,7 @@ public final class FakeDaemon implements AutoCloseable {
     private final Path socket;
     private final ServerSocketChannel server;
     private final Thread acceptor;
+    private final Instant startedAt = Instant.now();
 
     public FakeDaemon(final Path directory) throws IOException {
         this.socket = directory.resolve("docker.sock");
@@ -237,9 +240,9 @@ public final class FakeDaemon implements AutoCloseable {
             case "stats" -> json(client, 200, stats(one));
             case "logs" -> {
                 if (path.contains("follow=1")) {
-                    follow(client, one);
+                    follow(client, one, path);
                 } else {
-                    final byte[] lines = logOf(one).getBytes(StandardCharsets.UTF_8);
+                    final byte[] lines = filterLogs(logOf(one), path).getBytes(StandardCharsets.UTF_8);
                     write(
                             client,
                             "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + lines.length
@@ -336,13 +339,12 @@ public final class FakeDaemon implements AutoCloseable {
     /** The host's memory, which Docker reports as the limit of a container without one. */
     private static final long MEMORY_LIMIT = 25_199_894_528L;
 
-    /** The resident's log lines, stamped every few seconds back from now. */
-    private static String logOf(final Resident one) {
+    /** The resident's log lines, stamped every few seconds back from when the daemon started. */
+    private String logOf(final Resident one) {
         final StringBuilder text = new StringBuilder();
-        final Instant now = Instant.now();
         final int count = one.log().size();
         for (int i = 0; i < count; i++) {
-            text.append(now.minusSeconds((count - i) * 9L))
+            text.append(startedAt.minusSeconds((count - i) * 9L))
                     .append(' ')
                     .append(one.log().get(i))
                     .append('\n');
@@ -350,8 +352,70 @@ public final class FakeDaemon implements AutoCloseable {
         return text.toString();
     }
 
+    /** Honors {@code tail=0} and {@code since=} on stand-in log requests so reconnects never replay old lines. */
+    private static String filterLogs(final String lines, final String path) {
+        if ("0".equals(queryParam(path, "tail").orElse(null))) {
+            return "";
+        }
+        final Optional<Instant> since = queryParam(path, "since").flatMap(FakeDaemon::parseSince);
+        if (since.isEmpty()) {
+            return lines;
+        }
+        final Instant cutoff = since.get();
+        final StringBuilder kept = new StringBuilder();
+        for (final String line : lines.split("\n", -1)) {
+            if (line.isEmpty()) {
+                continue;
+            }
+            final int space = line.indexOf(' ');
+            if (space > 0) {
+                try {
+                    if (!Instant.parse(line.substring(0, space)).isAfter(cutoff)) {
+                        continue;
+                    }
+                } catch (final DateTimeParseException ignored) {
+                    // Unstamped line stays.
+                }
+            }
+            kept.append(line).append('\n');
+        }
+        return kept.toString();
+    }
+
+    private static Optional<String> queryParam(final String path, final String key) {
+        final int query = path.indexOf('?');
+        if (query < 0) {
+            return Optional.empty();
+        }
+        final String prefix = key + "=";
+        for (final String pair : path.substring(query + 1).split("&", -1)) {
+            if (pair.startsWith(prefix)) {
+                return Optional.of(URLDecoder.decode(pair.substring(prefix.length()), StandardCharsets.UTF_8));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Instant> parseSince(final String raw) {
+        if (raw.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            final int dot = raw.indexOf('.');
+            if (dot < 0) {
+                return Optional.of(Instant.ofEpochSecond(Long.parseLong(raw)));
+            }
+            final long seconds = Long.parseLong(raw.substring(0, dot));
+            final String frac = raw.substring(dot + 1);
+            final String padded = frac.length() >= 9 ? frac.substring(0, 9) : frac + "0".repeat(9 - frac.length());
+            return Optional.of(Instant.ofEpochSecond(seconds, Long.parseLong(padded)));
+        } catch (final NumberFormatException ignored) {
+            return Optional.empty();
+        }
+    }
+
     /** A resident's follow: its log, then a line every few seconds for as long as the reader stays. */
-    private void follow(final SocketChannel client, final Resident one) throws IOException {
+    private void follow(final SocketChannel client, final Resident one, final String path) throws IOException {
         follows.incrementAndGet();
         final AtomicBoolean hungUp = new AtomicBoolean();
         Thread.ofVirtual().name("fake-daemon-hangup").start(() -> {
@@ -367,7 +431,10 @@ public final class FakeDaemon implements AutoCloseable {
         });
         try {
             write(client, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n");
-            write(client, logOf(one));
+            final String initial = filterLogs(logOf(one), path);
+            if (!initial.isEmpty()) {
+                write(client, initial);
+            }
             int next = 0;
             while (!hungUp.get() && !one.log().isEmpty()) {
                 Thread.sleep(3000);

@@ -11,18 +11,27 @@ import eu.nordtal.season.database.payment.Tiers;
 import eu.nordtal.season.database.season.SeasonDirectory;
 import eu.nordtal.season.discordbot.config.AccessSpec;
 import java.util.Optional;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 public final class Purchases {
 
     private final PaymentRequests requests;
-    private final Tiers tiers;
-    private final AccessSpec config;
+    private final Supplier<Tiers> tiers;
+    private final Supplier<AccessSpec> config;
     private final SeasonDirectory season;
 
     public Purchases(
             final PaymentRequests requests, final Tiers tiers, final AccessSpec config, final SeasonDirectory season) {
+        this(requests, () -> tiers, () -> config, season);
+    }
+
+    public Purchases(
+            final PaymentRequests requests,
+            final Supplier<Tiers> tiers,
+            final Supplier<AccessSpec> config,
+            final SeasonDirectory season) {
         this.requests = requests;
         this.tiers = tiers;
         this.config = config;
@@ -43,7 +52,7 @@ public final class Purchases {
     }
 
     public PaymentRequest select(final DiscordId discordId, final Tier tier, final boolean donation) {
-        final int donationCents = donation ? tiers.donationCents() : 0;
+        final int donationCents = donation ? tiers.get().donationCents() : 0;
         final int amountCents = tier.priceCents() + donationCents;
 
         final Optional<PaymentRequest> existing = requests.openOf(discordId);
@@ -78,7 +87,7 @@ public final class Purchases {
                 tier.days(),
                 amountCents,
                 donationCents,
-                config.payment().requestTtlHours());
+                config.get().payment().requestTtlHours());
     }
 
     /**

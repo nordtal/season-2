@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { CommandPalette } from "@/app/command-palette"
@@ -49,10 +49,15 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
 })
 
-describe("CommandPalette - payment hit metadata", () => {
-  it("shows person name, formatted amount, and status beside a payment reference", async () => {
+describe.each([
+  { width: 1440, slot: "dialog-content" },
+  { width: 390, slot: "drawer-content" },
+])("CommandPalette payment hits at $width px", ({ width, slot }) => {
+  it("shows each detail in reading order and opens the payment reference", async () => {
+    vi.stubGlobal("innerWidth", width)
     vi.mocked(usePaymentsPage).mockReturnValue(
       queryResult({
         items: [
@@ -60,7 +65,7 @@ describe("CommandPalette - payment hit metadata", () => {
             id: "pay-1",
             reference: "NT-ABC1",
             discordId: "123",
-            discordDisplayName: "Mika",
+            discordDisplayName: "Mika | Builder",
             days: 30,
             amountCents: 500,
             donationCents: 0,
@@ -68,21 +73,45 @@ describe("CommandPalette - payment hit metadata", () => {
             created: "2026-09-20T10:00:00Z",
             expires: "2026-09-27T10:00:00Z",
           },
+          {
+            id: "pay-2",
+            reference: "NT-ABC2",
+            discordId: "456",
+            days: 30,
+            amountCents: 500,
+            matchedCents: 725,
+            donationCents: 0,
+            status: "PAID",
+            created: "2026-09-20T10:00:00Z",
+            expires: "2026-09-27T10:00:00Z",
+          },
         ],
-        total: 1,
-        totals: { openCount: 1, overdueCount: 0, paidCount: 0, paidCents: 0, donationCents: 0, requestedCents: 500 },
+        total: 2,
+        totals: { openCount: 1, overdueCount: 0, paidCount: 1, paidCents: 725, donationCents: 0, requestedCents: 1000 },
       }),
     )
 
     render(<CommandPalette />)
     fireEvent.keyDown(document.body, { key: "k", ctrlKey: true })
-    const input = await waitFor(() => document.querySelector<HTMLInputElement>("[cmdk-input]")!)
-    fireEvent.change(input, { target: { value: "NT-ABC1" } })
+    const dialog = await screen.findByRole("dialog")
+    expect(dialog.dataset.slot).toBe(slot)
+    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "nt-abc" } })
 
-    expect(await screen.findByText("NT-ABC1")).toBeTruthy()
-    const metadata = screen.getByText(/Mika • €5\.00 • open/)
-    expect(metadata).toBeTruthy()
-    expect(metadata.closest('[data-slot="command-shortcut"]')).toBeNull()
-    expect(metadata.className).not.toMatch(/\bhidden\b/)
+    const named = await within(dialog).findByRole("option", { name: /NT-ABC1/ })
+    for (const value of ["NT-ABC1", "Mika | Builder", "€5.00", "open"]) {
+      expect(within(named).getByText(value)).toBeTruthy()
+    }
+    expect(within(dialog).getByRole("option", { name: "NT-ABC1 Mika | Builder €5.00 open" })).toBe(named)
+    expect(named.textContent?.replace("Mika | Builder", "")).not.toMatch(/[•·|]| - /)
+
+    const unnamed = within(dialog).getByRole("option", { name: "NT-ABC2 €7.25 paid" })
+    for (const value of ["NT-ABC2", "€7.25", "paid"]) {
+      expect(within(unnamed).getByText(value)).toBeTruthy()
+    }
+    expect(unnamed.textContent).not.toMatch(/[•·|]| - /)
+
+    expect(usePaymentsPage).toHaveBeenLastCalledWith({ q: "nt-abc", limit: 10 }, true)
+    fireEvent.click(unnamed)
+    expect(navigateSpy).toHaveBeenCalledWith({ to: "/payments", search: { q: "NT-ABC2" } })
   })
 })

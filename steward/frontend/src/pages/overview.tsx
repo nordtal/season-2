@@ -22,7 +22,7 @@ import {
   useServices,
 } from "@/lib/queries"
 import { isInfrastructureService, isOverviewService, servicePlace } from "@/lib/services"
-import { choice, t } from "@/lib/texts"
+import { t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 import { MinecraftHead } from "@/components/steward/identity"
 import { MetricChart, type MetricReading } from "@/components/steward/metric-chart"
@@ -41,8 +41,11 @@ import {
   StatusBadge,
   Tip,
   shownDrift,
+  type Tone,
 } from "@/components/steward/status"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { TERM_ICON } from "@/components/steward/term-icons"
+import { gateWord, type GateWord } from "@/components/steward/router/router-state"
 
 /**
  * The landing page: network state, gate badge and online players in the head, four uniform stat cards, and a full-width clickable services table with problem rows marked.
@@ -113,36 +116,53 @@ function NetworkStateBadge({ alerts }: { alerts: ReturnType<typeof useAlerts> })
       </StatusBadge>
     )
   }
+  if (level === "ok") {
+    return (
+      <StatusBadge tone="healthy" tipContent={t("steward.overview.healthy-tip", { at: alerts.data?.checkedAt ?? "" })}>
+        {t("steward.overview.network-state", { state: level })}
+      </StatusBadge>
+    )
+  }
   return <StatusBadge tone={level}>{t("steward.overview.network-state", { state: level })}</StatusBadge>
 }
 
-/** Shows a clickable inline Season Gate status badge linking straight to Gate controls on Network. */
+const GATE_TONE: Record<GateWord, Tone> = { closed: "idle", countdown: "idle", maintenance: "warn", live: "idle" }
+
+/**
+ * The effective gate as a badge that opens the Gate on Network. Its tooltip says what members meet now, on hover
+ * and on keyboard focus, and a touch opens the Gate itself.
+ */
 function SeasonGateBadge({ season }: { season: ReturnType<typeof useSeasonRouter> }) {
   const router = season.data
   if (!router) return null
-  const state = router.maintenance
-    ? "maintenance"
-    : router.opening === "CLOSED"
-      ? "closed"
-      : router.opening === "COUNTDOWN"
-        ? "countdown"
-        : "live"
-  const tone = state === "maintenance" ? "warn" : state === "live" ? "ok" : "idle"
+  const gate = gateWord(router)
   const label =
-    state === "maintenance"
+    gate === "maintenance"
       ? t("steward.router.maintenance")
-      : state === "live"
+      : gate === "live"
         ? t("steward.overview.season-live")
-        : t("steward.router.now", { now: choice(state) })
+        : t("steward.router.now", { now: gate })
+  const Icon = gate === "live" ? null : GATE_ICON[gate]
   return (
-    <Link
-      to="/network"
-      data-season-gate={state}
-      className="inline-flex min-h-control max-w-full items-center rounded-md px-1.5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-    >
-      <StatusBadge tone={tone}>{label}</StatusBadge>
-    </Link>
+    <Hint tip={t("steward.overview.gate-tip", { gate, at: router.launch ?? "" })}>
+      <Link
+        to="/network"
+        data-season-gate={gate}
+        className="inline-flex min-h-control max-w-full items-center rounded-md px-1.5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      >
+        <StatusBadge tone={GATE_TONE[gate]}>
+          {Icon ? <Icon aria-hidden /> : null}
+          <span className="min-w-0 overflow-hidden text-ellipsis">{label}</span>
+        </StatusBadge>
+      </Link>
+    </Hint>
   )
+}
+
+const GATE_ICON: Record<Exclude<GateWord, "live">, typeof TERM_ICON.closed> = {
+  closed: TERM_ICON.closed,
+  countdown: TERM_ICON.countdown,
+  maintenance: TERM_ICON.maintenance,
 }
 
 /** Shows online players as a figure in PageHead, without a leading dash when no count was reported. */

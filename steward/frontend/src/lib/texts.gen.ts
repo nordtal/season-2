@@ -1728,6 +1728,7 @@ export type TextArgs = {
     count: Arg["number"]
   }
   "steward.network.no-name": Record<string, never>
+  "steward.network.no-roster": Record<string, never>
   "steward.network.no-service": Record<string, never>
   "steward.network.players": Record<string, never>
   "steward.network.players-online": {
@@ -2236,6 +2237,13 @@ export type TextArgs = {
     count: Arg["number"]
   }
   "steward.overview.game-and-community": Record<string, never>
+  "steward.overview.gate-tip": {
+    gate: Arg["choice"]
+    at: Arg["instant"]
+  }
+  "steward.overview.healthy-tip": {
+    at: Arg["instant"]
+  }
   "steward.overview.host-unavailable": Record<string, never>
   "steward.overview.infrastructure": Record<string, never>
   "steward.overview.latest-backup": Record<string, never>
@@ -2607,7 +2615,6 @@ export type TextArgs = {
   "steward.router.admins-stay": {
     count: Arg["number"]
   }
-  "steward.router.admins-through": Record<string, never>
   "steward.router.admins-to": {
     server: Arg["text"]
   }
@@ -2617,6 +2624,7 @@ export type TextArgs = {
     arrived: Arg["number"]
     total: Arg["number"]
   }
+  "steward.router.at-launch": Record<string, never>
   "steward.router.at-time": {
     at: Arg["instant"]
   }
@@ -2646,8 +2654,6 @@ export type TextArgs = {
   "steward.router.closed-for-length": {
     length: Arg["duration"]
   }
-  "steward.router.closed-screen": Record<string, never>
-  "steward.router.closes-until": Record<string, never>
   "steward.router.date-title": Record<string, never>
   "steward.router.done": {
     change: Arg["choice"]
@@ -2664,7 +2670,9 @@ export type TextArgs = {
   "steward.router.gate": {
     gate: Arg["choice"]
   }
-  "steward.router.in-waiting-room": Record<string, never>
+  "steward.router.in-waiting-room": {
+    count: Arg["number"]
+  }
   "steward.router.key-next": Record<string, never>
   "steward.router.key-tip": Record<string, never>
   "steward.router.land-in": Record<string, never>
@@ -2682,8 +2690,8 @@ export type TextArgs = {
   "steward.router.maintenance-for": {
     length: Arg["duration"]
   }
-  "steward.router.maintenance-on": {
-    on: Arg["choice"]
+  "steward.router.maintenance-state": {
+    state: Arg["choice"]
   }
   "steward.router.maintenance-title": Record<string, never>
   "steward.router.mode": Record<string, never>
@@ -2693,12 +2701,9 @@ export type TextArgs = {
     count: Arg["number"]
     server: Arg["text"]
   }
-  "steward.router.never": Record<string, never>
   "steward.router.next": Record<string, never>
   "steward.router.no-access": Record<string, never>
   "steward.router.no-access-after": Record<string, never>
-  "steward.router.no-effect": Record<string, never>
-  "steward.router.no-effect-tip": Record<string, never>
   "steward.router.no-launch-date": Record<string, never>
   "steward.router.nobody": Record<string, never>
   "steward.router.none": Record<string, never>
@@ -2714,10 +2719,6 @@ export type TextArgs = {
     at: Arg["instant"]
   }
   "steward.router.now-heading": Record<string, never>
-  "steward.router.on-server": {
-    server: Arg["text"]
-  }
-  "steward.router.online": Record<string, never>
   "steward.router.open-again": Record<string, never>
   "steward.router.open-log": Record<string, never>
   "steward.router.open-on": {
@@ -2740,9 +2741,6 @@ export type TextArgs = {
     count: Arg["number"]
   }
   "steward.router.periods-start-then": {
-    count: Arg["number"]
-  }
-  "steward.router.players": {
     count: Arg["number"]
   }
   "steward.router.players-heading": Record<string, never>
@@ -2769,7 +2767,9 @@ export type TextArgs = {
   "steward.router.server-works": Record<string, never>
   "steward.router.set-date-title": Record<string, never>
   "steward.router.set-launch-date": Record<string, never>
-  "steward.router.since": Record<string, never>
+  "steward.router.since-at": {
+    at: Arg["instant"]
+  }
   "steward.router.start": Record<string, never>
   "steward.router.start-maintenance": Record<string, never>
   "steward.router.start-tip": {
@@ -2826,8 +2826,8 @@ export type TextArgs = {
     server: Arg["text"]
   }
   "steward.router.until-then": Record<string, never>
-  "steward.router.waiting": Record<string, never>
   "steward.router.waiting-room": Record<string, never>
+  "steward.router.waiting-room-tip": Record<string, never>
   "steward.router.waiting-switch": {
     count: Arg["number"]
   }
@@ -2867,7 +2867,6 @@ export type TextArgs = {
   }
   "steward.service-page.charts": Record<string, never>
   "steward.service-page.check-updates": Record<string, never>
-  "steward.service-page.close-find": Record<string, never>
   "steward.service-page.commands": Record<string, never>
   "steward.service-page.config-file": Record<string, never>
   "steward.service-page.config-file-for": {
@@ -2910,7 +2909,11 @@ export type TextArgs = {
     lines: Arg["number"]
   }
   "steward.service-page.lines": Record<string, never>
+  "steward.service-page.log": Record<string, never>
   "steward.service-page.log-unreachable": Record<string, never>
+  "steward.service-page.matches": {
+    count: Arg["number"]
+  }
   "steward.service-page.more-actions": Record<string, never>
   "steward.service-page.newest": Record<string, never>
   "steward.service-page.no-build": Record<string, never>
@@ -2986,7 +2989,6 @@ export type TextArgs = {
   "steward.service-page.uncheckable": {
     error: Arg["text"]
   }
-  "steward.service-page.up-to-date": Record<string, never>
   "steward.service-page.update-available": Record<string, never>
   "steward.service-page.waiting-for-log": Record<string, never>
   "steward.service.by-hand": Record<string, never>
@@ -3000,6 +3002,7 @@ export type TextArgs = {
   "steward.service.health": {
     health: Arg["text"]
   }
+  "steward.service.healthy-tip": Record<string, never>
   "steward.service.held-since": {
     since: Arg["instant"]
     state: Arg["text"]

@@ -43,7 +43,8 @@ export function atLastStage(run: Run): boolean {
 export type NowWord = "closed" | "countdown" | "waiting" | SeasonMode
 
 /**
- * The status line: where members land now, the gate in a word, why, and what holds for admins.
+ * The status line: where members land now, the gate in a word, why, and what holds for admins. Admins pass a
+ * closed gate as a rule, so `except` names them only where a switch holds them too or sends them elsewhere.
  *
  * `tone` colours the gate's word, and the large word too where the gate holds members.
  */
@@ -65,7 +66,7 @@ export function gateOf(router: Router, now: number): Gate {
       now: "closed",
       tone: "idle",
       why: t("steward.router.no-launch-date"),
-      except: [t("steward.router.admins-through")],
+      except: [],
     }
   }
   if (router.opening === "COUNTDOWN") {
@@ -74,7 +75,7 @@ export function gateOf(router: Router, now: number): Gate {
       tone: "idle",
       state: "closed",
       why: t("steward.router.opens-at", { at: router.launch ?? "" }),
-      except: [t("steward.router.admins-through")],
+      except: [],
     }
   }
   if (router.maintenance) {
@@ -85,7 +86,7 @@ export function gateOf(router: Router, now: number): Gate {
         ? throughSwitch
         : sw === "running"
           ? [t("steward.router.admins-to", { server: targetName })]
-          : [t("steward.router.admins-through")]
+          : []
     return {
       now: "waiting",
       tone: "warn",
@@ -121,13 +122,21 @@ export function gateOf(router: Router, now: number): Gate {
   }
 }
 
-/** The services the status line counts players on, in the order it names them. */
-export function whereOf(router: Router, services: Service[]): Array<{ service: string; players: number }> {
-  const order = [LIMBO, serverOf(router.mode), serverOf(OTHER[router.mode])]
-  return order.flatMap((name) => {
-    const players = services.find((row) => row.service === name)?.players ?? 0
-    return players > 0 ? [{ service: name, players }] : []
-  })
+/** The gate as Overview names it, read in the proxy's order: the launch first, maintenance only once launched. */
+export type GateWord = "closed" | "countdown" | "maintenance" | "live"
+
+export function gateWord(router: Pick<Router, "opening" | "maintenance">): GateWord {
+  if (router.opening === "CLOSED") return "closed"
+  if (router.opening === "COUNTDOWN") return "countdown"
+  return router.maintenance ? "maintenance" : "live"
+}
+
+/** Maintenance as its panel shows it: off, switched on before the launch and waiting for it, or in effect. */
+export type MaintenanceState = "off" | "armed" | "on"
+
+export function maintenanceState(router: Pick<Router, "opening" | "maintenance">): MaintenanceState {
+  if (!router.maintenance) return "off"
+  return router.opening === "LAUNCHED" ? "on" : "armed"
 }
 
 export type ServerState = "running" | "resting" | "by-hand" | "stopped" | "starting" | "failed"

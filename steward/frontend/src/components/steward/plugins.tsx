@@ -56,8 +56,9 @@ export function ServicePlugins({
   const unchecked = available.isError || refresh.isError
   const changes = unchecked ? undefined : available.data?.changes
 
+  /** One bounded column keeps each row's config, source and removal beside the plugin they concern. */
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex max-w-3xl flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>
           <PlusIcon aria-hidden />
@@ -215,8 +216,6 @@ export function pluginStatus(
   const change = changes.find((it) => it.service === service && it.installed === plugin.fileName)
   if (!change) return undefined
   switch (change.status) {
-    case "UP_TO_DATE":
-      return { tone: "idle", text: t("steward.service-page.up-to-date") }
     case "OUTDATED": {
       if (change.held) return { tone: "idle", text: t("steward.service-page.held-back") }
       const from = plugin.version ?? versionOf(plugin.fileName)

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useId, useState } from "react"
 import { toast } from "sonner"
 import { CalendarPlusIcon, PencilSimpleIcon } from "@/components/ui/icons"
 
@@ -14,6 +14,8 @@ import {
 } from "@/lib/queries-season"
 import { t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { ServiceIcon } from "@/components/steward/service-name"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import {
@@ -247,36 +249,33 @@ export function MaintenanceDialog({ router, open, onOpenChange, waiting }: Dialo
 }
 
 /**
- * The launch date in two steps: what the change moves, then when the season opens by itself. Only the second asks
- * for the security key.
+ * The launch date in two steps: the date and what the change moves, then when the season opens by itself. Only the
+ * second asks for the security key.
  */
-export function DateDialog({
-  router,
-  at,
-  open,
-  onOpenChange,
-  onDone,
-  now,
-}: DialogProps & { at: Date; onDone: () => void; now: number }) {
+export function DateDialog({ router, open, onOpenChange, now }: DialogProps & { now: number }) {
   const setLaunch = useSetLaunch()
   const [step, setStep] = useState(1)
+  const [at, setAt] = useState(() => firstDate(router, now))
   const [seen, setSeen] = useState(open)
   if (seen !== open) {
     setSeen(open)
-    if (open) setStep(1)
+    if (open) {
+      setStep(1)
+      setAt(firstDate(router, now))
+    }
   }
   const [reason, setReason] = useReason(open)
   const { players } = usePlayers(open)
   const launched = router.opening === "LAUNCHED"
   const closed = router.opening === "CLOSED"
-  const change = onOpenChange
+  const past = at.getTime() < now
   const days = router.launch ? Math.round(Math.abs(at.getTime() - new Date(router.launch).getTime()) / 86_400_000) : 0
 
   if (step === 2) {
     return (
       <AskThenAct
         open={open}
-        onOpenChange={change}
+        onOpenChange={onOpenChange}
         step={2}
         back={() => setStep(1)}
         title={t("steward.router.opens-title")}
@@ -300,7 +299,6 @@ export function DateDialog({
           setLaunch.mutateAsync({ at: at.toISOString(), ...withReason(reason) }).then(() => {
             done("launch")
             setStep(1)
-            onDone()
           })
         }
       >
@@ -324,7 +322,7 @@ export function DateDialog({
   return (
     <AskThenAct
       open={open}
-      onOpenChange={change}
+      onOpenChange={onOpenChange}
       step={1}
       title={
         launched
@@ -334,9 +332,13 @@ export function DateDialog({
             : t("steward.router.date-title")
       }
       action={t("steward.router.next")}
+      disabled={past}
       next={() => setStep(2)}
     >
-      {launched ? <Note tone="warn">{t("steward.router.to-countdown", { count: players?.members ?? 0 })}</Note> : null}
+      <DateField at={at} now={now} past={past} onChange={setAt} />
+      {launched && !past ? (
+        <Note tone="warn">{t("steward.router.to-countdown", { count: players?.members ?? 0 })}</Note>
+      ) : null}
       <DFacts>
         <DFact term={t("steward.router.launch-date")}>
           <Pair steps={[closed ? t("steward.router.not-set") : dateTime(router.launch), dateTime(at)]} />
@@ -362,4 +364,70 @@ export function DateDialog({
       <ReasonField value={reason} onChange={setReason} />
     </AskThenAct>
   )
+}
+
+/** The date a new launch date starts from: the planned one during the countdown, otherwise tomorrow. */
+function firstDate(router: Router, now: number): Date {
+  return router.launch && router.opening === "COUNTDOWN" ? new Date(router.launch) : tomorrow(now)
+}
+
+/** The launch date's field, in the browser's time zone, refusing a time in the past. */
+function DateField({
+  at,
+  now,
+  past,
+  onChange,
+}: {
+  at: Date
+  now: number
+  past: boolean
+  onChange: (at: Date) => void
+}) {
+  const id = useId()
+  const error = `${id}-error`
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{t("steward.router.launch-date")}</Label>
+      <Input
+        id={id}
+        type="datetime-local"
+        className="w-field-md tnum"
+        value={localInput(at)}
+        min={localInput(new Date(now))}
+        aria-invalid={past}
+        aria-describedby={past ? error : undefined}
+        onChange={(event) => {
+          const next = new Date(event.target.value)
+          if (!Number.isNaN(next.getTime())) onChange(next)
+        }}
+      />
+      <Parts className="text-xs text-muted-foreground tnum">
+        {past ? null : <span className="whitespace-nowrap">{relative(at, now)}</span>}
+        <span className="whitespace-nowrap">{zone()}</span>
+      </Parts>
+      {past ? (
+        <p id={error} className="flex items-center gap-1.5 text-xs text-destructive">
+          <TERM_ICON.warning aria-hidden className="size-3.5 shrink-0" />
+          {t("steward.router.not-in-past", { earliest: new Date(now) })}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+/** Returns the instant as a `datetime-local` field writes it, in the browser's time zone, to the minute. */
+export function localInput(at: Date): string {
+  return `${String(at.getFullYear()).padStart(4, "0")}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`
+}
+
+/** The date the editor offers where none lies ahead: the same hour tomorrow, on the full hour. */
+export function tomorrow(now: number): Date {
+  const at = new Date(now)
+  at.setDate(at.getDate() + 1)
+  at.setMinutes(0, 0, 0)
+  return at
+}
+
+function pad(value: number): string {
+  return String(value).padStart(2, "0")
 }

@@ -233,6 +233,24 @@ describe("OverviewPage - PageHead shows network state, gate badge and online pla
     expect(link.getAttribute("href")).toBe("/network")
   })
 
+  it("reads the launch before maintenance and marks Closed with the door", async () => {
+    vi.stubGlobal("fetch", backend({ season: { ...OPEN_SEASON, opening: "CLOSED", maintenance: true } }))
+    draw()
+
+    const link = await screen.findByRole("link", { name: "Closed" })
+    expect(link.getAttribute("data-season-gate")).toBe("closed")
+    expect(link.querySelector("svg")).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "Maintenance" })).toBeNull()
+  })
+
+  it("marks a checked network without alerts Healthy with the green dot", async () => {
+    vi.stubGlobal("fetch", backend({ services: [service()] }))
+    draw()
+
+    const badge = (await screen.findByText("Healthy")).closest("[data-slot=status-badge]")
+    expect(badge?.getAttribute("data-tone")).toBe("healthy")
+  })
+
   it("never renders a dash before players online when no count was reported", async () => {
     vi.stubGlobal("fetch", backend({ services: [service()] }))
     draw()

@@ -20,11 +20,14 @@ describe("HealthDot - quiet by default, loud where a picture needs it", () => {
     expect(container.innerHTML).toBe("")
   })
 
-  it("draws a healthy service muted grey when the caller turns the quiet off", () => {
-    render(<HealthDot service={healthy} quiet={false} />)
-    const dot = screen.getByLabelText("healthy")
-    expect(dot.className).toContain("bg-muted-foreground/60")
-    expect(dot.className).not.toContain("bg-success")
+  it("draws a passing health check green and a running service without one grey when the caller turns the quiet off", () => {
+    const { rerender } = render(<HealthDot service={healthy} quiet={false} />)
+    expect(screen.getByLabelText("healthy").className).toContain("bg-healthy")
+
+    rerender(<HealthDot service={{ state: "running" }} quiet={false} />)
+    const running = screen.getByLabelText("running")
+    expect(running.className).toContain("bg-muted-foreground/60")
+    expect(running.className).not.toContain("bg-healthy")
   })
 
   it("still draws the states that were never silent, either way round", () => {

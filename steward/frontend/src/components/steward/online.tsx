@@ -5,6 +5,9 @@ import { count, NO_VALUE } from "@/lib/format"
 import { MinecraftHead } from "@/components/steward/identity"
 import { Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Button } from "@/components/ui/button"
+import { TERM_ICON } from "@/components/steward/term-icons"
 import { t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 
@@ -217,18 +220,70 @@ export function useServiceOnline(name: string): Online | undefined {
   return { total: players, servers: [], roster: service.data?.roster ?? [], pending: false }
 }
 
-export function ServiceOnlineLine({ name }: { name: string }) {
-  const online = useServiceOnline(name)
+/**
+ * The service's player count beside its title. It opens the players and, for the proxy, the count per server.
+ * A service that reports no players shows nothing, and the proxy shows that its count is unavailable.
+ */
+export function ServicePlayers({ name }: { name: string }) {
+  const service = useService(name)
+  const network = useOnline()
   const base = useAvatarBaseUrl().data
-  if (!online) return null
-  const { number, word } = said(online.total)
+  const proxy = name === "proxy"
+  if (service.isPending) return <SkeletonText className="w-16 text-caption" />
+  const total = service.data?.players
+  if (total === undefined) {
+    if (!proxy) return null
+    return (
+      <span className="inline-flex items-center gap-1.5 text-caption text-muted-foreground">
+        <TERM_ICON.people aria-hidden className="size-3.5" />
+        {t("steward.overview.players-unreported")}
+      </span>
+    )
+  }
+  const roster = service.data?.roster ?? []
+  const servers = proxy ? network.servers : []
+  const word = t("steward.network.players-online", { count: total })
   return (
-    <div className="flex min-w-0 items-center gap-x-3">
-      <Stack online={online} base={base} size="size-7" />
-      <p className="flex items-baseline gap-1.5">
-        <span className="text-title font-semibold tnum">{number}</span>
-        <span className="text-sm text-muted-foreground">{word}</span>
-      </p>
-    </div>
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          data-service-players=""
+          className="text-label font-medium text-foreground"
+        >
+          <TERM_ICON.people aria-hidden className="text-muted-foreground" />
+          <span className="tnum">{count(total)}</span>
+          <span className="font-normal text-muted-foreground">{word}</span>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="flex w-64 flex-col gap-3 p-3">
+        {servers.length > 0 ? (
+          <ul className="flex flex-col gap-1 text-caption">
+            {servers.map((row) => (
+              <li key={row.service} className="flex items-center justify-between gap-3">
+                <span className="text-muted-foreground">{serviceTitle(row.service)}</span>
+                <span className="font-medium text-foreground tnum">{count(row.players)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {roster.length > 0 ? (
+          <ul className="flex max-h-60 flex-col gap-1.5 overflow-y-auto">
+            {roster.map((player, index) => (
+              <li key={player.uuid ?? player.name ?? index} className="flex min-w-0 items-center gap-2 text-label">
+                <MinecraftHead mcUuid={player.uuid ?? ""} baseUrl={base} size="size-5" rounded="rounded-sm" />
+                <span className="truncate">{player.name ?? t("steward.network.no-name")}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-caption text-muted-foreground">
+            {total === 0 ? t("steward.router.nobody") : t("steward.network.no-roster")}
+          </p>
+        )}
+      </PopoverContent>
+    </Popover>
   )
 }

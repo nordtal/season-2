@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest"
 import type { Router, Run, RunStep, Service, StepKind } from "@/lib/api"
 import {
   gateOf,
+  gateWord,
+  maintenanceState,
   secondsBetween,
   serverState,
   switchStages,
   switchState,
-  whereOf,
 } from "@/components/steward/router/router-state"
 
 /** What the Router tab derives from the season's state: the status line, each server's word and the switch's stages. */
@@ -81,9 +82,9 @@ describe("switchState", () => {
 })
 
 describe("gateOf", () => {
-  it("is closed without a launch date, and admins go through", () => {
+  it("is closed without a launch date, and names no routine admin entry", () => {
     const gate = gateOf(season({ opening: "CLOSED", launch: undefined }), NOW)
-    expect(gate).toMatchObject({ now: "closed", tone: "idle", why: "no launch date", except: ["Admins can join"] })
+    expect(gate).toMatchObject({ now: "closed", tone: "idle", why: "no launch date", except: [] })
   })
 
   it("counts down to a date ahead", () => {
@@ -98,7 +99,7 @@ describe("gateOf", () => {
       season({ maintenance: true, lastMaintenance: { on: at(-600_000), byKind: "HOST", byId: "" } }),
       NOW,
     )
-    expect(gate).toMatchObject({ now: "waiting", tone: "warn", state: "wait", except: ["Admins can join"] })
+    expect(gate).toMatchObject({ now: "waiting", tone: "warn", state: "wait", except: [] })
     expect(gate.why).toMatch(/^maintenance for /)
   })
 
@@ -209,15 +210,23 @@ describe("switchStages", () => {
   })
 })
 
-describe("whereOf and secondsBetween", () => {
-  it("lists only the services with players, the waiting room first", () => {
-    const services = [service("smp", "running", { players: 3 }), service("limbo", "running", { players: 2 })]
-    expect(whereOf(season(), services)).toEqual([
-      { service: "limbo", players: 2 },
-      { service: "smp", players: 3 },
-    ])
+describe("gateWord and maintenanceState", () => {
+  it("reads the launch before maintenance, as the proxy does", () => {
+    expect(gateWord(season({ opening: "CLOSED", maintenance: true }))).toBe("closed")
+    expect(gateWord(season({ opening: "COUNTDOWN", maintenance: true }))).toBe("countdown")
+    expect(gateWord(season({ maintenance: true }))).toBe("maintenance")
+    expect(gateWord(season())).toBe("live")
   })
 
+  it("arms maintenance before the launch and puts it in effect after it", () => {
+    expect(maintenanceState(season({ opening: "COUNTDOWN", maintenance: true }))).toBe("armed")
+    expect(maintenanceState(season({ opening: "CLOSED", maintenance: true }))).toBe("armed")
+    expect(maintenanceState(season({ maintenance: true }))).toBe("on")
+    expect(maintenanceState(season({ opening: "COUNTDOWN" }))).toBe("off")
+  })
+})
+
+describe("secondsBetween", () => {
   it("counts up to now while the end is missing", () => {
     expect(secondsBetween(at(-90_000), undefined, NOW)).toBe(90)
     expect(secondsBetween(at(-90_000), at(-30_000), NOW)).toBe(60)

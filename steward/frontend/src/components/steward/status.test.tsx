@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { cleanup, render, screen } from "@testing-library/react"
+import { afterEach, describe, expect, it } from "vitest"
 
-import { CountBadge, Status, statusOf } from "@/components/steward/status"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import { CountBadge, ServiceState, Status, statusOf } from "@/components/steward/status"
 
 describe("statusOf", () => {
   it("never makes an unknown value green", () => {
@@ -32,5 +33,29 @@ describe("Status", () => {
   it("shows a count", () => {
     render(<CountBadge count={12} />)
     expect(screen.getByText("12")).toBeTruthy()
+  })
+})
+
+const tone = (name: string) => screen.getByText(name).closest("[data-slot=status-badge]")?.getAttribute("data-tone")
+
+describe("ServiceState", () => {
+  afterEach(cleanup)
+  it("says Healthy with the green dot only for a passing health check", () => {
+    render(
+      <TooltipProvider>
+        <ServiceState service={{ state: "running", health: "healthy" }} />
+      </TooltipProvider>,
+    )
+    expect(tone("healthy")).toBe("healthy")
+  })
+
+  it("says Running in grey for a running service without a passing check", () => {
+    render(
+      <TooltipProvider>
+        <ServiceState service={{ state: "running" }} />
+      </TooltipProvider>,
+    )
+    expect(tone("running")).toBe("ok")
+    expect(screen.queryByText("healthy")).toBeNull()
   })
 })

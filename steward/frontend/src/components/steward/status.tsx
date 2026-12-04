@@ -12,10 +12,12 @@ import type { ComponentProps, ReactElement, ReactNode } from "react"
 
 /** Every status cue shows a dot and a word, so colour is never the only signal. */
 
-export type Tone = "ok" | "warn" | "down" | "idle"
+/** `healthy` is the one green mark: a running service whose current health check passes. */
+export type Tone = "ok" | "healthy" | "warn" | "down" | "idle"
 
 export const TONES: Record<Tone, string> = {
   ok: "text-muted-foreground",
+  healthy: "text-muted-foreground",
   warn: "text-warning",
   down: "text-destructive",
   idle: "text-muted-foreground",
@@ -23,6 +25,7 @@ export const TONES: Record<Tone, string> = {
 
 const STATUS_DOT: Record<Tone, string> = {
   ok: "bg-muted-foreground/60",
+  healthy: "bg-healthy",
   warn: "bg-warning",
   down: "bg-destructive",
   idle: "bg-muted-foreground/45",
@@ -242,6 +245,11 @@ export function serviceTone(service: ServiceHealth): Tone {
   return "ok"
 }
 
+/** Returns whether Docker reports a passing health check for the running container, the only proof of Healthy. */
+export function verifiedHealthy(service: ServiceHealth): boolean {
+  return service.state === "running" && service.health === "healthy" && service.alert !== "down"
+}
+
 export function completed(service: ServiceHealth): boolean {
   return service.oneShot === true && service.state !== "running" && service.lastRun?.exitCode === 0
 }
@@ -321,6 +329,13 @@ export function ServiceState({ service, alerts }: { service: ServiceHealth; aler
       </StatusBadge>
     )
   }
+  if (verifiedHealthy(service)) {
+    return (
+      <StatusBadge tone="healthy" tipContent={t("steward.service.healthy-tip")}>
+        {t("steward.service.state", { state: "healthy" })}
+      </StatusBadge>
+    )
+  }
   return (
     <StatusBadge
       tone="ok"
@@ -333,6 +348,7 @@ export function ServiceState({ service, alerts }: { service: ServiceHealth; aler
 
 const DOT_TONE: Record<Tone, string> = {
   ok: "bg-muted-foreground/60",
+  healthy: "bg-healthy",
   warn: "bg-warning",
   down: "bg-destructive",
   /**
@@ -342,7 +358,8 @@ const DOT_TONE: Record<Tone, string> = {
 }
 
 const DOT_STATE: Record<Tone, string> = {
-  ok: "healthy",
+  ok: "running",
+  healthy: "healthy",
   warn: "starting",
   down: "unhealthy",
   idle: "held",
@@ -374,8 +391,9 @@ export function HealthDot({
     return tip ? <Hint tip={t("steward.service.not-read")}>{unknown}</Hint> : unknown
   }
 
-  const tone = serviceTone(service)
-  if (tone === "ok" && quiet) return null
+  const base = serviceTone(service)
+  const tone = base === "ok" && verifiedHealthy(service) ? "healthy" : base
+  if ((tone === "ok" || tone === "healthy") && quiet) return null
   const word = t("steward.service.state", {
     state: completed(service)
       ? "completed"

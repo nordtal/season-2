@@ -56,6 +56,8 @@
   --destructive: #c63d35;
   --destructive-hover: #b0322b;
   --destructive-foreground: #fffcf6;
+  /* The one green status mark: the dot of a service whose current health check passes. */
+  --healthy: var(--success);
 
   /* An enchantment's badge: the purple of the game's enchanted glint, lifted so it reads on the dark tones. */
   --enchantment: #b98cf0;
@@ -136,6 +138,7 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
+  --color-healthy: var(--healthy);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-destructive: var(--destructive);
@@ -208,6 +211,9 @@
   --spacing-npc-canvas: calc(var(--app-height) - var(--content-top, 0px) - var(--content-bottom, 1.5rem) - 8rem);
   --spacing-npc-inspector: 25rem;
   --spacing-npc-node: 17rem;
+
+  /* A service's Console page: the whole visible content sheet, so the log scrolls inside and the input stays in view. */
+  --spacing-console-page: calc(var(--app-height) - var(--content-top, 0px) - var(--content-bottom, 1.5rem) - 2rem);
 
   /* A settings topic's frame: the viewport below the page head and its tabs. */
   --spacing-settings-workspace: calc(

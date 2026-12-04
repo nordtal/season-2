@@ -1,22 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
-import { EyeIcon, EyeSlashIcon, ListIcon } from "@/components/ui/icons"
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent } from "react"
 
 import type { AdminBlockDraft, DocumentList, DocumentProblem, MessageChanges, MessageTexts, Usage } from "@/lib/api"
 import type { PartPath } from "@/lib/document-edit"
 import { documentOf } from "@/lib/documents"
-import { ENGLISH, overrideOf, type Language } from "@/lib/message-text"
-import { useTranslationBlocks, useTranslationSearch } from "@/lib/queries"
-import { servicePlace } from "@/lib/services"
+import { ENGLISH, type Language } from "@/lib/message-text"
+import { useGameAction, useTranslationBlocks, useTranslationSearch } from "@/lib/queries"
 import { isBuildingBlock } from "@/lib/text-places"
 import { t } from "@/lib/texts"
 import { Workspace, useWorkspaceLayout, type WorkspaceScreen } from "@/components/steward/workspace"
-import { areasOf, hitItemId, untranslated } from "@/lib/translation-items"
+import { hitItemId } from "@/lib/translation-items"
 import {
   AdminBlockEditor,
   BlockImpactDiff,
   BlockUsageInspector,
-  customBlockItemsOf,
-  PackagedBlockVersions,
   useAdminBlockDrafts,
 } from "@/components/steward/building-blocks"
 import { useAnnouncementUsageLabels } from "@/components/steward/building-block-panels"
@@ -28,14 +24,13 @@ import { ShortTextEditor } from "@/components/steward/message-editor/short-text-
 import type { Highlight, Target } from "@/components/steward/settings-view"
 import { useTextsModel } from "@/components/steward/texts"
 import {
+  COLLAPSED_GROUPS_KEY,
   documentFor,
-  haystackOf,
-  ItemMarks,
-  liveDraftStatus,
   matchesKind,
+  matchesScope,
   matchesStatus,
-  statusFlagsOf,
-  Trail,
+  readCollapsedGroups,
+  translationGroupId,
   TranslationsList,
   type ListFilters,
   type WorkspaceItem,
@@ -50,10 +45,12 @@ import {
   useSearchFocus,
   useTranslationsShortcuts,
 } from "@/components/steward/translations-preview-pane"
-import { Button } from "@/components/ui/button"
+import { TranslationsEditorHeader } from "@/components/steward/translations-editor-header"
+import { useTranslationWorkspaceItems } from "@/components/steward/translation-workspace-items"
 
 /** Where the page stands: the area listed and the document or text open, each by its id. */
 export type TranslationsState = { area?: string; document?: string; text?: string }
+export type StateOptions = { replace?: boolean; clearService?: boolean }
 
 const NO_USES: Usage = {
   texts: [],
@@ -83,9 +80,11 @@ export function TranslationsView({
   service: string | undefined
   onService: (service: string | undefined) => void
   state: TranslationsState
-  onState: (next: TranslationsState, options?: { replace?: boolean }) => void
+  onState: (next: TranslationsState, options?: StateOptions) => void
   target: Target | null
 }) {
+  const sendPreview = useGameAction()
+  const [versionsTarget, setVersionsTarget] = useState<HTMLDivElement | null>(null)
   const model = useTextsModel(texts, documents, service)
   const [language, setLanguage] = useState<Language>(ENGLISH)
   const [query, setQuery] = useState("")
@@ -93,14 +92,32 @@ export function TranslationsView({
   const [filters, setFilters] = useState<ListFilters>({
     includeSteward: state.area === "STEWARD" || (state.text?.startsWith("steward/") ?? false),
     surface: undefined,
-    kind: undefined,
+    scope: "ALL",
+    textSubtype: undefined,
     status: undefined,
   })
+  const [persistedCollapsed, setPersistedCollapsed] = useState(readCollapsedGroups)
+  const [overrideCollapsed, setOverrideCollapsed] = useState<ReadonlySet<string>>(() => new Set())
+  const autoExpand = query.trim() !== "" || filters.status !== undefined
+  const [wasAutoExpanded, setWasAutoExpanded] = useState(autoExpand)
+  if (wasAutoExpanded !== autoExpand) {
+    setWasAutoExpanded(autoExpand)
+    setOverrideCollapsed(new Set())
+  }
+  const collapsed = autoExpand ? overrideCollapsed : persistedCollapsed
+  const setCollapsed = autoExpand ? setOverrideCollapsed : setPersistedCollapsed
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(COLLAPSED_GROUPS_KEY, JSON.stringify([...persistedCollapsed]))
+    } catch {
+      // The current workspace still keeps the groups when storage is disabled.
+    }
+  }, [persistedCollapsed])
   const layout = useWorkspaceLayout()
   const { phone: isPhone, drawerList: isDrawerList, togglePreview: isTogglePreview } = layout
   const [previewOpen, setPreviewOpen] = useState(false)
   const [listDrawerOpen, setListDrawerOpen] = useState(false)
-  const [mobileScreen, setMobileScreen] = useState<WorkspaceScreen>("LIST")
+  const [mobileScreen, setMobileScreen] = useState<WorkspaceScreen>(state.document || state.text ? "EDITOR" : "LIST")
   const searchInputRef = useRef<HTMLInputElement>(null)
   const listContainerRef = useRef<HTMLDivElement>(null)
   const editorPaneRef = useRef<HTMLDivElement>(null)
@@ -109,80 +126,20 @@ export function TranslationsView({
   const pendingFocusId = useRef<string | null>(null)
   const [shortTextError, setShortTextError] = useState<{ language: Language; message: string } | null>(null)
   const [docSaveProblems, setDocSaveProblems] = useState<readonly DocumentProblem[]>([])
-  const [docFocusPart, setDocFocusPart] = useState<{ path: PartPath; seq: number } | null>(null)
+  const [docFocusPart, setDocFocusPart] = useState<{ id: string; path: PartPath; seq: number } | null>(null)
   const [creatingBlock, setCreatingBlock] = useState(false)
   const [adminBlockDraft, setAdminBlockDraft] = useState<{ key: string; draft: AdminBlockDraft } | null>(null)
   const focusPartSeq = useRef(0)
-  const jumpToDocPart = useCallback((path: PartPath) => setDocFocusPart({ path, seq: ++focusPartSeq.current }), [])
+  const editorTitle = useRef<HTMLHeadingElement>(null)
   const blocksCatalog = useTranslationBlocks()
   const adminBlockDrafts = useAdminBlockDrafts()
-  const adminBlockDraftKeys = useMemo(() => new Set(Object.keys(adminBlockDrafts)), [adminBlockDrafts])
-  const areas = useMemo(() => areasOf(model.nodes), [model.nodes])
-  const { languagesOf, draft, draftIds, drafts, shared } = model
-
-  const languages = useMemo(
-    () => [
-      ...new Set([
-        ENGLISH,
-        ...texts.languages,
-        ...shared.languages,
-        ...texts.texts.flatMap((text) => languagesOf(text.entry.bundle)),
-      ]),
-    ],
-    [texts.languages, texts.texts, shared.languages, languagesOf],
-  )
-
-  const availableServices = useMemo(
-    () =>
-      [...new Set([...texts.texts, ...(documents?.documents ?? [])].flatMap((shown) => shown.services))].toSorted(
-        (a, b) => servicePlace(a) - servicePlace(b) || a.localeCompare(b),
-      ),
-    [texts.texts, documents?.documents],
-  )
-
-  const allItems = useMemo<WorkspaceItem[]>(() => {
-    const nonEnglish = languages.filter((lang) => lang !== ENGLISH)
-    const packagedItems: WorkspaceItem[] = areas.flatMap((area) =>
-      area.sections.flatMap((section) =>
-        section.items.map((item): WorkspaceItem => {
-          const isDraft = item.card.kind === "text" ? draftIds.has(item.id) : drafts[item.id] !== undefined
-          const serverStatus = item.card.kind === "text" ? item.card.text.status : item.card.view.status
-          const missingFallback = nonEnglish.some((lang) => untranslated(item.card, lang, languagesOf))
-          const fallbackFromApi = shared.fallenBack.has(item.id)
-          const itemKind: WorkspaceItem["itemKind"] =
-            item.card.kind === "document" ? "DOCUMENT" : isBuildingBlock(item.card.text.entry) ? "BLOCK" : "TEXT"
-          const services = item.card.kind === "text" ? item.card.text.services : item.card.view.services
-          const status = liveDraftStatus(
-            statusFlagsOf(serverStatus, isDraft, fallbackFromApi, missingFallback),
-            item,
-            draft[item.id],
-            languagesOf,
-          )
-          return {
-            ...item,
-            area,
-            section,
-            surface: area.id,
-            services,
-            itemKind,
-            status,
-            haystack: haystackOf(item, section.label, area.label),
-          }
-        }),
-      ),
-    )
-    return [...packagedItems, ...customBlockItemsOf(blocksCatalog.data?.blocks, areas, languages, adminBlockDraftKeys)]
-  }, [
-    adminBlockDraftKeys,
-    areas,
+  const { allItems, availableServices, languages } = useTranslationWorkspaceItems(
+    model,
+    texts,
+    documents,
     blocksCatalog.data?.blocks,
-    draft,
-    draftIds,
-    drafts,
-    languages,
-    languagesOf,
-    shared.fallenBack,
-  ])
+    adminBlockDrafts,
+  )
 
   const stewardCount = useMemo(() => allItems.filter((item) => item.surface === "STEWARD").length, [allItems])
   const scopedItems = useMemo(
@@ -190,6 +147,48 @@ export function TranslationsView({
     [allItems, filters.includeSteward],
   )
   const searched = useTranslationSearch(query)
+  const openId = state.document ?? state.text
+  const [initialLink, setInitialLink] = useState(openId)
+  const [seenTarget, setSeenTarget] = useState<number>()
+  const [jumpSeq, setJumpSeq] = useState(0)
+  const [routeJump, setRouteJump] = useState<{ state: TranslationsState; options: StateOptions }>()
+  const revealItem = useCallback(
+    (item: WorkspaceItem) => {
+      const next = filtersForItem(filters, item)
+      const needle = query.trim().toLowerCase()
+      const clearQuery =
+        needle !== "" && !item.haystack.includes(needle) && !searched.data?.some((hit) => hitItemId(hit) === item.id)
+      if (clearQuery) setQuery("")
+      setFilters(next)
+      const nextAutoExpand = (needle !== "" && !clearQuery) || next.status !== undefined
+      const update = nextAutoExpand ? setOverrideCollapsed : setPersistedCollapsed
+      update((previous) => expandGroup(previous, item))
+      setJumpSeq((seq) => seq + 1)
+      return service !== undefined && !item.services.includes(service)
+    },
+    [filters, query, searched.data, service, setJumpSeq],
+  )
+
+  const hit = target && seenTarget !== target.seq ? allItems.find((item) => item.id === target.id) : undefined
+  const linked = initialLink === openId ? allItems.find((item) => item.id === initialLink) : undefined
+  if (target && hit) {
+    setSeenTarget(target.seq)
+    setInitialLink(undefined)
+    if (target.language) setLanguage(target.language)
+    setCreatingBlock(false)
+    setListDrawerOpen(false)
+    setMobileScreen("EDITOR")
+    setHighlight({ id: target.id, seq: target.seq, language: target.language })
+    setRouteJump({ state: openState(hit), options: { clearService: revealItem(hit) } })
+  } else if (linked) {
+    setInitialLink(undefined)
+    if (revealItem(linked)) setRouteJump({ state: {}, options: { clearService: true, replace: true } })
+  }
+  const commitRouteJump = useEffectEvent((jump: NonNullable<typeof routeJump>) => onState(jump.state, jump.options))
+  useEffect(() => {
+    if (routeJump) commitRouteJump(routeJump)
+  }, [routeJump])
+
   const queryMatchedItems = useMemo(() => {
     const trimmed = query.trim().toLowerCase()
     if (!trimmed) return scopedItems
@@ -201,7 +200,7 @@ export function TranslationsView({
       items.filter((item) => {
         if (nextService !== undefined && !item.services.includes(nextService)) return false
         if (nextFilters.surface !== undefined && item.surface !== nextFilters.surface) return false
-        if (!matchesKind(item.itemKind, nextFilters.kind)) return false
+        if (!matchesKind(item.itemKind, nextFilters)) return false
         if (nextFilters.status !== undefined && !matchesStatus(item.status, nextFilters.status)) return false
         return true
       }),
@@ -212,7 +211,6 @@ export function TranslationsView({
     [filterWith, queryMatchedItems, filters, service],
   )
 
-  const openId = state.document ?? state.text
   const waitingForBlocks = openId !== undefined && blocksCatalog.isPending
   const open = useMemo(
     () =>
@@ -221,6 +219,16 @@ export function TranslationsView({
         : filteredItems[0],
     [allItems, filteredItems, openId, waitingForBlocks],
   )
+
+  const jumpToDocPart = (problem: DocumentProblem) => {
+    if (problem.language) setLanguage(problem.language)
+    if (problem.part.length === 0) {
+      editorTitle.current?.scrollIntoView?.({ block: "nearest" })
+      editorTitle.current?.focus()
+      return
+    }
+    if (open) setDocFocusPart({ id: open.id, path: problem.part, seq: ++focusPartSeq.current })
+  }
 
   // Write the shown fallback item to the URL so edits never swap the open item out from under the admin.
   useEffect(() => {
@@ -231,9 +239,9 @@ export function TranslationsView({
   }, [openId, allItems, filteredItems, onState, waitingForBlocks])
 
   const selectItem = useCallback(
-    (item: WorkspaceItem) => {
+    (item: WorkspaceItem, options?: StateOptions) => {
       setCreatingBlock(false)
-      onState(openState(item))
+      onState(openState(item), options)
       setListDrawerOpen(false)
       setMobileScreen("EDITOR")
     },
@@ -274,27 +282,6 @@ export function TranslationsView({
     [filterWith, filters, onService, onState, open, queryMatchedItems],
   )
 
-  // Command palette jump opens the target item (turning on Steward scope if needed) in the hit's language.
-  const [seen, setSeen] = useState<number | null>(null)
-  if (target && seen !== target.seq) {
-    setSeen(target.seq)
-    setQuery("")
-    if (target.language) setLanguage(target.language)
-    if (target.id.startsWith("steward/") && !filters.includeSteward) {
-      setFilters((current) => ({ ...current, includeSteward: true }))
-    }
-    setMobileScreen("EDITOR")
-    setHighlight({ id: target.id, seq: target.seq, language: target.language })
-  }
-  const landed = useRef<number | null>(null)
-  useEffect(() => {
-    if (!highlight || landed.current === highlight.seq) return
-    const item = allItems.find((each) => each.id === highlight.id)
-    if (!item) return
-    landed.current = highlight.seq
-    onState(openState(item))
-  }, [highlight, allItems, onState])
-
   useEffect(() => {
     if (!highlight) return undefined
     const timeout = window.setTimeout(() => setHighlight(null), 2400)
@@ -320,15 +307,15 @@ export function TranslationsView({
 
   const moveSelection = useCallback(
     (delta: -1 | 1) => {
-      if (filteredItems.length === 0) return
-      const currentIndex = open ? filteredItems.findIndex((item) => item.id === open.id) : -1
-      const nextIndex = currentIndex < 0 ? 0 : Math.min(filteredItems.length - 1, Math.max(0, currentIndex + delta))
-      const next = filteredItems[nextIndex]
+      const visible = filteredItems.filter((item) => !collapsed.has(translationGroupId(item)))
+      const currentIndex = visible.findIndex((item) => item.id === open?.id)
+      const nextIndex = currentIndex < 0 ? 0 : Math.min(visible.length - 1, Math.max(0, currentIndex + delta))
+      const next = visible[nextIndex]
       if (next && next.id !== open?.id) {
         onState(openState(next), { replace: true })
       }
     },
-    [filteredItems, open, onState],
+    [collapsed, filteredItems, open, onState],
   )
 
   const focusEditor = useCallback(() => {
@@ -378,8 +365,8 @@ export function TranslationsView({
       return
     }
     pendingFocusId.current = next.id
-    onState(openState(next), { replace: true })
-  }, [filteredItems, open, onState, focusEditor])
+    onState(openState(next), { replace: true, clearService: revealItem(next) })
+  }, [filteredItems, open, onState, focusEditor, revealItem])
 
   useEffect(() => {
     if (!open || pendingFocusId.current !== open.id) return
@@ -486,9 +473,14 @@ export function TranslationsView({
   const openBlock = useCallback(
     (key: string) => {
       const block = allItems.find((item) => blockKey(item) === key || item.id === key)
-      return block && (() => selectItem(block))
+      return (
+        block &&
+        (() => {
+          selectItem(block, { clearService: revealItem(block) })
+        })
+      )
     },
-    [allItems, selectItem],
+    [allItems, revealItem, selectItem],
   )
   const resolveUsageLabel = useCallback(
     (id: string) => allItems.find((item) => item.id === id || blockKey(item) === id)?.name ?? id,
@@ -499,9 +491,9 @@ export function TranslationsView({
       const targetItem = allItems.find((item) => item.id === id || blockKey(item) === id)
       if (!targetItem) return
       if (at) setLanguage(at)
-      selectItem(targetItem)
+      selectItem(targetItem, { clearService: revealItem(targetItem) })
     },
-    [allItems, selectItem],
+    [allItems, revealItem, selectItem],
   )
   const fullUsageOf = (item: WorkspaceItem): Usage | undefined => {
     if (item.customBlock) return item.customBlock.uses
@@ -526,6 +518,16 @@ export function TranslationsView({
       onQuery={setQuery}
       filters={filters}
       onFilters={handleFilters}
+      jumpSeq={jumpSeq || undefined}
+      collapsed={collapsed}
+      onToggleGroup={(group) => {
+        setCollapsed((previous) => {
+          const next = new Set(previous)
+          if (next.has(group)) next.delete(group)
+          else next.add(group)
+          return next
+        })
+      }}
       onSelect={selectItem}
       onNewBlock={startNewBlock}
       onSearchKeyDown={handleSearchKeyDown}
@@ -556,6 +558,17 @@ export function TranslationsView({
     return { changes: { [bundle]: { [key]: entryDraft } } }
   }, [open, model.draft])
 
+  const previewVisible = isPhone ? mobileScreen === "PREVIEW" : !isTogglePreview || previewOpen
+  const documentSend =
+    open?.card?.kind === "document" ? (
+      <DocumentSendButton
+        view={open.card.view}
+        draft={documentFor(model, open.card)}
+        language={previewLanguage}
+        send={sendPreview}
+      />
+    ) : null
+
   const previewPaneContent =
     !creatingBlock && open ? (
       <TranslationsPreviewPane
@@ -568,6 +581,7 @@ export function TranslationsView({
         adminBlockDraft={adminBlockDraft?.key === open.id ? adminBlockDraft.draft : adminBlockDrafts[open.id]?.draft}
         onLanguage={setLanguage}
         openBlock={openBlock}
+        action={previewVisible ? documentSend : null}
       />
     ) : null
 
@@ -592,34 +606,19 @@ export function TranslationsView({
       aria-label={open.name}
       className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background"
     >
-      <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-4 py-2.5">
-        <div className="flex min-w-0 items-center gap-2">
-          {!isPhone && isDrawerList ? (
-            <Button type="button" variant="outline" size="xs" onClick={() => setListDrawerOpen(true)}>
-              <ListIcon aria-hidden />
-              {t("steward.texts.open-list")}
-            </Button>
-          ) : null}
-          <h2 className="min-w-0 flex-1 truncate text-heading font-semibold text-foreground">{open.name}</h2>
-          {open.card?.kind === "document" ? (
-            <DocumentSendButton
-              view={open.card.view}
-              draft={documentFor(model, open.card)}
-              language={previewLanguage}
-            />
-          ) : null}
-          {!isPhone && isTogglePreview ? (
-            <Button type="button" variant="outline" size="xs" onClick={() => setPreviewOpen((shown) => !shown)}>
-              {previewOpen ? <EyeSlashIcon aria-hidden /> : <EyeIcon aria-hidden />}
-              {t("steward.texts.preview")}
-            </Button>
-          ) : null}
-        </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <Trail labels={[open.area.label, open.section.label, ...open.trail].filter((label) => label !== "")} />
-          <ItemMarks model={model} item={open} language={previewLanguage} uses={fullUsageOf(open)} />
-        </div>
-      </div>
+      <TranslationsEditorHeader
+        item={open}
+        titleRef={editorTitle}
+        layout={layout}
+        model={model}
+        language={previewLanguage}
+        uses={openBlockUsage}
+        setVersionsTarget={setVersionsTarget}
+        testAction={!previewVisible ? documentSend : null}
+        previewOpen={previewOpen}
+        onTogglePreview={() => setPreviewOpen((shown) => !shown)}
+        onOpenList={() => setListDrawerOpen(true)}
+      />
 
       {open.customBlock ? (
         <AdminBlockEditor
@@ -669,16 +668,17 @@ export function TranslationsView({
                             languages={languages}
                             onActiveLanguage={setLanguage}
                             externalProblems={docSaveProblems}
-                            focusPart={docFocusPart}
+                            focusPart={docFocusPart?.id === open.id ? docFocusPart : null}
                             hideActions
+                            versionsTarget={versionsTarget}
                             onSaved={(snapshot, revision) =>
                               model.clearDocumentDraftIfUnchanged(open.id, snapshot, revision)
                             }
-                            onDraft={(next) => {
+                            onDraft={(next, saving) => {
                               setDocSaveProblems([])
                               model.setDocumentDraft(
                                 open.id,
-                                next && JSON.stringify(next) !== JSON.stringify(documentOf(card.view))
+                                next && (saving || JSON.stringify(next) !== JSON.stringify(documentOf(card.view)))
                                   ? next
                                   : undefined,
                                 card.view.revision,
@@ -706,17 +706,7 @@ export function TranslationsView({
                             onActiveLanguage={setLanguage}
                             onErrorChange={setShortTextError}
                           />
-                          {isBuildingBlock(entry) ? (
-                            <>
-                              <BlockImpactDiff payload={packagedBlockImpact} />
-                              <PackagedBlockVersions
-                                bundle={entry.bundle}
-                                blockKey={entry.key}
-                                language={previewLanguage}
-                                hasOverride={overrideOf(entry, previewLanguage) !== undefined}
-                              />
-                            </>
-                          ) : null}
+                          {isBuildingBlock(entry) ? <BlockImpactDiff payload={packagedBlockImpact} /> : null}
                         </>
                       )
                     })()}
@@ -756,6 +746,7 @@ export function TranslationsView({
 
   return (
     <Workspace
+      storageKey="translations"
       title={t("steward.shell.page", { page: "translations" })}
       layout={layout}
       previewOpen={previewOpen}
@@ -770,4 +761,22 @@ export function TranslationsView({
       preview={previewPaneContent}
     />
   )
+}
+
+function filtersForItem(filters: ListFilters, item: WorkspaceItem): ListFilters {
+  const next = { ...filters }
+  if (item.surface === "STEWARD") next.includeSteward = true
+  if (next.surface !== undefined && next.surface !== item.surface) next.surface = undefined
+  if (next.status !== undefined && !matchesStatus(item.status, next.status)) next.status = undefined
+  if (!matchesScope(item.itemKind, next.scope)) next.scope = "ALL"
+  if (next.textSubtype !== undefined && next.textSubtype !== item.itemKind) next.textSubtype = undefined
+  return next
+}
+
+function expandGroup(collapsed: ReadonlySet<string>, item: WorkspaceItem): ReadonlySet<string> {
+  const group = translationGroupId(item)
+  if (!collapsed.has(group)) return collapsed
+  const expanded = new Set(collapsed)
+  expanded.delete(group)
+  return expanded
 }

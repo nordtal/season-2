@@ -1,7 +1,9 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ColourControl, MINECRAFT_CHAT_BACKGROUND, SAMPLE_TEXT } from "@/components/steward/colour-control"
+import { AccentField } from "@/components/steward/document-fields"
 import { asInput } from "@/lib/test-elements"
 
 const showPreview = () => fireEvent.click(screen.getByRole("button", { name: /preview/i }))
@@ -79,4 +81,25 @@ describe("ColourControl", () => {
     expect(screen.queryByText(/type a hex value/i)).toBeNull()
     screen.getByRole("img", { name: /Enter a valid colour to preview it/i })
   })
+})
+
+function AccentExample() {
+  const [accent, setAccent] = useState<string>()
+  return <AccentField accent={accent} onAccent={setAccent} />
+}
+
+it("accepts an unset embed accent and identifies malformed colour input", () => {
+  render(<AccentExample />)
+  const field = asInput(screen.getByRole("textbox"))
+  expect(field.getAttribute("aria-invalid")).toBeNull()
+  fireEvent.click(screen.getByLabelText("Pick a colour"))
+  expect(field.value).toBe("")
+  fireEvent.change(field, { target: { value: "#123" } })
+  expect(field.getAttribute("aria-invalid")).toBe("true")
+  fireEvent.change(field, { target: { value: "#5865F2" } })
+  expect(field.value).toBe("#5865f2")
+  expect(field.getAttribute("aria-invalid")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Clear accent" }))
+  expect(field.value).toBe("")
+  expect(field.getAttribute("aria-invalid")).toBeNull()
 })

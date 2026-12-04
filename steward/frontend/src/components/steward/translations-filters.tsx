@@ -70,7 +70,7 @@ export function TranslationsFilterPopover({
   serviceCounts: Record<string, number>
   shownSurfaces: TextGroup[]
   surfaceCounts: Record<TextGroup, number>
-  shownKinds: ("TEXT" | "DOCUMENT" | "BLOCK")[]
+  shownKinds: ("TEXT" | "DOCUMENT")[]
   kindCounts: Record<"TEXT" | "DOCUMENT" | "BLOCK", number>
   shownStatuses: StatusFilter[]
   statusCounts: Record<StatusFilter, number>
@@ -80,7 +80,7 @@ export function TranslationsFilterPopover({
 }) {
   const showServiceGroup = shownServices.length > 0
   const showSurfaceGroup = shownSurfaces.length > 1 || filters.surface !== undefined
-  const showKindGroup = shownKinds.length > 1 || (filters.kind !== undefined && filters.kind !== "TEXTS")
+  const showKindGroup = filters.scope !== "BLOCK" && (shownKinds.length > 1 || filters.textSubtype !== undefined)
 
   return (
     <Popover>
@@ -93,12 +93,12 @@ export function TranslationsFilterPopover({
           className="shrink-0"
         >
           <FunnelSimpleIcon aria-hidden />
-          <span>{t("steward.texts.filters")}</span>
+          <span className="@max-[15rem]:sr-only">{t("steward.texts.filters")}</span>
           {facetCount > 0 ? <CountBadge count={facetCount} /> : null}
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        align="start"
+        align="end"
         collisionPadding={8}
         className="flex w-72 max-w-[calc(100vw-(--spacing(4)))] flex-col gap-3 p-3"
       >
@@ -168,10 +168,12 @@ export function TranslationsFilterPopover({
               {shownKinds.map((kind) => (
                 <FilterChip
                   key={kind}
-                  active={filters.kind === kind}
+                  active={filters.textSubtype === kind}
                   label={t("steward.texts.kind", { kind: choice(kind) })}
                   count={kindCounts[kind]}
-                  onClick={() => onFilters({ ...filters, kind: filters.kind === kind ? undefined : kind })}
+                  onClick={() =>
+                    onFilters({ ...filters, textSubtype: filters.textSubtype === kind ? undefined : kind })
+                  }
                 />
               ))}
             </div>

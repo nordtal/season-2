@@ -57,8 +57,17 @@ public final class DocumentCheck {
     /**
      * @param error whether the problem refuses the document instead of warning about it
      * @param part the index of the part the problem is in at each level of the document, empty for the whole document
+     * @param language the affected language tag, absent for structural problems
      */
-    public record Problem(boolean error, String text, List<Integer> part) {
+    public record Problem(
+            boolean error,
+            String text,
+            List<Integer> part,
+            @Nullable String language) {
+
+        public Problem(final boolean error, final String text, final List<Integer> part) {
+            this(error, text, part, null);
+        }
 
         public Problem {
             part = List.copyOf(part);
@@ -148,7 +157,11 @@ public final class DocumentCheck {
     }
 
     private void error(final String text) {
-        problems.add(new Problem(true, text, at));
+        error(text, null);
+    }
+
+    private void error(final String text, final @Nullable String language) {
+        problems.add(new Problem(true, text, at, language));
     }
 
     /** Refuses every language but English in a document written in English alone. */
@@ -158,7 +171,7 @@ public final class DocumentCheck {
         }
         for (final String language : languages) {
             if (!language.equals(Locales.DEFAULT_TAG)) {
-                error("it is written in English only, so it holds no text in " + nameOf(language));
+                error("it is written in English only, so it holds no text in " + nameOf(language), language);
             }
         }
     }
@@ -497,40 +510,44 @@ public final class DocumentCheck {
             final boolean markup,
             final Map<String, Value> item) {
         if (!text.languages().containsKey(Locales.DEFAULT_TAG)) {
-            error(place + " has no English text, which every other language falls back to");
+            error(place + " has no English text, which every other language falls back to", Locales.DEFAULT_TAG);
         }
         for (final String language : languages) {
             if (!language.equals(Locales.DEFAULT_TAG) && !text.languages().containsKey(language)) {
                 problems.add(new Problem(
                         mode == MessageCheck.Mode.PACKAGED,
                         place + " has no text in " + nameOf(language) + ", which the document's other texts have",
-                        at));
+                        at,
+                        language));
             }
         }
         final Declaration rules = declaration.text(item, limit, oneLine, markup);
         textRules.accept(text, rules);
         text.languages().forEach((language, versions) -> {
             if (!Locales.isValidTag(language)) {
-                error(place + " is in " + language + ", which is no language tag");
+                error(place + " is in " + language + ", which is no language tag", language);
             }
             if (versions.isEmpty()) {
-                error(place + " has no version in " + nameOf(language));
+                error(place + " has no version in " + nameOf(language), language);
             }
             if (versions.stream().anyMatch(String::isBlank)
                     && text.languages().getOrDefault(Locales.DEFAULT_TAG, List.of()).stream()
                             .anyMatch(english -> !english.isBlank())) {
                 problems.add(new Problem(
-                        false, place + " is blank in " + nameOf(language) + ", though it is written in English", at));
+                        false,
+                        place + " is blank in " + nameOf(language) + ", though it is written in English",
+                        at,
+                        language));
             }
             for (final String version : versions) {
                 final String where = place + " in " + nameOf(language);
                 MessageCheck.check(version, rules, mode, blocks.apply(language))
-                        .forEach(problem -> problems.add(
-                                new Problem(problem.error(), where + ": " + MessageCheck.english(problem.text()), at)));
+                        .forEach(problem -> problems.add(new Problem(
+                                problem.error(), where + ": " + MessageCheck.english(problem.text()), at, language)));
                 Typography.problems(version)
-                        .forEach(rule ->
-                                problems.add(new Problem(mode == MessageCheck.Mode.PACKAGED, where + ": " + rule, at)));
-                names(version, markup, where);
+                        .forEach(rule -> problems.add(
+                                new Problem(mode == MessageCheck.Mode.PACKAGED, where + ": " + rule, at, language)));
+                names(version, markup, where, language);
             }
         });
     }
@@ -540,16 +557,16 @@ public final class DocumentCheck {
         return Locales.parse(tag).getDisplayLanguage(Locale.ENGLISH);
     }
 
-    private void names(final String version, final boolean markup, final String where) {
+    private void names(final String version, final boolean markup, final String where, final String language) {
         try {
-            nodes(MessageText.parse(version, markup).nodes(), where);
+            nodes(MessageText.parse(version, markup).nodes(), where, language);
         } catch (final MessageSyntaxException ignored) {
             // The message check reports it.
         }
     }
 
     /** A case between words is a building block, and one between sentences a line of its own with {@code when}. */
-    private void nodes(final List<Node> nodes, final String where) {
+    private void nodes(final List<Node> nodes, final String where, final String language) {
         for (final Node node : nodes) {
             switch (node) {
                 case Node.Value value -> used.add(value.name());
@@ -560,10 +577,11 @@ public final class DocumentCheck {
                             true,
                             where + " holds the case of " + choice.name()
                                     + ", which a building block or a line with when holds instead",
-                            at));
-                    choice.cases().values().forEach(cases -> nodes(cases, where));
+                            at,
+                            language));
+                    choice.cases().values().forEach(cases -> nodes(cases, where, language));
                 }
-                case Node.Tag tag -> tag.args().forEach(arg -> nodes(arg.parts(), where));
+                case Node.Tag tag -> tag.args().forEach(arg -> nodes(arg.parts(), where, language));
                 case Node.Block block -> {
                     block.with().forEach((name, outer) -> {
                         if (!name.equals(Node.Block.CAPITAL)) {
@@ -626,7 +644,9 @@ public final class DocumentCheck {
         for (final String language : languages) {
             final int length = measure.characters(document.parts(), language);
             if (length > limit) {
-                error(what + " in " + nameOf(language) + " show " + length + " characters, Discord takes " + limit);
+                error(
+                        what + " in " + nameOf(language) + " show " + length + " characters, Discord takes " + limit,
+                        language);
             }
         }
     }

@@ -134,7 +134,7 @@ export function clearSavedAnnouncementDraft(key: string, snapshot: AnnouncementD
 
 /** Registers an open announcement's draft, so the shell's Ctrl+S saves it and its page shows it as unsaved. */
 export function useAnnouncementScope(changed: boolean, save: () => void, discard: () => void) {
-  useDraftScope({
+  return useDraftScope({
     files: [ANNOUNCEMENTS_FILE],
     label: t("steward.shell.page", { page: "announcements" }),
     changes: changed ? 1 : 0,

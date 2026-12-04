@@ -1627,6 +1627,7 @@ export type DocumentProblem = {
   error: boolean
   text: string
   part: number[]
+  language?: string
 }
 
 export type TranslationBlock = {

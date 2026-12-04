@@ -1186,6 +1186,7 @@ export type TextArgs = {
     part: Arg["choice"]
   }
   "steward.document-editor.changed": Record<string, never>
+  "steward.document-editor.clear-accent": Record<string, never>
   "steward.document-editor.code": Record<string, never>
   "steward.document-editor.compare-packaged": Record<string, never>
   "steward.document-editor.components": {
@@ -1223,6 +1224,7 @@ export type TextArgs = {
   "steward.document-editor.required": Record<string, never>
   "steward.document-editor.reset-packaged": Record<string, never>
   "steward.document-editor.restore": Record<string, never>
+  "steward.document-editor.restore-discard": Record<string, never>
   "steward.document-editor.save": Record<string, never>
   "steward.document-editor.saved": {
     document: Arg["text"]
@@ -1722,7 +1724,6 @@ export type TextArgs = {
   "steward.message-editor.tone": Record<string, never>
   "steward.message-editor.underlined": Record<string, never>
   "steward.message-editor.unused": Record<string, never>
-  "steward.message-editor.value-style": Record<string, never>
   "steward.message-editor.variant": Record<string, never>
   "steward.network.more": {
     count: Arg["number"]
@@ -3434,6 +3435,7 @@ export type TextArgs = {
   "steward.texts.block-saved": {
     block: Arg["text"]
   }
+  "steward.texts.checking": Record<string, never>
   "steward.texts.clear-filters": Record<string, never>
   "steward.texts.count": {
     count: Arg["number"]
@@ -3458,6 +3460,8 @@ export type TextArgs = {
   "steward.texts.parameter-kind": Record<string, never>
   "steward.texts.parameter-name": Record<string, never>
   "steward.texts.preview": Record<string, never>
+  "steward.texts.resize-list": Record<string, never>
+  "steward.texts.resize-preview": Record<string, never>
   "steward.texts.save-and-next": Record<string, never>
   "steward.texts.scope-all": Record<string, never>
   "steward.texts.scope-blocks": Record<string, never>
@@ -3470,6 +3474,7 @@ export type TextArgs = {
   "steward.texts.shortcut-previous": Record<string, never>
   "steward.texts.shortcut-save-next": Record<string, never>
   "steward.texts.shortcut-search": Record<string, never>
+  "steward.texts.show-all": Record<string, never>
   "steward.texts.shown-in": Record<string, never>
   "steward.texts.status": {
     status: Arg["choice"]

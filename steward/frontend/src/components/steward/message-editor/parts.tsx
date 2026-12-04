@@ -8,7 +8,6 @@ import {
   LightningIcon,
   LinkIcon,
   ShuffleIcon,
-  TextAaIcon,
   SmileyIcon,
   TextBIcon,
   TextItalicIcon,
@@ -411,55 +410,6 @@ export function ActionMenu({
             {t("steward.message-editor.remove")}
           </Button>
         ) : null}
-      </PopoverContent>
-    </Popover>
-  )
-}
-
-export function ValueStyleMenu({
-  styles,
-  value,
-  onChange,
-  disabled,
-}: {
-  styles: string[]
-  value: string | undefined
-  onChange: (style: string | undefined) => void
-  disabled?: boolean
-}) {
-  const [open, setOpen] = useState(false)
-  const pick = (style: string | undefined) => {
-    onChange(style)
-    setOpen(false)
-  }
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <MenuTrigger
-          label={t("steward.message-editor.value-style")}
-          pressed={value !== undefined}
-          disabled={disabled || styles.length === 0}
-        >
-          <TextAaIcon aria-hidden />
-        </MenuTrigger>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="flex w-56 flex-col gap-1 p-1">
-        {[undefined, ...styles].map((style) => (
-          <button
-            key={style ?? ""}
-            type="button"
-            aria-pressed={value === style}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => pick(style)}
-            className={cn(
-              "flex min-h-control items-center rounded-md px-2 text-left text-sm hover:bg-accent",
-              value === style && "bg-accent",
-              style !== undefined && "font-mono",
-            )}
-          >
-            {style ?? t("steward.message-editor.default-style")}
-          </button>
-        ))}
       </PopoverContent>
     </Popover>
   )

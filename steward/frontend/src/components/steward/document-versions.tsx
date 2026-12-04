@@ -1,4 +1,4 @@
-import { CaretRightIcon, XIcon } from "@/components/ui/icons"
+import { ClockCounterClockwiseIcon, XIcon } from "@/components/ui/icons"
 import { useState, type ReactNode } from "react"
 
 import type { Document, DocumentProblem, DocumentView } from "@/lib/api"
@@ -10,10 +10,19 @@ import { useDebounced } from "@/lib/use-debounced"
 import { cn } from "@/lib/utils"
 import { Actor } from "@/components/steward/entity"
 import { DocumentPreview, PAUSE_MS } from "@/components/steward/message-editor/document-preview"
+import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Failure } from "@/components/steward/query-state"
 import { StatusBadge } from "@/components/steward/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import {
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogTitle,
+  ResponsiveDialogTrigger,
+} from "@/components/ui/responsive-dialog"
+import { useTier } from "@/lib/viewport"
 
 /** A Discord document's count of components against Discord's most, from the drawing its preview shares. */
 export function ComponentCount({ view, draft, language }: { view: DocumentView; draft: Document; language: Language }) {
@@ -138,70 +147,116 @@ export function ProblemList({ problems, className }: { problems: readonly Docume
   )
 }
 
-/**
- * Every save of the document, the newest first, and the packaged document last. The live one is marked; any other is
- * restored in one click.
- */
+export function VersionsMenu({
+  open,
+  onOpen,
+  children,
+}: {
+  open: boolean
+  onOpen: (open: boolean) => void
+  children: ReactNode
+}) {
+  const title = t("steward.document-editor.versions")
+  const button = (
+    <Button type="button" variant="outline" size="xs" aria-label={title}>
+      <ClockCounterClockwiseIcon aria-hidden />
+      <span className="max-md:sr-only">{title}</span>
+    </Button>
+  )
+  const phone = useTier() === "phone"
+  return phone ? (
+    <ResponsiveDialog open={open} onOpenChange={onOpen}>
+      <ResponsiveDialogTrigger asChild>{button}</ResponsiveDialogTrigger>
+      <ResponsiveDialogContent className="h-list">
+        <ResponsiveDialogTitle>{title}</ResponsiveDialogTitle>
+        <div className="min-h-0 overflow-y-auto">{children}</div>
+      </ResponsiveDialogContent>
+    </ResponsiveDialog>
+  ) : (
+    <Popover open={open} onOpenChange={onOpen}>
+      <PopoverTrigger asChild>{button}</PopoverTrigger>
+      <PopoverContent align="end" aria-label={title} className="max-h-list w-96 overflow-y-auto p-0">
+        {children}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/** Every save of the document, the newest first, and the packaged document last. */
 export function DocumentVersions({
   view,
   disabled,
+  dirty,
   onRestore,
 }: {
   view: DocumentView
   disabled: boolean
+  dirty: boolean
   onRestore: (document: Document | null) => void
 }) {
   const [open, setOpen] = useState(false)
+  const [restore, setRestore] = useState<{ document: Document | null } | null>(null)
   const versions = useDocumentVersions(view.declaration, open)
   const saves = versions.data ?? []
+  function choose(document: Document | null) {
+    if (dirty) {
+      setOpen(false)
+      setRestore({ document })
+    } else {
+      onRestore(document)
+    }
+  }
+
   return (
-    <div className="min-w-0 rounded-md border">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="flex w-full min-w-0 items-center gap-1.5 rounded-sm p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <CaretRightIcon
-          aria-hidden
-          className={cn("size-3.5 shrink-0 transition-transform motion-reduce:transition-none", open && "rotate-90")}
-        />
-        <span className="text-xs font-medium">{t("steward.document-editor.versions")}</span>
-      </button>
-      {!open ? null : versions.error ? (
-        <div className="border-t p-2">
-          <Failure error={versions.error} />
-        </div>
-      ) : (
-        <ol className="flex flex-col divide-y border-t">
-          {saves.map((version, index) => (
+    <>
+      <VersionsMenu open={open} onOpen={setOpen}>
+        {!open ? null : versions.error ? (
+          <div className="border-t p-2">
+            <Failure error={versions.error} />
+          </div>
+        ) : (
+          <ol className="flex flex-col divide-y border-t">
+            {saves.map((version, index) => (
+              <VersionRow
+                key={version.id}
+                live={index === 0 && (version.document ? view.written !== undefined : view.written === undefined)}
+                disabled={disabled || (!version.document && !view.written)}
+                onRestore={() => choose(version.document ?? null)}
+              >
+                <span className="shrink-0 text-xs tabular-nums">{dateTime(version.saved)}</span>
+                <span className="min-w-0 truncate text-xs text-muted-foreground">
+                  <Actor kind={version.actor.kind} id={version.actor.person ?? ""} />
+                </span>
+                {version.document ? null : (
+                  <Badge variant="outline" className="shrink-0">
+                    {t("steward.document-editor.version", { version: "packaged" })}
+                  </Badge>
+                )}
+              </VersionRow>
+            ))}
             <VersionRow
-              key={version.id}
-              live={index === 0 && (version.document ? view.written !== undefined : view.written === undefined)}
-              disabled={disabled || (!version.document && !view.written)}
-              onRestore={() => onRestore(version.document ?? null)}
+              live={saves.length === 0 && !view.written}
+              disabled={disabled || !view.written}
+              onRestore={() => choose(null)}
             >
-              <span className="shrink-0 text-xs tabular-nums">{dateTime(version.saved)}</span>
-              <span className="min-w-0 truncate text-xs text-muted-foreground">
-                <Actor kind={version.actor.kind} id={version.actor.person ?? ""} />
-              </span>
-              {version.document ? null : (
-                <Badge variant="outline" className="shrink-0">
-                  {t("steward.document-editor.version", { version: "packaged" })}
-                </Badge>
-              )}
+              <span className="text-xs">{t("steward.document-editor.version", { version: "packaged" })}</span>
             </VersionRow>
-          ))}
-          <VersionRow
-            live={saves.length === 0 && !view.written}
-            disabled={disabled || !view.written}
-            onRestore={() => onRestore(null)}
-          >
-            <span className="text-xs">{t("steward.document-editor.version", { version: "packaged" })}</span>
-          </VersionRow>
-        </ol>
-      )}
-    </div>
+          </ol>
+        )}
+      </VersionsMenu>
+      <AskThenAct
+        open={restore !== null}
+        onOpenChange={(shown) => {
+          if (!shown) setRestore(null)
+        }}
+        title={t("steward.document-editor.restore-discard")}
+        action={t("steward.document-editor.restore")}
+        disabled={disabled}
+        act={() => {
+          if (restore) onRestore(restore.document)
+        }}
+      />
+    </>
   )
 }
 

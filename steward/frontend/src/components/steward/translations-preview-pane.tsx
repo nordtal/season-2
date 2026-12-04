@@ -1,7 +1,8 @@
+import { WorkspacePreview } from "@/components/steward/workspace"
+import type { ReactNode } from "react"
 import { useCallback, useEffect, useRef, type RefObject } from "react"
 import { ListIcon } from "@/components/ui/icons"
 import type { AdminBlockDraft, DocumentProblem } from "@/lib/api"
-import type { PartPath } from "@/lib/document-edit"
 import { setDraftValue } from "@/lib/drafts"
 import { documentOf } from "@/lib/documents"
 import { ENGLISH, type Language } from "@/lib/message-text"
@@ -106,6 +107,7 @@ export function TranslationsPreviewPane({
   adminBlockDraft,
   onLanguage,
   openBlock,
+  action,
 }: {
   open: WorkspaceItem
   model: TextsModel
@@ -116,12 +118,15 @@ export function TranslationsPreviewPane({
   adminBlockDraft?: AdminBlockDraft
   onLanguage: (next: Language) => void
   openBlock: (key: string) => (() => void) | undefined
+  action?: ReactNode
 }) {
   return (
-    <div data-slot="translations-preview-pane" className="flex h-full min-h-0 flex-col bg-background">
-      <div className="flex h-page-head shrink-0 items-center justify-between gap-2 border-b border-border px-4">
-        <span className="text-label font-medium text-foreground">{t("steward.texts.live-preview")}</span>
-        {open.card?.kind === "document" && inEnglishOnly(open) ? (
+    <WorkspacePreview
+      slot="translations-preview-pane"
+      heading={t("steward.texts.live-preview")}
+      action={action}
+      languages={
+        open.card?.kind === "document" && inEnglishOnly(open) ? (
           <Badge variant="outline" className="text-badge text-muted-foreground">
             EN
           </Badge>
@@ -131,34 +136,33 @@ export function TranslationsPreviewPane({
             language={previewLanguage}
             onLanguage={onLanguage}
           />
-        )}
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
-        <OpenBlock value={openBlock}>
-          {open.customBlock ? (
-            <AdminBlockPreview block={open.customBlock} draft={adminBlockDraft} language={previewLanguage} />
-          ) : open.card?.kind === "text" ? (
-            <ShortTextPreview
-              entry={open.card.text.entry}
-              path={open.card.text.path}
-              service={service}
-              colours={model.colours}
-              places={model.shared.places}
-              draft={model.draft[open.id]}
-              previews={open.card.text.previews}
-              language={previewLanguage}
-            />
-          ) : open.card ? (
-            <DocumentPreview
-              declaration={open.card.view.declaration}
-              game={open.card.view.game}
-              document={documentFor(model, open.card)}
-              language={previewLanguage}
-            />
-          ) : null}
-        </OpenBlock>
-      </div>
-    </div>
+        )
+      }
+    >
+      <OpenBlock value={openBlock}>
+        {open.customBlock ? (
+          <AdminBlockPreview block={open.customBlock} draft={adminBlockDraft} language={previewLanguage} />
+        ) : open.card?.kind === "text" ? (
+          <ShortTextPreview
+            entry={open.card.text.entry}
+            path={open.card.text.path}
+            service={service}
+            colours={model.colours}
+            places={model.shared.places}
+            draft={model.draft[open.id]}
+            previews={open.card.text.previews}
+            language={previewLanguage}
+          />
+        ) : open.card ? (
+          <DocumentPreview
+            declaration={open.card.view.declaration}
+            game={open.card.view.game}
+            document={documentFor(model, open.card)}
+            language={previewLanguage}
+          />
+        ) : null}
+      </OpenBlock>
+    </WorkspacePreview>
   )
 }
 
@@ -183,13 +187,14 @@ export function TranslationsSaveBar({
   onJumpToError: () => void
   onSaveAndNext: () => void
   onDocSaveProblems?: (problems: readonly DocumentProblem[]) => void
-  onJumpToDocPart?: (path: PartPath) => void
+  onJumpToDocPart?: (problem: DocumentProblem) => void
   docSaveRef: RefObject<DocumentSaveHandle | null>
 }) {
   if (open.customBlock || !open.card) return null
   if (open.card.kind === "text") {
     return (
       <SaveBar
+        alwaysVisible
         scope={{ files: [TEXTS_FILE], label: t("steward.shell.page", { page: "translations" }) }}
         changes={openDraftCount}
         saving={model.save.isPending}
@@ -241,7 +246,7 @@ export function TranslationsSaveBar({
         onSaved={(sent, revision) => model.clearDocumentDraftIfUnchanged(open.id, sent, revision)}
         onSaveAndNext={onSaveAndNext}
         onSaveProblems={onDocSaveProblems}
-        onJumpToPart={onJumpToDocPart}
+        onJumpToProblem={onJumpToDocPart}
         saveHandleRef={docSaveRef}
       />
     )

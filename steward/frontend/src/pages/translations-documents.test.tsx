@@ -237,7 +237,7 @@ describe("an open document", { timeout: 15_000 }, () => {
     ).toBe("false")
     expect(unfold(editor)).toBeTruthy()
     expect(within(editor).getAllByLabelText("Required by the code").length).toBeGreaterThan(0)
-    expect(within(editor).queryByRole("button", { name: "Save" })).toBeNull()
+    expect(within(editor).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true)
   })
 
   it("edits both languages side by side and switches the docked preview with the language toggle", async () => {
@@ -344,9 +344,10 @@ describe("an open document", { timeout: 15_000 }, () => {
     draw(<Page />)
 
     const editor = await openContribution()
-    const card = screen.getByRole("article", { name: "Contribution" })
     fireEvent.change(unfold(editor), { target: { value: "Support" } })
-    const send = within(card).getByRole("button", { name: "Send to me in Discord" })
+    const send = within(previewPane()).getByRole<HTMLButtonElement>("button", { name: "Send to me in Discord" })
+    expect(send.disabled).toBe(true)
+    await waitFor(() => expect(send.disabled).toBe(false))
     fireEvent.click(send)
 
     await waitFor(() => expect(within(send).getByRole("status").textContent).toBe("Done"))
@@ -373,6 +374,24 @@ describe("an open document", { timeout: 15_000 }, () => {
     fireEvent.change(unfold(editor), { target: { value: "Support" } })
 
     expect((await within(editor).findAllByText("it draws 41 components, Discord draws 40")).length).toBeGreaterThan(0)
+    expect(within(editor).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true)
+  })
+
+  it("jumps from the docked footer to German inside a folded embed", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend(texts, undefined, {
+        documents: documents([contribution]),
+        render: rendered,
+        problems: () => [{ error: true, text: "German price is invalid", part: [0, 1], language: "de" }],
+      }),
+    )
+    draw(<Page />)
+    const editor = await openContribution()
+    const jump = await within(editor).findByRole("button", { name: "German price is invalid" })
+    fireEvent.click(jump)
+
+    expect(document.activeElement?.closest("[data-language]")?.getAttribute("data-language")).toBe("de")
     expect(within(editor).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true)
   })
 
@@ -430,16 +449,16 @@ describe("an open document", { timeout: 15_000 }, () => {
     )
     draw(<Page />)
 
-    const editor = await openContribution()
-    fireEvent.click(within(editor).getByRole("button", { name: "Versions" }))
-    // The newest save is live; the older one and the packaged one are offered.
-    expect(await within(editor).findByText("live")).toBeTruthy()
-    const restores = within(editor).getAllByRole("button", { name: "Restore" })
+    const card = await openItem("Contribution")
+    fireEvent.click(within(card).getByRole("button", { name: "Versions" }))
+    const history = await screen.findByRole("dialog", { name: "Versions" })
+    expect(await within(history).findByText("live")).toBeTruthy()
+    const restores = within(history).getAllByRole("button", { name: "Restore" })
     expect(restores).toHaveLength(2)
 
     fireEvent.click(restores[0])
     await waitFor(() => expect(saved).toEqual([older]))
-    fireEvent.click(within(editor).getAllByRole("button", { name: "Restore" })[1])
+    fireEvent.click(within(history).getAllByRole("button", { name: "Restore" })[1])
     await waitFor(() => expect(reset).toEqual(["discord/contribution"]))
   })
 
@@ -577,9 +596,11 @@ describe("an open document", { timeout: 15_000 }, () => {
     )
     draw(<Page />)
 
-    const card = await openItem("Tab footer")
-    expect(within(card).queryByRole("button", { name: "Send to me in Discord" })).toBeNull()
-    const show = within(card).getByRole("button", { name: "Show in game to my player" })
+    await openItem("Tab footer")
+    const preview = within(previewPane())
+    expect(preview.queryByRole("button", { name: "Send to me in Discord" })).toBeNull()
+    const show = preview.getByRole<HTMLButtonElement>("button", { name: "Show in game to my player" })
+    await waitFor(() => expect(show.disabled).toBe(false))
     fireEvent.click(show)
 
     await waitFor(() => expect(within(show).getByRole("status").textContent).toBe("Done"))

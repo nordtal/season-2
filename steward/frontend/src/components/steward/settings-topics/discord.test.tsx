@@ -135,6 +135,7 @@ describe("the Discord access topic", { timeout: 15_000 }, () => {
     draw(<DiscordAccessSettings title="Discord access" />)
 
     fireEvent.click(await screen.findByRole("radio", { name: /Français/ }))
+    expect(await screen.findByText("fr role")).toBeTruthy()
     fireEvent.click(await screen.findByRole("button", { name: "Remove Français" }))
     fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
 

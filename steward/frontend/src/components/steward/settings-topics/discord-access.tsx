@@ -95,14 +95,25 @@ export function DiscordAccessSettings({ title, focus }: TopicViewProps) {
               />
             </div>
             {!spoken.includes(current) ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 text-label">
+              <div className="flex flex-col gap-3 rounded-md border border-border p-3 text-label">
                 <span className="text-muted-foreground">
                   {t("steward.settings-kit.discord-extra-language", { language: languageName(current) })}
                 </span>
+                <dl className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
+                  {Object.entries(rows[index] ?? {})
+                    .filter(([key, value]) => key !== "tag" && value !== "")
+                    .map(([key, value]) => (
+                      <div key={key} className="flex min-w-0 flex-col gap-0.5">
+                        <dt className="text-caption text-muted-foreground">{access.node(at(key)).label}</dt>
+                        <dd className="wrap-anywhere">{value}</dd>
+                      </div>
+                    ))}
+                </dl>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="self-start"
                   disabled={disabled}
                   onClick={() =>
                     access.write(

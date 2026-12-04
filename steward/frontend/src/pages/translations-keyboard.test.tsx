@@ -384,6 +384,22 @@ function stubViewportWidth(width: number) {
 }
 
 describe("Round 5 closing review regressions", () => {
+  it("moves focus into the phone editor when Enter opens the selected row", async () => {
+    stubViewportWidth(390)
+    vi.stubGlobal(
+      "fetch",
+      backend(listing([text({ key: "a", name: "First", texts: { en: ["One"], de: ["one-de"] } })])),
+    )
+    draw(<Page />)
+
+    const row = await screen.findByRole("button", { name: "First" })
+    row.focus()
+    fireEvent.keyDown(row, { key: "Enter" })
+    const editor = await screen.findByRole("article", { name: "First" })
+    await waitFor(() => expect(editor.contains(document.activeElement)).toBe(true))
+    expect(document.activeElement?.getAttribute("role")).toBe("textbox")
+  })
+
   it("focuses the search field after / from phone Editor and Preview and after Escape from phone Editor", async () => {
     stubViewportWidth(390)
     vi.stubGlobal(

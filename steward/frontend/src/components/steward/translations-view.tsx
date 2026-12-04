@@ -317,21 +317,30 @@ export function TranslationsView({
     [collapsed, filteredItems, open, onState],
   )
 
-  const focusEditor = useCallback(() => {
+  const editorFocusPending = useRef(false)
+  const [, setEditorFocusRequest] = useState(0)
+  const focusEditorField = useCallback(() => {
     const pane = editorPaneRef.current
-    if (!pane) return
     const editable =
-      pane.querySelector<HTMLElement>(
+      pane?.querySelector<HTMLElement>(
         '[data-document-text-field="true"] [contenteditable="true"], [data-document-text-field="true"] textarea:not(:disabled)',
       ) ??
-      pane.querySelector<HTMLElement>(
+      pane?.querySelector<HTMLElement>(
         '[contenteditable="true"], textarea:not(:disabled), input:not(:disabled):not([type="color"])',
       )
-    if (editable) {
-      editable.focus()
-      setMobileScreen("EDITOR")
-    }
+    editable?.focus()
+    return editable !== null && editable !== undefined && document.activeElement === editable
   }, [])
+  const focusEditor = useCallback(() => {
+    setMobileScreen("EDITOR")
+    if (focusEditorField()) return
+    // A hidden phone pane refuses focus until the screen switch renders.
+    editorFocusPending.current = true
+    setEditorFocusRequest((request) => request + 1)
+  }, [focusEditorField])
+  useEffect(() => {
+    if (editorFocusPending.current && focusEditorField()) editorFocusPending.current = false
+  })
 
   // Remember the open item's filtered position so Save and next still advances to the successor if typing removes it from the active filter.
   const lastFilteredPosRef = useRef<{ openId: string; index: number; nextId: string | undefined } | null>(null)

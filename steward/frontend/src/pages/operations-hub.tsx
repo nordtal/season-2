@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from "react"
-import { useLocation, useNavigate, useParams, useSearch } from "@tanstack/react-router"
+import { useLocation, useParams, useSearch } from "@tanstack/react-router"
 
 import { PageHead } from "@/components/steward/page-head"
 import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
 import { RunsTable } from "@/components/steward/runs-table"
 import { UpdateScheduleSettings } from "@/components/steward/settings-topics/update-schedule"
-import { runKind } from "@/components/steward/status"
-import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { TabsContent } from "@/components/ui/tabs"
 import type { UpdateKind } from "@/lib/api.gen"
 import { listSearch, type ListSearch } from "@/lib/list-state"
@@ -60,10 +57,9 @@ export function operationsSearch(search: Record<string, unknown>): OperationsSea
 const STORAGE_ANCHORS = new Set(["update-schedule", "backup-settings"])
 
 export function OperationsHub() {
-  const { tab: searchTab, kind, google } = useSearch({ from: "/operations" })
+  const { tab: searchTab, google } = useSearch({ from: "/operations" })
   const hash = useLocation({ select: (location) => location.hash })
   const field = useRouteField()
-  const navigate = useNavigate({ from: "/operations" })
   const [restoreOpen, setRestoreOpen] = useState(false)
   const [restoreTarget, setRestoreTarget] = useState("")
   const storageRef = useRef<HTMLDivElement>(null)
@@ -175,26 +171,7 @@ export function OperationsHub() {
         <AvailableOperations />
       </TabsContent>
       <TabsContent value="runs" className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Label htmlFor="run-kind">{t("steward.updates.kind")}</Label>
-          <Select
-            value={kind ?? "all"}
-            onValueChange={(value) => void navigate({ search: operationsSearch({ tab: "runs", kind: value, google }) })}
-          >
-            <SelectTrigger id="run-kind">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t("steward.operations.all-kinds")}</SelectItem>
-              {KINDS.map((each) => (
-                <SelectItem key={each} value={each}>
-                  {runKind(each)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <RunsTable kind={kind} />
+        <RunsTable kinds={KINDS} />
       </TabsContent>
       <TabsContent value="backups">
         <BackupArchives

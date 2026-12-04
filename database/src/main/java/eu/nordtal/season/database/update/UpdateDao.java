@@ -104,15 +104,26 @@ interface UpdateDao {
     @SqlQuery(RUN + "ORDER BY id DESC LIMIT :limit")
     java.util.List<UpdateRequest> recent(@Bind("limit") int limit);
 
-    /** Returns newest runs filtered by optional kinds and exclusive upper id cursor. */
+    /** Returns matching runs ordered by id, beyond the exclusive cursor. */
     @SqlQuery(RUN + """
             WHERE (cast(:kinds AS text[]) IS NULL OR r.kind = ANY(cast(:kinds AS text[])))
-              AND (cast(:before AS bigint) IS NULL OR r.id < cast(:before AS bigint))
-            ORDER BY r.id DESC
+              AND (cast(:cursor AS bigint) IS NULL
+                   OR CASE WHEN :ascending THEN r.id > :cursor ELSE r.id < :cursor END)
+              AND (cast(:pattern AS text) IS NULL
+                   OR ('#' || r.id) ILIKE :pattern ESCAPE '!'
+                   OR r.kind ILIKE :pattern ESCAPE '!'
+                   OR r.status ILIKE :pattern ESCAPE '!'
+                   OR EXISTS (SELECT 1 FROM run_service s
+                              WHERE s.run = r.id AND s.named AND s.service ILIKE :pattern ESCAPE '!'))
+            ORDER BY CASE WHEN :ascending THEN r.id END ASC, r.id DESC
             LIMIT :limit
             """)
-    java.util.List<UpdateRequest> recentFiltered(
-            @Bind("kinds") String @Nullable [] kinds, @Bind("before") @Nullable Long before, @Bind("limit") int limit);
+    java.util.List<UpdateRequest> searchRuns(
+            @Bind("kinds") String @Nullable [] kinds,
+            @Bind("cursor") @Nullable Long cursor,
+            @Bind("pattern") @Nullable String pattern,
+            @Bind("ascending") boolean ascending,
+            @Bind("limit") int limit);
 
     /** Returns whether any run of {@code kind} was requested at or after {@code since}. */
     @SqlQuery("SELECT EXISTS (SELECT 1 FROM steward_inbox WHERE kind = :kind AND requested >= :since)")

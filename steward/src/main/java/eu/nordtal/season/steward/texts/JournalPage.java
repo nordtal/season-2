@@ -51,9 +51,6 @@ public interface JournalPage {
     @Name("Category")
     MessageRef kind(@Arg("kind") KindFilter kind);
 
-    @Name("All categories")
-    MessageRef allCategories();
-
     @Name("Time window filter")
     MessageRef windowFilter();
 

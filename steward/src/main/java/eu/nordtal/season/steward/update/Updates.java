@@ -67,7 +67,9 @@ public final class Updates {
         final int limit = QueryLimit.of(ctx, 20, 200);
         final Set<UpdateKind> kinds = parseKinds(ctx.queryParams("kind"));
         final @Nullable Long before = parseBefore(ctx.queryParam("before"));
-        final List<UpdateRequest> fetched = data.updates().recent(kinds, before, limit + 1);
+        final String search = ctx.queryParamAsClass("q", String.class).getOrDefault("");
+        final boolean ascending = "asc".equals(ctx.queryParam("dir"));
+        final List<UpdateRequest> fetched = data.updates().searchRuns(kinds, before, search, ascending, limit + 1);
         final boolean hasMore = fetched.size() > limit;
         final List<UpdateRequest> page = hasMore ? fetched.subList(0, limit) : fetched;
         if (hasMore && !page.isEmpty()) {

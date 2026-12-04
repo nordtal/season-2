@@ -6,16 +6,17 @@ import type { Me, Person } from "@/lib/api"
 import { count, dateTime } from "@/lib/format"
 import { Hint, StatusBadge, Tip } from "@/components/steward/status"
 import { span, t } from "@/lib/texts"
-import { useListState } from "@/lib/list-state"
+import { listSearch, useCursorRecovery, useListState } from "@/lib/list-state"
+import { useListReturn } from "@/lib/list-return"
 import { useNow } from "@/lib/use-now"
 import { cutOff } from "@/lib/utils"
 import { useMe, usePeoplePage } from "@/lib/queries"
 import { Entity } from "@/components/steward/entity"
 import { DataTable, type Column, type Sort } from "@/components/steward/data-table"
 import { FilterBar, FilterChoice, FilterMenu, FilterOption, SearchField } from "@/components/steward/filter-bar"
+import { ListPagination, ListPosition } from "@/components/steward/list-pagination"
 import { PageHead } from "@/components/steward/page-head"
 import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
-import { Button } from "@/components/ui/button"
 import { AccessBadge, LinkBadge, MemberBadge, PersonActions, RoleBadges, hasRole } from "@/pages/access-person"
 
 const PEOPLE_PAGE_SIZE = 20
@@ -23,6 +24,10 @@ const PEOPLE_PAGE_SIZE = 20
 /** The roster's switches, each a filter key in the URL beside `link`. */
 const SWITCHES = ["access", "admin", "supporter"] as const
 const PEOPLE_FILTERS = [...SWITCHES, "link"] as const
+
+export function accessSearch(raw: Record<string, unknown>) {
+  return listSearch(raw, PEOPLE_FILTERS)
+}
 
 const BY_SEEN: Sort = { key: "seen", descending: true }
 
@@ -59,6 +64,7 @@ function peopleColumns(
   now: number,
   openPaymentDeadlines: Record<string, string>,
   account?: Me,
+  returning?: ReturnType<typeof useListReturn>,
 ): Column<Person>[] {
   return [
     {
@@ -72,12 +78,22 @@ function peopleColumns(
       ),
       render: (person) => (
         <div className="flex min-w-0 max-w-person flex-col gap-1 py-1">
-          <PersonLink person={person} sessionName={account?.id === person.discordId ? account.name : undefined} />
+          <PersonLink
+            person={person}
+            sessionName={account?.id === person.discordId ? account.name : undefined}
+            returning={returning}
+          />
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 empty:hidden">
             {person.memberState !== "MEMBER" ? <MemberBadge state={person.memberState} /> : null}
             {!person.minecraftUuid && person.accessActive ? <LinkBadge person={person} /> : null}
             {openPaymentDeadlines[person.discordId] ? (
-              <Link to="/users/$id" params={{ id: person.discordId }} search={{ tab: "payments" }}>
+              <Link
+                to="/users/$id"
+                params={{ id: person.discordId }}
+                search={{ tab: "payments" }}
+                state={returning?.state}
+                onClick={(event) => returning?.onLink(person.discordId, event)}
+              >
                 {Date.parse(openPaymentDeadlines[person.discordId]) <= now ? (
                   <StatusBadge tone="warn">{t("steward.payments.overdue")}</StatusBadge>
                 ) : (
@@ -166,7 +182,15 @@ function peopleColumns(
 }
 
 /** The person as one element that opens their page. A name cut off by the width shows in full in the tip. */
-function PersonLink({ person, sessionName }: { person: Person; sessionName?: string }) {
+function PersonLink({
+  person,
+  sessionName,
+  returning,
+}: {
+  person: Person
+  sessionName?: string
+  returning?: ReturnType<typeof useListReturn>
+}) {
   const [cut, setCut] = useState(false)
   const cachedName = person.discordDisplayName || person.discordUsername
   const fallbackName = cachedName ? undefined : sessionName
@@ -185,6 +209,9 @@ function PersonLink({ person, sessionName }: { person: Person; sessionName?: str
       <Link
         to="/users/$id"
         params={{ id: person.discordId }}
+        data-list-row={person.discordId}
+        state={returning?.state}
+        onClick={(event) => returning?.onLink(person.discordId, event)}
         onPointerEnter={(event) => setCut(cutOff(event.currentTarget))}
         onFocus={(event) => setCut(cutOff(event.currentTarget))}
         className="flex min-w-0 max-w-full rounded-sm underline-offset-4 tap-target hover:underline"
@@ -226,13 +253,16 @@ export function AccessPage() {
     limit: PEOPLE_PAGE_SIZE,
   })
 
+  const { recovering, recovered } = useCursorRecovery(list, people)
+  const returning = useListReturn(!recovering && !people.isFetching && !people.isPlaceholderData)
+
   const toggle = (key: (typeof SWITCHES)[number]) => (pressed: boolean) => list.setFilter(key, pressed ? "1" : "")
 
   return (
     <div className="flex flex-col gap-6">
       <PageHead title={t("steward.people.title")} />
 
-      <div className="flex flex-col gap-3">
+      <div ref={returning.root} tabIndex={-1} className="flex flex-col gap-3">
         <FilterBar>
           <SearchField
             value={list.q}
@@ -242,7 +272,7 @@ export function AccessPage() {
             placeholder={t("steward.people.filter")}
             label={t("steward.people.filter-name")}
           />
-          <FilterMenu active={list.active}>
+          <FilterMenu active={list.active} onClear={list.clearFilters}>
             <div className="flex flex-col">
               <FilterOption
                 icon={TERM_ICON.grantAccess}
@@ -278,80 +308,64 @@ export function AccessPage() {
           </FilterMenu>
         </FilterBar>
 
-        <QueryState
-          query={people}
-          empty={{ title: t("steward.people.nobody") }}
-          isEmpty={(page) => !list.narrowed && page.total === 0}
-        >
-          {(page) => {
-            if (page === undefined) {
+        <ListPosition recovered={recovered} />
+        {recovering ? null : (
+          <QueryState
+            query={people}
+            empty={{ title: t("steward.people.nobody") }}
+            isEmpty={(page) => !list.narrowed && page.total === 0}
+          >
+            {(page) => {
+              if (page === undefined) {
+                return (
+                  <>
+                    <DataTable columns={peopleColumns({}, {}, now, {})} rows={undefined} rowKey={() => ""} />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <SkeletonText className="w-40 text-xs" />
+                    </div>
+                  </>
+                )
+              }
+              if (page.items.length === 0) {
+                return <Empty title={t("steward.people.no-match")} />
+              }
+              const from = pageIndex * PEOPLE_PAGE_SIZE + 1
+              const to = pageIndex * PEOPLE_PAGE_SIZE + page.items.length
+              const paged = pageIndex > 0 || page.next !== undefined
               return (
                 <>
-                  <DataTable columns={peopleColumns({}, {}, now, {})} rows={undefined} rowKey={() => ""} />
+                  <DataTable
+                    columns={peopleColumns(
+                      page.adminNames,
+                      page.revocableBranchSizes,
+                      now,
+                      page.openPaymentDeadlines ?? {},
+                      account,
+                      returning,
+                    )}
+                    rows={page.items}
+                    rowKey={(person) => person.discordId}
+                    onRowClick={(person) => {
+                      returning.mark(person.discordId)
+                      void navigate({ to: "/users/$id", params: { id: person.discordId }, state: returning.state })
+                    }}
+                    keyboard={{ searchRef }}
+                    sort={sort}
+                    onSortChange={list.setSort}
+                  />
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <SkeletonText className="w-40 text-xs" />
+                    <p className="text-xs text-muted-foreground tnum">
+                      {paged
+                        ? t("steward.people.range", { from, to, total: page.total })
+                        : t("steward.people.count", { count: page.total })}
+                    </p>
+                    <ListPagination list={list} next={page.next} waiting={people.isPlaceholderData} />
                   </div>
                 </>
               )
-            }
-            if (page.items.length === 0) {
-              return <Empty title={t("steward.people.no-match")} />
-            }
-            const from = pageIndex * PEOPLE_PAGE_SIZE + 1
-            const to = pageIndex * PEOPLE_PAGE_SIZE + page.items.length
-            const paged = pageIndex > 0 || page.next !== undefined
-            return (
-              <>
-                <DataTable
-                  columns={peopleColumns(
-                    page.adminNames,
-                    page.revocableBranchSizes,
-                    now,
-                    page.openPaymentDeadlines ?? {},
-                    account,
-                  )}
-                  rows={page.items}
-                  rowKey={(person) => person.discordId}
-                  onRowClick={(person) => navigate({ to: "/users/$id", params: { id: person.discordId } })}
-                  keyboard={{ searchRef }}
-                  sort={sort}
-                  onSortChange={list.setSort}
-                />
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs text-muted-foreground tnum">
-                    {paged
-                      ? t("steward.people.range", { from, to, total: page.total })
-                      : t("steward.people.count", { count: page.total })}
-                  </p>
-                  {paged ? (
-                    <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={pageIndex === 0}
-                        onClick={list.previousPage}
-                      >
-                        {t("steward.people.previous")}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={page.next === undefined}
-                        onClick={() => {
-                          if (page.next) list.nextPage(page.next)
-                        }}
-                      >
-                        {t("steward.people.next")}
-                      </Button>
-                    </div>
-                  ) : null}
-                </div>
-              </>
-            )
-          }}
-        </QueryState>
+            }}
+          </QueryState>
+        )}
       </div>
     </div>
   )

@@ -2,14 +2,14 @@ import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/
 
 import { NotFoundPage } from "@/app/not-found"
 import { Shell } from "@/app/shell"
-import { AccessPage } from "@/pages/access"
+import { AccessPage, accessSearch } from "@/pages/access"
 import { AccountPage } from "@/pages/account"
 import { AnnouncementsPage, announcementsSearch } from "@/pages/announcements"
 import { backupsSearch } from "@/pages/backups"
 import { JournalPage, journalSearch } from "@/pages/journal"
 import { NpcDetailPage, NpcsPage, npcsSearch } from "@/pages/npcs"
 import { OperationsHub, RunDetailPage, operationsSearch } from "@/pages/operations-hub"
-import { OverviewPage } from "@/pages/overview"
+import { OverviewPage, overviewSearch } from "@/pages/overview"
 import { PaymentsPage, paymentsSearch } from "@/pages/payments"
 import { PersonPage, personSearch } from "@/pages/person"
 import { NetworkPage, ServicePage, networkSearch, serviceSearch } from "@/pages/service"
@@ -26,7 +26,7 @@ const rootRoute = createRootRoute({
 })
 
 const routes = [
-  createRoute({ getParentRoute: () => rootRoute, path: "/", component: OverviewPage }),
+  createRoute({ getParentRoute: () => rootRoute, path: "/", component: OverviewPage, validateSearch: overviewSearch }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/journal",
@@ -65,7 +65,7 @@ const routes = [
     component: AnnouncementsPage,
     validateSearch: announcementsSearch,
   }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/users", component: AccessPage }),
+  createRoute({ getParentRoute: () => rootRoute, path: "/users", component: AccessPage, validateSearch: accessSearch }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/users/$id",

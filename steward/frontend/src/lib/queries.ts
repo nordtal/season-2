@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { UseQueryOptions } from "@tanstack/react-query"
 
 import {
@@ -304,28 +304,27 @@ export function useRuns(limit = 20, enabled = true) {
   })
 }
 
-/** Cursor-paginated runs query filtered by kinds on the server and paged by `X-Next-Cursor`. */
-export function usePagedRuns(kinds: readonly string[], pageSize: number, enabled = true) {
-  return useInfiniteQuery({
-    queryKey: keys.pagedRuns(pageSize, kinds),
-    initialPageParam: undefined as number | undefined,
-    queryFn: async ({ pageParam }) => {
-      const params = new URLSearchParams({ limit: String(pageSize) })
-      for (const kind of kinds) params.append("kind", kind)
-      if (pageParam !== undefined) params.set("before", String(pageParam))
-      let rawCursor: string | null = null
-      const data = await api<Run[]>(`/api/updates?${params.toString()}`, {
+/** Reads one search, order and cursor position of the Operations runs list. */
+export function useRunsPage(params: { kind: string; q: string; ascending: boolean; after?: string; limit: number }) {
+  return useQuery({
+    queryKey: keys.runsPage(params),
+    queryFn: async ({ signal }) => {
+      const query = new URLSearchParams({ limit: String(params.limit) })
+      if (params.kind) query.set("kind", params.kind)
+      if (params.q) query.set("q", params.q)
+      if (params.ascending) query.set("dir", "asc")
+      if (params.after !== undefined) query.set("before", params.after)
+      let next: string | undefined
+      const items = await api<Run[]>(`/api/updates?${query}`, {
+        signal,
         onHeaders: (headers) => {
-          rawCursor = headers.get("X-Next-Cursor")
+          next = headers.get("X-Next-Cursor") ?? undefined
         },
       })
-      const parsed = rawCursor ? Number(rawCursor) : Number.NaN
-      const nextCursor = Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
-      return { items: data, nextCursor }
+      return { items, next }
     },
-    getNextPageParam: (lastPage) => lastPage.nextCursor,
+    placeholderData: keepPreviousData,
     ...live("RUNS"),
-    enabled,
   })
 }
 

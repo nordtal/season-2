@@ -91,6 +91,9 @@ public interface Shell {
     @Name("List shortcut: search")
     MessageRef listSearch();
 
+    @Name("Returned to first list page")
+    MessageRef firstListPage();
+
     @Name("List shortcut: move")
     MessageRef listMove();
 

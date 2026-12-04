@@ -84,7 +84,4 @@ public interface UpdatesPage {
 
     @Name("More actions")
     MessageRef moreActions();
-
-    @Name("Load older runs")
-    MessageRef loadMore();
 }

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react"
+import { useListBack } from "@/lib/list-return"
 import { Link, useParams } from "@tanstack/react-router"
 import { ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CopyIcon, PencilSimpleIcon } from "@/components/ui/icons"
 import { cn } from "@/lib/utils"
@@ -79,6 +80,10 @@ function PersonView({ detail }: { detail: PersonDetail }) {
     available: person.minecraftUuid ? PERSON_TABS : PERSON_TABS.filter((each) => each !== "inventories"),
   })
   const payments = usePersonPayments(person.discordId)
+  const fromUsers = useListBack("/users")
+  const fromPayments = useListBack("/payments")
+  const back = fromPayments.search === undefined ? fromUsers : fromPayments
+  const backPath = fromPayments.search === undefined ? "/users" : "/payments"
 
   function copyDiscordId() {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
@@ -94,7 +99,12 @@ function PersonView({ detail }: { detail: PersonDetail }) {
         title={personName(person)}
         back={
           <Button asChild variant="ghost" size="icon-sm">
-            <Link to="/users" aria-label={t("steward.people.back")}>
+            <Link
+              to={backPath}
+              search={back.search}
+              onClick={back.onClick}
+              aria-label={t(backPath === "/users" ? "steward.people.back" : "steward.payments.title")}
+            >
               <ArrowLeftIcon aria-hidden />
             </Link>
           </Button>

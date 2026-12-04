@@ -112,4 +112,23 @@ describe("useListState", () => {
     await screen.findByText("|name|false|0")
     expect(history.location.search).toBe("")
   })
+
+  it("clears facets without losing a pending search", async () => {
+    const { history } = draw("/list?q=old&world=end&sort=-name&after=c2")
+    await screen.findByText("typed:old|settled:old|after:c2")
+    act(() => seen.state?.setQ("new"))
+    act(() => seen.state?.clearFilters())
+    await waitFor(() => expect(history.location.search).toBe("?q=new&sort=-name"))
+  })
+
+  it("clears a pending and committed search immediately, keeping facets and order", async () => {
+    const { history } = draw("/list?q=old&world=end&sort=-name&after=c2")
+    await screen.findByText("typed:old|settled:old|after:c2")
+    act(() => seen.state?.setQ("new"))
+    act(() => seen.state?.setQ(""))
+    expect(history.location.search).toBe("?world=end&sort=-name")
+    await screen.findByText("typed:|settled:|after:")
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(history.location.search).toBe("?world=end&sort=-name")
+  })
 })

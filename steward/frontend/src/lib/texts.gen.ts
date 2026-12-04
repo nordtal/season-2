@@ -3328,6 +3328,7 @@ export type TextArgs = {
     id: Arg["text"]
   }
   "steward.shell.environment-settings": Record<string, never>
+  "steward.shell.expand-navigation": Record<string, never>
   "steward.shell.gate": Record<string, never>
   "steward.shell.go-to": {
     page: Arg["text"]
@@ -3365,6 +3366,7 @@ export type TextArgs = {
   "steward.shell.sign-out": Record<string, never>
   "steward.shell.skip-to-content": Record<string, never>
   "steward.shell.steward": Record<string, never>
+  "steward.shell.steward-overview": Record<string, never>
   "steward.shell.still-reading": Record<string, never>
   "steward.shell.stuck": Record<string, never>
   "steward.shell.unknown": Record<string, never>

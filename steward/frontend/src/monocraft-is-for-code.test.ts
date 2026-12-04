@@ -13,7 +13,6 @@ const SOURCE = path.dirname(fileURLToPath(import.meta.url))
  */
 const ALLOWED = new Map<string, { count: number; reason: string }>([
   ["app/authenticator-app.tsx", { count: 2, reason: "TOTP secret and verification code" }],
-  ["app/user-menu.tsx", { count: 1, reason: "Discord snowflake identifier" }],
   ["components/steward/building-block-panels.tsx", { count: 1, reason: "building block key reference" }],
   ["components/steward/building-blocks.tsx", { count: 5, reason: "building block key, parameter name and reference" }],
   ["components/steward/code-editor.tsx", { count: 1, reason: "YAML and JSON configuration files" }],

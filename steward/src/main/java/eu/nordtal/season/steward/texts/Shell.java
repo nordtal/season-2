@@ -13,6 +13,9 @@ public interface Shell {
     @Name("Steward")
     MessageRef steward();
 
+    @Name("Steward overview")
+    MessageRef stewardOverview();
+
     @Name("Version")
     MessageRef version(@Arg("version") @Example("0.57.0") String version);
 
@@ -27,6 +30,9 @@ public interface Shell {
 
     @Name("Navigation")
     MessageRef navigation();
+
+    @Name("Expand navigation")
+    MessageRef expandNavigation();
 
     @Name("Close navigation")
     MessageRef closeNavigation();

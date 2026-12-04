@@ -10,7 +10,7 @@ import type { Me } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { t } from "@/lib/texts"
-import { NO_VALUE } from "@/lib/format"
+import { cn } from "@/lib/utils"
 
 /** Ends the current session and returns to the sign-in screen. */
 export async function signOutSession(): Promise<void> {
@@ -68,11 +68,11 @@ export function StepUpHolding({ until }: { until: string | undefined }) {
 export function UserMenu({
   me,
   align = "end",
-  plain,
+  showName,
 }: {
   me: Me | undefined
   align?: "start" | "end"
-  plain?: boolean
+  showName?: boolean
 }) {
   const [open, setOpen] = useState(false)
 
@@ -82,21 +82,24 @@ export function UserMenu({
         <button
           type="button"
           aria-label={me?.name ? t("steward.shell.account-of", { name: me.name }) : t("steward.shell.account")}
-          className={`flex size-control shrink-0 items-center justify-center rounded-full transition-colors duration-150 ease-out focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${plain ? "hover:opacity-80" : "border border-border bg-card hover:border-input focus-visible:border-ring"}`}
+          className={cn(
+            "flex min-h-control shrink-0 items-center rounded-md transition-colors duration-150 ease-out hover:bg-control focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+            showName ? "w-full min-w-0 gap-2 px-1.5 py-1 text-left" : "size-control justify-center",
+          )}
         >
           <UserAvatar me={me} url={me?.discordAvatarUrl} className="size-8" />
+          {showName ? (
+            <span className="min-w-0 truncate text-label text-foreground">
+              {me?.name ?? t("steward.shell.account")}
+            </span>
+          ) : null}
         </button>
       </PopoverTrigger>
 
       <PopoverContent align={align} className="flex w-72 flex-col gap-3">
         <div className="flex items-center gap-2">
           <UserAvatar me={me} url={me?.discordAvatarUrl} className="size-8" />
-          <div className="flex min-w-0 flex-col">
-            <span className="truncate text-sm font-medium">{me?.name ?? t("steward.shell.unknown")}</span>
-            <span className="truncate font-mono text-xs text-muted-foreground">
-              {t("steward.shell.discord", { id: me?.id ?? NO_VALUE })}
-            </span>
-          </div>
+          <span className="min-w-0 truncate text-sm font-medium">{me?.name ?? t("steward.shell.account")}</span>
         </div>
 
         <StepUpHolding until={me?.stepUpUntil} />

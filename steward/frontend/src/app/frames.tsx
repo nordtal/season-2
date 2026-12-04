@@ -118,27 +118,38 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
   const overlayExpanded = compact && shown
   const asideRef = useRef<HTMLElement>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
+  const railBrandRef = useRef<HTMLButtonElement>(null)
+  const overviewBrandRef = useRef<HTMLAnchorElement>(null)
+  const brandOwnsNextFocus = useRef(false)
   const previousFocusRef = useRef<HTMLElement | null>(null)
   const wasOverlayExpandedRef = useRef(false)
 
+  const toggleFromSidebar = () => {
+    brandOwnsNextFocus.current = true
+    toggle()
+  }
+
   useEffect(() => {
+    const moveToBrand = brandOwnsNextFocus.current
+    brandOwnsNextFocus.current = false
+    const active = document.activeElement
+    const focusInSidebar = asideRef.current?.contains(active)
+
     if (overlayExpanded && !wasOverlayExpandedRef.current) {
-      const active = document.activeElement
-      previousFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null
-      if (!asideRef.current?.contains(active)) {
-        toggleRef.current?.focus()
-      }
+      previousFocusRef.current =
+        !moveToBrand && active instanceof HTMLElement && active !== document.body ? active : null
+      if (!moveToBrand && !focusInSidebar) toggleRef.current?.focus()
     } else if (!overlayExpanded && wasOverlayExpandedRef.current) {
       const previous = previousFocusRef.current
       previousFocusRef.current = null
-      if (previous && previous.isConnected) {
-        previous.focus()
-      } else {
-        toggleRef.current?.focus()
+      if (!moveToBrand && (focusInSidebar || active === document.body)) {
+        if (previous?.isConnected) previous.focus()
+        else (collapsed ? railBrandRef.current : overviewBrandRef.current)?.focus()
       }
     }
+    if (moveToBrand) (collapsed ? railBrandRef.current : overviewBrandRef.current)?.focus()
     wasOverlayExpandedRef.current = overlayExpanded
-  }, [overlayExpanded])
+  }, [collapsed, overlayExpanded])
 
   return (
     <>
@@ -164,16 +175,16 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
             collapsed ? "flex-col gap-1 px-2 pt-3 pb-2" : "justify-between gap-1 px-3 pt-3 pb-2",
           )}
         >
-          <Brand collapsed={collapsed} />
+          {collapsed ? (
+            <RailBrand buttonRef={railBrandRef} onExpand={toggleFromSidebar} />
+          ) : (
+            <OverviewBrand linkRef={overviewBrandRef} onFollow={follow} />
+          )}
           <div className={cn("flex shrink-0 items-center gap-0.5", collapsed && "flex-col")}>
             <SearchButton side={collapsed ? "right" : undefined} />
-            <NavToggle
-              shown={shown}
-              onToggle={toggle}
-              glyph="panel"
-              side={collapsed ? "right" : undefined}
-              buttonRef={toggleRef}
-            />
+            {collapsed ? null : (
+              <NavToggle shown={shown} onToggle={toggleFromSidebar} glyph="panel" buttonRef={toggleRef} />
+            )}
           </div>
         </div>
 
@@ -185,14 +196,11 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
 
         <div
           className={cn(
-            "flex shrink-0 items-center border-t border-sidebar-border py-2",
-            collapsed ? "justify-center px-2" : "justify-between gap-2 px-3",
+            "flex shrink-0 justify-center border-t border-sidebar-border py-2",
+            collapsed ? "px-2" : "px-3",
           )}
         >
-          <UserMenu me={me} align="start" plain />
-          {collapsed ? null : (
-            <span className="min-w-0 flex-1 truncate text-label text-muted-foreground">{me.name}</span>
-          )}
+          <UserMenu me={me} align="start" showName={!collapsed} />
         </div>
       </aside>
 
@@ -257,7 +265,7 @@ function PhoneFrame({ me, nav }: { me: Me; nav: Nav }) {
           </button>
           <span ref={setSlot} className="contents" />
           <SearchButton />
-          <UserMenu me={me} plain />
+          <UserMenu me={me} />
         </div>
       </div>
     </div>
@@ -415,25 +423,43 @@ function NavToggle({
   )
 }
 
-function Brand({ collapsed }: { collapsed: boolean }) {
-  const link = (
-    <Link
-      to="/"
-      aria-label={collapsed ? t("steward.shell.steward") : undefined}
-      className={cn(
-        "flex h-control min-w-0 shrink-0 items-center gap-2 rounded-md text-body font-semibold tracking-tight text-foreground transition-colors duration-150 ease-out hover:text-primary-text focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-        collapsed ? "size-control justify-center" : "px-1",
-      )}
+function RailBrand({ buttonRef, onExpand }: { buttonRef: Ref<HTMLButtonElement>; onExpand: () => void }) {
+  const label = t("steward.shell.expand-navigation")
+  return (
+    <Hint
+      side="right"
+      tip={
+        <span className="inline-flex items-center gap-1.5">
+          <span>{label}</span>
+          <ShortcutKeys keys="Mod+B" />
+        </span>
+      }
     >
-      <BrandFace version={!collapsed} collapsed={collapsed} />
-    </Link>
-  )
-  return collapsed ? (
-    <Hint tip={t("steward.shell.steward")} side="right">
-      {link}
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-label={label}
+        aria-expanded={false}
+        onClick={onExpand}
+        className={CONTROL}
+      >
+        <BrandFace version={false} collapsed />
+      </button>
     </Hint>
-  ) : (
-    link
+  )
+}
+
+function OverviewBrand({ linkRef, onFollow }: { linkRef: Ref<HTMLAnchorElement>; onFollow: () => void }) {
+  return (
+    <Link
+      ref={linkRef}
+      to="/"
+      aria-label={t("steward.shell.steward-overview")}
+      onClick={onFollow}
+      className="flex h-control min-w-0 items-center gap-2 rounded-md px-1 text-body font-semibold tracking-tight text-foreground transition-colors duration-150 ease-out hover:text-primary-text focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+    >
+      <BrandFace version />
+    </Link>
   )
 }
 

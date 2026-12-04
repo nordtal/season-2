@@ -81,8 +81,7 @@ public interface OverviewPage {
     MessageRef healthyTip(@Arg("at") @Example("2026-11-13T17:00:00Z") Instant at);
 
     @Name("Gate tip")
-    MessageRef gateTip(
-            @Arg("gate") GateWord gate, @Arg("at") @Example("2026-11-13T17:00:00Z") Instant at);
+    MessageRef gateTip(@Arg("gate") GateWord gate, @Arg("at") @Example("2026-11-13T17:00:00Z") Instant at);
 
     /** The effective gate as Overview names it. */
     enum GateWord {

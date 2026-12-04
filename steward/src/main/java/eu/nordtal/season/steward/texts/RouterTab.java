@@ -39,7 +39,6 @@ public interface RouterTab {
     @Name("Switch waiting")
     MessageRef switchWaiting(@Arg("server") @Example("SMP") String server);
 
-
     @Name("Admins go to")
     MessageRef adminsTo(@Arg("server") @Example("SMP") String server);
 
@@ -52,10 +51,8 @@ public interface RouterTab {
     @Name("No access without a period")
     MessageRef noAccess();
 
-
     @Name("Online in the waiting room")
     MessageRef inWaitingRoom(@Arg("count") @Example("3") int count);
-
 
     @Name("Nobody online")
     MessageRef nobody();
@@ -71,7 +68,6 @@ public interface RouterTab {
 
     @Name("Not set")
     MessageRef notSet();
-
 
     @Name("Set launch date")
     MessageRef setLaunchDate();
@@ -108,10 +104,6 @@ public interface RouterTab {
 
     @Name("Waiting room tip")
     MessageRef waitingRoomTip();
-
-
-
-
 
     @Name("Last on")
     MessageRef lastOn();

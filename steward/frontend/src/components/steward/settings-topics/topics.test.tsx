@@ -538,7 +538,7 @@ describe("the Season topic", () => {
     draw(<SeasonSettings title="Season" />)
 
     const input = await screen.findByPlaceholderText("New entry")
-    const list = screen.getByRole("list", { name: /allowlist/i })
+    const list = screen.getByRole("list", { name: /commands available to players/i })
     expect(within(list).getByText("a-long-command").classList.contains("truncate")).toBe(false)
     fireEvent.change(input, { target: { value: "/A-LONG-COMMAND" } })
     fireEvent.keyDown(input, { key: "Enter" })

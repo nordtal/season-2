@@ -3082,6 +3082,7 @@ export type TextArgs = {
     name: Arg["text"]
   }
   "steward.settings-kit.duplicate-entry": Record<string, never>
+  "steward.settings-kit.empty-entry": Record<string, never>
   "steward.settings-kit.english-default": Record<string, never>
   "steward.settings-kit.environment": Record<string, never>
   "steward.settings-kit.environment-agent": Record<string, never>
@@ -3222,6 +3223,7 @@ export type TextArgs = {
   "steward.settings-kit.topic-steward-web": Record<string, never>
   "steward.settings-kit.topic-wheel": Record<string, never>
   "steward.settings-kit.topic-worlds": Record<string, never>
+  "steward.settings-kit.unfinished-entry": Record<string, never>
   "steward.settings-kit.unit-aura": Record<string, never>
   "steward.settings-kit.unit-blocks": Record<string, never>
   "steward.settings-kit.unit-blocks-per-hour": Record<string, never>

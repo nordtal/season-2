@@ -1,4 +1,4 @@
-import { use, useEffect, useRef, useState, type ReactNode } from "react"
+import { use, useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { ColourControl } from "@/components/steward/colour-control"
 import { Field, type FieldWidth } from "@/components/steward/field"
@@ -552,12 +552,15 @@ export function StringListSetting<G extends GroupId>({
   const field = useField(group, path)
   const held = group.read(path)
   const values = Array.isArray(held) ? held.filter((item): item is string => typeof item === "string") : []
+  const { unread } = group
+  const pendingOf = useCallback((problem: string | null) => unread(path, problem), [unread, path])
   return (
     <Shell group={group} path={path} {...field} width={width} className={className}>
       <StringListInput
         id={field.id}
         label={field.node.label}
         normalize={normalize}
+        onPending={pendingOf}
         values={values}
         disabled={field.disabled}
         invalid={field.error !== undefined}

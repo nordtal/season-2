@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { PlusIcon, XIcon } from "@/components/ui/icons"
@@ -15,6 +15,7 @@ export function StringListInput({
   invalid,
   normalize = (text) => text.trim(),
   onChange,
+  onPending,
   "aria-describedby": describedBy,
 }: {
   id: string
@@ -24,15 +25,41 @@ export function StringListInput({
   invalid: boolean
   normalize?: (text: string) => string
   onChange: (values: string[]) => void
+  /** Reports text typed but not yet added, so the form can refuse to save past it. */
+  onPending?: (problem: string | null) => void
   "aria-describedby"?: string
 }) {
   const [draft, setDraft] = useState("")
   const [duplicate, setDuplicate] = useState(-1)
+  const [empty, setEmpty] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLUListElement>(null)
   const entry = normalize(draft)
-  const problemId = duplicate === -1 ? undefined : `${id}-duplicate`
+  const problem =
+    duplicate !== -1 ? t("steward.settings-kit.duplicate-entry") : empty ? t("steward.settings-kit.empty-entry") : null
+  const problemId = problem === null ? undefined : `${id}-problem`
+  const pending = draft.trim() !== ""
+  useEffect(() => {
+    onPending?.(pending ? t("steward.settings-kit.unfinished-entry") : null)
+  }, [pending, onPending])
+  useEffect(() => () => onPending?.(null), [onPending])
+  // Removal keys every later chip anew, so focus moves to the next removal only once the list has rendered.
+  const refocus = useRef<number | null>(null)
+  useEffect(() => {
+    const at = refocus.current
+    if (at === null) return
+    refocus.current = null
+    const removals = list.current?.querySelectorAll<HTMLButtonElement>("li button") ?? []
+    const next = removals[Math.min(at, removals.length - 1)]
+    if (next) next.focus()
+    else input.current?.focus()
+  })
   const commit = () => {
-    if (entry === "") return
+    if (entry === "") {
+      setEmpty(draft.trim() !== "")
+      input.current?.focus()
+      return
+    }
     const index = values.findIndex((value) => normalize(value) === entry)
     if (index === -1) {
       onChange([...values, entry])
@@ -46,7 +73,7 @@ export function StringListInput({
     <div className="min-w-0">
       <div className="flex min-w-0 flex-wrap items-center gap-1.5 rounded-lg border border-input bg-control p-1.5">
         {values.length > 0 ? (
-          <ul role="list" aria-label={label} className="contents">
+          <ul ref={list} role="list" aria-label={label} className="contents">
             {values.map((value, index) => (
               <li
                 key={`${value}-${index}`}
@@ -63,7 +90,7 @@ export function StringListInput({
                   disabled={disabled}
                   aria-label={t("steward.form.remove-named", { name: value })}
                   onClick={() => {
-                    input.current?.focus()
+                    refocus.current = index
                     onChange(values.filter((_, at) => at !== index))
                     setDuplicate(-1)
                   }}
@@ -83,12 +110,13 @@ export function StringListInput({
             disabled={disabled}
             autoComplete="off"
             spellCheck={false}
-            aria-invalid={invalid || duplicate !== -1}
+            aria-invalid={invalid || problem !== null}
             aria-describedby={[describedBy, problemId].filter(Boolean).join(" ") || undefined}
             className="flex-1 border-transparent"
             onChange={(event) => {
               setDraft(event.target.value)
               setDuplicate(-1)
+              setEmpty(false)
             }}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.nativeEvent.isComposing) {
@@ -97,15 +125,15 @@ export function StringListInput({
               }
             }}
           />
-          <Button type="button" variant="ghost" size="sm" disabled={disabled || entry === ""} onClick={commit}>
+          <Button type="button" variant="ghost" size="sm" disabled={disabled || !pending} onClick={commit}>
             <PlusIcon aria-hidden />
             {t("steward.settings.add")}
           </Button>
         </div>
       </div>
-      {duplicate === -1 ? null : (
+      {problem === null ? null : (
         <p id={problemId} role="alert" className="mt-1 text-caption text-destructive">
-          {t("steward.settings-kit.duplicate-entry")}
+          {problem}
         </p>
       )}
     </div>

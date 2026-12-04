@@ -120,6 +120,12 @@ public interface SettingsKit {
     @Name("Duplicate list entry")
     MessageRef duplicateEntry();
 
+    @Name("Empty list entry")
+    MessageRef emptyEntry();
+
+    @Name("Unfinished list entry")
+    MessageRef unfinishedEntry();
+
     @Name("Restart band")
     MessageRef restartBand(@Arg("service") @Example("SMP") String service);
 

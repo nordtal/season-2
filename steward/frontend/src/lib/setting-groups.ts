@@ -203,3 +203,8 @@ export function leafOf(schema: SettingNode, path: string): string {
 export function fieldId(group: string, path: string): string {
   return `${group}:${path}`
 }
+
+/** The draft store file that keeps list entries typed but not yet added in a group, keyed by the list's path. */
+export function entryFile(group: string): string {
+  return `entry:${group}`
+}

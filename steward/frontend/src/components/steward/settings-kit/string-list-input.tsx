@@ -15,6 +15,8 @@ export function StringListInput({
   invalid,
   normalize = (text) => text.trim(),
   onChange,
+  text,
+  onText,
   onPending,
   "aria-describedby": describedBy,
 }: {
@@ -25,20 +27,30 @@ export function StringListInput({
   invalid: boolean
   normalize?: (text: string) => string
   onChange: (values: string[]) => void
+  /** The entry typed but not yet added, when the caller keeps it beyond this input's life. */
+  text?: string
+  onText?: (text: string) => void
   /** Reports text typed but not yet added, so the form can refuse to save past it. */
   onPending?: (problem: string | null) => void
   "aria-describedby"?: string
 }) {
-  const [draft, setDraft] = useState("")
+  const [ownText, setOwnText] = useState("")
+  const draft = text ?? ownText
+  const setDraft = onText ?? setOwnText
   const [duplicate, setDuplicate] = useState(-1)
   const [empty, setEmpty] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLUListElement>(null)
+  const pending = draft.trim() !== ""
+  // A caller that clears the text, such as Discard, also clears the problem that text raised.
+  if (!pending && (duplicate !== -1 || empty)) {
+    setDuplicate(-1)
+    setEmpty(false)
+  }
   const entry = normalize(draft)
   const problem =
     duplicate !== -1 ? t("steward.settings-kit.duplicate-entry") : empty ? t("steward.settings-kit.empty-entry") : null
   const problemId = problem === null ? undefined : `${id}-problem`
-  const pending = draft.trim() !== ""
   useEffect(() => {
     onPending?.(pending ? t("steward.settings-kit.unfinished-entry") : null)
   }, [pending, onPending])

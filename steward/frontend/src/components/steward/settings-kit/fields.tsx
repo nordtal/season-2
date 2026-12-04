@@ -10,7 +10,16 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { fieldId, isJson, sameJson, type GroupId, type PathsOf, type SettingNode } from "@/lib/setting-groups"
+import {
+  entryFile,
+  fieldId,
+  isJson,
+  sameJson,
+  type GroupId,
+  type PathsOf,
+  type SettingNode,
+} from "@/lib/setting-groups"
+import { setDraftValue, useDraft } from "@/lib/drafts"
 import type { Json } from "@/lib/setting-rules"
 import type { SettingGroupState } from "@/lib/use-setting-group"
 import { choice, t } from "@/lib/texts"
@@ -541,6 +550,10 @@ export function ColourSetting<G extends GroupId>({
   )
 }
 
+function isTextRecord(value: unknown): value is Record<string, string> {
+  return typeof value === "object" && value !== null && Object.values(value).every((item) => typeof item === "string")
+}
+
 /** A list of plain strings edited as chips with an inline add input. */
 export function StringListSetting<G extends GroupId>({
   group,
@@ -554,12 +567,16 @@ export function StringListSetting<G extends GroupId>({
   const values = Array.isArray(held) ? held.filter((item): item is string => typeof item === "string") : []
   const { unread } = group
   const pendingOf = useCallback((problem: string | null) => unread(path, problem), [unread, path])
+  const entries = entryFile(group.id)
+  const typed = useDraft(entries, isTextRecord)[path] ?? ""
   return (
     <Shell group={group} path={path} {...field} width={width} className={className}>
       <StringListInput
         id={field.id}
         label={field.node.label}
         normalize={normalize}
+        text={typed}
+        onText={(next) => setDraftValue(entries, path, next.trim() === "" ? undefined : next)}
         onPending={pendingOf}
         values={values}
         disabled={field.disabled}

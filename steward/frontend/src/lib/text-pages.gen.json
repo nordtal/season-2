@@ -1513,7 +1513,7 @@
     "steward.settings-kit.topic-steward-web": ["every"],
     "steward.settings-kit.topic-wheel": ["every"],
     "steward.settings-kit.topic-worlds": ["every"],
-    "steward.settings-kit.unfinished-entry": ["network","services","system"],
+    "steward.settings-kit.unfinished-entry": ["journal","network","services","npcs","payments","operations","system"],
     "steward.settings-kit.unit-aura": ["network","services","system"],
     "steward.settings-kit.unit-blocks": ["network","services","npcs","system"],
     "steward.settings-kit.unit-blocks-per-hour": ["network","services","system"],

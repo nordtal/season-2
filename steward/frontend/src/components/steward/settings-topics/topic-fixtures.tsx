@@ -9,7 +9,7 @@ import type { GameData, GlyphInfo, PackStatus } from "@/lib/api"
 import { clearDraft } from "@/lib/drafts"
 import { configSaved } from "@/lib/query-fixtures"
 import { documentOf } from "@/lib/setting-fixtures"
-import { GROUP_IDS, isGroupId, isJsonObject, type GroupId } from "@/lib/setting-groups"
+import { entryFile, GROUP_IDS, isGroupId, isJsonObject, type GroupId } from "@/lib/setting-groups"
 import type { JsonObject } from "@/lib/setting-rules"
 
 export function json(body: unknown, status = 200): Response {
@@ -163,6 +163,9 @@ export function changesOf(puts: { group: string; body: unknown }[], group: strin
 /** Unmounts the topic, drops every draft it left and restores `fetch`. */
 export function resetTopics() {
   cleanup()
-  for (const id of GROUP_IDS) clearDraft(id)
+  for (const id of GROUP_IDS) {
+    clearDraft(id)
+    clearDraft(entryFile(id))
+  }
   vi.unstubAllGlobals()
 }

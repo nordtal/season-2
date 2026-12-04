@@ -5,9 +5,9 @@ import { EmptyState } from "@/components/steward/empty-state"
 import { Failure, SkeletonText } from "@/components/steward/query-state"
 import { RecreateButton } from "@/components/steward/recreate"
 import { SaveBar } from "@/components/steward/save-bar"
+import { PINNED } from "@/components/steward/settings-view"
 import { RestartHoistedContext } from "@/components/steward/settings-kit/restart-context"
 import { Badge } from "@/components/ui/badge"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import { announceSave } from "@/lib/announce-save"
 import { onFieldJump } from "@/lib/field-jump"
 import { markRestartPending } from "@/lib/restart-pending"
@@ -15,7 +15,16 @@ import { ApiError, errorMessage, type ConfigDocument, type ConfigGroupSaveReques
 import { clearDraft, clearSavedDraft, draftRevision, useAllDrafts } from "@/lib/drafts"
 import { configDocumentOptions, useSaveConfigBatch } from "@/lib/queries-settings"
 import { keys } from "@/lib/query-keys"
-import { fieldId, isGroupId, isJson, put, settingEditValue, settingGroup, valuesOf } from "@/lib/setting-groups"
+import {
+  entryFile,
+  fieldId,
+  isGroupId,
+  isJson,
+  put,
+  settingEditValue,
+  settingGroup,
+  valuesOf,
+} from "@/lib/setting-groups"
 import { breaches, breachesById, refusalOf, worded } from "@/lib/setting-rules"
 import { topicOfField, type SettingsTopic, type TopicId } from "@/lib/settings-registry"
 import { combined, type SavableGroup } from "@/lib/use-setting-group"
@@ -100,7 +109,7 @@ export function SettingsWorkspace({
   groups: SavableGroup[]
   /** The id of the control a link opened this topic for. */
   focus?: string
-  /** A workspace such as a plan fills the frame and scrolls its own panes. A form scrolls as one. */
+  /** A workspace such as a plan fills a viewport-high frame and scrolls its own panes. A form scrolls with the page. */
   fill?: boolean
   /** Renders in-flow without the fixed-height split-pane frame or inner scroll area, for scrolling pages. */
   embedded?: boolean
@@ -144,6 +153,20 @@ export function SettingsWorkspace({
       let topicDirty = false
       for (const groupId of Object.keys(topic.fields)) {
         // A group that several homes share counts here only with the fields this topic owns.
+        if (firstError === null) {
+          // A list entry typed but not added stays in its input, so Save must not pass it by, even when no input mounts.
+          const typed = Object.entries(ownedDraft(topic, groupId, allDrafts.get(entryFile(groupId)))).find(
+            ([, text]) => typeof text === "string" && text.trim() !== "",
+          )?.[0]
+          if (typed !== undefined) {
+            firstError = {
+              message: t("steward.settings-kit.unfinished-entry"),
+              topicId: topic.id,
+              topicTitle: t(topic.title),
+              controlId: fieldId(groupId, typed),
+            }
+          }
+        }
         const held = ownedDraft(topic, groupId, allDrafts.get(groupId))
         const count = Object.keys(held).length
         if (count === 0) continue
@@ -189,6 +212,13 @@ export function SettingsWorkspace({
     setSaveAllError(null)
     draft.discard()
     for (const item of crossTopic.otherGroups) clearDraft(item.groupId, new Set(Object.keys(item.draft)))
+    for (const topic of serviceTopics) {
+      for (const groupId of Object.keys(topic.fields)) {
+        if (currentGroupIds.has(groupId)) continue
+        const typed = ownedDraft(topic, groupId, allDrafts.get(entryFile(groupId)))
+        clearDraft(entryFile(groupId), new Set(Object.keys(typed)))
+      }
+    }
   }
 
   const saveAll = async () => {
@@ -325,9 +355,7 @@ export function SettingsWorkspace({
   ) : embedded ? (
     <div className="flex flex-col gap-6 p-4">{content}</div>
   ) : (
-    <ScrollArea className="min-h-0 flex-1">
-      <div className="flex flex-col gap-8 p-4">{content}</div>
-    </ScrollArea>
+    <div className="flex flex-col gap-8 p-4">{content}</div>
   )
 
   const blockingError =
@@ -349,7 +377,7 @@ export function SettingsWorkspace({
       className={cn(
         "flex min-w-0 flex-col overflow-clip bg-background",
         embedded && !hideHeader && "rounded-lg border border-border",
-        !embedded && "lg:h-settings-workspace lg:min-h-96",
+        fill && !embedded && "lg:h-settings-workspace lg:min-h-96",
       )}
     >
       {hideHeader ? null : (
@@ -410,7 +438,7 @@ export function SettingsWorkspace({
         onSave={() => void saveAll()}
         saveLabel={hasCrossTopic ? t("steward.form.save-all") : undefined}
         discardLabel={hasCrossTopic ? t("steward.form.discard-all") : undefined}
-        className={embedded ? undefined : "max-lg:sticky max-lg:bottom-0 max-lg:z-20"}
+        className={embedded ? undefined : fill ? "max-lg:sticky max-lg:bottom-0 max-lg:z-20" : PINNED}
       />
     </section>
   )

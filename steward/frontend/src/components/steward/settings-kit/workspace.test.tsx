@@ -147,7 +147,7 @@ function drawWithOffTopicDraft(queryClient: QueryClient) {
 }
 
 describe("SettingsWorkspace", () => {
-  it("clips its frame without creating a scroll container that traps the sticky SaveBar below 1024 px", () => {
+  it("scrolls an ordinary form with the page and keeps its SaveBar docked at every width", () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { container } = render(
       <QueryClientProvider client={queryClient}>
@@ -159,8 +159,25 @@ describe("SettingsWorkspace", () => {
 
     const workspace = container.querySelector('[data-slot="settings-workspace"]')
     const saveBar = container.querySelector('[data-slot="save-bar"]')
+    expect(workspace?.className).not.toContain("lg:h-settings-workspace")
+    expect(container.querySelector('[data-slot="scroll-area-viewport"]')).toBeNull()
+    expect(saveBar?.className.split(" ")).toEqual(expect.arrayContaining(["sticky", "bottom-(--content-bottom)"]))
+  })
 
-    expect(workspace).not.toBeNull()
+  it("clips a filling frame without creating a scroll container that traps the sticky SaveBar below 1024 px", () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <SettingsWorkspace title="Gameplay" groups={[dirtyGroup()]} fill>
+          <div>Controls</div>
+        </SettingsWorkspace>
+      </QueryClientProvider>,
+    )
+
+    const workspace = container.querySelector('[data-slot="settings-workspace"]')
+    const saveBar = container.querySelector('[data-slot="save-bar"]')
+
+    expect(workspace?.className).toContain("lg:h-settings-workspace")
     expect(workspace?.className).toContain("overflow-clip")
     expect(workspace?.className).not.toContain("overflow-hidden")
     expect(saveBar).not.toBeNull()

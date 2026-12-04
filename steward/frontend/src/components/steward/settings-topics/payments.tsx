@@ -1,4 +1,5 @@
 import { PlusIcon } from "@/components/ui/icons"
+import { useState } from "react"
 
 import { FormSection } from "@/components/steward/form-section"
 import { CurrencyInput, CurrencySetting, NumberBox, NumberSetting } from "@/components/steward/settings-kit/fields"
@@ -7,6 +8,7 @@ import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { Button } from "@/components/ui/button"
 import { fieldId } from "@/lib/setting-groups"
+import type { SettingValues } from "@/lib/settings.gen"
 import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
 
@@ -37,11 +39,30 @@ export function PaymentSettings({ title, focus, embedded, hideHeader = false }: 
   )
 }
 
+type Tier = SettingValues["network/prices"]["tiers"][number]
+
+/** The positions of `tiers` from the shortest duration to the longest, the order buyers read them in. */
+function byDays(tiers: Tier[]): number[] {
+  return tiers.map((_, at) => at).toSorted((one, other) => tiers[one].days - tiers[other].days)
+}
+
+/** A new tier after the longest one, so it never repeats a duration and sorts last. */
+function nextTier(tiers: Tier[]): Tier {
+  const longest = tiers[byDays(tiers).at(-1) ?? -1]
+  return longest === undefined
+    ? { days: 30, "price-cents": 500 }
+    : { days: longest.days + 30, "price-cents": longest["price-cents"] }
+}
+
 function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> }) {
   const tiers = prices.get("tiers")
   const disabled = !prices.writable || prices.environmentOverridden("tiers")
   const tiersExplanation = prices.node("tiers").explanation
   const euroUnit = t("steward.settings-kit.unit-euros")
+  // Readers sort tiers themselves. The order holds while focus is in the table so no row moves from under an edit.
+  const [held, setHeld] = useState<number[] | null>(null)
+  const order = held !== null && held.length === tiers.length ? held : byDays(tiers)
+  const rows = order.map((at) => ({ tier: tiers[at], at }))
   return (
     <>
       <FormSection title={prices.node("tiers").label} columns={1}>
@@ -53,68 +74,85 @@ function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> 
             size="sm"
             className="self-start"
             disabled={disabled}
-            onClick={() => prices.write("tiers", [...tiers, { days: 30, "price-cents": 500 }])}
+            onClick={() => {
+              // Browsers fire no blur for a focused row that is removed, so a hold from the table can outlive it.
+              setHeld(null)
+              prices.write("tiers", [...tiers, nextTier(tiers)])
+            }}
           >
             <PlusIcon aria-hidden />
             {t("steward.settings.add")}
           </Button>
-          <ListEditor
-            id={fieldId(prices.id, "tiers")}
-            label={prices.node("tiers").label}
-            rows={tiers}
-            rowKey={(_, idx) => String(idx)}
-            rowName={(row) => `${row.days} ${t("steward.settings-kit.unit-days")}`}
-            disabled={disabled}
-            empty={t("steward.settings-kit.prices-no-tiers")}
-            columns={[
-              {
-                key: "days",
-                header: prices.node("tiers.days").label,
-                track: "minmax(6rem,1fr)",
-                render: (row, idx) => {
-                  const path = `tiers.${idx}.days`
-                  return (
-                    <NumberBox
-                      id={fieldId(prices.id, path)}
-                      value={row.days}
-                      whole
-                      disabled={disabled}
-                      aria-invalid={prices.errorAt(path) !== undefined}
-                      onChange={(value) => prices.write(path, value)}
-                      onProblem={(problem) => prices.unread(path, problem)}
-                    />
-                  )
+          <div
+            className="contents"
+            onFocus={() => setHeld((before) => before ?? byDays(tiers))}
+            onBlur={(event) => {
+              if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
+                setHeld(null)
+              }
+            }}
+          >
+            <ListEditor
+              id={fieldId(prices.id, "tiers")}
+              label={prices.node("tiers").label}
+              rows={rows}
+              rowKey={(row) => String(row.at)}
+              rowName={(row) => `${row.tier.days} ${t("steward.settings-kit.unit-days")}`}
+              disabled={disabled}
+              empty={t("steward.settings-kit.prices-no-tiers")}
+              columns={[
+                {
+                  key: "days",
+                  header: prices.node("tiers.days").label,
+                  track: "var(--spacing-field-xs)",
+                  render: ({ tier, at }) => {
+                    const path = `tiers.${at}.days`
+                    return (
+                      <NumberBox
+                        id={fieldId(prices.id, path)}
+                        value={tier.days}
+                        whole
+                        disabled={disabled}
+                        aria-invalid={prices.errorAt(path) !== undefined}
+                        onChange={(value) => prices.write(path, value)}
+                        onProblem={(problem) => prices.unread(path, problem)}
+                      />
+                    )
+                  },
                 },
-              },
-              {
-                key: "price-cents",
-                header: prices.node("tiers.price-cents").label,
-                track: "minmax(7rem,1fr)",
-                render: (row, idx) => {
-                  const path = `tiers.${idx}.price-cents`
-                  return (
-                    <CurrencyInput
-                      id={fieldId(prices.id, path)}
-                      value={row["price-cents"]}
-                      unit={euroUnit}
-                      disabled={disabled}
-                      aria-label={prices.node("tiers.price-cents").label}
-                      aria-invalid={prices.errorAt(path) !== undefined}
-                      onChange={(cents) => prices.write(path, cents)}
-                      onProblem={(problem) => prices.unread(path, problem)}
-                    />
-                  )
+                {
+                  key: "price-cents",
+                  header: prices.node("tiers.price-cents").label,
+                  track: "var(--spacing-field-sm)",
+                  render: ({ tier, at }) => {
+                    const path = `tiers.${at}.price-cents`
+                    return (
+                      <CurrencyInput
+                        id={fieldId(prices.id, path)}
+                        value={tier["price-cents"]}
+                        unit={euroUnit}
+                        disabled={disabled}
+                        aria-label={prices.node("tiers.price-cents").label}
+                        aria-invalid={prices.errorAt(path) !== undefined}
+                        onChange={(cents) => prices.write(path, cents)}
+                        onProblem={(problem) => prices.unread(path, problem)}
+                      />
+                    )
+                  },
                 },
-              },
-            ]}
-            onMove={(from, to) => prices.write("tiers", tiers.toSpliced(from, 1).toSpliced(to, 0, tiers[from]))}
-            onRemove={(idx) =>
-              prices.write(
-                "tiers",
-                tiers.filter((_, i) => i !== idx),
-              )
-            }
-          />
+              ]}
+              onRemove={(index) => {
+                const removed = order[index]
+                setHeld(
+                  (before) => before?.filter((at) => at !== removed).map((at) => (at > removed ? at - 1 : at)) ?? null,
+                )
+                prices.write(
+                  "tiers",
+                  tiers.filter((_, at) => at !== removed),
+                )
+              }}
+            />
+          </div>
         </div>
       </FormSection>
       <FormSection title={t("steward.settings-kit.prices-donations")} columns={2}>

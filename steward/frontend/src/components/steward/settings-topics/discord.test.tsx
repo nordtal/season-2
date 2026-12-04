@@ -91,17 +91,23 @@ describe("the Discord onboarding topic", { timeout: 15_000 }, () => {
 })
 
 describe("the Discord access topic", { timeout: 15_000 }, () => {
-  it("names each language binding by its language", async () => {
+  it("switches between the network languages in their order and offers no free tag entry", async () => {
     backend({
       held: {
-        "discord-bot/access": { languages: [binding("en"), binding("de")] },
+        "discord-bot/access": { languages: [binding("de"), binding("en")] },
         "network/language-and-time": languages,
       },
     })
     draw(<DiscordAccessSettings title="Discord access" />)
 
-    expect(await screen.findByRole("option", { name: /English/ })).toBeTruthy()
-    expect(screen.getByRole("option", { name: /Deutsch/ })).toBeTruthy()
+    const english = await screen.findByRole("radio", { name: /English/ })
+    const german = screen.getByRole("radio", { name: /Deutsch/ })
+    expect(english.compareDocumentPosition(german) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Add" })).toBeNull()
+    expect(screen.queryByLabelText("Tag")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Remove English" })).toBeNull()
+    fireEvent.click(german)
+    expect((await screen.findByLabelText<HTMLInputElement>("Role name")).value).toBe("de role")
   })
 
   it("binds a network language that has no binding yet", async () => {
@@ -110,6 +116,7 @@ describe("the Discord access topic", { timeout: 15_000 }, () => {
     })
     draw(<DiscordAccessSettings title="Discord access" />)
 
+    fireEvent.click(await screen.findByRole("radio", { name: /Deutsch.*Not set up/ }))
     fireEvent.click(await screen.findByRole("button", { name: "Bind Deutsch" }))
     fireEvent.change(await screen.findByLabelText("Role name"), { target: { value: "de role" } })
     fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
@@ -118,19 +125,21 @@ describe("the Discord access topic", { timeout: 15_000 }, () => {
     expect(changesOf(puts, "discord-bot/access")).toEqual({ languages: [binding("en"), binding("de")] })
   })
 
-  it("removes the English binding like any other", async () => {
+  it("removes a stored binding for a language the network does not speak", async () => {
     const puts = backend({
       held: {
-        "discord-bot/access": { languages: [binding("en"), binding("de")] },
+        "discord-bot/access": { languages: [binding("en"), binding("de"), binding("fr")] },
         "network/language-and-time": languages,
       },
     })
     draw(<DiscordAccessSettings title="Discord access" />)
 
-    fireEvent.click(await screen.findByRole("button", { name: "Remove English" }))
+    fireEvent.click(await screen.findByRole("radio", { name: /Français/ }))
+    expect(await screen.findByText("fr role")).toBeTruthy()
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Français" }))
     fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
 
     await waitFor(() => expect(puts).toHaveLength(1))
-    expect(changesOf(puts, "discord-bot/access")).toEqual({ languages: [binding("de")] })
+    expect(changesOf(puts, "discord-bot/access")).toEqual({ languages: [binding("en"), binding("de")] })
   })
 })

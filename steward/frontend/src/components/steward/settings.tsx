@@ -27,7 +27,6 @@ import {
   type TreeLeaf,
 } from "@/lib/settings-tree"
 import { Empty, Failure, SkeletonText } from "@/components/steward/query-state"
-import { Segmented } from "@/components/steward/segmented"
 import { ServiceTopicsContext, TopicJumpContext } from "@/components/steward/settings-kit/workspace"
 import { Hint } from "@/components/steward/status"
 import { Badge } from "@/components/ui/badge"
@@ -89,10 +88,9 @@ export function ServiceSettings({
   const loading = configs.isPending
 
   const singleTopicOnly = !loading && topics.length === 1 && pluginLeaves.length === 0
-  const twoItemCompact = !loading && topics.length + pluginLeaves.length === 2 && !singleTopicOnly
   const defaultItem =
     topics.map((topic) => topicFile(topic.id))[0] ?? pluginLeaves.find((leaf) => leaf.file.readable)?.id
-  const shown = file ?? (singleTopicOnly || twoItemCompact || (wide && !loading) ? defaultItem : undefined)
+  const shown = file ?? (singleTopicOnly || (wide && !loading) ? defaultItem : undefined)
   const topic = topicOfFile(shown) ?? (shown ? topics.find((entry) => Object.hasOwn(entry.fields, shown)) : undefined)
   const TopicView = topic ? TOPIC_VIEWS[topic.id] : undefined
   const selectedPlugin = pluginLeaves.find((leaf) => leaf.id === shown)
@@ -107,42 +105,6 @@ export function ServiceSettings({
   const failure = configs.error ?? (isMissing(pluginFiles.error) ? null : pluginFiles.error)
   const isOpen = (id: string) => openedPlugins[id] ?? chain.includes(id)
 
-  const compactItems = useMemo(() => {
-    if (!twoItemCompact) return []
-    const items: { value: string; label: ReactNode }[] = topics.map((entry) => {
-      const label = t(entry.title)
-      const isDirty = groupsOf(entry).some((group) => dirtyIds.has(group))
-      return {
-        value: topicFile(entry.id),
-        label: isDirty ? (
-          <>
-            <span>{label}</span>
-            <DraftDot />
-          </>
-        ) : (
-          label
-        ),
-      }
-    })
-    for (const leaf of pluginLeaves) {
-      const label = pluginLabel(leaf.file)
-      const isDirty = dirtyIds.has(leaf.id)
-      items.push({
-        value: leaf.id,
-        label: isDirty ? (
-          <>
-            <span>{label}</span>
-            <DraftDot />
-          </>
-        ) : (
-          label
-        ),
-      })
-    }
-    return items
-  }, [twoItemCompact, topics, pluginLeaves, dirtyIds])
-
-  const activeValue = topic ? topicFile(topic.id) : (shown ?? compactItems[0]?.value ?? "")
   const jumpToTopic = (topicId: TopicId, focusId?: string) => {
     const nextFile = topicFile(topicId)
     if (focusId !== undefined) setTarget({ file: nextFile, id: focusId, seq: ++jumps })
@@ -156,37 +118,6 @@ export function ServiceSettings({
           <SettingsService value={service}>
             <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
           </SettingsService>
-        </TopicJumpContext>
-      </ServiceTopicsContext>
-    )
-  }
-
-  if (twoItemCompact && !failure) {
-    return (
-      <ServiceTopicsContext value={topics}>
-        <TopicJumpContext value={jumpToTopic}>
-          <div className="flex flex-col gap-3">
-            <Segmented
-              ariaLabel={t("steward.settings.files")}
-              value={activeValue}
-              options={compactItems}
-              onChange={(next) => onFile(next)}
-            />
-            <SettingsService value={service}>
-              {topic && TopicView ? (
-                <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
-              ) : selectedPlugin ? (
-                <PluginFileEditor
-                  key={selectedPlugin.id}
-                  id={selectedPlugin.id}
-                  file={selectedPlugin.file}
-                  label={selectedPlugin.label}
-                />
-              ) : (
-                <Empty title={t("steward.settings.no-such-file")} />
-              )}
-            </SettingsService>
-          </div>
         </TopicJumpContext>
       </ServiceTopicsContext>
     )

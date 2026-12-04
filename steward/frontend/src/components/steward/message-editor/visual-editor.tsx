@@ -487,7 +487,7 @@ export function VisualEditor({
             "data-[empty]:before:text-muted-foreground data-[empty]:before:content-[attr(data-placeholder)]",
             nested && "rounded-md",
             canInlineFormat && "pointer-coarse:leading-10",
-            format === "MINIMESSAGE" && "font-mono",
+            format === "MINIMESSAGE" && "font-game",
             format === "PLAIN" && "text-sm max-md:text-base",
             format === "DISCORD_MARKDOWN" && "text-[15px] leading-[1.375] max-md:text-base",
           )}

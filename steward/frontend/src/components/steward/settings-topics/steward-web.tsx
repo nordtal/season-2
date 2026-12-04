@@ -11,8 +11,8 @@ export function StewardWebSettings({ title, focus }: TopicViewProps) {
   return (
     <SettingsWorkspace title={title} groups={[web]} focus={focus}>
       <FormSection title={t("steward.settings-kit.steward-web-keys")} columns={2}>
-        <TextSetting group={web} path="public-url" mono width="full" className="sm:col-span-2" />
-        <TextSetting group={web} path="webauthn.relying-party-id" mono width="full" />
+        <TextSetting group={web} path="public-url" width="full" className="sm:col-span-2" />
+        <TextSetting group={web} path="webauthn.relying-party-id" width="full" />
         <NumberSetting group={web} path="session-days" unit={t("steward.settings-kit.unit-days")} />
       </FormSection>
       <FormSection title={t("steward.settings-kit.steward-discord")} columns={2}>
@@ -22,13 +22,13 @@ export function StewardWebSettings({ title, focus }: TopicViewProps) {
       </FormSection>
       <FormSection title={t("steward.settings-kit.steward-web-push")} columns={2}>
         <TextSetting group={web} path="web-push.public-key" mono width="full" />
-        <TextSetting group={web} path="web-push.subject" mono width="full" />
+        <TextSetting group={web} path="web-push.subject" width="full" />
       </FormSection>
       <FormSection title={t("steward.settings-kit.steward-google-drive")} columns={2}>
         <TextSetting group={web} path="google-drive.client-id" mono width="full" className="sm:col-span-2" />
       </FormSection>
       <FormSection title={t("steward.settings-kit.steward-avatars")} columns={2}>
-        <TextSetting group={web} path="avatars.minecraft-head-base-url" mono width="full" className="sm:col-span-2" />
+        <TextSetting group={web} path="avatars.minecraft-head-base-url" width="full" className="sm:col-span-2" />
       </FormSection>
     </SettingsWorkspace>
   )

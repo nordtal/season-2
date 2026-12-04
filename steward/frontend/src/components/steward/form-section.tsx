@@ -60,7 +60,7 @@ export function FormSection({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
           <div className="flex flex-wrap items-center gap-2">
             {title ? (
-              <h2 className="font-heading text-heading font-semibold tracking-tight text-foreground">{title}</h2>
+              <h3 className="font-heading text-heading font-semibold tracking-tight text-foreground">{title}</h3>
             ) : null}
             {showRestart ? (
               <Badge variant="outline" className="font-normal text-muted-foreground">

@@ -99,6 +99,33 @@ public interface SettingsKit {
     @Name("Reset")
     MessageRef reset(@Arg("setting") @Example("Top speed") String setting);
 
+    @Name("Unsaved change")
+    MessageRef unsavedChange();
+
+    @Name("Saved override")
+    MessageRef savedOverride();
+
+    @Name("Saved value")
+    MessageRef savedValue(@Arg("value") @Example("24") String value);
+
+    @Name("Default on save")
+    MessageRef defaultOnSave();
+
+    @Name("Discard field edit")
+    MessageRef discardEdit(@Arg("setting") @Example("Top speed") String setting);
+
+    @Name("Field actions")
+    MessageRef fieldActions(@Arg("setting") @Example("Top speed") String setting);
+
+    @Name("Duplicate list entry")
+    MessageRef duplicateEntry();
+
+    @Name("Empty list entry")
+    MessageRef emptyEntry();
+
+    @Name("Unfinished list entry")
+    MessageRef unfinishedEntry();
+
     @Name("Restart band")
     MessageRef restartBand(@Arg("service") @Example("SMP") String service);
 
@@ -272,20 +299,17 @@ public interface SettingsKit {
     @Name("Discord timers")
     MessageRef discordTimers();
 
-    @Name("Discord unbound")
-    MessageRef discordUnbound();
-
     @Name("Discord bind")
     MessageRef discordBind(@Arg("language") @Example("English") String language);
 
-    @Name("Discord no bindings")
-    MessageRef discordNoBindings();
+    @Name("Discord not set up")
+    MessageRef discordNotSetUp();
 
-    @Name("Discord language fallback")
-    MessageRef discordLanguageFallback();
+    @Name("Discord not set up note")
+    MessageRef discordNotSetUpNote(@Arg("language") @Example("Deutsch") String language);
 
-    @Name("Discord language numbered")
-    MessageRef discordLanguageNumbered(@Arg("index") @Example("1") int index);
+    @Name("Discord extra language")
+    MessageRef discordExtraLanguage(@Arg("language") @Example("Français") String language);
 
     @Name("Discord onboarding channels")
     MessageRef discordOnboardingChannels();
@@ -331,6 +355,12 @@ public interface SettingsKit {
 
     @Name("Hunger Games distances")
     MessageRef hgDistances();
+
+    @Name("English default")
+    MessageRef englishDefault();
+
+    @Name("Onboarding language choice")
+    MessageRef onboardingLanguageChoice();
 
     @Name("Languages unbound")
     MessageRef languagesUnbound();

@@ -12,17 +12,8 @@ import java.util.List;
 @ConfigSpec
 public interface LanguageAndTimeSpec {
 
-    /** Defaults to {@code en}, the only complete language. */
-    @Order(1)
-    @Name("Default language")
-    @Key("default-language")
-    @NoExplanationNeeded
-    default String defaultLanguage() {
-        return Locales.DEFAULT_TAG;
-    }
-
     /** Language tags in lower case. A change applies at the next start. */
-    @Order(2)
+    @Order(1)
     @Name("Languages")
     @Key("languages")
     @Unique
@@ -32,7 +23,7 @@ public interface LanguageAndTimeSpec {
     }
 
     /** An IANA name such as {@code Europe/Berlin}. A change applies at the next start. */
-    @Order(3)
+    @Order(2)
     @Name("Default time zone")
     @Key("default-time-zone")
     @NoExplanationNeeded

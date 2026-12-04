@@ -15,7 +15,7 @@ import { ApiError, errorMessage, type ConfigDocument, type ConfigGroupSaveReques
 import { clearDraft, clearSavedDraft, draftRevision, useAllDrafts } from "@/lib/drafts"
 import { configDocumentOptions, useSaveConfigBatch } from "@/lib/queries-settings"
 import { keys } from "@/lib/query-keys"
-import { fieldId, isGroupId, isJson, put, settingGroup, valuesOf } from "@/lib/setting-groups"
+import { fieldId, isGroupId, isJson, put, settingEditValue, settingGroup, valuesOf } from "@/lib/setting-groups"
 import { breaches, breachesById, refusalOf, worded } from "@/lib/setting-rules"
 import { topicOfField, type SettingsTopic, type TopicId } from "@/lib/settings-registry"
 import { combined, type SavableGroup } from "@/lib/use-setting-group"
@@ -160,7 +160,7 @@ export function SettingsWorkspace({
             const groupMeta = settingGroup(groupId)
             const merged = valuesOf(groupMeta, cached)
             for (const [path, value] of Object.entries(held)) {
-              if (isJson(value)) put(merged, path, value)
+              if (isJson(value)) put(merged, path, settingEditValue(value))
             }
             const skipped = new Set(cached.environment)
             const byId = breachesById(groupMeta.schema, breaches(groupMeta.schema, merged, skipped))
@@ -348,14 +348,14 @@ export function SettingsWorkspace({
       aria-label={hideHeader ? title : undefined}
       className={cn(
         "flex min-w-0 flex-col overflow-clip bg-background",
-        !(embedded && hideHeader) && "rounded-lg border border-border",
+        embedded && !hideHeader && "rounded-lg border border-border",
         !embedded && "lg:h-settings-workspace lg:min-h-96",
       )}
     >
       {hideHeader ? null : (
         <header className="flex min-h-control shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 id={headingId} className="font-heading text-heading font-semibold tracking-tight">
+            <h2 id={headingId} className="font-heading text-topic font-semibold tracking-tight">
               {title}
             </h2>
             {allRestartRequired ? (

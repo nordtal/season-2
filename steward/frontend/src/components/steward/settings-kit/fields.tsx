@@ -1,11 +1,11 @@
-import { PlusIcon, XIcon } from "@/components/ui/icons"
-import { use, useEffect, useRef, useState, type ReactNode } from "react"
+import { use, useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { ColourControl } from "@/components/steward/colour-control"
 import { Field, type FieldWidth } from "@/components/steward/field"
 import { ReferencePicker } from "@/components/steward/reference-picker"
+import { StringListInput } from "@/components/steward/settings-kit/string-list-input"
 import { RestartHoistedContext } from "@/components/steward/settings-kit/restart-context"
-import { ResetButton } from "@/components/steward/settings-kit/setting-cell"
+import { SettingActions, settingStatus } from "@/components/steward/settings-kit/setting-cell"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -270,14 +270,13 @@ type Bound<G extends GroupId, V> = {
   className?: string
 }
 
-/** What every bound field shows around its control: label, explanation, default marker with reset, env lock, and error. */
+/** Returns the label, editability and error of a bound field. */
 function useField<G extends GroupId>(group: SettingGroupState<G>, path: string) {
   const node = group.node(path)
   const locked = group.environmentOverridden(path)
   return {
     node,
     id: fieldId(group.id, path),
-    changed: group.differs(path),
     locked,
     disabled: !group.writable || locked,
     error: group.errorAt(path),
@@ -297,7 +296,6 @@ function Shell<G extends GroupId>({
   node,
   label,
   id,
-  changed,
   locked,
   error,
   unit,
@@ -310,7 +308,6 @@ function Shell<G extends GroupId>({
   node: SettingNode
   label?: string
   id: string
-  changed: boolean
   locked: boolean
   error: string | undefined
   unit?: string
@@ -356,13 +353,11 @@ function Shell<G extends GroupId>({
       note={note}
       unit={unit}
       width={width}
-      changed={changed && !locked}
+      changed={group.fieldState(path).changed}
+      changeLabel={t("steward.settings-kit.unsaved-change")}
+      status={settingStatus(group, path)}
       error={error}
-      action={
-        changed && group.writable && !locked ? (
-          <ResetButton label={shownLabel} onReset={() => group.reset(path)} />
-        ) : null
-      }
+      action={<SettingActions group={group} path={path} label={shownLabel} />}
       className={className}
     >
       {children}
@@ -547,14 +542,25 @@ export function ColourSetting<G extends GroupId>({
 }
 
 /** A list of plain strings edited as chips with an inline add input. */
-export function StringListSetting<G extends GroupId>({ group, path, width = "full", className }: Bound<G, string[]>) {
+export function StringListSetting<G extends GroupId>({
+  group,
+  path,
+  width = "full",
+  className,
+  normalize,
+}: Bound<G, string[]> & { normalize?: (text: string) => string }) {
   const field = useField(group, path)
   const held = group.read(path)
   const values = Array.isArray(held) ? held.filter((item): item is string => typeof item === "string") : []
+  const { unread } = group
+  const pendingOf = useCallback((problem: string | null) => unread(path, problem), [unread, path])
   return (
     <Shell group={group} path={path} {...field} width={width} className={className}>
-      <TypedReferenceList
+      <StringListInput
         id={field.id}
+        label={field.node.label}
+        normalize={normalize}
+        onPending={pendingOf}
         values={values}
         disabled={field.disabled}
         invalid={field.error !== undefined}
@@ -651,8 +657,9 @@ export function ReferenceSetting<G extends GroupId>({
     else group.write(path, next)
   }
   const typed = multi ? (
-    <TypedReferenceList
+    <StringListInput
       id={field.id}
+      label={field.node.label}
       values={values}
       disabled={field.disabled}
       invalid={field.error !== undefined}
@@ -698,80 +705,5 @@ export function ReferenceSetting<G extends GroupId>({
         onChange={(picked) => commit(multi ? picked : (picked[0] ?? ""))}
       />
     </Shell>
-  )
-}
-
-/** Editable fallback chips and inline add input for multi-value reference fields when game data is unavailable. */
-function TypedReferenceList({
-  id,
-  values,
-  disabled,
-  invalid,
-  onChange,
-}: {
-  id: string
-  values: string[]
-  disabled: boolean
-  invalid: boolean
-  onChange: (values: string[]) => void
-}) {
-  const [draft, setDraft] = useState("")
-  const trimmed = draft.trim()
-  const blocked = trimmed === "" || values.includes(trimmed)
-  const commit = () => {
-    if (blocked) return
-    onChange([...values, trimmed])
-    setDraft("")
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {values.map((value, index) => (
-        <span
-          key={`${value}-${index}`}
-          className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-md border border-border bg-control py-0.5 pr-1 pl-2 text-xs"
-        >
-          <span className="truncate">{value}</span>
-          <button
-            type="button"
-            disabled={disabled}
-            aria-label={t("steward.form.remove-named", { name: value })}
-            className="rounded-sm p-0.5 text-muted-foreground hover:bg-control-hover hover:text-foreground disabled:pointer-events-none"
-            onClick={() => onChange(values.filter((_, at) => at !== index))}
-          >
-            <XIcon aria-hidden className="size-3.5" />
-          </button>
-        </span>
-      ))}
-      <div className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
-        <Input
-          id={id}
-          placeholder={t("steward.settings.add-entry")}
-          value={draft}
-          disabled={disabled}
-          autoComplete="off"
-          spellCheck={false}
-          aria-invalid={invalid}
-          className="h-8 min-w-0 flex-1 text-sm sm:w-48 sm:flex-none"
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault()
-              commit()
-            }
-          }}
-        />
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-8 shrink-0"
-          disabled={disabled || blocked}
-          onClick={commit}
-        >
-          <PlusIcon aria-hidden />
-          {t("steward.settings.add")}
-        </Button>
-      </div>
-    </div>
   )
 }

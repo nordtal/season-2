@@ -1,5 +1,5 @@
 import type { ConfigChoiceLabels, ConfigDocument, ConfigEnvOverride, ConfigLocation } from "@/lib/api"
-import { settingGroup, type GroupId } from "@/lib/setting-groups"
+import { leafPaths, settingGroup, valueAt, type GroupId } from "@/lib/setting-groups"
 import type { JsonObject } from "@/lib/setting-rules"
 
 /** A group's document as Steward answers it, holding the group's defaults with `values` over them. */
@@ -25,7 +25,8 @@ export function documentOf(
     writable: true,
     revision,
     values: { ...structuredClone(group.defaults), ...values },
-    overriddenPaths: extra?.overriddenPaths ?? Object.keys(values),
+    overriddenPaths:
+      extra?.overriddenPaths ?? leafPaths(group.schema).filter((path) => valueAt(values, path) !== undefined),
     environment: extra?.environment ?? [],
     environmentOverrides: extra?.environmentOverrides ?? {},
     choiceLabels: extra?.choiceLabels,

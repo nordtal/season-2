@@ -24,7 +24,7 @@ type ControlProps = {
 
 /**
  * Form field with a consistent label above the control, width sized to its value, optional hint,
- * changed-from-default marker, inline unit suffix and validation error.
+ * draft marker, inline unit suffix and validation error.
  */
 export function Field({
   id,
@@ -35,6 +35,8 @@ export function Field({
   unit,
   width = "full",
   changed = false,
+  changeLabel,
+  status,
   error,
   action,
   children,
@@ -51,8 +53,10 @@ export function Field({
   /** Suffix drawn inside the field's right edge (e.g. "ms", "blocks", "%"). */
   unit?: string
   width?: FieldWidth
-  /** Marks a value that differs from its default. */
+  /** Marks an edited value. */
   changed?: boolean
+  changeLabel?: string
+  status?: ReactNode
   error?: ReactNode
   /** Action placed beside the control row, above any validation error. */
   action?: ReactNode
@@ -65,7 +69,8 @@ export function Field({
   const explanationId = explanation ? `${fieldId}-explanation` : undefined
   const noteId = note ? `${fieldId}-note` : undefined
   const errorId = error ? `${fieldId}-error` : undefined
-  const describedBy = [explanationId, noteId, errorId].filter(Boolean).join(" ") || undefined
+  const statusId = status ? `${fieldId}-status` : undefined
+  const describedBy = [statusId, explanationId, noteId, errorId].filter(Boolean).join(" ") || undefined
 
   const control = isValidElement<ControlProps>(children)
     ? cloneElement(children, {
@@ -88,7 +93,7 @@ export function Field({
         <label htmlFor={fieldId} className="truncate text-label font-medium text-foreground">
           {label}
         </label>
-        {changed ? <DraftDot /> : null}
+        {changed ? <DraftDot label={changeLabel} /> : null}
         {hint ? (
           <Hint tip={hint}>
             <span
@@ -100,8 +105,8 @@ export function Field({
           </Hint>
         ) : null}
       </div>
-      <div className="flex min-w-0 items-center gap-1">
-        <div className={cn("relative min-w-0", WIDTH_CLASS[width])}>
+      <div className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:items-center">
+        <div className={cn("relative min-w-0", WIDTH_CLASS[width], width === "full" && "w-full")}>
           {control}
           {unit ? (
             <span
@@ -114,6 +119,11 @@ export function Field({
         </div>
         {action}
       </div>
+      {status ? (
+        <p id={statusId} className="wrap-anywhere text-caption text-muted-foreground">
+          {status}
+        </p>
+      ) : null}
       {explanation ? (
         <p id={explanationId} className="wrap-anywhere text-caption text-muted-foreground">
           {explanation}

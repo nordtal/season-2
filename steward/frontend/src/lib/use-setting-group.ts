@@ -18,10 +18,12 @@ import {
   holdsGroup,
   isHeld,
   isJson,
+  isSettingReset,
   leafOf,
   nodeAt,
   put,
   sameJson,
+  settingEditValue,
   settingGroup,
   valueAt,
   valuesOf,
@@ -88,8 +90,10 @@ export type SettingGroupState<G extends GroupId> = SavableGroup & {
   read: (path: string) => Json | undefined
   /** Writes the value at a control's path: a leaf, or one field of a record of a list. */
   write: (path: string, value: Json) => void
-  /** Puts a value back to its default. */
+  /** Stages a reset to the default shown by the form. */
   reset: (path: string) => void
+  fieldState: (path: string) => { changed: boolean; overridden: boolean; resetting: boolean; canReset: boolean }
+  discardField: (path: string) => void
   /** Whether the value at a control's path differs from its default. */
   differs: (path: string) => boolean
   /** Whether the host environment overrides the leaf at `path`. */
@@ -143,7 +147,7 @@ export function useSettingGroup<G extends GroupId>(
   const skipped = useMemo(() => new Set(document?.environment ?? []), [document])
   const values = useMemo(() => {
     const merged: JsonObject = structuredClone(stored)
-    for (const [path, value] of Object.entries(draft)) put(merged, path, value)
+    for (const [path, edit] of Object.entries(draft)) put(merged, path, settingEditValue(edit))
     const envOverrides = document?.environmentOverrides
     if (envOverrides) {
       for (const [path, override] of Object.entries(envOverrides)) {
@@ -193,6 +197,7 @@ export function useSettingGroup<G extends GroupId>(
     })
   }, [])
 
+  const overrides = new Set(document?.overriddenPaths ?? [])
   const changes = Object.keys(draft).length
   const saveError =
     activeError === null || sent !== currentDraft
@@ -242,7 +247,42 @@ export function useSettingGroup<G extends GroupId>(
     write,
     reset: (path) => {
       const fallback = valueAt(group.defaults, path)
-      if (fallback !== undefined) write(path, fallback)
+      if (fallback === undefined) return
+      unread(path, null)
+      if (leafOf(group.schema, path) === path) {
+        if (overrides.has(path)) setDraftValue(id, path, { reset: fallback }, document?.revision)
+        else set(path, fallback)
+      } else {
+        write(path, fallback)
+      }
+    },
+    fieldState: (path) => {
+      const editable = document?.writable === true && !skipped.has(leafOf(group.schema, path))
+      const overridden = editable && [...overrides].some((row) => path === row || path.startsWith(`${row}.`))
+      const edit = draft[path]
+      const resetting = edit !== undefined && isSettingReset(edit)
+      // A field of a record added in this draft has no saved value to return to, so only the record counts as changed.
+      const added = leafOf(group.schema, path) !== path && valueAt(stored, path) === undefined
+      const changed =
+        editable &&
+        (Object.hasOwn(unreadTexts, path) ||
+          (!added && (edit !== undefined || !sameJson(valueAt(values, path), valueAt(stored, path)))))
+      const fallback = valueAt(group.defaults, path)
+      const canReset =
+        editable &&
+        !resetting &&
+        fallback !== undefined &&
+        (overridden || (changed && !sameJson(valueAt(values, path), fallback)))
+      return { changed, overridden, resetting, canReset }
+    },
+    discardField: (path) => {
+      unread(path, null)
+      if (leafOf(group.schema, path) === path) {
+        clearDraft(id, new Set([path]))
+      } else {
+        const saved = valueAt(stored, path)
+        if (saved !== undefined) write(path, saved)
+      }
     },
     differs: (path) => {
       const fallback = valueAt(group.defaults, path)

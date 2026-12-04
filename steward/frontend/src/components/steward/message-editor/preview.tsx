@@ -72,7 +72,7 @@ export function MinecraftText({
         <span
           key={number}
           data-slot="mc-line"
-          className="font-mono"
+          className="font-game"
           style={{
             display: "block",
             whiteSpace: wrap === undefined ? "pre" : "pre-wrap",
@@ -305,7 +305,7 @@ export function GlyphTile({ glyph, className }: { glyph: GlyphInfo; className?: 
 export function McTooltip({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <span
-      className={cn("inline-block rounded-[2px] px-2 py-1 text-left font-mono", className)}
+      className={cn("inline-block rounded-[2px] px-2 py-1 text-left font-game", className)}
       style={{
         background: "#100010F0",
         boxShadow: "inset 0 0 0 2px #100010F0, inset 0 0 0 4px #5000FF50, 0 0 0 2px #100010F0",
@@ -395,7 +395,7 @@ export function Preview({
   // A line that the game draws however long runs past the preview's edge, so the scene scrolls and does not cut it.
   const scene = (children: ReactNode, background = SKY) => (
     <div
-      className={cn("relative flex min-h-36 w-full overflow-x-auto overflow-y-hidden rounded-md font-mono", className)}
+      className={cn("relative flex min-h-36 w-full overflow-x-auto overflow-y-hidden rounded-md font-game", className)}
       style={{ background, ...MINECRAFT_FONT }}
     >
       {children}

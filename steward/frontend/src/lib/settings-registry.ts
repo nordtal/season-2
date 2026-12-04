@@ -86,7 +86,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     title: "steward.settings-kit.topic-languages",
     source: "components/steward/settings-topics/languages.tsx",
     fields: {
-      "network/language-and-time": ["default-language", "languages", "default-time-zone"],
+      "network/language-and-time": ["languages", "default-time-zone"],
     },
   },
   {

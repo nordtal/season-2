@@ -283,7 +283,7 @@ function MenuPreview({
           {labels.map((label, index) => (
             <li key={index} className="flex max-w-full flex-col gap-1">
               <span className="font-mono text-[11px] text-[#404040]">{label.slot}</span>
-              <span className="self-start rounded-[2px] bg-[#8B8B8B] px-2 py-1 font-mono text-xs text-white">
+              <span className="self-start rounded-[2px] bg-[#8B8B8B] px-2 py-1 font-game text-xs text-white">
                 {label.lines[0] ?? ""}
               </span>
             </li>

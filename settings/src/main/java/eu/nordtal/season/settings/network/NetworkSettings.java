@@ -182,9 +182,9 @@ public final class NetworkSettings {
     }
 
     public static Languages languages(final LanguageAndTimeSpec spec) {
-        final List<String> tags = new ArrayList<>(List.of(spec.defaultLanguage()));
+        final List<String> tags = new ArrayList<>(List.of(Locales.DEFAULT_TAG));
         spec.languages().stream()
-                .filter(tag -> !tag.equals(spec.defaultLanguage()))
+                .filter(tag -> !tag.equals(Locales.DEFAULT_TAG))
                 .forEach(tags::add);
         return new Languages(tags);
     }
@@ -281,7 +281,6 @@ public final class NetworkSettings {
     }
 
     public static void checkLanguageAndTime(final LanguageAndTimeSpec spec) {
-        final String fallback = Locales.tag(Locales.DEFAULT);
         final Set<String> seen = new HashSet<>();
         for (final String tag : spec.languages()) {
             if (tag == null || tag.isBlank() || !tag.equals(tag.strip().toLowerCase(Locale.ROOT))) {
@@ -289,14 +288,8 @@ public final class NetworkSettings {
             }
             seen.add(tag);
         }
-        if (!seen.contains(spec.defaultLanguage())) {
-            throw new IllegalArgumentException(
-                    "default-language '" + spec.defaultLanguage() + "' is not one of the languages " + seen);
-        }
-        if (!spec.defaultLanguage().equals(fallback)) {
-            // Only English is complete, and a reader without a language falls back to it.
-            throw new IllegalArgumentException("default-language must be " + fallback
-                    + " until a reader's own language decides what they read, was '" + spec.defaultLanguage() + "'");
+        if (!seen.contains(Locales.DEFAULT_TAG)) {
+            throw new IllegalArgumentException("languages must include " + Locales.DEFAULT_TAG);
         }
         try {
             ZoneId.of(spec.defaultTimeZone());

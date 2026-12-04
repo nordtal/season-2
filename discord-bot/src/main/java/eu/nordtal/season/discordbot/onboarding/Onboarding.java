@@ -138,6 +138,10 @@ public final class Onboarding extends ListenerAdapter implements Withholding {
         return choices;
     }
 
+    Optional<String> selectedLanguage(final String memberId) {
+        return Settlement.recordedLanguage(choices, records.of(memberId)).map(Choices.Choice::value);
+    }
+
     /** Returns the id of the change channel, or an empty text when it is not set. */
     String changeChannel() {
         return setting.get().changeChannel();
@@ -252,7 +256,11 @@ public final class Onboarding extends ListenerAdapter implements Withholding {
         lane.execute(() -> {
             final Guild current = guild();
             if (current != null) {
-                final var _ = settle(current, lock(current), memberId, held, given, records.of(memberId));
+                final var idOf = idOf(current);
+                final Set<String> regions = choices.among(Choices.Kind.COUNTRY, given, idOf).stream()
+                        .flatMap(choice -> idOf.apply(choice.key()).stream())
+                        .collect(Collectors.toUnmodifiableSet());
+                final var _ = settle(current, lock(current), memberId, held, regions, records.of(memberId));
             }
         });
     }

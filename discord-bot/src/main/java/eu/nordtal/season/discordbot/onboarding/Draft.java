@@ -1,5 +1,6 @@
 package eu.nordtal.season.discordbot.onboarding;
 
+import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.discordbot.Ids;
 import java.util.Locale;
 import java.util.Optional;
@@ -24,19 +25,23 @@ record Draft(String country, String language, boolean chosen) {
 
     private static final String SEPARATOR = ":";
 
-    /** Returns the dialog that a country choice in the choose channel opens, with the country's language. */
+    /** Returns the dialog that a country choice in the choose channel opens, with English by default. */
     static Draft of(final Choices.Choice country) {
-        return new Draft(country.value(), country.language(), false);
+        return new Draft(country.value(), Locales.DEFAULT_TAG, false);
     }
 
-    /** Returns the dialog with another country, and its language unless the member chose one. */
+    /** Returns the dialog with another country and the same language choice. */
     Draft withCountry(final Choices.Choice next) {
-        return new Draft(next.value(), chosen ? language : next.language(), chosen);
+        return new Draft(next.value(), chosen ? language : Locales.DEFAULT_TAG, chosen);
     }
 
     /** Returns the dialog with the language the member chose. */
     Draft withLanguage(final String tag) {
         return new Draft(country, tag, true);
+    }
+
+    Optional<String> selectedLanguage() {
+        return chosen ? Optional.of(language) : Optional.empty();
     }
 
     String id(final Field field) {

@@ -105,14 +105,13 @@ public final class OnboardingFlow extends ListenerAdapter {
             return;
         }
         final String value = event.getValues().getFirst();
-        final Locale client = event.getUserLocale().toLocale();
         if (id.equals(Ids.ONBOARD_COUNTRY)) {
             replies.defer(event);
-            lane.execute(() -> open(event.getHook(), value, client));
+            lane.execute(() -> open(event.getHook(), value));
         } else if (id.equals(Ids.ONBOARD_SET_COUNTRY) || id.equals(Ids.ONBOARD_SET_LANGUAGE)) {
             replies.deferEdit(event);
             final Choices.Kind kind = id.equals(Ids.ONBOARD_SET_COUNTRY) ? Choices.Kind.COUNTRY : Choices.Kind.LANGUAGE;
-            lane.execute(() -> change(event.getHook(), member, kind, value, client));
+            lane.execute(() -> change(event.getHook(), member, kind, value));
         } else {
             Draft.parse(id).ifPresent(used -> {
                 replies.deferEdit(event);
@@ -128,10 +127,9 @@ public final class OnboardingFlow extends ListenerAdapter {
         if (member == null) {
             return;
         }
-        final Locale client = event.getUserLocale().toLocale();
         if (id.startsWith(Ids.ONBOARD_SETTINGS)) {
             replies.defer(event);
-            lane.execute(() -> change(event.getHook(), member, null, null, client));
+            lane.execute(() -> change(event.getHook(), member, null, null));
             return;
         }
         Draft.parse(id).filter(used -> used.field() == Draft.Field.CONFIRM).ifPresent(used -> {
@@ -141,8 +139,8 @@ public final class OnboardingFlow extends ListenerAdapter {
     }
 
     /** Opens the confirm dialog for the country chosen in the choose channel. */
-    private void open(final InteractionHook hook, final String country, final Locale client) {
-        final Locale reads = languages.get().forLocale(client).locale();
+    private void open(final InteractionHook hook, final String country) {
+        final Locale reads = languages.get().fallback().locale();
         try {
             final Optional<Choices.Choice> chosen = onboarding.choices().byValue(Choices.Kind.COUNTRY, country);
             if (chosen.isEmpty()) {
@@ -185,15 +183,14 @@ public final class OnboardingFlow extends ListenerAdapter {
             final Member member = fresh(observed);
             final List<Choices.Choice> chosen = new ArrayList<>();
             onboarding.choices().byValue(Choices.Kind.COUNTRY, draft.country()).ifPresent(chosen::add);
-            onboarding
-                    .choices()
-                    .byValue(Choices.Kind.LANGUAGE, draft.language())
+            final Optional<String> selected = draft.selectedLanguage();
+            selected.flatMap(tag -> onboarding.choices().byValue(Choices.Kind.LANGUAGE, tag))
                     .ifPresent(chosen::add);
-            if (chosen.size() != 2 || !onboarding.choose(member, chosen)) {
+            if (chosen.size() != (selected.isPresent() ? 2 : 1) || !onboarding.choose(member, chosen)) {
                 failed(hook, reads);
                 return;
             }
-            hook.editOriginal(confirmed(languageOf(draft), member.getGuild().getId())
+            hook.editOriginal(confirmed(language(member), member.getGuild().getId())
                             .edit())
                     .queue();
         } catch (final RuntimeException failure) {
@@ -207,11 +204,11 @@ public final class OnboardingFlow extends ListenerAdapter {
             final InteractionHook hook,
             final Member observed,
             final Choices.@Nullable Kind kind,
-            final @Nullable String value,
-            final Locale client) {
-        Locale reads = language(observed, client).locale();
+            final @Nullable String value) {
+        Locale reads = languages.get().fallback().locale();
         try {
             Member member = fresh(observed);
+            reads = language(member).locale();
             if (kind != null) {
                 final Optional<Choices.Choice> chosen = onboarding.choices().byValue(kind, value);
                 if (chosen.isEmpty() || !onboarding.choose(member, List.of(chosen.get()))) {
@@ -220,19 +217,19 @@ public final class OnboardingFlow extends ListenerAdapter {
                 }
                 member = fresh(observed);
             }
-            final GuildLanguages.Language language = language(member, client);
+            final GuildLanguages current = languages.get();
+            final String spoken = onboarding.selectedLanguage(member.getId()).orElse("");
+            final GuildLanguages.Language language = current.byTag(spoken).orElse(current.fallback());
             reads = language.locale();
             hook.editOriginal(settings(
                                     documents,
-                                    languages.get(),
+                                    current,
                                     onboarding.choices(),
                                     language,
                                     held(member, Choices.Kind.COUNTRY)
                                             .map(Choices.Choice::value)
                                             .orElse(null),
-                                    held(member, Choices.Kind.LANGUAGE)
-                                            .map(Choices.Choice::value)
-                                            .orElse(null),
+                                    spoken,
                                     kind != null)
                             .edit())
                     .queue();
@@ -246,12 +243,13 @@ public final class OnboardingFlow extends ListenerAdapter {
         return dialog(documents, languages.get(), onboarding.choices(), draft);
     }
 
-    /** Draws the confirm dialog in the draft's language, with both selects preset and the green Confirm button. */
+    /** Draws the confirm dialog in the draft's language, with the region preset and the green Confirm button. */
     static DocumentRenderer.Drawn dialog(
             final DocumentRenderer documents,
             final GuildLanguages languages,
             final Choices choices,
             final Draft draft) {
+        final String selected = draft.selectedLanguage().orElse("");
         return documents.render(
                 SETTINGS,
                 new Dialog(true, false),
@@ -259,10 +257,10 @@ public final class OnboardingFlow extends ListenerAdapter {
                         "countries",
                         OnboardingMessage.countries(choices, draft.id(Draft.Field.COUNTRY), draft.country()),
                         "languages",
-                        OnboardingMessage.languages(languages, draft.id(Draft.Field.LANGUAGE), draft.language()),
+                        OnboardingMessage.languages(languages, draft.id(Draft.Field.LANGUAGE), selected),
                         "confirm",
                         new DocumentRenderer.FilledButton(draft.id(Draft.Field.CONFIRM), ButtonStyle.SUCCESS)),
-                languages.byTag(draft.language()).orElse(languages.fallback()).locale());
+                languageOf(draft, languages).locale());
     }
 
     /** Draws the settings dialog in the member's language, with the member's choices preset. */
@@ -311,8 +309,11 @@ public final class OnboardingFlow extends ListenerAdapter {
     }
 
     private GuildLanguages.Language languageOf(final Draft draft) {
-        final GuildLanguages current = languages.get();
-        return current.byTag(draft.language()).orElse(current.fallback());
+        return languageOf(draft, languages.get());
+    }
+
+    private static GuildLanguages.Language languageOf(final Draft draft, final GuildLanguages current) {
+        return draft.selectedLanguage().flatMap(current::byTag).orElse(current.fallback());
     }
 
     private static Member fresh(final Member member) {
@@ -322,11 +323,12 @@ public final class OnboardingFlow extends ListenerAdapter {
                 .complete();
     }
 
-    private GuildLanguages.Language language(final Member member, final Locale client) {
+    private GuildLanguages.Language language(final Member member) {
         final GuildLanguages current = languages.get();
-        return held(member, Choices.Kind.LANGUAGE)
-                .flatMap(choice -> current.byTag(choice.value()))
-                .orElseGet(() -> current.forLocale(client));
+        return onboarding
+                .selectedLanguage(member.getId())
+                .flatMap(current::byTag)
+                .orElse(current.fallback());
     }
 
     private Optional<Choices.Choice> held(final Member member, final Choices.Kind kind) {

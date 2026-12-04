@@ -179,7 +179,7 @@ describe("ServicePlugins", () => {
     draw()
 
     expect(await screen.findByText("2.13.0 → 2.14.0")).toBeTruthy()
-    expect(screen.getAllByText("up to date")).toHaveLength(1)
+    expect(screen.queryByText("up to date")).toBeNull()
     // The plugin is not on the disk, and the row says so, with Modrinth's picture and name.
     const coreprotect = screen.getByText("CoreProtect").closest("li")!
     expect(within(coreprotect).getByText("not installed")).toBeTruthy()
@@ -268,11 +268,11 @@ describe("ServicePlugins", () => {
     )
     draw()
 
-    await screen.findByText("up to date")
+    await screen.findByText("2.13.0 → 2.14.0")
     fireEvent.click(screen.getByRole("button", { name: "Check for updates" }))
 
     expect(await screen.findByText(/^Could not check for updates: /)).toBeTruthy()
-    expect(screen.queryByText("up to date")).toBeNull()
+    expect(screen.queryByText(/→/)).toBeNull()
   })
 
   it("checks for updates by asking again, and writes nothing", async () => {
@@ -280,7 +280,7 @@ describe("ServicePlugins", () => {
     vi.stubGlobal("fetch", fetch)
     draw()
 
-    await screen.findByText("up to date")
+    await screen.findByText("2.13.0 → 2.14.0")
     fireEvent.click(screen.getByRole("button", { name: "Check for updates" }))
 
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => url === "/api/updates/available?refresh")).toBe(true))

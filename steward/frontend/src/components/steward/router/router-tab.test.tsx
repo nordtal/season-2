@@ -7,7 +7,7 @@ import type { Router, Run, RunStep, StepKind } from "@/lib/api"
 import { asButton, asInput } from "@/lib/test-elements"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { RouterTab } from "@/components/steward/router/router-tab"
-import { localInput } from "@/components/steward/router/gate-bar"
+import { localInput } from "@/components/steward/router/router-dialogs"
 
 /**
  * The Router tab in each state of its cards, and that each dialog sends its change only from its last step.
@@ -169,6 +169,19 @@ describe("RouterTab - the launch card", () => {
     await waitFor(() => expect(sent).toEqual([{ url: "/api/season/launch-now", body: { reason: "early start" } }]))
   })
 
+  it("moves the focus to the Season launch panel when the action replaces the button that opened it", async () => {
+    const router = season({ opening: "COUNTDOWN", launch: at(16 * DAY) })
+    backend(router)
+    draw()
+    await press(/Launch now/)
+    const asked = await dialog()
+    router.opening = "LAUNCHED"
+    router.launch = at(-MINUTE)
+    fireEvent.click(within(asked).getByRole("button", { name: "Launch now" }))
+    await screen.findByRole("button", { name: /Close season/ })
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("region", { name: "Season launch" })))
+  })
+
   it("closes the season from its dialog, which names the members it moves", async () => {
     const sent = backend(season())
     draw()
@@ -181,19 +194,17 @@ describe("RouterTab - the launch card", () => {
   })
 })
 
-describe("RouterTab - the date editor", () => {
-  it("sets a date in two steps and sends it only from the second", async () => {
+describe("RouterTab - the launch date dialog", () => {
+  it("takes the date in its first step and sends it only from the second", async () => {
     const sent = backend(season({ opening: "CLOSED", launch: undefined }))
     draw()
     await press(/Set launch date/)
-    const target = new Date(Date.now() + 16 * DAY)
-    target.setSeconds(0, 0)
-    fireEvent.change(screen.getByLabelText("Launch date"), { target: { value: localInput(target) } })
-    fireEvent.click(button("Save"))
-
     const first = await dialog()
     expect(within(first).getByText("Set the launch date?")).toBeTruthy()
     expect(within(first).getByText("Step 1 of 2")).toBeTruthy()
+    const target = new Date(Date.now() + 16 * DAY)
+    target.setSeconds(0, 0)
+    fireEvent.change(within(first).getByLabelText("Launch date"), { target: { value: localInput(target) } })
     fireEvent.click(within(first).getByRole("button", { name: "Continue" }))
     expect(sent).toEqual([])
 
@@ -205,23 +216,31 @@ describe("RouterTab - the date editor", () => {
     await waitFor(() => expect(sent).toEqual([{ url: "/api/season/launch", body: { at: target.toISOString() } }]))
   })
 
+  it("gives the focus back to the button that opened it", async () => {
+    backend(season({ opening: "CLOSED", launch: undefined }))
+    draw()
+    await press(/Set launch date/)
+    const first = await dialog()
+    fireEvent.click(within(first).getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(document.activeElement).toBe(button(/Set launch date/)))
+  })
+
   it("refuses a date in the past", async () => {
     backend(season({ opening: "CLOSED", launch: undefined }))
     draw()
     await press(/Set launch date/)
-    fireEvent.change(screen.getByLabelText("Launch date"), {
+    const first = await dialog()
+    fireEvent.change(within(first).getByLabelText("Launch date"), {
       target: { value: localInput(new Date(Date.now() - DAY)) },
     })
-    expect(screen.getByText(/^Choose a future date\. The earliest allowed time is/)).toBeTruthy()
-    expect(button("Save").disabled).toBe(true)
+    expect(within(first).getByText(/^Choose a future date\. The earliest allowed time is/)).toBeTruthy()
+    expect(asButton(within(first).getByRole("button", { name: "Continue" })).disabled).toBe(true)
   })
 
   it("says that a new date after the launch closes the season until then", async () => {
     backend(season())
     draw()
     await press(/Change/)
-    expect(screen.getByText("Closes the season until then.")).toBeTruthy()
-    fireEvent.click(button("Save"))
     const first = await dialog()
     expect(within(first).getByText(/^Close the season until .+\?$/)).toBeTruthy()
     expect(await within(first).findByText("21 members move to the countdown screen.")).toBeTruthy()
@@ -234,17 +253,16 @@ describe("RouterTab - the date editor", () => {
     backend(season({ opening: "COUNTDOWN", launch: at(16 * DAY) }))
     draw()
     await press(/Change/)
-    fireEvent.click(button("Save"))
     const first = await dialog()
     fireEvent.change(within(first).getByLabelText("Reason"), { target: { value: "moved by a week" } })
     fireEvent.click(within(first).getByRole("button", { name: "Cancel" }))
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
-    fireEvent.click(button("Save"))
+    await press(/Change/)
     expect(asInput(within(await dialog()).getByLabelText("Reason")).value).toBe("")
   })
 })
 
-describe("RouterTab - the maintenance card", () => {
+describe("RouterTab - the maintenance panel", () => {
   it("starts maintenance without a key, and says what it does to members", async () => {
     const sent = backend(season())
     draw()
@@ -256,14 +274,16 @@ describe("RouterTab - the maintenance card", () => {
     await waitFor(() => expect(sent).toEqual([{ url: "/api/season/maintenance", body: { on: true } }]))
   })
 
-  it("shows since when and how many wait while it is on, and ends it", async () => {
+  it("shows in amber since when and how many are in the waiting room while it is in effect, and ends it", async () => {
     const sent = backend(
       season({ maintenance: true, lastMaintenance: { on: at(-12 * MINUTE), byKind: "HOST", byId: "" } }),
       [...SERVERS, server("limbo", "running", 8)],
     )
     draw()
-    expect(await screen.findByText("Since")).toBeTruthy()
-    expect(screen.getByText("Waiting room")).toBeTruthy()
+    const panel = await screen.findByRole("region", { name: "Maintenance" })
+    expect(within(panel).getByText("on").closest("[data-tone]")?.getAttribute("data-tone")).toBe("warn")
+    expect(within(panel).getByText(/^since /)).toBeTruthy()
+    expect(within(panel).getByText("8 in the waiting room")).toBeTruthy()
     await press(/End maintenance/)
     const asked = await dialog()
     expect(within(asked).getByText("8 waiting members join the game server.")).toBeTruthy()
@@ -271,11 +291,31 @@ describe("RouterTab - the maintenance card", () => {
     await waitFor(() => expect(sent).toEqual([{ url: "/api/season/maintenance", body: { on: false } }]))
   })
 
-  it("has no effect before the launch, which its badge says", async () => {
+  it("ends maintenance without a number while the waiting room is not reported", async () => {
+    backend(season({ maintenance: true, lastMaintenance: { on: at(-12 * MINUTE), byKind: "HOST", byId: "" } }))
+    draw()
+    await press(/End maintenance/)
+    const asked = await dialog()
+    expect(within(asked).getByText("Waiting members join the game server.")).toBeTruthy()
+    expect(within(asked).queryByText(/^0 /)).toBeNull()
+  })
+
+  it("is armed before the launch and takes effect at it, without amber", async () => {
+    backend(season({ opening: "COUNTDOWN", launch: at(DAY), maintenance: true }))
+    draw()
+    const panel = await screen.findByRole("region", { name: "Maintenance" })
+    expect(within(panel).getByText("armed").closest("[data-tone]")?.getAttribute("data-tone")).toBe("idle")
+    expect(within(panel).getByText("Takes effect at launch")).toBeTruthy()
+    expect(within(panel).queryByText(/waiting room/)).toBeNull()
+  })
+
+  it("says nothing routine while it is off and was never on", async () => {
     backend(season({ opening: "COUNTDOWN", launch: at(DAY) }))
     draw()
-    expect(await screen.findByText("no effect yet")).toBeTruthy()
-    expect(screen.getByText("never")).toBeTruthy()
+    const panel = await screen.findByRole("region", { name: "Maintenance" })
+    expect(within(panel).getByText("off")).toBeTruthy()
+    expect(within(panel).queryByText(/no effect/)).toBeNull()
+    expect(within(panel).queryByText(/Last on/)).toBeNull()
   })
 })
 

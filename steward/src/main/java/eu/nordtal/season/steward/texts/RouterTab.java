@@ -39,9 +39,6 @@ public interface RouterTab {
     @Name("Switch waiting")
     MessageRef switchWaiting(@Arg("server") @Example("SMP") String server);
 
-    @Name("Admins go through")
-    MessageRef adminsThrough();
-
     @Name("Admins go to")
     MessageRef adminsTo(@Arg("server") @Example("SMP") String server);
 
@@ -54,14 +51,8 @@ public interface RouterTab {
     @Name("No access without a period")
     MessageRef noAccess();
 
-    @Name("Online heading")
-    MessageRef online();
-
     @Name("Online in the waiting room")
-    MessageRef inWaitingRoom();
-
-    @Name("Online on a server")
-    MessageRef onServer(@Arg("server") @Example("SMP") String server);
+    MessageRef inWaitingRoom(@Arg("count") @Example("3") int count);
 
     @Name("Nobody online")
     MessageRef nobody();
@@ -77,9 +68,6 @@ public interface RouterTab {
 
     @Name("Not set")
     MessageRef notSet();
-
-    @Name("Closed screen")
-    MessageRef closedScreen();
 
     @Name("Set launch date")
     MessageRef setLaunchDate();
@@ -102,35 +90,23 @@ public interface RouterTab {
     @Name("Not in the past")
     MessageRef notInPast(@Arg("earliest") @Example("2026-11-04T13:20:00Z") Instant earliest);
 
-    @Name("Closes until then")
-    MessageRef closesUntil();
-
     @Name("Maintenance card")
     MessageRef maintenance();
 
     @Name("Maintenance badge")
-    MessageRef maintenanceOn(@Arg("on") boolean on);
+    MessageRef maintenanceState(@Arg("state") MaintenanceState state);
 
-    @Name("No effect yet")
-    MessageRef noEffect();
+    @Name("Takes effect at launch")
+    MessageRef atLaunch();
 
-    @Name("No effect yet tip")
-    MessageRef noEffectTip();
+    @Name("Since a time")
+    MessageRef sinceAt(@Arg("at") @Example("2026-11-13T17:00:00Z") Instant at);
 
-    @Name("Since")
-    MessageRef since();
-
-    @Name("Waiting")
-    MessageRef waiting();
-
-    @Name("Players word")
-    MessageRef players(@Arg("count") @Example("8") int count);
+    @Name("Waiting room tip")
+    MessageRef waitingRoomTip();
 
     @Name("Last on")
     MessageRef lastOn();
-
-    @Name("Never")
-    MessageRef never();
 
     @Name("Start maintenance")
     MessageRef startMaintenance();
@@ -334,11 +310,17 @@ public interface RouterTab {
     @Name("Members let in")
     MessageRef letIn(@Arg("count") @Example("8") int count);
 
+    @Name("Members let in, count unknown")
+    MessageRef letInUncounted();
+
     @Name("Now heading")
     MessageRef nowHeading();
 
     @Name("Waiting for the switch")
     MessageRef waitingSwitch(@Arg("count") @Example("31") int count);
+
+    @Name("Waiting for the switch, count unknown")
+    MessageRef waitingSwitchUncounted();
 
     @Name("After the switch")
     MessageRef afterSwitch();
@@ -411,6 +393,13 @@ public interface RouterTab {
         CLOSED,
         WAIT,
         OPEN
+    }
+
+    /** Maintenance as its panel shows it: off, switched on before the launch, or in effect. */
+    enum MaintenanceState {
+        OFF,
+        ARMED,
+        ON
     }
 
     /** A mode's server as the game mode card shows it. */

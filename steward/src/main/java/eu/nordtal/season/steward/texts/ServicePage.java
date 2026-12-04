@@ -69,8 +69,11 @@ public interface ServicePage {
     @Name("Find in the console")
     MessageRef findIn();
 
-    @Name("Close find")
-    MessageRef closeFind();
+    @Name("Find matches")
+    MessageRef matches(@Arg("count") @Example("3") int count);
+
+    @Name("Log region")
+    MessageRef log();
 
     @Name("Lines")
     MessageRef lines();
@@ -189,9 +192,6 @@ public interface ServicePage {
 
     @Name("No build for")
     MessageRef noBuildFor(@Arg("version") @Example("1.21.10") String version);
-
-    @Name("Up to date")
-    MessageRef upToDate();
 
     @Name("Held back")
     MessageRef heldBack();

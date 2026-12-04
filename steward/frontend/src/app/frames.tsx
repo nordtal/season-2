@@ -211,7 +211,7 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
       >
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-background">
           <ActiveRunStrip className="px-6" />
-          <Content className="px-6 pt-1.5" />
+          <Content className="px-6 pt-(--content-inset) [--content-inset:calc(--spacing(1.5))]" />
         </div>
       </div>
     </>
@@ -227,7 +227,7 @@ function PhoneFrame({ me, nav }: { me: Me; nav: Nav }) {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col" aria-hidden={shown || undefined} inert={shown}>
         <ActiveRunStrip className="pt-[calc(env(safe-area-inset-top)+(--spacing(2)))]" />
         <PhoneBarSlot value={slot}>
-          <Content className="px-4 pt-[calc(env(safe-area-inset-top)+var(--blur-clearance)+(--spacing(3)))] [--content-bottom:1.5rem]" />
+          <Content className="px-4 pt-(--content-inset) [--content-bottom:1.5rem] [--content-inset:calc(env(safe-area-inset-top)+var(--blur-clearance)+(--spacing(3)))]" />
         </PhoneBarSlot>
       </div>
 
@@ -318,8 +318,9 @@ function Content({ className }: { className: string }) {
       window.clearTimeout(timer)
     }
   }, [pathname])
+  // A size container, so a page can fill exactly the box that scrolls it with `100cqh`, whatever chrome the frame has.
   return (
-    <ScrollArea className="min-h-0 flex-1">
+    <ScrollArea className="min-h-0 flex-1 [container-type:size]">
       <main
         id={CONTENT_ID}
         tabIndex={-1}

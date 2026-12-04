@@ -47,6 +47,8 @@ every 4px up to 24px, every 8px up to 48px, then 64, 80, 96 and 128px. `SPACING_
 - `list` is the height of a scrolling list inside a page, dialog or drawer.
 - `npc-canvas`, `npc-inspector` and `npc-node` size the NPC dialogue workspace below its head.
 - `settings-workspace` is the height of a settings topic's frame below the page head and its tabs.
+- `console-page` is the height of a service's Console page, so its log scrolls inside and the command input stays
+  in view.
 - `translations-workspace`, `translations-list` and `translations-preview` size the three-pane `Workspace` of Translations and Announcements.
 
 ## Surfaces
@@ -85,6 +87,9 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
   sets links and selected text while `primary` fills buttons.
 - **Calm status colour**: colour marks only states that need action (`destructive` red for broken,
   `warning` amber for look at it). Normal and idle states render in muted grey (`muted-foreground`).
+  The one green is `healthy`: the dot of a running service whose latest health check passed, and of a
+  checked network without alerts. A running service without a passing check, a current version, a
+  completed run and an intended stop stay grey.
   Status elements use no translucent tinted fills and no coloured side borders. `destructive` and
   `destructive-hover` fill destructive buttons with at least 4.5:1 contrast against `destructive-foreground`.
   _(checked in `design-tokens.test.ts`)_
@@ -157,7 +162,8 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
 - **EmptyState** (`components/steward/empty-state.tsx`): one line of text and an optional action, with no
   dashed box. _(checked in `one-empty-state.test.ts`)_
 - **Badge** (`components/ui/badge.tsx`) and **StatusBadge** (`components/steward/status.tsx`): `StatusBadge`
-  renders a small dot plus the word across four tones (`down` red, `warn` amber, `ok` and `idle` muted grey)
+  renders a small dot plus the word across five tones (`down` red, `warn` amber, `healthy` with a green dot
+  and grey text, `ok` and `idle` muted grey)
   with no translucent tinted fill or coloured border. `AlertDot` and `AlertCue` share the same red and amber
   dots for navigation and target-page problem cues. A run, a run stage, an artefact resolve status or a payment
   status renders as `<Status domain value>`, whose tone comes from `statusOf(domain, value)`. An unknown value is

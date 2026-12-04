@@ -21,6 +21,9 @@ public interface NetworkPanel {
     @Name("No name")
     MessageRef noName();
 
+    @Name("No roster")
+    MessageRef noRoster();
+
     @Name("More")
     MessageRef more(@Arg("count") @Example("4") int count);
 }

@@ -5,6 +5,7 @@ import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.messages.spec.Arg;
 import eu.nordtal.season.messages.spec.Name;
 import eu.nordtal.season.messages.value.Example;
+import java.time.Instant;
 
 /** The texts of the start page: host figures, latest backup, active run and services. */
 @Name("Status")
@@ -75,4 +76,19 @@ public interface OverviewPage {
 
     @Name("Season live")
     MessageRef seasonLive();
+
+    @Name("Healthy tip")
+    MessageRef healthyTip(@Arg("at") @Example("2026-11-13T17:00:00Z") Instant at);
+
+    @Name("Gate tip")
+    MessageRef gateTip(@Arg("gate") GateWord gate, @Arg("at") @Example("2026-11-13T17:00:00Z") Instant at);
+
+    /** The effective gate as Overview names it. */
+    enum GateWord {
+        CLOSED,
+        COUNTDOWN,
+        MAINTENANCE,
+        WAITING,
+        LIVE
+    }
 }

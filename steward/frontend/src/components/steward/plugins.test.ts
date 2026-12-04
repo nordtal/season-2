@@ -106,7 +106,11 @@ const change = (over: Partial<AvailableChange>): AvailableChange => ({
 describe("what the update check says on a row", () => {
   it("matches by service and installed file, not by name", () => {
     expect(pluginStatus("smp", plugin(), [change({ service: "limbo", status: "OUTDATED" })])).toBeUndefined()
-    expect(pluginStatus("smp", plugin(), [change({})])).toEqual({ tone: "idle", text: "up to date" })
+    expect(pluginStatus("smp", plugin(), [change({ status: "OUTDATED" })])?.tone).toBe("warn")
+  })
+
+  it("says nothing on a plugin that is up to date", () => {
+    expect(pluginStatus("smp", plugin(), [change({})])).toBeUndefined()
   })
 
   it("names both versions of an update", () => {

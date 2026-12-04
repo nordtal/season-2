@@ -180,6 +180,9 @@ describe("design tokens", () => {
 const TINTED_STATUS_FILL = /(?<![\w-])bg-(?:warning|destructive)\/\d+/g
 const COLOURED_SIDE_BORDER = /(?<![\w-])border-l-(?:success|warning|destructive)\b/g
 const SUCCESS_STATUS_CLASS = /(?<![\w-])(?:bg|text|border|ring|fill|stroke)-success(?:\/\d+)?\b/g
+/** The verified-health green, which only the status dots may draw. */
+const HEALTHY_CLASS = /(?<![\w-])(?:bg|text|border|ring|fill|stroke)-healthy(?:\/\d+)?\b/g
+const HEALTHY_PLACES = new Set(["components/steward/status.tsx"])
 
 /** Transient action-confirmation toasts that are not status surfaces. */
 const CALM_EXEMPT = new Set<string>(["components/ui/sonner.tsx: text-success"])
@@ -191,6 +194,9 @@ function findCalmOffenders(file: string): string[] {
   const fills = [...text.matchAll(TINTED_STATUS_FILL)].map((match) => `${relative}: ${match[0]}`)
   const borders = [...text.matchAll(COLOURED_SIDE_BORDER)].map((match) => `${relative}: ${match[0]}`)
   const greens = [...text.matchAll(SUCCESS_STATUS_CLASS)].map((match) => `${relative}: ${match[0]}`)
+  if (!HEALTHY_PLACES.has(relative)) {
+    greens.push(...[...text.matchAll(HEALTHY_CLASS)].map((match) => `${relative}: ${match[0]}`))
+  }
   return [...fills, ...borders, ...greens]
 }
 

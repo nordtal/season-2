@@ -1,15 +1,8 @@
-import {
-  ArrowDownIcon,
-  CaretRightIcon,
-  DownloadSimpleIcon,
-  ListMagnifyingGlassIcon,
-  PaperPlaneTiltIcon,
-  XIcon,
-} from "@/components/ui/icons"
+import { ArrowDownIcon, CaretRightIcon, DownloadSimpleIcon, PaperPlaneTiltIcon } from "@/components/ui/icons"
 import { Hint } from "@/components/steward/status"
-import { ShortcutKeys } from "@/components/steward/kbd"
+import { SearchField } from "@/components/steward/filter-bar"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react"
 
 import { continuesPrevious, parseLogLine } from "@/lib/log-line"
 import { notify } from "@/lib/notify"
@@ -26,7 +19,8 @@ import { cn } from "@/lib/utils"
 import { t } from "@/lib/texts"
 
 /**
- * The stream reconnects by itself. Scrolling away stops following until the arrow brings it back.
+ * The stream reconnects by itself. The log scrolls inside its own box with the newest line above the command input.
+ * Scrolling away stops following until the arrow brings it back, and a command sent meanwhile keeps the place.
  */
 export function ServiceConsole({
   name,
@@ -44,7 +38,6 @@ export function ServiceConsole({
 }) {
   const [limit, setLimit] = useState<number>(DEFAULT_LIMIT)
   const stream = useLogStream(name, limit, active)
-  const [finding, setFinding] = useState(false)
   const [query, setQuery] = useState("")
   const findInput = useRef<HTMLInputElement>(null)
 
@@ -57,8 +50,8 @@ export function ServiceConsole({
     scope: "Editor",
     allowInInput: true,
     run: () => {
-      setFinding(true)
       findInput.current?.focus()
+      findInput.current?.select()
     },
   })
 
@@ -68,10 +61,7 @@ export function ServiceConsole({
     return stream.entries.filter((entry) => entry.kind === "line" && entry.text.toLowerCase().includes(needle))
   }, [stream.entries, query])
 
-  const closeFind = () => {
-    setFinding(false)
-    setQuery("")
-  }
+  const filtering = query.trim() !== ""
 
   return (
     <section
@@ -79,63 +69,37 @@ export function ServiceConsole({
       className="relative flex min-h-80 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card font-mono text-caption leading-5 text-card-foreground sm:text-xs"
     >
       <div data-slot="console-controls" className="flex shrink-0 items-center gap-1 border-b border-border p-1">
-        {finding ? (
-          <div className="flex min-w-0 flex-1 items-center gap-1.5">
-            <ListMagnifyingGlassIcon className="ml-2 size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <input
-              ref={findInput}
-              autoFocus
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") closeFind()
-              }}
-              placeholder={t("steward.service-page.find")}
-              aria-label={t("steward.service-page.find-in")}
-              className="min-w-0 flex-1 self-stretch bg-transparent font-sans text-sm text-foreground outline-none placeholder:text-muted-foreground max-md:text-base"
-              spellCheck={false}
-            />
-            {query.trim() ? (
-              <span className="shrink-0 font-sans text-sm text-muted-foreground tabular-nums">{shown.length}</span>
-            ) : null}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={closeFind}
-              aria-label={t("steward.service-page.close-find")}
-            >
-              <XIcon aria-hidden />
-            </Button>
-          </div>
-        ) : (
-          <>
-            <Hint
-              tip={
-                <span className="inline-flex items-center gap-1.5">
-                  {t("steward.service-page.find")}
-                  <ShortcutKeys keys="Mod+F" />
-                </span>
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-field-lg">
+          <SearchField
+            compact
+            value={query}
+            onValueChange={setQuery}
+            inputRef={findInput}
+            label={t("steward.service-page.find-in")}
+            placeholder={t("steward.service-page.find")}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && query) {
+                event.preventDefault()
+                setQuery("")
               }
+            }}
+          />
+          {filtering ? (
+            <span
+              data-slot="console-matches"
+              aria-live="polite"
+              className="shrink-0 font-sans text-caption text-muted-foreground tabular-nums"
             >
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => setFinding(true)}
-                aria-label={t("steward.service-page.find")}
-              >
-                <ListMagnifyingGlassIcon aria-hidden />
-              </Button>
-            </Hint>
-            {stream.stopped ? (
-              <span className="truncate font-sans text-caption text-muted-foreground">
-                {t("steward.service-page.stopped-log")}
-              </span>
-            ) : null}
-            <div className="flex-1" />
-          </>
-        )}
+              {t("steward.service-page.matches", { count: shown.filter((entry) => entry.kind === "line").length })}
+            </span>
+          ) : null}
+        </div>
+        {stream.stopped ? (
+          <span className="truncate font-sans text-caption text-muted-foreground max-sm:hidden">
+            {t("steward.service-page.stopped-log")}
+          </span>
+        ) : null}
+        <div className="flex-1 max-sm:hidden" />
         <Select value={String(limit)} onValueChange={(value) => setLimit(Number(value))}>
           <SelectTrigger
             aria-label={t("steward.service-page.lines")}
@@ -191,7 +155,7 @@ export function ServiceConsole({
           <p className="text-sm text-foreground">{t("steward.service-page.offline")}</p>
         </div>
       ) : (
-        <LogLines entries={shown} />
+        <LogLines entries={shown} liveFrom={stream.liveFrom} filtering={filtering} />
       )}
 
       {hasConsole ? (
@@ -254,10 +218,59 @@ type Row = { entry: LogEntry; line: ParsedLine | null; level: Level | null }
 const FOLLOWING = 8
 const AWAY = 48
 
-function LogLines({ entries }: { entries: LogEntry[] }) {
+/** Lines in one frame from which the log counts as a burst. */
+const BURST_FRAME = 4
+/** Lines in one second from which the log counts as a burst. */
+const BURST_SECOND = 10
+/** How long the log must stay quiet after a burst before new lines move again. */
+const BURST_QUIET = 1000
+const LINE_IN: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }]
+const LINE_IN_TIMING: KeyframeAnimationOptions = { duration: 180, easing: "ease-out" }
+
+/**
+ * Fades in a line that is new while the reader follows the log. It stays still for history, a replay, a filter, a
+ * hidden tab, a burst and a reader who asks for reduced motion.
+ */
+function useLineMotion(
+  box: RefObject<HTMLDivElement | null>,
+  entries: LogEntry[],
+  liveFrom: number,
+  still: () => boolean,
+) {
+  const newest = useRef(-1)
+  const arrivals = useRef<number[]>([])
+  const quietUntil = useRef(0)
+  useLayoutEffect(() => {
+    const last = entries.at(-1)?.seq ?? -1
+    const previous = newest.current
+    newest.current = last
+    if (last <= previous || previous < 0) return
+    const fresh = entries.filter((entry) => entry.seq > previous && entry.seq >= liveFrom)
+    if (fresh.length === 0) return
+    const now = performance.now()
+    arrivals.current = arrivals.current.filter((at) => now - at < 1000).concat(fresh.map(() => now))
+    const burst = fresh.length >= BURST_FRAME || arrivals.current.length > BURST_SECOND
+    if (burst || now < quietUntil.current) {
+      quietUntil.current = now + BURST_QUIET
+      return
+    }
+    if (still() || document.visibilityState !== "visible") return
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return
+    const pane = box.current
+    if (!pane) return
+    for (const entry of fresh) {
+      const row = pane.querySelector<HTMLElement>(`[data-seq="${entry.seq}"]`)
+      if (row && typeof row.animate === "function") row.animate(LINE_IN, LINE_IN_TIMING)
+    }
+  }, [box, entries, liveFrom, still])
+}
+
+function LogLines({ entries, liveFrom, filtering }: { entries: LogEntry[]; liveFrom: number; filtering: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const [away, setAway] = useState(false)
+  const still = useCallback(() => filtering || !pinned.current, [filtering])
+  useLineMotion(box, entries, liveFrom, still)
 
   /** Chronological order: oldest at the top, newest at the bottom, with stack traces inheriting their error's colour. */
   const rows = useMemo(() => {
@@ -280,12 +293,16 @@ function LogLines({ entries }: { entries: LogEntry[] }) {
     return out
   }, [entries])
 
-  /** Keep the viewport pinned to the newest line at the bottom unless the reader has scrolled up. */
+  /**
+   * Keep the viewport pinned to the newest line at the bottom unless the reader has scrolled up. It follows the
+   * newest line's identity, because a full window keeps its length while its lines move on.
+   */
+  const newest = entries.at(-1)?.seq
   useLayoutEffect(() => {
     const pane = box.current
-    if (rows.length === 0 || !pane || !pinned.current) return
+    if (newest === undefined || !pane || !pinned.current) return
     pane.scrollTop = pane.scrollHeight
-  }, [rows.length])
+  }, [newest])
 
   if (rows.length === 0) {
     return (
@@ -305,17 +322,21 @@ function LogLines({ entries }: { entries: LogEntry[] }) {
           pinned.current = distance <= FOLLOWING
           setAway(distance > AWAY)
         }}
-        className="h-full overflow-auto px-2 py-2 sm:px-3"
+        role="region"
+        aria-label={t("steward.service-page.log")}
+        tabIndex={0}
+        className="h-full overflow-auto rounded-sm px-2 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-3"
       >
         <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-[auto_auto_1fr]">
           {rows.map(({ entry, line, level }) =>
             line === null ? (
-              <div key={entry.seq} className="col-span-full py-1 font-sans text-muted-foreground">
+              <div key={entry.seq} data-seq={entry.seq} className="col-span-full py-1 font-sans text-muted-foreground">
                 {entry.kind === "end" ? entry.text || t("steward.service-page.nothing-older") : entry.text}
               </div>
             ) : line.kind === "parsed" ? (
               <div
                 key={entry.seq}
+                data-seq={entry.seq}
                 className="col-span-full flex flex-wrap gap-x-3 pt-1 sm:grid sm:grid-cols-subgrid sm:pt-0"
               >
                 <span className="text-muted-foreground tabular-nums select-none">{line.time}</span>
@@ -335,6 +356,7 @@ function LogLines({ entries }: { entries: LogEntry[] }) {
             ) : (
               <div
                 key={entry.seq}
+                data-seq={entry.seq}
                 className={cn(
                   "break-words whitespace-pre-wrap",
                   continuesPrevious(line.text) ? "max-sm:pl-3 sm:col-start-3" : "col-span-full",

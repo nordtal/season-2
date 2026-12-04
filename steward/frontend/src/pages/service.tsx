@@ -14,7 +14,7 @@ import { HungerGamesActions } from "@/components/steward/game-actions"
 import { PageHead } from "@/components/steward/page-head"
 import { Stat } from "@/components/steward/stat"
 import { RecreateButton, RestartPendingCue, useRecreateGate } from "@/components/steward/recreate"
-import { ServiceOnlineLine } from "@/components/steward/online"
+import { ServicePlayers } from "@/components/steward/online"
 import { AskButton } from "@/pages/operations"
 import {
   AlertCue,
@@ -237,7 +237,7 @@ function ServiceView({
     <PageTabs
       value={tab}
       onValueChange={setTab}
-      className={cn(tab === "console" && "flex min-h-settings-workspace flex-col")}
+      className={cn(tab === "console" && "flex h-console-page min-h-96 flex-col")}
     >
       <PageHead
         title={heading}
@@ -249,6 +249,7 @@ function ServiceView({
               pluginUpdate={pluginUpdate}
               className="items-center"
             />
+            <ServicePlayers name={name} />
             <RestartPendingCue service={name} startedAt={service.data?.startedAt} />
             {alertsUnavailable ? (
               <AlertsUnavailableBadge cause={alertsUnavailable} />
@@ -274,12 +275,10 @@ function ServiceView({
       ) : null}
 
       <TabsContent value="router" className="flex flex-col gap-4">
-        <ServiceOnlineLine name={name} />
         {tabs?.includes("router") ? <RouterTab /> : null}
       </TabsContent>
 
       <TabsContent value="console" className="flex min-h-0 flex-1 flex-col gap-3">
-        <ServiceOnlineLine name={name} />
         {/* An unknown service is a 404 from Steward. */}
         <QueryState query={service}>
           {(data) => <ServiceHead service={data} name={name} showState={false} />}
@@ -601,7 +600,8 @@ function StateBadges({
   return (
     <div className={cn("flex flex-wrap gap-2", className)}>
       {service ? <ServiceState service={service} alerts={alerts} /> : <Skeleton className="h-5 w-20 rounded-full" />}
-      {service && (!pluginUpdate || shownDrift(service.drift, service.localBuild) !== "UP_TO_DATE") ? (
+      {/* A current image is routine and shows nothing. */}
+      {service && shownDrift(service.drift, service.localBuild) !== "UP_TO_DATE" ? (
         <DriftBadge drift={service.drift} image={service.image} localBuild={service.localBuild} />
       ) : null}
       {pluginUpdate ? <StatusBadge tone="warn">{t("steward.service-page.plugin-update-available")}</StatusBadge> : null}

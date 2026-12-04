@@ -1,75 +1,49 @@
-import { useId, useState } from "react"
+import { useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode, type Ref } from "react"
 import { CalendarPlusIcon, PencilSimpleIcon } from "@/components/ui/icons"
 
-import type { Router, Service } from "@/lib/api"
+import type { Router } from "@/lib/api"
 import { dateTime, relative } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { choice, t } from "@/lib/texts"
 import { Actor } from "@/components/steward/entity"
 import { ServiceIcon } from "@/components/steward/service-name"
-import { StatusBadge } from "@/components/steward/status"
+import { StatusBadge, Tip, type Tone } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import {
-  CloseDialog,
-  DateDialog,
-  LaunchNowDialog,
-  MaintenanceDialog,
-  zone,
-} from "@/components/steward/router/router-dialogs"
-import { KeyedButton, Note, Parts } from "@/components/steward/router/router-parts"
+import { CloseDialog, DateDialog, LaunchNowDialog, MaintenanceDialog } from "@/components/steward/router/router-dialogs"
+import { KeyedButton, Parts } from "@/components/steward/router/router-parts"
 import {
   LIMBO,
-  OTHER,
   gateOf,
   lengthOf,
-  modeName,
+  maintenanceState,
   secondsBetween,
-  serverOf,
-  whereOf,
+  type MaintenanceState,
 } from "@/components/steward/router/router-state"
 
-const STATE_COLOUR = { ok: "text-foreground", warn: "text-warning", down: "text-destructive", idle: "text-foreground" }
+const STATE_COLOUR = {
+  ok: "text-foreground",
+  healthy: "text-foreground",
+  warn: "text-warning",
+  down: "text-destructive",
+  idle: "text-foreground",
+}
 
-type LaunchDialog = "date" | "launch-now" | "close" | null
+const MAINTENANCE_TONE: Record<MaintenanceState, Tone> = { off: "idle", armed: "idle", on: "warn" }
+
+type LaunchDialog = "date" | "launch-now" | "close"
 
 /**
- * Compact top Gate bar: current routing state, online counts, and inline Maintenance and Season launch controls.
+ * The Gate: where members land now and why, then Season launch and Maintenance as two sibling panels.
+ * `waiting` counts everyone in the waiting room, for any reason.
  */
-export function GateBar({
-  router,
-  services,
-  waiting = 0,
-  now,
-}: {
-  router: Router
-  services: Service[]
-  waiting?: number
-  now: number
-}) {
+export function GateBar({ router, waiting, now }: { router: Router; waiting?: number; now: number }) {
   const gate = gateOf(router, now)
-  const where = whereOf(router, services)
   const word = t("steward.router.now", { now: choice(gate.now) })
   const held = gate.now === "waiting"
-  const [maintenanceOpen, setMaintenanceOpen] = useState(false)
-  const [editing, setEditing] = useState<Date | null>(null)
-  const [launchDialog, setLaunchDialog] = useState<LaunchDialog>(null)
-
-  const on = router.maintenance
-  const last = router.lastMaintenance
-  const opening = router.opening
-  const launched = opening === "LAUNCHED"
-  const editLaunch = () =>
-    setEditing(router.launch && opening === "COUNTDOWN" ? new Date(router.launch) : tomorrow(now))
 
   return (
-    <section
-      aria-label={t("steward.router.tab")}
-      data-gate-bar=""
-      className="flex flex-col gap-3 rounded-lg border border-border bg-card p-3"
-    >
+    <section aria-label={t("steward.router.tab")} data-gate-bar="" className="flex flex-col gap-4">
       <div className="flex flex-col gap-1 md:flex-row md:items-center md:gap-6">
         <p
           className={cn(
@@ -81,239 +55,227 @@ export function GateBar({
           <NowIcon now={gate.now} className={cn("size-6 shrink-0", !held && "text-muted-foreground")} />
           {word}
         </p>
-        <div className="flex min-w-0 flex-col gap-1">
-          <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-sm font-medium">
-            {gate.state ? (
-              <span className={STATE_COLOUR[gate.tone]}>{t("steward.router.gate", { gate: gate.state })}</span>
-            ) : null}
-            {gate.why ? <span className="text-muted-foreground">{gate.why}</span> : null}
-            {gate.except.map((line) => (
-              <span key={line} className="text-muted-foreground">
-                {line}
-              </span>
-            ))}
-          </p>
-          <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-            <span className="font-heading">{t("steward.router.online")}</span>
-            {where.length === 0 ? <span>{t("steward.router.nobody")}</span> : null}
-            {where.map((row) => (
-              <span key={row.service}>
-                <span className="tnum text-foreground">{row.players}</span>{" "}
-                {row.service === LIMBO
-                  ? t("steward.router.in-waiting-room")
-                  : t("steward.router.on-server", { server: serverName(router, row.service) })}
-              </span>
-            ))}
-          </p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 border-t border-border pt-3 lg:grid-cols-2 lg:gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <TERM_ICON.maintenance className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="font-heading text-label font-medium text-foreground">
-                {t("steward.router.maintenance")}
-              </span>
-              <StatusBadge tone={on ? "warn" : "idle"}>
-                {t("steward.router.maintenance-on", { on: String(on) })}
-              </StatusBadge>
-              {!on && !launched ? (
-                <StatusBadge tone="idle" tipContent={t("steward.router.no-effect-tip")}>
-                  {t("steward.router.no-effect")}
-                </StatusBadge>
-              ) : null}
-            </div>
-            <div className="text-caption text-muted-foreground tnum">
-              {on ? (
-                <Parts>
-                  <span>{t("steward.router.since")}</span>
-                  <span>{dateTime(last?.on)}</span>
-                  <span>{t("steward.router.waiting")}</span>
-                  <span>{t("steward.router.players", { count: waiting })}</span>
-                </Parts>
-              ) : last ? (
-                <Parts>
-                  <span>{t("steward.router.last-on")}</span>
-                  <span>{dateTime(last.on)}</span>
-                  <span>{lengthOf(secondsBetween(last.on, last.off, now))}</span>
-                  <Actor kind={last.byKind} id={last.byId} />
-                </Parts>
-              ) : (
-                <Parts>
-                  <span>{t("steward.router.last-on")}</span>
-                  <span>{t("steward.router.never")}</span>
-                </Parts>
-              )}
-            </div>
-          </div>
-          <Button type="button" size="sm" variant={on ? "default" : "outline"} onClick={() => setMaintenanceOpen(true)}>
-            <TERM_ICON.maintenance aria-hidden />
-            {on ? t("steward.router.end-maintenance") : t("steward.router.start-maintenance")}
-          </Button>
-        </div>
-
-        <div className="flex flex-col gap-2 border-t border-border pt-3 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <TERM_ICON.season className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="font-heading text-label font-medium text-foreground">
-                  {t("steward.router.launch-title")}
-                </span>
-                <StatusBadge tone={launched ? "ok" : "idle"}>
-                  {t("steward.router.opening", { opening: choice(opening) })}
-                </StatusBadge>
-              </div>
-              <div className="text-caption text-muted-foreground tnum">
-                {opening === "CLOSED" ? (
-                  <Parts>
-                    <span>{t("steward.router.not-set")}</span>
-                    <span>{t("steward.router.closed-screen")}</span>
-                  </Parts>
-                ) : (
-                  <Parts>
-                    <span className="whitespace-nowrap text-foreground">{dateTime(router.launch)}</span>
-                    <span className="whitespace-nowrap">{relative(router.launch, now)}</span>
-                  </Parts>
-                )}
-              </div>
-            </div>
-            {!editing ? (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {opening === "CLOSED" ? (
-                  <KeyedButton variant="outline" size="sm" onClick={editLaunch}>
-                    <CalendarPlusIcon aria-hidden />
-                    {t("steward.router.set-launch-date")}
-                  </KeyedButton>
-                ) : (
-                  <>
-                    <KeyedButton variant="ghost" size="sm" onClick={editLaunch}>
-                      <PencilSimpleIcon aria-hidden />
-                      {t("steward.router.change")}
-                    </KeyedButton>
-                    {opening === "COUNTDOWN" ? (
-                      <KeyedButton variant="outline" size="sm" onClick={() => setLaunchDialog("launch-now")}>
-                        <TERM_ICON.launchNow aria-hidden />
-                        {t("steward.router.launch-now")}
-                      </KeyedButton>
-                    ) : (
-                      <KeyedButton variant="outline" size="sm" onClick={() => setLaunchDialog("close")}>
-                        <TERM_ICON.closed aria-hidden />
-                        {t("steward.router.close-season")}
-                      </KeyedButton>
-                    )}
-                  </>
-                )}
-              </div>
-            ) : null}
-          </div>
-          {editing ? (
-            <InlineDateEditor
-              at={editing}
-              now={now}
-              launched={launched}
-              onChange={setEditing}
-              onSave={() => setLaunchDialog("date")}
-              onCancel={() => setEditing(null)}
-            />
+        <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-sm font-medium">
+          {gate.state ? (
+            <span className={STATE_COLOUR[gate.tone]}>{t("steward.router.gate", { gate: gate.state })}</span>
           ) : null}
-        </div>
+          {gate.why ? <span className="text-muted-foreground">{gate.why}</span> : null}
+          {gate.except.map((line) => (
+            <span key={line} className="text-muted-foreground">
+              {line}
+            </span>
+          ))}
+        </p>
       </div>
 
-      <MaintenanceDialog router={router} open={maintenanceOpen} onOpenChange={setMaintenanceOpen} waiting={waiting} />
-      {editing ? (
-        <DateDialog
-          router={router}
-          at={editing}
-          now={now}
-          open={launchDialog === "date"}
-          onOpenChange={(next) => setLaunchDialog(next ? "date" : null)}
-          onDone={() => setEditing(null)}
-        />
-      ) : null}
-      <LaunchNowDialog
-        router={router}
-        now={now}
-        open={launchDialog === "launch-now"}
-        onOpenChange={(next) => setLaunchDialog(next ? "launch-now" : null)}
-      />
-      <CloseDialog
-        router={router}
-        open={launchDialog === "close"}
-        onOpenChange={(next) => setLaunchDialog(next ? "close" : null)}
-      />
+      <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
+        <LaunchPanel router={router} now={now} />
+        <MaintenancePanel router={router} waiting={waiting} now={now} />
+      </div>
     </section>
   )
 }
 
-function InlineDateEditor({
-  at,
-  now,
-  launched,
-  onChange,
-  onSave,
-  onCancel,
+/**
+ * A panel's dialog state that gives the focus back to the button that opened it, because the dialogs open without
+ * a trigger of their own. When the action replaces that button, the focus goes to the panel itself, unless the reader
+ * has moved it elsewhere meanwhile.
+ */
+function useDialog<Kind extends string>() {
+  const [open, setOpen] = useState<Kind | null>(null)
+  const opener = useRef<HTMLElement | null>(null)
+  const panel = useRef<HTMLElement | null>(null)
+  const restore = () => {
+    const button = opener.current
+    if (button?.isConnected) {
+      button.focus()
+      return
+    }
+    opener.current = null
+    panel.current?.focus()
+  }
+  // The button can disappear after the focus came back to it, once the changed state arrives.
+  useLayoutEffect(() => {
+    if (open !== null || !opener.current || opener.current.isConnected) return
+    if (document.activeElement && document.activeElement !== document.body) return
+    restore()
+  })
+  const show = (kind: Kind) => (event: MouseEvent<HTMLElement>) => {
+    opener.current = event.currentTarget
+    setOpen(kind)
+  }
+  const change = (kind: Kind) => (next: boolean) => {
+    if (next) {
+      setOpen(kind)
+      return
+    }
+    setOpen(null)
+    requestAnimationFrame(restore)
+  }
+  const leave = (event: FocusEvent<HTMLElement>) => {
+    const to = event.relatedTarget
+    if (open === null && to instanceof Node && !event.currentTarget.contains(to)) opener.current = null
+  }
+  return { open, show, change, panel, leave }
+}
+
+/** One of the Gate's two panels: icon, title and state on top, its facts below and its actions on the right. */
+function GateSection({
+  ref,
+  onBlur,
+  icon,
+  heading,
+  state,
+  facts,
+  actions,
 }: {
-  at: Date
-  now: number
-  launched: boolean
-  onChange: (at: Date) => void
-  onSave: () => void
-  onCancel: () => void
+  ref: Ref<HTMLElement>
+  onBlur: (event: FocusEvent<HTMLElement>) => void
+  icon: ReactNode
+  heading: string
+  state: ReactNode
+  facts?: ReactNode
+  actions: ReactNode
 }) {
-  const id = useId()
-  const error = `${id}-error`
-  const past = at.getTime() < now
   return (
-    <div className="flex flex-col gap-2 pt-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <Label htmlFor={id} className="sr-only">
-          {t("steward.router.launch-date")}
-        </Label>
-        <Input
-          id={id}
-          type="datetime-local"
-          className="w-field-md tnum"
-          value={localInput(at)}
-          min={localInput(new Date(now))}
-          aria-invalid={past}
-          aria-describedby={past ? error : undefined}
-          onChange={(event) => {
-            const next = new Date(event.target.value)
-            if (!Number.isNaN(next.getTime())) onChange(next)
-          }}
-        />
-        <Button type="button" size="sm" disabled={past} onClick={onSave}>
-          {t("steward.form.save")}
-        </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
-          {t("steward.form.cancel")}
-        </Button>
+    <section
+      ref={ref}
+      tabIndex={-1}
+      onBlur={onBlur}
+      aria-label={heading}
+      className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border bg-card p-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          {icon}
+          <h3 className="font-heading text-label font-medium text-foreground">{heading}</h3>
+          {state}
+        </div>
+        {facts ? <div className="text-caption text-muted-foreground tnum">{facts}</div> : null}
       </div>
-      <Parts className="text-xs text-muted-foreground tnum">
-        <span className="whitespace-nowrap">{dateTime(at)}</span>
-        {past ? null : <span className="whitespace-nowrap">{relative(at, now)}</span>}
-        <span className="whitespace-nowrap">{zone()}</span>
-      </Parts>
-      {past ? (
-        <p id={error} className="flex items-center gap-1.5 text-xs text-destructive">
-          <TERM_ICON.warning aria-hidden className="size-3.5 shrink-0" />
-          {t("steward.router.not-in-past", { earliest: new Date(now) })}
-        </p>
-      ) : null}
-      {launched && !past ? (
-        <Note tone="warn" small>
-          {t("steward.router.closes-until")}
-        </Note>
-      ) : null}
-    </div>
+      <div className="flex flex-wrap items-center gap-1.5">{actions}</div>
+    </section>
   )
 }
 
-function serverName(router: Router, service: string): string {
-  return modeName(service === serverOf(router.mode) ? router.mode : OTHER[router.mode])
+function LaunchPanel({ router, now }: { router: Router; now: number }) {
+  const dialog = useDialog<LaunchDialog>()
+  const opening = router.opening
+  const title = t("steward.router.launch-title")
+  return (
+    <>
+      <GateSection
+        ref={dialog.panel}
+        onBlur={dialog.leave}
+        icon={<TERM_ICON.season className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+        heading={title}
+        state={<StatusBadge tone="idle">{t("steward.router.opening", { opening: choice(opening) })}</StatusBadge>}
+        facts={
+          opening === "CLOSED" ? (
+            t("steward.router.not-set")
+          ) : (
+            <Parts>
+              <span className="whitespace-nowrap text-foreground">{dateTime(router.launch)}</span>
+              <span className="whitespace-nowrap">{relative(router.launch, now)}</span>
+            </Parts>
+          )
+        }
+        actions={
+          opening === "CLOSED" ? (
+            <KeyedButton key="set" variant="outline" size="sm" onClick={dialog.show("date")}>
+              <CalendarPlusIcon aria-hidden />
+              {t("steward.router.set-launch-date")}
+            </KeyedButton>
+          ) : (
+            <>
+              <KeyedButton key="change" variant="ghost" size="sm" onClick={dialog.show("date")}>
+                <PencilSimpleIcon aria-hidden />
+                {t("steward.router.change")}
+              </KeyedButton>
+              {opening === "COUNTDOWN" ? (
+                <KeyedButton key="launch-now" variant="outline" size="sm" onClick={dialog.show("launch-now")}>
+                  <TERM_ICON.launchNow aria-hidden />
+                  {t("steward.router.launch-now")}
+                </KeyedButton>
+              ) : (
+                <KeyedButton key="close" variant="outline" size="sm" onClick={dialog.show("close")}>
+                  <TERM_ICON.closed aria-hidden />
+                  {t("steward.router.close-season")}
+                </KeyedButton>
+              )}
+            </>
+          )
+        }
+      />
+      <DateDialog router={router} now={now} open={dialog.open === "date"} onOpenChange={dialog.change("date")} />
+      <LaunchNowDialog
+        router={router}
+        now={now}
+        open={dialog.open === "launch-now"}
+        onOpenChange={dialog.change("launch-now")}
+      />
+      <CloseDialog router={router} open={dialog.open === "close"} onOpenChange={dialog.change("close")} />
+    </>
+  )
+}
+
+function MaintenancePanel({ router, waiting, now }: { router: Router; waiting?: number; now: number }) {
+  const dialog = useDialog<"maintenance">()
+  const state = maintenanceState(router)
+  const last = router.lastMaintenance
+  const title = t("steward.router.maintenance")
+  return (
+    <>
+      <GateSection
+        ref={dialog.panel}
+        onBlur={dialog.leave}
+        icon={<TERM_ICON.maintenance className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+        heading={title}
+        state={
+          <StatusBadge tone={MAINTENANCE_TONE[state]}>{t("steward.router.maintenance-state", { state })}</StatusBadge>
+        }
+        facts={
+          state === "armed" ? (
+            t("steward.router.at-launch")
+          ) : state === "on" ? (
+            <Parts>
+              <span>{t("steward.router.since-at", { at: last?.on ?? "" })}</span>
+              {waiting === undefined ? null : (
+                <Tip content={t("steward.router.waiting-room-tip")}>
+                  <span>{t("steward.router.in-waiting-room", { count: waiting })}</span>
+                </Tip>
+              )}
+            </Parts>
+          ) : last ? (
+            <Parts>
+              <span>{t("steward.router.last-on")}</span>
+              <span>{dateTime(last.on)}</span>
+              <span>{lengthOf(secondsBetween(last.on, last.off, now))}</span>
+              <Actor kind={last.byKind} id={last.byId} />
+            </Parts>
+          ) : undefined
+        }
+        actions={
+          <Button
+            key={state === "off" ? "start" : "end"}
+            type="button"
+            size="sm"
+            variant={state === "off" ? "outline" : "default"}
+            onClick={dialog.show("maintenance")}
+          >
+            <TERM_ICON.maintenance aria-hidden />
+            {state === "off" ? t("steward.router.start-maintenance") : t("steward.router.end-maintenance")}
+          </Button>
+        }
+      />
+      <MaintenanceDialog
+        router={router}
+        open={dialog.open === "maintenance"}
+        onOpenChange={dialog.change("maintenance")}
+        waiting={waiting}
+      />
+    </>
+  )
 }
 
 function NowIcon({ now, className }: { now: string; className: string }) {
@@ -321,21 +283,4 @@ function NowIcon({ now, className }: { now: string; className: string }) {
   if (now === "countdown") return <TERM_ICON.countdown aria-hidden className={className} />
   if (now === "waiting") return <ServiceIcon service={LIMBO} className={className} />
   return <ServiceIcon service={choice(now)} className={className} />
-}
-
-/** Returns the instant as a `datetime-local` field writes it, in the browser's time zone, to the minute. */
-export function localInput(at: Date): string {
-  return `${String(at.getFullYear()).padStart(4, "0")}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`
-}
-
-/** The date the editor offers where none lies ahead: the same hour tomorrow, on the full hour. */
-export function tomorrow(now: number): Date {
-  const at = new Date(now)
-  at.setDate(at.getDate() + 1)
-  at.setMinutes(0, 0, 0)
-  return at
-}
-
-function pad(value: number): string {
-  return String(value).padStart(2, "0")
 }

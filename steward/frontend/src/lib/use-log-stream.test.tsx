@@ -31,11 +31,18 @@ function frame(): void {
   })
 }
 
+/** Waits past the pause that ends a connection's history, which is longer than a frame. */
+function pause(): void {
+  act(() => {
+    vi.advanceTimersByTime(200)
+  })
+}
+
 function send(...lines: string[]): void {
   act(() => {
     for (const line of lines) live().emit("line", line)
   })
-  frame()
+  pause()
 }
 
 beforeEach(() => {
@@ -63,22 +70,39 @@ describe("useLogStream", () => {
       live().emit("run", "Earlier run, 22 Sep 19:44")
       live().emit("line", "a")
     })
-    frame()
+    pause()
     expect(result.current.entries.map((entry) => entry.kind)).toEqual(["end", "run", "line"])
 
     send("b")
     expect(texts(result)).toEqual(["Earlier run, 22 Sep 19:44", "a", "b"])
   })
 
-  it("applies what arrives within one frame as one update", () => {
+  it("shows a connection's history at once when it pauses, and counts only later lines as new", () => {
     const { result } = mount(10)
+    act(() => live().emit("line", "h1"))
+    frame()
+    act(() => live().emit("line", "h2"))
+    frame()
+    expect(texts(result)).toEqual([])
+    pause()
+    expect(texts(result)).toEqual(["h1", "h2"])
+    expect(result.current.liveFrom).toBe(2)
+    send("live")
+    expect(
+      result.current.entries.filter((entry) => entry.seq >= result.current.liveFrom).map((entry) => entry.text),
+    ).toEqual(["live"])
+  })
+
+  it("applies live lines that arrive within one frame as one update", () => {
+    const { result } = mount(10)
+    send("history")
     act(() => {
       live().emit("line", "a")
       live().emit("line", "b")
     })
-    expect(texts(result)).toEqual([])
+    expect(texts(result)).toEqual(["history"])
     frame()
-    expect(texts(result)).toEqual(["a", "b"])
+    expect(texts(result)).toEqual(["history", "a", "b"])
   })
 
   it("reconnects on its own after a break, backing off, and refills instead of stitching", () => {

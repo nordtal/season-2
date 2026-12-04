@@ -70,7 +70,7 @@ function feed(...events: Array<[string, string]>) {
     for (const [type, data] of events) live().emit(type, data)
   })
   act(() => {
-    vi.advanceTimersByTime(20)
+    vi.advanceTimersByTime(200)
   })
 }
 
@@ -122,28 +122,27 @@ describe("ServiceConsole", () => {
     const input = mountLine(TREE)
     feed(["run", "Earlier run, 22 Sep 19:44"], ["line", "[10:00:00] [Server thread/INFO]: [smp] up"])
     fireEvent.change(input, { target: { value: "s" } })
-    fireEvent.click(screen.getByRole("button", { name: "Find" }))
     const panel = screen.getByRole("region", { name: "Console" })
     const classes = [panel, ...panel.querySelectorAll("*")].map((element) => element.getAttribute("class") ?? "")
     expect(classes.filter((value) => /\[#|-(white|black)\b/.test(value))).toEqual([])
     const buttons = [...panel.querySelectorAll("[data-slot=button]")]
     expect(buttons.map((button) => button.getAttribute("data-size"))).toEqual(buttons.map(() => "icon"))
-    expect(buttons.length).toBeGreaterThanOrEqual(3)
+    expect(buttons.length).toBeGreaterThanOrEqual(2)
   })
 
-  it("draws the prompt and Send from the icon pack, Send as a plain icon button like Find", () => {
+  it("draws the prompt and Send from the icon pack, Send as a plain icon button like Download", () => {
     const input = mountLine(TREE)
     const line = input.closest("form")
     if (!line) throw new Error("the command line is drawn without its form")
     expect(line.textContent).not.toContain("›")
     expect(line.querySelector(":scope > svg")?.getAttribute("class")).toContain("size-4")
     const send = screen.getByRole("button", { name: "Send" })
-    expect(send.className).toBe(screen.getByRole("button", { name: "Find" }).className)
+    expect(send.className).toBe(screen.getByRole("button", { name: "Download" }).className)
   })
 
   it("draws its controls in the text colour, not dimmed, and the command at the prompt's size", () => {
     const input = mountLine(TREE)
-    const buttons = ["Find", "Download", "Send"].map((name) => screen.getByRole("button", { name }))
+    const buttons = ["Download", "Send"].map((name) => screen.getByRole("button", { name }))
     expect(buttons.filter((button) => dimmed(button) || [...button.querySelectorAll("svg")].some(dimmed))).toEqual([])
     // The shared component dims the select's own caret, and the trigger lifts it with `[&_svg]:text-foreground`.
     expect(screen.getByRole("combobox", { name: "Lines" }).className).toContain("[&_svg]:text-foreground")
@@ -151,9 +150,9 @@ describe("ServiceConsole", () => {
     expect(input.className.split(/\s+/)).toContain("max-md:text-base")
   })
 
-  it("keeps Find, the line count and Download in the top bar and docks the command line at the bottom", () => {
+  it("keeps the search field, the line count and Download in the top bar and docks the command line at the bottom", () => {
     const input = mountLine(TREE)
-    const find = screen.getByRole("button", { name: "Find" })
+    const find = screen.getByRole("searchbox", { name: "Find in the console" })
     const row = find.closest("[data-slot=console-controls]")
     const docked = input.closest("[data-slot=console-input]")
     if (!row) throw new Error("the console's controls are drawn without their row")
@@ -179,17 +178,47 @@ describe("ServiceConsole", () => {
     expect(screen.getByText(/players online/).className).toContain("col-span-full")
   })
 
-  it("filters with Find and counts what it found, and Escape gives everything back", () => {
+  it("filters from its always visible field, counts the matches, and Clear or Escape gives everything back", () => {
     mount()
     feed(["line", "[10:00:00] [Server thread/INFO]: alpha"], ["line", "[10:00:01] [Server thread/INFO]: beta"])
-    fireEvent.click(screen.getByRole("button", { name: "Find" }))
-    const field = screen.getByRole("textbox", { name: "Find in the console" })
+    const field = screen.getByRole("searchbox", { name: "Find in the console" })
     fireEvent.change(field, { target: { value: "BET" } })
     expect(screen.queryByText("alpha")).toBeNull()
     expect(screen.getByText("beta")).toBeTruthy()
-    expect(screen.getByText("1")).toBeTruthy()
+    expect(screen.getByText("1 match")).toBeTruthy()
     fireEvent.keyDown(field, { key: "Escape" })
     expect(screen.getByText("alpha")).toBeTruthy()
+    fireEvent.change(field, { target: { value: "alp" } })
+    fireEvent.click(screen.getByRole("button", { name: "Clear the search" }))
+    expect(screen.getByText("beta")).toBeTruthy()
+    expect(document.activeElement).toBe(field)
+  })
+
+  it("fades in a new line while following, and keeps history, a filter and a burst still", () => {
+    const animate = vi.fn<Element["animate"]>()
+    Element.prototype.animate = animate
+    mount()
+    feed(["line", "[10:00:00] [Server thread/INFO]: history"])
+    expect(animate).not.toHaveBeenCalled()
+
+    feed(["line", "[10:00:01] [Server thread/INFO]: new"])
+    expect(animate).toHaveBeenCalledTimes(1)
+
+    feed(
+      ["line", "[10:00:02] [Server thread/INFO]: b1"],
+      ["line", "[10:00:02] [Server thread/INFO]: b2"],
+      ["line", "[10:00:02] [Server thread/INFO]: b3"],
+      ["line", "[10:00:02] [Server thread/INFO]: b4"],
+    )
+    expect(animate).toHaveBeenCalledTimes(1)
+
+    act(() => {
+      vi.advanceTimersByTime(1500)
+    })
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find in the console" }), { target: { value: "INFO" } })
+    feed(["line", "[10:00:04] [Server thread/INFO]: filtered"])
+    expect(animate).toHaveBeenCalledTimes(1)
+    Reflect.deleteProperty(Element.prototype, "animate")
   })
 
   it("draws the failure where the lines would be, not above the window", () => {

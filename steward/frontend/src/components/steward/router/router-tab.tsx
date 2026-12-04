@@ -9,7 +9,7 @@ import { ModeCard } from "@/components/steward/router/mode-card"
 import { RunCard } from "@/components/steward/router/run-card"
 import { LIMBO, switchState } from "@/components/steward/router/router-state"
 
-/** The proxy's Gate tab: compact top Gate bar with status, Maintenance and Season launch, and game mode below. */
+/** The proxy's Gate tab: the effective gate, Season launch and Maintenance, and game mode below. */
 export function RouterTab() {
   const season = useSeasonRouter()
   const table = useServices()
@@ -17,13 +17,13 @@ export function RouterTab() {
   const now = useNow(season.dataUpdatedAt)
   const services = table.data?.services ?? []
   const openAlerts = currentAlerts(alerts)
-  const waiting = services.find((row) => row.service === LIMBO)?.players ?? 0
+  const waiting = services.find((row) => row.service === LIMBO)?.players
 
   return (
     <QueryState query={season} rows={4}>
       {(router) => (
         <div className="flex flex-col gap-4">
-          <GateBar router={router} services={services} waiting={waiting} now={now} />
+          <GateBar router={router} waiting={waiting} now={now} />
           <div className={cn("grid grid-cols-1 items-start gap-4", switchState(router) !== "none" && "lg:grid-cols-2")}>
             <ModeCard router={router} services={services} alerts={openAlerts} />
             <RunCard router={router} services={services} />

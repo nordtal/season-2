@@ -140,6 +140,9 @@ public interface StewardTexts {
             @Name("No healthcheck")
             MessageRef noHealth();
 
+            @Name("Healthy tip")
+            MessageRef healthyTip();
+
             @Name("Not read yet")
             MessageRef notRead();
 

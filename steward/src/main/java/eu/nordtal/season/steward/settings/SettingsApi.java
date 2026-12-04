@@ -291,12 +291,9 @@ public final class SettingsApi {
                         entry.rows(),
                         held -> SettingsDocument.revisionOf(held).equals(entry.revision())))
                 .toList();
-        final java.util.Optional<String> conflict = store.changeAll(batch, actor);
-        if (conflict.isPresent()) {
-            final String[] parts = conflict.get().split("/", 2);
-            final String name = parts.length > 1 ? parts[1] : "";
-            throw new RequestRefused(409, ANSWER.settingsChanged(parts[0], name)).inSettingGroup(parts[0], name);
-        }
+        store.changeAll(batch, actor).ifPresent(conflict -> {
+            throw changedGroup(conflict);
+        });
         final List<Saved> saved = new ArrayList<>(prepared.size());
         for (int index = 0; index < prepared.size(); index++) {
             final SettingStore.Group group = prepared.get(index).group();
@@ -306,6 +303,13 @@ public final class SettingsApi {
             saved.add(new Saved(documentOf(now).document(), outcomeOf(now, unchecked)));
         }
         return new BatchSaved(saved);
+    }
+
+    /** Refuses a batch whose group, named {@code service/name}, changed since it was read. */
+    private static RequestRefused changedGroup(final String key) {
+        final String[] parts = key.split("/", 2);
+        final String name = parts.length > 1 ? parts[1] : "";
+        return new RequestRefused(409, ANSWER.settingsChanged(parts[0], name)).inSettingGroup(parts[0], name);
     }
 
     private ServerTrial.Verdict trialForBatch(

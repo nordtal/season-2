@@ -174,12 +174,12 @@ function scrollPageToTop(from: Element | null) {
   page.scrollTo({ top: 0, behavior: "smooth" })
 }
 
+/** Pins a row to the bottom of the content above the phone's dock and masks the content's bottom padding below it. */
+export const PINNED =
+  "sticky bottom-(--content-bottom) z-20 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-(--content-bottom) after:bg-background"
+
 export function PinnedRow({ children }: { children: ReactNode }) {
-  return (
-    <div className="pointer-events-none sticky bottom-(--content-bottom) z-20 mt-2 flex items-center justify-end gap-2 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-(--content-bottom) after:bg-background">
-      {children}
-    </div>
-  )
+  return <div className={cn(PINNED, "pointer-events-none mt-2 flex items-center justify-end gap-2")}>{children}</div>
 }
 
 export function NodeList<L>({

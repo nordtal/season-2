@@ -5,9 +5,9 @@ import { EmptyState } from "@/components/steward/empty-state"
 import { Failure, SkeletonText } from "@/components/steward/query-state"
 import { RecreateButton } from "@/components/steward/recreate"
 import { SaveBar } from "@/components/steward/save-bar"
+import { PINNED } from "@/components/steward/settings-view"
 import { RestartHoistedContext } from "@/components/steward/settings-kit/restart-context"
 import { Badge } from "@/components/ui/badge"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import { announceSave } from "@/lib/announce-save"
 import { onFieldJump } from "@/lib/field-jump"
 import { markRestartPending } from "@/lib/restart-pending"
@@ -109,7 +109,7 @@ export function SettingsWorkspace({
   groups: SavableGroup[]
   /** The id of the control a link opened this topic for. */
   focus?: string
-  /** A workspace such as a plan fills the frame and scrolls its own panes. A form scrolls as one. */
+  /** A workspace such as a plan fills a viewport-high frame and scrolls its own panes. A form scrolls with the page. */
   fill?: boolean
   /** Renders in-flow without the fixed-height split-pane frame or inner scroll area, for scrolling pages. */
   embedded?: boolean
@@ -353,9 +353,7 @@ export function SettingsWorkspace({
   ) : embedded ? (
     <div className="flex flex-col gap-6 p-4">{content}</div>
   ) : (
-    <ScrollArea className="min-h-0 flex-1">
-      <div className="flex flex-col gap-8 p-4">{content}</div>
-    </ScrollArea>
+    <div className="flex flex-col gap-8 p-4">{content}</div>
   )
 
   const blockingError =
@@ -377,7 +375,7 @@ export function SettingsWorkspace({
       className={cn(
         "flex min-w-0 flex-col overflow-clip bg-background",
         embedded && !hideHeader && "rounded-lg border border-border",
-        !embedded && "lg:h-settings-workspace lg:min-h-96",
+        fill && !embedded && "lg:h-settings-workspace lg:min-h-96",
       )}
     >
       {hideHeader ? null : (
@@ -438,7 +436,7 @@ export function SettingsWorkspace({
         onSave={() => void saveAll()}
         saveLabel={hasCrossTopic ? t("steward.form.save-all") : undefined}
         discardLabel={hasCrossTopic ? t("steward.form.discard-all") : undefined}
-        className={embedded ? undefined : "max-lg:sticky max-lg:bottom-0 max-lg:z-20"}
+        className={embedded ? undefined : fill ? "max-lg:sticky max-lg:bottom-0 max-lg:z-20" : PINNED}
       />
     </section>
   )

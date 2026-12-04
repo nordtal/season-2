@@ -170,6 +170,16 @@ public interface UpdateDirectory {
                 .toList();
     }
 
+    /** Returns a page of matching runs ordered by id, beyond the exclusive cursor. */
+    default java.util.List<UpdateRequest> searchRuns(
+            final Set<UpdateKind> kinds,
+            final @Nullable Long cursor,
+            final String search,
+            final boolean ascending,
+            final int limit) {
+        return recent(kinds, cursor, limit);
+    }
+
     /** Returns whether any run of {@code kind} was requested at or after {@code since}. */
     default boolean hasRunSince(final UpdateKind kind, final Instant since) {
         return false;

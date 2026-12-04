@@ -8,6 +8,7 @@ import type { Run } from "@/lib/api"
 import { dateTime, parseInstant, relative, NO_VALUE } from "@/lib/format"
 import { useAskForRun, useAvailable, useCancelRun, useRetryRun, useRun, useServices } from "@/lib/queries"
 import { useRunLock } from "@/lib/run-lock"
+import { useListBack } from "@/lib/list-return"
 import { runPath } from "@/lib/run-path"
 import { choice, span, t } from "@/lib/texts"
 import { useNow } from "@/lib/use-now"
@@ -242,6 +243,18 @@ export function RunPage({ id, children }: { id: string; children?: (run: Run) =>
   const numeric = /^\d+$/.test(id)
   const run = useRun(id, numeric)
   const now = useNow()
+  const operationsBack = useListBack("/operations")
+  const journalBack = useListBack("/journal")
+  const fromJournal = journalBack.search !== undefined
+  const back = fromJournal ? journalBack : operationsBack
+  const backSearch = fromJournal
+    ? back.search
+    : { ...back.search, tab: back.search?.tab === "backups" ? ("backups" as const) : ("runs" as const) }
+  const backLabel = fromJournal
+    ? "steward.journal.title"
+    : backSearch?.tab === "backups"
+      ? "steward.backups.title"
+      : "steward.backups.runs"
 
   return (
     <div className="flex flex-col gap-6">
@@ -256,9 +269,9 @@ export function RunPage({ id, children }: { id: string; children?: (run: Run) =>
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button asChild variant="outline">
-              <Link to="/operations" search={{ tab: "runs" }}>
+              <Link to={fromJournal ? "/journal" : "/operations"} search={backSearch} onClick={back.onClick}>
                 <ArrowLeftIcon aria-hidden />
-                {t("steward.backups.runs")}
+                {t(backLabel)}
               </Link>
             </Button>
             {run.data && cancellable(run.data, new Date(now)) ? <CancelButton run={run.data} /> : null}

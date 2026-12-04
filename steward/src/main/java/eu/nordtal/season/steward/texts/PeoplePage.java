@@ -70,6 +70,9 @@ public interface PeoplePage {
     @Name("Active until")
     MessageRef activeUntil(@Arg("until") @Example("2026-11-22T00:00:00Z") Instant until);
 
+    @Name("Active access")
+    MessageRef active();
+
     @Name("Exact time tip")
     MessageRef exactTip(@Arg("at") @Example("2026-10-23T16:00:00Z") Instant at);
 

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { Actor, Alert, JournalItem } from "@/lib/api"
@@ -25,6 +25,25 @@ const JOURNAL_ENTRIES = () => [
     },
   },
 ]
+
+it("clears Journal filters while retaining a pending search, then clears search independently", async () => {
+  const fetched = backend({})
+  vi.stubGlobal("fetch", fetched)
+  const { router } = draw(<JournalPage />)
+  const search = await screen.findByRole("searchbox", { name: "Search the journal" })
+  fireEvent.click(screen.getByRole("button", { name: "Filters" }))
+  const filters = await screen.findByRole("dialog")
+  fireEvent.click(within(filters).getByRole("button", { name: "Runs" }))
+  fireEvent.click(within(filters).getByRole("button", { name: "24 h" }))
+  await waitFor(() => expect(router.history.location.search).toContain("window=24h"))
+  fireEvent.change(search, { target: { value: "maintenance" } })
+  fireEvent.click(within(filters).getByRole("button", { name: "Clear filters" }))
+  await waitFor(() => expect(router.history.location.search).toBe("?q=maintenance"))
+  fireEvent.click(within(filters).getByRole("button", { name: "Runs" }))
+  fireEvent.click(screen.getByRole("button", { name: "Clear the search" }))
+  await waitFor(() => expect(router.history.location.search).toBe("?kind=RUNS"))
+  expect(document.activeElement).toBe(search)
+})
 
 describe("JournalPage - profiles, never user ids", () => {
   it("draws the names of both people and neither of their ids", async () => {
@@ -159,6 +178,34 @@ const ALERT: Omit<Alert, "level"> = {
   path: "/services/smp",
   target: { kind: "service", id: "smp" },
 }
+it("links the services named by an older-images alert without repeating the list", async () => {
+  const alert: Alert = {
+    ...ALERT,
+    level: "warn",
+    title: { key: "alert.older-image", args: { count: { kind: "number", value: 1 } } },
+    measured: [{ gauge: "OLDER_IMAGE", subject: "smp" }],
+    detail: [
+      {
+        key: "alert.older-on",
+        args: {
+          services: { kind: "list", value: [{ kind: "text", value: "SMP" }] },
+          count: { kind: "number", value: 1 },
+        },
+      },
+    ],
+  }
+  vi.stubGlobal(
+    "fetch",
+    backend({ stream: () => [{ key: "images", occurred: "2026-09-18T09:00:00Z", actor: alert.actor, alert }] }),
+  )
+  draw(<JournalPage />)
+
+  const row = (await screen.findByText("An older image is running")).closest("li")!
+  expect(within(row).getByRole("link", { name: "SMP" }).getAttribute("href")).toBe("/services/smp")
+  expect(row.textContent).not.toContain("older than the registry")
+  expect(row.firstElementChild?.querySelector("time")?.getAttribute("datetime")).toBe("2026-09-18T09:00:00Z")
+})
+
 const STEWARD: Actor = { kind: "STEWARD" }
 
 /** An outage of smp from 09:00 to 09:42 with a console line during it, newest first. */
@@ -454,7 +501,7 @@ describe("JournalPage - one search field", () => {
     await waitFor(() => expect(asked).toContain("/api/journal?limit=50&after=2026-09-18T09%3A00%3A00Z_ej1"))
   })
 
-  it("filters by category chip and time-window pill through structured query parameters", async () => {
+  it("filters by category and time window through structured query parameters", async () => {
     const fetched = backend({ journal: JOURNAL_ENTRIES })
     const asked: string[] = []
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
@@ -463,10 +510,12 @@ describe("JournalPage - one search field", () => {
     })
     draw(<JournalPage />)
 
-    fireEvent.click(await screen.findByRole("radio", { name: "Alerts" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Filters" }))
+    const filters = await screen.findByRole("dialog")
+    fireEvent.click(within(filters).getByRole("button", { name: "Alerts" }))
     await waitFor(() => expect(asked.some((url) => url.includes("/api/journal?limit=50&kind=ALERTS"))).toBe(true))
 
-    fireEvent.click(screen.getByRole("radio", { name: "7 d" }))
+    fireEvent.click(within(filters).getByRole("button", { name: "7 d" }))
     await waitFor(() => expect(asked.some((url) => url.includes("kind=ALERTS") && url.includes("since="))).toBe(true))
   })
 

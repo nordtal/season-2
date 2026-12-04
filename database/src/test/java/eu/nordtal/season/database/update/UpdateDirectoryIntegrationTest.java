@@ -18,6 +18,7 @@ import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -104,6 +105,22 @@ class UpdateDirectoryIntegrationTest {
         assertEquals(List.of(newest.id()), ids(updates.recent(0)));
         assertEquals(List.of(newest.id()), ids(updates.recent(-5)));
         assertEquals(2, updates.recent(10).size());
+    }
+
+    @Test
+    void searchesNamedServicesBeforePagingInEitherOrder() {
+        final UpdateRequest older = queued(UpdateKind.UPDATE, Actor.HOST, Duration.ZERO);
+        final UpdateRequest middle = queued(UpdateKind.RESTART, Actor.HOST, Duration.ZERO);
+        final UpdateRequest newer = queued(UpdateKind.UPDATE, Actor.HOST, Duration.ZERO);
+        execute("INSERT INTO run_service (run, service, named, moving) VALUES ("
+                + older.id() + ", 'smp', true, false), (" + newer.id() + ", 'smp', true, false), ("
+                + middle.id() + ", 'proxy', true, false)");
+        final Set<UpdateKind> updatesOnly = Set.of(UpdateKind.UPDATE);
+
+        assertEquals(List.of(older.id()), ids(updates.searchRuns(updatesOnly, null, "SMP", true, 1)));
+        assertEquals(List.of(newer.id()), ids(updates.searchRuns(updatesOnly, older.id(), "smp", true, 1)));
+        assertEquals(List.of(older.id()), ids(updates.searchRuns(updatesOnly, newer.id(), "smp", false, 1)));
+        assertEquals(List.of(), ids(updates.searchRuns(updatesOnly, null, "%", false, 1)));
     }
 
     private static List<Long> ids(final List<UpdateRequest> requests) {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useLocation, useRouter, useSearch } from "@tanstack/react-router"
 
+import { ApiError } from "@/lib/api"
 import type { Sort } from "@/components/steward/data-table"
 import { SEARCH_DELAY_MS } from "@/components/steward/filter-bar"
 import { useDebounced } from "@/lib/use-debounced"
@@ -40,22 +41,31 @@ function sortText(sort: Sort, fallback: Sort): string | undefined {
 /** The key of the history entry's state that holds the cursors of the pages before the one shown. */
 const TRAIL = "listTrail"
 
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    listRecovered?: boolean
+  }
+}
+
 /** Each page's own search type differs, so this writes the URL through the router's own serializer. */
 function writeSearch(
-  {
-    search,
-    pathname,
-    router,
-  }: { search: Record<string, unknown>; pathname: string; router: ReturnType<typeof useRouter> },
+  { pathname, router }: { pathname: string; router: ReturnType<typeof useRouter> },
   changes: Record<string, string | number | undefined>,
   trail: readonly string[] = [],
+  recovered?: boolean,
 ) {
-  const next: Record<string, unknown> = { ...search }
+  const location = router.history.location
+  if (location.pathname !== pathname) return
+  const next: Record<string, unknown> = { ...router.options.parseSearch(location.search) }
   for (const [key, value] of Object.entries(changes)) {
     if (value === undefined || value === "") delete next[key]
     else next[key] = value
   }
-  router.history.replace(pathname + router.options.stringifySearch(next), { [TRAIL]: [...trail] })
+  router.history.replace(pathname + router.options.stringifySearch(next) + location.hash, {
+    ...location.state,
+    [TRAIL]: [...trail],
+    listRecovered: recovered,
+  })
 }
 
 /** The cursors that the history entry's state holds for the pages before the one shown. */
@@ -81,6 +91,7 @@ export type ListState<F extends string> = {
   filter: (key: F) => string
   /** Sets one filter. `""` clears it. */
   setFilter: (key: F, value: string) => void
+  clearFilters: () => void
   /** How many filters are set, for `FilterMenu`. */
   active: number
   /** Whether the search or a filter narrows the list. */
@@ -123,9 +134,9 @@ export function useListState<F extends string>({
   }
   const resting = useDebounced(q, SEARCH_DELAY_MS)
 
-  const latest = useRef({ search, pathname, router })
+  const latest = useRef({ pathname, router })
   useEffect(() => {
-    latest.current = { search, pathname, router }
+    latest.current = { pathname, router }
   })
   const write = (changes: Record<string, string | number | undefined>, trail?: readonly string[]) =>
     writeSearch(latest.current, changes, trail)
@@ -145,13 +156,18 @@ export function useListState<F extends string>({
   // The cursors of the pages before this one, when this history entry walked here.
   const stored = trailOf(state)
   const trail = stored.length === pageIndex - 1 ? stored : undefined
+  const clearSearch = () => {
+    setTyped("")
+    write({ q: undefined, ...FIRST_PAGE })
+  }
 
   return {
     q,
     settled: urlQ,
-    setQ: setTyped,
+    setQ: (next) => (next === "" ? clearSearch() : setTyped(next)),
     filter,
     setFilter: (key, value) => write({ [key]: value, ...FIRST_PAGE }),
+    clearFilters: () => write({ ...Object.fromEntries(keys.map((key) => [key, undefined])), ...FIRST_PAGE }),
     active: keys.filter((key) => filter(key) !== "").length,
     narrowed: q.trim() !== "" || keys.some((key) => filter(key) !== ""),
     sort,
@@ -169,5 +185,39 @@ export function useListState<F extends string>({
       }
       write({ after: trail.at(-1), page: pageIndex }, trail.slice(0, -1))
     },
+  }
+}
+
+type CursorQuery = {
+  data?: { items: readonly unknown[] }
+  error: unknown
+  isFetching: boolean
+  isPlaceholderData: boolean
+}
+
+/** Recovers a rejected cursor or an exhausted later page after its own query settles. */
+export function useCursorRecovery({ after }: Pick<ListState<string>, "after">, query: CursorQuery) {
+  const href = useLocation({ select: (location) => location.href })
+  const router = useRouter()
+  const recovered = useLocation({ select: (location) => location.state.listRecovered })
+  const rejected = query.error instanceof ApiError && query.error.status === 400
+  const recovering =
+    after !== undefined &&
+    !query.isFetching &&
+    !query.isPlaceholderData &&
+    (rejected || (!query.error && query.data?.items.length === 0))
+
+  useEffect(() => {
+    const location = router.history.location
+    // The router can publish the new location before updating the active route's search.
+    if (!recovering || location.href !== href || text(router.options.parseSearch(location.search).after) !== after) {
+      return
+    }
+    writeSearch({ pathname: location.pathname, router }, FIRST_PAGE, [], true)
+  }, [after, href, recovering, router])
+
+  return {
+    recovering,
+    recovered: recovered === true && !query.isFetching && !query.isPlaceholderData && !query.error,
   }
 }

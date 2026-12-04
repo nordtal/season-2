@@ -173,6 +173,29 @@ class RosterIntegrationTest {
     }
 
     @Test
+    void bothRosterReadsKeepARevokedFutureEndOutOfTheActivePeriod() {
+        final DiscordId id = DiscordId.of(ALICE);
+        person(id);
+        grant(id, "-10 days", "+30 days", true);
+        grant(id, "-1 hours", "+47 hours", false);
+
+        final Person listed = directory
+                .peoplePage(new PeopleQuery(null, false, false, false, null, PeopleQuery.Sort.SEEN, true, null, 10))
+                .items()
+                .getFirst();
+        final Person detail = directory.personOf(id).orElseThrow();
+
+        assertTrue(listed.accessActive());
+        final Instant activeUntil = listed.validUntil();
+        assertNotNull(activeUntil);
+        final Instant historicalUntil = listed.accessUntil();
+        assertNotNull(historicalUntil);
+        assertTrue(activeUntil.isBefore(historicalUntil));
+        assertEquals(activeUntil, detail.validUntil());
+        assertEquals(listed.accessUntil(), detail.accessUntil());
+    }
+
+    @Test
     void accessUntilIsTheLatestEndAndNotTheFirstFound() {
         person(DiscordId.of(ALICE));
         grant(DiscordId.of(ALICE), "-60 days", "-30 days", false);

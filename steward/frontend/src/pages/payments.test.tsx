@@ -126,6 +126,22 @@ describe("PaymentsPage - settle as a row action", () => {
     })
   })
 
+  it("recovers a rejected cursor without clearing the payment lookup or filters", async () => {
+    const base = backend({ payments: () => [OPEN_PAYMENT] })
+    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) =>
+      url.includes("after=invalid")
+        ? Response.json({ error: "invalid payments query parameters" }, { status: 400 })
+        : base(url, init),
+    )
+    vi.stubGlobal("fetch", fetch)
+    const { router } = draw(<PaymentsPage />, "/?q=AB12CD&status=OPEN&sort=amount&after=invalid&page=3")
+
+    expect(await screen.findByText("Showing the first page.")).toBeTruthy()
+    expect(await rowFor("AB12CD")).toBeTruthy()
+    expect(router.history.location.search).toBe("?q=AB12CD&status=OPEN&sort=amount")
+    expect(fetch.mock.calls.some(([url]) => url.includes("q=AB12CD&status=OPEN&sort=amount&dir=asc"))).toBe(true)
+  })
+
   it("labels the donation as included in the total amount in the settle dialog", async () => {
     vi.stubGlobal(
       "fetch",

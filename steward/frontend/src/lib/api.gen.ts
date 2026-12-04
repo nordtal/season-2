@@ -381,6 +381,7 @@ export type Person = {
   linked?: string
   accessUntil?: string
   accessActive: boolean
+  validUntil?: string
   discordUsername?: string
   discordUsernameUpdated?: string
   discordDisplayName?: string

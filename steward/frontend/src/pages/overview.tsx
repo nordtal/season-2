@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react"
+import { listSearch, useListState } from "@/lib/list-state"
 import { Link } from "@tanstack/react-router"
 import { cn } from "@/lib/utils"
 
@@ -464,8 +465,15 @@ function OverviewStatCard({
   )
 }
 
+const SERVICE_FILTERS = [] as const
+
+export function overviewSearch(raw: Record<string, unknown>) {
+  return listSearch(raw, SERVICE_FILTERS)
+}
+
 function ServicesPanel({ alerts }: { alerts?: readonly Alert[] }) {
   const services = useServices()
+  const list = useListState({ filters: SERVICE_FILTERS })
 
   const rows: Service[] = (services.data?.services ?? [])
     .filter((row) => isOverviewService(row))
@@ -499,7 +507,7 @@ function ServicesPanel({ alerts }: { alerts?: readonly Alert[] }) {
         isEmpty={() => rows.length === 0}
         empty={{ title: t("steward.network.no-service") }}
       >
-        {() => <ServiceTable groups={groups} alerts={alerts} />}
+        {() => <ServiceTable groups={groups} alerts={alerts} sort={list.sort} onSortChange={list.setSort} />}
       </QueryState>
     </Panel>
   )

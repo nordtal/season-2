@@ -139,12 +139,6 @@ public interface PaymentsPage {
     @Name("No tab")
     MessageRef noTab();
 
-    @Name("All statuses")
-    MessageRef all();
-
-    @Name("All statuses (compact)")
-    MessageRef allStatuses();
-
     @Name("Donation total")
     MessageRef donationTotal(@Arg("amount") @Example("€2.00") String amount);
 

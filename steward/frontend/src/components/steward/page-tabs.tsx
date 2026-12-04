@@ -42,10 +42,13 @@ export function useRouteTab<T extends string>(
   const router = useRouter()
   /** Every page's own search type differs, so this writes the URL through the router's own serializer. */
   const replace = useCallback(
-    (next: Record<string, unknown>, preserveHash?: string) =>
+    (next: Record<string, unknown>, preserveHash?: string) => {
+      const { listOrigin } = router.history.location.state
       router.history.replace(
         pathname + router.options.stringifySearch(next) + (preserveHash ? `#${preserveHash}` : ""),
-      ),
+        { listOrigin },
+      )
+    },
     [router, pathname],
   )
   const raw = typeof search.tab === "string" ? search.tab : undefined

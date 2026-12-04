@@ -1505,7 +1505,6 @@ export type TextArgs = {
   "steward.journal.after-minutes": {
     minutes: Arg["number"]
   }
-  "steward.journal.all-categories": Record<string, never>
   "steward.journal.all-clear": Record<string, never>
   "steward.journal.checked": {
     when: Arg["text"]
@@ -2115,7 +2114,6 @@ export type TextArgs = {
   "steward.operations.added": {
     size: Arg["text"]
   }
-  "steward.operations.all-kinds": Record<string, never>
   "steward.operations.archives-pruned": {
     count: Arg["number"]
   }
@@ -2264,8 +2262,6 @@ export type TextArgs = {
     used: Arg["text"]
     total: Arg["text"]
   }
-  "steward.payments.all": Record<string, never>
-  "steward.payments.all-statuses": Record<string, never>
   "steward.payments.amount": Record<string, never>
   "steward.payments.cancel-ask": Record<string, never>
   "steward.payments.cancel-note": {
@@ -2351,6 +2347,7 @@ export type TextArgs = {
   "steward.people.actions-for": {
     name: Arg["text"]
   }
+  "steward.people.active": Record<string, never>
   "steward.people.active-until": {
     until: Arg["instant"]
   }
@@ -3328,6 +3325,7 @@ export type TextArgs = {
     id: Arg["text"]
   }
   "steward.shell.environment-settings": Record<string, never>
+  "steward.shell.first-list-page": Record<string, never>
   "steward.shell.gate": Record<string, never>
   "steward.shell.go-to": {
     page: Arg["text"]
@@ -3487,7 +3485,6 @@ export type TextArgs = {
   "steward.updates.incomplete": Record<string, never>
   "steward.updates.initiated-by": Record<string, never>
   "steward.updates.kind": Record<string, never>
-  "steward.updates.load-more": Record<string, never>
   "steward.updates.more-actions": Record<string, never>
   "steward.updates.next": Record<string, never>
   "steward.updates.no-run": Record<string, never>

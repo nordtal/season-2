@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.UUID;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.statement.Query;
+import org.jdbi.v3.core.transaction.TransactionIsolationLevel;
 import org.jspecify.annotations.Nullable;
 
 /** Runs full-table payment totals and filtered cursor-paginated payment queries joined with person names. */
@@ -62,6 +63,11 @@ final class PaymentSearch {
     private PaymentSearch() {}
 
     static PaymentsSlice page(final Handle handle, final PaymentsQuery query) {
+        // A booking between statements must not change this response's snapshot or its expiry cutoff.
+        return handle.inTransaction(TransactionIsolationLevel.REPEATABLE_READ, read -> readPage(read, query));
+    }
+
+    private static PaymentsSlice readPage(final Handle handle, final PaymentsQuery query) {
         final PaymentTotals totals = handle.createQuery(TOTALS_SQL)
                 .map((rs, ctx) -> new PaymentTotals(
                         rs.getInt("open_count"),

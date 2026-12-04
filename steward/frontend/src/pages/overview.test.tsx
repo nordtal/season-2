@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ActiveRunStrip } from "@/components/steward/active-run-strip"
-import { OverviewPage } from "@/pages/overview"
+import { OverviewPage, overviewSearch } from "@/pages/overview"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { NETWORK_MAP } from "@/lib/query-fixtures"
 import { latestBackup } from "@/lib/backup-name"
@@ -144,7 +144,7 @@ const nothing = () => null
 function draw(component = OverviewPage) {
   const root = createRootRoute()
   const routeTree = root.addChildren([
-    createRoute({ getParentRoute: () => root, path: "/", component }),
+    createRoute({ getParentRoute: () => root, path: "/", component, validateSearch: overviewSearch }),
     createRoute({ getParentRoute: () => root, path: "/backups", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/backups/$id", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/operations", component: nothing }),
@@ -172,6 +172,29 @@ function draw(component = OverviewPage) {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+})
+
+it("sorts services within their groups and keeps the service links", async () => {
+  vi.stubGlobal(
+    "fetch",
+    backend({
+      services: [
+        service({ service: "smp", cpuPercent: 4 }),
+        service({ service: "proxy", group: "network", cpuPercent: 8 }),
+        service({ service: "postgres", group: "infrastructure", cpuPercent: 11 }),
+        service({ service: "discord-bot", group: "community", cpuPercent: 1 }),
+      ],
+    }),
+  )
+  draw()
+  await screen.findByRole("link", { name: "SMP" })
+  const cpu = screen.getByRole("button", { name: "CPU" })
+  fireEvent.click(cpu)
+  await waitFor(() => expect(cpu.closest("th")?.getAttribute("aria-sort")).toBe("descending"))
+  const rows = [...document.querySelectorAll("[data-service-row]")].map((row) => row.getAttribute("data-service-row"))
+  expect(rows).toEqual(["proxy", "smp", "discord-bot", "postgres"])
+  expect(document.querySelector('[data-service-row="proxy"] a')?.getAttribute("href")).toBe("/network")
+  expect(screen.getByRole("link", { name: "SMP" }).getAttribute("href")).toBe("/services/smp")
 })
 
 describe("OverviewPage - PageHead shows network state, gate badge and online players", () => {

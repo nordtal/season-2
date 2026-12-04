@@ -1,5 +1,6 @@
 import { Fragment, type MouseEvent } from "react"
 import { Link, useNavigate } from "@tanstack/react-router"
+import { SortButton, type Sort } from "@/components/steward/data-table"
 import { ServiceName } from "@/components/steward/service-name"
 import { AlertCue, DriftMark, ServiceState } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
@@ -8,6 +9,7 @@ import { alertsForService, partitionServiceAlerts, worstAlertLevel } from "@/lib
 import type { Alert, Service } from "@/lib/api"
 import { bytes, count, percent, NO_VALUE } from "@/lib/format"
 import { since, t } from "@/lib/texts"
+import { serviceTitle } from "@/lib/words"
 
 function serviceHref(name: string): string {
   return name === "proxy" ? "/network" : `/services/${name}`
@@ -24,7 +26,38 @@ function handleRowAuxClick(event: MouseEvent<HTMLTableRowElement>, name: string)
 
 export type ServiceGroup = { id: string; label?: string; rows: Service[] }
 
-export function ServiceTable({ groups, alerts }: { groups: ServiceGroup[]; alerts?: readonly Alert[] }) {
+const SORT_VALUES = new Map<string, (row: Service) => string | number | undefined>([
+  ["service", (row) => serviceTitle(row.service)],
+  ["cpu", (row) => (row.state === "running" ? row.cpuPercent : undefined)],
+  ["ram", (row) => (row.state === "running" ? row.memoryBytes : undefined)],
+  ["uptime", (row) => (row.state === "running" && row.startedAt ? -Date.parse(row.startedAt) : undefined)],
+])
+
+function sortedServices(rows: Service[], sort?: Sort) {
+  if (!sort) return rows
+  const value = SORT_VALUES.get(sort.key)
+  if (!value) return rows
+  return rows.toSorted((one, other) => {
+    const a = value(one)
+    const b = value(other)
+    if (a === undefined) return b === undefined ? 0 : 1
+    if (b === undefined) return -1
+    const order = typeof a === "string" && typeof b === "string" ? a.localeCompare(b) : Number(a) - Number(b)
+    return sort.descending ? -order : order
+  })
+}
+
+export function ServiceTable({
+  groups,
+  alerts,
+  sort,
+  onSortChange,
+}: {
+  groups: ServiceGroup[]
+  alerts?: readonly Alert[]
+  sort?: Sort
+  onSortChange?: (sort: Sort) => void
+}) {
   const navigate = useNavigate()
   const handleRowClick = (event: MouseEvent<HTMLTableRowElement>, name: string) => {
     if (event.defaultPrevented || event.button !== 0 || isInteractiveTarget(event.target)) return
@@ -38,22 +71,37 @@ export function ServiceTable({ groups, alerts }: { groups: ServiceGroup[]; alert
     else void navigate({ to: "/services/$name", params: { name } })
   }
 
+  const heading = (key: string, title: string, className = "", end = false) => {
+    const ordered = sort?.key === key ? sort.descending : undefined
+    return (
+      <TableHead
+        className={`px-2.5 text-caption ${className}`}
+        aria-sort={ordered === undefined ? undefined : ordered ? "descending" : "ascending"}
+      >
+        {onSortChange ? (
+          <SortButton
+            head={title}
+            end={end}
+            descending={ordered}
+            onClick={() => onSortChange({ key, descending: ordered === undefined ? key !== "service" : !ordered })}
+          />
+        ) : (
+          title
+        )}
+      </TableHead>
+    )
+  }
+
   return (
     <div className="overflow-x-auto">
       <Table>
         <TableHeader>
           <TableRow className="h-row">
-            <TableHead className="px-2.5 text-caption">{t("steward.system.service")}</TableHead>
+            {heading("service", t("steward.system.service"))}
             <TableHead className="px-2.5 text-caption">{t("steward.operations.state")}</TableHead>
-            <TableHead className="hidden px-2.5 text-right text-caption md:table-cell">
-              {t("steward.service-page.cpu")}
-            </TableHead>
-            <TableHead className="hidden px-2.5 text-right text-caption sm:table-cell">
-              {t("steward.service-page.ram")}
-            </TableHead>
-            <TableHead className="hidden px-2.5 text-right text-caption md:table-cell">
-              {t("steward.overview.uptime")}
-            </TableHead>
+            {heading("cpu", t("steward.service-page.cpu"), "hidden text-right md:table-cell", true)}
+            {heading("ram", t("steward.service-page.ram"), "hidden text-right sm:table-cell", true)}
+            {heading("uptime", t("steward.overview.uptime"), "hidden text-right md:table-cell", true)}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -69,7 +117,7 @@ export function ServiceTable({ groups, alerts }: { groups: ServiceGroup[]; alert
                   </TableCell>
                 </TableRow>
               ) : null}
-              {group.rows.map((row) => {
+              {sortedServices(group.rows, sort).map((row) => {
                 const rowAlerts = alertsForService(row.service, alerts)
                 const { stateAlerts, extraAlerts } = partitionServiceAlerts(row, rowAlerts)
                 const problem = worstAlertLevel(rowAlerts)
@@ -78,7 +126,7 @@ export function ServiceTable({ groups, alerts }: { groups: ServiceGroup[]; alert
                     key={row.service}
                     data-service-row={row.service}
                     data-service-problem={problem}
-                    className="h-row cursor-pointer"
+                    className="h-row cursor-pointer focus-within:bg-muted/50"
                     onClick={(event) => handleRowClick(event, row.service)}
                     onAuxClick={(event) => handleRowAuxClick(event, row.service)}
                   >

@@ -422,7 +422,7 @@ function NpcList() {
           }}
         />
         {worlds.length > 0 ? (
-          <FilterMenu active={list.active}>
+          <FilterMenu active={list.active} onClear={list.clearFilters}>
             <FilterChoice
               label={t("steward.npcs.world-filter")}
               value={world}

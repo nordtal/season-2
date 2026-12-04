@@ -84,7 +84,14 @@ export function SearchField({
       />
       {value !== "" ? (
         <InputGroupAddon align="inline-end">
-          <InputGroupButton size="icon-xs" aria-label={t("steward.settings.clear-search")} onClick={clear}>
+          <InputGroupButton
+            size="icon-xs"
+            aria-label={t("steward.settings.clear-search")}
+            onClick={(event) => {
+              event.currentTarget.closest('[data-slot="input-group"]')?.querySelector("input")?.focus()
+              clear()
+            }}
+          >
             <XIcon aria-hidden />
           </InputGroupButton>
         </InputGroupAddon>
@@ -111,7 +118,15 @@ export function SearchField({
 }
 
 /** The button that opens a list's filters. It is filled and counts them while any is active. */
-export function FilterMenu({ active, children }: { active: number; children: ReactNode }) {
+export function FilterMenu({
+  active,
+  onClear,
+  children,
+}: {
+  active: number
+  onClear?: () => void
+  children: ReactNode
+}) {
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -133,6 +148,19 @@ export function FilterMenu({ active, children }: { active: number; children: Rea
         className="max-h-(--radix-popover-content-available-height) gap-3 overflow-y-auto"
       >
         {children}
+        {onClear ? (
+          <Button
+            type="button"
+            variant="outline"
+            aria-disabled={active === 0}
+            className="aria-disabled:opacity-50"
+            onClick={() => {
+              if (active > 0) onClear()
+            }}
+          >
+            {t("steward.texts.clear-filters")}
+          </Button>
+        ) : null}
       </PopoverContent>
     </Popover>
   )
@@ -176,7 +204,7 @@ export function FilterChoice({
   label: string
   value: string
   onValueChange: (value: string) => void
-  options: { value: string; label: string; icon?: Icon }[]
+  options: readonly { value: string; label: string; icon?: Icon }[]
 }) {
   return (
     <div role="group" aria-label={label} className="flex flex-col">

@@ -11,6 +11,20 @@ import org.jdbi.v3.sqlobject.statement.SqlQuery;
 /** The people of the roster, one row each with link, access and profile. {@link AccessReader} is the API. */
 interface PersonDao {
 
+    /** Reads the current access decision and keeps the latest historical period separately. */
+    String ACCESS_JOIN = """
+                     LEFT JOIN LATERAL (
+                SELECT max(grant_row.valid_until) AS access_until,
+                       max(grant_row.valid_until) FILTER (WHERE grant_row.revoked IS NULL
+                           AND grant_row.valid_until > now()) AS valid_until,
+                       bool_or(grant_row.revoked IS NULL
+                           AND grant_row.valid_from <= now()
+                           AND grant_row.valid_until > now()) AS access_active
+                FROM access_grant grant_row
+                WHERE grant_row.discord_id = usr.discord_id
+                ) access ON true
+            """;
+
     /** The columns and joins of a {@link Person}, shared so the two queries cannot differ. */
     String PERSON_SELECTION = """
             SELECT usr.discord_id,
@@ -24,6 +38,7 @@ interface PersonDao {
                    link.mc_uuid,
                    link.linked,
                    access.access_until,
+                   access.valid_until,
                    coalesce(access.access_active, false) AS access_active,
                    usr.discord_username,
                    usr.discord_username_updated,
@@ -51,15 +66,7 @@ interface PersonDao {
                      LEFT JOIN online_player online
                                ON online.mc_uuid = link.mc_uuid AND online.updated >= :onlineCutoff
                      LEFT JOIN player_last_seen seen ON seen.mc_uuid = link.mc_uuid
-                     LEFT JOIN LATERAL (
-                SELECT max(grant_row.valid_until)                    AS access_until,
-                       bool_or(grant_row.revoked IS NULL
-                           AND grant_row.valid_from <= now()
-                           AND grant_row.valid_until > now())        AS access_active
-                FROM access_grant grant_row
-                WHERE grant_row.discord_id = usr.discord_id
-                ) access ON true
-            """;
+            """ + ACCESS_JOIN;
 
     /** Returns everyone the bot knows, one row per person. {@code discord_id} breaks ties on {@code updated}. */
     @SqlQuery(PERSON_SELECTION + """

@@ -19,9 +19,6 @@ public interface OperationsPage {
     @Name("Available")
     MessageRef available();
 
-    @Name("All kinds")
-    MessageRef allKinds();
-
     @Name("A stage on the trail")
     MessageRef step(@Arg("stage") RunStage stage);
 

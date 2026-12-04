@@ -1,3 +1,4 @@
+import { t } from "@/lib/texts"
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -498,6 +499,27 @@ describe("AccessPage - the actions of a row depend on that row", () => {
     expect(badges(await rowFor("payer")).textContent).toContain("not linked")
     expect(badges(await rowFor("payer")).textContent).toContain("left")
     expect(badges(await rowFor("quiet")).textContent).not.toMatch(/not linked|left/)
+  })
+
+  it("shows the current access end even when a historical period ends later", async () => {
+    const activeUntil = "2027-01-01T00:00:00Z"
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        people: () => [
+          person({
+            discordUsername: "player",
+            accessActive: true,
+            validUntil: activeUntil,
+            accessUntil: "2027-03-01T00:00:00Z",
+          }),
+        ],
+      }),
+    )
+    draw(<AccessPage />)
+
+    const access = assertElement((await rowFor("player")).querySelector('td[data-label="Access"]'), "the access")
+    expect(access.textContent).toBe(t("steward.people.active-until", { until: activeUntil }))
   })
 
   it("says in words that a person never had access", async () => {

@@ -155,7 +155,9 @@ export function SettingsWorkspace({
         // A group that several homes share counts here only with the fields this topic owns.
         if (firstError === null && !currentGroupIds.has(groupId)) {
           // A list entry typed but not added on another topic stays in its input, so Save must not pass it by.
-          const typed = Object.keys(ownedDraft(topic, groupId, allDrafts.get(entryFile(groupId))))[0]
+          const typed = Object.entries(ownedDraft(topic, groupId, allDrafts.get(entryFile(groupId)))).find(
+            ([, text]) => typeof text === "string" && text.trim() !== "",
+          )?.[0]
           if (typed !== undefined) {
             firstError = {
               message: t("steward.settings-kit.unfinished-entry"),

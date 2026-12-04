@@ -16,6 +16,8 @@ import { TextSetting } from "@/components/steward/settings-kit/fields"
 import { settingGroup, valueAt } from "@/lib/setting-groups"
 import { useSettingGroup } from "@/lib/use-setting-group"
 import { asInput } from "@/lib/test-elements"
+import { TOPICS } from "@/lib/settings-registry"
+import { ServiceTopicsContext } from "@/components/steward/settings-kit/workspace"
 
 afterEach(resetTopics)
 
@@ -453,28 +455,39 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
     expect(puts[0]?.body).toEqual({ revision: "r1", changes: { "donation-cents": 750 } })
   })
 
-  it("adds a tier after the longest one and sorts tiers by duration when a duration loses focus", async () => {
+  it("adds a tier after the longest one and shows tiers by duration once focus leaves the table", async () => {
     const puts = backend()
     draw(<PaymentSettings title="Prices" />)
 
     const table = await screen.findByRole("table", { name: "Tiers" })
     expect(within(table).queryByRole("button", { name: /^move/i })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Add" }))
-    const durations = () => within(table).getAllByRole("textbox", { name: "Duration (days)" })
-    expect(durations().map((input) => asInput(input).value)).toEqual(["30", "60", "90", "120"])
-    fireEvent.change(durations()[0], { target: { value: "100" } })
-    expect(durations().map((input) => asInput(input).value)).toEqual(["100", "60", "90", "120"])
-    fireEvent.blur(durations()[0])
-    await waitFor(() => expect(durations().map((input) => asInput(input).value)).toEqual(["60", "90", "100", "120"]))
+    const durations = () => within(table).getAllByRole("textbox", { name: "Duration (days)" }).map(asInput)
+    const prices = () => within(table).getAllByRole("textbox", { name: "Price" }).map(asInput)
+    expect(durations().map((input) => input.value)).toEqual(["30", "60", "90", "120"])
+
+    const edited = durations()[0]
+    const itsPrice = prices()[0]
+    fireEvent.focus(edited)
+    fireEvent.change(edited, { target: { value: "100" } })
+    fireEvent.blur(edited, { relatedTarget: itsPrice })
+    fireEvent.focus(itsPrice)
+    expect(durations().map((input) => input.value)).toEqual(["100", "60", "90", "120"])
+    expect(itsPrice.value).toBe("3.00")
+    fireEvent.change(itsPrice, { target: { value: "8.00" } })
+    fireEvent.blur(itsPrice, { relatedTarget: null })
+    await waitFor(() => expect(durations().map((input) => input.value)).toEqual(["60", "90", "100", "120"]))
+    expect(prices().map((input) => input.value)).toEqual(["5.00", "7.00", "8.00", "7.00"])
+
     fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(puts).toHaveLength(1))
     expect(puts[0]?.body).toEqual({
       revision: "r1",
       changes: {
         tiers: [
+          { days: 100, "price-cents": 800 },
           { days: 60, "price-cents": 500 },
           { days: 90, "price-cents": 700 },
-          { days: 100, "price-cents": 300 },
           { days: 120, "price-cents": 700 },
         ],
       },
@@ -575,6 +588,29 @@ describe("the Season topic", () => {
     expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
     fireEvent.click(within(savebar()).getByRole("button", { name: "Discard" }))
     await waitFor(() => expect(input).toHaveProperty("value", ""))
+  })
+
+  it.each([
+    ["unfinished", true],
+    [" ", false],
+  ])("blocks a save on another topic while %j waits in the command list: %s", async (text, blocked) => {
+    backend()
+    const topics = TOPICS.filter((topic) => topic.id === "season" || topic.id === "languages")
+    const first = draw(
+      <ServiceTopicsContext value={topics}>
+        <SeasonSettings title="Season" />
+      </ServiceTopicsContext>,
+    )
+    fireEvent.change(await screen.findByPlaceholderText("New entry"), { target: { value: text } })
+    first.unmount()
+
+    draw(
+      <ServiceTopicsContext value={topics}>
+        <LanguagesSettings title="Languages" />
+      </ServiceTopicsContext>,
+    )
+    fireEvent.change(await screen.findByLabelText("Default time zone"), { target: { value: "UTC" } })
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", blocked)
   })
 
   it("keeps every command fully readable and reports a duplicate", async () => {

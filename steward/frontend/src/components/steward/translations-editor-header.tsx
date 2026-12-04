@@ -134,7 +134,7 @@ export function TranslationsEditorHeader({
         </div>
         {testAction}
         {!layout.phone && layout.togglePreview ? (
-          <Button type="button" variant="outline" size="xs" onClick={onTogglePreview}>
+          <Button type="button" variant="outline" size="xs" aria-pressed={previewOpen} onClick={onTogglePreview}>
             {previewOpen ? <EyeSlashIcon aria-hidden /> : <EyeIcon aria-hidden />}
             {t("steward.texts.preview")}
           </Button>

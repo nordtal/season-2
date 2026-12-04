@@ -721,9 +721,8 @@ export function TranslationsList({
                 const pinned = index === stickyIndex
                 const closed = collapsed.has(group.id)
                 const drafts = closed ? group.items.filter((item) => item.status.draft).length : 0
-                const problems = closed
-                  ? group.items.filter((item) => item.status.missing || item.status.fallenBack).length
-                  : 0
+                const missing = closed && group.items.some((item) => item.status.missing)
+                const problems = missing || (closed && group.items.some((item) => item.status.fallenBack))
                 return (
                   <div
                     key={group.id}
@@ -748,7 +747,15 @@ export function TranslationsList({
                       ) : null}
                       <span className="min-w-0 flex-1 truncate">{group.label}</span>
                       {drafts ? <DraftDot label={t("steward.texts.status", { status: choice("DRAFT") })} /> : null}
-                      {problems ? <span className="size-2 rounded-full bg-warning" /> : null}
+                      {problems ? (
+                        <span
+                          role="img"
+                          aria-label={t("steward.texts.status", {
+                            status: choice(missing ? "MISSING" : "FALLEN_BACK"),
+                          })}
+                          className="size-2 rounded-full bg-warning"
+                        />
+                      ) : null}
                       <span className="tabular-nums">{group.items.length}</span>
                     </button>
                   </div>

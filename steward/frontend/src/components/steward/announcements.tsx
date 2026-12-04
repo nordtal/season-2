@@ -229,7 +229,13 @@ function AnnouncementsView({
 
   const previewToggleButton =
     !isPhone && isTogglePreview ? (
-      <Button type="button" variant="outline" size="xs" onClick={() => setPreviewOpen((shown) => !shown)}>
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        aria-pressed={previewOpen}
+        onClick={() => setPreviewOpen((shown) => !shown)}
+      >
         {previewOpen ? <EyeSlashIcon aria-hidden /> : <EyeIcon aria-hidden />}
         {t("steward.texts.preview")}
       </Button>

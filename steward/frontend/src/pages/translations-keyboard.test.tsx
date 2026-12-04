@@ -455,7 +455,7 @@ describe("Round 5 closing review regressions", () => {
 
     const previewToggle = within(article)
       .getAllByRole("button", { name: "Preview" })
-      .find((button) => button.getAttribute("aria-pressed") === null)
+      .find((button) => button.textContent === "Preview")
     expect(previewToggle).toBeTruthy()
     fireEvent.click(previewToggle!)
     expect(screen.queryByRole("searchbox", { name: "Search the texts" })).toBeNull()

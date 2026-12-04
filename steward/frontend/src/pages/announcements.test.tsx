@@ -114,3 +114,25 @@ describe("a German problem in an announcement", () => {
     expect(within(editor).getByRole("button", { name: "Save" })).toBeTruthy()
   })
 })
+
+describe("a delivered announcement", () => {
+  it("keeps Send to me in Discord in the preview header", async () => {
+    wideScreen()
+    LIST.sent = [
+      {
+        id: 8,
+        document: { parts: [{ type: "TEXT", lines: [{ text: { en: "Season live", de: "Saison live" } }] }] },
+        changed: "2026-11-30T10:00:00Z",
+        sent: "2026-11-30T10:05:00Z",
+        targets: [{ language: "en", channel: "222", delivery: "POSTED", discordMessageId: "m", editing: false }],
+      },
+    ]
+    try {
+      drawPage("/announcements?announcement=8")
+      const send = await screen.findByRole("button", { name: "Send to me in Discord" })
+      expect(send.closest("[data-slot=announcements-preview-pane]")).not.toBeNull()
+    } finally {
+      LIST.sent = []
+    }
+  })
+})

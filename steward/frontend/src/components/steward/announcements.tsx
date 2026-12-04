@@ -207,12 +207,7 @@ function AnnouncementsView({
   const sendPreview = useGameAction()
   const previewVisible = isPhone ? mobileScreen === "PREVIEW" : !isTogglePreview || previewOpen
   const testAction =
-    template &&
-    previewDocument &&
-    !frozen &&
-    activeAnnouncement &&
-    !activeAnnouncement.sent &&
-    !activeAnnouncement.scheduledAt ? (
+    template && previewDocument && !frozen && activeAnnouncement && !activeAnnouncement.scheduledAt ? (
       <DocumentSendButton view={template} draft={previewDocument} language={language} send={sendPreview} />
     ) : null
 

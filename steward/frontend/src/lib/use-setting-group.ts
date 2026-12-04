@@ -258,14 +258,15 @@ export function useSettingGroup<G extends GroupId>(
     },
     fieldState: (path) => {
       const editable = document?.writable === true && !skipped.has(leafOf(group.schema, path))
-      const overridden = editable && overrides.has(path)
+      const overridden = editable && [...overrides].some((row) => path === row || path.startsWith(`${row}.`))
       const edit = draft[path]
       const resetting = edit !== undefined && isSettingReset(edit)
+      // A field of a record added in this draft has no saved value to return to, so only the record counts as changed.
+      const added = leafOf(group.schema, path) !== path && valueAt(stored, path) === undefined
       const changed =
         editable &&
-        (edit !== undefined ||
-          Object.hasOwn(unreadTexts, path) ||
-          !sameJson(valueAt(values, path), valueAt(stored, path)))
+        (Object.hasOwn(unreadTexts, path) ||
+          (!added && (edit !== undefined || !sameJson(valueAt(values, path), valueAt(stored, path)))))
       const fallback = valueAt(group.defaults, path)
       const canReset =
         editable &&

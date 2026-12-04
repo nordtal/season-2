@@ -43,12 +43,12 @@ import { TranslationHits } from "@/app/translation-hits"
 import { NETWORK_PAGE } from "@/components/steward/settings"
 import { openSettingHome, settingHome } from "@/lib/setting-home"
 import { pluginFileId, pluginLabel } from "@/lib/settings-tree"
-import { runKind, runStatus } from "@/components/steward/status"
+import { runKind, runStatus, Status, statusWord } from "@/components/steward/status"
 import { hasOpenModal, useShortcut } from "@/lib/shortcuts"
 import { DraftDot } from "@/components/steward/draft-dot"
 import { draftPlaces } from "@/lib/draft-scope"
 import { useAllDrafts } from "@/lib/drafts"
-import { choice, t } from "@/lib/texts"
+import { t } from "@/lib/texts"
 import { fileTitle, serviceTitle } from "@/lib/words"
 
 const WAITING_HITS = [0, 1, 2, 3]
@@ -328,8 +328,7 @@ export function CommandPalette() {
                     ? payment.matchedCents
                     : payment.amountCents,
                 )
-                const statusLabel = t("steward.payments.state", { status: choice(payment.status) })
-                const detail = [personLabel, amountLabel, statusLabel].filter(Boolean).join(" • ")
+                const statusLabel = statusWord("payment", payment.status)
                 return (
                   <CommandItem
                     key={payment.id}
@@ -344,12 +343,20 @@ export function CommandPalette() {
                     className="min-h-control items-start gap-2.5 py-1.5 sm:items-center"
                   >
                     <TERM_ICON.payments aria-hidden className="mt-0.5 size-4 text-muted-foreground sm:mt-0" />
-                    <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                      <span className="truncate">{payment.reference}</span>
-                      <span className="truncate text-xs text-muted-foreground group-data-selected/command-item:text-foreground sm:max-w-3/5">
-                        {detail}
-                      </span>
-                    </span>
+                    <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                      <div className="flex min-w-0 flex-col">
+                        <div className="font-medium">{payment.reference}</div>
+                        {personLabel ? (
+                          <div className="text-xs wrap-anywhere text-muted-foreground group-data-selected/command-item:text-foreground">
+                            {personLabel}
+                          </div>
+                        ) : null}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <div className="text-xs whitespace-nowrap tabular-nums">{amountLabel}</div>
+                        <Status domain="payment" value={payment.status} />
+                      </div>
+                    </div>
                   </CommandItem>
                 )
               })}

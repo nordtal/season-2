@@ -535,11 +535,16 @@ const DOMAIN_WORDS: Record<StatusDomain, (value: string) => string> = {
   payment: (value) => t("steward.payments.state", { status: choice(value) }),
 }
 
+/** The displayed word for a domain's value. */
+export function statusWord(domain: StatusDomain, value: string): string {
+  return DOMAIN_WORDS[domain](value)
+}
+
 /** A domain's value as a badge with its tone and its word. */
 export function Status({ domain, value, tipContent }: { domain: StatusDomain; value: string; tipContent?: ReactNode }) {
   return (
     <StatusBadge tone={statusOf(domain, value)} tipContent={tipContent}>
-      {DOMAIN_WORDS[domain](value)}
+      {statusWord(domain, value)}
     </StatusBadge>
   )
 }

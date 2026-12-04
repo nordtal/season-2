@@ -59,8 +59,7 @@ function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> 
   const disabled = !prices.writable || prices.environmentOverridden("tiers")
   const tiersExplanation = prices.node("tiers").explanation
   const euroUnit = t("steward.settings-kit.unit-euros")
-  // Every reader sorts tiers itself, so the stored order does not matter. The table shows them by duration, and holds
-  // the order while focus is inside it so a row does not move away from the field being edited.
+  // Readers sort tiers themselves. The order holds while focus is in the table so no row moves from under an edit.
   const [held, setHeld] = useState<number[] | null>(null)
   const order = held !== null && held.length === tiers.length ? held : byDays(tiers)
   const rows = order.map((at) => ({ tier: tiers[at], at }))

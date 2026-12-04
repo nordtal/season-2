@@ -502,7 +502,7 @@ export function VisualEditor({
             "w-full min-w-0 break-words whitespace-pre-wrap outline-none",
             "data-[empty]:before:text-muted-foreground data-[empty]:before:content-[attr(data-placeholder)]",
             nested && "rounded-md",
-            format === "MINIMESSAGE" && "font-mono",
+            format === "MINIMESSAGE" && "font-game",
             format === "PLAIN" && "text-sm max-md:text-base",
             format === "DISCORD_MARKDOWN" && "text-[15px] leading-[1.375] max-md:text-base",
           )}

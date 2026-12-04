@@ -344,14 +344,17 @@ class NetworkSettingsTest {
     void aDefaultLanguageTheListLeavesOutIsRefused() {
         values.put("languages", List.of("de"));
 
-        assertRefused(NetworkSettings.LANGUAGE_AND_TIME, "default-language");
+        assertRefused(NetworkSettings.LANGUAGE_AND_TIME, "languages");
     }
 
     @Test
-    void aDefaultLanguageOtherThanEnglishIsRefusedSinceOnlyEnglishIsComplete() {
-        values.put("default-language", "de");
+    void aStoredLegacyDefaultDoesNotChangeTheNetworkFallback() throws Exception {
+        store.set(MemorySettingStore.NETWORK, "language-and-time", "default-language", "en");
+        store.set(MemorySettingStore.NETWORK, "language-and-time", "languages", List.of("de", "en"));
+        final var spec =
+                store.settings("proxy").load(NetworkSettings.LANGUAGE_AND_TIME).get();
 
-        assertRefused(NetworkSettings.LANGUAGE_AND_TIME, "default-language");
+        assertEquals(List.of("en", "de"), NetworkSettings.languages(spec).tags());
     }
 
     @Test

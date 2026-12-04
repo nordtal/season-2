@@ -61,7 +61,7 @@ function Coordinate({ axis, value }: { axis: string; value: number }) {
   return (
     <span className="inline-flex items-baseline gap-1">
       <span className="text-xs text-muted-foreground">{axis}</span>
-      <span className="font-mono tnum">{Math.floor(value)}</span>
+      <span className="tnum">{Math.floor(value)}</span>
     </span>
   )
 }

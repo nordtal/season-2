@@ -92,6 +92,30 @@ class SettingsDocumentTest {
     }
 
     @Test
+    void anExplicitResetRemovesAStoredOverrideEqualToTheDefault() throws Exception {
+        store.set("smp", "example", "max-players", 20);
+        final SettingsDocument document = document();
+        final JsonObject reset = new JsonObject();
+        reset.addProperty("reset", 20);
+        final JsonObject changes = new JsonObject();
+        changes.add("max-players", reset);
+
+        assertEquals(List.of("max-players"), document.document().overriddenPaths());
+        assertTrue(document.rowsFor(changes).containsKey("max-players"));
+        assertNull(document.rowsFor(changes).get("max-players"));
+    }
+
+    @Test
+    void aResetWithADifferentDefaultIsRefused() throws Exception {
+        final JsonObject reset = new JsonObject();
+        reset.addProperty("reset", 15);
+        final JsonObject changes = new JsonObject();
+        changes.add("max-players", reset);
+
+        assertThrows(RequestRefused.class, () -> document().rowsFor(changes));
+    }
+
+    @Test
     void aNumberIsStoredAsANumberAndListsAsLists() throws Exception {
         final JsonObject changes = new JsonObject();
         changes.addProperty("max-players", 50);

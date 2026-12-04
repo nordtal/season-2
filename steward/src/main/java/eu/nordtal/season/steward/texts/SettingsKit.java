@@ -99,6 +99,27 @@ public interface SettingsKit {
     @Name("Reset")
     MessageRef reset(@Arg("setting") @Example("Top speed") String setting);
 
+    @Name("Unsaved change")
+    MessageRef unsavedChange();
+
+    @Name("Saved override")
+    MessageRef savedOverride();
+
+    @Name("Saved value")
+    MessageRef savedValue(@Arg("value") @Example("24") String value);
+
+    @Name("Default on save")
+    MessageRef defaultOnSave();
+
+    @Name("Discard field edit")
+    MessageRef discardEdit(@Arg("setting") @Example("Top speed") String setting);
+
+    @Name("Field actions")
+    MessageRef fieldActions(@Arg("setting") @Example("Top speed") String setting);
+
+    @Name("Duplicate list entry")
+    MessageRef duplicateEntry();
+
     @Name("Restart band")
     MessageRef restartBand(@Arg("service") @Example("SMP") String service);
 
@@ -331,6 +352,12 @@ public interface SettingsKit {
 
     @Name("Hunger Games distances")
     MessageRef hgDistances();
+
+    @Name("English default")
+    MessageRef englishDefault();
+
+    @Name("Onboarding language choice")
+    MessageRef onboardingLanguageChoice();
 
     @Name("Languages unbound")
     MessageRef languagesUnbound();

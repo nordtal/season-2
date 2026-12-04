@@ -79,15 +79,15 @@ class OnboardingMessageTest {
     }
 
     @Test
-    void theConfirmDialogIsInTheDraftLanguageWithBothSelectsPresetAndAGreenConfirm() {
+    void aRegionOnlyChoiceShowsEnglishWithNoLanguageSelected() {
         final Draft draft = Draft.of(CHOICES.byValue(Choices.Kind.COUNTRY, "at").orElseThrow());
         final var drawn = OnboardingFlow.dialog(StoredDocumentsStandIn.renderer(), LANGUAGES, CHOICES, draft);
         final var tree = MessageComponentTree.of(drawn.components());
         final List<StringSelectMenu> selects = tree.findAll(StringSelectMenu.class);
-        assertTrue(drawn.text().contains("Prüfe deine Region und deine Sprache"), drawn.text());
+        assertTrue(drawn.text().contains("Check your region and language"), drawn.text());
         assertFalse(drawn.text().contains("gespeichert"));
         assertEquals(List.of("at"), defaults(selects.getFirst()));
-        assertEquals(List.of("de"), defaults(selects.getLast()));
+        assertEquals(List.of(), defaults(selects.getLast()));
         assertEquals(draft.id(Draft.Field.LANGUAGE), selects.getLast().getCustomId());
         assertEquals(
                 List.of("\uD83C\uDF10", "\uD83C\uDDE9\uD83C\uDDEA"),
@@ -97,7 +97,19 @@ class OnboardingMessageTest {
         final Button confirm = tree.findAll(Button.class).getFirst();
         assertEquals(ButtonStyle.SUCCESS, confirm.getStyle());
         assertEquals(draft.id(Draft.Field.CONFIRM), confirm.getCustomId());
-        assertEquals("Bestätigen", confirm.getLabel());
+        assertEquals("Confirm", confirm.getLabel());
+    }
+
+    @Test
+    void choosingGermanUsesGermanEvenAfterChangingRegions() {
+        final Draft draft = Draft.of(CHOICES.byValue(Choices.Kind.COUNTRY, "at").orElseThrow())
+                .withLanguage("de")
+                .withCountry(CHOICES.byValue(Choices.Kind.COUNTRY, "de").orElseThrow());
+        final var drawn = OnboardingFlow.dialog(StoredDocumentsStandIn.renderer(), LANGUAGES, CHOICES, draft);
+        final var selects = MessageComponentTree.of(drawn.components()).findAll(StringSelectMenu.class);
+        assertTrue(drawn.text().contains("Prüfe deine Region und deine Sprache"), drawn.text());
+        assertEquals(List.of("de"), defaults(selects.getFirst()));
+        assertEquals(List.of("de"), defaults(selects.getLast()));
     }
 
     @Test

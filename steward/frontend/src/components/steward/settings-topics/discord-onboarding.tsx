@@ -122,7 +122,7 @@ export function DiscordOnboardingSettings({ title, focus }: TopicViewProps) {
               placeholder={t("steward.settings.choose-one")}
               options={languages.map((tag) => ({ value: tag, label: languageName(tag) }))}
             />
-            <TextSetting group={onboarding} path={at("zone")} mono width="full" />
+            <TextSetting group={onboarding} path={at("zone")} width="full" />
             <TextSetting group={onboarding} path={at("emoji")} width="full" />
             <QueryState query={glyphsQuery} rows={1}>
               {() => (

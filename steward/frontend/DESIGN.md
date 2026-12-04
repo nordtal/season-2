@@ -101,10 +101,12 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
 
 - `font-sans` (Inter) sets the interface, labels, body text, stats and numeric inputs.
 - `font-heading` (Outfit) sets page titles, section headings and stat labels.
-- `font-mono` (Monocraft) sets only what the game or code spells: game text previews, console lines,
-  commands, identifiers, coordinates, keycaps and code files. Monocraft has one weight and is never bold.
-  Figures a person reads or sets use Inter in tabular figures (`tnum`). _(checked in
-  `monocraft-is-for-code.test.ts` and `faces-and-icons.test.ts`)_
+- `font-mono` uses the system monospace stack for console lines, commands, identifiers, keycaps, hex
+  values and source files.
+- `font-game` uses the bundled Monocraft face for rendered Minecraft text, including game previews,
+  NPC dialogue and nametags. Figures and coordinates use Inter with tabular figures (`tnum`).
+  Addresses, invites and time zones use Inter. _(checked in `font-roles.test.ts` and
+  `faces-and-icons.test.ts`)_
 - Six type roles plus the badge floor at 11 px _(checked in `one-type-scale.test.ts`)_:
   - `text-title`: 20 px, page title in `PageHead`.
   - `text-heading`: 15 px, section heading.
@@ -225,5 +227,5 @@ Discord, not this file.
 | Separate `primary-text` token                              | Brand blue fills buttons while a lighter tint meets 4.5:1 on every surface.        |
 | Desktop first with explicit reflow                         | Admin work happens at a desk; narrow screens reflow cleanly without compromise.    |
 | `cn` comes from `lib/utils.ts`, configured with the tokens | Prevents `tailwind-merge` from reading custom `text-*` sizes as colours.           |
-| Monocraft for code and game text only                      | Keeps stat rows in one readable tabular face while preserving game identity.       |
+| Separate technical and game monospace                      | Keeps stat rows in one readable tabular face while preserving game identity.       |
 | Central shortcut registry                                  | Prevents conflicting listeners and keeps the `?` sheet accurate by construction.   |

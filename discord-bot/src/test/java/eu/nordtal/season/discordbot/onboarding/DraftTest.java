@@ -14,13 +14,13 @@ class DraftTest {
             new Choices.Choice(Choices.Kind.COUNTRY, "gb", "United Kingdom", "gb", "Europe/London", "en", "", "");
 
     @Test
-    void aCountryChoiceOpensTheDialogWithTheCountrysLanguageNotChosenYet() {
-        assertEquals(new Draft("de", "de", false), Draft.of(GERMANY));
+    void aCountryChoiceOpensTheDialogWithEnglishAndNoLanguageChoice() {
+        assertEquals(new Draft("de", "en", false), Draft.of(GERMANY));
     }
 
     @Test
-    void anotherCountryBringsItsLanguageUntilTheMemberChoseOne() {
-        assertEquals(new Draft("gb", "en", false), Draft.of(GERMANY).withCountry(UNITED_KINGDOM));
+    void changingCountryKeepsTheDefaultOrTheExplicitLanguage() {
+        assertEquals(new Draft("de", "en", false), Draft.of(UNITED_KINGDOM).withCountry(GERMANY));
         assertEquals(
                 new Draft("gb", "de", true),
                 Draft.of(GERMANY).withLanguage("de").withCountry(UNITED_KINGDOM));

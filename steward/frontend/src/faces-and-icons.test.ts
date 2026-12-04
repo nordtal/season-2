@@ -61,10 +61,11 @@ function token(name: string): string | undefined {
 }
 
 describe("faces", () => {
-  it("are Inter for text, Outfit for headings and Monocraft for code and figures", () => {
+  it("use Inter for the interface, Outfit for headings, system monospace for code and Monocraft for Minecraft", () => {
     expect(token("sans")).toBe('"Inter Variable", sans-serif')
     expect(token("heading")).toBe('"Outfit Variable", sans-serif')
-    expect(token("mono")).toBe('"Monocraft", ui-monospace, monospace')
+    expect(token("mono")).toBe("ui-monospace, SFMono-Regular, Menlo, Consolas, monospace")
+    expect(token("game")).toBe('"Monocraft", ui-monospace, monospace')
     expect(STYLES).toContain('@import "@fontsource-variable/inter";')
     expect(STYLES).toContain('@import "@fontsource-variable/outfit";')
     expect(STYLES).toMatch(/@font-face\s*\{[^}]*font-family:\s*"Monocraft";[^}]*url\("\/fonts\/Monocraft\.ttf"\)/)

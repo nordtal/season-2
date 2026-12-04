@@ -263,7 +263,7 @@ public final class SettingsDocument {
     }
 
     /**
-     * Returns the rows a save writes: JSON text per path, or {@code null} where the value equals the default.
+     * Returns the rows a save writes, using {@code null} to remove overrides that return to the default.
      *
      * @throws RequestRefused for an unknown path, a secret or a value of the wrong type
      */
@@ -278,8 +278,19 @@ public final class SettingsDocument {
             if (node.has("secret") && node.get("secret").getAsBoolean()) {
                 throw new RequestRefused(400, ANSWER.secretSetting(path));
             }
-            final JsonElement value = SettingValues.convert(path, node, change.getValue());
             final JsonElement fallback = at(defaults, path);
+            final JsonElement sent = change.getValue();
+            if (environment.contains(path)) {
+                throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()));
+            }
+            if (sent instanceof final JsonObject operation && operation.size() == 1 && operation.has("reset")) {
+                if (fallback == null || !fallback.equals(operation.get("reset"))) {
+                    throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()));
+                }
+                rows.put(path, null);
+                continue;
+            }
+            final JsonElement value = SettingValues.convert(path, node, sent);
             rows.put(path, value.equals(fallback) ? null : value.toString());
         }
         return rows;

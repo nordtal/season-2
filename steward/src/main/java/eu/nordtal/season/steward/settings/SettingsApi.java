@@ -177,6 +177,9 @@ public final class SettingsApi {
             throw new BadRequestResponse("a save sends the revision it read and its changes");
         }
         final SettingsDocument document = documentOf(group);
+        if (!document.revision().equals(revision.getAsString())) {
+            throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()));
+        }
         final Map<String, @Nullable String> rows = document.rowsFor(changes.getAsJsonObject());
         final JsonObject merged = document.requireRules(rows);
         GroupChecks.check(group, merged, store);
@@ -249,10 +252,12 @@ public final class SettingsApi {
         final Map<String, JsonObject> pending = new LinkedHashMap<>();
         for (final GroupSaveRequest item : items) {
             final SettingStore.Group group = store.group(item.service(), item.name())
-                    .orElseThrow(() -> new RequestRefused(404, ANSWER.noSettings(item.service(), item.name())));
+                    .orElseThrow(() -> new RequestRefused(404, ANSWER.noSettings(item.service(), item.name()))
+                            .inSettingGroup(item.service(), item.name()));
             final SettingsDocument document = documentOf(group);
             if (!document.revision().equals(item.revision())) {
-                throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()));
+                throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()))
+                        .inSettingGroup(group.service(), group.name());
             }
             final Map<String, @Nullable String> rows;
             final JsonObject merged;
@@ -261,6 +266,8 @@ public final class SettingsApi {
                 merged = document.requireRules(rows);
             } catch (final SettingsRefusal refused) {
                 throw refused.inGroup(group.service(), group.name());
+            } catch (final RequestRefused refused) {
+                throw refused.inSettingGroup(group.service(), group.name());
             }
             prepared.add(new Prepared(group, item.revision(), rows, merged));
             pending.put(group.service() + "/" + group.name(), merged);
@@ -287,7 +294,8 @@ public final class SettingsApi {
         final java.util.Optional<String> conflict = store.changeAll(batch, actor);
         if (conflict.isPresent()) {
             final String[] parts = conflict.get().split("/", 2);
-            throw new RequestRefused(409, ANSWER.settingsChanged(parts[0], parts.length > 1 ? parts[1] : ""));
+            final String name = parts.length > 1 ? parts[1] : "";
+            throw new RequestRefused(409, ANSWER.settingsChanged(parts[0], name)).inSettingGroup(parts[0], name);
         }
         final List<Saved> saved = new ArrayList<>(prepared.size());
         for (int index = 0; index < prepared.size(); index++) {

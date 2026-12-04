@@ -102,22 +102,7 @@ describe("the settings sidebar", () => {
     expect(screen.queryByRole("navigation", { name: "Files" })).toBeNull()
   })
 
-  it("uses a compact top segmented switcher when a service has exactly two items", async () => {
-    vi.stubGlobal(
-      "fetch",
-      backend({ "smp/wheel": documentOf("smp/wheel"), "smp/milestones": documentOf("smp/milestones") }),
-    )
-
-    draw(<Settings service="smp" />)
-
-    const switcher = await screen.findByRole("radiogroup", { name: "Files" })
-    expect(switcher).toBeTruthy()
-    expect(screen.queryByRole("navigation", { name: "Files" })).toBeNull()
-    fireEvent.click(screen.getByRole("radio", { name: "Wheel" }))
-    expect(await screen.findByRole("heading", { name: "Wheel" })).toBeTruthy()
-  })
-
-  it("shows the dirty draft marker on whichever compact topic has unsaved changes", async () => {
+  it("lists two topics in the same topic column as larger services", async () => {
     setDraftValue("smp/wheel", "enabled", false)
     vi.stubGlobal(
       "fetch",
@@ -126,11 +111,14 @@ describe("the settings sidebar", () => {
 
     draw(<Settings service="smp" />)
 
+    const wheel = await screen.findByRole("button", { name: /Wheel/ })
+    expect(screen.queryByRole("radiogroup", { name: "Files" })).toBeNull()
+    expect(navLines()).toHaveLength(2)
     const dotLabel = t("steward.settings.changed")
-    const wheelRadio = await screen.findByRole("radio", { name: /Wheel/ })
-    expect(wheelRadio.querySelector(`[aria-label="${dotLabel}"]`)).not.toBeNull()
-    const milestonesRadio = screen.getByRole("radio", { name: /Milestones/ })
-    expect(milestonesRadio.querySelector(`[aria-label="${dotLabel}"]`)).toBeNull()
+    expect(wheel.querySelector(`[aria-label="${dotLabel}"]`)).not.toBeNull()
+    expect(screen.getByRole("button", { name: /Milestones/ }).querySelector(`[aria-label="${dotLabel}"]`)).toBeNull()
+    fireEvent.click(wheel)
+    expect(await screen.findByRole("heading", { name: "Wheel" })).toBeTruthy()
   })
 
   it("returns to the Settings topic list from Back to files even when router history index is positive", async () => {

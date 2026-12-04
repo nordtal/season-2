@@ -348,14 +348,14 @@ export function SettingsWorkspace({
       aria-label={hideHeader ? title : undefined}
       className={cn(
         "flex min-w-0 flex-col overflow-clip bg-background",
-        !(embedded && hideHeader) && "rounded-lg border border-border",
+        embedded && !hideHeader && "rounded-lg border border-border",
         !embedded && "lg:h-settings-workspace lg:min-h-96",
       )}
     >
       {hideHeader ? null : (
         <header className="flex min-h-control shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 id={headingId} className="font-heading text-heading font-semibold tracking-tight">
+            <h2 id={headingId} className="font-heading text-topic font-semibold tracking-tight">
               {title}
             </h2>
             {allRestartRequired ? (

@@ -222,8 +222,9 @@
   --spacing-translations-preview: 20rem;
   --spacing-insert-menu: 24rem;
 
-  /* Six type roles (title 20 px, heading 15 px, body 14 px, label 13 px, caption 12 px, figure 24 px) plus 11 px badge floor. */
+  /* Seven type roles (title 20 px, topic 18 px, heading 15 px, body 14 px, label 13 px, caption 12 px, figure 24 px) plus 11 px badge floor. */
   --text-title: 1.25rem;
+  --text-topic: 1.125rem;
   --text-heading: 0.9375rem;
   --text-body: 0.875rem;
   --text-label: 0.8125rem;

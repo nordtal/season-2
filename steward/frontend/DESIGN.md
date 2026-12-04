@@ -107,9 +107,10 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
   NPC dialogue and nametags. Figures and coordinates use Inter with tabular figures (`tnum`).
   Addresses, invites and time zones use Inter. _(checked in `font-roles.test.ts` and
   `faces-and-icons.test.ts`)_
-- Six type roles plus the badge floor at 11 px _(checked in `one-type-scale.test.ts`)_:
+- Seven type roles plus the badge floor at 11 px _(checked in `one-type-scale.test.ts`)_:
   - `text-title`: 20 px, page title in `PageHead`.
-  - `text-heading`: 15 px, section heading.
+  - `text-topic`: 18 px, open settings topic heading (`h2`) below the page title.
+  - `text-heading`: 15 px, section heading (`h3` inside a settings topic).
   - `text-body` (or `text-sm`): 14 px, body text and controls.
   - `text-label`: 13 px, form labels and compact rows.
   - `text-caption` (or `text-xs`): 12 px, metadata, timestamps and secondary hints.

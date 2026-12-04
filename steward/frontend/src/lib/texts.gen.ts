@@ -3055,16 +3055,17 @@ export type TextArgs = {
   "steward.settings-kit.discord-country-numbered": {
     index: Arg["number"]
   }
-  "steward.settings-kit.discord-language-fallback": Record<string, never>
-  "steward.settings-kit.discord-language-numbered": {
-    index: Arg["number"]
+  "steward.settings-kit.discord-extra-language": {
+    language: Arg["text"]
   }
-  "steward.settings-kit.discord-no-bindings": Record<string, never>
   "steward.settings-kit.discord-no-countries": Record<string, never>
+  "steward.settings-kit.discord-not-set-up": Record<string, never>
+  "steward.settings-kit.discord-not-set-up-note": {
+    language: Arg["text"]
+  }
   "steward.settings-kit.discord-onboarding-channels": Record<string, never>
   "steward.settings-kit.discord-roles": Record<string, never>
   "steward.settings-kit.discord-timers": Record<string, never>
-  "steward.settings-kit.discord-unbound": Record<string, never>
   "steward.settings-kit.duels-areas": Record<string, never>
   "steward.settings-kit.duels-arena-numbered": {
     index: Arg["number"]

@@ -293,20 +293,17 @@ public interface SettingsKit {
     @Name("Discord timers")
     MessageRef discordTimers();
 
-    @Name("Discord unbound")
-    MessageRef discordUnbound();
-
     @Name("Discord bind")
     MessageRef discordBind(@Arg("language") @Example("English") String language);
 
-    @Name("Discord no bindings")
-    MessageRef discordNoBindings();
+    @Name("Discord not set up")
+    MessageRef discordNotSetUp();
 
-    @Name("Discord language fallback")
-    MessageRef discordLanguageFallback();
+    @Name("Discord not set up note")
+    MessageRef discordNotSetUpNote(@Arg("language") @Example("Deutsch") String language);
 
-    @Name("Discord language numbered")
-    MessageRef discordLanguageNumbered(@Arg("index") @Example("1") int index);
+    @Name("Discord extra language")
+    MessageRef discordExtraLanguage(@Arg("language") @Example("Français") String language);
 
     @Name("Discord onboarding channels")
     MessageRef discordOnboardingChannels();

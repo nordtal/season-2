@@ -1,8 +1,16 @@
+import { EditorFooter } from "@/components/steward/save-bar"
 import { ArrowSquareOutIcon, CopyIcon, LayoutIcon, PencilSimpleIcon } from "@/components/ui/icons"
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
-import type { AnnouncementCreated, AnnouncementView, Document, DocumentValue, DocumentView } from "@/lib/api"
+import type {
+  AnnouncementCreated,
+  AnnouncementView,
+  Document,
+  DocumentProblem,
+  DocumentValue,
+  DocumentView,
+} from "@/lib/api"
 import { notify } from "@/lib/notify"
 import {
   announcementDraftKey,
@@ -36,6 +44,7 @@ import { SaveTemplateDialog, ScheduleDialog } from "@/components/steward/announc
 import { DeliveryPills, UpdateWhere, Where } from "@/components/steward/announcement-templates"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import type { PartPath } from "@/lib/document-edit"
+import { firstBlockingProblem, useDocumentValidation } from "@/components/steward/document-validation"
 import { DocumentEditor } from "@/components/steward/document-editor"
 import { RequestIcon } from "@/components/steward/game-actions"
 import { Failure } from "@/components/steward/query-state"
@@ -73,6 +82,18 @@ export function AnnouncementItem({
   headerActions?: ReactNode
   focusPart?: { path: PartPath; seq: number }
 }) {
+  const [problemFocus, setProblemFocus] = useState<{ path: PartPath; seq: number }>()
+  const sequence = useRef(0)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const jumpToProblem = (problem: DocumentProblem) => {
+    if (problem.language) onLanguage(problem.language)
+    if (problem.part.length === 0) {
+      titleRef.current?.scrollIntoView?.({ block: "nearest" })
+      titleRef.current?.focus()
+    } else {
+      setProblemFocus({ path: problem.part, seq: --sequence.current })
+    }
+  }
   const [savingTemplate, setSavingTemplate] = useState(false)
   const [templateDoc, setTemplateDoc] = useState<Document>(announcement.document)
   const duplicate = useDuplicateAnnouncement()
@@ -105,7 +126,13 @@ export function AnnouncementItem({
       <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
           {headerActions}
-          <h2 className="min-w-0 flex-1 truncate text-heading font-semibold text-foreground">{heading}</h2>
+          <h2
+            ref={titleRef}
+            tabIndex={-1}
+            className="min-w-0 flex-1 truncate text-heading font-semibold text-foreground"
+          >
+            {heading}
+          </h2>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {announcement.sent ? (
@@ -140,7 +167,8 @@ export function AnnouncementItem({
       {announcement.sent ? (
         <SentItem
           announcement={announcement}
-          focusPart={focusPart}
+          focusPart={problemFocus ?? focusPart}
+          onJumpToProblem={jumpToProblem}
           template={template}
           globals={globals}
           guildId={guildId}
@@ -157,7 +185,8 @@ export function AnnouncementItem({
       ) : (
         <DraftItem
           announcement={announcement}
-          focusPart={focusPart}
+          focusPart={problemFocus ?? focusPart}
+          onJumpToProblem={jumpToProblem}
           template={template}
           globals={globals}
           languages={languages}
@@ -182,6 +211,24 @@ export function AnnouncementItem({
   )
 }
 
+function DeliveryProblem({
+  problem,
+  onJump,
+}: {
+  problem: DocumentProblem
+  onJump: (problem: DocumentProblem) => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onJump(problem)}
+      className="min-w-0 break-words rounded-sm text-start text-caption text-destructive underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    >
+      {problem.text}
+    </button>
+  )
+}
+
 function DraftItem({
   announcement,
   template,
@@ -194,6 +241,7 @@ function DraftItem({
   onSaveTemplate,
   onDeleted,
   focusPart,
+  onJumpToProblem,
 }: {
   announcement: AnnouncementView
   template: DocumentView
@@ -206,6 +254,7 @@ function DraftItem({
   onSaveTemplate: (doc: Document) => void
   onDeleted: () => void
   focusPart?: { path: PartPath; seq: number }
+  onJumpToProblem: (problem: DocumentProblem) => void
 }) {
   const workingDraft = useAnnouncementDraft(announcement.id)
   const stored = announcement.scheduledAt ? undefined : workingDraft
@@ -267,7 +316,9 @@ function DraftItem({
     saveNow(announcement.changed, mine)
   }
 
-  useAnnouncementScope(changed && !scheduled, () => !busy && !conflict && saveNow(), discard)
+  const scopeId = useAnnouncementScope(changed && !scheduled, () => !busy && !conflict && saveNow(), discard)
+  const validation = useDocumentValidation(view.declaration, document, language)
+  const problem = firstBlockingProblem(validation.problems ?? [], language)
   const openSchedule = () => {
     schedule.reset()
     setScheduling(true)
@@ -301,25 +352,6 @@ function DraftItem({
           </div>
           {scheduled ? (
             <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <DraftActions
-                  scheduled
-                  refused={false}
-                  busy={busy}
-                  changed={false}
-                  canSend={canSend}
-                  send={send}
-                  onDelete={() => setDeleting(true)}
-                  onSaveTemplate={() => onSaveTemplate(document)}
-                  onDuplicate={onDuplicate}
-                  onDiscard={discard}
-                  onSave={() => saveNow()}
-                  onSchedule={openSchedule}
-                  onCancelSchedule={cancelSchedule}
-                  onSend={() => setAsking(true)}
-                />
-              </div>
-              <p className="text-caption text-muted-foreground">{t("steward.announcements.scheduled-locked")}</p>
               {focusPart ? (
                 <ScheduledSourcePart document={announcement.document} path={focusPart.path} language={language} />
               ) : null}
@@ -339,26 +371,7 @@ function DraftItem({
               focusPart={focusPart}
               onActiveLanguage={onLanguage}
               onDraft={(next) => (next ? updateDraft(next, channels) : discard())}
-              foldPreviewOnPhone
-              renderActions={(refused, preview) => (
-                <DraftActions
-                  scheduled={false}
-                  refused={refused}
-                  busy={busy}
-                  changed={changed}
-                  canSend={canSend}
-                  send={send}
-                  preview={preview}
-                  onDelete={() => setDeleting(true)}
-                  onSaveTemplate={() => onSaveTemplate(document)}
-                  onDuplicate={onDuplicate}
-                  onDiscard={discard}
-                  onSave={() => saveNow()}
-                  onSchedule={openSchedule}
-                  onCancelSchedule={cancelSchedule}
-                  onSend={() => setAsking(true)}
-                />
-              )}
+              hideActions
             />
           )}
           {conflict ? (
@@ -380,6 +393,37 @@ function DraftItem({
           {remove.error ? <Failure error={remove.error} write /> : null}
         </div>
       </div>
+
+      <EditorFooter
+        scopeId={scopeId}
+        status={
+          scheduled ? (
+            <span className="text-caption text-muted-foreground">{t("steward.announcements.scheduled-locked")}</span>
+          ) : problem ? (
+            <DeliveryProblem problem={problem} onJump={onJumpToProblem} />
+          ) : (
+            <span className="text-caption text-muted-foreground">{t("steward.announcements.draft")}</span>
+          )
+        }
+      >
+        <DraftActions
+          scheduled={scheduled}
+          refused={!scheduled && Boolean(problem)}
+          busy={busy}
+          saveBlocked={conflict}
+          changed={changed}
+          canSend={canSend}
+          send={send}
+          onDelete={() => setDeleting(true)}
+          onSaveTemplate={() => onSaveTemplate(document)}
+          onDuplicate={onDuplicate}
+          onDiscard={discard}
+          onSave={() => saveNow()}
+          onSchedule={openSchedule}
+          onCancelSchedule={cancelSchedule}
+          onSend={() => setAsking(true)}
+        />
+      </EditorFooter>
 
       <AskThenAct
         open={asking}
@@ -464,6 +508,7 @@ function SentItem({
   onDuplicate,
   onSaveTemplate,
   focusPart,
+  onJumpToProblem,
 }: {
   announcement: AnnouncementView
   template: DocumentView
@@ -476,6 +521,7 @@ function SentItem({
   onDuplicate: () => void
   onSaveTemplate: (doc: Document) => void
   focusPart?: { path: PartPath; seq: number }
+  onJumpToProblem: (problem: DocumentProblem) => void
 }) {
   const storedEdit = useSentAnnouncementDraft(announcement.id)
   const [editing, setEditing] = useState(() => storedEdit !== undefined || focusPart !== undefined)
@@ -524,9 +570,21 @@ function SentItem({
     submitEdit(announcement.changed, mine).catch(() => {})
   }
 
+  const validation = useDocumentValidation(view.declaration, document, language)
+  const problem = firstBlockingProblem(validation.problems ?? [], language)
+  const canUpdate = changed && !problem && !updating && !conflict
+  const scopeId = useAnnouncementScope(
+    editing && changed,
+    () => {
+      if (problem) onJumpToProblem(problem)
+      else if (canUpdate) setConfirming(true)
+    },
+    reloadSaved,
+  )
+
   return (
-    <div className="@container min-h-0 flex-1 overflow-y-auto p-4">
-      <div className="flex min-w-0 flex-col gap-4">
+    <>
+      <div className="@container flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
         {announcement.targets.length > 0 ? (
           <section aria-label={t("steward.announcements.channels")} className="flex min-w-0 flex-col gap-2">
             <h3 className="text-label font-medium text-foreground">{t("steward.announcements.channels")}</h3>
@@ -605,62 +663,65 @@ function SentItem({
             onActiveLanguage={onLanguage}
             focusPart={focusPart}
             onDraft={updateEdit}
-            renderActions={(refused) => (
-              <span className="ml-auto flex flex-wrap items-center gap-2">
-                <Button type="button" variant="ghost" disabled={edit.isPending} onClick={reloadSaved}>
-                  {t("steward.document-editor.discard")}
-                </Button>
-                <Button
-                  type="button"
-                  disabled={!changed || refused || updating || conflict}
-                  onClick={() => setConfirming(true)}
-                >
-                  <RequestIcon request={edit} icon={PencilSimpleIcon} />
-                  {t("steward.announcements.update-discord")}
-                </Button>
-              </span>
-            )}
+            hideActions
           />
+        ) : null}
+      </div>
+      <EditorFooter
+        scopeId={scopeId}
+        status={
+          editing && problem ? (
+            <DeliveryProblem problem={problem} onJump={onJumpToProblem} />
+          ) : !canEditSent ? (
+            <span className="text-caption text-muted-foreground">{t("steward.announcements.edit-unavailable")}</span>
+          ) : null
+        }
+      >
+        {editing ? (
+          <>
+            <Button type="button" size="sm" variant="ghost" disabled={edit.isPending} onClick={reloadSaved}>
+              {t("steward.document-editor.discard")}
+            </Button>
+            <Button type="button" size="sm" disabled={!canUpdate} onClick={() => setConfirming(true)}>
+              <RequestIcon request={edit} icon={PencilSimpleIcon} />
+              {t("steward.announcements.update-discord")}
+            </Button>
+          </>
         ) : (
-          <div className="flex flex-col items-end gap-2">
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => onSaveTemplate(announcement.document)}>
-                <LayoutIcon aria-hidden />
-                {t("steward.announcements.save-template")}
-              </Button>
-              <Button type="button" variant="outline" disabled={duplicating} onClick={onDuplicate}>
-                <CopyIcon aria-hidden />
-                {t("steward.announcements.duplicate")}
-              </Button>
+          <>
+            <Button type="button" variant="outline" onClick={() => onSaveTemplate(announcement.document)}>
+              <LayoutIcon aria-hidden />
+              {t("steward.announcements.save-template")}
+            </Button>
+            <Button type="button" variant="outline" disabled={duplicating} onClick={onDuplicate}>
+              <CopyIcon aria-hidden />
+              {t("steward.announcements.duplicate")}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={!canEditSent || updating}
+              onClick={() => {
+                setEditing(true)
+              }}
+            >
+              <PencilSimpleIcon aria-hidden />
+              {t("steward.announcements.edit-sent")}
+            </Button>
+            {open.length > 0 ? (
               <Button
                 type="button"
-                variant="secondary"
-                disabled={!canEditSent || updating}
-                onClick={() => {
-                  setEditing(true)
-                }}
+                aria-invalid={send.isError || undefined}
+                disabled={send.isPending}
+                onClick={() => send.mutate({ id: announcement.id, revision: announcement.changed })}
               >
-                <PencilSimpleIcon aria-hidden />
-                {t("steward.announcements.edit-sent")}
+                <RequestIcon request={send} icon={TERM_ICON.announcement} />
+                {t("steward.announcements.retry", { languages: open.map(languageName).join(", ") })}
               </Button>
-              {open.length > 0 ? (
-                <Button
-                  type="button"
-                  aria-invalid={send.isError || undefined}
-                  disabled={send.isPending}
-                  onClick={() => send.mutate({ id: announcement.id, revision: announcement.changed })}
-                >
-                  <RequestIcon request={send} icon={TERM_ICON.announcement} />
-                  {t("steward.announcements.retry", { languages: open.map(languageName).join(", ") })}
-                </Button>
-              ) : null}
-            </div>
-            {!canEditSent ? (
-              <p className="text-caption text-muted-foreground">{t("steward.announcements.edit-unavailable")}</p>
             ) : null}
-          </div>
+          </>
         )}
-      </div>
+      </EditorFooter>
       <AskThenAct
         open={confirming}
         onOpenChange={setConfirming}
@@ -673,7 +734,7 @@ function SentItem({
           submitEdit().catch(() => {})
         }}
       />
-    </div>
+    </>
   )
 }
 

@@ -23,15 +23,10 @@ import { t } from "@/lib/texts"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import type { Fill } from "@/components/steward/message-editor/examples"
-import {
-  GlyphMenu,
-  PlaceholderChip,
-  rawChip,
-  StyleButtons,
-  ValueStyleMenu,
-} from "@/components/steward/message-editor/parts"
+import { GlyphMenu, PlaceholderChip, rawChip, StyleButtons } from "@/components/steward/message-editor/parts"
 import { BreakButton, MenuTrigger, NumberButton, Toolbar } from "@/components/steward/message-editor/tools"
 import { BlockLink, Glyph, type Tones } from "@/components/steward/message-editor/preview"
+import { ValueFormatChip } from "@/components/steward/message-editor/value-format-chip"
 import { BlockChip } from "@/components/steward/message-editor/block-chip"
 import {
   defaultBindingsFor,
@@ -348,6 +343,7 @@ export function VisualEditor({
       insertAt(textRuns(text, multiline), currentRange(element, runs) ?? last.current)
     }
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.target !== element) return
       if (candidates.length > 0) {
         if (event.key === "ArrowDown") {
           event.preventDefault()
@@ -402,20 +398,9 @@ export function VisualEditor({
 
   const selected = range.from < range.to
   const shared = useMemo(() => (selected ? commonStyle(runs, range.from, range.to) : {}), [runs, range, selected])
-  const value = selectedValue(runs, range)
-  const valueArg = value ? allArgs.find((arg) => arg.name === value.run.name) : undefined
-  const styles = valueArg?.kind ? (kinds[valueArg.kind] ?? []) : []
+  const canInlineFormat =
+    !disabled && allArgs.some((arg) => arg.kind !== undefined && (kinds[arg.kind]?.length ?? 0) > 0)
   const empty = runs.length === 0
-
-  function restyleValue(style: string | undefined) {
-    if (!value || !valueArg) return
-    const next = runs.map((run, index) =>
-      index === value.index && run.kind === "placeholder"
-        ? { ...run, k: style === undefined ? undefined : valueArg.kind, s: style }
-        : run,
-    )
-    commit(next, range)
-  }
 
   return (
     <div className="flex min-w-0 flex-col">
@@ -443,7 +428,6 @@ export function VisualEditor({
         {multiline ? (
           <BreakButton disabled={disabled} onPress={() => insertAt([{ kind: "break", style: {} }])} />
         ) : null}
-        <ValueStyleMenu styles={styles} value={value?.run.s} disabled={disabled} onChange={restyleValue} />
         <StyleButtons
           format={format}
           style={shared}
@@ -502,6 +486,7 @@ export function VisualEditor({
             "w-full min-w-0 break-words whitespace-pre-wrap outline-none",
             "data-[empty]:before:text-muted-foreground data-[empty]:before:content-[attr(data-placeholder)]",
             nested && "rounded-md",
+            canInlineFormat && "pointer-coarse:leading-10",
             format === "MINIMESSAGE" && "font-mono",
             format === "PLAIN" && "text-sm max-md:text-base",
             format === "DISCORD_MARKDOWN" && "text-[15px] leading-[1.375] max-md:text-base",
@@ -516,6 +501,7 @@ export function VisualEditor({
               runs={shown}
               format={format}
               args={allArgs}
+              kinds={kinds}
               blocks={blocks}
               glyphs={glyphs}
               fill={fill}
@@ -525,6 +511,16 @@ export function VisualEditor({
               openChipOffset={openChipOffset}
               onOpenChipConsumed={() => setOpenChipOffset(null)}
               onSelect={(at) => select({ from: at, to: at + 1 })}
+              onResume={(at) => select({ from: at, to: at })}
+              onFormat={(runAt, offsetAt, kind, value) => {
+                const original = runs[runAt]
+                if (original.kind !== "placeholder") return
+                commit(runs.with(runAt, { ...original, k: value === undefined ? undefined : kind, s: value }), {
+                  from: offsetAt,
+                  to: offsetAt,
+                })
+                root.current?.focus()
+              }}
               onUpdateBlock={(runAt, nextSource) => {
                 const next = runs.with(runAt, { ...runs[runAt], kind: "raw", source: nextSource })
                 commit(next, last.current)
@@ -547,27 +543,13 @@ export function VisualEditor({
   )
 }
 
-function selectedValue(
-  runs: Run[],
-  range: Range,
-): { index: number; run: Extract<Run, { kind: "placeholder" }> } | null {
-  if (range.to !== range.from + 1) return null
-  let position = 0
-  for (let index = 0; index < runs.length; index += 1) {
-    const run = runs[index]
-    if (position === range.from) return run.kind === "placeholder" ? { index, run } : null
-    position += lengthOf(run)
-    if (position > range.from) return null
-  }
-  return null
-}
-
 function RunView({
   index,
   run,
   runs,
   format,
   args,
+  kinds,
   blocks,
   glyphs,
   fill,
@@ -577,6 +559,8 @@ function RunView({
   openChipOffset,
   onOpenChipConsumed,
   onSelect,
+  onResume,
+  onFormat,
   onUpdateBlock,
   onRemoveRun,
 }: {
@@ -585,6 +569,7 @@ function RunView({
   runs: Run[]
   format: Format
   args: MessageArg[]
+  kinds: Record<string, string[]>
   blocks: readonly TranslationBlock[]
   glyphs: GlyphInfo[]
   fill: Fill
@@ -594,6 +579,8 @@ function RunView({
   openChipOffset: number | null
   onOpenChipConsumed: () => void
   onSelect: (at: number) => void
+  onResume: (at: number) => void
+  onFormat: (index: number, at: number, kind: string, value: string | undefined) => void
   onUpdateBlock: (runAt: number, nextSource: string) => void
   onRemoveRun: (runAt: number, offsetAt: number) => void
 }) {
@@ -626,6 +613,24 @@ function RunView({
     }
     case "placeholder": {
       const arg = args.find((candidate) => candidate.name === run.name)
+      const kind = arg?.kind
+      const styles = kind ? kinds[kind] : undefined
+      if (kind && styles?.length && !disabled) {
+        const after = startOf() + 1
+        return (
+          <span data-run={index} contentEditable={false} style={{ ...textStyle(run.style, format, tones), ...marks }}>
+            <ValueFormatChip
+              name={run.name}
+              kind={kind}
+              value={run.s}
+              styles={styles}
+              fill={fill}
+              onChange={(value) => onFormat(index, after, kind, value)}
+              onResume={() => onResume(after)}
+            />
+          </span>
+        )
+      }
       return (
         <Hint tip={fill(run.name, run.s)}>
           <span
@@ -634,7 +639,7 @@ function RunView({
             style={{ ...textStyle(run.style, format, tones), ...marks }}
             onMouseDown={(event) => {
               event.preventDefault()
-              onSelect(startOf())
+              if (!disabled) onSelect(startOf())
             }}
           >
             <PlaceholderChip name={run.s ? `${run.name} ${run.s}` : run.name} global={arg?.global} />

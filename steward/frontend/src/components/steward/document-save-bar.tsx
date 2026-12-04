@@ -5,15 +5,13 @@ import { toast } from "sonner"
 
 import { ApiError, errorMessage, type Document, type DocumentProblem, type DocumentView } from "@/lib/api"
 import { notify } from "@/lib/notify"
-import type { PartPath } from "@/lib/document-edit"
 import type { Language } from "@/lib/message-text"
-import { useDocumentDrawing, useGameAction, useSaveDocument } from "@/lib/queries"
+import { useDocumentSaving, useGameAction, useSaveDocument } from "@/lib/queries"
 import { DOCUMENTS_FILE } from "@/lib/drafts"
 import { t } from "@/lib/texts"
-import { useDebounced } from "@/lib/use-debounced"
 import { RequestIcon } from "@/components/steward/game-actions"
 import { ShortcutKeys } from "@/components/steward/kbd"
-import { PAUSE_MS } from "@/components/steward/message-editor/document-preview"
+import { firstBlockingProblem, useDocumentValidation } from "@/components/steward/document-validation"
 import { SaveBar } from "@/components/steward/save-bar"
 import { Hint } from "@/components/steward/status"
 
@@ -38,7 +36,12 @@ function problemsFromError(error: unknown): DocumentProblem[] {
       Array.isArray(item.part) &&
       item.part.every((index: unknown) => typeof index === "number")
     ) {
-      out.push({ error: item.error, text: item.text, part: item.part })
+      out.push({
+        error: item.error,
+        text: item.text,
+        part: item.part,
+        language: "language" in item && typeof item.language === "string" ? item.language : undefined,
+      })
     }
   }
   return out
@@ -49,16 +52,17 @@ export function DocumentSendButton({
   view,
   draft,
   language,
+  send,
 }: {
   view: DocumentView
   draft: Document
   language: Language
+  send: ReturnType<typeof useGameAction>
 }) {
-  const drawing = useDocumentDrawing(view.declaration, useDebounced(draft, PAUSE_MS), language)
-  const refused = (drawing.data?.problems ?? []).some((problem) => problem.error)
+  const validation = useDocumentValidation(view.declaration, draft, language)
+  const refused = validation.problems?.some((problem) => problem.error)
   const sendable = view.game || view.declaration.shape === "MESSAGE" || view.declaration.shape === "PLAIN"
   const sendLabel = view.game ? t("steward.message-editor.show-in-game") : t("steward.message-editor.send-in-discord")
-  const send = useGameAction()
   if (!sendable) return null
   return (
     <Hint tip={sendLabel}>
@@ -68,7 +72,7 @@ export function DocumentSendButton({
         size="icon-xs"
         aria-label={sendLabel}
         aria-invalid={send.isError || undefined}
-        disabled={refused || send.isPending}
+        disabled={validation.checking || validation.failed || refused || send.isPending}
         onClick={() =>
           send.mutate(
             {
@@ -89,7 +93,7 @@ export function DocumentSendButton({
   )
 }
 
-/** The `SaveBar` of a document in the Translations workspace, shown only when dirty or invalid. */
+/** The `SaveBar` of a document in the Translations workspace, docked below the scroll area. */
 export function DocumentSaveBar({
   view,
   draft,
@@ -98,7 +102,7 @@ export function DocumentSaveBar({
   onSaved,
   onSaveAndNext,
   onSaveProblems,
-  onJumpToPart,
+  onJumpToProblem,
   saveHandleRef,
   draftRevision,
 }: {
@@ -110,11 +114,12 @@ export function DocumentSaveBar({
   onSaved?: (sent: Document, revision: string | undefined) => void
   onSaveAndNext?: () => void
   onSaveProblems?: (problems: readonly DocumentProblem[]) => void
-  onJumpToPart?: (path: PartPath) => void
+  onJumpToProblem?: (problem: DocumentProblem) => void
   saveHandleRef?: RefObject<DocumentSaveHandle | null>
 }) {
   const save = useSaveDocument(view.declaration)
-  const drawing = useDocumentDrawing(view.declaration, useDebounced(draft, PAUSE_MS), language)
+  const saving = useDocumentSaving(view.declaration)
+  const validation = useDocumentValidation(view.declaration, draft, language)
   const shown = view.written ?? view.packaged
   const draftKey = useMemo(() => JSON.stringify(draft), [draft])
   const changed = draftKey !== JSON.stringify(shown)
@@ -126,8 +131,7 @@ export function DocumentSaveBar({
   useEffect(() => {
     onSaveProblems?.(saveProblems)
   }, [onSaveProblems, saveProblems])
-  const problems = drawing.data?.problems ?? []
-  const blocking = problems.find((problem) => problem.error) ?? saveProblems.find((problem) => problem.error)
+  const blocking = firstBlockingProblem([...(validation.problems ?? []), ...saveProblems], language)
   const firstError = blocking?.text
   const refused = firstError !== undefined
   const name = view.declaration.title
@@ -163,24 +167,24 @@ export function DocumentSaveBar({
         onDone?.()
         return true
       }
-      if (refused || save.isPending) return false
+      if (refused || saving) return false
       submit(onDone)
       return true
     }
     return () => {
       saveHandleRef.current = null
     }
-  }, [saveHandleRef, changed, refused, save.isPending, submit])
-
-  const jumpTo = blocking && blocking.part.length > 0 && onJumpToPart ? blocking.part : undefined
+  }, [saveHandleRef, changed, refused, saving, submit])
 
   return (
     <SaveBar
+      alwaysVisible
       scope={{ files: [DOCUMENTS_FILE], label: name }}
       changes={changed ? 1 : 0}
-      saving={save.isPending}
+      saving={saving}
       error={firstError}
-      onJumpToError={jumpTo && onJumpToPart ? () => onJumpToPart(jumpTo) : undefined}
+      status={changed && validation.checking ? t("steward.texts.checking") : undefined}
+      onJumpToError={blocking && onJumpToProblem ? () => onJumpToProblem(blocking) : undefined}
       saveError={save.error && saveProblems.length === 0 ? errorMessage(save.error) : null}
       onDiscard={() => onDraft(undefined)}
       onSave={() => submit()}
@@ -200,7 +204,7 @@ export function DocumentSaveBar({
               type="button"
               variant="secondary"
               size="sm"
-              disabled={!changed || refused || save.isPending}
+              disabled={!changed || refused || saving}
               onClick={onSaveAndNext}
             >
               {t("steward.texts.save-and-next")}

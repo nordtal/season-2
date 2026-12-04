@@ -190,6 +190,7 @@ export function TemplateItem({
       </div>
 
       <SaveBar
+        alwaysVisible
         scope={{ files: [ANNOUNCEMENTS_FILE], label: t("steward.shell.page", { page: "announcements" }) }}
         changes={changed ? 1 : 0}
         saving={save.isPending}
@@ -244,6 +245,7 @@ export function BaseTemplateItem({
   headerActions?: React.ReactNode
   focusPart?: { path: PartPath; seq: number }
 }) {
+  const [versionsTarget, setVersionsTarget] = useState<HTMLDivElement | null>(null)
   const stored = useBaseTemplateDraft()
   const draftRevision = contentDraftRevision(DOCUMENTS_FILE, TEMPLATE_ID)
   const baseDoc = documentOf(template)
@@ -270,6 +272,7 @@ export function BaseTemplateItem({
           <h2 className="min-w-0 flex-1 truncate text-heading font-semibold text-foreground">
             {t("steward.announcements.base-template")}
           </h2>
+          <div ref={setVersionsTarget} className="shrink-0 empty:hidden" />
           <CreateFromTemplateButton
             view={template}
             document={draft}
@@ -299,6 +302,7 @@ export function BaseTemplateItem({
           onActiveLanguage={onLanguage}
           onDraft={setDraft}
           onSaved={clearSavedBaseTemplate}
+          versionsTarget={versionsTarget}
           hideActions
         />
       </div>

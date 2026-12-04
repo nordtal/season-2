@@ -43,6 +43,9 @@ public interface DocumentEditorTexts {
     @Name("Accent")
     MessageRef accent();
 
+    @Name("Clear accent")
+    MessageRef clearAccent();
+
     @Name("Line style")
     MessageRef style(@Arg("style") Style style);
 
@@ -150,6 +153,9 @@ public interface DocumentEditorTexts {
 
     @Name("Restore")
     MessageRef restore();
+
+    @Name("Restore")
+    MessageRef restoreDiscard();
 
     @Name("Live version")
     MessageRef live();

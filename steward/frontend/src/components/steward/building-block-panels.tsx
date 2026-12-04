@@ -2,17 +2,20 @@ import { CaretRightIcon } from "@/components/ui/icons"
 import { useRouter } from "@tanstack/react-router"
 import { useCallback, useState, type ReactNode } from "react"
 
-import type { AdminBlock, Consumer, MessageChanges, Usage, UsePlace } from "@/lib/api"
+import type { AdminBlock, Consumer, MessageChanges, MessageEntry, Usage, UsePlace } from "@/lib/api"
 import { notify } from "@/lib/notify"
 import { TEMPLATE_ID, titleOf } from "@/lib/announcements"
 import { dateTime } from "@/lib/format"
-import type { Language } from "@/lib/message-text"
+import { overrideOf, type Language } from "@/lib/message-text"
+import { textId } from "@/lib/settings-tree"
+import type { TextsModel } from "@/components/steward/texts"
+import { AskThenAct } from "@/components/steward/ask-then-act"
+import { VersionsMenu } from "@/components/steward/document-versions"
 import {
   useAnnouncements,
   useMessageChanges,
   useMessageVersions,
   useRestoreTranslationBlockVersion,
-  useSaveMessageTexts,
   useTranslationBlockVersions,
 } from "@/lib/queries"
 import { t } from "@/lib/texts"
@@ -346,88 +349,80 @@ export function AdminBlockVersions({
   )
 }
 
-/** Version history and one-click restore for a packaged building block (`terms.*`, `values.*`) in one language. */
+/** Version history for the selected language of a packaged building block. */
 export function PackagedBlockVersions({
-  bundle,
-  blockKey,
+  entry,
   language,
-  hasOverride,
+  model,
 }: {
-  bundle: string
-  blockKey: string
+  entry: MessageEntry
   language: Language
-  hasOverride: boolean
+  model: TextsModel
 }) {
   const [open, setOpen] = useState(false)
-  const versions = useMessageVersions(bundle, blockKey, language, open)
-  const save = useSaveMessageTexts()
+  const [restore, setRestore] = useState<{ language: Language; texts: string[] | null } | null>(null)
+  const versions = useMessageVersions(entry.bundle, entry.key, language, open)
+  const hasOverride = overrideOf(entry, language) !== undefined
   const saves = versions.data ?? []
+  function choose(texts: string[] | null) {
+    if (model.draft[textId(entry)]?.[language] !== undefined) {
+      setOpen(false)
+      setRestore({ language, texts })
+    } else {
+      model.restoreLanguage(entry, language, texts)
+    }
+  }
 
   return (
-    <div className="min-w-0 rounded-md border">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="flex w-full min-w-0 items-center gap-1.5 rounded-sm p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <CaretRightIcon
-          aria-hidden
-          className={cn("size-3.5 shrink-0 transition-transform motion-reduce:transition-none", open && "rotate-90")}
-        />
-        <span className="text-caption font-medium">{t("steward.document-editor.versions")}</span>
-        <Badge variant="outline" className="h-4 px-1 text-badge text-muted-foreground">
-          {language.toUpperCase()}
-        </Badge>
-      </button>
-      {!open ? null : versions.error ? (
-        <div className="border-t p-2">
-          <Failure error={versions.error} />
-        </div>
-      ) : (
-        <ol className="flex flex-col divide-y border-t">
-          {saves.map((version, index) => (
+    <>
+      <VersionsMenu open={open} onOpen={setOpen}>
+        <p className="px-2 pt-2 text-caption text-muted-foreground">{language.toUpperCase()}</p>
+        {versions.error ? (
+          <div className="p-2">
+            <Failure error={versions.error} />
+          </div>
+        ) : (
+          <ol className="flex flex-col divide-y">
+            {saves.map((version, index) => (
+              <VersionRow
+                key={version.id}
+                live={index === 0 && hasOverride && version.texts.length > 0}
+                disabled={model.save.isPending}
+                onRestore={() => choose(version.texts.length > 0 ? version.texts : null)}
+              >
+                <span className="shrink-0 text-caption tabular-nums">{dateTime(version.saved)}</span>
+                <span className="min-w-0 truncate text-caption text-muted-foreground">
+                  <Actor kind={version.actor.kind} id={version.actor.person ?? ""} />
+                </span>
+                {version.texts.length === 0 ? (
+                  <Badge variant="outline" className="shrink-0">
+                    {t("steward.document-editor.version", { version: "packaged" })}
+                  </Badge>
+                ) : null}
+              </VersionRow>
+            ))}
             <VersionRow
-              key={version.id}
-              live={index === 0 && hasOverride && version.texts.length > 0}
-              disabled={save.isPending}
-              onRestore={() =>
-                save.mutate({
-                  changes: {
-                    [bundle]: { [blockKey]: { [language]: version.texts.length > 0 ? version.texts : null } },
-                  },
-                })
-              }
+              live={saves.length === 0 && !hasOverride}
+              disabled={model.save.isPending || !hasOverride}
+              onRestore={() => choose(null)}
             >
-              <span className="shrink-0 text-caption tabular-nums">{dateTime(version.saved)}</span>
-              <span className="min-w-0 truncate text-caption text-muted-foreground">
-                <Actor kind={version.actor.kind} id={version.actor.person ?? ""} />
-              </span>
-              {version.texts.length === 0 ? (
-                <Badge variant="outline" className="shrink-0">
-                  {t("steward.document-editor.version", { version: "packaged" })}
-                </Badge>
-              ) : null}
+              <span className="text-caption">{t("steward.document-editor.version", { version: "packaged" })}</span>
             </VersionRow>
-          ))}
-          <VersionRow
-            live={saves.length === 0 && !hasOverride}
-            disabled={save.isPending || !hasOverride}
-            onRestore={() =>
-              save.mutate({
-                changes: { [bundle]: { [blockKey]: { [language]: null } } },
-              })
-            }
-          >
-            <span className="text-caption">{t("steward.document-editor.version", { version: "packaged" })}</span>
-          </VersionRow>
-        </ol>
-      )}
-      {save.error ? (
-        <div className="border-t p-2">
-          <Failure error={save.error} write />
-        </div>
-      ) : null}
-    </div>
+          </ol>
+        )}
+      </VersionsMenu>
+      <AskThenAct
+        open={restore !== null}
+        onOpenChange={(shown) => {
+          if (!shown) setRestore(null)
+        }}
+        title={t("steward.document-editor.restore-discard")}
+        action={t("steward.document-editor.restore")}
+        disabled={model.save.isPending}
+        act={() => {
+          if (restore) model.restoreLanguage(entry, restore.language, restore.texts)
+        }}
+      />
+    </>
   )
 }

@@ -1,3 +1,4 @@
+import { DocumentSendButton } from "@/components/steward/document-save-bar"
 import { DraftDot } from "@/components/steward/draft-dot"
 import { EyeIcon, EyeSlashIcon, LayoutIcon, ListIcon, PlusIcon } from "@/components/ui/icons"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -13,7 +14,7 @@ import { draftFromTemplate, matches, missing, same, titleOf } from "@/lib/announ
 import { documentOf } from "@/lib/documents"
 import { dateTime, relative } from "@/lib/format"
 import { ENGLISH, type Language } from "@/lib/message-text"
-import { useAnnouncements, useCreateAnnouncement } from "@/lib/queries"
+import { useAnnouncements, useCreateAnnouncement, useGameAction } from "@/lib/queries"
 import { choice, t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 import { AnnouncementItem, DeliveryPills } from "@/components/steward/announcement-item"
@@ -25,7 +26,7 @@ import { DocumentPreview, FrozenDiscordPreview } from "@/components/steward/mess
 import { Failure, QueryState } from "@/components/steward/query-state"
 import { CountBadge, StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { Workspace, useWorkspaceLayout, type WorkspaceScreen } from "@/components/steward/workspace"
+import { Workspace, WorkspacePreview, useWorkspaceLayout, type WorkspaceScreen } from "@/components/steward/workspace"
 import { Button } from "@/components/ui/button"
 
 /** Which announcement or template is open in the Announcements workspace. */
@@ -202,6 +203,14 @@ function AnnouncementsView({
         ? (baseTemplateDraft ?? documentOf(activeBase))
         : undefined
 
+  const frozen = activeAnnouncement?.frozenPreviews
+  const sendPreview = useGameAction()
+  const previewVisible = isPhone ? mobileScreen === "PREVIEW" : !isTogglePreview || previewOpen
+  const testAction =
+    template && previewDocument && !frozen && activeAnnouncement && !activeAnnouncement.scheduledAt ? (
+      <DocumentSendButton view={template} draft={previewDocument} language={language} send={sendPreview} />
+    ) : null
+
   const headerControls = (
     <>
       {!isPhone && isDrawerList ? (
@@ -215,7 +224,13 @@ function AnnouncementsView({
 
   const previewToggleButton =
     !isPhone && isTogglePreview ? (
-      <Button type="button" variant="outline" size="xs" onClick={() => setPreviewOpen((shown) => !shown)}>
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        aria-pressed={previewOpen}
+        onClick={() => setPreviewOpen((shown) => !shown)}
+      >
         {previewOpen ? <EyeSlashIcon aria-hidden /> : <EyeIcon aria-hidden />}
         {t("steward.texts.preview")}
       </Button>
@@ -429,6 +444,7 @@ function AnnouncementsView({
           <>
             {headerControls}
             {previewToggleButton}
+            {!previewVisible ? testAction : null}
           </>
         }
       />
@@ -483,39 +499,38 @@ function AnnouncementsView({
       </div>
     )
 
-  const frozen = activeAnnouncement?.frozenPreviews
   const frozenLanguage = frozen && (language in frozen ? language : Object.keys(frozen)[0])
   const previewPaneContent =
     template && previewDocument ? (
-      <div data-slot="announcements-preview-pane" className="flex h-full min-h-0 flex-col bg-background">
-        <div className="flex h-page-head shrink-0 items-center justify-between gap-2 border-b border-border px-4">
-          <span className="text-label font-medium text-foreground">
-            {frozen ? t("steward.announcements.delivery-frozen") : t("steward.texts.live-preview")}
-          </span>
+      <WorkspacePreview
+        slot="announcements-preview-pane"
+        heading={frozen ? t("steward.announcements.delivery-frozen") : t("steward.texts.live-preview")}
+        action={previewVisible ? testAction : null}
+        languages={
           <LanguageToggle
             languages={frozen ? Object.keys(frozen) : languages}
             language={frozenLanguage || language}
             onLanguage={setLanguage}
           />
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
-          {frozen && frozenLanguage && frozen[frozenLanguage] ? (
-            <FrozenDiscordPreview payload={frozen[frozenLanguage]} language={frozenLanguage} />
-          ) : !frozen ? (
-            <DocumentPreview
-              key={resolvedKey}
-              declaration={template.declaration}
-              game={false}
-              document={previewDocument}
-              language={language}
-            />
-          ) : null}
-        </div>
-      </div>
+        }
+      >
+        {frozen && frozenLanguage && frozen[frozenLanguage] ? (
+          <FrozenDiscordPreview payload={frozen[frozenLanguage]} language={frozenLanguage} />
+        ) : !frozen ? (
+          <DocumentPreview
+            key={resolvedKey}
+            declaration={template.declaration}
+            game={false}
+            document={previewDocument}
+            language={language}
+          />
+        ) : null}
+      </WorkspacePreview>
     ) : null
 
   return (
     <Workspace
+      storageKey="announcements"
       title={t("steward.announcements.tab")}
       layout={layout}
       screen={mobileScreen}

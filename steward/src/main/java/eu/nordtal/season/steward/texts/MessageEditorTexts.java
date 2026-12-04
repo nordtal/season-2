@@ -102,9 +102,6 @@ public interface MessageEditorTexts {
     @Name("Line break")
     MessageRef lineBreak();
 
-    @Name("Value style")
-    MessageRef valueStyle();
-
     @Name("Default style")
     MessageRef defaultStyle();
 

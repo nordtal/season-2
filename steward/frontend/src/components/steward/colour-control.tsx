@@ -1,10 +1,12 @@
 import { useState } from "react"
-import { EyeIcon, EyeSlashIcon } from "@/components/ui/icons"
+import { EyeIcon, EyeSlashIcon, XIcon } from "@/components/ui/icons"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { t } from "@/lib/texts"
 
 /** Minecraft's chat background: black at the default `textBackgroundOpacity` of 0.5. */
 export const MINECRAFT_CHAT_BACKGROUND = "rgba(0, 0, 0, 0.5)"
+
+export const DISCORD_ACCENT_SEED = "#5865f2"
 
 /**
  * The word the preview paints. It is one word, so five tones side by side wrap to the same height.
@@ -22,6 +24,7 @@ export function ColourControl({
   value,
   disabled,
   onChange,
+  optional,
   "aria-invalid": ariaInvalid,
   "aria-describedby": ariaDescribedBy,
 }: {
@@ -29,11 +32,13 @@ export function ColourControl({
   value: string
   disabled?: boolean
   onChange: (value: string) => void
+  optional?: { seed: string; clearLabel: string }
   "aria-invalid"?: boolean
   "aria-describedby"?: string
 }) {
   const valid = validHex(value)
-  const invalid = ariaInvalid === true || valid === null
+  const empty = optional !== undefined && value === ""
+  const invalid = ariaInvalid === true || (!empty && valid === null)
   const [shown, setShown] = useState(false)
 
   return (
@@ -44,9 +49,9 @@ export function ColourControl({
           type="color"
           aria-label={t("steward.settings.pick-colour")}
           disabled={disabled}
-          value={valid ?? "#000000"}
+          value={valid ?? optional?.seed ?? "#000000"}
           onChange={(event) => onChange(event.target.value)}
-          className="h-9 w-9 shrink-0 cursor-pointer rounded border border-input bg-transparent p-0.5 disabled:cursor-not-allowed disabled:opacity-50"
+          className={`h-9 w-9 shrink-0 cursor-pointer rounded border border-input bg-transparent p-0.5 disabled:cursor-not-allowed disabled:opacity-50 ${empty ? "[&::-webkit-color-swatch]:opacity-0 [&::-moz-color-swatch]:opacity-0" : ""}`}
         />
         {/* `h-9` matches the swatch's height. The eye button stays enabled while the field is disabled, because it writes nothing. */}
         <InputGroup className="h-9 min-w-0 flex-1">
@@ -62,14 +67,28 @@ export function ColourControl({
             onChange={(event) => onChange(event.target.value)}
           />
           <InputGroupAddon align="inline-end">
-            <InputGroupButton
-              size="icon-xs"
-              aria-pressed={shown}
-              aria-label={t("steward.settings.preview", { shown })}
-              onClick={() => setShown((it) => !it)}
-            >
-              {shown ? <EyeSlashIcon /> : <EyeIcon />}
-            </InputGroupButton>
+            {optional ? (
+              <InputGroupButton
+                size="icon-xs"
+                disabled={disabled || empty}
+                aria-label={optional.clearLabel}
+                onClick={() => {
+                  onChange("")
+                  document.getElementById(id)?.focus()
+                }}
+              >
+                <XIcon aria-hidden />
+              </InputGroupButton>
+            ) : (
+              <InputGroupButton
+                size="icon-xs"
+                aria-pressed={shown}
+                aria-label={t("steward.settings.preview", { shown })}
+                onClick={() => setShown((it) => !it)}
+              >
+                {shown ? <EyeSlashIcon /> : <EyeIcon />}
+              </InputGroupButton>
+            )}
           </InputGroupAddon>
         </InputGroup>
       </div>

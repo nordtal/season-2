@@ -215,7 +215,10 @@ export function Page({ service: first, state: link = {} }: { service?: string; s
       service={service}
       onService={setService}
       state={state}
-      onState={(next) => setState((kept) => ({ ...kept, ...next }))}
+      onState={(next, options) => {
+        if (options?.clearService) setService(undefined)
+        setState((kept) => ({ ...kept, ...next }))
+      }}
     />
   )
 }

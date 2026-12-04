@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent, type ReactNode } from "react"
+import { useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode, type Ref } from "react"
 import { CalendarPlusIcon, PencilSimpleIcon } from "@/components/ui/icons"
 
 import type { Router } from "@/lib/api"
@@ -78,11 +78,28 @@ export function GateBar({ router, waiting, now }: { router: Router; waiting?: nu
 
 /**
  * A panel's dialog state that gives the focus back to the button that opened it, because the dialogs open without
- * a trigger of their own.
+ * a trigger of their own. When the action replaces that button, the focus goes to the panel itself, unless the reader
+ * has moved it elsewhere meanwhile.
  */
 function useDialog<Kind extends string>() {
   const [open, setOpen] = useState<Kind | null>(null)
   const opener = useRef<HTMLElement | null>(null)
+  const panel = useRef<HTMLElement | null>(null)
+  const restore = () => {
+    const button = opener.current
+    if (button?.isConnected) {
+      button.focus()
+      return
+    }
+    opener.current = null
+    panel.current?.focus()
+  }
+  // The button can disappear after the focus came back to it, once the changed state arrives.
+  useLayoutEffect(() => {
+    if (open !== null || !opener.current || opener.current.isConnected) return
+    if (document.activeElement && document.activeElement !== document.body) return
+    restore()
+  })
   const show = (kind: Kind) => (event: MouseEvent<HTMLElement>) => {
     opener.current = event.currentTarget
     setOpen(kind)
@@ -93,19 +110,27 @@ function useDialog<Kind extends string>() {
       return
     }
     setOpen(null)
-    requestAnimationFrame(() => opener.current?.focus())
+    requestAnimationFrame(restore)
   }
-  return { open, show, change }
+  const leave = (event: FocusEvent<HTMLElement>) => {
+    const to = event.relatedTarget
+    if (open === null && to instanceof Node && !event.currentTarget.contains(to)) opener.current = null
+  }
+  return { open, show, change, panel, leave }
 }
 
 /** One of the Gate's two panels: icon, title and state on top, its facts below and its actions on the right. */
 function GateSection({
+  ref,
+  onBlur,
   icon,
   heading,
   state,
   facts,
   actions,
 }: {
+  ref: Ref<HTMLElement>
+  onBlur: (event: FocusEvent<HTMLElement>) => void
   icon: ReactNode
   heading: string
   state: ReactNode
@@ -114,8 +139,11 @@ function GateSection({
 }) {
   return (
     <section
+      ref={ref}
+      tabIndex={-1}
+      onBlur={onBlur}
       aria-label={heading}
-      className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border bg-card p-3"
+      className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border bg-card p-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
@@ -137,6 +165,8 @@ function LaunchPanel({ router, now }: { router: Router; now: number }) {
   return (
     <>
       <GateSection
+        ref={dialog.panel}
+        onBlur={dialog.leave}
         icon={<TERM_ICON.season className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
         heading={title}
         state={<StatusBadge tone="idle">{t("steward.router.opening", { opening: choice(opening) })}</StatusBadge>}
@@ -152,23 +182,23 @@ function LaunchPanel({ router, now }: { router: Router; now: number }) {
         }
         actions={
           opening === "CLOSED" ? (
-            <KeyedButton variant="outline" size="sm" onClick={dialog.show("date")}>
+            <KeyedButton key="set" variant="outline" size="sm" onClick={dialog.show("date")}>
               <CalendarPlusIcon aria-hidden />
               {t("steward.router.set-launch-date")}
             </KeyedButton>
           ) : (
             <>
-              <KeyedButton variant="ghost" size="sm" onClick={dialog.show("date")}>
+              <KeyedButton key="change" variant="ghost" size="sm" onClick={dialog.show("date")}>
                 <PencilSimpleIcon aria-hidden />
                 {t("steward.router.change")}
               </KeyedButton>
               {opening === "COUNTDOWN" ? (
-                <KeyedButton variant="outline" size="sm" onClick={dialog.show("launch-now")}>
+                <KeyedButton key="launch-now" variant="outline" size="sm" onClick={dialog.show("launch-now")}>
                   <TERM_ICON.launchNow aria-hidden />
                   {t("steward.router.launch-now")}
                 </KeyedButton>
               ) : (
-                <KeyedButton variant="outline" size="sm" onClick={dialog.show("close")}>
+                <KeyedButton key="close" variant="outline" size="sm" onClick={dialog.show("close")}>
                   <TERM_ICON.closed aria-hidden />
                   {t("steward.router.close-season")}
                 </KeyedButton>
@@ -197,6 +227,8 @@ function MaintenancePanel({ router, waiting, now }: { router: Router; waiting?: 
   return (
     <>
       <GateSection
+        ref={dialog.panel}
+        onBlur={dialog.leave}
         icon={<TERM_ICON.maintenance className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
         heading={title}
         state={
@@ -225,6 +257,7 @@ function MaintenancePanel({ router, waiting, now }: { router: Router; waiting?: 
         }
         actions={
           <Button
+            key={state === "off" ? "start" : "end"}
             type="button"
             size="sm"
             variant={state === "off" ? "outline" : "default"}
@@ -239,7 +272,7 @@ function MaintenancePanel({ router, waiting, now }: { router: Router; waiting?: 
         router={router}
         open={dialog.open === "maintenance"}
         onOpenChange={dialog.change("maintenance")}
-        waiting={waiting ?? 0}
+        waiting={waiting}
       />
     </>
   )

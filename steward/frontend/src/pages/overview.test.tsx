@@ -225,6 +225,28 @@ describe("OverviewPage - PageHead shows network state, gate badge and online pla
     expect(link.getAttribute("href")).toBe("/network")
   })
 
+  it("shows the Waiting room badge in red while a failed game mode switch holds members", async () => {
+    const run = {
+      id: 7,
+      kind: "SWITCH_MODE",
+      status: "FAILED",
+      actorKind: "HOST",
+      actorId: "",
+      scope: [],
+      requested: "2026-06-01T11:58:00Z",
+      scheduledFor: "2026-06-01T11:58:00Z",
+      moving: [],
+      started: "2026-06-01T11:58:00Z",
+      steps: [],
+    }
+    vi.stubGlobal("fetch", backend({ season: { ...OPEN_SEASON, lastSwitch: { target: "HUNGER_GAMES", run } } }))
+    draw()
+
+    const link = await screen.findByRole("link", { name: "Waiting room" })
+    expect(link.getAttribute("data-season-gate")).toBe("waiting")
+    expect(link.querySelector("[data-slot=status-badge]")?.getAttribute("data-tone")).toBe("down")
+  })
+
   it("shows a Closed badge linking to /network when the season is closed", async () => {
     vi.stubGlobal("fetch", backend({ season: { ...OPEN_SEASON, opening: "CLOSED" } }))
     draw()

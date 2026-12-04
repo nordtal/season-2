@@ -212,14 +212,6 @@ function Heading({ children }: { children: ReactNode }) {
   return <header className="flex flex-col gap-1.5">{children}</header>
 }
 
-/** It returns undefined where the row has no `players`, so there is no skeleton. */
-export function useServiceOnline(name: string): Online | undefined {
-  const service = useService(name)
-  const players = service.data?.players
-  if (players === undefined) return undefined
-  return { total: players, servers: [], roster: service.data?.roster ?? [], pending: false }
-}
-
 /**
  * The service's player count beside its title. It opens the players and, for the proxy, the count per server.
  * A service that reports no players shows nothing, and the proxy shows that its count is unavailable.

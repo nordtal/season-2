@@ -310,11 +310,17 @@ public interface RouterTab {
     @Name("Members let in")
     MessageRef letIn(@Arg("count") @Example("8") int count);
 
+    @Name("Members let in, count unknown")
+    MessageRef letInUncounted();
+
     @Name("Now heading")
     MessageRef nowHeading();
 
     @Name("Waiting for the switch")
     MessageRef waitingSwitch(@Arg("count") @Example("31") int count);
+
+    @Name("Waiting for the switch, count unknown")
+    MessageRef waitingSwitchUncounted();
 
     @Name("After the switch")
     MessageRef afterSwitch();

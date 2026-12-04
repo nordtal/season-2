@@ -40,6 +40,12 @@ export function atLastStage(run: Run): boolean {
   return run.steps.some((step) => step.step === "PLAYERS_BACK")
 }
 
+/** Returns whether a switch holds members in the waiting room: it failed, or runs before its last stage. */
+export function holdsMembers(router: Pick<Router, "lastSwitch">): boolean {
+  const sw = switchState(router)
+  return sw === "failed" || (sw === "running" && !atLastStage(router.lastSwitch!.run))
+}
+
 export type NowWord = "closed" | "countdown" | "waiting" | SeasonMode
 
 /**
@@ -82,7 +88,7 @@ export function gateOf(router: Router, now: number): Gate {
     const on = router.lastMaintenance?.on
     const seconds = on ? Math.max(0, (now - new Date(on).getTime()) / 1000) : 0
     const except =
-      sw === "queued" || sw === "failed" || (sw === "running" && !atLastStage(router.lastSwitch!.run))
+      sw === "queued" || holdsMembers(router)
         ? throughSwitch
         : sw === "running"
           ? [t("steward.router.admins-to", { server: targetName })]
@@ -104,7 +110,7 @@ export function gateOf(router: Router, now: number): Gate {
       except: throughSwitch,
     }
   }
-  if (sw === "running" && !atLastStage(router.lastSwitch!.run)) {
+  if (holdsMembers(router)) {
     return {
       now: "waiting",
       tone: "warn",
@@ -122,13 +128,17 @@ export function gateOf(router: Router, now: number): Gate {
   }
 }
 
-/** The gate as Overview names it, read in the proxy's order: the launch first, maintenance only once launched. */
-export type GateWord = "closed" | "countdown" | "maintenance" | "live"
+/**
+ * The gate as Overview names it, read in the proxy's order: the launch first, maintenance only once launched, then a
+ * switch that holds members, as the Gate shows them.
+ */
+export type GateWord = "closed" | "countdown" | "maintenance" | "waiting" | "live"
 
-export function gateWord(router: Pick<Router, "opening" | "maintenance">): GateWord {
+export function gateWord(router: Pick<Router, "opening" | "maintenance" | "lastSwitch">): GateWord {
   if (router.opening === "CLOSED") return "closed"
   if (router.opening === "COUNTDOWN") return "countdown"
-  return router.maintenance ? "maintenance" : "live"
+  if (router.maintenance) return "maintenance"
+  return holdsMembers(router) ? "waiting" : "live"
 }
 
 /** Maintenance as its panel shows it: off, switched on before the launch and waiting for it, or in effect. */

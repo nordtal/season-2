@@ -44,8 +44,8 @@ import {
   type Tone,
 } from "@/components/steward/status"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { TERM_ICON } from "@/components/steward/term-icons"
-import { gateWord, type GateWord } from "@/components/steward/router/router-state"
+import { SERVICE_ICON, TERM_ICON, type Glyph } from "@/components/steward/term-icons"
+import { LIMBO, gateWord, switchState, type GateWord } from "@/components/steward/router/router-state"
 
 /**
  * The landing page: network state, gate badge and online players in the head, four uniform stat cards, and a full-width clickable services table with problem rows marked.
@@ -126,7 +126,13 @@ function NetworkStateBadge({ alerts }: { alerts: ReturnType<typeof useAlerts> })
   return <StatusBadge tone={level}>{t("steward.overview.network-state", { state: level })}</StatusBadge>
 }
 
-const GATE_TONE: Record<GateWord, Tone> = { closed: "idle", countdown: "idle", maintenance: "warn", live: "idle" }
+const GATE_TONE: Record<GateWord, Tone> = {
+  closed: "idle",
+  countdown: "idle",
+  maintenance: "warn",
+  waiting: "warn",
+  live: "idle",
+}
 
 /**
  * The effective gate as a badge that opens the Gate on Network. Its tooltip says what members meet now, on hover
@@ -150,7 +156,7 @@ function SeasonGateBadge({ season }: { season: ReturnType<typeof useSeasonRouter
         data-season-gate={gate}
         className="inline-flex min-h-control max-w-full items-center rounded-md px-1.5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
       >
-        <StatusBadge tone={GATE_TONE[gate]}>
+        <StatusBadge tone={gate === "waiting" && switchState(router) === "failed" ? "down" : GATE_TONE[gate]}>
           {Icon ? <Icon aria-hidden /> : null}
           <span className="min-w-0 overflow-hidden text-ellipsis">{label}</span>
         </StatusBadge>
@@ -159,10 +165,11 @@ function SeasonGateBadge({ season }: { season: ReturnType<typeof useSeasonRouter
   )
 }
 
-const GATE_ICON: Record<Exclude<GateWord, "live">, typeof TERM_ICON.closed> = {
+const GATE_ICON: Record<Exclude<GateWord, "live">, Glyph> = {
   closed: TERM_ICON.closed,
   countdown: TERM_ICON.countdown,
   maintenance: TERM_ICON.maintenance,
+  waiting: SERVICE_ICON[LIMBO],
 }
 
 /** Shows online players as a figure in PageHead, without a leading dash when no count was reported. */

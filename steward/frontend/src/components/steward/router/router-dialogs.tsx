@@ -195,8 +195,8 @@ export function SwitchDialog({
   )
 }
 
-/** Starts or ends maintenance. `waiting` counts the players in the waiting room now. */
-export function MaintenanceDialog({ router, open, onOpenChange, waiting }: DialogProps & { waiting: number }) {
+/** Starts or ends maintenance. `waiting` counts the players in the waiting room now, and is missing while unknown. */
+export function MaintenanceDialog({ router, open, onOpenChange, waiting }: DialogProps & { waiting?: number }) {
   const set = useSetMaintenance()
   const [reason, setReason] = useReason(open)
   // The direction is the one the dialog opened with, so a change that lands meanwhile turns no button around.
@@ -227,7 +227,11 @@ export function MaintenanceDialog({ router, open, onOpenChange, waiting }: Dialo
     >
       {on && switching ? (
         <DFacts>
-          <DFact term={t("steward.router.now-heading")}>{t("steward.router.waiting-switch", { count: waiting })}</DFact>
+          <DFact term={t("steward.router.now-heading")}>
+            {waiting === undefined
+              ? t("steward.router.waiting-switch-uncounted")
+              : t("steward.router.waiting-switch", { count: waiting })}
+          </DFact>
           <DFact term={t("steward.router.after-switch")}>
             <span className="inline-flex items-center gap-1.5">
               <ServiceIcon service={LIMBO} className="size-4 text-muted-foreground" />
@@ -241,7 +245,11 @@ export function MaintenanceDialog({ router, open, onOpenChange, waiting }: Dialo
           {t("steward.router.to-waiting-room", { count: players?.members ?? 0 })}
         </Note>
       ) : (
-        <Note icon={TERM_ICON.maintenance}>{t("steward.router.let-in", { count: waiting })}</Note>
+        <Note icon={TERM_ICON.maintenance}>
+          {waiting === undefined
+            ? t("steward.router.let-in-uncounted")
+            : t("steward.router.let-in", { count: waiting })}
+        </Note>
       )}
       <ReasonField value={reason} onChange={setReason} />
     </AskThenAct>

@@ -169,6 +169,19 @@ describe("RouterTab - the launch card", () => {
     await waitFor(() => expect(sent).toEqual([{ url: "/api/season/launch-now", body: { reason: "early start" } }]))
   })
 
+  it("moves the focus to the Season launch panel when the action replaces the button that opened it", async () => {
+    const router = season({ opening: "COUNTDOWN", launch: at(16 * DAY) })
+    backend(router)
+    draw()
+    await press(/Launch now/)
+    const asked = await dialog()
+    router.opening = "LAUNCHED"
+    router.launch = at(-MINUTE)
+    fireEvent.click(within(asked).getByRole("button", { name: "Launch now" }))
+    await screen.findByRole("button", { name: /Close season/ })
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("region", { name: "Season launch" })))
+  })
+
   it("closes the season from its dialog, which names the members it moves", async () => {
     const sent = backend(season())
     draw()
@@ -276,6 +289,15 @@ describe("RouterTab - the maintenance panel", () => {
     expect(within(asked).getByText("8 waiting members join the game server.")).toBeTruthy()
     fireEvent.click(within(asked).getByRole("button", { name: "End maintenance" }))
     await waitFor(() => expect(sent).toEqual([{ url: "/api/season/maintenance", body: { on: false } }]))
+  })
+
+  it("ends maintenance without a number while the waiting room is not reported", async () => {
+    backend(season({ maintenance: true, lastMaintenance: { on: at(-12 * MINUTE), byKind: "HOST", byId: "" } }))
+    draw()
+    await press(/End maintenance/)
+    const asked = await dialog()
+    expect(within(asked).getByText("Waiting members join the game server.")).toBeTruthy()
+    expect(within(asked).queryByText(/^0 /)).toBeNull()
   })
 
   it("is armed before the launch and takes effect at it, without amber", async () => {

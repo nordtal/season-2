@@ -2685,6 +2685,7 @@ export type TextArgs = {
   "steward.router.let-in": {
     count: Arg["number"]
   }
+  "steward.router.let-in-uncounted": Record<string, never>
   "steward.router.lost": Record<string, never>
   "steward.router.maintenance": Record<string, never>
   "steward.router.maintenance-for": {
@@ -2831,6 +2832,7 @@ export type TextArgs = {
   "steward.router.waiting-switch": {
     count: Arg["number"]
   }
+  "steward.router.waiting-switch-uncounted": Record<string, never>
   "steward.router.without-access": Record<string, never>
   "steward.router.without-access-count": {
     count: Arg["number"]

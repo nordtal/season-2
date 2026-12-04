@@ -88,6 +88,7 @@ public interface OverviewPage {
         CLOSED,
         COUNTDOWN,
         MAINTENANCE,
+        WAITING,
         LIVE
     }
 }

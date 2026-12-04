@@ -218,6 +218,14 @@ describe("gateWord and maintenanceState", () => {
     expect(gateWord(season())).toBe("live")
   })
 
+  it("names a running or failed switch hold the waiting room, as the Gate does", () => {
+    expect(gateWord(switching({}))).toBe("waiting")
+    expect(gateWord(switching({ status: "FAILED" }))).toBe("waiting")
+    expect(gateWord(switching({ steps: [step("PLAYERS_BACK")] }))).toBe("live")
+    expect(gateWord(switching({ status: "PENDING" }))).toBe("live")
+    expect(gateWord({ ...switching({}), maintenance: true })).toBe("maintenance")
+  })
+
   it("arms maintenance before the launch and puts it in effect after it", () => {
     expect(maintenanceState(season({ opening: "COUNTDOWN", maintenance: true }))).toBe("armed")
     expect(maintenanceState(season({ opening: "CLOSED", maintenance: true }))).toBe("armed")

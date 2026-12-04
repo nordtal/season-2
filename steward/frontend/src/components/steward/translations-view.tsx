@@ -25,7 +25,6 @@ import type { Highlight, Target } from "@/components/steward/settings-view"
 import { useTextsModel } from "@/components/steward/texts"
 import {
   COLLAPSED_GROUPS_KEY,
-  documentFor,
   matchesKind,
   matchesScope,
   matchesStatus,
@@ -46,7 +45,7 @@ import {
   useTranslationsShortcuts,
 } from "@/components/steward/translations-preview-pane"
 import { TranslationsEditorHeader } from "@/components/steward/translations-editor-header"
-import { useTranslationWorkspaceItems } from "@/components/steward/translation-workspace-items"
+import { documentFor, useTranslationWorkspaceItems } from "@/components/steward/translation-workspace-items"
 
 /** Where the page stands: the area listed and the document or text open, each by its id. */
 export type TranslationsState = { area?: string; document?: string; text?: string }

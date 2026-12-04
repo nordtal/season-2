@@ -2,12 +2,14 @@ import { useMemo } from "react"
 
 import { customBlockItemsOf, type useAdminBlockDrafts } from "@/components/steward/building-blocks"
 import type { TextsModel } from "@/components/steward/texts"
-import { haystackOf, liveDraftStatus, statusFlagsOf, type WorkspaceItem } from "@/components/steward/translations-list"
-import type { DocumentList, MessageTexts, TranslationBlock } from "@/lib/api"
-import { ENGLISH } from "@/lib/message-text"
+import type { ItemStatusFlags, WorkspaceItem } from "@/components/steward/translations-list"
+import type { MessageDraft } from "@/components/steward/message-editor/message-editor"
+import type { Document, DocumentList, MessageTexts, TranslationBlock, TranslationStatus } from "@/lib/api"
+import { documentId, documentOf, type PageCard } from "@/lib/documents"
+import { ENGLISH, overrideOf, packagedOf, type Language } from "@/lib/message-text"
 import { servicePlace } from "@/lib/services"
 import { isBuildingBlock } from "@/lib/text-places"
-import { areasOf, untranslated } from "@/lib/translation-items"
+import { areasOf, documentWords, untranslated, type Item } from "@/lib/translation-items"
 
 export function useTranslationWorkspaceItems(
   model: TextsModel,
@@ -75,4 +77,66 @@ export function useTranslationWorkspaceItems(
   }, [adminBlockDraftKeys, areas, blocks, draft, draftIds, drafts, languages, languagesOf, shared.fallenBack])
 
   return { allItems, availableServices, languages }
+}
+
+/** Combines server status metadata with local draft state for one item. */
+export function statusFlagsOf(
+  server: TranslationStatus | undefined,
+  draft: boolean,
+  fallbackFromApi: boolean,
+  missingFallback: boolean,
+): ItemStatusFlags {
+  return {
+    changed: server?.changed ?? false,
+    missing: server ? server.missing : missingFallback,
+    identical: server?.identical ?? false,
+    fallenBack: server ? server.fallenBack : fallbackFromApi,
+    draft,
+  }
+}
+
+/** Builds the lowercase local search haystack for a translation item. */
+export function haystackOf(item: Item, sectionLabel: string, areaLabel: string): string {
+  const parts: string[] = [item.id, item.name, sectionLabel, areaLabel, ...item.trail]
+  if (item.card.kind === "text") {
+    const entry = item.card.text.entry
+    parts.push(entry.bundle, entry.key)
+    for (const variants of Object.values(entry.texts)) parts.push(...variants)
+    for (const variants of Object.values(entry.overrides)) parts.push(...variants)
+  } else {
+    parts.push(item.card.view.declaration.name, item.card.view.declaration.area)
+    const doc = documentOf(item.card.view)
+    parts.push(documentWords(doc, ENGLISH), documentWords(doc, "de"))
+  }
+  return parts.join("\n").toLowerCase()
+}
+
+/** Recomputes missing/identical status flags live from an unsaved short-text draft. */
+export function liveDraftStatus(
+  base: ItemStatusFlags,
+  item: Item,
+  entryDraft: MessageDraft | undefined,
+  languagesOf: (bundle: string) => Language[],
+): ItemStatusFlags {
+  if (item.card.kind !== "text" || !entryDraft) return base
+  const entry = item.card.text.entry
+  const entryLanguages = languagesOf(entry.bundle)
+  const primaryOf = (lang: Language) => {
+    const typed = entryDraft[lang]
+    const packaged = packagedOf(entry, lang)
+    const override = overrideOf(entry, lang)
+    const variants = typed === undefined ? (override ?? packaged) : (typed ?? packaged)
+    return variants[0] ?? ""
+  }
+  const enPrimary = primaryOf(ENGLISH)
+  const missing = entryLanguages.some((lang) => primaryOf(lang).trim() === "")
+  const identical = entryLanguages.some(
+    (lang) =>
+      lang !== ENGLISH && primaryOf(lang).trim() !== "" && enPrimary.trim() !== "" && primaryOf(lang) === enPrimary,
+  )
+  return { ...base, missing, identical }
+}
+
+export function documentFor(model: TextsModel, card: PageCard & { kind: "document" }): Document {
+  return model.drafts[documentId(card.view.declaration)] ?? documentOf(card.view)
 }

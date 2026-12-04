@@ -1,23 +1,29 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react"
 import { CaretRightIcon, PlusIcon, XIcon } from "@/components/ui/icons"
 
-import type { Document, TranslationBlock, TranslationStatus } from "@/lib/api"
-import { documentId, documentOf, type PageCard } from "@/lib/documents"
-import { ENGLISH, overrideOf, packagedOf, type Language } from "@/lib/message-text"
+import type { TranslationBlock } from "@/lib/api"
+import type { PageCard } from "@/lib/documents"
 import type { TextGroup } from "@/lib/text-places"
-import { documentWords, type Area, type Item, type Section } from "@/lib/translation-items"
+import type { Area, Section } from "@/lib/translation-items"
 import { choice, t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 import { EmptyState } from "@/components/steward/empty-state"
 import { SearchField } from "@/components/steward/filter-bar"
 import { ListRow } from "@/components/steward/list-row"
-import type { MessageDraft } from "@/components/steward/message-editor/message-editor"
 import { Segmented } from "@/components/steward/segmented"
 import { DraftDot } from "@/components/steward/draft-dot"
 import { ServiceName } from "@/components/steward/service-name"
 import { Hint } from "@/components/steward/status"
 import { SERVICE_ICON, TERM_ICON } from "@/components/steward/term-icons"
-import type { TextsModel } from "@/components/steward/texts"
 import { TranslationsFilterPopover } from "@/components/steward/translations-filters"
 import { Button } from "@/components/ui/button"
 
@@ -81,22 +87,6 @@ export function readCollapsedGroups(): ReadonlySet<string> {
     return new Set(Array.isArray(stored) ? stored.filter((key): key is string => typeof key === "string") : [])
   } catch {
     return new Set()
-  }
-}
-
-/** Combines server status metadata with local draft state for one item. */
-export function statusFlagsOf(
-  server: TranslationStatus | undefined,
-  draft: boolean,
-  fallbackFromApi: boolean,
-  missingFallback: boolean,
-): ItemStatusFlags {
-  return {
-    changed: server?.changed ?? false,
-    missing: server ? server.missing : missingFallback,
-    identical: server?.identical ?? false,
-    fallenBack: server ? server.fallenBack : fallbackFromApi,
-    draft,
   }
 }
 
@@ -323,7 +313,10 @@ export function TranslationsList({
         ? focusedGroupIndex
         : Math.min(focusedRow?.index ?? -1, flatRows.length - 1)
   const visibleRows = flatRows.flatMap((row, index) =>
-    (index >= startIndex && index < endIndex) || index === stickyIndex || index === focusedGroupIndex || index === focusIndex
+    (index >= startIndex && index < endIndex) ||
+    index === stickyIndex ||
+    index === focusedGroupIndex ||
+    index === focusIndex
       ? [{ row, index }]
       : [],
   )
@@ -734,50 +727,4 @@ export function TranslationsList({
       </div>
     </div>
   )
-}
-
-/** Builds the lowercase local search haystack for a translation item. */
-export function haystackOf(item: Item, sectionLabel: string, areaLabel: string): string {
-  const parts: string[] = [item.id, item.name, sectionLabel, areaLabel, ...item.trail]
-  if (item.card.kind === "text") {
-    const entry = item.card.text.entry
-    parts.push(entry.bundle, entry.key)
-    for (const variants of Object.values(entry.texts)) parts.push(...variants)
-    for (const variants of Object.values(entry.overrides)) parts.push(...variants)
-  } else {
-    parts.push(item.card.view.declaration.name, item.card.view.declaration.area)
-    const doc = documentOf(item.card.view)
-    parts.push(documentWords(doc, ENGLISH), documentWords(doc, "de"))
-  }
-  return parts.join("\n").toLowerCase()
-}
-
-/** Recomputes missing/identical status flags live from an unsaved short-text draft. */
-export function liveDraftStatus(
-  base: ItemStatusFlags,
-  item: Item,
-  entryDraft: MessageDraft | undefined,
-  languagesOf: (bundle: string) => Language[],
-): ItemStatusFlags {
-  if (item.card.kind !== "text" || !entryDraft) return base
-  const entry = item.card.text.entry
-  const entryLanguages = languagesOf(entry.bundle)
-  const primaryOf = (lang: Language) => {
-    const typed = entryDraft[lang]
-    const packaged = packagedOf(entry, lang)
-    const override = overrideOf(entry, lang)
-    const variants = typed === undefined ? (override ?? packaged) : (typed ?? packaged)
-    return variants[0] ?? ""
-  }
-  const enPrimary = primaryOf(ENGLISH)
-  const missing = entryLanguages.some((lang) => primaryOf(lang).trim() === "")
-  const identical = entryLanguages.some(
-    (lang) =>
-      lang !== ENGLISH && primaryOf(lang).trim() !== "" && enPrimary.trim() !== "" && primaryOf(lang) === enPrimary,
-  )
-  return { ...base, missing, identical }
-}
-
-export function documentFor(model: TextsModel, card: PageCard & { kind: "document" }): Document {
-  return model.drafts[documentId(card.view.declaration)] ?? documentOf(card.view)
 }

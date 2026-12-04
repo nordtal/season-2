@@ -21,7 +21,8 @@ import { ShortTextPreview } from "@/components/steward/message-editor/short-text
 import { SaveBar } from "@/components/steward/save-bar"
 import { Hint } from "@/components/steward/status"
 import { TEXTS_FILE, type TextsModel } from "@/components/steward/texts"
-import { documentFor, type WorkspaceItem } from "@/components/steward/translations-list"
+import { documentFor } from "@/components/steward/translation-workspace-items"
+import type { WorkspaceItem } from "@/components/steward/translations-list"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 

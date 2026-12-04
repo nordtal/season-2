@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { AppearanceSettings } from "@/components/steward/settings-topics/appearance"
 import { AwardsSettings } from "@/components/steward/settings-topics/awards"
@@ -13,7 +13,8 @@ import { PaymentSettings } from "@/components/steward/settings-topics/payments"
 import { WorldsSettings } from "@/components/steward/settings-topics/worlds"
 import { backend, draw, json, OPEN, resetTopics, savebar } from "@/components/steward/settings-topics/topic-fixtures"
 import { TextSetting } from "@/components/steward/settings-kit/fields"
-import { settingGroup, valueAt } from "@/lib/setting-groups"
+import { setDraftValue } from "@/lib/drafts"
+import { entryFile, settingGroup, valueAt } from "@/lib/setting-groups"
 import { useSettingGroup } from "@/lib/use-setting-group"
 import { asInput } from "@/lib/test-elements"
 import { TOPICS } from "@/lib/settings-registry"
@@ -601,6 +602,22 @@ describe("the Season topic", () => {
     fireEvent.click(within(savebar()).getByRole("button", { name: "Discard" }))
     await waitFor(() => expect(input).toHaveProperty("value", ""))
     expect(screen.queryByText("This entry is already listed.")).toBeNull()
+  })
+
+  it("blocks a save past a typed entry kept for a list whose group failed to load", async () => {
+    backend()
+    const answer = vi.mocked(fetch).getMockImplementation()
+    vi.mocked(fetch).mockImplementation(async (url, init) =>
+      url === "/api/setting-groups/network/players" ? json({ error: "down" }, 500) : answer!(url, init),
+    )
+    setDraftValue("network/season", "name", "Season two", "r1")
+    setDraftValue(entryFile("network/players"), "command-allowlist", "unfinished")
+    draw(
+      <ServiceTopicsContext value={TOPICS.filter((topic) => topic.id === "season" || topic.id === "languages")}>
+        <SeasonSettings title="Season" />
+      </ServiceTopicsContext>,
+    )
+    expect(await within(savebar()).findByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
   })
 
   it.each([

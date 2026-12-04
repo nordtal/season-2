@@ -153,8 +153,8 @@ export function SettingsWorkspace({
       let topicDirty = false
       for (const groupId of Object.keys(topic.fields)) {
         // A group that several homes share counts here only with the fields this topic owns.
-        if (firstError === null && !currentGroupIds.has(groupId)) {
-          // A list entry typed but not added on another topic stays in its input, so Save must not pass it by.
+        if (firstError === null) {
+          // A list entry typed but not added stays in its input, so Save must not pass it by, even when no input mounts.
           const typed = Object.entries(ownedDraft(topic, groupId, allDrafts.get(entryFile(groupId)))).find(
             ([, text]) => typeof text === "string" && text.trim() !== "",
           )?.[0]

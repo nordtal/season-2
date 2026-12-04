@@ -14,6 +14,7 @@ import { clearDraft, clearSavedDraft, draftRevision, pruneDraftMatches, setDraft
 import { useConfig, useSaveConfig } from "@/lib/queries"
 import { keys } from "@/lib/query-keys"
 import {
+  entryFile,
   fieldId,
   holdsGroup,
   isHeld,
@@ -277,6 +278,7 @@ export function useSettingGroup<G extends GroupId>(
     },
     discardField: (path) => {
       unread(path, null)
+      clearDraft(entryFile(id), new Set([path]))
       if (leafOf(group.schema, path) === path) {
         clearDraft(id, new Set([path]))
       } else {
@@ -326,6 +328,7 @@ export function useSettingGroup<G extends GroupId>(
     },
     discard: () => {
       clearDraft(id, scope ?? undefined)
+      clearDraft(entryFile(id), scope ?? undefined)
       setUnread({})
       setSent(null)
       setBatchError(null)

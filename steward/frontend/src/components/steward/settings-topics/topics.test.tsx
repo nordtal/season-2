@@ -533,6 +533,21 @@ describe("the Season topic", () => {
     expect(count).toHaveProperty("value", String(fallback))
   })
 
+  it("keeps a list entry typed but not added when the topic closes and opens again, until Discard", async () => {
+    backend({ held: { "network/players": { "command-allowlist": ["spawn"] } } })
+    const first = draw(<SeasonSettings title="Season" />)
+    fireEvent.change(await screen.findByPlaceholderText("New entry"), { target: { value: "unfinished" } })
+    first.unmount()
+
+    draw(<SeasonSettings title="Season" />)
+    const input = await screen.findByPlaceholderText("New entry")
+    expect(input).toHaveProperty("value", "unfinished")
+    fireEvent.change(screen.getByLabelText("Max players"), { target: { value: "42" } })
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
+    fireEvent.click(within(savebar()).getByRole("button", { name: "Discard" }))
+    await waitFor(() => expect(input).toHaveProperty("value", ""))
+  })
+
   it("keeps every command fully readable and reports a duplicate", async () => {
     backend({ held: { "network/players": { "command-allowlist": ["a-long-command"] } } })
     draw(<SeasonSettings title="Season" />)

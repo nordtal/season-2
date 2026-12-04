@@ -15,7 +15,16 @@ import { ApiError, errorMessage, type ConfigDocument, type ConfigGroupSaveReques
 import { clearDraft, clearSavedDraft, draftRevision, useAllDrafts } from "@/lib/drafts"
 import { configDocumentOptions, useSaveConfigBatch } from "@/lib/queries-settings"
 import { keys } from "@/lib/query-keys"
-import { fieldId, isGroupId, isJson, put, settingEditValue, settingGroup, valuesOf } from "@/lib/setting-groups"
+import {
+  entryFile,
+  fieldId,
+  isGroupId,
+  isJson,
+  put,
+  settingEditValue,
+  settingGroup,
+  valuesOf,
+} from "@/lib/setting-groups"
 import { breaches, breachesById, refusalOf, worded } from "@/lib/setting-rules"
 import { topicOfField, type SettingsTopic, type TopicId } from "@/lib/settings-registry"
 import { combined, type SavableGroup } from "@/lib/use-setting-group"
@@ -144,6 +153,18 @@ export function SettingsWorkspace({
       let topicDirty = false
       for (const groupId of Object.keys(topic.fields)) {
         // A group that several homes share counts here only with the fields this topic owns.
+        if (firstError === null && !currentGroupIds.has(groupId)) {
+          // A list entry typed but not added on another topic stays in its input, so Save must not pass it by.
+          const typed = Object.keys(ownedDraft(topic, groupId, allDrafts.get(entryFile(groupId))))[0]
+          if (typed !== undefined) {
+            firstError = {
+              message: t("steward.settings-kit.unfinished-entry"),
+              topicId: topic.id,
+              topicTitle: t(topic.title),
+              controlId: fieldId(groupId, typed),
+            }
+          }
+        }
         const held = ownedDraft(topic, groupId, allDrafts.get(groupId))
         const count = Object.keys(held).length
         if (count === 0) continue
@@ -189,6 +210,13 @@ export function SettingsWorkspace({
     setSaveAllError(null)
     draft.discard()
     for (const item of crossTopic.otherGroups) clearDraft(item.groupId, new Set(Object.keys(item.draft)))
+    for (const topic of serviceTopics) {
+      for (const groupId of Object.keys(topic.fields)) {
+        if (currentGroupIds.has(groupId)) continue
+        const typed = ownedDraft(topic, groupId, allDrafts.get(entryFile(groupId)))
+        clearDraft(entryFile(groupId), new Set(Object.keys(typed)))
+      }
+    }
   }
 
   const saveAll = async () => {

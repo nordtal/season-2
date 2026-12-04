@@ -15,6 +15,7 @@ import { backend, draw, json, OPEN, resetTopics, savebar } from "@/components/st
 import { TextSetting } from "@/components/steward/settings-kit/fields"
 import { settingGroup, valueAt } from "@/lib/setting-groups"
 import { useSettingGroup } from "@/lib/use-setting-group"
+import { asInput } from "@/lib/test-elements"
 
 afterEach(resetTopics)
 
@@ -450,6 +451,34 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
 
     await waitFor(() => expect(puts).toHaveLength(1))
     expect(puts[0]?.body).toEqual({ revision: "r1", changes: { "donation-cents": 750 } })
+  })
+
+  it("adds a tier after the longest one and sorts tiers by duration when a duration loses focus", async () => {
+    const puts = backend()
+    draw(<PaymentSettings title="Prices" />)
+
+    const table = await screen.findByRole("table", { name: "Tiers" })
+    expect(within(table).queryByRole("button", { name: /^move/i })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Add" }))
+    const durations = () => within(table).getAllByRole("textbox", { name: "Duration (days)" })
+    expect(durations().map((input) => asInput(input).value)).toEqual(["30", "60", "90", "120"])
+    fireEvent.change(durations()[0], { target: { value: "100" } })
+    expect(durations().map((input) => asInput(input).value)).toEqual(["100", "60", "90", "120"])
+    fireEvent.blur(durations()[0])
+    await waitFor(() => expect(durations().map((input) => asInput(input).value)).toEqual(["60", "90", "100", "120"]))
+    fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(puts[0]?.body).toEqual({
+      revision: "r1",
+      changes: {
+        tiers: [
+          { days: 60, "price-cents": 500 },
+          { days: 90, "price-cents": 700 },
+          { days: 100, "price-cents": 300 },
+          { days: 120, "price-cents": 700 },
+        ],
+      },
+    })
   })
 
   it("validates HH:mm time of day on Backup policy and allows blank", async () => {

@@ -7,6 +7,7 @@ import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { Button } from "@/components/ui/button"
 import { fieldId } from "@/lib/setting-groups"
+import type { SettingValues } from "@/lib/settings.gen"
 import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
 
@@ -37,6 +38,21 @@ export function PaymentSettings({ title, focus, embedded, hideHeader = false }: 
   )
 }
 
+type Tier = SettingValues["network/prices"]["tiers"][number]
+
+/** Orders tiers by duration, the order buyers read them in. */
+function byDays(tiers: Tier[]): Tier[] {
+  return tiers.toSorted((one, other) => one.days - other.days)
+}
+
+/** A new tier after the longest one, so it never repeats a duration and sorts last. */
+function nextTier(tiers: Tier[]): Tier {
+  const last = byDays(tiers).at(-1)
+  return last === undefined
+    ? { days: 30, "price-cents": 500 }
+    : { days: last.days + 30, "price-cents": last["price-cents"] }
+}
+
 function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> }) {
   const tiers = prices.get("tiers")
   const disabled = !prices.writable || prices.environmentOverridden("tiers")
@@ -53,7 +69,7 @@ function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> 
             size="sm"
             className="self-start"
             disabled={disabled}
-            onClick={() => prices.write("tiers", [...tiers, { days: 30, "price-cents": 500 }])}
+            onClick={() => prices.write("tiers", [...tiers, nextTier(tiers)])}
           >
             <PlusIcon aria-hidden />
             {t("steward.settings.add")}
@@ -70,7 +86,7 @@ function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> 
               {
                 key: "days",
                 header: prices.node("tiers.days").label,
-                track: "minmax(6rem,1fr)",
+                track: "var(--spacing-field-xs)",
                 render: (row, idx) => {
                   const path = `tiers.${idx}.days`
                   return (
@@ -82,6 +98,10 @@ function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> 
                       aria-invalid={prices.errorAt(path) !== undefined}
                       onChange={(value) => prices.write(path, value)}
                       onProblem={(problem) => prices.unread(path, problem)}
+                      onBlur={() => {
+                        const sorted = byDays(prices.get("tiers"))
+                        if (sorted.some((tier, at) => tier !== prices.get("tiers")[at])) prices.write("tiers", sorted)
+                      }}
                     />
                   )
                 },
@@ -89,7 +109,7 @@ function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> 
               {
                 key: "price-cents",
                 header: prices.node("tiers.price-cents").label,
-                track: "minmax(7rem,1fr)",
+                track: "var(--spacing-field-sm)",
                 render: (row, idx) => {
                   const path = `tiers.${idx}.price-cents`
                   return (
@@ -107,7 +127,6 @@ function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> 
                 },
               },
             ]}
-            onMove={(from, to) => prices.write("tiers", tiers.toSpliced(from, 1).toSpliced(to, 0, tiers[from]))}
             onRemove={(idx) =>
               prices.write(
                 "tiers",

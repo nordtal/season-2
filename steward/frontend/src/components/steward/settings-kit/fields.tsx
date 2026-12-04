@@ -86,6 +86,7 @@ export function NumberBox({
   className?: string
   onChange: (value: number) => void
   onProblem?: (problem: string | null) => void
+  onBlur?: () => void
   "aria-label"?: string
   "aria-invalid"?: boolean
   "aria-describedby"?: string

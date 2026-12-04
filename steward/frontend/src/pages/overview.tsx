@@ -97,7 +97,7 @@ function NetworkStateBadge({ alerts }: { alerts: ReturnType<typeof useAlerts> })
           <Link
             to={target}
             data-network-outage=""
-            className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex min-h-control max-w-full items-center rounded-md px-1.5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
           >
             <StatusBadge tone="down">{label}</StatusBadge>
           </Link>
@@ -137,7 +137,7 @@ function SeasonGateBadge({ season }: { season: ReturnType<typeof useSeasonRouter
     <Link
       to="/network"
       data-season-gate={state}
-      className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="inline-flex min-h-control max-w-full items-center rounded-md px-1.5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
     >
       <StatusBadge tone={tone}>{label}</StatusBadge>
     </Link>
@@ -486,7 +486,7 @@ function ServicesPanel({ alerts }: { alerts?: readonly Alert[] }) {
           <Link
             to="/operations"
             data-outdated-link=""
-            className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex min-h-control max-w-full items-center rounded-md px-1.5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
           >
             <StatusBadge tone="warn">{t("steward.overview.outdated-count", { count: outdated.length })}</StatusBadge>
           </Link>

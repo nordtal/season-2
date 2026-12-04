@@ -52,7 +52,7 @@ function FieldPage() {
 }
 
 /** jsdom has no layout, so a browser checks how each shape looks. */
-const ME: Me = {
+const ME = {
   signedIn: true,
   id: "214906139328839681",
   name: "ally",
@@ -62,7 +62,7 @@ const ME: Me = {
   authenticatorOffered: false,
   verified: true,
   keys: [{ id: "k1", label: "YubiKey", registeredAt: "2026-09-01T10:00:00Z" }],
-}
+} satisfies Me
 
 const PATHS = [
   "/network",
@@ -220,7 +220,7 @@ describe("the frame on a desktop", () => {
     drawAt("/services/smp", { open: false })
 
     await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
-    const toggle = screen.getByRole("button", { name: "Navigation" })
+    const toggle = screen.getByRole("button", { name: "Expand navigation" })
     expect(toggle.getAttribute("aria-expanded")).toBe("false")
     const sidebar = screen.getByRole("complementary", { name: "Navigation" })
     expect(within(sidebar).getByRole("button", { name: "Search pages" })).toBeTruthy()
@@ -228,14 +228,15 @@ describe("the frame on a desktop", () => {
     expect((await within(sidebar).findByRole("link", { name: "SMP" })).getAttribute("aria-current")).toBe("page")
   })
 
-  it("opens the account popover from the sidebar footer", async () => {
+  it("opens the account popover from the name in the sidebar footer", async () => {
     atWidth(1280)
     drawAt("/")
 
     await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
-    fireEvent.click(screen.getByRole("button", { name: /Account/ }))
+    fireEvent.click(screen.getByText(ME.name, { exact: true }))
 
     expect(await screen.findByRole("link", { name: "Account settings" })).toBeTruthy()
+    expect(within(screen.getByRole("dialog")).queryByText(ME.id, { exact: false })).toBeNull()
     expect(screen.getByRole("button", { name: /Sign out/ })).toBeTruthy()
   })
 
@@ -249,8 +250,9 @@ describe("the frame on a desktop", () => {
     fireEvent.click(toggle)
 
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Navigation" }).getAttribute("aria-expanded")).toBe("false"),
+      expect(screen.getByRole("button", { name: "Expand navigation" }).getAttribute("aria-expanded")).toBe("false"),
     )
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Expand navigation" }))
   })
 })
 
@@ -265,8 +267,29 @@ describe("where the desktop sidebar collapses to a rail", () => {
     drawAt("/services/smp")
 
     await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
-    expect(screen.getByRole("button", { name: "Navigation" }).getAttribute("aria-expanded")).toBe(expanded)
+    const label = expanded === "false" && width >= 768 ? "Expand navigation" : "Navigation"
+    expect(screen.getByRole("button", { name: label }).getAttribute("aria-expanded")).toBe(expanded)
   })
+  it("expands the desktop rail from the logo, then lets the logo take focus to Overview", async () => {
+    atWidth(1599)
+    const { router } = drawAt("/translations", { page: SlowTitlePage })
+    const logo = await screen.findByRole("button", { name: "Expand navigation" })
+    logo.focus()
+    fireEvent.click(logo)
+
+    const overview = await screen.findByRole("link", { name: "Steward Overview" })
+    expect(document.activeElement).toBe(overview)
+    expect(router.state.location.pathname).toBe("/translations")
+
+    fireEvent.keyDown(window, { key: "Escape" })
+    const reopenedLogo = await screen.findByRole("button", { name: "Expand navigation" })
+    expect(document.activeElement).toBe(reopenedLogo)
+    fireEvent.click(reopenedLogo)
+    fireEvent.click(await screen.findByRole("link", { name: "Steward Overview" }))
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Title of /"))
+    expect(router.state.location.pathname).toBe("/")
+  })
+
   it("makes the dimmed workspace inert while the tablet overlay is open and restores focus on close", async () => {
     atWidth(768)
     const root = createRootRoute({
@@ -301,18 +324,18 @@ describe("where the desktop sidebar collapses to a rail", () => {
     workspaceButton.focus()
     expect(document.activeElement).toBe(workspaceButton)
 
-    const toggle = screen.getByRole("button", { name: "Navigation" })
-    expect(toggle.getAttribute("aria-expanded")).toBe("false")
+    expect(screen.getByRole("button", { name: "Expand navigation" }).getAttribute("aria-expanded")).toBe("false")
     expect(workspaceButton.closest("[inert]")).toBeNull()
 
-    fireEvent.click(toggle)
-    await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("true"))
+    fireEvent.keyDown(workspaceButton, { key: "b", ctrlKey: true })
+    const toggle = await screen.findByRole("button", { name: "Navigation" })
+    expect(toggle.getAttribute("aria-expanded")).toBe("true")
     const inertRegion = workspaceButton.closest("[inert]")
     expect(inertRegion).not.toBeNull()
     expect(inertRegion?.getAttribute("aria-hidden")).toBe("true")
 
     fireEvent.keyDown(window, { key: "Escape" })
-    await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("false"))
+    await screen.findByRole("button", { name: "Expand navigation" })
     expect(workspaceButton.closest("[inert]")).toBeNull()
     expect(document.activeElement).toBe(workspaceButton)
   })

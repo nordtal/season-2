@@ -68,9 +68,9 @@ export function PageHead({
   return (
     <header ref={ref} data-slot="page-head" className={cn("flex flex-col border-b border-border", className)}>
       <div className="flex min-h-page-head flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-1.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2.5 gap-y-1">
           {back ? <div className="-ml-1.5 shrink-0">{back}</div> : null}
-          <Heading className="truncate font-heading text-title font-semibold tracking-tight text-foreground">
+          <Heading className="min-w-0 max-w-full font-heading text-title leading-tight font-semibold wrap-anywhere tracking-tight text-foreground">
             {title}
           </Heading>
           {state ? <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{state}</div> : null}

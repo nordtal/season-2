@@ -13,6 +13,7 @@ import org.jspecify.annotations.Nullable;
  * @param timeZone the zone the game shows them times in, null for the network's
  * @param updated when the row last changed, which {@link AccessReader#people(int)} orders by
  * @param accessUntil the latest {@code valid_until} of any grant, revoked ones included. Null if none
+ * @param validUntil the latest end of any non-revoked, unexpired period
  * @param playtimeSeconds the total online time, null if the account was never online
  * @param adminGrantedBy the admin who granted this one, null for the root and for non-admins
  * @param packExemptBy the admin who let this account play without the resource pack, null unless one did
@@ -34,6 +35,7 @@ public record Person(
         @Nullable Instant linked,
         @Nullable Instant accessUntil,
         boolean accessActive,
+        @Nullable Instant validUntil,
         @Nullable String discordUsername,
         @Nullable Instant discordUsernameUpdated,
         @Nullable String discordDisplayName,

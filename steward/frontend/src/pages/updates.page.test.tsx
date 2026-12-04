@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from "@tanstack/react-router"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { toast } from "sonner"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { OperationsHub, operationsSearch } from "@/pages/operations-hub"
+import { OperationsHub, RunDetailPage, operationsSearch } from "@/pages/operations-hub"
 import { clearDraft, draftValue, setDraftValue } from "@/lib/drafts"
 import { runPath } from "@/lib/run-path"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -125,7 +125,7 @@ function backend(
 /** A route this test only routes to. */
 const nothing = () => null
 
-function draw(search = "") {
+function draw(search = "", runDetails: () => React.ReactNode = nothing) {
   const root = createRootRoute()
   const routeTree = root.addChildren([
     createRoute({
@@ -134,7 +134,7 @@ function draw(search = "") {
       component: OperationsHub,
       validateSearch: operationsSearch,
     }),
-    createRoute({ getParentRoute: () => root, path: "/runs/$id", component: nothing }),
+    createRoute({ getParentRoute: () => root, path: "/runs/$id", component: runDetails }),
     createRoute({ getParentRoute: () => root, path: "/services/$name", component: nothing }),
   ])
   const router = createRouter({
@@ -142,19 +142,107 @@ function draw(search = "") {
     history: createMemoryHistory({ initialEntries: [`/operations${search}`] }),
   })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <RouterProvider router={router} />
       </TooltipProvider>
     </QueryClientProvider>,
   )
+  return { history: router.history }
 }
 
 afterEach(() => {
   cleanup()
   clearDraft(FILE)
   vi.unstubAllGlobals()
+})
+
+describe("Operations Runs list", () => {
+  it("ignores stale rows while the next page loads", async () => {
+    const first = run(10, "UPDATE")
+    let finishNext: (() => void) | undefined
+    const fallback = backend()
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<(url: string) => Promise<Response>>(async (url) => {
+        if (!url.startsWith("/api/updates?")) return fallback(url)
+        const params = new URL(url, "http://localhost").searchParams
+        if (!params.has("before")) {
+          return Response.json([first], { headers: { "X-Next-Cursor": "10" } })
+        }
+        await new Promise<void>((resolve) => (finishNext = resolve))
+        return Response.json([run(2, "UPDATE")])
+      }),
+    )
+    const { history } = draw("?tab=runs")
+    const staleLink = await screen.findByRole("link", { name: "#10" })
+    fireEvent.click(screen.getByRole("button", { name: "Next" }))
+    await waitFor(() => expect(finishNext).toBeDefined())
+
+    fireEvent.click(staleLink.closest("tr")!)
+    expect(history.location.pathname).toBe("/operations")
+    fireEvent.click(staleLink)
+    expect(history.location.pathname).toBe("/operations")
+    expect(history.location.state.listRow).toBeUndefined()
+    expect(history.location.state.listOrigin).toBeUndefined()
+
+    finishNext?.()
+    const currentLink = await screen.findByRole("link", { name: "#2" })
+    fireEvent.click(currentLink)
+    await waitFor(() => expect(history.location.pathname).toBe("/runs/2"))
+    expect(history.location.state.listOrigin).toContain("page=2")
+  })
+
+  it("returns to a usable later page after the opened run disappears, then recovers an exhausted page", async () => {
+    const first = run(39, "UPDATE")
+    const picked = run(41, "UPDATE")
+    const remaining = run(42, "UPDATE")
+    let later = [picked, remaining]
+    let delayReturn = false
+    let finishReturn: (() => void) | undefined
+    const fallback = backend()
+    const fetch = vi.fn<(url: string) => Promise<Response>>(async (url) => {
+      if (url === "/api/updates/41") return Response.json(picked)
+      if (url === "/api/updates/42") return Response.json(remaining)
+      if (!url.startsWith("/api/updates?")) return fallback(url)
+      const params = new URL(url, "http://localhost").searchParams
+      if (params.has("before")) {
+        if (delayReturn) await new Promise<void>((resolve) => (finishReturn = resolve))
+        return Response.json(later)
+      }
+      return Response.json([first], { headers: { "X-Next-Cursor": "39" } })
+    })
+    vi.stubGlobal("fetch", fetch)
+    const { history } = draw("?tab=runs&kind=UPDATE&q=smp&sort=id", RunDetailPage)
+    fireEvent.click(await screen.findByRole("button", { name: "Next" }))
+    const link = await screen.findByRole("link", { name: "#41" })
+    const laterPage = history.location.href
+    expect(new URLSearchParams(history.location.search).get("page")).toBe("2")
+    fireEvent.click(link)
+    const back = await screen.findByRole("link", { name: "Runs" })
+    later = [remaining]
+    fireEvent.click(back)
+    await screen.findByRole("link", { name: "#42" })
+    await waitFor(() => expect(screen.queryByRole("link", { name: "#41" })).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Search the list" })))
+    expect(history.location.href).toBe(laterPage)
+    expect(fetch.mock.calls.some(([url]) => url.includes("q=smp") && url.includes("dir=asc"))).toBe(true)
+
+    fireEvent.click(screen.getByRole("link", { name: "#42" }))
+    await screen.findByRole("link", { name: "Runs" })
+    later = []
+    delayReturn = true
+    act(() => history.back())
+    fireEvent.click(await screen.findByRole("button", { name: "Filters 1" }))
+    const clear = within(await screen.findByRole("dialog")).getByRole("button", { name: "Clear filters" })
+    clear.focus()
+    await waitFor(() => expect(finishReturn).toBeDefined())
+    finishReturn?.()
+    await waitFor(() => expect(history.location.search).toBe("?tab=runs&kind=UPDATE&q=smp&sort=id"))
+    expect(await screen.findByText("Showing the first page.")).toBeTruthy()
+    expect(document.activeElement).toBe(clear)
+  })
 })
 
 describe("UpdatesPage - its own schedule", () => {
@@ -333,7 +421,7 @@ describe("UpdatesPage - the runs and the buttons", () => {
     expect(screen.getByText("Start-up install")).toBeTruthy()
   })
 
-  it("loads older runs using the server's X-Next-Cursor header", async () => {
+  it("pages through runs using the server's X-Next-Cursor header", async () => {
     const tenRuns = Array.from({ length: 10 }, (_, idx) => run(10 - idx, "UPDATE"))
     vi.stubGlobal("fetch", backend({ runs: tenRuns }))
     draw("?tab=runs")
@@ -341,10 +429,13 @@ describe("UpdatesPage - the runs and the buttons", () => {
     expect(await screen.findByRole("link", { name: "#10" })).toBeTruthy()
     expect(screen.queryByRole("link", { name: "#2" })).toBeNull()
 
-    fireEvent.click(screen.getByRole("button", { name: "Load older runs" }))
+    fireEvent.click(screen.getByRole("button", { name: "Next" }))
     expect(await screen.findByRole("link", { name: "#2" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "#1" })).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Load older runs" })).toBeNull()
+    expect(screen.getByRole("button", { name: "Next" })).toHaveProperty("disabled", true)
+    expect(screen.queryByRole("link", { name: "#10" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }))
+    expect(await screen.findByRole("link", { name: "#10" })).toBeTruthy()
   })
 
   it("makes check again primary when zero updates exist and keeps restart everything in the overflow menu", async () => {

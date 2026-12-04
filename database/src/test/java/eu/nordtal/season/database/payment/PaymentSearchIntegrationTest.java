@@ -10,7 +10,10 @@ import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
+import org.jdbi.v3.core.statement.SqlLogger;
+import org.jdbi.v3.core.statement.StatementContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -83,6 +86,47 @@ class PaymentSearchIntegrationTest {
 
         assertEquals(all.items().getFirst(), first.items().getFirst());
         assertEquals(all.items().subList(1, 3), second.items());
+    }
+
+    @Test
+    void pageKeepsTotalsAndRowsOnOneSnapshotDuringBookingAndExpiry() {
+        final PaymentsQuery query = new PaymentsQuery(null, PaymentRequestStatus.OPEN, false, null, 1);
+        final PaymentsSlice first = jdbi.withHandle(handle -> {
+            handle.setSqlLogger(new SqlLogger() {
+                @Override
+                public void logAfterExecution(final StatementContext context) {
+                    if (!context.getRawSql().contains("AS overdue_count")) {
+                        return;
+                    }
+                    try (final Handle writer = jdbi.open()) {
+                        writer.useTransaction(transaction -> {
+                            transaction.execute("""
+                                    UPDATE payment_request SET status = 'PAID', settled = now(), matched_cents = 500
+                                    WHERE reference = 'NT-OPEN01'
+                                    """);
+                            transaction.execute(
+                                    "UPDATE payment_request SET status = 'EXPIRED' WHERE reference = 'NT-LATE01'");
+                        });
+                    }
+                }
+            });
+            return PaymentSearch.page(handle, query);
+        });
+
+        assertEquals(2, first.totals().openCount());
+        assertEquals(1, first.totals().overdueCount());
+        assertEquals(2, first.total());
+        assertEquals(1, first.items().size());
+        assertNotNull(first.next());
+
+        final PaymentsSlice second =
+                requests.page(new PaymentsQuery(null, PaymentRequestStatus.OPEN, false, first.next(), 1));
+        assertEquals(0, second.total());
+        assertEquals(0, second.totals().openCount());
+        assertEquals(0, second.totals().overdueCount());
+        assertEquals(2, second.totals().paidCount());
+        assertEquals(500, second.totals().paidCents());
+        assertEquals(0, second.items().size());
     }
 
     private void seedUser(final String discordId) {

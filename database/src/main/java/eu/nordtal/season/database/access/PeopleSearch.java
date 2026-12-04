@@ -24,15 +24,7 @@ final class PeopleSearch {
                      LEFT JOIN online_player online
                                ON online.mc_uuid = link.mc_uuid AND online.updated >= :onlineCutoff
                      LEFT JOIN player_last_seen seen ON seen.mc_uuid = link.mc_uuid
-                     LEFT JOIN LATERAL (
-                SELECT max(grant_row.valid_until)                    AS access_until,
-                       bool_or(grant_row.revoked IS NULL
-                           AND grant_row.valid_from <= now()
-                           AND grant_row.valid_until > now())        AS access_active
-                FROM access_grant grant_row
-                WHERE grant_row.discord_id = usr.discord_id
-                ) access ON true
-            """;
+            """ + PersonDao.ACCESS_JOIN;
 
     private static final String SELECT_COLUMNS = """
             SELECT usr.discord_id,
@@ -46,6 +38,7 @@ final class PeopleSearch {
                    link.mc_uuid,
                    link.linked,
                    access.access_until,
+                   access.valid_until,
                    coalesce(access.access_active, false) AS access_active,
                    usr.discord_username,
                    usr.discord_username_updated,
@@ -204,7 +197,8 @@ final class PeopleSearch {
     }
 
     private static String accessTimeExpr() {
-        return "coalesce(access.access_until, TIMESTAMPTZ '1970-01-01T00:00:00Z')";
+        return "coalesce(CASE WHEN coalesce(access.access_active, false) THEN access.valid_until "
+                + "ELSE access.access_until END, TIMESTAMPTZ '1970-01-01T00:00:00Z')";
     }
 
     private static String playtimeExpr() {
@@ -220,8 +214,9 @@ final class PeopleSearch {
                 yield rank + "|" + time + "|" + id;
             }
             case ACCESS -> {
-                final int rank = last.accessUntil() != null ? 1 : 0;
-                final Instant time = last.accessUntil() != null ? last.accessUntil() : EPOCH;
+                final @Nullable Instant until = last.accessActive() ? last.validUntil() : last.accessUntil();
+                final int rank = until != null ? 1 : 0;
+                final Instant time = until != null ? until : EPOCH;
                 yield rank + "|" + time + "|" + id;
             }
             case PLAYTIME -> (last.playtimeSeconds() != null ? last.playtimeSeconds() : -1L) + "|" + id;

@@ -167,9 +167,22 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
 
     @Override
     public List<UpdateRequest> recent(final Set<UpdateKind> kinds, final @Nullable Long before, final int limit) {
+        return searchRuns(kinds, before, "", false, limit);
+    }
+
+    @Override
+    public List<UpdateRequest> searchRuns(
+            final Set<UpdateKind> kinds,
+            final @Nullable Long cursor,
+            final String search,
+            final boolean ascending,
+            final int limit) {
         final String @Nullable [] names =
                 kinds.isEmpty() ? null : kinds.stream().map(Enum::name).toArray(String[]::new);
-        return dao.recentFiltered(names, before, Math.max(1, limit));
+        final @Nullable String pattern = search.isBlank()
+                ? null
+                : "%" + search.trim().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        return dao.searchRuns(names, cursor, pattern, ascending, Math.max(1, limit));
     }
 
     @Override

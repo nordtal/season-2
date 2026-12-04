@@ -288,7 +288,7 @@ function rowClicked(event: MouseEvent<HTMLTableRowElement>, touch: boolean): boo
 }
 
 /** A heading that sorts. Its arrow shows while the order is its own, or on hover. The first press sorts from the top. */
-function SortButton({
+export function SortButton({
   head,
   end,
   descending,

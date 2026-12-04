@@ -173,6 +173,51 @@ class RosterIntegrationTest {
     }
 
     @Test
+    void bothRosterReadsKeepARevokedFutureEndOutOfTheActivePeriod() {
+        final DiscordId id = DiscordId.of(ALICE);
+        person(id);
+        grant(id, "-10 days", "+30 days", true);
+        grant(id, "-1 hours", "+47 hours", false);
+
+        final Person listed = directory
+                .peoplePage(new PeopleQuery(null, false, false, false, null, PeopleQuery.Sort.SEEN, true, null, 10))
+                .items()
+                .getFirst();
+        final Person detail = directory.personOf(id).orElseThrow();
+
+        assertTrue(listed.accessActive());
+        final Instant activeUntil = listed.validUntil();
+        assertNotNull(activeUntil);
+        final Instant historicalUntil = listed.accessUntil();
+        assertNotNull(historicalUntil);
+        assertTrue(activeUntil.isBefore(historicalUntil));
+        assertEquals(activeUntil, detail.validUntil());
+        assertEquals(listed.accessUntil(), detail.accessUntil());
+    }
+
+    @Test
+    void accessSortUsesTheExpiryEachBadgeDisplaysAcrossPages() {
+        person(DiscordId.of(ALICE));
+        grant(DiscordId.of(ALICE), "-1 days", "+10 days", false);
+        grant(DiscordId.of(ALICE), "-2 days", "+30 days", true);
+        person(DiscordId.of(BOB));
+        grant(DiscordId.of(BOB), "-1 days", "+20 days", false);
+        person(DiscordId.of(CAROL));
+        grant(DiscordId.of(CAROL), "-2 days", "+5 days", true);
+
+        final var first = directory.peoplePage(
+                new PeopleQuery(null, false, false, false, null, PeopleQuery.Sort.ACCESS, false, null, 1));
+        assertEquals(List.of(CAROL), ids(first.items()));
+        final var second = directory.peoplePage(
+                new PeopleQuery(null, false, false, false, null, PeopleQuery.Sort.ACCESS, false, first.next(), 1));
+        assertEquals(List.of(ALICE), ids(second.items()));
+        final var third = directory.peoplePage(
+                new PeopleQuery(null, false, false, false, null, PeopleQuery.Sort.ACCESS, false, second.next(), 1));
+        assertEquals(List.of(BOB), ids(third.items()));
+        assertNull(third.next());
+    }
+
+    @Test
     void accessUntilIsTheLatestEndAndNotTheFirstFound() {
         person(DiscordId.of(ALICE));
         grant(DiscordId.of(ALICE), "-60 days", "-30 days", false);

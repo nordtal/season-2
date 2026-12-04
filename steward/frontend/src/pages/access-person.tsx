@@ -388,8 +388,13 @@ export function AccessBadge({ person, now, tip = true }: { person: Person; now: 
 
   if (person.accessActive) {
     return (
-      <StatusBadge tone="ok" tipContent={tip && t("steward.people.exact-tip", { at: person.accessUntil ?? "" })}>
-        {t("steward.people.active-until", { until: person.accessUntil ?? "" })}
+      <StatusBadge
+        tone="ok"
+        tipContent={tip && person.validUntil && t("steward.people.exact-tip", { at: person.validUntil })}
+      >
+        {person.validUntil
+          ? t("steward.people.active-until", { until: person.validUntil })
+          : t("steward.people.active")}
       </StatusBadge>
     )
   }

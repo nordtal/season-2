@@ -30,6 +30,7 @@ public final class PersonMapper implements RowMapper<Person> {
                 instant(rs, "linked"),
                 instant(rs, "access_until"),
                 rs.getBoolean("access_active"),
+                instant(rs, "valid_until"),
                 rs.getString("discord_username"),
                 instant(rs, "discord_username_updated"),
                 rs.getString("discord_display_name"),

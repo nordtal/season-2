@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { Link } from "@tanstack/react-router"
+import { Link, useLocation, useRouter } from "@tanstack/react-router"
 import { DownloadIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 
@@ -34,9 +34,16 @@ import { DataTable } from "@/components/steward/data-table"
 import { BackupDestinationsPanel } from "@/pages/backup-destinations"
 import { BackupPolicySettings } from "@/components/steward/settings-topics/backup-policy"
 
-import { FilterBar, FilterChoice, FilterMenu } from "@/components/steward/filter-bar"
+import { FilterBar, FilterChoice, FilterMenu, SearchField } from "@/components/steward/filter-bar"
+import { useListReturn } from "@/lib/list-return"
 import { listSearch, useListState, type ListSearch } from "@/lib/list-state"
 const INITIAL_ARCHIVE_GROUPS = 3
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    archiveExpansion?: string
+  }
+}
 
 /** The archive list's filters in the URL: what an archive holds and where its copy is. */
 export const ARCHIVE_FILTERS = ["subject", "copy"] as const
@@ -201,14 +208,31 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
   const backups = useBackups()
   const lock = useRunLock()
   const [downloading, setDownloading] = useState<string | null>(null)
-  const [showAll, setShowAll] = useState(false)
   const list = useListState({ filters: ARCHIVE_FILTERS })
   const subject = list.filter("subject")
   const storage = list.filter("copy")
+  const query = list.settled.toLocaleLowerCase()
+  const scope = JSON.stringify([subject, storage, query])
+  const showAll = useLocation({ select: (location) => location.state.archiveExpansion === scope })
+  const router = useRouter()
+  const returning = useListReturn(!backups.isFetching)
   const groups = useMemo(
-    () => groupBackupsByRun((backups.data ?? []).filter((archive) => archiveMatches(archive, subject, storage))),
-    [backups.data, subject, storage],
+    () =>
+      groupBackupsByRun(
+        (backups.data ?? []).filter(
+          (archive) =>
+            archiveMatches(archive, subject, storage) &&
+            (query === "" || archive.name.toLocaleLowerCase().includes(query)),
+        ),
+      ),
+    [backups.data, query, subject, storage],
   )
+
+  function toggleGroups() {
+    const location = router.history.location
+    router.history.replace(location.href, { ...location.state, archiveExpansion: showAll ? undefined : scope })
+  }
+
   const visibleGroups = showAll ? groups : groups.slice(0, INITIAL_ARCHIVE_GROUPS)
 
   async function download(file: string): Promise<void> {
@@ -223,16 +247,14 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div ref={returning.root} tabIndex={-1} className="flex flex-col gap-3">
       <FilterBar>
-        <FilterMenu active={list.active}>
+        <SearchField value={list.q} onValueChange={list.setQ} label={t("steward.shell.list-search")} />
+        <FilterMenu active={list.active} onClear={list.clearFilters}>
           <FilterChoice
             label={t("steward.backups.contents-filter")}
             value={subject}
-            onValueChange={(next) => {
-              list.setFilter("subject", next)
-              setShowAll(false)
-            }}
+            onValueChange={(next) => list.setFilter("subject", next)}
             options={[
               { value: "database", label: t("steward.backups.database-filter") },
               { value: "smp", label: serviceTitle("smp") },
@@ -242,10 +264,7 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
           <FilterChoice
             label={t("steward.backups.copy-filter")}
             value={storage}
-            onValueChange={(next) => {
-              list.setFilter("copy", next)
-              setShowAll(false)
-            }}
+            onValueChange={(next) => list.setFilter("copy", next)}
             options={[
               { value: "offsite", label: t("steward.backups.offsite") },
               { value: "local", label: t("steward.backups.local-only") },
@@ -257,7 +276,7 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
         query={backups}
         isEmpty={() => groups.length === 0}
         empty={{
-          title: t(subject || storage ? "steward.backups.no-matching-archives" : "steward.backups.no-archives-on-disk"),
+          title: t(list.narrowed ? "steward.backups.no-matching-archives" : "steward.backups.no-archives-on-disk"),
         }}
       >
         {(answer) =>
@@ -273,6 +292,9 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
                         <Link
                           to="/runs/$id"
                           params={{ id: String(group.runId) }}
+                          data-list-row={String(group.runId)}
+                          state={returning.state}
+                          onClick={(event) => returning.onLink(String(group.runId), event)}
                           className="font-medium underline-offset-4 tap-target hover:text-primary hover:underline"
                         >
                           {t("steward.backups.archive-group-run", { id: group.runId })}
@@ -385,7 +407,7 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
               ))}
               {groups.length > INITIAL_ARCHIVE_GROUPS ? (
                 <div className="flex justify-center">
-                  <Button type="button" variant="outline" size="sm" onClick={() => setShowAll((open) => !open)}>
+                  <Button type="button" variant="outline" size="sm" onClick={toggleGroups}>
                     {showAll
                       ? t("steward.backups.show-fewer-runs")
                       : t("steward.backups.show-all-runs", { count: groups.length })}

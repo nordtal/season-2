@@ -1,19 +1,24 @@
 import { Link, useNavigate } from "@tanstack/react-router"
 import { DataTable, type Column } from "@/components/steward/data-table"
 import { Actor } from "@/components/steward/entity"
+import { FilterBar, FilterChoice, FilterMenu, SearchField } from "@/components/steward/filter-bar"
+import { ListPagination, ListPosition } from "@/components/steward/list-pagination"
 import { Panel } from "@/components/steward/panel"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Status, runKind } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { Button } from "@/components/ui/button"
 import type { Run } from "@/lib/api"
 import { count, dateTime, NO_VALUE } from "@/lib/format"
-import { usePagedRuns } from "@/lib/queries"
+import { useRunsPage } from "@/lib/queries"
+import { useListReturn } from "@/lib/list-return"
+import { useCursorRecovery, useListState } from "@/lib/list-state"
 import { runPath } from "@/lib/run-path"
 import { span, t } from "@/lib/texts"
 import { CancelButton, ENDINGS, cancellable, runSeconds, savedCount, summaryOf } from "@/pages/operations"
 
 const RUNS_PAGE_SIZE = 8
+const RUN_FILTERS = ["kind"] as const
+const NEWEST_FIRST = { key: "id", descending: true }
 
 const backupColumns: Column<Run>[] = [
   {
@@ -49,95 +54,123 @@ const resultColumn: Column<Run> = {
     ),
 }
 
-export function RunsTable({ kind }: { kind?: string }) {
+export function RunsTable({ kinds }: { kinds: readonly string[] }) {
   const navigate = useNavigate()
+  const list = useListState({ filters: RUN_FILTERS, sort: NEWEST_FIRST })
+  const kind = list.filter("kind")
   const backup = kind === "BACKUP"
-  const runs = usePagedRuns(kind ? [kind] : [], RUNS_PAGE_SIZE)
-  const rows = runs.data?.pages.flatMap((page) => page.items) ?? []
+  const sort = list.sort.key === "id" ? list.sort : NEWEST_FIRST
+  const runs = useRunsPage({
+    kind,
+    q: list.settled,
+    ascending: !sort.descending,
+    after: list.after,
+    limit: RUNS_PAGE_SIZE,
+  })
+  const { recovering, recovered } = useCursorRecovery(list, runs)
+  const returning = useListReturn(!recovering && !runs.isFetching && !runs.isPlaceholderData)
 
-  const table = (
-    <QueryState
-      query={runs}
-      isEmpty={() => rows.length === 0}
-      empty={{ title: t(backup ? "steward.backups.no-run" : "steward.updates.no-run") }}
-    >
-      {(answer) => (
-        <>
-          <DataTable
-            rows={answer ? rows : undefined}
-            waiting={4}
-            rowKey={(run) => run.id}
-            onRowClick={(run) => void navigate(runPath(run))}
-            columns={[
-              {
-                head: t("steward.updates.run"),
-                phone: { line: 1, side: "start" },
-                className: "font-medium tnum",
-                waiting: <SkeletonText width="short" />,
-                render: (run) => (
-                  <Link
-                    {...runPath(run)}
-                    className="underline-offset-4 tap-target hover:text-primary hover:underline"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    #{run.id}
-                  </Link>
-                ),
-              },
-              {
-                head: t("steward.updates.when"),
-                phone: { line: 2, side: "start" },
-                render: (run) => (
-                  <div className="flex flex-col gap-0.5">
-                    {dateTime(run.started || run.requested)}
-                    {backup && run.finished && run.started ? (
-                      <span className="text-caption text-muted-foreground">{span(runSeconds(run))}</span>
-                    ) : null}
-                  </div>
-                ),
-              },
-              {
-                head: t("steward.updates.kind"),
-                phone: { line: 2, side: "end" },
-                render: (run) => runKind(run.kind),
-              },
-              {
-                head: t("steward.updates.status"),
-                phone: { line: 1, side: "end" },
-                waiting: <Skeleton className="h-5 w-20 rounded-full" />,
-                render: (run) => (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Status domain="run" value={run.status} />
-                    {run.stage && !ENDINGS.has(run.stage) ? <Status domain="stage" value={run.stage} /> : null}
-                  </div>
-                ),
-              },
-              ...(backup ? backupColumns : [resultColumn]),
-              {
-                head: t("steward.updates.initiated-by"),
-                phone: { line: 3, side: "end" },
-                className: "text-muted-foreground",
-                render: (run) => <Actor kind={run.actorKind} id={run.actorId} name={run.actor?.name} />,
-              },
-              ...(rows.some((run) => cancellable(run)) ? [cancelColumn] : []),
-            ]}
-          />
-          {runs.hasNextPage ? (
-            <div className="flex justify-center pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={runs.isFetchingNextPage}
-                onClick={() => void runs.fetchNextPage()}
-              >
-                {t("steward.updates.load-more")}
-              </Button>
-            </div>
-          ) : null}
-        </>
-      )}
-    </QueryState>
+  return (
+    <Panel title={t("steward.updates.runs")}>
+      <div ref={returning.root} tabIndex={-1} className="flex flex-col gap-3">
+        <FilterBar>
+          <SearchField value={list.q} onValueChange={list.setQ} label={t("steward.shell.list-search")} />
+          <FilterMenu active={list.active} onClear={list.clearFilters}>
+            <FilterChoice
+              label={t("steward.updates.kind")}
+              value={kind}
+              onValueChange={(next) => list.setFilter("kind", next)}
+              options={kinds.map((value) => ({ value, label: runKind(value) }))}
+            />
+          </FilterMenu>
+        </FilterBar>
+        <ListPosition recovered={recovered} />
+        {recovering ? null : (
+          <QueryState
+            query={runs}
+            isEmpty={({ items }) => items.length === 0}
+            empty={{ title: t(backup ? "steward.backups.no-run" : "steward.updates.no-run") }}
+          >
+            {(answer) => (
+              <>
+                <DataTable
+                  rows={answer?.items}
+                  waiting={4}
+                  rowKey={(run) => run.id}
+                  onRowClick={(run) => {
+                    if (runs.isPlaceholderData) return
+                    returning.mark(String(run.id))
+                    void navigate({ ...runPath(run), state: returning.state })
+                  }}
+                  sort={sort}
+                  onSortChange={list.setSort}
+                  columns={[
+                    {
+                      head: t("steward.updates.run"),
+                      sortKey: "id",
+                      phone: { line: 1, side: "start" },
+                      className: "font-medium tnum",
+                      waiting: <SkeletonText width="short" />,
+                      render: (run) => (
+                        <Link
+                          {...runPath(run)}
+                          className="underline-offset-4 tap-target hover:text-primary hover:underline"
+                          data-list-row={String(run.id)}
+                          state={returning.state}
+                          onClick={(event) => {
+                            if (runs.isPlaceholderData) event.preventDefault()
+                            else returning.onLink(String(run.id), event)
+                            event.stopPropagation()
+                          }}
+                        >
+                          #{run.id}
+                        </Link>
+                      ),
+                    },
+                    {
+                      head: t("steward.updates.when"),
+                      phone: { line: 2, side: "start" },
+                      render: (run) => (
+                        <div className="flex flex-col gap-0.5">
+                          {dateTime(run.started || run.requested)}
+                          {backup && run.finished && run.started ? (
+                            <span className="text-caption text-muted-foreground">{span(runSeconds(run))}</span>
+                          ) : null}
+                        </div>
+                      ),
+                    },
+                    {
+                      head: t("steward.updates.kind"),
+                      phone: { line: 2, side: "end" },
+                      render: (run) => runKind(run.kind),
+                    },
+                    {
+                      head: t("steward.updates.status"),
+                      phone: { line: 1, side: "end" },
+                      waiting: <Skeleton className="h-5 w-20 rounded-full" />,
+                      render: (run) => (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Status domain="run" value={run.status} />
+                          {run.stage && !ENDINGS.has(run.stage) ? <Status domain="stage" value={run.stage} /> : null}
+                        </div>
+                      ),
+                    },
+                    ...(backup ? backupColumns : [resultColumn]),
+                    {
+                      head: t("steward.updates.initiated-by"),
+                      phone: { line: 3, side: "end" },
+                      className: "text-muted-foreground",
+                      render: (run) => <Actor kind={run.actorKind} id={run.actorId} name={run.actor?.name} />,
+                    },
+                    ...(answer?.items.some((run) => cancellable(run)) ? [cancelColumn] : []),
+                  ]}
+                />
+                <ListPagination list={list} next={answer?.next} waiting={runs.isPlaceholderData} />
+              </>
+            )}
+          </QueryState>
+        )}
+      </div>
+    </Panel>
   )
-  return backup ? table : <Panel title={t("steward.updates.runs")}>{table}</Panel>
 }

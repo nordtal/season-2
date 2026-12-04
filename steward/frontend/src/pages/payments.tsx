@@ -16,19 +16,20 @@ import { cn } from "@/lib/utils"
 import type { Payment, PaymentSummary } from "@/lib/api"
 import { count, date, euros, time, NO_VALUE } from "@/lib/format"
 import { choice, t } from "@/lib/texts"
-import { listSearch, useListState, type ListSearch } from "@/lib/list-state"
+import { listSearch, useCursorRecovery, useListState, type ListSearch } from "@/lib/list-state"
 import { useNow } from "@/lib/use-now"
 import { useCancelPayment, usePaymentsPage, useSettle } from "@/lib/queries"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Entity, type EntityPerson } from "@/components/steward/entity"
 import { DataTable, type Column, type Sort } from "@/components/steward/data-table"
-import { FilterBar, SearchField } from "@/components/steward/filter-bar"
+import { FilterBar, FilterChoice, FilterMenu, SearchField } from "@/components/steward/filter-bar"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
-import { Segmented, type SegmentedOption } from "@/components/steward/segmented"
+import { ListPagination, ListPosition } from "@/components/steward/list-pagination"
+import { useListReturn } from "@/lib/list-return"
 import { Stat } from "@/components/steward/stat"
 import { Hint, Status, StatusBadge, Tip } from "@/components/steward/status"
-import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
+import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
@@ -229,12 +230,14 @@ export function PaymentsTable({
   person = true,
   sort,
   onSortChange,
+  returning,
 }: {
   payments: PaymentRow[] | undefined
   now: number
   person?: boolean
   sort?: Sort
   onSortChange?: (sort: Sort) => void
+  returning?: ReturnType<typeof useListReturn>
 }) {
   const columns: Column<PaymentRow>[] = [
     {
@@ -266,6 +269,10 @@ export function PaymentsTable({
               <Link
                 to="/users/$id"
                 params={{ id: payment.discordId }}
+                search={returning ? { tab: "payments" } : undefined}
+                state={returning?.state}
+                data-list-row={payment.reference}
+                onClick={(event) => returning?.onLink(payment.reference, event)}
                 className="inline-flex min-w-0 max-w-full underline-offset-4 hover:underline"
               >
                 <Entity id={payment.discordId} kind="discord" person={personOf(payment)} interactive={false} />
@@ -449,146 +456,101 @@ function PaymentRequests() {
     limit: PAYMENTS_PAGE_SIZE,
   })
 
-  const statusOptions: SegmentedOption<StatusChip>[] = [
-    { value: "", label: t("steward.payments.all"), compactLabel: t("steward.payments.all-statuses") },
-    {
-      value: "OVERDUE",
-      label: (
-        <>
-          <TERM_ICON.warning aria-hidden className="size-3.5" />
-          {t("steward.payments.only-overdue")}
-        </>
-      ),
-    },
-    ...STATUS_CHIPS.map((value) => {
-      const StatusIcon = STATUS_ICON[value]
-      return {
-        value,
-        label: (
-          <>
-            <StatusIcon aria-hidden className="size-3.5" />
-            {capitalize(t("steward.payments.state", { status: choice(value) }))}
-          </>
-        ),
-      }
-    }),
+  const { recovering, recovered } = useCursorRecovery(list, payments)
+  const returning = useListReturn(!recovering && !payments.isFetching && !payments.isPlaceholderData)
+  const totals = payments.error ? undefined : payments.data?.totals
+  const statusOptions = [
+    { value: "OVERDUE", label: t("steward.payments.only-overdue"), icon: TERM_ICON.warning },
+    ...STATUS_CHIPS.map((value) => ({
+      value,
+      label: capitalize(t("steward.payments.state", { status: choice(value) })),
+      icon: STATUS_ICON[value],
+    })),
   ]
 
   return (
     <div id="requests" className="flex flex-col gap-6">
-      <QueryState
-        query={payments}
-        empty={{ title: t("steward.payments.no-request") }}
-        isEmpty={(page) =>
-          !list.narrowed &&
-          page.items.length === 0 &&
-          page.totals.openCount === 0 &&
-          page.totals.paidCount === 0 &&
-          page.totals.requestedCents === 0
-        }
-      >
-        {(page) => {
-          const waiting = page === undefined
-          const totals = page?.totals
-          const paged = pageIndex > 0 || page?.next !== undefined
-          const from = pageIndex * PAYMENTS_PAGE_SIZE + 1
-          const to = pageIndex * PAYMENTS_PAGE_SIZE + (page?.items.length ?? 0)
+      <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
+        <Stat
+          label={t("steward.payments.open")}
+          value={totals ? count(totals.openCount) : undefined}
+          hint={
+            !totals ? undefined : totals.overdueCount > 0 ? (
+              <StatusBadge tone="warn">
+                {t("steward.payments.past-deadline", { count: totals.overdueCount })}
+              </StatusBadge>
+            ) : (
+              t("steward.payments.past-deadline", { count: totals.overdueCount })
+            )
+          }
+        />
+        <Stat label={t("steward.payments.paid")} value={totals ? count(totals.paidCount) : undefined} />
+        <Stat
+          label={t("steward.payments.requested")}
+          value={totals ? euros(totals.paidCents) : undefined}
+          hint={
+            totals && totals.donationCents > 0
+              ? t("steward.payments.donation-total", { amount: euros(totals.donationCents) })
+              : undefined
+          }
+        />
+      </div>
 
-          return (
-            <>
-              <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
-                <Stat
-                  label={t("steward.payments.open")}
-                  value={waiting ? undefined : count(totals!.openCount)}
-                  hint={
-                    waiting ? undefined : totals!.overdueCount > 0 ? (
-                      <StatusBadge tone="warn">
-                        {t("steward.payments.past-deadline", { count: totals!.overdueCount })}
-                      </StatusBadge>
-                    ) : (
-                      t("steward.payments.past-deadline", { count: totals!.overdueCount })
-                    )
-                  }
-                />
-                <Stat label={t("steward.payments.paid")} value={waiting ? undefined : count(totals!.paidCount)} />
-                <Stat
-                  label={t("steward.payments.requested")}
-                  value={waiting ? undefined : euros(totals!.paidCents)}
-                  hint={
-                    !waiting && totals!.donationCents > 0
-                      ? t("steward.payments.donation-total", { amount: euros(totals!.donationCents) })
-                      : undefined
-                  }
-                />
-              </div>
-
-              <Panel title={t("steward.payments.requests")}>
-                <div className="flex flex-col gap-3">
-                  <FilterBar>
-                    <SearchField
-                      value={list.q}
-                      onValueChange={list.setQ}
-                      label={t("steward.payments.filter")}
-                      placeholder={t("steward.payments.search-hint")}
-                    />
-                    <Segmented
-                      value={chip}
-                      options={statusOptions}
-                      onChange={(next) => list.setFilter("status", next)}
-                      ariaLabel={t("steward.payments.status")}
-                    />
-                  </FilterBar>
-
-                  {!waiting && page.items.length === 0 ? (
-                    <Empty title={t("steward.payments.no-match")} />
-                  ) : (
+      <Panel title={t("steward.payments.requests")}>
+        <div ref={returning.root} tabIndex={-1} className="flex flex-col gap-3">
+          <FilterBar>
+            <SearchField
+              value={list.q}
+              onValueChange={list.setQ}
+              label={t("steward.payments.filter")}
+              placeholder={t("steward.payments.search-hint")}
+            />
+            <FilterMenu active={list.active} onClear={list.clearFilters}>
+              <FilterChoice
+                value={chip}
+                options={statusOptions}
+                onValueChange={(next) => list.setFilter("status", next)}
+                label={t("steward.payments.status")}
+              />
+            </FilterMenu>
+          </FilterBar>
+          <ListPosition recovered={recovered} />
+          {recovering ? null : (
+            <QueryState
+              query={payments}
+              empty={{ title: t(list.narrowed ? "steward.payments.no-match" : "steward.payments.no-request") }}
+              isEmpty={(page) => page.items.length === 0}
+            >
+              {(page) => {
+                const paged = pageIndex > 0 || page?.next !== undefined
+                const from = pageIndex * PAYMENTS_PAGE_SIZE + 1
+                const to = from + (page?.items.length ?? 0) - 1
+                return (
+                  <>
                     <PaymentsTable
-                      payments={waiting ? undefined : page.items}
+                      payments={page?.items}
                       now={now}
                       sort={sort}
                       onSortChange={list.setSort}
+                      returning={returning}
                     />
-                  )}
-
-                  {!waiting && (page.items.length > 0 || pageIndex > 0) ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs text-muted-foreground tnum">
-                        {paged && page.items.length > 0
-                          ? t("steward.payments.range", { from, to, total: page.total })
-                          : t("steward.payments.count", { count: page.total })}
-                      </p>
-                      {paged ? (
-                        <div className="flex items-center gap-2">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={pageIndex === 0}
-                            onClick={list.previousPage}
-                          >
-                            {t("steward.people.previous")}
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={payments.isPlaceholderData || page.next === undefined}
-                            onClick={() => {
-                              if (page.next) list.nextPage(page.next)
-                            }}
-                          >
-                            {t("steward.people.next")}
-                          </Button>
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-              </Panel>
-            </>
-          )
-        }}
-      </QueryState>
+                    {page ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs text-muted-foreground tnum">
+                          {paged
+                            ? t("steward.payments.range", { from, to, total: page.total })
+                            : t("steward.payments.count", { count: page.total })}
+                        </p>
+                        <ListPagination list={list} next={page.next} waiting={payments.isPlaceholderData} />
+                      </div>
+                    ) : null}
+                  </>
+                )
+              }}
+            </QueryState>
+          )}
+        </div>
+      </Panel>
     </div>
   )
 }

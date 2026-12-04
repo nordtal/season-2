@@ -1,16 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 import { CaretRightIcon, PlusIcon, XIcon } from "@/components/ui/icons"
 
-import type { Document, TranslationBlock, TranslationStatus, Usage } from "@/lib/api"
+import type { Document, TranslationBlock, TranslationStatus } from "@/lib/api"
 import { documentId, documentOf, type PageCard } from "@/lib/documents"
 import { ENGLISH, overrideOf, packagedOf, type Language } from "@/lib/message-text"
-import { isBuildingBlock, type TextGroup } from "@/lib/text-places"
+import type { TextGroup } from "@/lib/text-places"
 import { documentWords, type Area, type Item, type Section } from "@/lib/translation-items"
 import { choice, t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
-import { blockUseCount } from "@/components/steward/building-block-panels"
-import { DocumentMarks } from "@/components/steward/document-editor"
-import { ComponentCount } from "@/components/steward/document-versions"
 import { EmptyState } from "@/components/steward/empty-state"
 import { SearchField } from "@/components/steward/filter-bar"
 import { ListRow } from "@/components/steward/list-row"
@@ -18,11 +15,10 @@ import type { MessageDraft } from "@/components/steward/message-editor/message-e
 import { Segmented } from "@/components/steward/segmented"
 import { DraftDot } from "@/components/steward/draft-dot"
 import { ServiceName } from "@/components/steward/service-name"
-import { Hint, StatusBadge } from "@/components/steward/status"
+import { Hint } from "@/components/steward/status"
 import { SERVICE_ICON, TERM_ICON } from "@/components/steward/term-icons"
-import { Pills, type TextsModel } from "@/components/steward/texts"
+import type { TextsModel } from "@/components/steward/texts"
 import { TranslationsFilterPopover } from "@/components/steward/translations-filters"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
 /** A translation item with its area, section, kind, and computed status flags. */
@@ -50,27 +46,43 @@ export type ItemStatusFlags = {
 }
 
 export type StatusFilter = "CHANGED" | "MISSING" | "IDENTICAL" | "FALLEN_BACK" | "DRAFT"
-export type KindFilter = "TEXT" | "DOCUMENT" | "BLOCK" | "TEXTS"
-
-export function matchesKind(itemKind: WorkspaceItem["itemKind"], filter: KindFilter | undefined): boolean {
-  if (filter === undefined) return true
-  if (filter === "TEXTS") return itemKind === "TEXT" || itemKind === "DOCUMENT"
-  return itemKind === filter
-}
-
 export type ListFilters = {
   includeSteward: boolean
   surface: TextGroup | undefined
-  kind: KindFilter | undefined
+  scope: "ALL" | "TEXTS" | "BLOCK"
+  textSubtype: "TEXT" | "DOCUMENT" | undefined
   status: StatusFilter | undefined
 }
 
+export function matchesScope(kind: WorkspaceItem["itemKind"], scope: ListFilters["scope"]): boolean {
+  return scope === "ALL" || (scope === "BLOCK" ? kind === "BLOCK" : kind !== "BLOCK")
+}
+
+export function matchesKind(kind: WorkspaceItem["itemKind"], { scope, textSubtype }: ListFilters): boolean {
+  return matchesScope(kind, scope) && (textSubtype === undefined || kind === textSubtype)
+}
+
 /** Fixed 32 px row height for virtualised list items and section heads. */
-const ROW_HEIGHT = 32
 const OVERSCAN = 6
 const DEFAULT_VIEWPORT_HEIGHT = 640
 
-type FlatRow = { kind: "section"; id: string; label: string; count: number } | { kind: "item"; item: WorkspaceItem }
+type TranslationGroup = { id: string; label: string; items: WorkspaceItem[]; surface?: TextGroup }
+type FlatRow = { kind: "section"; group: TranslationGroup } | { kind: "item"; item: WorkspaceItem; mixed: boolean }
+
+export const COLLAPSED_GROUPS_KEY = "steward.translations.collapsed-groups.v1"
+
+export function translationGroupId(item: WorkspaceItem): string {
+  return `${item.area.id}:${item.section.label || item.section.id}`
+}
+
+export function readCollapsedGroups(): ReadonlySet<string> {
+  try {
+    const stored: unknown = JSON.parse(sessionStorage.getItem(COLLAPSED_GROUPS_KEY) ?? "[]")
+    return new Set(Array.isArray(stored) ? stored.filter((key): key is string => typeof key === "string") : [])
+  } catch {
+    return new Set()
+  }
+}
 
 /** Combines server status metadata with local draft state for one item. */
 export function statusFlagsOf(
@@ -192,6 +204,9 @@ export function TranslationsList({
   onService,
   stewardCount,
   selectedId,
+  jumpSeq,
+  collapsed,
+  onToggleGroup,
   query,
   onQuery,
   filters,
@@ -209,6 +224,9 @@ export function TranslationsList({
   onService: (next: string | undefined) => void
   stewardCount: number
   selectedId: string | undefined
+  jumpSeq?: number
+  collapsed: ReadonlySet<string>
+  onToggleGroup: (id: string) => void
   query: string
   onQuery: (next: string) => void
   filters: ListFilters
@@ -222,122 +240,145 @@ export function TranslationsList({
   const scrollRef = useRef<HTMLDivElement>(null)
   const [scrollTop, setScrollTop] = useState(0)
   const [viewportHeight, setViewportHeight] = useState(0)
+  const [rowHeight, setRowHeight] = useState(32)
+  const [focusedRow, setFocusedRow] = useState<{ element: HTMLElement; group: string; id?: string; index: number }>()
 
   useEffect(() => {
     const element = scrollRef.current
     if (!element) return undefined
-    const update = () => setViewportHeight(element.clientHeight)
+    const pointer = window.matchMedia("(pointer: coarse)")
+    const update = () => {
+      setViewportHeight(element.clientHeight)
+      setRowHeight(pointer.matches ? 40 : 32)
+    }
     update()
-    if (typeof ResizeObserver === "undefined") return undefined
-    const observer = new ResizeObserver(update)
-    observer.observe(element)
-    return () => observer.disconnect()
+    pointer.addEventListener?.("change", update)
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(update)
+    observer?.observe(element)
+    return () => {
+      pointer.removeEventListener?.("change", update)
+      observer?.disconnect()
+    }
   }, [])
 
-  // Flatten filtered items into sticky section heads + 32 px item rows.
   const flatRows = useMemo<FlatRow[]>(() => {
-    const rows: FlatRow[] = []
-    let currentGroupKey: string | null = null
-    let groupStartIndex = -1
-    let groupCount = 0
-
-    const flush = () => {
-      if (groupStartIndex >= 0) {
-        const header = rows[groupStartIndex]
-        if (header && header.kind === "section") header.count = groupCount
-      }
-    }
-
+    const groups = new Map<string, TranslationGroup>()
     for (const item of filteredItems) {
-      const label = item.section.label || item.area.label
-      const key = `${item.area.id}:${label}`
-      if (key !== currentGroupKey) {
-        flush()
-        currentGroupKey = key
-        groupStartIndex = rows.length
-        groupCount = 0
-        rows.push({ kind: "section", id: key, label, count: 0 })
+      const id = translationGroupId(item)
+      const group = groups.get(id)
+      if (group) {
+        group.items.push(item)
+        if (group.surface !== item.surface) group.surface = undefined
+      } else {
+        groups.set(id, { id, label: item.section.label || item.area.label, items: [item], surface: item.surface })
       }
-      rows.push({ kind: "item", item })
-      groupCount++
     }
-    flush()
-    return rows
-  }, [filteredItems])
+    return [...groups.values()].flatMap((group): FlatRow[] => [
+      { kind: "section", group },
+      ...(!collapsed.has(group.id)
+        ? group.items.map((item): FlatRow => ({ kind: "item", item, mixed: group.surface === undefined }))
+        : []),
+    ])
+  }, [filteredItems, collapsed])
 
-  // Keep the selected row scrolled into view when navigating by keyboard, jumping from the palette, or saving a new block.
-  const previousSelected = useRef<string | undefined>(undefined)
+  const previousSelected = useRef<{ id: string; jumpSeq?: number } | undefined>(undefined)
   useEffect(() => {
-    if (!selectedId || previousSelected.current === selectedId) return
+    const previous = previousSelected.current
+    if (!selectedId || (previous?.id === selectedId && previous.jumpSeq === jumpSeq)) return
     const element = scrollRef.current
     if (!element) return
     const rowIndex = flatRows.findIndex((row) => row.kind === "item" && row.item.id === selectedId)
     if (rowIndex < 0) return
-    previousSelected.current = selectedId
+    previousSelected.current = { id: selectedId, jumpSeq }
     const height = element.clientHeight || DEFAULT_VIEWPORT_HEIGHT
-    const currentScroll = element.scrollTop
-    const rowTop = rowIndex * ROW_HEIGHT
-    const rowBottom = rowTop + ROW_HEIGHT
-    // Account for the sticky header height (ROW_HEIGHT) at the top of the viewport.
-    if (rowTop < currentScroll + ROW_HEIGHT) {
-      element.scrollTop = Math.max(0, rowTop - ROW_HEIGHT)
-    } else if (rowBottom > currentScroll + height) {
-      element.scrollTop = Math.max(0, rowBottom - height)
+    const top = rowIndex * rowHeight
+    if (jumpSeq !== undefined && previous?.jumpSeq !== jumpSeq) {
+      element.scrollTop = Math.max(0, top - Math.floor(height / 2))
+    } else if (top < element.scrollTop + rowHeight) {
+      element.scrollTop = Math.max(0, top - rowHeight)
+    } else if (top + rowHeight > element.scrollTop + height) {
+      element.scrollTop = Math.max(0, top + rowHeight - height)
     }
-  }, [selectedId, flatRows])
+    setScrollTop(element.scrollTop)
+  }, [selectedId, jumpSeq, flatRows, rowHeight])
 
   const effectiveHeight = viewportHeight || DEFAULT_VIEWPORT_HEIGHT
-  const totalHeight = flatRows.length * ROW_HEIGHT
-  const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN)
-  const endIndex = Math.min(flatRows.length, Math.ceil((scrollTop + effectiveHeight) / ROW_HEIGHT) + OVERSCAN)
-  const visibleRows = flatRows.slice(startIndex, endIndex)
+  const totalHeight = flatRows.length * rowHeight
+  const topIndex = Math.min(flatRows.length - 1, Math.floor(scrollTop / rowHeight))
+  const startIndex = Math.max(0, topIndex - OVERSCAN)
+  const endIndex = Math.min(flatRows.length, Math.ceil((scrollTop + effectiveHeight) / rowHeight) + OVERSCAN)
+  const stickyIndex = flatRows.findLastIndex((row, index) => index <= topIndex && row.kind === "section")
+  const nextHeader = flatRows.findIndex((row, index) => index > topIndex && row.kind === "section")
+  const pinnedTop = nextHeader === -1 ? scrollTop : Math.min(scrollTop, (nextHeader - 1) * rowHeight)
+  const focusedGroupIndex = focusedRow
+    ? flatRows.findIndex((row) => row.kind === "section" && row.group.id === focusedRow.group)
+    : -1
+  const focusedItemIndex = focusedRow?.id
+    ? flatRows.findIndex((row) => row.kind === "item" && row.item.id === focusedRow.id)
+    : focusedGroupIndex
+  const focusIndex =
+    focusedItemIndex >= 0
+      ? focusedItemIndex
+      : focusedRow && collapsed.has(focusedRow.group) && focusedGroupIndex >= 0
+        ? focusedGroupIndex
+        : Math.min(focusedRow?.index ?? -1, flatRows.length - 1)
+  const visibleRows = flatRows.flatMap((row, index) =>
+    (index >= startIndex && index < endIndex) || index === stickyIndex || index === focusedGroupIndex || index === focusIndex
+      ? [{ row, index }]
+      : [],
+  )
+  useLayoutEffect(() => {
+    if (!focusedRow || focusedRow.element.isConnected) return
+    const next = scrollRef.current?.querySelector<HTMLElement>(`[data-row-index="${focusIndex}"] button`)
+    const target = next ?? searchInputRef.current
+    target?.focus()
+  }, [focusIndex, focusedRow, searchInputRef])
 
-  // Current sticky section head for the topmost scrolled row.
-  const stickySection = useMemo(() => {
-    if (flatRows.length === 0) return null
-    const topIndex = Math.min(flatRows.length - 1, Math.max(0, Math.floor(scrollTop / ROW_HEIGHT)))
-    for (let i = topIndex; i >= 0; i--) {
-      const row = flatRows[i]
-      if (row && row.kind === "section") return row
+  function toggleGroup(id: string, top: number, closed: boolean) {
+    const element = scrollRef.current
+    if (!closed && element && element.scrollTop > top) {
+      element.scrollTop = top
+      setScrollTop(top)
     }
-    return null
-  }, [flatRows, scrollTop])
+    onToggleGroup(id)
+  }
 
   // Cross-filter chip counts against the search-matched scope and the other active facets.
   const serviceCounts = useMemo(() => {
     const counts: Record<string, number> = {}
     for (const item of scopedItems) {
       if (filters.surface !== undefined && item.surface !== filters.surface) continue
-      if (!matchesKind(item.itemKind, filters.kind)) continue
+      if (!matchesKind(item.itemKind, filters)) continue
       if (filters.status !== undefined && !matchesStatus(item.status, filters.status)) continue
       for (const name of item.services) {
         counts[name] = (counts[name] ?? 0) + 1
       }
     }
     return counts
-  }, [scopedItems, filters.surface, filters.kind, filters.status])
+  }, [scopedItems, filters])
 
   const surfaceCounts = useMemo(() => {
     const counts: Record<TextGroup, number> = { GAME: 0, DISCORD: 0, STEWARD: 0, VALUES: 0 }
     for (const item of scopedItems) {
       if (service !== undefined && !item.services.includes(service)) continue
-      if (!matchesKind(item.itemKind, filters.kind)) continue
+      if (!matchesKind(item.itemKind, filters)) continue
       if (filters.status !== undefined && !matchesStatus(item.status, filters.status)) continue
       counts[item.surface]++
     }
     return counts
-  }, [scopedItems, service, filters.kind, filters.status])
+  }, [scopedItems, service, filters])
 
   const kindCounts = useMemo(() => {
     const counts: Record<"TEXT" | "DOCUMENT" | "BLOCK", number> = { TEXT: 0, DOCUMENT: 0, BLOCK: 0 }
     for (const item of scopedItems) {
+      if (!matchesScope(item.itemKind, filters.scope)) continue
       if (service !== undefined && !item.services.includes(service)) continue
       if (filters.surface !== undefined && item.surface !== filters.surface) continue
       if (filters.status !== undefined && !matchesStatus(item.status, filters.status)) continue
       counts[item.itemKind]++
     }
     return counts
-  }, [scopedItems, service, filters.surface, filters.status])
+  }, [scopedItems, service, filters.surface, filters.scope, filters.status])
 
   const statusCounts = useMemo(() => {
     const counts: Record<StatusFilter, number> = {
@@ -350,7 +391,7 @@ export function TranslationsList({
     for (const item of scopedItems) {
       if (service !== undefined && !item.services.includes(service)) continue
       if (filters.surface !== undefined && item.surface !== filters.surface) continue
-      if (!matchesKind(item.itemKind, filters.kind)) continue
+      if (!matchesKind(item.itemKind, filters)) continue
       if (item.status.changed) counts.CHANGED++
       if (item.status.missing) counts.MISSING++
       if (item.status.identical) counts.IDENTICAL++
@@ -358,33 +399,47 @@ export function TranslationsList({
       if (item.status.draft) counts.DRAFT++
     }
     return counts
-  }, [scopedItems, service, filters.surface, filters.kind])
+  }, [scopedItems, service, filters])
 
   const hasActiveFilter =
-    service !== undefined || filters.surface !== undefined || filters.kind !== undefined || filters.status !== undefined
+    service !== undefined ||
+    filters.surface !== undefined ||
+    filters.includeSteward ||
+    filters.textSubtype !== undefined ||
+    filters.status !== undefined
 
   const surfaces: TextGroup[] = filters.includeSteward
     ? ["GAME", "DISCORD", "STEWARD", "VALUES"]
     : ["GAME", "DISCORD", "VALUES"]
-  const kinds: ("TEXT" | "DOCUMENT" | "BLOCK")[] = ["TEXT", "DOCUMENT", "BLOCK"]
+  const kinds: ("TEXT" | "DOCUMENT")[] = filters.scope === "BLOCK" ? [] : ["TEXT", "DOCUMENT"]
   const statuses: StatusFilter[] = ["DRAFT", "FALLEN_BACK", "MISSING", "IDENTICAL", "CHANGED"]
   const shownServices = availableServices.filter((name) => (serviceCounts[name] ?? 0) > 0 || service === name)
   const shownSurfaces = surfaces.filter((surface) => surfaceCounts[surface] > 0 || filters.surface === surface)
-  const shownKinds = kinds.filter((kind) => kindCounts[kind] > 0 || filters.kind === kind)
+  const shownKinds = kinds.filter((kind) => kindCounts[kind] > 0 || filters.textSubtype === kind)
   const shownStatuses = statuses.filter((status) => statusCounts[status] > 0 || filters.status === status)
   const onlyStewardHidden =
-    flatRows.length === 0 && !filters.includeSteward && stewardCount > 0 && query.trim() === "" && !hasActiveFilter
+    filters.scope === "ALL" &&
+    flatRows.length === 0 &&
+    !filters.includeSteward &&
+    stewardCount > 0 &&
+    query.trim() === "" &&
+    !hasActiveFilter
   const clearAllFilters = () => {
     onService(undefined)
-    onFilters({ ...filters, surface: undefined, kind: undefined, status: undefined })
+    onFilters({
+      includeSteward: false,
+      surface: undefined,
+      scope: filters.scope,
+      textSubtype: undefined,
+      status: undefined,
+    })
+    searchInputRef.current?.focus()
   }
 
-  const scopeValue: "ALL" | "TEXTS" | "BLOCK" =
-    filters.kind === "BLOCK"
-      ? "BLOCK"
-      : filters.kind === "TEXTS" || filters.kind === "TEXT" || filters.kind === "DOCUMENT"
-        ? "TEXTS"
-        : "ALL"
+  const clearScope = () => {
+    onFilters({ ...filters, scope: "ALL" })
+    searchInputRef.current?.focus()
+  }
 
   const activePills: { key: string; label: ReactNode; onRemove: () => void }[] = []
   if (filters.includeSteward) {
@@ -413,11 +468,11 @@ export function TranslationsList({
       onRemove: () => onFilters({ ...filters, surface: undefined }),
     })
   }
-  if (filters.kind === "TEXT" || filters.kind === "DOCUMENT") {
+  if (filters.textSubtype !== undefined) {
     activePills.push({
-      key: `kind:${filters.kind}`,
-      label: t("steward.texts.kind", { kind: choice(filters.kind) }),
-      onRemove: () => onFilters({ ...filters, kind: undefined }),
+      key: `kind:${filters.textSubtype}`,
+      label: t("steward.texts.kind", { kind: choice(filters.textSubtype) }),
+      onRemove: () => onFilters({ ...filters, textSubtype: undefined }),
     })
   }
   if (filters.status !== undefined) {
@@ -431,71 +486,68 @@ export function TranslationsList({
 
   return (
     <div ref={listContainerRef} className="flex h-full min-h-0 w-full flex-col bg-background">
-      <div className="flex shrink-0 flex-col gap-1.5 border-b border-border p-2">
+      <div className="@container flex shrink-0 flex-col gap-1.5 border-b border-border p-2">
         <div className="flex items-center gap-1.5">
-          <div className="min-w-0 flex-1">
-            <SearchField
-              inputRef={searchInputRef}
-              value={query}
-              onValueChange={onQuery}
-              onKeyDown={onSearchKeyDown}
-              label={t("steward.texts.search")}
-              placeholder={t("steward.texts.search")}
-              shortcut="/"
-            />
-          </div>
-          {onNewBlock ? (
-            <Button type="button" variant="outline" size="xs" className="shrink-0 px-1.5" onClick={onNewBlock}>
-              <PlusIcon aria-hidden />
-              {t("steward.texts.new-block")}
-            </Button>
-          ) : null}
+          <SearchField
+            compact
+            inputRef={searchInputRef}
+            value={query}
+            onValueChange={onQuery}
+            onKeyDown={onSearchKeyDown}
+            label={t("steward.texts.search")}
+            placeholder={t("steward.texts.search")}
+            shortcut="/"
+          />
+          <TranslationsFilterPopover
+            facetCount={facetCount}
+            stewardCount={stewardCount}
+            filters={filters}
+            onFilters={onFilters}
+            service={service}
+            onService={onService}
+            shownServices={shownServices}
+            serviceCounts={serviceCounts}
+            shownSurfaces={shownSurfaces}
+            surfaceCounts={surfaceCounts}
+            shownKinds={shownKinds}
+            kindCounts={kindCounts}
+            shownStatuses={shownStatuses}
+            statusCounts={statusCounts}
+            filteredCount={filteredItems.length}
+            hasActiveFilter={hasActiveFilter}
+            onClearAll={clearAllFilters}
+          />
         </div>
-
-        <div className="flex min-w-0 items-center justify-between gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <Segmented
-            value={scopeValue}
+            value={filters.scope}
             onChange={(next) =>
               onFilters({
                 ...filters,
-                kind: next === "ALL" ? undefined : next === "BLOCK" ? "BLOCK" : "TEXTS",
+                scope: next,
+                textSubtype: next === "TEXTS" ? filters.textSubtype : undefined,
               })
             }
             ariaLabel={t("steward.texts.kind-label")}
-            className="min-w-0 flex-nowrap"
+            className="min-w-0 flex-nowrap [&_button]:px-1.5"
             options={[
               { value: "ALL", label: t("steward.texts.scope-all") },
               { value: "TEXTS", label: t("steward.texts.scope-texts") },
               { value: "BLOCK", label: t("steward.texts.scope-blocks") },
             ]}
           />
-          <div className="flex shrink-0 items-center gap-1.5">
-            <TranslationsFilterPopover
-              facetCount={facetCount}
-              stewardCount={stewardCount}
-              filters={filters}
-              onFilters={onFilters}
-              service={service}
-              onService={onService}
-              shownServices={shownServices}
-              serviceCounts={serviceCounts}
-              shownSurfaces={shownSurfaces}
-              surfaceCounts={surfaceCounts}
-              shownKinds={shownKinds}
-              kindCounts={kindCounts}
-              shownStatuses={shownStatuses}
-              statusCounts={statusCounts}
-              filteredCount={filteredItems.length}
-              hasActiveFilter={hasActiveFilter}
-              onClearAll={clearAllFilters}
-            />
-            <span
-              aria-label={t("steward.texts.count", { count: filteredItems.length })}
-              className="text-caption tabular-nums text-muted-foreground"
-            >
-              {filteredItems.length}
-            </span>
-          </div>
+          <span
+            aria-label={t("steward.texts.count", { count: filteredItems.length })}
+            className="text-caption tabular-nums text-muted-foreground"
+          >
+            {filteredItems.length}
+          </span>
+          {onNewBlock ? (
+            <Button type="button" variant="outline" size="xs" className="ms-auto shrink-0 px-1.5" onClick={onNewBlock}>
+              <PlusIcon aria-hidden />
+              {t("steward.texts.new-block")}
+            </Button>
+          ) : null}
         </div>
 
         {activePills.length > 0 ? (
@@ -504,8 +556,11 @@ export function TranslationsList({
               <button
                 key={pill.key}
                 type="button"
-                onClick={pill.onRemove}
-                className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-control px-1.5 text-badge text-foreground transition-colors hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                onClick={() => {
+                  pill.onRemove()
+                  searchInputRef.current?.focus()
+                }}
+                className="inline-flex h-6 items-center gap-1 rounded-md pointer-coarse:h-10 border border-border bg-control px-1.5 text-badge text-foreground transition-colors hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 <span className="truncate">{pill.label}</span>
                 <XIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
@@ -522,12 +577,26 @@ export function TranslationsList({
         ref={scrollRef}
         data-slot="translations-virtual-list"
         onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+        onFocusCapture={(event) => {
+          const row = event.target.closest<HTMLElement>("[data-row-index]")
+          const group = row?.dataset.groupId
+          if (row && group !== undefined) {
+            setFocusedRow({ element: event.target, group, id: row.dataset.rowId, index: Number(row.dataset.rowIndex) })
+          }
+        }}
+        onBlurCapture={(event) => {
+          if (event.relatedTarget) setFocusedRow(undefined)
+        }}
         className="relative min-h-0 flex-1 overflow-y-auto"
       >
         {flatRows.length === 0 ? (
           <div className="p-4">
             <EmptyState
-              title={query.trim() !== "" || hasActiveFilter ? t("steward.settings.no-match") : t("steward.texts.none")}
+              title={
+                query.trim() !== "" || hasActiveFilter || filters.scope !== "ALL"
+                  ? t("steward.settings.no-match")
+                  : t("steward.texts.none")
+              }
               action={
                 onlyStewardHidden ? (
                   <Button
@@ -538,149 +607,132 @@ export function TranslationsList({
                   >
                     {t("steward.texts.steward-scope")} ({stewardCount})
                   </Button>
-                ) : undefined
+                ) : (
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {query.trim() ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          onQuery("")
+                          searchInputRef.current?.focus()
+                        }}
+                      >
+                        {t("steward.settings.clear-search")}
+                      </Button>
+                    ) : null}
+                    {hasActiveFilter ? (
+                      <Button type="button" variant="outline" size="sm" onClick={clearAllFilters}>
+                        {t("steward.texts.clear-filters")}
+                      </Button>
+                    ) : null}
+                    {filters.scope !== "ALL" ? (
+                      <Button type="button" variant="outline" size="sm" onClick={clearScope}>
+                        {t("steward.texts.show-all")}
+                      </Button>
+                    ) : null}
+                  </div>
+                )
               }
             />
           </div>
         ) : (
-          <>
-            {stickySection ? (
-              <div
-                aria-hidden
-                className="sticky top-0 z-10 flex h-row items-center justify-between border-b border-border bg-card px-3 text-caption font-medium text-muted-foreground"
-              >
-                <span className="truncate">{stickySection.label}</span>
-                <span className="shrink-0 tabular-nums">{stickySection.count}</span>
-              </div>
-            ) : null}
-            <div
-              role="list"
-              aria-label={t("steward.shell.page", { page: "translations" })}
-              className="relative w-full"
-              style={{ height: Math.max(0, totalHeight - (stickySection ? ROW_HEIGHT : 0)) }}
-            >
-              {visibleRows.map((row, offsetIndex) => {
-                const index = startIndex + offsetIndex
-                const top = index * ROW_HEIGHT - (stickySection ? ROW_HEIGHT : 0)
-                if (row.kind === "section") {
-                  // Hide the very first section row at top=0 because the sticky header already shows it.
-                  if (stickySection && index === 0 && scrollTop < ROW_HEIGHT) return null
-                  return (
-                    <div
-                      key={row.id}
-                      role="presentation"
-                      className="absolute right-0 left-0 flex h-row items-center justify-between border-y border-border/60 bg-card/90 px-3 text-caption font-medium text-muted-foreground"
-                      style={{ transform: `translateY(${top}px)` }}
-                    >
-                      <span className="truncate">{row.label}</span>
-                      <span className="shrink-0 tabular-nums">{row.count}</span>
-                    </div>
-                  )
-                }
-                const { item } = row
-                const selected = item.id === selectedId
+          <div
+            role="list"
+            aria-label={t("steward.shell.page", { page: "translations" })}
+            className="relative w-full"
+            style={{ height: totalHeight }}
+          >
+            {visibleRows.map(({ row, index }) => {
+              const top = index * rowHeight
+              if (row.kind === "section") {
+                const { group } = row
+                const pinned = index === stickyIndex
+                const closed = collapsed.has(group.id)
+                const drafts = closed ? group.items.filter((item) => item.status.draft).length : 0
+                const problems = closed
+                  ? group.items.filter((item) => item.status.missing || item.status.fallenBack).length
+                  : 0
                 return (
                   <div
-                    key={item.id}
+                    key={group.id}
+                    data-group-id={group.id}
+                    data-row-index={index}
                     role="listitem"
-                    data-row-id={item.id}
-                    className="absolute right-0 left-0 px-1.5"
-                    style={{ transform: `translateY(${top}px)` }}
+                    className={cn("absolute inset-x-0 bg-card", pinned && "z-10")}
+                    style={{ transform: `translateY(${pinned ? pinnedTop : top}px)`, height: rowHeight }}
                   >
-                    <ListRow
-                      selected={selected}
-                      aria-label={item.name}
-                      onClick={() => onSelect(item)}
-                      leading={<SurfaceIcon surface={item.surface} />}
-                      trailing={<StatusDots flags={item.status} />}
-                      className="h-row min-h-row py-0 text-label"
+                    <button
+                      type="button"
+                      aria-expanded={!closed}
+                      onClick={() => toggleGroup(group.id, top, closed)}
+                      onKeyDown={(event) => {
+                        if ((event.key === "ArrowLeft" && !closed) || (event.key === "ArrowRight" && closed)) {
+                          event.preventDefault()
+                          toggleGroup(group.id, top, closed)
+                          return
+                        }
+                        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
+                        event.preventDefault()
+                        const wrapper = event.currentTarget.parentElement
+                        const adjacent =
+                          event.key === "ArrowDown" ? wrapper?.nextElementSibling : wrapper?.previousElementSibling
+                        const targetIndex = index + (event.key === "ArrowDown" ? 1 : -1)
+                        if (adjacent?.getAttribute("data-row-index") === String(targetIndex)) {
+                          adjacent.querySelector<HTMLButtonElement>("button")?.focus()
+                        }
+                      }}
+                      className="flex h-full w-full items-center gap-1.5 border-y border-border px-2 text-start text-caption font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                     >
-                      <Highlighted text={item.name} query={query} />
-                    </ListRow>
+                      <CaretRightIcon aria-hidden className={cn("size-3.5 shrink-0", !closed && "rotate-90")} />
+                      {group.surface ? (
+                        <>
+                          <SurfaceIcon surface={group.surface} />
+                          <span className="sr-only">{t("steward.texts.group", { group: choice(group.surface) })}</span>
+                        </>
+                      ) : null}
+                      <span className="min-w-0 flex-1 truncate">{group.label}</span>
+                      {drafts ? <DraftDot label={t("steward.texts.status", { status: choice("DRAFT") })} /> : null}
+                      {problems ? <span className="size-2 rounded-full bg-warning" /> : null}
+                      <span className="tabular-nums">{group.items.length}</span>
+                    </button>
                   </div>
                 )
-              })}
-            </div>
-          </>
+              }
+              const { item } = row
+              const selected = item.id === selectedId
+              return (
+                <div
+                  key={item.id}
+                  data-group-id={translationGroupId(item)}
+                  data-row-index={index}
+                  role="listitem"
+                  data-row-id={item.id}
+                  className="absolute right-0 left-0 px-1.5"
+                  style={{ transform: `translateY(${top}px)` }}
+                >
+                  <ListRow
+                    selected={selected}
+                    aria-label={
+                      row.mixed
+                        ? `${item.name} (${t("steward.texts.group", { group: choice(item.surface) })})`
+                        : item.name
+                    }
+                    onClick={() => onSelect(item)}
+                    leading={row.mixed ? <SurfaceIcon surface={item.surface} /> : undefined}
+                    trailing={<StatusDots flags={item.status} />}
+                    className="h-row min-h-row py-0 text-label pointer-coarse:h-10"
+                  >
+                    <Highlighted text={item.name} query={query} />
+                  </ListRow>
+                </div>
+              )
+            })}
+          </div>
         )}
       </div>
     </div>
-  )
-}
-
-/** Compact breadcrumb trail for an open translation item. */
-export function Trail({ labels }: { labels: string[] }) {
-  if (labels.length === 0) return null
-  return (
-    <span className="flex min-w-0 flex-wrap items-center gap-1 text-caption text-muted-foreground">
-      {labels.map((label, index) => (
-        <span key={`${label}-${index}`} className="flex min-w-0 items-center gap-1">
-          {index > 0 ? <CaretRightIcon aria-hidden className="size-3 shrink-0" /> : null}
-          <span className="truncate">{label}</span>
-        </span>
-      ))}
-    </span>
-  )
-}
-
-/** Metadata badges for the open translation item's header. */
-export function ItemMarks({
-  model,
-  item,
-  language,
-  uses,
-}: {
-  model: TextsModel
-  item: WorkspaceItem
-  language: Language
-  uses: Usage | undefined
-}) {
-  const card = item.card
-  const customBlock = item.customBlock
-  const useTotal = uses ? blockUseCount(uses) : undefined
-  const docFor = (docCard: PageCard & { kind: "document" }): Document =>
-    model.drafts[documentId(docCard.view.declaration)] ?? documentOf(docCard.view)
-  const docLang: Language = card?.kind === "document" && card.view.declaration.englishOnly ? ENGLISH : language
-  return (
-    <>
-      {customBlock ? (
-        <Badge variant="outline" className="shrink-0 text-muted-foreground">
-          {t("steward.texts.custom-block")}
-        </Badge>
-      ) : null}
-      {useTotal !== undefined ? (
-        <Badge variant="outline" className="shrink-0 tabular-nums text-muted-foreground">
-          {t("steward.texts.uses-count", { count: useTotal })}
-        </Badge>
-      ) : null}
-      {card ? (
-        card.kind === "text" ? (
-          isBuildingBlock(card.text.entry) ? null : (
-            <Pills entry={card.text.entry} places={model.shared.places} />
-          )
-        ) : (
-          <>
-            <DocumentMarks view={card.view} />
-            <ComponentCount view={card.view} draft={docFor(card)} language={docLang} />
-          </>
-        )
-      ) : null}
-      {card?.kind === "text" && !card.text.entry.inBundle ? (
-        <Badge variant="outline" className="shrink-0 text-muted-foreground">
-          {t("steward.settings.not-in-bundle")}
-        </Badge>
-      ) : null}
-      {item.status.fallenBack ? (
-        <StatusBadge tone="down">{t("steward.texts.status", { status: choice("FALLEN_BACK") })}</StatusBadge>
-      ) : null}
-      {item.status.draft ? <DraftDot /> : null}
-      {item.status.missing && card?.kind !== "document" ? (
-        <StatusBadge tone="warn">{t("steward.texts.status", { status: choice("MISSING") })}</StatusBadge>
-      ) : null}
-      {item.status.changed && card?.kind === "text" && Object.keys(card.text.entry.overrides).length > 0 ? (
-        <StatusBadge tone="idle">{t("steward.texts.status", { status: choice("CHANGED") })}</StatusBadge>
-      ) : null}
-    </>
   )
 }
 

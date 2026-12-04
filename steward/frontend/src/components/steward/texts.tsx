@@ -185,6 +185,35 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
     )
   }
 
+  function restoreLanguage(entry: MessageEntry, language: Language, content: string[] | null) {
+    const id = textId(entry)
+    const bundle = entry.bundle
+    const base = texts.revisions[bundle]
+    const current = draftValue(TEXTS_FILE, id)
+    const captured = isMessageDraft(current) ? JSON.stringify(current[language]) : undefined
+    save.mutate(
+      {
+        changes: { [bundle]: { [entry.key]: { [language]: content } } },
+        revisions: base ? { [bundle]: base } : undefined,
+      },
+      {
+        onSuccess: (saved) => {
+          const latest = draftValue(TEXTS_FILE, id)
+          if (isMessageDraft(latest) && JSON.stringify(latest[language]) === captured) {
+            const remaining = { ...latest }
+            delete remaining[language]
+            setDraftValue(TEXTS_FILE, id, Object.keys(remaining).length > 0 ? remaining : undefined)
+          }
+          for (const [draftId, shown] of byId) {
+            if (shown.entry.bundle === bundle && contentDraftRevision(TEXTS_FILE, draftId) === base) {
+              advanceContentDraftRevision(TEXTS_FILE, draftId, saved.texts.revisions[bundle])
+            }
+          }
+        },
+      },
+    )
+  }
+
   /** That writes it over the jar's current text, and its draft is dropped. */
   function takeOverOf(entry: MessageEntry) {
     return (language: Language, override: string[]) =>
@@ -266,6 +295,7 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
     },
     languagesOf: (bundle: string) => languages.get(bundle) ?? [ENGLISH],
     submit,
+    restoreLanguage,
     save,
     notices,
     shared,

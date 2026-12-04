@@ -34,7 +34,7 @@ const ALLOWED = new Map<string, { count: number; reason: string }>([
   ["components/steward/message-editor/document-preview.tsx", { count: 4, reason: "game inventory slot label" }],
   ["components/steward/message-editor/insert-menu.tsx", { count: 4, reason: "building block keys and value styles" }],
   ["components/steward/message-editor/message-editor.tsx", { count: 1, reason: "message key identifier" }],
-  ["components/steward/message-editor/parts.tsx", { count: 5, reason: "message part key" }],
+  ["components/steward/message-editor/parts.tsx", { count: 4, reason: "message part key" }],
   ["components/steward/message-editor/preview.tsx", { count: 4, reason: "Minecraft game text preview" }],
   ["components/steward/message-editor/source-editor.tsx", { count: 1, reason: "message source markup" }],
   ["components/steward/message-editor/visual-dom.ts", { count: 1, reason: "Discord inline code markup" }],

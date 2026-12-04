@@ -53,12 +53,13 @@ describe("the groups", () => {
     expect(
       within(list)
         .getAllByRole("button")
+        .filter((row) => row.closest("[data-row-id]"))
         .map((row) => row.textContent),
     ).toEqual(["Granted", "Welcome", "Yes"])
     expect(screen.queryByRole("button", { name: "Page title" })).toBeNull()
 
     await openFilters()
-    fireEvent.click(screen.getByRole("button", { name: /^Discord/ }))
+    fireEvent.click(within(screen.getByRole("group", { name: "Surface" })).getByRole("button", { name: /^Discord/ }))
     expect(within(list).getByRole("button", { name: "Granted" })).toBeTruthy()
     expect(within(list).queryByRole("button", { name: "Welcome" })).toBeNull()
     fireEvent.click(screen.getAllByRole("button", { name: "Clear filters" })[0])
@@ -325,7 +326,7 @@ describe("saving", () => {
     await screen.findByDisplayValue("Welcome")
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull())
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true))
     expect(await screen.findByDisplayValue("Welcome")).toBeTruthy()
     expect(screen.queryByRole("button", { name: /Reset/ })).toBeNull()
     expect(screen.queryByText("overridden")).toBeNull()
@@ -438,7 +439,7 @@ describe("one text open at a time", () => {
     expect((await screen.findByRole("textbox", { name: "Second" })).textContent).toBe("two")
     expect(screen.queryByRole("textbox", { name: "First" })).toBeNull()
     expect(within(screen.getByRole("button", { name: "First" })).getByLabelText("Unsaved")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull()
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true)
   })
 
   it("drops the open text's draft alone with Discard, which shows its stored text again", async () => {
@@ -453,7 +454,7 @@ describe("one text open at a time", () => {
     fireEvent.click(screen.getByRole("button", { name: "Discard" }))
 
     expect(asTextArea(screen.getByRole("textbox", { name: "Second" })).value).toBe("two")
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull()
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true)
     const first = screen.getByRole("button", { name: "First" })
     expect(within(first).getByLabelText("Unsaved")).toBeTruthy()
   })

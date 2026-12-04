@@ -8,5 +8,7 @@ const FIELD =
 export function focusLinkedField(box: HTMLElement | null, language: string) {
   const fields = [...(box?.querySelectorAll<HTMLElement>(FIELD) ?? [])]
   const own = fields.find((field) => field.closest("[data-language]")?.getAttribute("data-language") === language)
-  ;(own ?? fields[0])?.focus()
+  const target = own ?? fields[0]
+  target?.focus()
+  return target !== undefined
 }

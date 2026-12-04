@@ -10,7 +10,6 @@ import {
   documents,
   draw,
   listing,
-  openFilters,
   openItem,
   Page,
   source,
@@ -116,13 +115,10 @@ describe("a building block", () => {
     expect(await screen.findByRole("article", { name: "Notice" })).toBeDefined()
   })
 
-  it("filters the list to building blocks with the scope switch or kind chip", async () => {
+  it("filters the list to building blocks through the scope switch", async () => {
     drawPage()
     await openItem("Access", /^Building blocks/)
-    await openFilters()
-    fireEvent.click(
-      within(screen.getByRole("group", { name: "Kind" })).getByRole("button", { name: /^Building block/ }),
-    )
+    fireEvent.click(screen.getByRole("radio", { name: "Blocks" }))
     expect(rows()).toEqual(["Access", "Network", "Spare"])
     expect(
       within(screen.getByRole("list", { name: "Translations" })).queryByRole("button", { name: "Welcome" }),

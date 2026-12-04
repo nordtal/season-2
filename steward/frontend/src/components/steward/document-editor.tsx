@@ -1,8 +1,9 @@
+import { createPortal } from "react-dom"
 import { revisionOfDocument } from "@/lib/documents"
 import { focusLinkedField } from "@/lib/linked-field"
 import { Hint, StatusBadge } from "@/components/steward/status"
 import { CaretRightIcon, PaperPlaneTiltIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import type {
   Document,
@@ -35,9 +36,8 @@ import {
 import { documentNamed, languagesOf } from "@/lib/documents"
 import { notify } from "@/lib/notify"
 import { ENGLISH, type Language } from "@/lib/message-text"
-import { useDocumentDrawing, useDocuments, useGameAction, useSaveDocument } from "@/lib/queries"
+import { useDocumentSaving, useDocuments, useGameAction, useSaveDocument } from "@/lib/queries"
 import { choice, t } from "@/lib/texts"
-import { useDebounced } from "@/lib/use-debounced"
 import { useDraftScope } from "@/lib/draft-scope"
 import { DOCUMENTS_FILE } from "@/lib/drafts"
 import { cn } from "@/lib/utils"
@@ -63,7 +63,7 @@ import {
   type Context,
 } from "@/components/steward/document-fields"
 import { DocumentVersions, Outdated, ProblemList } from "@/components/steward/document-versions"
-import { PAUSE_MS } from "@/components/steward/message-editor/document-preview"
+import { useDocumentValidation } from "@/components/steward/document-validation"
 import { useDrawLine } from "@/components/steward/message-editor/examples"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -97,8 +97,7 @@ export function DocumentEditor({
   onActiveLanguage,
   externalProblems,
   focusPart,
-  renderActions,
-  foldPreviewOnPhone = false,
+  versionsTarget,
   hideActions = false,
   onSaved,
   draftRevision,
@@ -106,7 +105,7 @@ export function DocumentEditor({
   view: DocumentView
   draftRevision?: string
   draft: Document
-  onDraft: (draft: Document | undefined) => void
+  onDraft: (draft: Document | undefined, saving?: boolean) => void
   /** The language previewed, which the page holds. */
   language: Language
   /** The languages edited simultaneously. Clamped to English for English-only documents. */
@@ -119,26 +118,20 @@ export function DocumentEditor({
   externalProblems?: readonly DocumentProblem[]
   /** Part to expand and focus when jumping from a save-bar error. */
   focusPart?: { path: PartPath; seq: number } | null
-  /**
-   * The pinned row's buttons beside the test send, in place of discard and save, for a page that keeps the document
-   * itself. Its versions are left out with them. `refused` says whether the draft has a problem a save is refused for.
-   */
-  renderActions?: (refused: boolean, preview?: { label: string; disabled: boolean; onSend: () => void }) => ReactNode
-  /** Hides the standalone preview icon button below `sm` when `renderActions` folds it into an overflow menu. */
-  foldPreviewOnPhone?: boolean
+  versionsTarget?: HTMLElement | null
   /** Omits the inline action bar and its draft scope when the workspace docks a `DocumentSaveBar` outside the scroll pane. */
   hideActions?: boolean
   /** Clears the draft snapshot that was open when a save, reset or restore began. */
   onSaved?: (snapshot: Document, revision: string | undefined) => void
 }) {
   const save = useSaveDocument(view.declaration)
-  // The same debounced draft the preview draws, so both share one drawing.
-  const drawing = useDocumentDrawing(view.declaration, useDebounced(draft, PAUSE_MS), language)
+  const saving = useDocumentSaving(view.declaration)
+  const validation = useDocumentValidation(view.declaration, draft, language)
   const shown = view.written ?? view.packaged
   const changed = JSON.stringify(draft) !== JSON.stringify(shown)
   const problems = useMemo(
-    () => mergeProblems(drawing.data?.problems ?? [], externalProblems),
-    [drawing.data?.problems, externalProblems],
+    () => mergeProblems(validation.problems ?? [], externalProblems),
+    [validation.problems, externalProblems],
   )
   const refused = problems.some((problem) => problem.error)
   const documentsQuery = useDocuments(providedGlobals === undefined)
@@ -157,20 +150,19 @@ export function DocumentEditor({
     onActiveLanguage,
     globals,
     problems,
-    onPart: (path, change) => onDraft({ parts: changePart(draft.parts, path, change) }),
-    onMove: (path, by) => onDraft({ parts: movePart(draft.parts, path, by) }),
+    onPart: (path, change) => onDraft({ parts: changePart(draft.parts, path, change) }, saving),
+    onMove: (path, by) => onDraft({ parts: movePart(draft.parts, path, by) }, saving),
     languages: editLanguages,
     onAdd: (path, part) => {
       const parts = addPart(draft.parts, path, part)
       setAdded(lastPath(parts, path))
-      onDraft({ parts })
+      onDraft({ parts }, saving)
     },
     added,
     firstTextPath,
     focusPart,
   }
   const name = view.declaration.title
-  // A modal and a channel's name are no direct message; a game text goes to the admin's player.
   const sendable = view.game || view.declaration.shape === "MESSAGE" || view.declaration.shape === "PLAIN"
   const sendLabel = view.game ? t("steward.message-editor.show-in-game") : t("steward.message-editor.send-in-discord")
   const send = useGameAction()
@@ -189,8 +181,8 @@ export function DocumentEditor({
   useDraftScope({
     files: [DOCUMENTS_FILE],
     label: name,
-    changes: !hideActions && !renderActions && changed ? 1 : 0,
-    errors: refused ? problems.filter((problem) => problem.error).map((problem) => problem.text) : [],
+    changes: !hideActions && changed ? 1 : 0,
+    errors: !hideActions && refused ? problems.filter((problem) => problem.error).map((problem) => problem.text) : [],
     save: () => {
       if (changed && !refused && !save.isPending) submit()
     },
@@ -203,10 +195,6 @@ export function DocumentEditor({
       body: { declaration: view.declaration, document: draft, language },
     })
 
-  const previewAction = sendable
-    ? { label: sendLabel, disabled: refused || send.isPending, onSend: sendPreview }
-    : undefined
-
   const actionBar = hideActions ? null : (
     <div className="pointer-events-auto flex min-w-0 flex-1 flex-wrap items-center gap-1 rounded-md border border-border bg-card p-1 shadow-sm md:gap-2 md:p-2">
       {sendable ? (
@@ -218,31 +206,26 @@ export function DocumentEditor({
             aria-label={sendLabel}
             aria-invalid={send.isError || undefined}
             disabled={refused || send.isPending}
-            className={cn(foldPreviewOnPhone && "max-sm:hidden")}
             onClick={sendPreview}
           >
             <RequestIcon request={send} icon={PaperPlaneTiltIcon} />
           </Button>
         </Hint>
       ) : null}
-      {renderActions ? (
-        renderActions(refused, previewAction)
-      ) : (
-        <span className="ml-auto flex items-center gap-1 md:gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={!changed || save.isPending}
-            onClick={() => onDraft(undefined)}
-          >
-            {t("steward.document-editor.discard")}
-          </Button>
-          <Button type="button" size="sm" disabled={!changed || refused || save.isPending} onClick={() => submit()}>
-            {t("steward.document-editor.save")}
-          </Button>
-        </span>
-      )}
+      <span className="ml-auto flex items-center gap-1 md:gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={!changed || save.isPending}
+          onClick={() => onDraft(undefined)}
+        >
+          {t("steward.document-editor.discard")}
+        </Button>
+        <Button type="button" size="sm" disabled={!changed || refused || save.isPending} onClick={() => submit()}>
+          {t("steward.document-editor.save")}
+        </Button>
+      </span>
     </div>
   )
 
@@ -261,7 +244,14 @@ export function DocumentEditor({
       <ProblemList problems={problems.filter((problem) => draft.parts[problem.part[0] ?? -1] === undefined)} />
       <Parts parts={draft.parts} path={[]} context={context} />
       <AddPart parts={draft.parts} path={[]} context={context} />
-      {renderActions ? null : <DocumentVersions view={view} disabled={save.isPending} onRestore={submit} />}
+      {versionsTarget === undefined && !hideActions ? (
+        <DocumentVersions view={view} disabled={saving} dirty={changed} onRestore={submit} />
+      ) : versionsTarget ? (
+        createPortal(
+          <DocumentVersions view={view} disabled={saving} dirty={changed} onRestore={submit} />,
+          versionsTarget,
+        )
+      ) : null}
       {save.error ? <Failure error={save.error} write /> : null}
       {send.error ? <Failure error={send.error} write /> : null}
       {actionBar ? <PinnedRow>{actionBar}</PinnedRow> : null}
@@ -278,9 +268,9 @@ export function DocumentEditor({
 
 function Parts({ parts, path, context }: { parts: DocumentPart[]; path: PartPath; context: Context }) {
   return (
-    <ol className={cn("flex flex-col divide-y divide-border", path.length > 0 && "border-l border-border pl-3")}>
+    <ol className="flex flex-col divide-y divide-border">
       {parts.map((part, index) => (
-        <li key={index} className="py-2.5 first:pt-0 last:pb-0">
+        <li key={index} className={cn(path.length === 0 ? "py-4" : "py-2.5", "first:pt-0 last:pb-0")}>
           <PartEditor part={part} path={[...path, index]} last={index === parts.length - 1} context={context} />
         </li>
       ))}
@@ -313,6 +303,7 @@ function PartEditor({
     path.length <= context.firstTextPath.length &&
     path.every((index, level) => context.firstTextPath?.[level] === index)
   const box = useRef<HTMLDivElement>(null)
+  const header = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (added && path.length === context.added?.length) box.current?.scrollIntoView?.({ block: "nearest" })
   }, [added, path.length, context.added?.length])
@@ -329,7 +320,9 @@ function PartEditor({
     setSeenFocusSeq(focusSeq)
     if (onFocusBranch) setOpen(true)
   }
-  const focusField = useEffectEvent(() => focusLinkedField(box.current, context.language))
+  const focusField = useEffectEvent(() => {
+    if (!focusLinkedField(box.current, context.language)) header.current?.focus()
+  })
   useEffect(() => {
     if (focusSeq === undefined || !onFocusBranch || !focusTarget || path.length !== focusTarget.length) return
     box.current?.scrollIntoView?.({ block: "nearest" })
@@ -369,6 +362,7 @@ function PartEditor({
           )}
         </span>
         <button
+          ref={header}
           type="button"
           aria-expanded={empty ? undefined : open}
           disabled={empty}
@@ -453,12 +447,18 @@ export function PartBody({
       return (
         <>
           <AccentField accent={part.accent} onAccent={(accent) => set((it) => ({ ...it, accent }))} />
-          <Parts parts={part.parts ?? []} path={path} context={context} />
-          <AddPart parts={part.parts ?? []} path={path} context={context} />
+          <div className="flex min-w-0 flex-col gap-3 border-s-2 border-border ps-4">
+            <Parts parts={part.parts ?? []} path={path} context={context} />
+            <AddPart parts={part.parts ?? []} path={path} context={context} />
+          </div>
         </>
       )
     case "LANGUAGES":
-      return <Parts parts={part.parts ?? []} path={path} context={context} />
+      return (
+        <div className="flex min-w-0 flex-col gap-3 border-s-2 border-border ps-4">
+          <Parts parts={part.parts ?? []} path={path} context={context} />
+        </div>
+      )
     case "TEXT":
     case "ITEM":
     case "LABEL":
@@ -466,13 +466,15 @@ export function PartBody({
     case "SECTION":
       return (
         <>
-          <Parts parts={part.parts ?? []} path={path} context={context} />
-          {(part.parts?.length ?? 0) < 3 ? (
-            <AddButton
-              label={t("steward.document-editor.add-text")}
-              onPress={() => context.onAdd(path, newPart("TEXT", context.languages))}
-            />
-          ) : null}
+          <div className="flex min-w-0 flex-col gap-3 border-s-2 border-border ps-4">
+            <Parts parts={part.parts ?? []} path={path} context={context} />
+            {(part.parts?.length ?? 0) < 3 ? (
+              <AddButton
+                label={t("steward.document-editor.add-text")}
+                onPress={() => context.onAdd(path, newPart("TEXT", context.languages))}
+              />
+            ) : null}
+          </div>
           <SectionBeside part={part} context={context} set={set} />
         </>
       )

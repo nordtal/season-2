@@ -11,7 +11,7 @@ import { PageHead } from "@/components/steward/page-head"
 import { QueryState } from "@/components/steward/query-state"
 import type { Target } from "@/components/steward/settings-view"
 import { TEXTS_FILE } from "@/components/steward/texts"
-import { TranslationsView, type TranslationsState } from "@/components/steward/translations-view"
+import { TranslationsView, type StateOptions, type TranslationsState } from "@/components/steward/translations-view"
 
 export type TranslationsSearch = { service?: string } & TranslationsState
 
@@ -33,8 +33,11 @@ export function TranslationsPage() {
   const navigate = useNavigate({ from: "/translations" })
   const { service, ...state } = search
   const onState = useCallback(
-    (next: TranslationsState, options?: { replace?: boolean }) =>
-      void navigate({ search: (kept) => ({ ...kept, ...next }), replace: options?.replace }),
+    (next: TranslationsState, options?: StateOptions) =>
+      void navigate({
+        search: (kept) => ({ ...kept, ...next, ...(options?.clearService ? { service: undefined } : {}) }),
+        replace: options?.replace,
+      }),
     [navigate],
   )
   // The announcement template has one home, under Announcements, so an old link to it lands there.
@@ -62,7 +65,7 @@ export function Translations({
   service: string | undefined
   onService: (service: string | undefined) => void
   state: TranslationsState
-  onState: (next: TranslationsState, options?: { replace?: boolean }) => void
+  onState: (next: TranslationsState, options?: StateOptions) => void
 }) {
   const texts = useMessageTexts()
   const documents = useDocuments()

@@ -18,7 +18,7 @@ import type { Format } from "@/lib/rich-text"
 import { choice, t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 import { Failure } from "@/components/steward/query-state"
-import { ColourControl } from "@/components/steward/colour-control"
+import { ColourControl, DISCORD_ACCENT_SEED } from "@/components/steward/colour-control"
 import { Media } from "@/components/steward/message-editor/document-preview"
 import { fillOf, useWords } from "@/components/steward/message-editor/examples"
 import { RichField } from "@/components/steward/message-editor/rich-field"
@@ -623,7 +623,15 @@ export function AccentField({
       <label htmlFor={id} className="text-xs text-muted-foreground">
         {t("steward.document-editor.accent")}
       </label>
-      <ColourControl id={id} value={accent ?? ""} onChange={(value) => onAccent(value || undefined)} />
+      <ColourControl
+        id={id}
+        value={accent ?? ""}
+        optional={{ seed: DISCORD_ACCENT_SEED, clearLabel: t("steward.document-editor.clear-accent") }}
+        onChange={(value) => {
+          const hex = value.trim()
+          onAccent(/^#[0-9a-f]{6}$/i.test(hex) ? hex.toLowerCase() : hex || undefined)
+        }}
+      />
     </div>
   )
 }

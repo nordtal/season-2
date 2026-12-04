@@ -18,11 +18,11 @@ export const SEARCH_DELAY_MS = 150
  */
 export function FilterBar({
   children,
-  className,
+  compact,
   ref,
 }: {
   children: ReactNode
-  className?: string
+  compact?: boolean
   ref?: Ref<HTMLDivElement>
 }) {
   return (
@@ -47,6 +47,7 @@ export function SearchField({
   label,
   placeholder = t("steward.settings.search"),
   inputMode,
+  className,
 }: {
   value: string
   onValueChange: (value: string) => void
@@ -57,6 +58,7 @@ export function SearchField({
   inputMode?: "numeric"
   label: string
   placeholder?: string
+  className?: string
 }) {
   const clear = () => {
     onValueChange("")
@@ -64,7 +66,7 @@ export function SearchField({
   }
   // A basis of 0, so the row wraps on the field's minimum width and not on a wider wish.
   const field = (
-    <InputGroup className={cn(!onSubmit && "min-w-44 flex-1 basis-0")}>
+    <InputGroup className={cn(!onSubmit && "flex-1 basis-0", !onSubmit && (compact ? "min-w-0" : "min-w-44"))}>
       <InputGroupAddon>
         <MagnifyingGlassIcon aria-hidden />
       </InputGroupAddon>

@@ -54,6 +54,12 @@ public interface TranslationsPage {
     @Name("Status filter label")
     MessageRef statusLabel();
 
+    @Name("Checking the text")
+    MessageRef checking();
+
+    @Name("Show all")
+    MessageRef showAll();
+
     @Name("Clear filters")
     MessageRef clearFilters();
 
@@ -77,6 +83,12 @@ public interface TranslationsPage {
 
     @Name("Preview")
     MessageRef preview();
+
+    @Name("Resize list pane")
+    MessageRef resizeList();
+
+    @Name("Resize preview pane")
+    MessageRef resizePreview();
 
     @Name("Editor")
     MessageRef editor();

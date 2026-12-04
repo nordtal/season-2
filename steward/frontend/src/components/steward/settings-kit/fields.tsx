@@ -576,7 +576,7 @@ export function StringListSetting<G extends GroupId>({
         label={field.node.label}
         normalize={normalize}
         text={typed}
-        onText={(next) => setDraftValue(entries, path, next === "" ? undefined : next)}
+        onText={(next) => setDraftValue(entries, path, next.trim() === "" ? undefined : next)}
         onPending={pendingOf}
         values={values}
         disabled={field.disabled}

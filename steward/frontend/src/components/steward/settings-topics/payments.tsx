@@ -74,7 +74,11 @@ function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> 
             size="sm"
             className="self-start"
             disabled={disabled}
-            onClick={() => prices.write("tiers", [...tiers, nextTier(tiers)])}
+            onClick={() => {
+              // Browsers fire no blur for a focused row that is removed, so a hold from the table can outlive it.
+              setHeld(null)
+              prices.write("tiers", [...tiers, nextTier(tiers)])
+            }}
           >
             <PlusIcon aria-hidden />
             {t("steward.settings.add")}

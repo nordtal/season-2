@@ -456,6 +456,24 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
     expect(puts[0]?.body).toEqual({ revision: "r1", changes: { "donation-cents": 750 } })
   })
 
+  it("keeps an edited tier in place after a focused row is removed without a blur and a tier is added", async () => {
+    backend()
+    draw(<PaymentSettings title="Prices" />)
+
+    const table = await screen.findByRole("table", { name: "Tiers" })
+    const durations = () => within(table).getAllByRole("textbox", { name: "Duration (days)" }).map(asInput)
+    const remove = within(table).getByRole("button", { name: "Remove 90 days" })
+    fireEvent.focus(remove)
+    fireEvent.click(remove)
+    fireEvent.click(screen.getByRole("button", { name: "Add" }))
+    expect(durations().map((input) => input.value)).toEqual(["30", "60", "90"])
+
+    const edited = durations()[0]
+    fireEvent.focus(edited)
+    fireEvent.change(edited, { target: { value: "100" } })
+    expect(durations().map((input) => input.value)).toEqual(["100", "60", "90"])
+  })
+
   it("adds a tier after the longest one and shows tiers by duration once focus leaves the table", async () => {
     const puts = backend()
     draw(<PaymentSettings title="Prices" />)

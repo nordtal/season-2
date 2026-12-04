@@ -98,6 +98,7 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
                   waiting={4}
                   rowKey={(run) => run.id}
                   onRowClick={(run) => {
+                    if (runs.isPlaceholderData) return
                     returning.mark(String(run.id))
                     void navigate({ ...runPath(run), state: returning.state })
                   }}
@@ -117,7 +118,8 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
                           data-list-row={String(run.id)}
                           state={returning.state}
                           onClick={(event) => {
-                            returning.onLink(String(run.id), event)
+                            if (runs.isPlaceholderData) event.preventDefault()
+                            else returning.onLink(String(run.id), event)
                             event.stopPropagation()
                           }}
                         >

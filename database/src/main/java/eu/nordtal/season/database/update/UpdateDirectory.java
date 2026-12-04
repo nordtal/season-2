@@ -177,7 +177,7 @@ public interface UpdateDirectory {
             final String search,
             final boolean ascending,
             final int limit) {
-        return recent(kinds, cursor, limit);
+        throw new UnsupportedOperationException("this directory cannot search runs");
     }
 
     /** Returns whether any run of {@code kind} was requested at or after {@code since}. */

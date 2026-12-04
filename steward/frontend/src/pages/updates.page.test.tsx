@@ -159,6 +159,41 @@ afterEach(() => {
 })
 
 describe("Operations Runs list", () => {
+  it("ignores stale rows while the next page loads", async () => {
+    const first = run(10, "UPDATE")
+    let finishNext: (() => void) | undefined
+    const fallback = backend()
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<(url: string) => Promise<Response>>(async (url) => {
+        if (!url.startsWith("/api/updates?")) return fallback(url)
+        const params = new URL(url, "http://localhost").searchParams
+        if (!params.has("before")) {
+          return Response.json([first], { headers: { "X-Next-Cursor": "10" } })
+        }
+        await new Promise<void>((resolve) => (finishNext = resolve))
+        return Response.json([run(2, "UPDATE")])
+      }),
+    )
+    const { history } = draw("?tab=runs")
+    const staleLink = await screen.findByRole("link", { name: "#10" })
+    fireEvent.click(screen.getByRole("button", { name: "Next" }))
+    await waitFor(() => expect(finishNext).toBeDefined())
+
+    fireEvent.click(staleLink.closest("tr")!)
+    expect(history.location.pathname).toBe("/operations")
+    fireEvent.click(staleLink)
+    expect(history.location.pathname).toBe("/operations")
+    expect(history.location.state.listRow).toBeUndefined()
+    expect(history.location.state.listOrigin).toBeUndefined()
+
+    finishNext?.()
+    const currentLink = await screen.findByRole("link", { name: "#2" })
+    fireEvent.click(currentLink)
+    await waitFor(() => expect(history.location.pathname).toBe("/runs/2"))
+    expect(history.location.state.listOrigin).toContain("page=2")
+  })
+
   it("returns to a usable later page after the opened run disappears, then recovers an exhausted page", async () => {
     const first = run(39, "UPDATE")
     const picked = run(41, "UPDATE")

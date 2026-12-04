@@ -180,6 +180,7 @@ it("sorts services within their groups and keeps the service links", async () =>
     backend({
       services: [
         service({ service: "smp", cpuPercent: 4 }),
+        service({ service: "hunger-games", cpuPercent: 6 }),
         service({ service: "proxy", group: "network", cpuPercent: 8 }),
         service({ service: "postgres", group: "infrastructure", cpuPercent: 11 }),
         service({ service: "discord-bot", group: "community", cpuPercent: 1 }),
@@ -192,7 +193,7 @@ it("sorts services within their groups and keeps the service links", async () =>
   fireEvent.click(cpu)
   await waitFor(() => expect(cpu.closest("th")?.getAttribute("aria-sort")).toBe("descending"))
   const rows = [...document.querySelectorAll("[data-service-row]")].map((row) => row.getAttribute("data-service-row"))
-  expect(rows).toEqual(["proxy", "smp", "discord-bot", "postgres"])
+  expect(rows).toEqual(["proxy", "hunger-games", "smp", "discord-bot", "postgres"])
   expect(document.querySelector('[data-service-row="proxy"] a')?.getAttribute("href")).toBe("/network")
   expect(screen.getByRole("link", { name: "SMP" }).getAttribute("href")).toBe("/services/smp")
 })

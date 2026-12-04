@@ -197,7 +197,8 @@ final class PeopleSearch {
     }
 
     private static String accessTimeExpr() {
-        return "coalesce(access.access_until, TIMESTAMPTZ '1970-01-01T00:00:00Z')";
+        return "coalesce(CASE WHEN coalesce(access.access_active, false) THEN access.valid_until "
+                + "ELSE access.access_until END, TIMESTAMPTZ '1970-01-01T00:00:00Z')";
     }
 
     private static String playtimeExpr() {
@@ -213,8 +214,9 @@ final class PeopleSearch {
                 yield rank + "|" + time + "|" + id;
             }
             case ACCESS -> {
-                final int rank = last.accessUntil() != null ? 1 : 0;
-                final Instant time = last.accessUntil() != null ? last.accessUntil() : EPOCH;
+                final @Nullable Instant until = last.accessActive() ? last.validUntil() : last.accessUntil();
+                final int rank = until != null ? 1 : 0;
+                final Instant time = until != null ? until : EPOCH;
                 yield rank + "|" + time + "|" + id;
             }
             case PLAYTIME -> (last.playtimeSeconds() != null ? last.playtimeSeconds() : -1L) + "|" + id;

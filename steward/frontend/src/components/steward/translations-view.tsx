@@ -528,6 +528,7 @@ export function TranslationsView({
         })
       }}
       onSelect={selectItem}
+      onMove={(item) => onState(openState(item), { replace: true })}
       onNewBlock={startNewBlock}
       onSearchKeyDown={handleSearchKeyDown}
       searchInputRef={searchInputRef}

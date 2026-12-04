@@ -202,6 +202,7 @@ export function TranslationsList({
   filters,
   onFilters,
   onSelect,
+  onMove,
   onNewBlock,
   onSearchKeyDown,
   searchInputRef,
@@ -222,6 +223,8 @@ export function TranslationsList({
   filters: ListFilters
   onFilters: (next: ListFilters) => void
   onSelect: (item: WorkspaceItem) => void
+  /** Selects `item` from the keyboard without leaving the list. */
+  onMove: (item: WorkspaceItem) => void
   onNewBlock?: () => void
   onSearchKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
   searchInputRef: RefObject<HTMLInputElement | null>
@@ -271,9 +274,21 @@ export function TranslationsList({
     ])
   }, [filteredItems, collapsed])
 
+  // A row to focus once it is scrolled into the rendered window.
+  const pendingFocus = useRef<{ index: number } | { id: string } | null>(null)
   const previousSelected = useRef<{ id: string; jumpSeq?: number } | undefined>(undefined)
   useEffect(() => {
     const previous = previousSelected.current
+    const active = document.activeElement
+    if (
+      selectedId &&
+      previous &&
+      previous.id !== selectedId &&
+      active instanceof HTMLElement &&
+      active.closest<HTMLElement>("[data-row-id]")?.dataset.rowId === previous.id
+    ) {
+      pendingFocus.current = { id: selectedId }
+    }
     if (!selectedId || (previous?.id === selectedId && previous.jumpSeq === jumpSeq)) return
     const element = scrollRef.current
     if (!element) return
@@ -321,11 +336,72 @@ export function TranslationsList({
       : [],
   )
   useLayoutEffect(() => {
+    const pending = pendingFocus.current
+    if (!pending) return
+    const selector = "index" in pending ? `[data-row-index="${pending.index}"]` : `[data-row-id="${pending.id}"]`
+    const button = scrollRef.current?.querySelector<HTMLElement>(`${selector} button`)
+    if (!button) return
+    pendingFocus.current = null
+    button.focus({ preventScroll: true })
+  })
+  useLayoutEffect(() => {
     if (!focusedRow || focusedRow.element.isConnected) return
     const next = scrollRef.current?.querySelector<HTMLElement>(`[data-row-index="${focusIndex}"] button`)
     const target = next ?? searchInputRef.current
     target?.focus()
   }, [focusIndex, focusedRow, searchInputRef])
+
+  function focusRow(index: number) {
+    const element = scrollRef.current
+    if (!element || index < 0 || index >= flatRows.length) return
+    const top = index * rowHeight
+    const height = element.clientHeight || DEFAULT_VIEWPORT_HEIGHT
+    // The pinned group header covers the first row of the viewport.
+    if (top < element.scrollTop + rowHeight) element.scrollTop = Math.max(0, top - rowHeight)
+    else if (top + rowHeight > element.scrollTop + height) element.scrollTop = top + rowHeight - height
+    setScrollTop(element.scrollTop)
+    const rendered = element.querySelector<HTMLElement>(`[data-row-index="${index}"] button`)
+    if (rendered) rendered.focus({ preventScroll: true })
+    else pendingFocus.current = { index }
+  }
+
+  /** Arrow keys walk rows and group headers, Alt+arrows jump between groups, Home and End reach the ends. */
+  function onRowKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.ctrlKey || event.metaKey || !(event.target instanceof HTMLElement)) return
+    const element = event.target.closest<HTMLElement>("[data-row-index]")
+    if (!element) return
+    const index = Number(element.dataset.rowIndex)
+    const row = flatRows[index]
+    if (!row) return
+    const groupStart = (from: number) => flatRows.findLastIndex((each, at) => at <= from && each.kind === "section")
+    let target: number | undefined
+    if (event.altKey) {
+      if (event.key === "ArrowDown") target = flatRows.findIndex((each, at) => at > index && each.kind === "section")
+      else if (event.key === "ArrowUp") target = groupStart(index - 1)
+    } else if (event.key === "Home") target = 0
+    else if (event.key === "End") target = flatRows.length - 1
+    else if (row.kind === "section") {
+      const closed = collapsed.has(row.group.id)
+      if ((event.key === "ArrowLeft" && !closed) || (event.key === "ArrowRight" && closed)) {
+        event.preventDefault()
+        event.stopPropagation()
+        toggleGroup(row.group.id, index * rowHeight, closed)
+        return
+      }
+      if (event.key === "ArrowDown" || (event.key === "ArrowRight" && !closed)) target = index + 1
+      else if (event.key === "ArrowUp") target = index - 1
+    } else if (event.key === "ArrowLeft") target = groupStart(index)
+    else if (event.key === "ArrowDown") target = index + 1
+    else if (event.key === "ArrowUp") target = index - 1
+    if (target === undefined || event.shiftKey) return
+    event.preventDefault()
+    event.stopPropagation()
+    const next = flatRows[target]
+    if (!next) return
+    // A move onto an item row selects it as the list's own arrow keys do.
+    if (next.kind === "item" && next.item.id !== selectedId) onMove(next.item)
+    focusRow(target)
+  }
 
   function toggleGroup(id: string, top: number, closed: boolean) {
     const element = scrollRef.current
@@ -570,6 +646,7 @@ export function TranslationsList({
         ref={scrollRef}
         data-slot="translations-virtual-list"
         onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+        onKeyDown={onRowKeyDown}
         onFocusCapture={(event) => {
           const row = event.target.closest<HTMLElement>("[data-row-index]")
           const group = row?.dataset.groupId
@@ -660,22 +737,6 @@ export function TranslationsList({
                       type="button"
                       aria-expanded={!closed}
                       onClick={() => toggleGroup(group.id, top, closed)}
-                      onKeyDown={(event) => {
-                        if ((event.key === "ArrowLeft" && !closed) || (event.key === "ArrowRight" && closed)) {
-                          event.preventDefault()
-                          toggleGroup(group.id, top, closed)
-                          return
-                        }
-                        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
-                        event.preventDefault()
-                        const wrapper = event.currentTarget.parentElement
-                        const adjacent =
-                          event.key === "ArrowDown" ? wrapper?.nextElementSibling : wrapper?.previousElementSibling
-                        const targetIndex = index + (event.key === "ArrowDown" ? 1 : -1)
-                        if (adjacent?.getAttribute("data-row-index") === String(targetIndex)) {
-                          adjacent.querySelector<HTMLButtonElement>("button")?.focus()
-                        }
-                      }}
                       className="flex h-full w-full items-center gap-1.5 border-y border-border px-2 text-start text-caption font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                     >
                       <CaretRightIcon aria-hidden className={cn("size-3.5 shrink-0", !closed && "rotate-90")} />

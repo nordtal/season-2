@@ -61,3 +61,43 @@ it("keeps a focused item mounted past the overscan and returns focus to its coll
   expect(document.activeElement).toBe(header)
   expect(header.getAttribute("aria-expanded")).toBe("false")
 })
+
+it("walks rows and group headers by keyboard and jumps straight to the next group", async () => {
+  vi.stubGlobal(
+    "fetch",
+    backend(
+      listing([
+        text({ key: "first.a", name: "Alpha", section: ["First", "One"] }),
+        text({ key: "first.b", name: "Beta", section: ["First", "One"] }),
+        text({ key: "second.c", name: "Gamma", section: ["Second", "Two"] }),
+      ]),
+    ),
+  )
+  draw(<Page />)
+  const list = await screen.findByRole("list", { name: "Translations" })
+  const alpha = await within(list).findByRole("button", { name: "Alpha" })
+  const [first, second] = within(list).getAllByRole("button", { expanded: true })
+
+  act(() => alpha.focus())
+  fireEvent.keyDown(alpha, { key: "ArrowDown" })
+  const beta = within(list).getByRole("button", { name: "Beta" })
+  expect(document.activeElement).toBe(beta)
+  expect(beta.getAttribute("aria-current")).toBe("true")
+
+  fireEvent.keyDown(beta, { key: "ArrowLeft" })
+  expect(document.activeElement).toBe(first)
+
+  fireEvent.keyDown(first, { key: "ArrowDown", altKey: true })
+  expect(document.activeElement).toBe(second)
+  expect(beta.getAttribute("aria-current")).toBe("true")
+
+  fireEvent.keyDown(second, { key: "ArrowRight" })
+  const gamma = within(list).getByRole("button", { name: "Gamma" })
+  expect(document.activeElement).toBe(gamma)
+  expect(gamma.getAttribute("aria-current")).toBe("true")
+
+  fireEvent.keyDown(gamma, { key: "Home" })
+  expect(document.activeElement).toBe(first)
+  fireEvent.keyDown(first, { key: "ArrowUp", altKey: true })
+  expect(document.activeElement).toBe(first)
+})

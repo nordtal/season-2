@@ -590,6 +590,19 @@ describe("the Season topic", () => {
     await waitFor(() => expect(input).toHaveProperty("value", ""))
   })
 
+  it("drops the duplicate alert when Discard clears the typed entry", async () => {
+    backend({ held: { "network/players": { "command-allowlist": ["spawn"] } } })
+    draw(<SeasonSettings title="Season" />)
+    const input = await screen.findByPlaceholderText("New entry")
+    fireEvent.change(input, { target: { value: "spawn" } })
+    fireEvent.keyDown(input, { key: "Enter" })
+    expect(screen.getByText("This entry is already listed.")).toBeTruthy()
+    fireEvent.change(screen.getByLabelText("Max players"), { target: { value: "42" } })
+    fireEvent.click(within(savebar()).getByRole("button", { name: "Discard" }))
+    await waitFor(() => expect(input).toHaveProperty("value", ""))
+    expect(screen.queryByText("This entry is already listed.")).toBeNull()
+  })
+
   it.each([
     ["unfinished", true],
     [" ", false],

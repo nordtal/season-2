@@ -41,11 +41,16 @@ export function StringListInput({
   const [empty, setEmpty] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLUListElement>(null)
+  const pending = draft.trim() !== ""
+  // A caller that clears the text, such as Discard, also clears the problem that text raised.
+  if (!pending && (duplicate !== -1 || empty)) {
+    setDuplicate(-1)
+    setEmpty(false)
+  }
   const entry = normalize(draft)
   const problem =
     duplicate !== -1 ? t("steward.settings-kit.duplicate-entry") : empty ? t("steward.settings-kit.empty-entry") : null
   const problemId = problem === null ? undefined : `${id}-problem`
-  const pending = draft.trim() !== ""
   useEffect(() => {
     onPending?.(pending ? t("steward.settings-kit.unfinished-entry") : null)
   }, [pending, onPending])

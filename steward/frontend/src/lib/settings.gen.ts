@@ -288,7 +288,6 @@ export type SettingValues = {
     "discord-invite": string
   }
   "network/language-and-time": {
-    "default-language": string
     languages: string[]
     "default-time-zone": string
   }

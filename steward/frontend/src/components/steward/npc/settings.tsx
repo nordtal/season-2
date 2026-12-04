@@ -196,7 +196,7 @@ function Place({ npc, edit, input }: { npc: Npc; edit: Edit; input: ReturnType<t
                   inputMode="decimal"
                   value={typed[coord.key]}
                   aria-invalid={invalid.includes(coord.key) || undefined}
-                  className="font-mono tnum"
+                  className="tnum"
                   onChange={(event) => change(coord.key, event.target.value)}
                 />
               </Field>

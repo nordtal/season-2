@@ -102,14 +102,30 @@ class SettingsApiTest {
     }
 
     @Test
-    void aSettingTheEnvironmentHoldsIsLeftToTheServer() throws Exception {
+    void aSettingTheEnvironmentHoldsIsRefusedBeforeTheServerIsAsked() throws Exception {
         store.settings(
                         "smp",
                         Environment.of("NORDTAL").withMain("example").reading(Map.of("NORDTAL_MAX_PLAYERS", "5")::get))
                 .load(EXAMPLE);
 
-        assertEquals(200, save("{\"max-players\": 0}").statusCode());
+        store.set("smp", "example", "max-players", "10");
+        final var held = store.overrides(List.of("smp"));
+
+        assertEquals(409, save("{\"max-players\": 20}").statusCode());
+        assertEquals(List.of(), asked);
+        assertEquals(held, store.overrides(List.of("smp")));
+    }
+
+    @Test
+    void resettingAnOverrideEqualToTheDefaultRemovesItsStoredRow() throws Exception {
+        store.settings("smp").load(EXAMPLE);
+        store.set("smp", "example", "motd", "Nordtal");
+
+        final HttpResponse<String> answer = save("{\"motd\": {\"reset\": \"Nordtal\"}}");
+
+        assertEquals(200, answer.statusCode(), answer.body());
         assertEquals(List.of("smp"), asked);
+        assertEquals(List.of(), store.overrides(List.of("smp")));
     }
 
     @Test
@@ -219,6 +235,13 @@ class SettingsApiTest {
                 + "]}";
         final HttpResponse<String> conflict = putBatch(conflictBody);
         assertEquals(409, conflict.statusCode());
+        assertEquals(
+                "steward/web",
+                JsonParser.parseString(conflict.body())
+                        .getAsJsonObject()
+                        .get("group")
+                        .getAsString());
+        assertEquals(List.of(), asked);
         assertEquals(List.of(), store.overrides(List.of("smp")), "first group rolled back on second conflict");
 
         final String okBody = "{\"groups\":["
@@ -231,6 +254,32 @@ class SettingsApiTest {
         assertEquals(200, ok.statusCode(), ok.body());
         assertEquals(1, store.overrides(List.of("smp")).size());
         assertEquals(1, store.overrides(List.of("steward")).size());
+    }
+
+    @Test
+    void aBatchWithAnEnvironmentPinnedWriteRefusesTheWholeBatchBeforeTrial() throws Exception {
+        store.settings("smp").load(EXAMPLE);
+        store.settings("steward").load(Group.of("web", WebSpec.class));
+        store.reportConsumer("smp", "example", "proxy", List.of("max-players"));
+        final String revision = SettingsDocument.revisionOf(List.of());
+        startServer();
+
+        final HttpResponse<String> answer = putBatch("""
+                {"groups":[
+                  {"service":"steward","name":"web","revision":"%s","changes":{"session-days":14}},
+                  {"service":"smp","name":"example","revision":"%s","changes":{"max-players":24}}
+                ]}
+                """.formatted(revision, revision));
+
+        assertEquals(409, answer.statusCode(), answer.body());
+        assertEquals(
+                "smp/example",
+                JsonParser.parseString(answer.body())
+                        .getAsJsonObject()
+                        .get("group")
+                        .getAsString());
+        assertEquals(List.of(), asked);
+        assertEquals(List.of(), store.overrides(List.of("smp", "steward")));
     }
 
     @Test
@@ -276,6 +325,30 @@ class SettingsApiTest {
         assertEquals("network/language-and-time", body.get("group").getAsString());
         assertTrue(body.get("error").getAsString().contains("Invalid/Zone"));
         assertTrue(store.overrides(List.of("smp", "network")).isEmpty());
+    }
+
+    @Test
+    void theRetiredDefaultLanguageIsAbsentAndCannotBeWritten() throws Exception {
+        store.settings("steward").load(NetworkSettings.LANGUAGE_AND_TIME);
+        store.set("network", "language-and-time", "default-language", "en");
+        final var held = store.overrides(List.of("network"));
+        final String revision = SettingsDocument.revisionOf(held);
+        startServer();
+
+        final HttpResponse<String> current = read("network", "language-and-time");
+        assertEquals(200, current.statusCode(), current.body());
+        assertFalse(current.body().contains("\"default-language\""), current.body());
+
+        final HttpResponse<String> answer = putBatch("""
+                {"groups":[
+                  {"service":"network","name":"language-and-time","revision":"%s",
+                   "changes":{"default-language":"de"}}
+                ]}
+                """.formatted(revision));
+
+        assertEquals(400, answer.statusCode(), answer.body());
+        assertEquals(List.of(), asked);
+        assertEquals(held, store.overrides(List.of("network")));
     }
 
     @Test

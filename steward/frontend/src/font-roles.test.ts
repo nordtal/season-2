@@ -7,11 +7,9 @@ import { assert, describe, expect, it } from "vitest"
 const SOURCE = path.dirname(fileURLToPath(import.meta.url))
 
 /**
- * Exact `font-mono` occurrence budgets per file for what the game or code spells: game text previews, console lines,
- * commands, identifiers, coordinates, keycaps, or code files. Adding `font-mono` to a figure inside an allowed file
- * fails the count check.
+ * Holds each monospace utility to the places that use its font role. An extra use fails even within the same file.
  */
-const ALLOWED = new Map<string, { count: number; reason: string }>([
+const TECHNICAL = new Map<string, { count: number; reason: string }>([
   ["app/authenticator-app.tsx", { count: 2, reason: "TOTP secret and verification code" }],
   ["components/steward/building-block-panels.tsx", { count: 1, reason: "building block key reference" }],
   ["components/steward/building-blocks.tsx", { count: 5, reason: "building block key, parameter name and reference" }],
@@ -30,37 +28,31 @@ const ALLOWED = new Map<string, { count: number; reason: string }>([
   ],
   ["components/steward/message-editor/cases.tsx", { count: 2, reason: "message case key" }],
   ["components/steward/message-editor/colour-menu.tsx", { count: 1, reason: "hex colour code" }],
-  ["components/steward/message-editor/document-preview.tsx", { count: 4, reason: "game inventory slot label" }],
+  [
+    "components/steward/message-editor/document-preview.tsx",
+    { count: 3, reason: "inventory slot keys and attachment names" },
+  ],
   ["components/steward/message-editor/insert-menu.tsx", { count: 4, reason: "building block keys and value styles" }],
   ["components/steward/message-editor/message-editor.tsx", { count: 1, reason: "message key identifier" }],
   ["components/steward/message-editor/parts.tsx", { count: 4, reason: "message part key" }],
-  ["components/steward/message-editor/preview.tsx", { count: 4, reason: "Minecraft game text preview" }],
+  ["components/steward/message-editor/preview.tsx", { count: 1, reason: "Discord inline code" }],
   ["components/steward/message-editor/source-editor.tsx", { count: 1, reason: "message source markup" }],
   ["components/steward/message-editor/visual-dom.ts", { count: 1, reason: "Discord inline code markup" }],
-  ["components/steward/message-editor/visual-editor.tsx", { count: 2, reason: "Minecraft game text editor" }],
+  ["components/steward/message-editor/visual-editor.tsx", { count: 1, reason: "argument placeholder name" }],
   ["components/steward/message-preview.tsx", { count: 3, reason: "Minecraft game text preview" }],
   ["components/steward/message-text.tsx", { count: 1, reason: "Minecraft game text and placeholders" }],
   ["components/steward/milestone-track.tsx", { count: 1, reason: "milestone and objective identifiers" }],
-  ["components/steward/npc/preview.tsx", { count: 2, reason: "in-game NPC dialogue preview" }],
-  ["components/steward/npc/settings.tsx", { count: 2, reason: "NPC world coordinates and fallback item identifier" }],
+  ["components/steward/npc/settings.tsx", { count: 1, reason: "fallback item identifier" }],
   ["components/steward/reference-picker.tsx", { count: 7, reason: "Minecraft resource identifiers" }],
-  [
-    "components/steward/settings-kit/fields.tsx",
-    { count: 1, reason: "mono mode for identifier and URL text settings" },
-  ],
+  ["components/steward/settings-kit/fields.tsx", { count: 1, reason: "technical text settings" }],
   ["components/steward/settings-topics/awards.tsx", { count: 1, reason: "canonical advancement identifier" }],
   [
     "components/steward/settings-topics/milestones.tsx",
     { count: 2, reason: "milestone and objective key identifiers" },
   ],
-  [
-    "components/steward/system-environment-card.tsx",
-    { count: 3, reason: "environment variable names, paths, and identifiers" },
-  ],
   ["components/steward/texts.tsx", { count: 1, reason: "message key in warning" }],
   ["pages/account.tsx", { count: 1, reason: "Discord snowflake identifier" }],
   ["components/steward/restore-dialog.tsx", { count: 1, reason: "restore target identifier" }],
-  ["pages/npcs.tsx", { count: 1, reason: "NPC world coordinates" }],
   ["pages/payments.tsx", { count: 1, reason: "payment reference identifier" }],
   ["pages/person-inventories.tsx", { count: 1, reason: "Minecraft item identifier" }],
   ["pages/person.tsx", { count: 2, reason: "UUID and copyable Discord snowflake" }],
@@ -73,52 +65,41 @@ function listSourceFiles(directory: string): string[] {
     .map((file) => path.join(directory, file))
 }
 
-function countFontMono(text: string): number {
-  return text.match(/\bfont-mono\b/g)?.length ?? 0
-}
+const GAME = new Map([
+  ["components/steward/message-editor/document-preview.tsx", { count: 1, reason: "Minecraft menu labels" }],
+  ["components/steward/message-editor/preview.tsx", { count: 3, reason: "Minecraft text and tooltips" }],
+  ["components/steward/message-editor/visual-editor.tsx", { count: 1, reason: "Minecraft visual editor" }],
+  ["components/steward/npc/preview.tsx", { count: 2, reason: "NPC dialogue and nametag" }],
+])
 
-describe("Monocraft is for code and game text", () => {
-  it("uses font-mono only within the exact listed occurrences", () => {
-    const offenders: string[] = []
-    for (const file of listSourceFiles(SOURCE)) {
-      const relative = path.relative(SOURCE, file).split(path.sep).join("/")
-      const count = countFontMono(readFileSync(file, "utf8"))
-      if (count === 0) continue
-      const entry = ALLOWED.get(relative)
-      if (!entry) offenders.push(`${relative} (${count})`)
-      else if (count > entry.count) offenders.push(`${relative} (${count} > ${entry.count})`)
-    }
-    assert.deepEqual(
-      offenders,
-      [],
-      "Monocraft sets only game text, console lines, commands, identifiers, coordinates, or files. Use Inter with tnum for figures.",
-    )
-  })
-
-  it("keeps no stale or oversized entry in the allowlist", () => {
-    const stale: string[] = []
-    for (const [relative, entry] of ALLOWED) {
-      try {
-        const count = countFontMono(readFileSync(path.join(SOURCE, relative), "utf8"))
-        if (count !== entry.count) stale.push(`${relative}: expected ${entry.count}, found ${count}`)
-      } catch {
-        stale.push(`${relative} does not exist`)
+describe("font roles", () => {
+  for (const [utility, allowed] of [
+    ["font-mono", TECHNICAL],
+    ["font-game", GAME],
+  ] as const) {
+    it(`keeps ${utility} within its audited occurrences`, () => {
+      const actual = new Map<string, number>()
+      const pattern = new RegExp(`\\b${utility}\\b`, "g")
+      for (const file of listSourceFiles(SOURCE)) {
+        const relative = path.relative(SOURCE, file).split(path.sep).join("/")
+        const count = readFileSync(file, "utf8").match(pattern)?.length ?? 0
+        if (count > 0) actual.set(relative, count)
       }
-    }
-    expect(stale).toEqual([])
-  })
+      expect(actual).toEqual(new Map([...allowed].map(([file, { count }]) => [file, count])))
+    })
+  }
 
-  it("never combines font-mono with text-figure", () => {
+  it("uses Inter with tabular figures for numerical values", () => {
     const offenders: string[] = []
     for (const file of listSourceFiles(SOURCE)) {
       const relative = path.relative(SOURCE, file).split(path.sep).join("/")
       const lines = readFileSync(file, "utf8").split("\n")
       lines.forEach((line, index) => {
-        if (/\btext-figure\b/.test(line) && /\bfont-mono\b/.test(line)) {
+        if (/\btext-figure\b/.test(line) && /\bfont-(mono|game)\b/.test(line)) {
           offenders.push(`${relative}:${index + 1}`)
         }
       })
     }
-    assert.deepEqual(offenders, [], "Figures use Inter with tnum, never font-mono.")
+    assert.deepEqual(offenders, [], "Figures use Inter with tnum.")
   })
 })

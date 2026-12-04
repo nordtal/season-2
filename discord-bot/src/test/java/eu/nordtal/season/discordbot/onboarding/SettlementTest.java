@@ -44,13 +44,55 @@ class SettlementTest {
     }
 
     @Test
-    void choosingACountryGivesItsLanguageAndRemovesTheLock() {
+    void choosingGermanyGivesItsRegionAndDefaultEnglishRolesAndRemovesTheLock() {
         final var result = settle(CHOICES, Set.of("lock"), Set.of("germany"), Records.Recorded.NONE, true);
-        assertEquals(Set.of("germany", "de"), result.add());
+        assertEquals(Set.of("germany", "en"), result.add());
         assertEquals(Set.of("lock"), result.remove());
         assertTrue(result.record()
                 .contains(new Settlement.Change(Choices.Kind.COUNTRY, "de", "Europe/Berlin", "flag-germany")));
-        assertTrue(result.record().contains(new Settlement.Change(Choices.Kind.LANGUAGE, "de")));
+        assertEquals(1, result.record().size());
+    }
+
+    @Test
+    void reconciliationProvidesEnglishForARegionWithoutALanguagePreference() {
+        final var result =
+                settle(CHOICES, Set.of("other"), Set.of(), new Records.Recorded(null, "other", null, null), true);
+        assertEquals(Set.of("en"), result.add());
+        assertTrue(result.record().isEmpty());
+    }
+
+    @Test
+    void explicitGermanIsRecordedAndReplacesTheDefaultEnglishRole() {
+        final var result = settle(
+                CHOICES,
+                Set.of("germany", "en"),
+                Set.of("de"),
+                new Records.Recorded(null, "de", "Europe/Berlin", "flag-germany"),
+                true);
+        assertEquals(Set.of("de"), result.add());
+        assertEquals(Set.of("en"), result.remove());
+        assertEquals(List.of(new Settlement.Change(Choices.Kind.LANGUAGE, "de")), result.record());
+    }
+
+    @Test
+    void reconciliationKeepsTheEffectiveLanguageOfARegionalTag() {
+        final var result = settle(
+                CHOICES,
+                Set.of("germany"),
+                Set.of(),
+                new Records.Recorded("de-at", "de", "Europe/Berlin", "flag-germany"),
+                true);
+        assertEquals(Set.of("de"), result.add());
+        assertTrue(result.record().isEmpty());
+    }
+
+    @Test
+    void reconciliationKeepsTheCustomRegionAndUsesEnglishForAnUnsupportedPreference() {
+        final var result =
+                settle(CHOICES, Set.of("other", "de"), Set.of(), new Records.Recorded("fr", "other", null, null), true);
+        assertEquals(Set.of("en"), result.add());
+        assertEquals(Set.of("de"), result.remove());
+        assertTrue(result.record().isEmpty());
     }
 
     @Test
@@ -62,7 +104,7 @@ class SettlementTest {
     }
 
     @Test
-    void removingALanguageByHandRestoresTheCountrysLanguage() {
+    void removingALanguageRoleRestoresTheStoredLanguage() {
         assertEquals(
                 Set.of("de"),
                 settle(CHOICES, Set.of("germany"), Set.of(), german(), true).add());

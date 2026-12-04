@@ -66,7 +66,7 @@ export function DiscordAccessSettings({ title, focus }: TopicViewProps) {
           unit={t("steward.settings-kit.unit-minutes")}
         />
         <NumberSetting group={access} path="link-code-attempts-per-hour" />
-        <TextSetting group={bot} path="steward-url" mono width="full" className="sm:col-span-2" />
+        <TextSetting group={bot} path="steward-url" width="full" className="sm:col-span-2" />
       </FormSection>
       <FormSection title={access.node("languages").label} columns={1}>
         {unbound.length > 0 ? (

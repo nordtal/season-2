@@ -6,6 +6,8 @@ import { AwardsSettings } from "@/components/steward/settings-topics/awards"
 import { BackupPolicySettings } from "@/components/steward/settings-topics/backup-policy"
 import { BorderSettings } from "@/components/steward/settings-topics/border"
 import { GameplaySettings } from "@/components/steward/settings-topics/gameplay"
+import { LanguagesSettings } from "@/components/steward/settings-topics/languages"
+import { SeasonSettings } from "@/components/steward/settings-topics/season"
 import { PrestigeSettings } from "@/components/steward/settings-topics/prestige"
 import { PaymentSettings } from "@/components/steward/settings-topics/payments"
 import { WorldsSettings } from "@/components/steward/settings-topics/worlds"
@@ -16,6 +18,15 @@ import { useSettingGroup } from "@/lib/use-setting-group"
 
 afterEach(resetTopics)
 
+it("shows English as the network default without a language selector", async () => {
+  backend()
+  draw(<LanguagesSettings title="Languages" />)
+
+  expect(await screen.findByText("English is the network default.")).toBeTruthy()
+  expect(screen.queryByRole("combobox", { name: "Default language" })).toBeNull()
+  expect(await screen.findByLabelText("Default time zone")).toBeTruthy()
+})
+
 describe("the Gameplay topic", { timeout: 15_000 }, () => {
   it("marks a changed value, counts it in the one SaveBar and saves it to its own group with Ctrl+S", async () => {
     const puts = backend()
@@ -23,11 +34,11 @@ describe("the Gameplay topic", { timeout: 15_000 }, () => {
 
     const penalty = await screen.findByLabelText("Death penalty")
     expect(screen.queryByText("Applies on save")).toBeNull()
-    expect(screen.queryByLabelText("Changed")).toBeNull()
+    expect(screen.queryByLabelText("Unsaved change")).toBeNull()
     fireEvent.change(penalty, { target: { value: "8" } })
     fireEvent.change(screen.getByLabelText("Top speed"), { target: { value: "40" } })
 
-    expect(screen.getAllByLabelText("Changed")).toHaveLength(2)
+    expect(screen.getAllByLabelText("Unsaved change")).toHaveLength(2)
     expect(screen.getByText("2 changed")).toBeTruthy()
 
     fireEvent.keyDown(window, { key: "s", ctrlKey: true })
@@ -76,7 +87,7 @@ describe("the Gameplay topic", { timeout: 15_000 }, () => {
     draw(<GameplaySettings title="Gameplay" />)
 
     expect(await screen.findByText("minecraft:lava")).toBeTruthy()
-    const causes = screen.getByLabelText("Listed death causes")
+    const causes = screen.getByRole("textbox", { name: "Listed death causes" })
     fireEvent.change(causes, { target: { value: "minecraft:fall" } })
     fireEvent.keyDown(causes, { key: "Enter" })
     expect(screen.getByText("minecraft:fall")).toBeTruthy()
@@ -467,5 +478,77 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
     fireEvent.change(admin, { target: { value: "not-hex" } })
     expect(admin.getAttribute("aria-invalid")).toBe("true")
     expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
+  })
+})
+
+describe("the Season topic", () => {
+  it("distinguishes a saved override from an edit and a pending reset", async () => {
+    const puts = backend({ held: { "network/players": { "max-players": 24 } } })
+    draw(<SeasonSettings title="Season" />)
+
+    const count = await screen.findByLabelText("Max players")
+    const field = count.closest<HTMLElement>('[data-slot="field"]')!
+    expect(within(field).getByText("Saved override")).toBeTruthy()
+    expect(within(field).queryByLabelText("Unsaved change")).toBeNull()
+
+    fireEvent.change(count, { target: { value: "30" } })
+    expect(within(field).getByLabelText("Unsaved change")).toBeTruthy()
+    expect(within(field).getByText("Saved value 24")).toBeTruthy()
+    fireEvent.click(within(field).getByRole("button", { name: "Discard edit to Max players" }))
+    expect(count).toHaveProperty("value", "24")
+    expect(document.activeElement).toBe(count)
+
+    fireEvent.click(within(field).getByRole("button", { name: /to its default$/ }))
+    expect(within(field).getByText("Default on save")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(puts[0]).toEqual({
+      group: "network/players",
+      body: {
+        revision: "r1",
+        changes: { "max-players": { reset: settingGroup("network/players").defaults["max-players"] } },
+      },
+    })
+  })
+
+  it("retains a reset of an override equal to the default after a failed save", async () => {
+    const id = "network/players"
+    const fallback = settingGroup(id).defaults["max-players"]
+    if (typeof fallback !== "number") throw new Error("Expected a numeric player limit")
+    const puts = backend({
+      held: { [id]: { "max-players": fallback } },
+      putResponse: () => json({}, 503),
+    })
+    draw(<SeasonSettings title="Season" />)
+
+    const count = await screen.findByLabelText("Max players")
+    const field = count.closest<HTMLElement>('[data-slot="field"]')!
+    expect(within(field).getByText("Saved override")).toBeTruthy()
+    fireEvent.click(within(field).getByRole("button", { name: /to its default$/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(puts).toHaveLength(1))
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", false))
+    expect(within(field).getByText("Default on save")).toBeTruthy()
+    expect(count).toHaveProperty("value", String(fallback))
+  })
+
+  it("keeps every command fully readable and reports a duplicate", async () => {
+    backend({ held: { "network/players": { "command-allowlist": ["a-long-command"] } } })
+    draw(<SeasonSettings title="Season" />)
+
+    const input = await screen.findByPlaceholderText("New entry")
+    const list = screen.getByRole("list", { name: /allowlist/i })
+    expect(within(list).getByText("a-long-command").classList.contains("truncate")).toBe(false)
+    fireEvent.change(input, { target: { value: "/A-LONG-COMMAND" } })
+    fireEvent.keyDown(input, { key: "Enter" })
+    expect(screen.getByText("This entry is already listed.")).toBeTruthy()
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1)
+    fireEvent.change(input, { target: { value: "another-command" } })
+    fireEvent.keyDown(input, { key: "Enter" })
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2)
+    fireEvent.click(within(list).getByRole("button", { name: "Remove a-long-command" }))
+    expect(document.activeElement).toBe(input)
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1)
   })
 })

@@ -3044,6 +3044,10 @@ export type TextArgs = {
     world: Arg["text"]
   }
   "steward.settings-kit.bunq-polling": Record<string, never>
+  "steward.settings-kit.default-on-save": Record<string, never>
+  "steward.settings-kit.discard-edit": {
+    setting: Arg["text"]
+  }
   "steward.settings-kit.discord-bind": {
     language: Arg["text"]
   }
@@ -3076,10 +3080,15 @@ export type TextArgs = {
   "steward.settings-kit.duplicate": {
     name: Arg["text"]
   }
+  "steward.settings-kit.duplicate-entry": Record<string, never>
+  "steward.settings-kit.english-default": Record<string, never>
   "steward.settings-kit.environment": Record<string, never>
   "steward.settings-kit.environment-agent": Record<string, never>
   "steward.settings-kit.environment-bunq": Record<string, never>
   "steward.settings-kit.environment-port": Record<string, never>
+  "steward.settings-kit.field-actions": {
+    setting: Arg["text"]
+  }
   "steward.settings-kit.gameplay-add-board": Record<string, never>
   "steward.settings-kit.gameplay-board-at": {
     world: Arg["text"]
@@ -3126,6 +3135,7 @@ export type TextArgs = {
   "steward.settings-kit.not-published": {
     service: Arg["text"]
   }
+  "steward.settings-kit.onboarding-language-choice": Record<string, never>
   "steward.settings-kit.plan-corner": {
     index: Arg["number"]
     area: Arg["text"]
@@ -3154,6 +3164,10 @@ export type TextArgs = {
     service: Arg["text"]
   }
   "steward.settings-kit.row-actions": Record<string, never>
+  "steward.settings-kit.saved-override": Record<string, never>
+  "steward.settings-kit.saved-value": {
+    value: Arg["text"]
+  }
   "steward.settings-kit.season-players": Record<string, never>
   "steward.settings-kit.season-section": Record<string, never>
   "steward.settings-kit.secret-agent": Record<string, never>
@@ -3223,6 +3237,7 @@ export type TextArgs = {
   "steward.settings-kit.unit-seconds": Record<string, never>
   "steward.settings-kit.unit-ticks": Record<string, never>
   "steward.settings-kit.unit-weeks": Record<string, never>
+  "steward.settings-kit.unsaved-change": Record<string, never>
   "steward.settings-kit.wheel-new-prize": Record<string, never>
   "steward.settings-kit.wheel-no-blocks": Record<string, never>
   "steward.settings-kit.wheel-no-prizes": Record<string, never>

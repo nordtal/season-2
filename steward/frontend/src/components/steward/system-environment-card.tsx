@@ -32,15 +32,15 @@ export function SystemEnvironmentCard() {
               <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="flex flex-col gap-0.5">
                   <dt className="text-caption text-muted-foreground">{t("steward.settings-kit.environment-port")}</dt>
-                  <dd className="font-mono text-label text-foreground tnum">{env.port}</dd>
+                  <dd className="text-label text-foreground tnum">{env.port}</dd>
                 </div>
                 <div className="flex flex-col gap-0.5">
                   <dt className="text-caption text-muted-foreground">{t("steward.settings-kit.environment-agent")}</dt>
-                  <dd className="truncate font-mono text-label text-foreground">{env.agentUrl}</dd>
+                  <dd className="truncate text-label text-foreground">{env.agentUrl}</dd>
                 </div>
                 <div className="flex flex-col gap-0.5">
                   <dt className="text-caption text-muted-foreground">{t("steward.settings-kit.environment-bunq")}</dt>
-                  <dd className="truncate font-mono text-label text-foreground">{env.bunqUrl}</dd>
+                  <dd className="truncate text-label text-foreground">{env.bunqUrl}</dd>
                 </div>
               </dl>
               <div className="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-border pt-3 sm:grid-cols-2">

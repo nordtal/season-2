@@ -121,6 +121,15 @@ export function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
+/** A reset records the default the user saw so the server can refuse if that default changes. */
+export function isSettingReset(edit: Json): edit is { reset: Json } {
+  return isJsonObject(edit) && Object.hasOwn(edit, "reset") && Object.keys(edit).length === 1
+}
+
+export function settingEditValue(edit: Json): Json {
+  return isSettingReset(edit) ? edit.reset : edit
+}
+
 /** The values a group's document holds, typed as its schema names them. A value the document lacks is its default. */
 export function valuesOf(group: SettingGroup, document: ConfigDocument): JsonObject {
   const values: JsonObject = structuredClone(group.defaults)

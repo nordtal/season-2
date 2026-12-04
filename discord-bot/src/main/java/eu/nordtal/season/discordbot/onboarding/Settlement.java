@@ -1,5 +1,6 @@
 package eu.nordtal.season.discordbot.onboarding;
 
+import eu.nordtal.season.common.language.Locales;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -54,14 +55,13 @@ record Settlement(Set<String> add, Set<String> remove, List<Change> record) {
         }
         if (choices.ready(Choices.Kind.LANGUAGE, idOf)) {
             manage(choices, Choices.Kind.LANGUAGE, idOf, managed);
-            final Optional<Choices.Choice> language = kept(
-                            choices, Choices.Kind.LANGUAGE, idOf, holding, chosen, recorded.language())
-                    .or(() -> country.flatMap(choice -> choices.byValue(Choices.Kind.LANGUAGE, choice.language())));
+            final Optional<Choices.Choice> selected =
+                    choices.among(Choices.Kind.LANGUAGE, chosen, idOf).stream().findFirst();
+            final Optional<Choices.Choice> language = selected.or(() -> recordedLanguage(choices, recorded))
+                    .or(() -> country.flatMap(_ -> choices.byValue(Choices.Kind.LANGUAGE, Locales.DEFAULT_TAG)));
             language.flatMap(choice -> idOf.apply(choice.key())).ifPresent(target::add);
-            final String tag = language.map(Choices.Choice::value).orElse(null);
-            if (!Objects.equals(tag, recorded.language())) {
-                changes.add(new Change(Choices.Kind.LANGUAGE, tag));
-            }
+            selected.filter(choice -> !choice.value().equals(recorded.language()))
+                    .ifPresent(choice -> changes.add(new Change(Choices.Kind.LANGUAGE, choice.value())));
         }
         if (lock != null) {
             managed.add(lock);
@@ -74,6 +74,12 @@ record Settlement(Set<String> add, Set<String> remove, List<Change> record) {
         managed.retainAll(held);
         managed.removeAll(target);
         return new Settlement(Set.copyOf(add), Set.copyOf(managed), List.copyOf(changes));
+    }
+
+    static Optional<Choices.Choice> recordedLanguage(final Choices choices, final Records.Recorded recorded) {
+        return Optional.ofNullable(recorded.language())
+                .map(tag -> Locales.tag(Locales.parse(tag)))
+                .flatMap(tag -> choices.byValue(Choices.Kind.LANGUAGE, tag));
     }
 
     private static Optional<Choices.Choice> kept(

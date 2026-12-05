@@ -13,11 +13,10 @@ public interface QueueSpec {
 
     /** The seconds between two players let onto {@code smp}. */
     @Order(1)
-    @Name("SMP interval")
+    @Name("Delay between admissions to SMP")
     @Key("smp-interval-seconds")
+    @Explain("A short delay can cause lag when many players return. A long delay makes players wait longer.")
     @Positive
-    @Explain("One player goes onto the SMP per interval; too low and a full return lags the server, too high and the"
-            + " last one waits long.")
     default int smpIntervalSeconds() {
         return 3;
     }

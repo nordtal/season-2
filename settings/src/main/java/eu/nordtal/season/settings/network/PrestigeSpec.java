@@ -19,7 +19,7 @@ public interface PrestigeSpec {
 
     /** Overrides every tier below. It is no fourteenth tier. */
     @Order(1)
-    @Name("Admin")
+    @Name("Admin prestige colour")
     @Key("admin")
     @NoExplanationNeeded
     @Refers(Refers.To.COLOUR)

@@ -4,6 +4,7 @@ import eu.nordtal.season.settings.Position;
 import eu.nordtal.season.settings.rule.Positive;
 import eu.nordtal.season.spec.Specs;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
+import eu.nordtal.season.spec.annotation.Help;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
@@ -16,10 +17,10 @@ public interface BorderSpec {
 
     /** The vanilla border of Nordtal while no overworld region of the custom border is open. */
     @Order(5)
-    @Name("Border diameter before the start")
+    @Name("Starting Overworld border diameter")
     @Key("start-border-diameter")
+    @Help("This is the vanilla diameter when the custom border is off. When the custom border is active, the fixed outer limit applies.")
     @Positive
-    @NoExplanationNeeded
     default int startBorderDiameter() {
         return 20;
     }

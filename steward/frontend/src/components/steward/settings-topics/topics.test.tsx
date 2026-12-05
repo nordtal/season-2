@@ -36,7 +36,7 @@ describe("the Gameplay topic", { timeout: 15_000 }, () => {
     const puts = backend()
     draw(<GameplaySettings title="Gameplay" />)
 
-    const penalty = await screen.findByLabelText("Death penalty")
+    const penalty = await screen.findByLabelText("Default death penalty")
     expect(screen.queryByText("Applies on save")).toBeNull()
     expect(screen.queryByLabelText("Unsaved change")).toBeNull()
     fireEvent.change(penalty, { target: { value: "8" } })
@@ -63,7 +63,7 @@ describe("the Gameplay topic", { timeout: 15_000 }, () => {
     backend()
     draw(<GameplaySettings title="Gameplay" />)
 
-    const penalty = await screen.findByLabelText("Death penalty")
+    const penalty = await screen.findByLabelText("Default death penalty")
     fireEvent.change(penalty, { target: { value: "" } })
 
     expect(penalty.getAttribute("aria-invalid")).toBe("true")
@@ -91,7 +91,7 @@ describe("the Gameplay topic", { timeout: 15_000 }, () => {
     draw(<GameplaySettings title="Gameplay" />)
 
     expect(await screen.findByText("minecraft:lava")).toBeTruthy()
-    const causes = screen.getByRole("textbox", { name: "Listed death causes" })
+    const causes = screen.getByRole("textbox", { name: "Death causes with a different penalty" })
     fireEvent.change(causes, { target: { value: "minecraft:fall" } })
     fireEvent.keyDown(causes, { key: "Enter" })
     expect(screen.getByText("minecraft:fall")).toBeTruthy()
@@ -115,7 +115,7 @@ describe("the Gameplay topic", { timeout: 15_000 }, () => {
     })
     draw(<GameplaySettings title="Gameplay" />)
 
-    const penalty = await screen.findByLabelText("Death penalty")
+    const penalty = await screen.findByLabelText("Default death penalty")
     fireEvent.change(penalty, { target: { value: "8" } })
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
@@ -161,7 +161,7 @@ describe("the Gameplay topic", { timeout: 15_000 }, () => {
     backend()
     draw(<GameplaySettings title="Gameplay" />)
 
-    const penalty = await screen.findByLabelText("Death penalty")
+    const penalty = await screen.findByLabelText("Default death penalty")
     fireEvent.change(screen.getByLabelText("Top speed"), { target: { value: "40" } })
     fireEvent.change(penalty, { target: { value: "" } })
     expect(penalty).toHaveProperty("value", "")
@@ -442,7 +442,7 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
     draw(<PaymentSettings title="Prices" />)
 
     expect(await screen.findByText("Changing 'days' on an entry retires that tier.")).toBeTruthy()
-    const table = screen.getByRole("table", { name: "Tiers" })
+    const table = screen.getByRole("table", { name: "Access tiers" })
     const tierPrices = within(table).getAllByRole("textbox", { name: "Price" })
     expect(tierPrices).toHaveLength(3)
     expect(tierPrices[0]).toHaveProperty("value", "3.00")
@@ -460,7 +460,7 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
     backend()
     draw(<PaymentSettings title="Prices" />)
 
-    const table = await screen.findByRole("table", { name: "Tiers" })
+    const table = await screen.findByRole("table", { name: "Access tiers" })
     const durations = () => within(table).getAllByRole("textbox", { name: "Duration (days)" }).map(asInput)
     const remove = within(table).getByRole("button", { name: "Remove 90 days" })
     fireEvent.focus(remove)
@@ -478,7 +478,7 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
     const puts = backend()
     draw(<PaymentSettings title="Prices" />)
 
-    const table = await screen.findByRole("table", { name: "Tiers" })
+    const table = await screen.findByRole("table", { name: "Access tiers" })
     expect(within(table).queryByRole("button", { name: /^move/i })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Add" }))
     const durations = () => within(table).getAllByRole("textbox", { name: "Duration (days)" }).map(asInput)
@@ -535,7 +535,7 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
     expect(screen.getAllByLabelText("Hours")).toHaveLength(13)
     expect(screen.getAllByLabelText("Colour")).toHaveLength(13)
 
-    const admin = screen.getByLabelText("Admin")
+    const admin = screen.getByLabelText("Admin prestige colour")
     fireEvent.change(admin, { target: { value: "not-hex" } })
     expect(admin.getAttribute("aria-invalid")).toBe("true")
     expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
@@ -547,7 +547,7 @@ describe("the Season topic", () => {
     const puts = backend({ held: { "network/players": { "max-players": 24 } } })
     draw(<SeasonSettings title="Season" />)
 
-    const count = await screen.findByLabelText("Max players")
+    const count = await screen.findByLabelText("Maximum players")
     const field = count.closest<HTMLElement>('[data-slot="field"]')!
     expect(within(field).getByText("Saved override")).toBeTruthy()
     expect(within(field).queryByLabelText("Unsaved change")).toBeNull()
@@ -555,7 +555,7 @@ describe("the Season topic", () => {
     fireEvent.change(count, { target: { value: "30" } })
     expect(within(field).getByLabelText("Unsaved change")).toBeTruthy()
     expect(within(field).getByText("Saved value 24")).toBeTruthy()
-    fireEvent.click(within(field).getByRole("button", { name: "Discard edit to Max players" }))
+    fireEvent.click(within(field).getByRole("button", { name: "Discard edit to Maximum players" }))
     expect(count).toHaveProperty("value", "24")
     expect(document.activeElement).toBe(count)
 
@@ -582,7 +582,7 @@ describe("the Season topic", () => {
     })
     draw(<SeasonSettings title="Season" />)
 
-    const count = await screen.findByLabelText("Max players")
+    const count = await screen.findByLabelText("Maximum players")
     const field = count.closest<HTMLElement>('[data-slot="field"]')!
     expect(within(field).getByText("Saved override")).toBeTruthy()
     fireEvent.click(within(field).getByRole("button", { name: /to its default$/ }))
@@ -603,7 +603,7 @@ describe("the Season topic", () => {
     draw(<SeasonSettings title="Season" />)
     const input = await screen.findByPlaceholderText("New entry")
     expect(input).toHaveProperty("value", "unfinished")
-    fireEvent.change(screen.getByLabelText("Max players"), { target: { value: "42" } })
+    fireEvent.change(screen.getByLabelText("Maximum players"), { target: { value: "42" } })
     expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
     fireEvent.click(within(savebar()).getByRole("button", { name: "Discard" }))
     await waitFor(() => expect(input).toHaveProperty("value", ""))
@@ -616,7 +616,7 @@ describe("the Season topic", () => {
     fireEvent.change(input, { target: { value: "spawn" } })
     fireEvent.keyDown(input, { key: "Enter" })
     expect(screen.getByText("This entry is already listed.")).toBeTruthy()
-    fireEvent.change(screen.getByLabelText("Max players"), { target: { value: "42" } })
+    fireEvent.change(screen.getByLabelText("Maximum players"), { target: { value: "42" } })
     fireEvent.click(within(savebar()).getByRole("button", { name: "Discard" }))
     await waitFor(() => expect(input).toHaveProperty("value", ""))
     expect(screen.queryByText("This entry is already listed.")).toBeNull()

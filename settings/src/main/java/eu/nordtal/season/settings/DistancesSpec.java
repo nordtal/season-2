@@ -1,9 +1,9 @@
 package eu.nordtal.season.settings;
 
 import eu.nordtal.season.spec.annotation.ConfigSpec;
+import eu.nordtal.season.spec.annotation.Help;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
-import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
 import eu.nordtal.season.spec.annotation.Order;
 
 /** The {@code distances} group: how far around a player a Paper server sends and simulates every world. */
@@ -14,7 +14,7 @@ public interface DistancesSpec {
     @Order(1)
     @Name("View distance")
     @Key("view-distance")
-    @NoExplanationNeeded
+    @Help("How far from a player the server sends terrain. Use 0 for the server default.")
     default int viewDistance() {
         return 0;
     }
@@ -23,7 +23,7 @@ public interface DistancesSpec {
     @Order(2)
     @Name("Simulation distance")
     @Key("simulation-distance")
-    @NoExplanationNeeded
+    @Help("How far from a player the server runs block and entity updates. Use 0 for the server default.")
     default int simulationDistance() {
         return 0;
     }

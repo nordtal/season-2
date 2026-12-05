@@ -95,10 +95,10 @@ describe("useSettingGroup", () => {
 
     act(() => result.current.set("death-penalty", -1))
 
-    expect(result.current.errorAt("death-penalty")).toBe("Death penalty must not be negative.")
+    expect(result.current.errorAt("death-penalty")).toBe("Default death penalty must not be negative.")
     const bar = combined([result.current])
     expect(bar.errorField).toBe(`${ID}:death-penalty`)
-    expect(bar.error).toBe("Death penalty must not be negative.")
+    expect(bar.error).toBe("Default death penalty must not be negative.")
   })
 
   it("puts a refused save's rule on the field it names until the draft changes", async () => {

@@ -77,7 +77,7 @@ describe("ConflictReview", () => {
     const review = await screen.findByRole("button", { name: "Review conflict" })
     expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
     fireEvent.click(review)
-    const item = await screen.findByRole("region", { name: "Mining time factor" })
+    const item = await screen.findByRole("region", { name: "Mining time multiplier" })
     expect(item.textContent).toContain("0.25")
     expect(item.textContent).toContain("0.5")
     fireEvent.click(screen.getByRole("button", { name: "Apply my draft" }))
@@ -116,7 +116,7 @@ describe("ConflictReview", () => {
     fireEvent.click(save)
 
     fireEvent.click(await screen.findByRole("button", { name: "Review conflict" }))
-    const item = await screen.findByRole("region", { name: "Mining time factor" })
+    const item = await screen.findByRole("region", { name: "Mining time multiplier" })
     expect(item.textContent).toContain("0.25")
     expect(item.textContent).toContain("0.5")
   })

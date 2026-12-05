@@ -6,6 +6,7 @@ import eu.nordtal.season.settings.rule.Entries;
 import eu.nordtal.season.settings.rule.NotNegative;
 import eu.nordtal.season.settings.rule.Positive;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
+import eu.nordtal.season.spec.annotation.Explain;
 import eu.nordtal.season.spec.annotation.Help;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
@@ -18,10 +19,10 @@ import java.util.List;
 public interface RailsSpec {
 
     @Order(1)
-    @Name("Acceleration")
+    @Name("Minecart acceleration")
     @Key("acceleration")
+    @Help("Also sets how quickly a minecart brakes for an upcoming stop.")
     @Positive
-    @Help("How fast a minecart speeds up, and how fast it brakes for a stop ahead.")
     default double acceleration() {
         return 6.0;
     }
@@ -36,19 +37,19 @@ public interface RailsSpec {
     }
 
     @Order(3)
-    @Name("Station width")
+    @Name("Station menu exclusion distance")
     @Key("station-width")
+    @Help("The ride menu omits a station within this distance along the track.")
     @NotNegative
-    @Help("A station this close along the rails is left out of the ride menu: the rider is already there.")
     default int stationWidth() {
         return 3;
     }
 
     @Order(4)
-    @Name("Switch before a junction")
+    @Name("Junction switch distance")
     @Key("junction-switch")
+    @Help("A minecart switches a junction that is set the wrong way at this distance before it reaches it.")
     @Between(least = 2, most = 16)
-    @Help("How far before a junction set the wrong way a minecart switches it.")
     default int junctionSwitch() {
         return 4;
     }
@@ -68,7 +69,7 @@ public interface RailsSpec {
     @Key("spawn-station")
     @Position(Position.Shape.BLOCK)
     @Entries(most = 1)
-    @Help("The block of the spawn station, which the plugin places and keeps there. Leave it empty for none.")
+    @Explain("The block of the spawn station, which the plugin places and keeps there. Leave it empty for none.")
     default List<StationBlockSpec> spawnStation() {
         return List.of();
     }

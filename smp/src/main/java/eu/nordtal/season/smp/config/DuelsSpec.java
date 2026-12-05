@@ -4,7 +4,7 @@ import eu.nordtal.season.settings.Position;
 import eu.nordtal.season.settings.rule.Entries;
 import eu.nordtal.season.settings.rule.Required;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
-import eu.nordtal.season.spec.annotation.Help;
+import eu.nordtal.season.spec.annotation.Explain;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
@@ -21,7 +21,7 @@ public interface DuelsSpec {
     @Order(21)
     @Name("Negotiation area")
     @Key("negotiation-area")
-    @Help("Two players standing here agree on a kit. Nobody else may step on while they do or while they fight.")
+    @Explain("Two players standing here agree on a kit. Nobody else may step on while they do or while they fight.")
     default List<DuelAreaSpec> negotiationArea() {
         return DefaultSmp.DUEL_NEGOTIATION_AREA;
     }
@@ -29,7 +29,7 @@ public interface DuelsSpec {
     @Order(22)
     @Name("Arena")
     @Key("arena")
-    @Help("Saved before each duel and restored after it. Fighters may break and place blocks inside it.")
+    @Explain("Saved before each duel and restored after it. Fighters may break and place blocks inside it.")
     default List<DuelAreaSpec> arena() {
         return DefaultSmp.DUEL_ARENA;
     }
@@ -56,7 +56,7 @@ public interface DuelsSpec {
     @Name("Exit")
     @Key("exit")
     @Position(Position.Shape.SPOT)
-    @Help("Where both fighters stand after the duel. Put it beside the negotiation area, not on it.")
+    @Explain("Where both fighters stand after the duel. Put it beside the negotiation area, not on it.")
     default SpotSpec exit() {
         return DefaultSmp.DUEL_EXIT;
     }
@@ -67,7 +67,7 @@ public interface DuelsSpec {
     @Key("duel-kits")
     @Required
     @Entries(most = 4)
-    @Help("One to four kits: the kit dialog shows a tile for each.")
+    @Explain("One to four kits: the kit dialog shows a tile for each.")
     default List<DuelKitSpec> duelKits() {
         return DefaultSmp.DUEL_KITS;
     }

@@ -45,10 +45,8 @@ public interface WorldsSpec {
     @Order(5)
     @Name("Extra worlds")
     @Key("extra-worlds")
+    @Explain("At the next start, the server creates any missing world from Nordtal's seed. Players enter by command.")
     @Unique
-    @Explain("Each name loads that world from its folder at the next start, or creates a new one from Nordtal's seed"
-            + " when the folder is missing. Only a command takes a player there, and its portals lead where"
-            + " Nordtal's do.")
     default List<String> extraWorlds() {
         return List.of();
     }
@@ -56,7 +54,7 @@ public interface WorldsSpec {
     @Order(14)
     @Name("Required data packs")
     @Key("required-datapacks")
-    @Explain("Start-up fails if these data packs are not installed.")
+    @Explain("SMP cannot start if a required data pack is missing.")
     default List<String> requiredDatapacks() {
         return List.of("Incendium", "Nullscape", "nordtal");
     }

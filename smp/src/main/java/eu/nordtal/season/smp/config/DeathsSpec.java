@@ -15,7 +15,7 @@ public interface DeathsSpec {
 
     /** The aura a death takes, written without its sign and subtracted at the point of use. */
     @Order(28)
-    @Name("Death penalty")
+    @Name("Default death penalty")
     @Key("death-penalty")
     @NotNegative
     @NoExplanationNeeded
@@ -24,7 +24,7 @@ public interface DeathsSpec {
     }
 
     @Order(29)
-    @Name("Death penalty (listed causes)")
+    @Name("Penalty for these death causes")
     @Key("death-penalty-listed")
     @NotNegative
     @NoExplanationNeeded
@@ -33,7 +33,7 @@ public interface DeathsSpec {
     }
 
     @Order(30)
-    @Name("Listed death causes")
+    @Name("Death causes with a different penalty")
     @Key("death-causes-listed")
     @NoExplanationNeeded
     @Refers(Refers.To.DAMAGE_TYPE)
@@ -53,7 +53,7 @@ public interface DeathsSpec {
 
     /** The hours a grave lasts before it decays, where 0 turns decay off. */
     @Order(44)
-    @Name("Grave max age")
+    @Name("Grave lifetime")
     @Key("grave-max-age-hours")
     @NotNegative
     @NoExplanationNeeded

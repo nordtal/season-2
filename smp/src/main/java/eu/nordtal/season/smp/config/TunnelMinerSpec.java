@@ -15,11 +15,10 @@ public interface TunnelMinerSpec {
     double MAX_TIME_FACTOR = 1.0;
 
     @Order(1)
-    @Name("Mining time factor")
+    @Name("Mining time multiplier")
     @Key("time-factor")
+    @Help("Multiplies the total time to break the blocks in the next tunnel step. Lower values mine faster.")
     @Between(least = MIN_TIME_FACTOR, most = MAX_TIME_FACTOR)
-    @Help(
-            "Multiplies the combined single-block break time of the next tunnel step (0.01 to 1.0). Lower values mine faster.")
     default double timeFactor() {
         return 0.08;
     }

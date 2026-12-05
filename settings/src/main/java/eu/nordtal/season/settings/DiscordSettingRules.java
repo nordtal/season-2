@@ -14,6 +14,8 @@ public final class DiscordSettingRules {
 
     private static final int MAX_ROLE_NAME = 100;
 
+    private static final Pattern ROLE_ID = Pattern.compile("[0-9]{17,20}");
+
     private static final Pattern CUSTOM_EMOJI = Pattern.compile("<a?:[A-Za-z0-9_]{2,32}:[0-9]{1,20}>");
 
     private DiscordSettingRules() {}
@@ -77,9 +79,10 @@ public final class DiscordSettingRules {
             final List<AccessLanguage> languages,
             final Languages network) {
         final Set<String> names = new HashSet<>();
-        requireRoleName("role-names.access", accessRole, names);
-        requireRoleName("role-names.donor", donorRole, names);
-        requireRoleName("role-names.admin", adminRole, names);
+        final Set<String> ids = new HashSet<>();
+        requireRoleReference("role-names.access", accessRole, names, ids);
+        requireRoleReference("role-names.donor", donorRole, names, ids);
+        requireRoleReference("role-names.admin", adminRole, names, ids);
         requireSnowflakeIfSet("channels.admin", adminChannel);
 
         requireTagsOf(network, languages.stream().map(AccessLanguage::tag).toList());
@@ -118,7 +121,7 @@ public final class DiscordSettingRules {
                     "change-language-channel is the choose channel. Locked members see only the choose channel, so the change channel must be another one.");
         }
         final Set<String> names = new HashSet<>();
-        requireRoleName("lock-role", lockRole, names);
+        requireRoleReference("lock-role", lockRole, names, new HashSet<>());
         for (int index = 0; index < countries.size(); index++) {
             final OnboardingCountry country = countries.get(index);
             final String path = "countries[" + index + "]";
@@ -152,6 +155,31 @@ public final class DiscordSettingRules {
         }
         if (emoji.codePoints().anyMatch(point -> Character.isLetterOrDigit(point) || Character.isWhitespace(point))) {
             throw new IllegalArgumentException(key + " must be one emoji, such as a flag, or a server emoji.");
+        }
+    }
+
+    /** Whether a configured role reference is an ID. Named language and region roles never use this rule. */
+    public static boolean isRoleId(final String value) {
+        return ROLE_ID.matcher(value).matches();
+    }
+
+    private static void requireRoleReference(
+            final String key, final @Nullable String value, final Set<String> names, final Set<String> ids) {
+        final String trimmed = value == null ? "" : value.strip();
+        if (!isRoleId(trimmed)) {
+            requireRoleName(key, trimmed, names);
+            return;
+        }
+        if (trimmed.startsWith("0")) {
+            throw new IllegalArgumentException(key + " must be a Discord role ID without leading zeroes.");
+        }
+        try {
+            Long.parseUnsignedLong(trimmed);
+        } catch (final NumberFormatException invalid) {
+            throw new IllegalArgumentException(key + " exceeds the largest Discord role ID.");
+        }
+        if (!ids.add(trimmed)) {
+            throw new IllegalArgumentException(key + " uses the same Discord role ID as another role.");
         }
     }
 

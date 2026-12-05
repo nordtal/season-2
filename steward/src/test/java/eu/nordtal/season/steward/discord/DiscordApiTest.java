@@ -15,6 +15,7 @@ import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.steward.config.WebSpec;
 import eu.nordtal.season.steward.texts.WebTexts;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -93,6 +94,8 @@ class DiscordApiTest {
         assertTrue(reason.contains("discord.guild-id"), reason);
     }
 
+    private static final Instant PUBLISHED = Instant.parse("2026-12-05T00:00:00Z");
+
     private static GuildRoles publishedRoles(final Map<String, List<GuildRole>> lists) {
         return new GuildRoles() {
             @Override
@@ -101,8 +104,8 @@ class DiscordApiTest {
             }
 
             @Override
-            public Optional<List<GuildRole>> roles(final String guildId) {
-                return Optional.ofNullable(lists.get(guildId));
+            public Optional<Catalogue> catalogue(final String guildId) {
+                return Optional.ofNullable(lists.get(guildId)).map(list -> new Catalogue(PUBLISHED, list));
             }
         };
     }
@@ -115,21 +118,23 @@ class DiscordApiTest {
                         publishedRoles(Map.of(
                                 GUILD,
                                 List.of(
-                                        new GuildRole("1", "Admin", 0xE74C3C),
-                                        new GuildRole("2", "Access", 0x2ECC71)))))
+                                        new GuildRole("1", "Admin", 0xE74C3C, false),
+                                        new GuildRole("2", "Access", 0x2ECC71, true)))))
                 .guildRoles();
 
         assertTrue(answer.available());
         assertNull(answer.reason());
+        assertEquals(GUILD, answer.guildId());
+        assertEquals(PUBLISHED, answer.published());
         assertEquals(
                 List.of(
-                        new DiscordApi.RolePick("1", "Admin", 0xE74C3C),
-                        new DiscordApi.RolePick("2", "Access", 0x2ECC71)),
+                        new DiscordApi.RolePick("1", "Admin", 0xE74C3C, false),
+                        new DiscordApi.RolePick("2", "Access", 0x2ECC71, true)),
                 answer.entries());
     }
 
     @Test
-    void unpublishedRolesSaySoAndLeaveTheNamesToBeTyped() {
+    void unpublishedRolesSaySo() {
         final DiscordApi.RoleList answer =
                 new DiscordApi(guild(GUILD), published(Map.of()), publishedRoles(Map.of())).guildRoles();
 

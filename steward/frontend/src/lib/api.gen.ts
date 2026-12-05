@@ -19,6 +19,8 @@ export type GuildList = {
 export type GuildRoleList = {
   available: boolean
   reason?: MessageRef
+  guildId: string
+  published?: string
   entries: GuildRoleEntry[]
 }
 
@@ -940,6 +942,7 @@ export type GuildRoleEntry = {
   id: string
   name: string
   color: number
+  assignable: boolean
 }
 
 export type SecurityKey = {
@@ -1996,6 +1999,7 @@ export type ReferenceKind =
   | "DISCORD_TEXT_CHANNEL"
   | "DISCORD_CATEGORY"
   | "DISCORD_ROLE"
+  | "DISCORD_ROLE_NAME"
   | "DISCORD_USER"
   | "WORLD"
 

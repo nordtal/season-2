@@ -58,7 +58,7 @@ public final class Onboarding extends ListenerAdapter implements Withholding {
     private final JDA jda;
     private final String guildId;
     private final Supplier<GuildLanguages> languages;
-    private final List<GuildRoles.Wanted> fixed;
+    private final Supplier<List<GuildRoles.Wanted>> fixed;
     private final Setting<OnboardingSpec> setting;
     private final GuildRoles roles;
     private final AccessDirectory access;
@@ -100,14 +100,26 @@ public final class Onboarding extends ListenerAdapter implements Withholding {
             final DiscordRenderer messages,
             final StoredDocuments documents,
             final Executor lane) {
-        this(jda, guildId, () -> languages, fixed, setting, roles, access, jdbi, alerts, messages, documents, lane);
+        this(
+                jda,
+                guildId,
+                () -> languages,
+                () -> fixed,
+                setting,
+                roles,
+                access,
+                jdbi,
+                alerts,
+                messages,
+                documents,
+                lane);
     }
 
     public Onboarding(
             final JDA jda,
             final String guildId,
             final Supplier<GuildLanguages> languages,
-            final List<GuildRoles.Wanted> fixed,
+            final Supplier<List<GuildRoles.Wanted>> fixed,
             final Setting<OnboardingSpec> setting,
             final GuildRoles roles,
             final AccessDirectory access,
@@ -119,7 +131,7 @@ public final class Onboarding extends ListenerAdapter implements Withholding {
         this.jda = jda;
         this.guildId = guildId;
         this.languages = languages;
-        this.fixed = List.copyOf(fixed);
+        this.fixed = fixed;
         this.setting = setting;
         this.roles = roles;
         this.access = access;
@@ -168,7 +180,7 @@ public final class Onboarding extends ListenerAdapter implements Withholding {
     }
 
     /** Reloads the onboarding group after a change in Steward. A refused change keeps the loaded values. */
-    public void settingsChanged() {
+    public void settingsChanged(final Runnable afterSweep) {
         lane.execute(() -> {
             final boolean wasLocked = setting.get().lock();
             final String chosenBefore = setting.get().channel();
@@ -176,6 +188,8 @@ public final class Onboarding extends ListenerAdapter implements Withholding {
                 setting.reload();
             } catch (final SettingsException refused) {
                 log.warn("onboarding settings rejected, current values kept: cause={}", refused.getMessage());
+                sweep();
+                afterSweep.run();
                 return;
             }
             choices = Choices.of(languages.get(), setting.get());
@@ -187,6 +201,7 @@ public final class Onboarding extends ListenerAdapter implements Withholding {
                 release();
             }
             sweep();
+            afterSweep.run();
         });
     }
 
@@ -457,7 +472,7 @@ public final class Onboarding extends ListenerAdapter implements Withholding {
 
     /** Returns the fixed roles, then the roles of the choices and the lock role. */
     private List<GuildRoles.Wanted> wanted() {
-        final List<GuildRoles.Wanted> wanted = new ArrayList<>(fixed);
+        final List<GuildRoles.Wanted> wanted = new ArrayList<>(fixed.get());
         wanted.addAll(choices.wanted());
         return wanted;
     }

@@ -163,6 +163,25 @@ try {
   assert.equal(readFileSync(path.join(volumes, NOTES), "utf8"), `${NOTES_TEXT} Saved.\n`)
   await desktop.screenshot({ path: path.join(shots, "settings-1280.png"), fullPage: true, animations: "disabled" })
 
+  await desktop.goto(`${base}/services/discord-bot?tab=settings&file=topic:discord-access`)
+  await desktop.getByText("Discord server 1234").waitFor()
+  await desktop.getByText(/^Roles last seen /).waitFor()
+  const accessRole = desktop.getByRole("button", { name: "Access role", exact: true })
+  await desktop.getByText("Pick this role again to save its Discord ID.").first().waitFor()
+  await accessRole.click()
+  await desktop.getByRole("option", { name: "Access 200000000000000003" }).click()
+  await desktop.getByRole("button", { name: "Save", exact: true }).click()
+  await until("the saved Discord role ID", async () => {
+    const response = await desktop.request.get(`${base}/api/setting-groups/discord-bot/access`)
+    const group = await response.json()
+    return (
+      group.values["role-names"].access === "200000000000000003" && group.overriddenPaths.includes("role-names.access")
+    )
+  })
+  await desktop.reload()
+  await accessRole.waitFor()
+  assert.equal((await accessRole.innerText()).trim(), "Access")
+
   const phone = await browser.newPage({ storageState: state, viewport: { width: 390, height: 844 } })
   await open(phone)
   await expand(phone, "LuckPerms")

@@ -1,3 +1,4 @@
+import { DiscordRoleCatalogue } from "@/components/steward/settings-topics/discord-role-catalogue"
 import { PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { useMemo, useState } from "react"
 
@@ -66,6 +67,7 @@ export function DiscordAccessSettings({ title, focus }: TopicViewProps) {
   return (
     <SettingsWorkspace title={title} groups={[access, bot]} focus={focus}>
       <FormSection title={t("steward.settings-kit.discord-roles")} columns={2}>
+        <DiscordRoleCatalogue />
         <ReferenceSetting group={access} path="role-names.access" width="full" />
         <ReferenceSetting group={access} path="role-names.donor" width="full" />
         <ReferenceSetting group={access} path="role-names.admin" width="full" />

@@ -91,6 +91,40 @@ class BotSettingsTest {
     }
 
     @Test
+    void selectedRoleIdsAndLegacyNamesCanBeMixed() throws Exception {
+        final Map<String, Object> values = access();
+        values.put("role-names.access", "200000000000000003");
+        values.put("role-names.donor", "007");
+
+        final AccessSpec config = taken(values);
+
+        assertAll(
+                () -> assertEquals("200000000000000003", config.roleNames().access()),
+                () -> assertEquals("007", config.roleNames().donor()),
+                () -> assertEquals(
+                        "200000000000000004",
+                        onboarding(Map.of("lock-role", "200000000000000004")).lockRole()));
+    }
+
+    @Test
+    void twoAccessRolesCannotUseTheSameId() {
+        final Map<String, Object> values = access();
+        values.put("role-names.access", "200000000000000003");
+        values.put("role-names.donor", "200000000000000003");
+
+        assertTrue(refused(values).contains("role-names.donor uses the same Discord role ID"));
+    }
+
+    @Test
+    void malformedRoleIdsAreRefusedByPath() {
+        final Map<String, Object> values = access();
+        values.put("role-names.access", "020000000000000003");
+        assertTrue(refused(values).contains("role-names.access"));
+        values.put("role-names.access", "18446744073709551616");
+        assertTrue(refused(values).contains("role-names.access"));
+    }
+
+    @Test
     void anAccessGroupStoredWithRoleIdsStillLoadsWithItsChannels() throws Exception {
         // An installation keeps old rows with role ids at paths that no longer exist, in every language.
         final Map<String, String> english = language("en", 30, 39);

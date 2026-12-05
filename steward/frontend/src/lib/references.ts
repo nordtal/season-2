@@ -63,6 +63,7 @@ const NOT_GAME = new Set<ReferenceKind>([
   "DISCORD_TEXT_CHANNEL",
   "DISCORD_CATEGORY",
   "DISCORD_ROLE",
+  "DISCORD_ROLE_NAME",
   "DISCORD_USER",
 ])
 
@@ -253,7 +254,7 @@ export function guildChoices(
   return { choices, tags: [], tree: false }
 }
 
-export function guildRoleChoices(list: GuildRoleList | undefined): Choices {
+export function guildRoleChoices(list: GuildRoleList | undefined, storeName: boolean): Choices {
   if (!list)
     return {
       choices: [],
@@ -269,7 +270,9 @@ export function guildRoleChoices(list: GuildRoleList | undefined): Choices {
       unavailable: list.reason ? message(list.reason) : t("steward.said.guild-roles-not-listed"),
     }
   return {
-    choices: list.entries.map((entry) => ({ id: entry.name, name: entry.name })),
+    choices: storeName
+      ? Array.from(new Set(list.entries.map((entry) => entry.name)), (name) => ({ id: name, name }))
+      : list.entries.filter((entry) => entry.assignable).map((entry) => ({ id: entry.id, name: entry.name })),
     tags: [],
     tree: false,
   }

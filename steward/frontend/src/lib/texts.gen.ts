@@ -3093,6 +3093,15 @@ export type TextArgs = {
     language: Arg["text"]
   }
   "steward.settings-kit.discord-onboarding-channels": Record<string, never>
+  "steward.settings-kit.discord-role-missing": Record<string, never>
+  "steward.settings-kit.discord-role-observed": {
+    time: Arg["text"]
+  }
+  "steward.settings-kit.discord-role-pick-again": Record<string, never>
+  "steward.settings-kit.discord-role-server": {
+    id: Arg["text"]
+  }
+  "steward.settings-kit.discord-role-unassignable": Record<string, never>
   "steward.settings-kit.discord-roles": Record<string, never>
   "steward.settings-kit.discord-timers": Record<string, never>
   "steward.settings-kit.draft-applied": Record<string, never>

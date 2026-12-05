@@ -1,3 +1,4 @@
+import { DiscordRoleCatalogue } from "@/components/steward/settings-topics/discord-role-catalogue"
 import { PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { useMemo, useState } from "react"
 
@@ -51,6 +52,7 @@ export function DiscordOnboardingSettings({ title, focus }: TopicViewProps) {
       <FormSection title={t("steward.settings-kit.discord-onboarding-channels")} columns={2}>
         <ReferenceSetting group={onboarding} path="channel" width="full" />
         <ReferenceSetting group={onboarding} path="change-language-channel" width="full" />
+        <DiscordRoleCatalogue />
         <SwitchSetting group={onboarding} path="lock" />
         <ReferenceSetting group={onboarding} path="lock-role" width="full" />
       </FormSection>

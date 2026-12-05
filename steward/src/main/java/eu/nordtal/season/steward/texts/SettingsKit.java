@@ -329,6 +329,21 @@ public interface SettingsKit {
     @Name("Discord roles")
     MessageRef discordRoles();
 
+    @Name("Discord role server")
+    MessageRef discordRoleServer(@Arg("id") @Example("100000000000000001") String id);
+
+    @Name("Discord roles last observed")
+    MessageRef discordRoleObserved(@Arg("time") @Example("Dec 5, 2026, 9:15 AM") String time);
+
+    @Name("Pick a legacy Discord role again")
+    MessageRef discordRolePickAgain();
+
+    @Name("Discord role is missing")
+    MessageRef discordRoleMissing();
+
+    @Name("Discord role cannot be assigned")
+    MessageRef discordRoleUnassignable();
+
     @Name("Discord timers")
     MessageRef discordTimers();
 

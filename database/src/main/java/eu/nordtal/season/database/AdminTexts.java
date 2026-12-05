@@ -609,7 +609,7 @@ public interface AdminTexts {
         @Shown({Display.STEWARD, Display.DISCORD_TEXT})
         MessageRef noneAdopted();
 
-        @Name("A role not created")
+        @Name("A role is unavailable")
         MessageRef roleNotCreated(@Arg("name") @Example("Player") String name);
 
         @Name("The lock without its channel")

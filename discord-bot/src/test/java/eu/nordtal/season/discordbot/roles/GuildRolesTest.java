@@ -35,6 +35,11 @@ class GuildRolesTest {
         }
 
         @Override
+        public boolean assignable(final String roleId) {
+            return has(roleId) && !roleId.equals("200000000000000099");
+        }
+
+        @Override
         public List<String> named(final String name) {
             return names.entrySet().stream()
                     .filter(role -> role.getValue().equals(name))
@@ -189,6 +194,63 @@ class GuildRolesTest {
                 () -> assertEquals(
                         JournalAction.ROLE_NOT_CREATED, alerts.getFirst().action()),
                 () -> assertEquals(Optional.of("900"), roles.id(GuildRoles.ACCESS)));
+    }
+
+    @Test
+    void aConfiguredIdTakesPrecedenceOverAnAdoptedRoleAndSurvivesRenaming() {
+        table.store(GuildRoles.ACCESS, "200000000000000010");
+        final Guild guild = new Guild().with("200000000000000010", "Access").with("200000000000000012", "Renamed");
+        final GuildRoles roles = roles();
+
+        roles.resolve(guild, List.of(GuildRoles.Wanted.configured(GuildRoles.ACCESS, "200000000000000012")));
+
+        assertAll(
+                () -> assertEquals(Optional.of("200000000000000012"), roles.id(GuildRoles.ACCESS)),
+                () -> assertEquals(Map.of(GuildRoles.ACCESS, "200000000000000010"), table.all()),
+                () -> assertTrue(guild.created.isEmpty()),
+                () -> assertTrue(alerts.isEmpty()));
+    }
+
+    @Test
+    void aMissingOrUnassignableConfiguredIdNeverFallsBackToANameOrAStoredRole() {
+        table.store(GuildRoles.ACCESS, "200000000000000010");
+        final Guild guild = new Guild()
+                .with("200000000000000010", "Access")
+                .with("200000000000000099", "Managed")
+                .with("200000000000000012", "200000000000000098");
+        final GuildRoles roles = roles();
+
+        roles.resolve(
+                guild,
+                List.of(
+                        GuildRoles.Wanted.configured(GuildRoles.ACCESS, "200000000000000098"),
+                        GuildRoles.Wanted.configured(GuildRoles.LOCK, "200000000000000099")));
+
+        assertAll(
+                () -> assertTrue(roles.id(GuildRoles.ACCESS).isEmpty()),
+                () -> assertTrue(roles.id(GuildRoles.LOCK).isEmpty()),
+                () -> assertEquals(Map.of(GuildRoles.ACCESS, "200000000000000010"), table.all()),
+                () -> assertTrue(guild.created.isEmpty()),
+                () -> assertEquals(
+                        List.of(JournalAction.ROLE_NOT_CREATED, JournalAction.ROLE_NOT_CREATED),
+                        alerts.stream().map(Alert::action).toList()));
+    }
+
+    @Test
+    void aNameManagedRoleDoesNotAdoptAnExplicitlySelectedRole() {
+        final Guild guild = new Guild().with("200000000000000010", "English");
+        final GuildRoles roles = roles();
+        final String language = GuildRoles.language("en");
+
+        roles.resolve(
+                guild,
+                List.of(
+                        new GuildRoles.Wanted(language, "English"),
+                        GuildRoles.Wanted.configured(GuildRoles.ACCESS, "200000000000000010")));
+
+        assertAll(
+                () -> assertEquals(Optional.of("200000000000000010"), roles.id(GuildRoles.ACCESS)),
+                () -> assertEquals(Map.of(language, "900"), table.all()));
     }
 
     @Test

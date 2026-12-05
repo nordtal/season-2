@@ -46,12 +46,12 @@ final class Choices {
 
     private final List<Choice> languages;
     private final List<Choice> countries;
-    private final String lockName;
+    private final String lockReference;
 
-    Choices(final List<Choice> languages, final List<Choice> countries, final String lockName) {
+    Choices(final List<Choice> languages, final List<Choice> countries, final String lockReference) {
         this.languages = List.copyOf(languages);
         this.countries = List.copyOf(countries);
-        this.lockName = lockName;
+        this.lockReference = lockReference;
     }
 
     static Choices of(final GuildLanguages languages, final OnboardingSpec onboarding) {
@@ -86,7 +86,7 @@ final class Choices {
         for (final Kind kind : Kind.values()) {
             of(kind).forEach(choice -> wanted.add(new GuildRoles.Wanted(choice.key(), choice.name())));
         }
-        wanted.add(new GuildRoles.Wanted(GuildRoles.LOCK, lockName));
+        wanted.add(GuildRoles.Wanted.configured(GuildRoles.LOCK, lockReference));
         return wanted;
     }
 

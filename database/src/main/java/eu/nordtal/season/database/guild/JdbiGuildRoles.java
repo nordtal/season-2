@@ -2,6 +2,7 @@ package eu.nordtal.season.database.guild;
 
 import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.database.Jdbis;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,12 +31,13 @@ final class JdbiGuildRoles implements GuildRoles {
     }
 
     @Override
-    public Optional<List<GuildRole>> roles(final String guildId) {
+    public Optional<Catalogue> catalogue(final String guildId) {
         return jdbi.withHandle(handle -> handle.createQuery(
-                        "SELECT roles::text FROM guild_roles WHERE guild_id = :guild")
+                        "SELECT roles::text, published FROM guild_roles WHERE guild_id = :guild")
                 .bind("guild", guildId)
-                .mapTo(String.class)
-                .findOne()
-                .map(list -> List.of(Json.decode(list, GuildRole[].class))));
+                .map((row, _) -> new Catalogue(
+                        row.getObject("published", OffsetDateTime.class).toInstant(),
+                        List.of(Json.decode(row.getString("roles"), GuildRole[].class))))
+                .findOne());
     }
 }

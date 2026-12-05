@@ -304,6 +304,45 @@ replace the jar this way.
 - `console` types into a server from the Run window of IntelliJ. In a terminal,
   `docker compose --env-file deploy/dev.env exec smp console` attaches.
 
+## Worker test stack
+
+The worker builds the local stack with its own image names, Docker project and state under
+`~/teststack`. Run the following in a checkout available as `~/teststack/source`. The workspace's
+`host/worker/README.md` covers HTTPS and the boot service.
+
+```bash
+./deploy/test-stack build
+./deploy/test-stack start
+./deploy/test-stack reset nordtal-test
+```
+
+`build` runs the local Gradle build and installs the jars. `start` reuses the images and loads the
+fixtures into a fresh database. `reset` deletes the project's named volumes, including the worlds
+and database, and loads fresh fixtures. It keeps the built plugins and private integration files.
+The fixtures include linked and unlinked players, access periods, every payment request status,
+completed and failed runs, Journal entries and a database dump that Steward can download. The fixture
+expiry dates move with each reset.
+
+The default stack has no Discord sign-in. Put each integration's variables in its own mode-600
+file under `~/teststack/integrations` using one unquoted `NAME=value` per line. Install each file
+with a rename once complete. The worker's timer applies changes within a minute. To apply a change
+manually, run `./deploy/test-stack sync`.
+
+| File               | Variables                                                                                                                                           |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `discord.env`      | `NORDTAL_BOT_TOKEN`, `STEWARD_DISCORD_CLIENT_ID`, `NORDTAL_STEWARD_WEB_DISCORD_CLIENT_SECRET`, `NORDTAL_ACCESS_GUILD_ID`, `STEWARD_ROOT_DISCORD_ID` |
+| `bunq.env`         | `NORDTAL_STEWARD_BUNQ_API_KEY`, `NORDTAL_STEWARD_BUNQ_ACCOUNT_ID`                                                                                   |
+| `google-drive.env` | `NORDTAL_STEWARD_WEB_GOOGLE_DRIVE_CLIENT_ID`, `NORDTAL_STEWARD_WEB_GOOGLE_DRIVE_CLIENT_SECRET`                                                      |
+
+- Invite the bot from the test Discord application to the test server. Add `/auth/callback` to the
+  Steward HTTPS origin for the Discord OAuth redirect URI. Sign in with the configured root
+  Discord account to claim the empty admin tree.
+- Use a bunq sandbox key and the numeric ID of its monetary account.
+- Create the Google OAuth client in a separate test Google Cloud project and enable the Drive API.
+  Use the Steward HTTPS origin followed by `/api/backup-destinations/google/callback` as its
+  redirect URI. Connect a test Google account from Steward's Backups page. Steward creates the
+  folder for that account. Choose the account as the destination for stack backups.
+
 ## Stopping and the standbys
 
 ```bash

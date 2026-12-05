@@ -45,12 +45,14 @@ public final class BunqGateway {
 
     private final String apiKey;
     private final Path contextPath;
+    private final ApiEnvironmentType environment;
     private final long accountId;
     private final boolean configured;
 
     private boolean contextLoaded;
 
-    public BunqGateway(final String apiKey, final String accountId, final Path contextPath) {
+    public BunqGateway(
+            final String apiKey, final String accountId, final Path contextPath, final ApiEnvironmentType environment) {
         final boolean key = !apiKey.isBlank();
         final boolean account = !accountId.isBlank();
         if (key != account) {
@@ -59,6 +61,7 @@ public final class BunqGateway {
                     + (key ? "key" : "account id") + " is set.");
         }
         this.apiKey = apiKey.trim();
+        this.environment = environment;
         this.contextPath = Objects.requireNonNull(contextPath, "contextPath");
         this.configured = key;
         this.accountId = configured ? parseAccount(accountId) : 0L;
@@ -260,13 +263,17 @@ public final class BunqGateway {
             return;
         }
         if (Files.notExists(contextPath)) {
-            final ApiContext context = ApiContext.create(ApiEnvironmentType.PRODUCTION, apiKey, DEVICE_DESCRIPTION);
+            final ApiContext context = ApiContext.create(environment, apiKey, DEVICE_DESCRIPTION);
             createParentDirectory(contextPath);
             context.save(contextPath.toString());
             BunqContext.loadApiContext(context);
             log.info("bunq api context created: path={}", contextPath);
         } else {
-            BunqContext.loadApiContext(ApiContext.restore(contextPath.toString()));
+            final ApiContext context = ApiContext.restore(contextPath.toString());
+            if (context.getEnvironmentType() != environment) {
+                throw new IllegalStateException("The saved bunq context belongs to a different environment.");
+            }
+            BunqContext.loadApiContext(context);
             log.info("bunq api context restored: path={}", contextPath);
         }
         contextLoaded = true;

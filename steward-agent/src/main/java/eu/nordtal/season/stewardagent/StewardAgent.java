@@ -300,7 +300,8 @@ public final class StewardAgent {
                 docker,
                 new Containers(docker, compose.projectName(), compose::hashes, new LocalJars(paths.volumesRoot())::of),
                 topology,
-                compose);
+                compose,
+                Boolean.parseBoolean(server.setting("SHARED_DOCKER", "false")));
         return new Runner(
                 runs.get(),
                 backup::get,

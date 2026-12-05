@@ -33,7 +33,8 @@ class ComposeRefusesItselfTest {
                 new eu.nordtal.season.stewardagent.docker.Containers(docker, "nordtal-s2"),
                 new eu.nordtal.season.stewardagent.topology.ComposeTopology(
                         compose::definitions, "/backup-sources", java.time.Clock.systemUTC()),
-                compose);
+                compose,
+                false);
 
         for (final var result : List.of(stack.recreate(Compose.SELF), stack.deploy(Compose.SELF))) {
             assertFalse(result.triggered(), result.message());

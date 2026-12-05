@@ -197,32 +197,42 @@ public final class AnnouncementBook {
         return change(id, document, channels, null).isPresent();
     }
 
-    /** Updates the expected draft and returns the revision written by this operation. */
+    /**
+     * Writes a new author revision of the document and returns it.
+     * It never asks the bot for anything, so a scheduled or sent announcement keeps its approved delivery.
+     *
+     * @param channels the new channels, which only an unscheduled draft accepts, or null to keep them
+     * @return empty when absent, changed since {@code expected}, or given channels while scheduled or sent
+     */
     public Optional<Instant> change(
             final long id,
             final Document document,
-            final Map<String, String> channels,
+            final @Nullable Map<String, String> channels,
             final @Nullable Instant expected) {
         return jdbi.inTransaction(handle -> {
             LayoutImages.requireStored(handle, document);
             final Optional<Timestamp> changed = handle.createQuery("""
                             UPDATE announcement SET document = CAST(:document AS jsonb),
                                 changed = greatest(clock_timestamp(), changed + interval '1 microsecond')
-                            WHERE id = :id AND sent IS NULL AND scheduled_at IS NULL
+                            WHERE id = :id
+                                AND (:keepChannels OR (sent IS NULL AND scheduled_at IS NULL))
                                 AND (CAST(:expected AS timestamptz) IS NULL OR changed = :expected)
                             RETURNING changed""")
                     .bind("document", document.json())
                     .bind("id", id)
+                    .bind("keepChannels", channels == null)
                     .bind("expected", timestamp(expected))
                     .mapTo(Timestamp.class)
                     .findOne();
             if (changed.isEmpty()) {
                 return Optional.empty();
             }
-            handle.createUpdate("DELETE FROM announcement_channel WHERE announcement = :id")
-                    .bind("id", id)
-                    .execute();
-            channels(handle, id, channels);
+            if (channels != null) {
+                handle.createUpdate("DELETE FROM announcement_channel WHERE announcement = :id")
+                        .bind("id", id)
+                        .execute();
+                channels(handle, id, channels);
+            }
             notifyChange(handle);
             return changed.map(Timestamp::toInstant);
         });
@@ -682,6 +692,12 @@ public final class AnnouncementBook {
     public Optional<FrozenDelivery> delivery(final long announcement) {
         return jdbi.withHandle(handle -> AnnouncementDelivery.read(
                 handle, "r.id = (SELECT delivery_revision FROM announcement WHERE id = :id)", announcement));
+    }
+
+    /** Reads the approval an announcement holds, or empty when it holds none. */
+    public Optional<FrozenDelivery> deliveryOf(final Announcement announcement) {
+        final @Nullable Long revision = announcement.deliveryRevision();
+        return revision == null ? Optional.empty() : deliveryRevision(revision);
     }
 
     /** Reads an observed immutable approval even if the announcement has since changed. */

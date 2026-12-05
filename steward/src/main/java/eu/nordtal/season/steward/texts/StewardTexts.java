@@ -243,6 +243,9 @@ public interface StewardTexts {
             @Name("Announcement cannot be edited on Discord")
             MessageRef announcementNotEditable();
 
+            @Name("Announcement has no approved message in a language")
+            MessageRef announcementNotApproved(@Arg("language") @Example("de") String language);
+
             @Name("Announcement language not configured")
             MessageRef announcementLanguage(@Arg("language") @Example("fr") String language);
 

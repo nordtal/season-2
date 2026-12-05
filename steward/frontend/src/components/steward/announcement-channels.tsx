@@ -1,7 +1,3 @@
-import { useEffect, useRef } from "react"
-import type { Document, DocumentPart } from "@/lib/api"
-import { titleOf } from "@/lib/announcements"
-import type { PartPath } from "@/lib/document-edit"
 import { ReferencePicker } from "@/components/steward/reference-picker"
 import { Label } from "@/components/ui/label"
 import { languageName } from "@/lib/language-names"
@@ -41,34 +37,5 @@ export function ChannelField({
         onChange={(values) => onChange(values[0] ?? "")}
       />
     </div>
-  )
-}
-
-/** Opens the source part named by an impact link while the schedule is locked. */
-export function ScheduledSourcePart({
-  document,
-  path,
-  language,
-}: {
-  document: Document
-  path: PartPath
-  language: string
-}) {
-  const section = useRef<HTMLElement>(null)
-  const part = path.reduce<DocumentPart | undefined>((current, index) => current?.parts?.[index], {
-    type: "CONTAINER",
-    parts: document.parts,
-  })
-  useEffect(() => {
-    if (!part) return
-    section.current?.scrollIntoView?.({ block: "nearest" })
-    section.current?.focus()
-  }, [part])
-  if (!part) return null
-  return (
-    <section ref={section} tabIndex={-1} className="rounded-md border p-3">
-      <h3 className="text-label font-medium">{t("steward.announcements.scheduled-source-part")}</h3>
-      <p className="whitespace-pre-wrap text-caption">{titleOf({ parts: [part] }, language)}</p>
-    </section>
   )
 }

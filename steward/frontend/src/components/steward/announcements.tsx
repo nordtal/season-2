@@ -203,12 +203,31 @@ function AnnouncementsView({
         ? (baseTemplateDraft ?? documentOf(activeBase))
         : undefined
 
-  const frozen = activeAnnouncement?.frozenPreviews
+  // A local draft shows live, so the next test follows what the admin sees. Otherwise the approved message shows.
+  const frozen =
+    activeAnnouncement &&
+    !draftMap[
+      activeAnnouncement.sent
+        ? sentAnnouncementDraftKey(activeAnnouncement.id)
+        : announcementDraftKey(activeAnnouncement.id)
+    ]
+      ? activeAnnouncement.frozenPreviews
+      : undefined
+  const frozenLanguage = frozen && (language in frozen ? language : Object.keys(frozen)[0])
   const sendPreview = useGameAction()
   const previewVisible = isPhone ? mobileScreen === "PREVIEW" : !isTogglePreview || previewOpen
   const testAction =
-    template && previewDocument && !frozen && activeAnnouncement && !activeAnnouncement.scheduledAt ? (
-      <DocumentSendButton view={template} draft={previewDocument} language={language} send={sendPreview} />
+    template && previewDocument && activeAnnouncement ? (
+      <DocumentSendButton
+        view={template}
+        draft={previewDocument}
+        language={frozenLanguage || language}
+        send={sendPreview}
+        request={{
+          path: `/api/announcements/${activeAnnouncement.id}/test`,
+          body: frozenLanguage ? { language: frozenLanguage } : { language, document: previewDocument },
+        }}
+      />
     ) : null
 
   const headerControls = (
@@ -499,7 +518,6 @@ function AnnouncementsView({
       </div>
     )
 
-  const frozenLanguage = frozen && (language in frozen ? language : Object.keys(frozen)[0])
   const previewPaneContent =
     template && previewDocument ? (
       <WorkspacePreview

@@ -62,8 +62,7 @@ public final class SchemaWriter {
 
     /**
      * Reads the explanation tiers of the getter.
-     * {@code @Explain} and {@code @Help} may stand together, and {@code @NoExplanationNeeded} stands alone. An absent
-     * tier leaves its text empty.
+     * {@code @NoExplanationNeeded} stands alone, and an absent tier leaves its text empty.
      *
      * @param property the property with its explanation annotations
      * @return the explanation and help texts and whether their absence is deliberate

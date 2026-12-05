@@ -1,14 +1,17 @@
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { Link } from "@tanstack/react-router"
 import { toast } from "sonner"
 import { TrashIcon } from "@/components/ui/icons"
 
+import { ApiError } from "@/lib/api"
 import type {
   ContainedStack,
   GameIcons,
   InventoryStack,
-  InventoryState,
   Person,
   PlayerInventories,
+  RemovalReceipt,
+  StackRemoval,
   StateMode,
 } from "@/lib/api"
 import { useGameData, useInventories, useOpenInventory, useRefreshInventories, useRemoveStack } from "@/lib/queries"
@@ -17,15 +20,25 @@ import { choice, t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { SearchField } from "@/components/steward/filter-bar"
+import { RemovedStack, StackDetails, type StackDetailsProps } from "@/components/steward/stack-details"
 import { GameIcon } from "@/components/steward/game-icon"
 import { QueryState } from "@/components/steward/query-state"
-import { Hint, StatusBadge, type Tone } from "@/components/steward/status"
+import { Tip } from "@/components/steward/status"
 import { ServiceName } from "@/components/steward/service-name"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import {
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogTitle,
+  ResponsiveDialogTrigger,
+} from "@/components/ui/responsive-dialog"
+import { useTier } from "@/lib/viewport"
+import { dateTime } from "@/lib/format"
 
 function slots(from: number, to: number): number[] {
   return Array.from({ length: to - from }, (_, index) => from + index)
@@ -37,30 +50,6 @@ const MAIN = slots(9, 36)
 const HOTBAR = slots(0, 9)
 const ENDER_CHEST = slots(0, 27)
 
-const TONE: Record<InventoryState["status"], Tone> = { HELD: "ok", AWAY: "idle", STORED: "idle" }
-
-const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
-
-/** Vanilla enchantments whose maximum level is 1 and therefore carry no numeral in Minecraft. */
-const SINGLE_LEVEL_ENCHANTMENTS = new Set([
-  "minecraft:mending",
-  "minecraft:silk_touch",
-  "minecraft:infinity",
-  "minecraft:flame",
-  "minecraft:aqua_affinity",
-  "minecraft:multishot",
-  "minecraft:channeling",
-  "minecraft:binding_curse",
-  "minecraft:vanishing_curse",
-])
-
-export function formatEnchantment(id: string, level: number, names: ReadonlyMap<string, string>): string {
-  const label = names.get(id) ?? id
-  if (level === 1 && SINGLE_LEVEL_ENCHANTMENTS.has(id)) return label
-  const numeral = level >= 1 && level < ROMAN.length ? ROMAN[level] : String(level)
-  return `${label} ${numeral}`
-}
-
 /** The Survival and Creative states of a person's player on each server. */
 export function PersonInventories({ person }: { person: Person }) {
   const inventories = useInventories(person.discordId)
@@ -69,11 +58,50 @@ export function PersonInventories({ person }: { person: Person }) {
       query={inventories}
       rows={4}
       empty={{ title: t("steward.people.no-inventory") }}
-      isEmpty={(answer) => answer.states.length === 0}
+      isEmpty={(answer) => answer.states.length === 0 && !firstRefresh(answer)}
     >
-      {(answer) => <Inventories person={person} answer={answer} />}
+      {(answer) =>
+        answer.states.length > 0 ? (
+          <Inventories person={person} answer={answer} />
+        ) : (
+          <InitialInventory person={person} answer={answer} />
+        )
+      }
     </QueryState>
   )
+}
+
+function firstRefresh(answer: PlayerInventories) {
+  const { online: server, binding } = answer
+  if (!binding || (server !== "smp" && server !== "hunger-games")) return undefined
+  if (answer.states.some((state) => state.server === server || state.status === "HELD")) return undefined
+  return { binding, server }
+}
+
+function InitialInventory({ person, answer }: { person: Person; answer: PlayerInventories }) {
+  const refresh = useRefreshInventories(person.discordId)
+  const target = firstRefresh(answer)
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <span className="text-sm text-muted-foreground">{t("steward.people.no-inventory")}</span>
+      {target ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={refresh.isPending}
+          onClick={() => refresh.mutate(target, { onError: refreshFailed })}
+        >
+          <TERM_ICON.checkForUpdates aria-hidden />
+          {t("steward.people.refresh-inventory")}
+        </Button>
+      ) : null}
+    </div>
+  )
+}
+
+function refreshFailed(failure: Error) {
+  toast.error(t("steward.people.inventory-refresh-failed"), { description: failure.message })
 }
 
 /** Picks the online server, or the most recently saved server when offline (preferring `smp` over `limbo` on tie). */
@@ -99,10 +127,15 @@ function defaultServer(answer: PlayerInventories, servers: readonly string[]): s
 
 function Inventories({ person, answer }: { person: Person; answer: PlayerInventories }) {
   const servers = [...new Set(answer.states.map((state) => state.server))]
-  const [server, setServer] = useState(() => defaultServer(answer, servers))
+  const [selectedServer, setServer] = useState<string>()
+  const server = selectedServer && servers.includes(selectedServer) ? selectedServer : defaultServer(answer, servers)
   const here = answer.states.filter((state) => state.server === server)
   const [mode, setMode] = useState<StateMode>((here.find((state) => state.status !== "STORED") ?? here[0]).mode)
   const state = here.find((candidate) => candidate.mode === mode) ?? here[0]
+  const [detail, setDetail] = useState<string>()
+  const [focused, setFocused] = useState<string>()
+  const [occupied, setOccupied] = useState(false)
+  const tier = useTier()
   const game = useGameData()
   const names = useMemo(
     () => new Map((game.data?.registries.item ?? []).map((entry) => [entry.id, entry.text ?? entry.id])),
@@ -114,15 +147,51 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
   )
   const [filter, setFilter] = useState("")
   const needle = filter.trim().toLowerCase()
-  const [removing, setRemoving] = useState<InventoryStack>()
+  const [removing, setRemoving] = useState<{ stack: InventoryStack; target: StackRemoval }>()
+  const [refused, setRefused] = useState(false)
+  const receiptLink = useRef<HTMLAnchorElement>(null)
+  const focusReceipt = useRef(false)
+  const [lastReceipt, setLastReceipt] = useState<RemovalReceipt>()
   const remove = useRemoveStack(person.discordId)
   const opening = useOpenInventory(person.discordId)
   const refresh = useRefreshInventories(person.discordId)
   const nameOf = (item: string) => names.get(item) ?? item
   const stackTitle = (stack: InventoryStack) => stack.displayName ?? nameOf(stack.item)
   const serverLabel = serviceTitle(state.server)
+  const refreshable = answer.states.find(
+    (candidate) => candidate.server === answer.online && candidate.server !== "limbo" && candidate.status === "HELD",
+  )
+  const initialTarget = firstRefresh(answer)
+  const canRemove = !answer.present && state.status !== "HELD" && answer.binding !== undefined
+  const receipts = (answer.removals ?? []).filter((receipt) => receipt.server === server && receipt.mode === state.mode)
+  if (
+    lastReceipt &&
+    lastReceipt.server === server &&
+    lastReceipt.mode === state.mode &&
+    !receipts.some((receipt) => receipt.entry === lastReceipt.entry)
+  )
+    receipts.unshift(lastReceipt)
+  const totalMatches = state.stacks.filter((stack) => matchesItem(stack, needle, nameOf)).length
 
-  const grid = (label: string, shown: number[], container: InventoryStack["container"]) => (
+  const requestRemoval = (stack: InventoryStack) => {
+    if (!canRemove || !answer.binding) return
+    setRefused(false)
+    setRemoving({
+      stack,
+      target: {
+        operation: crypto.randomUUID(),
+        binding: answer.binding,
+        revision: state.revision,
+        server: state.server,
+        mode: state.mode,
+        container: stack.container,
+        slot: stack.slot,
+        fingerprint: stack.fingerprint,
+      },
+    })
+  }
+
+  const grid = (label: string, shown: number[], container: InventoryStack["container"], equipment = false) => (
     <SlotGrid
       label={label}
       shown={shown}
@@ -131,13 +200,23 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
       nameOf={nameOf}
       needle={needle}
       enchantmentNames={enchantmentNames}
-      onRemove={setRemoving}
+      onRemove={canRemove ? requestRemoval : undefined}
+      equipment={equipment}
+      list={occupied && tier === "phone"}
+      detail={detail}
+      setDetail={setDetail}
+      focused={focused}
+      setFocused={setFocused}
+      confirming={removing !== undefined}
     />
   )
 
   const edit = (container: InventoryStack["container"]) =>
     state.editable ? (
-      <Hint tip={answer.operatorLinked ? undefined : t("steward.people.editor-link-required")}>
+      <>
+        {answer.operatorLinked ? null : (
+          <p className="text-caption text-muted-foreground">{t("steward.people.editor-link-required")}</p>
+        )}
         <Button
           variant="outline"
           size="sm"
@@ -156,268 +235,388 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
         >
           {t("steward.people.edit-in-game", { container: choice(container) })}
         </Button>
-      </Hint>
+      </>
     ) : null
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <Select
-          value={server}
-          onValueChange={(next) => {
-            setServer(next)
-            const there = answer.states.filter((candidate) => candidate.server === next)
-            setMode((there.find((candidate) => candidate.status !== "STORED") ?? there[0]).mode)
-          }}
-        >
-          <SelectTrigger aria-label={t("steward.people.inventory-server")} className="w-40">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {servers.map((name) => (
-              <SelectItem key={name} value={name}>
-                <ServiceName service={name} />
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Tabs
-          value={state.mode}
-          onValueChange={(next) => {
-            const tab = here.find((candidate) => candidate.mode === next)
-            if (tab) setMode(tab.mode)
-          }}
-        >
-          <TabsList>
-            {here.map((candidate) => (
-              <TabsTrigger key={candidate.mode} value={candidate.mode} className="px-3">
-                {t("steward.people.mode", { mode: choice(candidate.mode) })}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <StatusBadge tone={TONE[state.status]} tipContent={t("steward.people.exact-tip", { at: state.saved })}>
-          {t("steward.people.inventory-status", { status: choice(state.status), server: serverLabel })}
-        </StatusBadge>
-        <span className="text-sm text-muted-foreground tnum">{t("steward.people.level", { level: state.level })}</span>
-        {answer.online && answer.online === state.server && state.editable ? (
+        {servers.length === 1 ? (
+          <ServiceName service={server} />
+        ) : (
+          <Select
+            value={server}
+            onValueChange={(next) => {
+              setServer(next)
+              const there = answer.states.filter((candidate) => candidate.server === next)
+              setMode((there.find((candidate) => candidate.status !== "STORED") ?? there[0]).mode)
+            }}
+          >
+            <SelectTrigger aria-label={t("steward.people.inventory-server")} className="w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {servers.map((name) => (
+                <SelectItem key={name} value={name}>
+                  <ServiceName service={name} />
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        {here.length === 1 ? (
+          <span className="text-body">{t("steward.people.mode", { mode: choice(state.mode) })}</span>
+        ) : (
+          <Tabs
+            value={state.mode}
+            onValueChange={(next) => {
+              const tab = here.find((candidate) => candidate.mode === next)
+              if (tab) setMode(tab.mode)
+            }}
+          >
+            <TabsList>
+              {here.map((candidate) => (
+                <TabsTrigger key={candidate.mode} value={candidate.mode} className="px-3">
+                  {t("steward.people.mode", { mode: choice(candidate.mode) })}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
+        <Tip content={dateTime(state.saved)}>
+          <span className="text-caption text-muted-foreground tnum">
+            {t("steward.people.inventory-saved", { at: state.saved })}
+          </span>
+        </Tip>
+        {refreshable && answer.binding ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={refresh.isPending}
+            onClick={() => {
+              if (refreshable !== state) {
+                setServer(refreshable.server)
+                setMode(refreshable.mode)
+                return
+              }
+              refresh.mutate(
+                { binding: answer.binding!, server: state.server, mode: state.mode },
+                {
+                  onError: refreshFailed,
+                },
+              )
+            }}
+          >
+            <TERM_ICON.checkForUpdates aria-hidden />
+            {refreshable === state
+              ? t("steward.people.refresh-inventory")
+              : t("steward.people.inspect-current", {
+                  server: serviceTitle(refreshable.server),
+                  mode: choice(refreshable.mode),
+                })}
+          </Button>
+        ) : initialTarget ? (
           <Button
             type="button"
             variant="outline"
             size="sm"
             disabled={refresh.isPending}
             onClick={() =>
-              refresh.mutate(undefined, {
-                onSuccess: () =>
-                  toast.success(t("steward.people.inventory-refreshed", { server: serviceTitle(answer.online!) })),
-                onError: (failure) =>
-                  toast.error(t("steward.people.inventory-refresh-failed"), { description: failure.message }),
+              refresh.mutate(initialTarget, {
+                onError: refreshFailed,
+                onSuccess: (updated) => {
+                  const captured = updated.states.find(
+                    (candidate) => candidate.server === initialTarget.server && candidate.status === "HELD",
+                  )
+                  if (captured) {
+                    setServer(captured.server)
+                    setMode(captured.mode)
+                  }
+                },
               })
             }
           >
             <TERM_ICON.checkForUpdates aria-hidden />
-            {t("steward.people.refresh-inventory")}
+            {t("steward.people.refresh-first", { server: serviceTitle(initialTarget.server) })}
           </Button>
+        ) : state.server !== "limbo" ? (
+          <span className="text-caption text-muted-foreground">
+            {t(
+              answer.online === "limbo"
+                ? "steward.people.refresh-limbo"
+                : answer.present && !answer.online
+                  ? "steward.people.refresh-transfer"
+                  : "steward.people.refresh-unknown",
+            )}
+          </span>
         ) : null}
       </div>
 
-      <div className="flex w-full max-w-field-lg">
-        <SearchField
-          value={filter}
-          onValueChange={setFilter}
-          label={t("steward.people.filter-items")}
-          placeholder={t("steward.people.filter-items")}
-        />
+      {receipts.length > 0 ? (
+        <ul className="flex flex-col gap-2 border-y border-border py-2" aria-live="polite">
+          {receipts.map((receipt) => (
+            <li key={receipt.entry} className="flex flex-wrap items-center gap-2 text-sm">
+              <span>
+                {t("steward.people.stack-removed", { item: stackTitle(receipt.stack), amount: receipt.stack.amount })}
+              </span>
+              <Link
+                ref={receipt.entry === lastReceipt?.entry ? receiptLink : undefined}
+                to="/users/$id"
+                params={{ id: person.discordId }}
+                search={{ tab: "journal", entry: receipt.entry }}
+                state={(routerState) => routerState}
+                className="rounded-sm text-primary-text underline-offset-4 hover:underline"
+              >
+                {t("steward.people.removal-receipt")}
+              </Link>
+              <details className="basis-full">
+                <summary className="w-fit cursor-pointer rounded-sm text-caption text-primary-text">
+                  {t("steward.people.removal-details")}
+                </summary>
+                <div className="max-w-field-lg py-2">
+                  <RemovedStack receipt={receipt} />
+                </div>
+              </details>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="w-full max-w-field-lg">
+          <SearchField
+            value={filter}
+            onValueChange={setFilter}
+            label={t("steward.people.filter-items")}
+            placeholder={t("steward.people.filter-items")}
+          />
+        </div>
+        {tier === "phone" ? (
+          <Button type="button" variant="outline" size="sm" onClick={() => setOccupied(!occupied)}>
+            {t(occupied ? "steward.people.inventory-grid" : "steward.people.occupied-slots")}
+          </Button>
+        ) : null}
+        {needle && totalMatches === 0 ? (
+          <span role="status" className="text-caption text-muted-foreground">
+            {t("steward.people.no-items-match")}
+          </span>
+        ) : null}
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="flex flex-col gap-3">
-          {grid(t("steward.people.armour"), ARMOUR, "INVENTORY")}
-          {grid(t("steward.people.main-inventory"), MAIN, "INVENTORY")}
-          {grid(t("steward.people.hotbar"), HOTBAR, "INVENTORY")}
-          {edit("INVENTORY")}
+      <TooltipProvider disableHoverableContent={false}>
+        <div className="flex flex-wrap items-start gap-4">
+          <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex min-w-0 flex-col gap-2 md:flex-row">
+              {grid(t("steward.people.armour"), ARMOUR, "INVENTORY", true)}
+              <div className="flex min-w-0 flex-col gap-2">
+                {grid(t("steward.people.main-inventory"), MAIN, "INVENTORY")}
+                {grid(t("steward.people.hotbar"), HOTBAR, "INVENTORY")}
+              </div>
+            </div>
+            {edit("INVENTORY")}
+          </div>
+          <div className="flex min-w-0 flex-col gap-2">
+            {grid(t("steward.people.ender-chest"), ENDER_CHEST, "ENDER_CHEST")}
+            {edit("ENDER_CHEST")}
+          </div>
         </div>
-        <div className="flex flex-col gap-3">
-          {grid(t("steward.people.ender-chest"), ENDER_CHEST, "ENDER_CHEST")}
-          {edit("ENDER_CHEST")}
-        </div>
-      </div>
+      </TooltipProvider>
 
       <AskThenAct
         open={removing !== undefined}
         onOpenChange={(open) => {
           if (!open) setRemoving(undefined)
         }}
+        onCloseAutoFocus={(event) => {
+          if (focusReceipt.current && receiptLink.current) {
+            event.preventDefault()
+            receiptLink.current.focus()
+          }
+          focusReceipt.current = false
+        }}
         title={
-          removing ? t("steward.people.remove-stack", { item: stackTitle(removing), amount: removing.amount }) : ""
+          removing
+            ? t("steward.people.remove-stack", {
+                item: stackTitle(removing.stack),
+                amount: removing.stack.amount,
+              })
+            : ""
         }
-        description={t("steward.people.remove-stack-loss", { server: serverLabel })}
+        description={
+          removing &&
+          t("steward.people.stored-removal", {
+            server: serviceTitle(removing.target.server),
+            mode: choice(removing.target.mode),
+          })
+        }
         action={t("steward.people.stack-remove")}
         destructive
-        act={() =>
-          removing &&
-          remove
-            .mutateAsync({
-              server: state.server,
-              mode: state.mode,
-              container: removing.container,
-              slot: removing.slot,
-              item: removing.item,
-              amount: removing.amount,
-            })
-            .then(() =>
-              toast.success(t("steward.people.stack-removed", { item: stackTitle(removing), amount: removing.amount })),
-            )
-        }
-      />
+        disabled={refused}
+        act={async () => {
+          if (!removing) return
+          try {
+            const receipt = await remove.mutateAsync(removing.target)
+            setLastReceipt(receipt)
+            setDetail(undefined)
+            focusReceipt.current = true
+          } catch (error) {
+            if (error instanceof ApiError && error.status === 409) setRefused(true)
+            throw error
+          }
+        }}
+      >
+        {removing ? (
+          <p className="text-caption text-muted-foreground">
+            {t("steward.people.removal-position", {
+              container: choice(removing.target.container),
+              slot: removing.target.slot,
+            })}
+          </p>
+        ) : null}
+      </AskThenAct>
     </div>
   )
 }
 
-/** One occupied slot with a detail popover showing item metadata before any removal. */
 function StackSlot({
-  stack,
-  icons,
-  nameOf,
   match,
-  enchantmentNames,
   onRemove,
+  details,
+  id,
+  list,
+  selected,
+  focused,
+  setFocused,
+  open,
+  onOpenChange,
+  paused,
+  confirming,
 }: {
-  stack: InventoryStack
-  icons: GameIcons | undefined
   match?: boolean
-  nameOf: (item: string) => string
-  enchantmentNames: ReadonlyMap<string, string>
-  onRemove: (stack: InventoryStack) => void
+  onRemove?: (stack: InventoryStack) => void
+  details: StackDetailsProps
+  id: string
+  list: boolean
+  selected: boolean
+  focused?: string
+  setFocused: (slot?: string) => void
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  paused: boolean
+  confirming: boolean
 }) {
-  const [open, setOpen] = useState(false)
-  const baseName = nameOf(stack.item)
-  const title = stack.displayName ?? baseName
-  const label = t("steward.people.stack", { item: title, amount: stack.amount })
-  const hasEnchants = stack.enchantments.length > 0
-  const remaining =
-    stack.damage !== undefined && stack.maxDamage !== undefined
-      ? Math.max(0, stack.maxDamage - stack.damage)
-      : undefined
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <Hint tip={open ? undefined : label}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            aria-label={label}
-            className={cn(
-              "relative flex aspect-square items-center justify-center rounded-sm border border-border bg-secondary outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
-              match === true && "border-primary",
-              match === false && "opacity-35 focus-visible:opacity-100",
-            )}
-          >
-            <GameIcon
-              icons={icons}
-              item={stack.item}
-              size={24}
-              className={cn(stack.amount > 1 && "max-sm:-translate-y-1.5 max-sm:scale-80")}
-            />
-            {hasEnchants ? (
-              <span aria-hidden className="absolute top-0.5 left-0.5 size-1.5 rounded-full bg-enchantment" />
-            ) : null}
-            {stack.contentsCount !== undefined && stack.contentsCount > 0 ? (
-              <span
-                aria-hidden
-                data-container-contents=""
-                className="absolute top-0.5 right-0.5 flex min-w-3.5 items-center justify-center rounded-sm bg-primary/15 px-0.5 text-badge leading-none font-semibold text-primary-text tnum"
-              >
-                {stack.contentsCount}
-              </span>
-            ) : null}
-            {stack.amount > 1 ? (
-              <span className="absolute right-0.5 bottom-0.5 rounded-xs bg-secondary/90 px-0.5 text-badge leading-none font-semibold tnum">
-                {stack.amount}
-              </span>
-            ) : null}
-          </button>
-        </PopoverTrigger>
-      </Hint>
-      <PopoverContent
-        className="flex max-h-(--radix-popover-content-available-height) flex-col gap-3 overflow-y-auto p-3"
-        align="start"
-      >
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-sm border border-border bg-control">
-              <GameIcon icons={icons} item={stack.item} size={24} />
-            </div>
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <span className="truncate text-body font-medium text-foreground">{title}</span>
-              {stack.displayName && stack.displayName !== baseName && baseName !== stack.item ? (
-                <span className="truncate text-caption text-muted-foreground">{baseName}</span>
-              ) : null}
-            </div>
-          </div>
-          <span className="break-all font-mono text-caption text-muted-foreground">{stack.item}</span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 text-caption text-muted-foreground tnum">
-          <span>{t("steward.people.stack-slot", { slot: stack.slot })}</span>
-          <span>{t("steward.people.stack-amount", { amount: stack.amount })}</span>
-        </div>
-
-        {hasEnchants ? (
-          <ul className="flex flex-col gap-0.5">
-            {stack.enchantments.map((ench) => (
-              <li key={ench.id} className="text-caption text-enchantment">
-                {formatEnchantment(ench.id, ench.level, enchantmentNames)}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-
-        {stack.lore.length > 0 ? (
-          <div className="flex flex-col gap-0.5 border-t border-border pt-2">
-            {stack.lore.map((line, index) => (
-              <p key={index} className="text-caption text-muted-foreground">
-                {line}
-              </p>
-            ))}
-          </div>
-        ) : null}
-
-        {remaining !== undefined && stack.maxDamage !== undefined ? (
-          <div className="flex flex-col gap-1 border-t border-border pt-2">
-            <span className="text-caption text-muted-foreground tnum">
-              {t("steward.people.stack-durability", { remaining, max: stack.maxDamage })}
-            </span>
-          </div>
-        ) : stack.damage !== undefined && stack.damage > 0 ? (
-          <span className="border-t border-border pt-2 text-caption text-muted-foreground tnum">
-            {t("steward.people.stack-damage", { damage: stack.damage })}
-          </span>
-        ) : null}
-
-        {stack.contentsCount !== undefined ? (
-          <span className="border-t border-border pt-2 text-caption text-muted-foreground tnum">
-            {t("steward.people.stack-contents", { count: stack.contentsCount })}
-          </span>
-        ) : null}
-
-        {stack.contents?.length ? <ContainedItems items={stack.contents} icons={icons} nameOf={nameOf} /> : null}
-
+  const tier = useTier()
+  const [preview, setPreview] = useState(false)
+  const { stack, icons, nameOf } = details
+  const title = stack.displayName ?? nameOf(stack.item)
+  const label = t("steward.people.inventory-slot", {
+    item: title,
+    amount: stack.amount,
+    container: choice(stack.container),
+    slot: stack.slot,
+  })
+  const trigger = (
+    <button
+      type="button"
+      aria-label={label}
+      data-inventory-slot={stack.slot}
+      tabIndex={selected ? 0 : -1}
+      onFocus={() => setFocused(id)}
+      onBlur={() => setFocused(undefined)}
+      className={cn(
+        "relative flex items-center rounded-sm border border-border bg-secondary outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+        list ? "min-h-10 gap-2 px-2 text-left" : "aspect-square justify-center",
+        match === true && "border-primary",
+        match === false && "text-muted-foreground opacity-60 focus-visible:opacity-100",
+      )}
+    >
+      <GameIcon
+        icons={icons}
+        item={stack.item}
+        size={24}
+        className={cn(!list && stack.amount > 1 && "max-sm:-translate-y-1.5 max-sm:scale-80")}
+      />
+      {list ? <span className="min-w-0 wrap-anywhere">{label}</span> : null}
+      {!list && stack.enchantments.length > 0 ? (
+        <span aria-hidden className="absolute top-0.5 left-0.5 size-1.5 rounded-full bg-enchantment" />
+      ) : null}
+      {!list && stack.contentsCount ? (
+        <span
+          aria-hidden
+          className="absolute top-0.5 right-0.5 rounded-sm bg-control px-0.5 text-badge text-primary-text tnum"
+        >
+          {stack.contentsCount}
+        </span>
+      ) : null}
+      {!list && stack.amount > 1 ? (
+        <span
+          aria-hidden
+          className="absolute right-0.5 bottom-0.5 rounded-xs bg-secondary px-0.5 text-badge leading-none font-semibold tnum"
+        >
+          {stack.amount}
+        </span>
+      ) : null}
+    </button>
+  )
+  const inspection = (
+    <>
+      <StackDetails {...details} />
+      {onRemove ? (
         <div className="border-t border-border pt-2">
           <Button
             type="button"
             variant="outline"
             size="sm"
             className="w-full text-destructive hover:text-destructive"
-            onClick={() => {
-              setOpen(false)
-              onRemove(stack)
-            }}
+            onClick={() => onRemove(stack)}
           >
             <TrashIcon aria-hidden />
             {t("steward.people.stack-remove")}
           </Button>
         </div>
+      ) : null}
+    </>
+  )
+  if (tier === "phone") {
+    return (
+      <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
+        <ResponsiveDialogTrigger asChild>{trigger}</ResponsiveDialogTrigger>
+        <ResponsiveDialogContent className="overflow-y-auto" aria-describedby={undefined}>
+          <ResponsiveDialogTitle className="sr-only">{title}</ResponsiveDialogTitle>
+          {inspection}
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
+    )
+  }
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (!confirming) onOpenChange(next)
+        setPreview(false)
+      }}
+    >
+      <Tooltip open={preview && !paused && (!focused || focused === id)} onOpenChange={setPreview}>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent
+          sideOffset={4}
+          className="pointer-events-auto max-h-(--radix-tooltip-content-available-height) overflow-y-auto p-3"
+        >
+          <StackDetails {...details} />
+        </TooltipContent>
+      </Tooltip>
+      <PopoverContent
+        align="start"
+        aria-label={title}
+        className="max-h-(--radix-popover-content-available-height) overflow-y-auto p-3"
+        onFocusOutside={(event) => {
+          if (confirming) event.preventDefault()
+        }}
+      >
+        {inspection}
       </PopoverContent>
     </Popover>
   )
@@ -432,32 +631,6 @@ function matchesItem(
   return (
     labels.some((label) => label?.toLowerCase().includes(needle)) ||
     (stack.contents?.some((item) => matchesItem(item, needle, nameOf)) ?? false)
-  )
-}
-
-function ContainedItems({
-  items,
-  icons,
-  nameOf,
-}: {
-  items: ContainedStack[]
-  icons?: GameIcons
-  nameOf: (item: string) => string
-}) {
-  return (
-    <ul className="flex flex-col gap-1 border-s border-border ps-2">
-      {items.map((item, index) => (
-        <li key={index}>
-          <div className="flex items-center gap-2 text-caption">
-            <GameIcon icons={icons} item={item.item} size={16} />
-            <span>
-              {t("steward.people.stack", { item: item.displayName ?? nameOf(item.item), amount: item.amount })}
-            </span>
-          </div>
-          {item.contents?.length ? <ContainedItems items={item.contents} icons={icons} nameOf={nameOf} /> : null}
-        </li>
-      ))}
-    </ul>
   )
 }
 
@@ -483,6 +656,13 @@ function SlotGrid({
   needle,
   enchantmentNames,
   onRemove,
+  equipment,
+  list,
+  detail,
+  setDetail,
+  focused,
+  setFocused,
+  confirming,
 }: {
   label: string
   shown: number[]
@@ -491,32 +671,69 @@ function SlotGrid({
   needle: string
   nameOf: (item: string) => string
   enchantmentNames: ReadonlyMap<string, string>
-  onRemove: (stack: InventoryStack) => void
+  onRemove?: (stack: InventoryStack) => void
+  equipment: boolean
+  list: boolean
+  detail?: string
+  setDetail: (slot?: string) => void
+  focused?: string
+  setFocused: (slot?: string) => void
+  confirming: boolean
 }) {
+  const [selected, setSelected] = useState<number>()
+  const tier = useTier()
+  const occupied = shown.filter((slot) => stacks.some((stack) => stack.slot === slot))
+  const tabStop = selected !== undefined && occupied.includes(selected) ? selected : occupied[0]
+  const move = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!(event.target instanceof HTMLButtonElement)) return
+    const slot = Number(event.target.dataset.inventorySlot)
+    if (!occupied.includes(slot)) return
+    const columns = list || (equipment && tier !== "phone") ? 1 : 9
+    const delta = { ArrowRight: 1, ArrowLeft: -1, ArrowUp: -columns, ArrowDown: columns }[event.key]
+    if (delta === undefined) return
+    event.preventDefault()
+    const position = shown.indexOf(slot)
+    for (let index = position + delta; index >= 0 && index < shown.length; index += delta) {
+      const next = shown[index]
+      if (!occupied.includes(next)) continue
+      setSelected(next)
+      event.currentTarget.querySelector<HTMLButtonElement>(`[data-inventory-slot="${next}"]`)?.focus()
+      break
+    }
+  }
   const bySlot = new Map(stacks.map((stack) => [stack.slot, stack]))
   return (
     <section className="flex flex-col gap-1.5">
       <h3 className="text-xs text-muted-foreground">{label}</h3>
-      <div className="grid max-w-sm grid-cols-9 gap-1">
-        {shown.map((slot) => {
+      <div
+        onKeyDown={move}
+        className={cn(
+          "grid min-w-0 grid-cols-1 gap-1",
+          list
+            ? "w-full"
+            : equipment
+              ? "w-44 grid-cols-5 sm:w-48 md:w-9 md:grid-cols-1"
+              : "w-80 max-w-full grid-cols-9",
+        )}
+      >
+        {(list ? occupied : shown).map((slot) => {
           const stack = bySlot.get(slot)
           if (!stack) {
             const cue = EMPTY_ARMOUR_SLOTS[slot]
             if (cue) {
               const slotName = t("steward.people.armour-slot", { slot: choice(cue.key) })
               return (
-                <Hint key={slot} tip={slotName}>
-                  <div
-                    role="img"
-                    aria-label={slotName}
-                    className={cn(
-                      "flex aspect-square items-center justify-center rounded-sm border border-border/60 bg-card text-badge font-medium text-muted-foreground/45 select-none",
-                      needle && "opacity-35",
-                    )}
-                  >
-                    <span aria-hidden>{cue.cue}</span>
-                  </div>
-                </Hint>
+                <div
+                  key={slot}
+                  role="img"
+                  aria-label={slotName}
+                  className={cn(
+                    "flex aspect-square items-center justify-center rounded-sm border border-border/60 bg-card text-badge font-medium text-muted-foreground/45 select-none",
+                    needle && "opacity-35",
+                  )}
+                >
+                  <span aria-hidden>{cue.cue}</span>
+                </div>
               )
             }
             return (
@@ -531,11 +748,20 @@ function SlotGrid({
           return (
             <StackSlot
               key={slot}
-              stack={stack}
-              icons={icons}
-              nameOf={nameOf}
+              details={{ stack, icons, nameOf, enchantmentNames }}
+              id={`${stack.container}:${slot}`}
+              open={detail === `${stack.container}:${slot}`}
+              onOpenChange={(open) => setDetail(open ? `${stack.container}:${slot}` : undefined)}
+              paused={detail !== undefined || confirming}
+              confirming={confirming}
+              focused={focused}
+              setFocused={(id) => {
+                if (id) setSelected(slot)
+                setFocused(id)
+              }}
+              selected={slot === tabStop}
+              list={list}
               match={match}
-              enchantmentNames={enchantmentNames}
               onRemove={onRemove}
             />
           )

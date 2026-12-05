@@ -523,7 +523,7 @@ public interface StewardTexts {
             MessageRef inventoryUnlinked();
 
             @Name("Inventory held elsewhere")
-            MessageRef inventoryHeld(@Arg("server") @Example("smp") String server);
+            MessageRef inventoryHeld();
 
             @Name("Server did not answer")
             MessageRef serverSilent(@Arg("server") @Example("smp") String server);

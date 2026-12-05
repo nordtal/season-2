@@ -1,8 +1,12 @@
 package eu.nordtal.season.database.access;
 
 import eu.nordtal.season.common.id.DiscordId;
+import eu.nordtal.season.database.Jdbis;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.jdbi.v3.core.Handle;
 import org.jspecify.annotations.Nullable;
 
@@ -10,6 +14,16 @@ import org.jspecify.annotations.Nullable;
 public final class Grants {
 
     private Grants() {}
+
+    public record Window(Instant from, Instant until) {}
+
+    /** Computes the dates an append would use at the database's current instant. */
+    public static Window preview(final DataSource dataSource, final DiscordId person, final int days) {
+        final Instant start = Jdbis.over(dataSource)
+                .withHandle(handle ->
+                        handle.attach(AccessDao.class).grantStart(person).toInstant());
+        return new Window(start, start.plus(Duration.ofDays(days)));
+    }
 
     /**
      * Appends a period after the last running period of the person, and creates their {@code discord_user} row.
@@ -29,7 +43,8 @@ public final class Grants {
         }
         final AccessDao dao = handle.attach(AccessDao.class);
         dao.ensureUser(discordId);
-        return dao.grantAccess(discordId, days, source.name(), paymentRequestId);
+        final DiscordId owner = DiscordId.of(dao.lockGrantOwner(discordId).orElseThrow());
+        return dao.grantAccess(owner, days, source.name(), paymentRequestId);
     }
 
     /** Marks somebody as donor, which is never taken back. */

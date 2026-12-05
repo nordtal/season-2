@@ -1,4 +1,5 @@
 import { QuestionIcon } from "@/components/ui/icons"
+import type { ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "@/lib/utils"
 
@@ -53,11 +54,22 @@ export type EntityProps = {
   system?: boolean
   interactive?: boolean
   face?: "both"
+  nameMarker?: ReactNode
   className?: string
 }
 
 /** An unknown identifier shows a question mark and does not pass for a name. */
-export function Entity({ id, kind, person, fallbackName, system, interactive, face, className }: EntityProps) {
+export function Entity({
+  id,
+  kind,
+  person,
+  fallbackName,
+  system,
+  interactive,
+  face,
+  nameMarker,
+  className,
+}: EntityProps) {
   /**
    * It looks the name up only when the identifier is neither a Discord id nor a UUID, the one case the shape cannot settle.
    */
@@ -97,6 +109,7 @@ export function Entity({ id, kind, person, fallbackName, system, interactive, fa
       <PersonIdentity
         face={face ?? (resolved === "minecraft" ? "minecraft" : "discord")}
         interactive={interactive}
+        nameMarker={nameMarker}
         discordId={resolved === "discord" ? value : known?.discordId}
         discordUsername={known?.discordUsername}
         discordDisplayName={fallbackName ?? known?.discordDisplayName}

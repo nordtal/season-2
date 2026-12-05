@@ -1,13 +1,18 @@
 package eu.nordtal.season.database.inbox;
 
 import eu.nordtal.season.common.id.PlayerId;
+import eu.nordtal.season.database.mode.ModeStateStore.Captured;
 import eu.nordtal.season.database.mode.ModeStateStore.Container;
 import eu.nordtal.season.database.mode.ModeStateStore.Mode;
 import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.messages.spec.Display;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /** A request to the Hunger Games server from another process. Each record is one kind. */
 public sealed interface HungerGamesRequest
@@ -97,10 +102,27 @@ public sealed interface HungerGamesRequest
     }
 
     /** Stores a copy of the state the player holds, so Steward shows it as it is. */
-    record StoreModeState(PlayerId player) implements HungerGamesRequest {
+    record StoreModeState(PlayerId player, @Nullable Mode mode) implements HungerGamesRequest {
 
         public StoreModeState {
             Objects.requireNonNull(player, "player");
+        }
+
+        /** The database revision and saved time that the server actually committed. */
+        public record Answer(
+                @Nullable Mode capturedMode,
+                @Nullable UUID revision,
+                @Nullable Instant saved) {
+            public Answer(final Captured captured) {
+                this(captured.mode(), captured.revision(), captured.saved());
+            }
+
+            public Optional<Captured> capture() {
+                if (capturedMode == null || revision == null || saved == null) {
+                    return Optional.empty();
+                }
+                return Optional.of(new Captured(capturedMode, revision, saved));
+            }
         }
     }
 

@@ -46,6 +46,9 @@ public enum ServerRefusal implements RefusalReason {
     /** The player holds the other mode, or the slot holds another stack than the one shown. */
     STACK_CHANGED,
 
+    /** Live stack removal requires a verified holder cutover. */
+    LIVE_REMOVAL_UNAVAILABLE,
+
     /** This server has no Survival state of the player to edit now, or an editor of it is already open. */
     NOT_EDITABLE,
 
@@ -80,6 +83,7 @@ public enum ServerRefusal implements RefusalReason {
                     NOT_HERE,
                     NOT_DELIVERED,
                     STACK_CHANGED,
+                    LIVE_REMOVAL_UNAVAILABLE,
                     NOT_EDITABLE,
                     NO_BLOCK_IN_SIGHT,
                     NO_AREA_DRAFT,
@@ -120,6 +124,7 @@ public enum ServerRefusal implements RefusalReason {
                     case NOT_DELIVERED -> words.notDelivered();
                     case SETTINGS_REFUSED -> settingsRefused(words, args);
                     case STACK_CHANGED -> words.stackChanged();
+                    case LIVE_REMOVAL_UNAVAILABLE -> words.liveRemovalUnavailable();
                     case NOT_EDITABLE -> words.notEditable();
                     case NO_BLOCK_IN_SIGHT -> words.noBlockInSight();
                     case NO_AREA_DRAFT -> words.noAreaDraft();

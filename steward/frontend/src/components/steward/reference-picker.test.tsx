@@ -261,6 +261,8 @@ describe("ReferencePicker", () => {
         donor: false,
         admin: false,
         locale: "en",
+        localeChosen: false,
+        accessStatus: "ACTIVE",
         updated: "2026-12-01T00:00:00Z",
         accessActive: true,
         discordDisplayName: "Ada",

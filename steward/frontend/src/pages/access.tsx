@@ -22,8 +22,8 @@ import { AccessBadge, LinkBadge, MemberBadge, PersonActions, RoleBadges, hasRole
 const PEOPLE_PAGE_SIZE = 20
 
 /** The roster's switches, each a filter key in the URL beside `link`. */
-const SWITCHES = ["access", "admin", "supporter"] as const
-const PEOPLE_FILTERS = [...SWITCHES, "link"] as const
+const SWITCHES = ["admin", "supporter"] as const
+const PEOPLE_FILTERS = ["access", ...SWITCHES, "link"] as const
 
 export function accessSearch(raw: Record<string, unknown>) {
   return listSearch(raw, PEOPLE_FILTERS)
@@ -85,7 +85,9 @@ function peopleColumns(
           />
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 empty:hidden">
             {person.memberState !== "MEMBER" ? <MemberBadge state={person.memberState} /> : null}
-            {!person.minecraftUuid && person.accessActive ? <LinkBadge person={person} /> : null}
+            {!person.minecraftUuid && (person.accessActive || person.accessStatus === "SCHEDULED") ? (
+              <LinkBadge person={person} />
+            ) : null}
             {openPaymentDeadlines[person.discordId] ? (
               <Link
                 to="/users/$id"
@@ -104,6 +106,7 @@ function peopleColumns(
             {hasRole(person) ? (
               <RoleBadges
                 person={person}
+                includeAdmin={false}
                 granterName={person.adminGrantedBy ? adminNames[person.adminGrantedBy] : undefined}
                 packExemptByName={person.packExemptBy ? adminNames[person.packExemptBy] : undefined}
               />
@@ -121,7 +124,7 @@ function peopleColumns(
       sortKey: "access",
       phone: { line: 2, side: "start" },
       waiting: <Skeleton className="h-5 w-40 max-w-full rounded-full" />,
-      render: (person) => <AccessBadge person={person} now={now} />,
+      render: (person) => <AccessBadge person={person} />,
     },
     {
       head: t("steward.people.playtime"),
@@ -220,6 +223,15 @@ function PersonLink({
           id={person.discordId}
           kind="discord"
           face="both"
+          nameMarker={
+            person.admin ? (
+              <TERM_ICON.admin
+                className="size-3.5 shrink-0 text-muted-foreground"
+                role="img"
+                aria-label={t("steward.people.admin")}
+              />
+            ) : null
+          }
           interactive={false}
           person={person}
           fallbackName={fallbackName}
@@ -241,7 +253,17 @@ export function AccessPage() {
 
   const { pageIndex, sort } = list
   const link = list.filter("link")
+  const access = list.filter("access")
+  const accessOptions = [
+    { value: "active", label: t("steward.people.access-active-choice") },
+    { value: "active-or-scheduled", label: t("steward.people.access-remaining-choice") },
+    { value: "scheduled", label: t("steward.people.access-scheduled-choice") },
+    { value: "revoked-or-expired", label: t("steward.people.access-ended-choice") },
+    { value: "no-access", label: t("steward.people.no-access") },
+  ]
+  const accessValue = access === "1" ? "active" : access
   const filters: string[] = SWITCHES.filter((key) => list.filter(key) !== "")
+  if (accessOptions.some((option) => option.value === accessValue)) filters.push(accessValue)
   if (link === "linked" || link === "unlinked") filters.push(link)
 
   const people = usePeoplePage({
@@ -275,13 +297,6 @@ export function AccessPage() {
           <FilterMenu active={list.active} onClear={list.clearFilters}>
             <div className="flex flex-col">
               <FilterOption
-                icon={TERM_ICON.grantAccess}
-                pressed={list.filter("access") !== ""}
-                onPressedChange={toggle("access")}
-              >
-                {t("steward.people.with-access")}
-              </FilterOption>
-              <FilterOption
                 icon={TERM_ICON.admin}
                 pressed={list.filter("admin") !== ""}
                 onPressedChange={toggle("admin")}
@@ -296,6 +311,12 @@ export function AccessPage() {
                 {t("steward.people.supporters")}
               </FilterOption>
             </div>
+            <FilterChoice
+              label={t("steward.people.access")}
+              value={accessValue}
+              onValueChange={(value) => list.setFilter("access", value)}
+              options={accessOptions}
+            />
             <FilterChoice
               label={t("steward.people.minecraft")}
               value={link}

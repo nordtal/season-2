@@ -9,7 +9,7 @@ import type { Icon } from "@/components/ui/icons"
 import { alertDetailLines, alertServices, deduplicateAlerts, formatAlertMessage, withServiceTitles } from "@/lib/alerts"
 import type { Alert, AlertLevel, AlertType, JournalItem, JournalTerm, Measure, Person } from "@/lib/api"
 import { LOCALE, relative, time } from "@/lib/format"
-import { useAlerts, useJournal, usePeople, type JournalFilter } from "@/lib/queries"
+import { useAlerts, useJournal, usePeople, useRemovalReceipt, type JournalFilter } from "@/lib/queries"
 import { useListReturn } from "@/lib/list-return"
 import { runPath } from "@/lib/run-path"
 import { choice, runs, t, type MessageRef, type Typed } from "@/lib/texts"
@@ -18,6 +18,7 @@ import { useNow } from "@/lib/use-now"
 import { actionIcon } from "@/components/steward/actions"
 import { MessageText } from "@/components/steward/message-text"
 import { Actor, Entity } from "@/components/steward/entity"
+import { RemovedStack } from "@/components/steward/stack-details"
 import { FilterBar, FilterChoice, FilterMenu, SearchField } from "@/components/steward/filter-bar"
 import { PageHead } from "@/components/steward/page-head"
 import { RunResult } from "@/components/steward/run-result"
@@ -431,6 +432,25 @@ function JournalLine({ line, people }: { line: MessageRef; people: readonly Pers
   })
 }
 
+function RemovalDetails({ entry }: { entry: string }) {
+  const [expanded, setExpanded] = useState(false)
+  const receipt = useRemovalReceipt(entry, expanded)
+  return (
+    <details onToggle={(event) => setExpanded(event.currentTarget.open)}>
+      <summary className="w-fit cursor-pointer rounded-sm text-caption text-primary-text">
+        {t("steward.people.removal-details")}
+      </summary>
+      {expanded ? (
+        <div className="max-w-field-lg py-2">
+          <QueryState query={receipt} rows={2}>
+            {(value) => <RemovedStack receipt={value} />}
+          </QueryState>
+        </div>
+      ) : null}
+    </details>
+  )
+}
+
 /** One item: what happened and when, with its facts and actor below. */
 function JournalRow({
   item,
@@ -463,7 +483,11 @@ function JournalRow({
         <div className="flex max-w-full min-w-0 items-start gap-x-2">
           {/* The icon sits on the title's first line, also when the title wraps. */}
           <icons.Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <ItemTitle item={item} returning={returning} />
+          {entry?.inventoryRemoval ? (
+            <span className="text-sm font-medium">{t("steward.people.inventory-removal")}</span>
+          ) : (
+            <ItemTitle item={item} returning={returning} />
+          )}
         </div>
         <span className="shrink-0 text-caption whitespace-nowrap text-muted-foreground tnum">
           {stamp(item.occurred)}
@@ -489,6 +513,7 @@ function JournalRow({
           ) : null}
         </div>
       ) : null}
+      {entry?.inventoryRemoval ? <RemovalDetails entry={entry.id} /> : null}
       {item.actor ? (
         <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {concerns ? <span>{t("steward.journal.actor-by")}</span> : null}

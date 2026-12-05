@@ -33,8 +33,14 @@ const TapContext = React.createContext<{
  *
  * A mouse and the keyboard keep Radix's own behaviour. A tap on the trigger toggles the tip, and a tap elsewhere closes it.
  */
-function Tooltip({ onOpenChange, defaultOpen = false, ...props }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  const [open, setOpen] = React.useState(defaultOpen)
+function Tooltip({
+  open: controlled,
+  onOpenChange,
+  defaultOpen = false,
+  ...props
+}: React.ComponentProps<typeof TooltipPrimitive.Root>) {
+  const [uncontrolled, setOpen] = React.useState(defaultOpen)
+  const open = controlled ?? uncontrolled
   const tapping = React.useRef(false)
 
   const change = (next: boolean) => {

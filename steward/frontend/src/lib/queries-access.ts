@@ -17,6 +17,9 @@ import {
   type Settled,
   type Grant,
   type InventoryOpening,
+  type InventoryRefresh,
+  type RemovalReceipt,
+  type Window,
   type JournalPage,
   type Payment,
   type PaymentSummary,
@@ -172,10 +175,15 @@ export function useInventories(discordId: string) {
 export function useRefreshInventories(discordId: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: () =>
-      api<PlayerInventories>(`/api/people/${encodeURIComponent(discordId)}/inventories/refresh`, { method: "POST" }),
-    onSuccess: (updated) => {
-      client.setQueryData(keys.inventories(discordId), updated)
+    mutationFn: (selection: InventoryRefresh) =>
+      api<PlayerInventories>(`/api/people/${encodeURIComponent(discordId)}/inventories/refresh`, {
+        method: "POST",
+        body: selection,
+      }),
+    onSuccess: async (updated) => {
+      const queryKey = keys.inventories(discordId)
+      await client.cancelQueries({ queryKey, exact: true })
+      client.setQueryData(queryKey, updated)
     },
   })
 }
@@ -184,7 +192,10 @@ export function useRemoveStack(discordId: string) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (removal: StackRemoval) =>
-      api<void>(`/api/people/${encodeURIComponent(discordId)}/inventories/remove`, { method: "POST", body: removal }),
+      api<RemovalReceipt>(`/api/people/${encodeURIComponent(discordId)}/inventories/remove`, {
+        method: "POST",
+        body: removal,
+      }),
     onSettled: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: keys.inventories(discordId) }),
@@ -248,6 +259,24 @@ function afterAccessChange(client: ReturnType<typeof useQueryClient>) {
   void client.invalidateQueries({ queryKey: ["grants"] })
   void client.invalidateQueries({ queryKey: keys.payments })
   void client.invalidateQueries({ queryKey: ["journal"] })
+}
+
+export function useGrantPreview(discordId: string, days: number | null) {
+  return useQuery({
+    queryKey: ["grant-preview", discordId, days],
+    queryFn: () => api<Window>(`/api/people/${encodeURIComponent(discordId)}/grant-preview?days=${days}`),
+    enabled: days !== null,
+    ...live("PEOPLE"),
+  })
+}
+
+export function useRemovalReceipt(entry: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["inventory-removal", entry],
+    queryFn: () => api<RemovalReceipt>(`/api/inventory-removals/${encodeURIComponent(entry)}`),
+    enabled,
+    staleTime: Infinity,
+  })
 }
 
 export function useGrantAccess() {

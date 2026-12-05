@@ -61,8 +61,7 @@ const NO_WAITING_SHAPE = new Map<string, string>([
   ["pages/person-smp.tsx", "useSetAura and useSetSpins are mutations. The dialogs read the person they are given."],
   [
     "pages/access-person.tsx",
-    "The dialogs' hooks are mutations. usePeople and useMe only decide whether Revoke admin is offered, and the" +
-      " pages that draw a person wait for the roster before they do.",
+    "The dialogs draw with the person and fields they already have. The grant preview adds one line after a valid day count.",
   ],
   ["app/security-key.tsx", "useRegisterKey is a mutation. Nothing here is read."],
   [
@@ -90,6 +89,10 @@ const NO_WAITING_SHAPE = new Map<string, string>([
     "components/steward/game-item.tsx",
     "The catalogue only names an item's enchantments and translated text, which show by their id until it arrives;" +
       " the tile or dialog that draws the item waited for its group.",
+  ],
+  [
+    "components/steward/stack-details.tsx",
+    "The snapshot or receipt supplies the stack. The catalogue adds names and an icon to facts already drawn.",
   ],
   [
     "components/steward/settings-topics/milestones.tsx",

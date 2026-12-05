@@ -4,12 +4,12 @@ import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.common.id.PlayerId;
 import eu.nordtal.season.common.time.Waiting;
-import eu.nordtal.season.database.JournalDetail;
 import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.database.inbox.HungerGamesRequest;
 import eu.nordtal.season.database.inbox.Request;
 import eu.nordtal.season.database.inbox.ServerRefusal;
 import eu.nordtal.season.database.inbox.SmpRequest;
+import eu.nordtal.season.database.mode.InventoryRemovals;
 import eu.nordtal.season.database.mode.ModeStateStore;
 import eu.nordtal.season.database.mode.ModeStateStore.Container;
 import eu.nordtal.season.database.mode.ModeStateStore.Mode;
@@ -29,6 +29,8 @@ import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.config.JavalinConfig;
 import io.javalin.http.BadRequestResponse;
 import io.javalin.http.Context;
+import io.javalin.http.ForbiddenResponse;
+import io.javalin.http.NotFoundResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -41,7 +43,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Shows a player's Survival and Creative states on every server, and removes stacks from them.
  * It also opens a Survival state in the game for an admin to edit.
- * A state a server holds is that server's to change, so Steward asks it; any other Steward changes in the database.
+ * Steward removes stacks from stored states in the database.
  */
 public final class Inventories {
 
@@ -71,11 +73,8 @@ public final class Inventories {
         cfg.routes.get("/api/people/{id}/inventories", this::read, Gate.KEY_HELD);
         cfg.routes.post(
                 "/api/people/{id}/inventories/refresh", this::refresh, Gate.KEY_HELD, Unjournaled.SHOWN_TO_ONESELF);
-        cfg.routes.post(
-                "/api/people/{id}/inventories/remove",
-                this::remove,
-                Gate.KEY_FRESH,
-                Journaled.as(JournalAction.REMOVE_STACK));
+        cfg.routes.post("/api/people/{id}/inventories/remove", this::remove, Gate.KEY_FRESH, Unjournaled.IN_THE_CHANGE);
+        cfg.routes.get("/api/inventory-removals/{entry}", this::receipt, Gate.KEY_HELD);
         cfg.routes.post(
                 "/api/people/{id}/inventories/open",
                 this::open,
@@ -83,8 +82,8 @@ public final class Inventories {
                 Journaled.as(JournalAction.OPEN_INVENTORY));
     }
 
-    private ModeStateStore store() {
-        return ModeStateStore.using(data.dataSource());
+    private InventoryRemovals removals() {
+        return new InventoryRemovals(data.dataSource());
     }
 
     /** One enchantment entry on an item stack. */
@@ -102,7 +101,8 @@ public final class Inventories {
             @Nullable Integer damage,
             @Nullable Integer maxDamage,
             @Nullable Integer contentsCount,
-            @Nullable List<ContainedStack> contents) {}
+            @Nullable List<ContainedStack> contents,
+            String fingerprint) {}
 
     /** A stack stored inside an item, which can itself contain stacks. */
     public record ContainedStack(
@@ -126,99 +126,159 @@ public final class Inventories {
             double progress,
             Instant saved,
             boolean editable,
+            UUID revision,
             List<InventoryStack> stacks) {}
 
     /** @param online the server the player is on, absent while they are on none */
     public record PlayerInventories(
-            boolean linked, @Nullable String online, List<InventoryState> states, boolean operatorLinked) {}
+            boolean linked,
+            @Nullable UUID binding,
+            @Nullable String online,
+            boolean present,
+            List<InventoryState> states,
+            boolean operatorLinked,
+            List<RemovalReceipt> removals) {}
 
-    /** The stack Steward showed, which a removal names so a changed slot is refused. */
-    public record StackRemoval(String server, Mode mode, Container container, int slot, String item, int amount) {}
+    /** The physical slot and observed revisions named at confirmation. */
+    public record StackRemoval(
+            UUID operation,
+            UUID binding,
+            UUID revision,
+            String server,
+            Mode mode,
+            Container container,
+            int slot,
+            String fingerprint) {}
+
+    /** A committed removal displayed in Inventories and Journal. */
+    public record RemovalReceipt(UUID entry, String server, Mode mode, InventoryStack stack, Instant settled) {
+        public static RemovalReceipt of(final InventoryRemovals.Receipt receipt) {
+            return new RemovalReceipt(
+                    receipt.entry(),
+                    receipt.target().server(),
+                    receipt.target().mode(),
+                    Inventories.stack(receipt.stack()),
+                    receipt.settled());
+        }
+    }
+
+    /** The selected snapshot refreshed through the current holder. */
+    public record InventoryRefresh(
+            UUID binding, String server, @Nullable Mode mode) {}
 
     /** The Survival container of the player on {@code server} that an admin opens in the game. */
     public record InventoryOpening(String server, Container container) {}
 
     /** {@code GET /api/people/{id}/inventories} reads every stored state directly from PostgreSQL. */
     public void read(final Context ctx) {
-        final Optional<UUID> linked = data.access().linkedMinecraftAccount(games.person(ctx));
-        if (linked.isEmpty()) {
-            ctx.json(new PlayerInventories(false, null, List.of(), false));
-            return;
-        }
-        final PlayerId player = PlayerId.of(linked.get());
-        final @Nullable String online = server(linked.get());
-        ctx.json(new PlayerInventories(
-                true,
-                online,
-                store().states(player).stream().map(Inventories::state).toList(),
-                operatorLinked(ctx)));
+        ctx.json(snapshot(ctx, games.person(ctx)));
     }
 
-    /** {@code POST /api/people/{id}/inventories/refresh} asks the player's server to flush its held state first. */
+    private PlayerInventories snapshot(final Context ctx, final DiscordId person) {
+        final Instant now = clock.now();
+        final List<RemovalReceipt> recent = removals().recent(person, now.minus(Duration.ofMinutes(5))).stream()
+                .map(RemovalReceipt::of)
+                .toList();
+        return removals()
+                .observe(person)
+                .map(observed -> new PlayerInventories(
+                        true,
+                        observed.binding().revision(),
+                        observed.server(),
+                        observed.present(),
+                        observed.states().stream().map(Inventories::state).toList(),
+                        operatorLinked(ctx),
+                        recent))
+                .orElseGet(() -> new PlayerInventories(false, null, null, false, List.of(), false, recent));
+    }
+
+    /** Refreshes the selected held snapshot and refuses an answer from a changed holder or mode. */
     public void refresh(final Context ctx) {
-        final UUID linked = data.access()
-                .linkedMinecraftAccount(games.person(ctx))
-                .orElseThrow(() -> new RequestRefused(409, ANSWER.inventoryUnlinked()));
-        final PlayerId player = PlayerId.of(linked);
-        final @Nullable String online = server(linked);
-        if (online == null || !isAsked(online)) {
-            throw new RequestRefused(409, ANSWER.serverSilent(online != null ? online : Topology.SMP));
+        final DiscordId person = games.person(ctx);
+        final InventoryRefresh selection = ctx.bodyAsClass(InventoryRefresh.class);
+        if (selection.binding() == null || selection.server() == null) {
+            throw new BadRequestResponse("a refresh names the observed binding and server");
         }
+        final InventoryRemovals.Observation before =
+                removals().observe(person).orElseThrow(() -> new RequestRefused(409, ANSWER.inventoryUnlinked()));
+        if (!isAsked(selection.server()) || !matches(before, selection)) {
+            throw refused(ServerRefusal.NOT_HERE.with());
+        }
+        final PlayerId player = before.binding().player();
         final Request<?> answer = ask(
                         ctx,
-                        online,
-                        new SmpRequest.StoreModeState(player),
-                        new HungerGamesRequest.StoreModeState(player))
-                .orElseThrow(() -> new RequestRefused(409, ANSWER.serverSilent(online)));
+                        selection.server(),
+                        new SmpRequest.StoreModeState(player, selection.mode()),
+                        new HungerGamesRequest.StoreModeState(player, selection.mode()))
+                .orElseThrow(() -> new RequestRefused(409, ANSWER.serverSilent(selection.server())));
         answer.refusal().ifPresent(refusal -> {
             throw refused(refusal);
         });
-        ctx.json(new PlayerInventories(
-                true,
-                online,
-                store().states(player).stream().map(Inventories::state).toList(),
-                operatorLinked(ctx)));
+        final PlayerInventories after = snapshot(ctx, person);
+        final ModeStateStore.Captured receipt = answer.answer(SmpRequest.StoreModeState.Answer.class)
+                .flatMap(SmpRequest.StoreModeState.Answer::capture)
+                .or(() -> answer.answer(HungerGamesRequest.StoreModeState.Answer.class)
+                        .flatMap(HungerGamesRequest.StoreModeState.Answer::capture))
+                .orElseThrow(() -> refused(ServerRefusal.NOT_HERE.with()));
+        if ((selection.mode() != null && selection.mode() != receipt.mode())
+                || !selection.binding().equals(after.binding())
+                || !selection.server().equals(after.online())
+                || after.states().stream()
+                        .noneMatch(row -> row.server().equals(selection.server())
+                                && row.mode() == receipt.mode()
+                                && row.status() == Status.HELD
+                                && row.revision().equals(receipt.revision())
+                                && row.saved().equals(receipt.saved()))) {
+            throw refused(ServerRefusal.NOT_HERE.with());
+        }
+        ctx.json(after);
     }
 
-    /**
-     * {@code POST /api/people/{id}/inventories/remove} removes the stack the body names, if the slot still holds it.
-     */
+    private static boolean matches(final InventoryRemovals.Observation observed, final InventoryRefresh selection) {
+        return selection.binding().equals(observed.binding().revision())
+                && selection.server().equals(observed.server())
+                && (selection.mode() == null
+                        ? observed.states().stream()
+                                .noneMatch(row -> row.server().equals(selection.server()))
+                        : observed.states().stream()
+                                .anyMatch(row -> row.server().equals(selection.server())
+                                        && row.mode() == selection.mode()
+                                        && row.status() == Status.HELD));
+    }
+
+    /** Removes only a stack in the stored snapshot the operator confirmed. */
     public void remove(final Context ctx) {
         final DiscordId person = games.person(ctx);
         final StackRemoval body = body(ctx);
-        final PlayerId player = PlayerId.of(data.access()
-                .linkedMinecraftAccount(person)
-                .orElseThrow(() -> new RequestRefused(409, ANSWER.inventoryUnlinked())));
-        switch (store().remove(
-                        body.server(),
-                        player,
-                        body.mode(),
-                        body.container(),
-                        body.slot(),
-                        body.item(),
-                        body.amount())) {
-            case REMOVED -> {}
-            case CHANGED -> throw refused(ServerRefusal.STACK_CHANGED.with());
-            case HELD -> {
-                final Request<?> answer = ask(
-                                ctx,
-                                body.server(),
-                                new SmpRequest.RemoveStack(
-                                        player, body.mode(), body.container(), body.slot(), body.item(), body.amount()),
-                                new HungerGamesRequest.RemoveStack(
-                                        player, body.mode(), body.container(), body.slot(), body.item(), body.amount()))
-                        .orElseThrow(() -> new RequestRefused(
-                                409,
-                                isAsked(body.server())
-                                        ? ANSWER.serverSilent(body.server())
-                                        : ANSWER.inventoryHeld(body.server())));
-                answer.refusal().ifPresent(refusal -> {
-                    throw refused(refusal);
-                });
+        final var target = new InventoryRemovals.Target(
+                body.operation(),
+                body.binding(),
+                body.revision(),
+                body.server(),
+                body.mode(),
+                body.container(),
+                body.slot(),
+                body.fingerprint());
+        switch (removals().remove(person, accounts.apply(ctx).actor(), target)) {
+            case InventoryRemovals.Result.Confirmed confirmed -> ctx.json(RemovalReceipt.of(confirmed.receipt()));
+            case InventoryRemovals.Result.Refused refused -> {
+                throw switch (refused.reason()) {
+                    case HELD -> new RequestRefused(409, ANSWER.inventoryHeld());
+                    case CHANGED -> refused(ServerRefusal.STACK_CHANGED.with());
+                    case FORBIDDEN -> new ForbiddenResponse();
+                };
             }
         }
-        Journaling.line(ctx, person, new JournalDetail.StackRemoved(body.item(), body.amount()));
-        ctx.status(204);
+    }
+
+    private void receipt(final Context ctx) {
+        final UUID entry;
+        try {
+            entry = UUID.fromString(ctx.pathParam("entry"));
+        } catch (final IllegalArgumentException malformed) {
+            throw new BadRequestResponse("an inventory receipt is named by its Journal entry");
+        }
+        ctx.json(removals().entry(entry).map(RemovalReceipt::of).orElseThrow(NotFoundResponse::new));
     }
 
     /**
@@ -264,10 +324,14 @@ public final class Inventories {
                 || body.server() == null
                 || body.mode() == null
                 || body.container() == null
-                || body.item() == null
+                || body.binding() == null
+                || body.revision() == null
+                || body.operation() == null
+                || body.fingerprint() == null
+                || !body.fingerprint().matches("[0-9a-f]{64}")
                 || body.slot() < 0
-                || body.amount() < 1) {
-            throw new BadRequestResponse("a removal names the server, mode, container, slot, item and amount shown");
+                || body.slot() > (body.container() == Container.INVENTORY ? 40 : 26)) {
+            throw new BadRequestResponse("a removal names the observed binding, snapshot and slot");
         }
         return body;
     }
@@ -311,6 +375,7 @@ public final class Inventories {
                 stored.state().experience(),
                 stored.saved(),
                 stored.mode() == Mode.SURVIVAL && isAsked(stored.server()),
+                stored.revision(),
                 stored.state().stacks().stream().map(Inventories::stack).toList());
     }
 
@@ -328,7 +393,8 @@ public final class Inventories {
                 meta.damage(),
                 meta.maxDamage(),
                 contents == null ? null : contents.size(),
-                contents);
+                contents,
+                InventoryRemovals.fingerprint(stack.data()));
     }
 
     private static Refused refused(final Refusal refusal) {

@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 
@@ -32,18 +33,17 @@ public interface ModeStateStore {
     /** Returns the state the player held on leaving the server, which the server holds from then on. */
     Optional<Held> arrive(String server, PlayerId player);
 
-    /**
-     * Stores a copy of the state the server holds of {@code held}.
-     *
-     * @return whether the server held it, else nothing is written
-     */
+    /** Stores a copy of the held state and returns its persisted snapshot identity. */
+    Optional<Captured> capture(String server, PlayerId player, Mode held, State state);
+
+    /** Stores a copy of the state a player holds, returning whether it reached the database. */
     boolean copy(String server, PlayerId player, Mode held, State state);
+
+    /** The observation committed by an explicit snapshot. */
+    record Captured(Mode mode, UUID revision, Instant saved) {}
 
     /** Returns every state of the player on every server, by server and mode. */
     List<Stored> states(PlayerId player);
-
-    /** Removes the stack Steward showed in a slot of a stored state. A held state is the server's to change. */
-    Removal remove(String server, PlayerId player, Mode mode, Container container, int slot, String item, int amount);
 
     /**
      * Writes an admin's changes to a container of a state the server does not hold, all of them or none.
@@ -75,15 +75,6 @@ public interface ModeStateStore {
         HELD
     }
 
-    /** What became of a removal. */
-    enum Removal {
-        REMOVED,
-        /** The server holds the state, and the removal is the server's. */
-        HELD,
-        /** The slot holds another stack, or the state is gone. */
-        CHANGED
-    }
-
     /** @param experience the progress towards the next level, from 0 to 1 */
     record State(int level, float experience, List<Stack> stacks) {
 
@@ -105,7 +96,7 @@ public interface ModeStateStore {
             int slot, @Nullable Stack before, @Nullable Stack after) {}
 
     /** One state as Steward reads it. */
-    record Stored(String server, Mode mode, Status status, State state, Instant saved) {}
+    record Stored(String server, Mode mode, Status status, State state, Instant saved, UUID revision) {}
 
     /** One stack in one slot. */
     final class Stack {

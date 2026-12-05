@@ -25,7 +25,8 @@ interface AuditDao {
                    pu.alert, pu.channel, pu.enabled, co.command, st.setting_group, bu.bundle, pl.artifact,
                    bk.archive, bk.size_bytes, bd.email AS backup_email, bd.folder_name AS backup_folder,
                    bd.series AS backup_series, ob.objective, mi.milestone, au.aura, sp.spins,
-                   rs.item AS removed_item, rs.amount AS removed_amount, tr.reason AS reset_reason,
+                   coalesce(ir.item, rs.item) AS removed_item, coalesce(ir.amount, rs.amount) AS removed_amount,
+                   ir.operation_key AS inventory_removal, tr.reason AS reset_reason,
                    sl.from_launch, sl.to_launch, sl.moved_grants AS launch_moved_grants, sl.reason AS launch_reason,
                    mn.maintenance, mn.reason AS maintenance_reason, sm.from_mode, sm.to_mode,
                    sm.reason AS mode_reason,
@@ -57,6 +58,7 @@ interface AuditDao {
                      LEFT JOIN journal_aura au ON au.entry = e.id
                      LEFT JOIN journal_spins sp ON sp.entry = e.id
                      LEFT JOIN journal_removed_stack rs ON rs.entry = e.id
+                     LEFT JOIN inventory_removal ir ON ir.entry = e.id
                      LEFT JOIN journal_track_reset tr ON tr.entry = e.id
                      LEFT JOIN journal_season_launch sl ON sl.entry = e.id
                      LEFT JOIN journal_maintenance mn ON mn.entry = e.id

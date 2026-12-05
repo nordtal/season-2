@@ -93,6 +93,7 @@ import io.javalin.json.JavalinGson;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -432,7 +433,12 @@ public final class Web {
                         data.hungerGames().version(),
                         data.bot().version()));
         live.watch(Topic.JOURNAL, () -> data.journal().page(List.of(), null, 1));
-        live.watch(Topic.PEOPLE, versions::people);
+        final LaunchBell accessBoundary = new LaunchBell(scheduler, clock, () -> live.ring(Topic.PEOPLE));
+        live.watch(Topic.PEOPLE, () -> {
+            final var next = versions.nextAccessBoundary();
+            accessBoundary.arm(next);
+            return Arrays.asList(versions.people(), next);
+        });
         final LaunchBell launch = new LaunchBell(scheduler, clock, () -> live.ring(Topic.SEASON));
         live.watch(Topic.SEASON, () -> {
             final SeasonRoutes.Router router = season.read();

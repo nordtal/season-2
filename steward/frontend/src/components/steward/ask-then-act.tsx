@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { ArrowLeftIcon, SpinnerIcon } from "@/components/ui/icons"
 
 import { Failure } from "@/components/steward/query-state"
@@ -21,6 +21,7 @@ import { t } from "@/lib/texts"
 export function AskThenAct({
   open: openProp,
   onOpenChange,
+  onCloseAutoFocus,
   trigger,
   title,
   description,
@@ -38,6 +39,7 @@ export function AskThenAct({
   /** When set, the caller decides whether the dialog is open. */
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  onCloseAutoFocus?: (event: Event) => void
   trigger?: ReactNode
   title: ReactNode
   description?: ReactNode
@@ -58,6 +60,7 @@ export function AskThenAct({
    */
   act?: () => Promise<unknown> | void
 }) {
+  const cancelButton = useRef<HTMLButtonElement>(null)
   const [ownOpen, setOwnOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
@@ -95,7 +98,15 @@ export function AskThenAct({
   return (
     <ResponsiveAlertDialog open={open} onOpenChange={setOpen}>
       {trigger ? <ResponsiveAlertDialogTrigger asChild>{trigger}</ResponsiveAlertDialogTrigger> : null}
-      <ResponsiveAlertDialogContent>
+      <ResponsiveAlertDialogContent
+        onOpenAutoFocus={(event) => {
+          if (destructive && cancelButton.current) {
+            event.preventDefault()
+            cancelButton.current.focus({ preventScroll: true })
+          }
+        }}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <ResponsiveAlertDialogHeader>
           {step ? (
             <p className="font-heading text-xs font-medium text-muted-foreground tnum">
@@ -122,7 +133,9 @@ export function AskThenAct({
               {t("steward.router.back")}
             </Button>
           ) : (
-            <ResponsiveAlertDialogCancel disabled={pending}>{cancel}</ResponsiveAlertDialogCancel>
+            <ResponsiveAlertDialogCancel ref={cancelButton} disabled={pending}>
+              {cancel}
+            </ResponsiveAlertDialogCancel>
           )}
           <Button
             type="button"

@@ -26,6 +26,14 @@ class LocalesTest {
     }
 
     @Test
+    void aPersonalChoiceOutsideTheTwoLanguagesReadsAsTheDefault() {
+        assertEquals(new Locales.Preference(Locale.GERMAN, true), Locales.personal(" de-AT "));
+        assertEquals(new Locales.Preference(Locale.ENGLISH, true), Locales.personal("en"));
+        assertEquals(new Locales.Preference(Locale.ENGLISH, false), Locales.personal("fr"));
+        assertEquals(new Locales.Preference(Locale.ENGLISH, false), Locales.personal(null));
+    }
+
+    @Test
     void namesALanguageInItselfCapitalised() {
         assertEquals("Deutsch", Locales.ownName(Locale.GERMAN));
         assertEquals("Français", Locales.ownName(Locale.FRENCH));

@@ -17,12 +17,14 @@ public final class PersonMapper implements RowMapper<Person> {
 
     @Override
     public Person map(final ResultSet rs, final StatementContext ctx) throws SQLException {
+        final Locales.Preference language = Locales.personal(rs.getString("locale"));
         return new Person(
                 DiscordId.of(rs.getString("discord_id")),
                 rs.getString("member_state"),
                 rs.getBoolean("donor"),
                 rs.getBoolean("admin"),
-                Locales.tag(Locales.parse(rs.getString("locale"))),
+                Locales.tag(language.language()),
+                language.chosen(),
                 rs.getString("country"),
                 rs.getString("time_zone"),
                 Objects.requireNonNull(instant(rs, "updated"), "updated"),
@@ -31,6 +33,8 @@ public final class PersonMapper implements RowMapper<Person> {
                 instant(rs, "access_until"),
                 rs.getBoolean("access_active"),
                 instant(rs, "valid_until"),
+                Person.AccessStatus.atRank(rs.getInt("access_rank")),
+                instant(rs, "access_at"),
                 rs.getString("discord_username"),
                 instant(rs, "discord_username_updated"),
                 rs.getString("discord_display_name"),

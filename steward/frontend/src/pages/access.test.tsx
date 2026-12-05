@@ -157,14 +157,14 @@ describe("AccessPage - a person is one element", () => {
     expect(within(cell).queryAllByRole("button")).toEqual([])
   })
 
-  it("has no Minecraft or Roles column, and puts the badges after the names", async () => {
+  it("has no Minecraft or Roles column, and includes the admin icon with the name", async () => {
     vi.stubGlobal("fetch", backend({ people: () => [person({ discordUsername: "boss", admin: true })] }))
     draw(<AccessPage />)
 
     const row = await rowFor("boss")
     expect(row.querySelector('[data-label="Minecraft"]')).toBeNull()
     expect(row.querySelector('[data-label="Roles"]')).toBeNull()
-    expect(within(badges(row)).getByText("Admin")).toBeTruthy()
+    expect(within(badges(row)).getByLabelText("Admin")).toBeTruthy()
     expect([...document.querySelectorAll("thead th")].map((head) => head.textContent)).toEqual([
       "Person",
       "Access",
@@ -522,12 +522,12 @@ describe("AccessPage - the actions of a row depend on that row", () => {
     expect(access.textContent).toBe(t("steward.people.active-until", { until: activeUntil }))
   })
 
-  it("says in words that a person never had access", async () => {
+  it("says when a person has no access", async () => {
     vi.stubGlobal("fetch", backend({ people: () => [person({ discordUsername: "quiet" })] }))
     draw(<AccessPage />)
 
     const access = assertElement((await rowFor("quiet")).querySelector('td[data-label="Access"]'), "the access")
-    expect(access.textContent).toBe("never had access")
+    expect(access.textContent).toBe("No access")
   })
 
   it("keeps every action of the row on a phone's card, behind its one button", async () => {

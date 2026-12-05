@@ -874,9 +874,7 @@ export type TextArgs = {
     format: Arg["text"]
     detail: Arg["text"]
   }
-  "steward.answer.inventory-held": {
-    server: Arg["text"]
-  }
+  "steward.answer.inventory-held": Record<string, never>
   "steward.answer.inventory-unlinked": Record<string, never>
   "steward.answer.key-name": {
     most: Arg["number"]
@@ -2377,10 +2375,19 @@ export type TextArgs = {
   "steward.payments.tab": Record<string, never>
   "steward.payments.title": Record<string, never>
   "steward.people.access": Record<string, never>
+  "steward.people.access-active-choice": Record<string, never>
+  "steward.people.access-ended-choice": Record<string, never>
+  "steward.people.access-remaining-choice": Record<string, never>
+  "steward.people.access-revoked": {
+    at: Arg["instant"]
+  }
+  "steward.people.access-scheduled-choice": Record<string, never>
+  "steward.people.access-starts": {
+    at: Arg["instant"]
+  }
   "steward.people.actions-for": {
     name: Arg["text"]
   }
-  "steward.people.active": Record<string, never>
   "steward.people.active-until": {
     until: Arg["instant"]
   }
@@ -2403,7 +2410,9 @@ export type TextArgs = {
   "steward.people.below-too": {
     count: Arg["number"]
   }
+  "steward.people.chosen-in-discord": Record<string, never>
   "steward.people.copy-discord-id": Record<string, never>
+  "steward.people.copy-minecraft-uuid": Record<string, never>
   "steward.people.count": {
     count: Arg["number"]
   }
@@ -2413,7 +2422,7 @@ export type TextArgs = {
     usable: Arg["choice"]
   }
   "steward.people.country": Record<string, never>
-  "steward.people.details": Record<string, never>
+  "steward.people.discord": Record<string, never>
   "steward.people.discord-id-copied": Record<string, never>
   "steward.people.edit-aura": Record<string, never>
   "steward.people.edit-in-game": {
@@ -2441,31 +2450,37 @@ export type TextArgs = {
   "steward.people.grant-title": {
     name: Arg["text"]
   }
+  "steward.people.grant-window": {
+    from: Arg["instant"]
+    until: Arg["instant"]
+  }
   "steward.people.granted": Record<string, never>
   "steward.people.granted-by": {
     name: Arg["text"]
   }
-  "steward.people.guild": Record<string, never>
   "steward.people.hotbar": Record<string, never>
   "steward.people.hours": Record<string, never>
+  "steward.people.inspect-current": {
+    server: Arg["text"]
+    mode: Arg["choice"]
+  }
   "steward.people.inventories": Record<string, never>
+  "steward.people.inventory-grid": Record<string, never>
   "steward.people.inventory-refresh-failed": Record<string, never>
-  "steward.people.inventory-refreshed": {
-    server: Arg["text"]
-  }
-  "steward.people.inventory-server": Record<string, never>
-  "steward.people.inventory-status": {
-    status: Arg["choice"]
-    server: Arg["text"]
-  }
-  "steward.people.language": Record<string, never>
-  "steward.people.last-changed": {
+  "steward.people.inventory-removal": Record<string, never>
+  "steward.people.inventory-saved": {
     at: Arg["instant"]
   }
-  "steward.people.last-seen": Record<string, never>
-  "steward.people.level": {
-    level: Arg["number"]
+  "steward.people.inventory-server": Record<string, never>
+  "steward.people.inventory-slot": {
+    item: Arg["text"]
+    amount: Arg["number"]
+    container: Arg["choice"]
+    slot: Arg["number"]
   }
+  "steward.people.language": Record<string, never>
+  "steward.people.language-default": Record<string, never>
+  "steward.people.last-seen": Record<string, never>
   "steward.people.linked-at": {
     at: Arg["instant"]
   }
@@ -2478,6 +2493,7 @@ export type TextArgs = {
     state: Arg["choice"]
   }
   "steward.people.minecraft": Record<string, never>
+  "steward.people.minecraft-uuid-copied": Record<string, never>
   "steward.people.minutes": Record<string, never>
   "steward.people.mode": {
     mode: Arg["choice"]
@@ -2486,15 +2502,12 @@ export type TextArgs = {
     most: Arg["number"]
   }
   "steward.people.network-zone": Record<string, never>
-  "steward.people.never": Record<string, never>
   "steward.people.never-seen": Record<string, never>
   "steward.people.next": Record<string, never>
   "steward.people.no-access": Record<string, never>
-  "steward.people.no-access-tip": {
-    until: Arg["instant"]
-  }
   "steward.people.no-entry": Record<string, never>
   "steward.people.no-inventory": Record<string, never>
+  "steward.people.no-items-match": Record<string, never>
   "steward.people.no-longer-admin": Record<string, never>
   "steward.people.no-match": Record<string, never>
   "steward.people.no-pack": Record<string, never>
@@ -2514,6 +2527,7 @@ export type TextArgs = {
   }
   "steward.people.nothing-to-revoke": Record<string, never>
   "steward.people.nothing-to-unlink": Record<string, never>
+  "steward.people.occupied-slots": Record<string, never>
   "steward.people.online": Record<string, never>
   "steward.people.only-linked": Record<string, never>
   "steward.people.only-unlinked": Record<string, never>
@@ -2545,13 +2559,22 @@ export type TextArgs = {
     to: Arg["number"]
     total: Arg["number"]
   }
+  "steward.people.refresh-first": {
+    server: Arg["text"]
+  }
   "steward.people.refresh-inventory": Record<string, never>
+  "steward.people.refresh-limbo": Record<string, never>
+  "steward.people.refresh-transfer": Record<string, never>
+  "steward.people.refresh-unknown": Record<string, never>
+  "steward.people.removal-details": Record<string, never>
+  "steward.people.removal-position": {
+    container: Arg["choice"]
+    slot: Arg["number"]
+  }
+  "steward.people.removal-receipt": Record<string, never>
   "steward.people.remove-stack": {
     item: Arg["text"]
     amount: Arg["number"]
-  }
-  "steward.people.remove-stack-loss": {
-    server: Arg["text"]
   }
   "steward.people.request": Record<string, never>
   "steward.people.request-gone": {
@@ -2573,7 +2596,6 @@ export type TextArgs = {
   "steward.people.revoked-for": {
     count: Arg["number"]
   }
-  "steward.people.roles": Record<string, never>
   "steward.people.root-admin": Record<string, never>
   "steward.people.running": Record<string, never>
   "steward.people.seen-at": {
@@ -2612,10 +2634,11 @@ export type TextArgs = {
     item: Arg["text"]
     amount: Arg["number"]
   }
-  "steward.people.stack-slot": {
-    slot: Arg["number"]
-  }
   "steward.people.state": Record<string, never>
+  "steward.people.stored-removal": {
+    server: Arg["text"]
+    mode: Arg["choice"]
+  }
   "steward.people.supporter": Record<string, never>
   "steward.people.supporters": Record<string, never>
   "steward.people.thrown-out": Record<string, never>
@@ -2625,11 +2648,7 @@ export type TextArgs = {
   "steward.people.unlink": Record<string, never>
   "steward.people.unlink-title": Record<string, never>
   "steward.people.unlinked": Record<string, never>
-  "steward.people.valid-until": {
-    until: Arg["instant"]
-  }
   "steward.people.window": Record<string, never>
-  "steward.people.with-access": Record<string, never>
   "steward.router.access-needed": Record<string, never>
   "steward.router.active": Record<string, never>
   "steward.router.admins": Record<string, never>

@@ -77,6 +77,9 @@ export function person(over: Partial<Record<string, unknown>>): Record<string, u
     donor: false,
     admin: false,
     locale: "en",
+    localeChosen: false,
+    accessStatus: over.accessActive ? "ACTIVE" : over.accessUntil ? "EXPIRED" : "NONE",
+    accessAt: over.accessActive ? (over.validUntil ?? over.accessUntil) : over.accessUntil,
     updated: "2026-09-01T00:00:00Z",
     accessActive: false,
     aura: 0,
@@ -98,6 +101,7 @@ const PEOPLE = [
     linked: "2026-08-01T00:00:00Z",
     accessActive: true,
     accessUntil: "2027-01-01T00:00:00Z",
+    localeChosen: true,
     country: "us-east",
     timeZone: "America/New_York",
   }),
@@ -164,7 +168,7 @@ export function backend(
     /** Called when POST /api/people/{id}/inventories/refresh runs. */
     refreshInventories?: (discordId: string) => void
     /** A stack removal, which Steward answers itself. */
-    removeStack?: (url: string, body: unknown) => void
+    removeStack?: (url: string, body: unknown) => Record<string, unknown>
     /** Called with the body of an opening in the game. */
     openInventory?: (body: unknown) => void
     /** The bot's run of a request, by kind; DONE with an empty answer unless a test says otherwise. */
@@ -189,6 +193,11 @@ export function backend(
     if (path === "/api/access/settle") {
       // steward books it itself and answers at once; the bot only reacts.
       return json(200, { outcome: "BOOKED", days: 30, until: "2026-10-01T00:00:00Z" })
+    }
+    if (/^\/api\/people\/\d+\/grant-preview$/.test(path)) {
+      const from = "2027-01-01T00:00:00Z"
+      const days = Number(parsed.searchParams.get("days"))
+      return json(200, { from, until: new Date(Date.parse(from) + days * 86_400_000).toISOString() })
     }
     if (path.startsWith("/api/access/")) {
       // Every other write is a request in the bot's inbox, which the bot carries out: 202 and an id to poll.
@@ -337,9 +346,13 @@ export function backend(
         over.refreshInventories?.(discordId)
         return json(200, over.inventories?.(discordId) ?? { linked: true, states: [] })
       }
-      if (action === "/open") over.openInventory?.(requestBody(init))
-      else over.removeStack?.(path, requestBody(init))
-      return new Response(null, { status: 204 })
+      const body = requestBody(init)
+      if (action === "/open") {
+        over.openInventory?.(body)
+        return new Response(null, { status: 204 })
+      }
+      const receipt = over.removeStack?.(path, body)
+      return receipt ? json(200, receipt) : json(409, { message: "No removal receipt" })
     }
     if (path === "/api/game-data") return json(200, { datapacks: [], registries: {}, tags: {} })
     if (path === "/api/topology") return json(200, NETWORK_MAP)

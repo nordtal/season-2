@@ -257,46 +257,20 @@ public final class ModeStates implements Listener {
     }
 
     /** Stores a copy of the state a player here holds, so Steward shows it as it is. */
-    public void storeHeld(final PlayerId player) {
-        final Held now = onMain(() -> {
+    public Optional<ModeStateStore.Captured> storeHeld(final PlayerId player, final @Nullable Mode expected) {
+        final CompletableFuture<Optional<ModeStateStore.Captured>> capture = onMain(() -> {
             final Player here = plugin.getServer().getPlayer(player.value());
-            return here == null || pending.contains(here.getUniqueId())
-                    ? null
-                    : new Held(held(here), Snapshot.of(here).state());
-        });
-        if (now != null) {
-            copy(player, now);
-        }
-    }
-
-    /** Removes the stack Steward showed in a slot of the state a player here holds; false if the slot changed. */
-    public boolean remove(
-            final PlayerId player,
-            final Mode mode,
-            final Container container,
-            final int slot,
-            final String item,
-            final int amount) {
-        final Held changed = onMain(() -> {
-            final Player here = plugin.getServer().getPlayer(player.value());
-            if (here == null || pending.contains(here.getUniqueId()) || held(here) != mode) {
-                return null;
+            if (here == null || pending.contains(here.getUniqueId())) {
+                return CompletableFuture.completedFuture(Optional.empty());
             }
-            final Inventory inventory = container == Container.INVENTORY ? here.getInventory() : here.getEnderChest();
-            final ItemStack stack = slot < inventory.getSize() ? inventory.getItem(slot) : null;
-            if (stack == null
-                    || stack.getAmount() != amount
-                    || !stack.getType().getKey().asString().equals(item)) {
-                return null;
+            final Mode mode = held(here);
+            if (expected != null && expected != mode) {
+                return CompletableFuture.completedFuture(Optional.empty());
             }
-            inventory.setItem(slot, null);
-            return new Held(mode, Snapshot.of(here).state());
+            final State snapshot = Snapshot.of(here).state();
+            return CompletableFuture.supplyAsync(() -> store.capture(plugin.getName(), player, mode, snapshot), lane);
         });
-        if (changed == null) {
-            return false;
-        }
-        copy(player, changed);
-        return true;
+        return waitFor(Objects.requireNonNull(capture));
     }
 
     /** What became of the open of an editor. */
@@ -588,10 +562,6 @@ public final class ModeStates implements Listener {
                 .filter(Objects::nonNull)
                 .map(stack -> Map.entry(stack.asOne(), stack.getAmount()))
                 .toList();
-    }
-
-    private void copy(final PlayerId player, final Held now) {
-        waitFor(CompletableFuture.runAsync(() -> store.copy(plugin.getName(), player, now.mode(), now.state()), lane));
     }
 
     private <T> @Nullable T onMain(final Supplier<@Nullable T> work) {

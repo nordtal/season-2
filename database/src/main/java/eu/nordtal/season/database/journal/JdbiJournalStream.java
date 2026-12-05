@@ -198,8 +198,8 @@ final class JdbiJournalStream implements JournalStream {
                         + value + ")";
             case DISCORD -> "e.subject = " + value + " OR e.actor_id = " + value;
             case UUID ->
-                "e.mc_uuid = cast(" + value + " AS uuid) OR e.subject IN " + PEOPLE_LINKED.formatted(name)
-                        + " OR e.actor_id IN " + PEOPLE_LINKED.formatted(name);
+                "e.id = cast(" + value + " AS uuid) OR e.mc_uuid = cast(" + value + " AS uuid) OR e.subject IN "
+                        + PEOPLE_LINKED.formatted(name) + " OR e.actor_id IN " + PEOPLE_LINKED.formatted(name);
             case NAME -> named(name);
             case DAYS -> "coalesce(g.days, b.days) >= " + value;
             case SERVICE ->

@@ -39,6 +39,8 @@ final class PeopleSearch {
                    link.linked,
                    access.access_until,
                    access.valid_until,
+                   entitlement.rank AS access_rank,
+                   entitlement_date.at AS access_at,
                    coalesce(access.access_active, false) AS access_active,
                    usr.discord_username,
                    usr.discord_username_updated,
@@ -94,8 +96,13 @@ final class PeopleSearch {
 
     private static List<String> filterClauses(final PeopleQuery query) {
         final List<String> clauses = new ArrayList<>();
-        if (query.onlyWithAccess()) {
-            clauses.add("coalesce(access.access_active, false)");
+        switch (query.access()) {
+            case ALL -> {}
+            case ACTIVE -> clauses.add("entitlement.rank = 4");
+            case ACTIVE_OR_SCHEDULED -> clauses.add("entitlement.rank >= 3");
+            case SCHEDULED -> clauses.add("entitlement.rank = 3");
+            case REVOKED_OR_EXPIRED -> clauses.add("entitlement.rank IN (1, 2)");
+            case NONE -> clauses.add("entitlement.rank = 0");
         }
         if (query.onlyAdmins()) {
             clauses.add("usr.admin");
@@ -193,12 +200,11 @@ final class PeopleSearch {
     }
 
     private static String accessHasExpr() {
-        return "CASE WHEN access.access_until IS NOT NULL THEN 1 ELSE 0 END";
+        return "entitlement.rank";
     }
 
     private static String accessTimeExpr() {
-        return "coalesce(CASE WHEN coalesce(access.access_active, false) THEN access.valid_until "
-                + "ELSE access.access_until END, TIMESTAMPTZ '1970-01-01T00:00:00Z')";
+        return "coalesce(entitlement_date.at, TIMESTAMPTZ '1970-01-01T00:00:00Z')";
     }
 
     private static String playtimeExpr() {
@@ -214,8 +220,8 @@ final class PeopleSearch {
                 yield rank + "|" + time + "|" + id;
             }
             case ACCESS -> {
-                final @Nullable Instant until = last.accessActive() ? last.validUntil() : last.accessUntil();
-                final int rank = until != null ? 1 : 0;
+                final @Nullable Instant until = last.accessAt();
+                final int rank = last.accessStatus().rank();
                 final Instant time = until != null ? until : EPOCH;
                 yield rank + "|" + time + "|" + id;
             }

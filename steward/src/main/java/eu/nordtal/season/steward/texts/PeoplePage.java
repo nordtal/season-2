@@ -4,7 +4,6 @@ import eu.nordtal.season.database.access.AccessSource;
 import eu.nordtal.season.database.access.MemberState;
 import eu.nordtal.season.database.mode.ModeStateStore.Container;
 import eu.nordtal.season.database.mode.ModeStateStore.Mode;
-import eu.nordtal.season.database.mode.ModeStateStore.Status;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.messages.spec.Arg;
 import eu.nordtal.season.messages.spec.Name;
@@ -28,9 +27,6 @@ public interface PeoplePage {
     @Name("Back to users")
     MessageRef back();
 
-    @Name("Details")
-    MessageRef details();
-
     @Name("Item filter")
     MessageRef filterItems();
 
@@ -42,9 +38,6 @@ public interface PeoplePage {
 
     @Name("Minecraft")
     MessageRef minecraft();
-
-    @Name("Roles column")
-    MessageRef roles();
 
     @Name("Playtime")
     MessageRef playtime();
@@ -70,20 +63,11 @@ public interface PeoplePage {
     @Name("Active until")
     MessageRef activeUntil(@Arg("until") @Example("2026-11-22T00:00:00Z") Instant until);
 
-    @Name("Active access")
-    MessageRef active();
-
     @Name("Exact time tip")
     MessageRef exactTip(@Arg("at") @Example("2026-10-23T16:00:00Z") Instant at);
 
-    @Name("Never")
-    MessageRef never();
-
     @Name("No access")
     MessageRef noAccess();
-
-    @Name("No access tip")
-    MessageRef noAccessTip(@Arg("until") @Example("2026-11-22T00:00:00Z") Instant until);
 
     @Name("Expired")
     MessageRef expired(@Arg("at") @Example("2026-10-01T00:00:00Z") Instant at);
@@ -99,9 +83,6 @@ public interface PeoplePage {
 
     @Name("Filter name")
     MessageRef filterName();
-
-    @Name("With access only")
-    MessageRef withAccess();
 
     @Name("Admins")
     MessageRef admins();
@@ -208,9 +189,6 @@ public interface PeoplePage {
     @Name("Granted")
     MessageRef granted();
 
-    @Name("Valid until")
-    MessageRef validUntil(@Arg("until") @Example("2026-11-22T00:00:00Z") Instant until);
-
     @Name("Most days")
     MessageRef mostDays(@Arg("most") @Example("365") int most);
 
@@ -298,9 +276,6 @@ public interface PeoplePage {
     @Name("Thrown out")
     MessageRef thrownOut();
 
-    @Name("Guild")
-    MessageRef guild();
-
     @Name("Unknown person")
     MessageRef unknownPerson();
 
@@ -327,9 +302,6 @@ public interface PeoplePage {
 
     @Name("The network's zone")
     MessageRef networkZone();
-
-    @Name("Last changed")
-    MessageRef lastChanged(@Arg("at") @Example("2026-10-21T18:40:00Z") Instant at);
 
     @Name("No period")
     MessageRef noPeriod();
@@ -361,12 +333,6 @@ public interface PeoplePage {
     @Name("Game mode")
     MessageRef mode(@Arg("mode") Mode mode);
 
-    @Name("Inventory status")
-    MessageRef inventoryStatus(@Arg("status") Status status, @Arg("server") @Example("smp") String server);
-
-    @Name("Level")
-    MessageRef level(@Arg("level") @Example("30") int level);
-
     @Name("Armour and offhand")
     MessageRef armour();
 
@@ -397,9 +363,6 @@ public interface PeoplePage {
     @Name("Remove stack")
     MessageRef removeStack(@Arg("item") @Example("Diamond") String item, @Arg("amount") @Example("16") int amount);
 
-    @Name("Remove stack loss")
-    MessageRef removeStackLoss(@Arg("server") @Example("smp") String server);
-
     @Name("Stack removed")
     MessageRef stackRemoved(@Arg("item") @Example("Diamond") String item, @Arg("amount") @Example("16") int amount);
 
@@ -424,14 +387,8 @@ public interface PeoplePage {
     @Name("Refresh inventory")
     MessageRef refreshInventory();
 
-    @Name("Inventory refreshed")
-    MessageRef inventoryRefreshed(@Arg("server") @Example("smp") String server);
-
     @Name("Inventory refresh failed")
     MessageRef inventoryRefreshFailed();
-
-    @Name("Stack slot")
-    MessageRef stackSlot(@Arg("slot") @Example("0") int slot);
 
     @Name("Stack amount")
     MessageRef stackAmount(@Arg("amount") @Example("16") int amount);
@@ -453,4 +410,91 @@ public interface PeoplePage {
 
     @Name("Discord ID copied")
     MessageRef discordIdCopied();
+
+    @Name("Active access filter")
+    MessageRef accessActiveChoice();
+
+    @Name("Active or scheduled access filter")
+    MessageRef accessRemainingChoice();
+
+    @Name("Scheduled access filter")
+    MessageRef accessScheduledChoice();
+
+    @Name("Revoked or expired access filter")
+    MessageRef accessEndedChoice();
+
+    @Name("Scheduled access")
+    MessageRef accessStarts(@Arg("at") @Example("2026-10-23T16:00:00Z") Instant at);
+
+    @Name("Revoked access")
+    MessageRef accessRevoked(@Arg("at") @Example("2026-10-23T16:00:00Z") Instant at);
+
+    @Name("Grant window")
+    MessageRef grantWindow(
+            @Arg("from") @Example("2026-10-23T16:00:00Z") Instant from,
+            @Arg("until") @Example("2026-11-23T16:00:00Z") Instant until);
+
+    @Name("Language chosen in Discord")
+    MessageRef chosenInDiscord();
+
+    @Name("Default language")
+    MessageRef languageDefault();
+
+    @Name("Copy Minecraft UUID")
+    MessageRef copyMinecraftUuid();
+
+    @Name("Inventory snapshot time")
+    MessageRef inventorySaved(@Arg("at") @Example("2026-10-23T16:00:00Z") Instant at);
+
+    @Name("Inventory refresh requires presence")
+    MessageRef refreshUnknown();
+
+    @Name("Inventory refresh during transfer")
+    MessageRef refreshTransfer();
+
+    @Name("Inventory refresh in Limbo")
+    MessageRef refreshLimbo();
+
+    @Name("Stored removal consequence")
+    MessageRef storedRemoval(@Arg("server") @Example("SMP") String server, @Arg("mode") Mode mode);
+
+    @Name("Removed stack position")
+    MessageRef removalPosition(@Arg("container") Container container, @Arg("slot") @Example("12") int slot);
+
+    @Name("Inventory removal")
+    MessageRef inventoryRemoval();
+
+    @Name("Inventory removal receipt")
+    MessageRef removalReceipt();
+
+    @Name("Inventory slot")
+    MessageRef inventorySlot(
+            @Arg("item") @Example("Diamond") String item,
+            @Arg("amount") @Example("16") int amount,
+            @Arg("container") Container container,
+            @Arg("slot") @Example("12") int slot);
+
+    @Name("Show occupied inventory slots")
+    MessageRef occupiedSlots();
+
+    @Name("Show inventory grid")
+    MessageRef inventoryGrid();
+
+    @Name("Minecraft UUID copied")
+    MessageRef minecraftUuidCopied();
+
+    @Name("Discord profile")
+    MessageRef discord();
+
+    @Name("Inspect current inventory")
+    MessageRef inspectCurrent(@Arg("server") @Example("SMP") String server, @Arg("mode") Mode mode);
+
+    @Name("Refresh first inventory snapshot")
+    MessageRef refreshFirst(@Arg("server") @Example("SMP") String server);
+
+    @Name("No inventory items match")
+    MessageRef noItemsMatch();
+
+    @Name("Removal details")
+    MessageRef removalDetails();
 }

@@ -50,12 +50,12 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
     "components/steward/settings-topics/milestones.tsx",
     { count: 2, reason: "milestone and objective key identifiers" },
   ],
+  ["components/steward/stack-details.tsx", { count: 1, reason: "Minecraft item identifier" }],
   ["components/steward/texts.tsx", { count: 1, reason: "message key in warning" }],
   ["pages/account.tsx", { count: 1, reason: "Discord snowflake identifier" }],
   ["components/steward/restore-dialog.tsx", { count: 1, reason: "restore target identifier" }],
   ["pages/payments.tsx", { count: 1, reason: "payment reference identifier" }],
-  ["pages/person-inventories.tsx", { count: 1, reason: "Minecraft item identifier" }],
-  ["pages/person.tsx", { count: 2, reason: "UUID and copyable Discord snowflake" }],
+  ["pages/person.tsx", { count: 1, reason: "grant payment reference" }],
   ["pages/updates.tsx", { count: 1, reason: "image tag and version identifier" }],
 ])
 

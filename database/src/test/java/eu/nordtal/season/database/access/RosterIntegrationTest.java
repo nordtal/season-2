@@ -18,6 +18,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -180,7 +181,8 @@ class RosterIntegrationTest {
         grant(id, "-1 hours", "+47 hours", false);
 
         final Person listed = directory
-                .peoplePage(new PeopleQuery(null, false, false, false, null, PeopleQuery.Sort.SEEN, true, null, 10))
+                .peoplePage(new PeopleQuery(
+                        null, PeopleQuery.AccessFilter.ALL, false, false, null, PeopleQuery.Sort.SEEN, true, null, 10))
                 .items()
                 .getFirst();
         final Person detail = directory.personOf(id).orElseThrow();
@@ -196,6 +198,48 @@ class RosterIntegrationTest {
     }
 
     @Test
+    void eachAccessFilterListsOnlyItsCurrentStatuses() {
+        final DiscordId dora = DiscordId.of("100000000000000004");
+        final DiscordId emil = DiscordId.of("100000000000000005");
+        List.of(DiscordId.of(ALICE), DiscordId.of(BOB), DiscordId.of(CAROL), dora, emil)
+                .forEach(RosterIntegrationTest::person);
+        grant(DiscordId.of(ALICE), "-1 days", "+6 days", false);
+        grant(DiscordId.of(BOB), "+2 days", "+9 days", false);
+        grant(DiscordId.of(CAROL), "-1 days", "+29 days", true);
+        grant(dora, "-10 days", "-5 days", false);
+
+        assertEquals(
+                List.of(
+                        Person.AccessStatus.ACTIVE,
+                        Person.AccessStatus.SCHEDULED,
+                        Person.AccessStatus.REVOKED,
+                        Person.AccessStatus.EXPIRED,
+                        Person.AccessStatus.NONE),
+                Stream.of(ALICE, BOB, CAROL, dora.value(), emil.value())
+                        .map(id -> directory
+                                .personOf(DiscordId.of(id))
+                                .orElseThrow()
+                                .accessStatus())
+                        .toList());
+        assertEquals(List.of(ALICE), filtered(PeopleQuery.AccessFilter.ACTIVE));
+        assertEquals(List.of(ALICE, BOB), filtered(PeopleQuery.AccessFilter.ACTIVE_OR_SCHEDULED));
+        assertEquals(List.of(BOB), filtered(PeopleQuery.AccessFilter.SCHEDULED));
+        assertEquals(List.of(CAROL, dora.value()), filtered(PeopleQuery.AccessFilter.REVOKED_OR_EXPIRED));
+        assertEquals(List.of(emil.value()), filtered(PeopleQuery.AccessFilter.NONE));
+        assertEquals(5, filtered(PeopleQuery.AccessFilter.ALL).size());
+    }
+
+    private List<String> filtered(final PeopleQuery.AccessFilter access) {
+        return ids(directory
+                        .peoplePage(new PeopleQuery(
+                                null, access, false, false, null, PeopleQuery.Sort.ACCESS, false, null, 10))
+                        .items())
+                .stream()
+                .sorted()
+                .toList();
+    }
+
+    @Test
     void accessSortUsesTheExpiryEachBadgeDisplaysAcrossPages() {
         person(DiscordId.of(ALICE));
         grant(DiscordId.of(ALICE), "-1 days", "+10 days", false);
@@ -205,14 +249,30 @@ class RosterIntegrationTest {
         person(DiscordId.of(CAROL));
         grant(DiscordId.of(CAROL), "-2 days", "+5 days", true);
 
-        final var first = directory.peoplePage(
-                new PeopleQuery(null, false, false, false, null, PeopleQuery.Sort.ACCESS, false, null, 1));
+        final var first = directory.peoplePage(new PeopleQuery(
+                null, PeopleQuery.AccessFilter.ALL, false, false, null, PeopleQuery.Sort.ACCESS, false, null, 1));
         assertEquals(List.of(CAROL), ids(first.items()));
-        final var second = directory.peoplePage(
-                new PeopleQuery(null, false, false, false, null, PeopleQuery.Sort.ACCESS, false, first.next(), 1));
+        final var second = directory.peoplePage(new PeopleQuery(
+                null,
+                PeopleQuery.AccessFilter.ALL,
+                false,
+                false,
+                null,
+                PeopleQuery.Sort.ACCESS,
+                false,
+                first.next(),
+                1));
         assertEquals(List.of(ALICE), ids(second.items()));
-        final var third = directory.peoplePage(
-                new PeopleQuery(null, false, false, false, null, PeopleQuery.Sort.ACCESS, false, second.next(), 1));
+        final var third = directory.peoplePage(new PeopleQuery(
+                null,
+                PeopleQuery.AccessFilter.ALL,
+                false,
+                false,
+                null,
+                PeopleQuery.Sort.ACCESS,
+                false,
+                second.next(),
+                1));
         assertEquals(List.of(BOB), ids(third.items()));
         assertNull(third.next());
     }

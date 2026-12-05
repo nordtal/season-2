@@ -201,6 +201,23 @@ interface AccessDao {
     @RegisterRowMapper(MinecraftProfileMapper.class)
     Optional<MinecraftProfile> minecraftProfile(@Bind("discordId") DiscordId discordId);
 
+    @SqlQuery("SELECT discord_id FROM discord_user WHERE discord_id = :discordId FOR UPDATE")
+    Optional<String> lockGrantOwner(@Bind("discordId") DiscordId discordId);
+
+    String GRANT_START = """
+            GREATEST(now(),
+                    COALESCE((SELECT season.launch FROM season_state season
+                              WHERE season.id), now()),
+                    COALESCE((SELECT max(valid_until)
+                              FROM access_grant
+                              WHERE discord_id = :discordId
+                                AND revoked IS NULL
+                                AND valid_until > now()), now()))
+            """;
+
+    @SqlQuery("SELECT " + GRANT_START)
+    java.time.OffsetDateTime grantStart(@Bind("discordId") DiscordId discordId);
+
     /**
      * Appends a grant starting at {@code max(now(), launch, current valid_until)} on PostgreSQL's clock.
      * A period bought before the launch starts at the launch, which anchors it to a later change of the date.
@@ -214,14 +231,8 @@ interface AccessDao {
                        appended.starts_at + make_interval(hours => :days * 24),
                        :source,
                        :paymentRequestId
-                FROM (SELECT GREATEST(now(),
-                                      COALESCE((SELECT season.launch FROM season_state season
-                                                WHERE season.id), now()),
-                                      COALESCE((SELECT max(valid_until)
-                                                FROM access_grant
-                                                WHERE discord_id = :discordId
-                                                  AND revoked IS NULL
-                                                  AND valid_until > now()), now())) AS starts_at) appended
+                FROM (SELECT\s""" + GRANT_START + """
+                    AS starts_at) appended
                 RETURNING id, discord_id, valid_from, valid_until, source, payment_request_id, revoked, created
             )
             SELECT i.id, i.discord_id, i.valid_from, i.valid_until, i.source,

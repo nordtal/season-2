@@ -35,6 +35,19 @@ public final class Locales {
         return locale.getLanguage().isEmpty() ? DEFAULT : locale;
     }
 
+    /** The effective personal language and whether the person chose it in Discord. */
+    public record Preference(Locale language, boolean chosen) {}
+
+    /** Resolves a stored personal choice to one of the network's two supported languages. */
+    public static Preference personal(final @Nullable String stored) {
+        final Locale locale = stored == null ? Locale.ROOT : Locale.forLanguageTag(stored.trim());
+        return switch (locale.getLanguage()) {
+            case "de" -> new Preference(Locale.GERMAN, true);
+            case "en" -> new Preference(DEFAULT, true);
+            default -> new Preference(DEFAULT, false);
+        };
+    }
+
     /** Returns the lower-case language tag that {@code discord_user.locale} stores. */
     public static String tag(final Locale locale) {
         if (locale == null || locale.getLanguage().isEmpty()) {

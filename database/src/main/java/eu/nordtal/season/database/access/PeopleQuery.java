@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
  */
 public record PeopleQuery(
         @Nullable String search,
-        boolean onlyWithAccess,
+        AccessFilter access,
         boolean onlyAdmins,
         boolean onlySupporters,
         @Nullable Boolean linked,
@@ -26,6 +26,16 @@ public record PeopleQuery(
         if (limit < 1) {
             throw new IllegalArgumentException("limit must be positive, got " + limit);
         }
+    }
+
+    /** Which current access states a roster query includes. */
+    public enum AccessFilter {
+        ALL,
+        ACTIVE,
+        ACTIVE_OR_SCHEDULED,
+        SCHEDULED,
+        REVOKED_OR_EXPIRED,
+        NONE
     }
 
     /** The sortable columns of the Users table. */

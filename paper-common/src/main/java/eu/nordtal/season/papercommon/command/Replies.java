@@ -49,9 +49,6 @@ public final class Replies {
     public static final DocumentSpec<DocumentSpec.None> STATE_STORED =
             reply("state-stored", "Admin", DocumentSpec.None.class).titled("Inventory stored");
     /** Steward shows it, never the game. */
-    public static final DocumentSpec<DocumentSpec.None> STACK_REMOVED =
-            reply("stack-removed", "Admin", DocumentSpec.None.class).titled("Stack removed");
-    /** Steward shows it, never the game. */
     public static final DocumentSpec<DocumentSpec.None> EDITOR_OPENED =
             reply("editor-opened", "Admin", DocumentSpec.None.class).titled("Inventory editor opened");
 

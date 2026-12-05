@@ -5,16 +5,24 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
+import eu.nordtal.season.common.id.PlayerId;
+import eu.nordtal.season.database.DatabaseRole;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.Outcome;
 import eu.nordtal.season.database.inbox.Request;
-import eu.nordtal.season.database.inbox.ServerRefusal;
 import eu.nordtal.season.database.inbox.SmpRequest;
+import eu.nordtal.season.database.mode.ModeStateStore;
+import eu.nordtal.season.database.mode.ModeStateStore.Mode;
 import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Tests the inventories of a player as Steward shows them and removes stacks from them. */
 class InventoriesApiTest extends WebTestSupport {
@@ -30,7 +38,7 @@ class InventoriesApiTest extends WebTestSupport {
             assertFalse(unlinked.get("linked").getAsBoolean());
             link();
             state("smp", "SURVIVAL", "STORED");
-            state("limbo", "SURVIVAL", "HELD");
+            state("limbo", "SURVIVAL", "AWAY");
 
             final HttpResponse<String> read = get(inventories());
             assertEquals(200, read.statusCode(), read.body());
@@ -53,83 +61,156 @@ class InventoriesApiTest extends WebTestSupport {
                             .sorted(java.util.Comparator.reverseOrder())
                             .toList());
 
-            assertEquals(
-                    204,
-                    remove("smp", "ENDER_CHEST", 3, "minecraft:oak_log", 12).statusCode());
+            final JsonObject target = target(shown, smp, 3);
+            final HttpResponse<String> removed = remove(target);
+            assertEquals(200, removed.statusCode(), removed.body());
+            final String entry = object(removed).get("entry").getAsString();
+            assertEquals(removed.body(), remove(target).body());
+            assertEquals(removed.body(), get("/api/inventory-removals/" + entry).body());
             assertEquals(
                     0,
                     count("SELECT count(*) FROM game_mode_state_item WHERE player_uuid = '" + PLAYER
                             + "' AND server = 'smp' AND container = 'ENDER_CHEST'"));
             assertEquals(
                     1,
-                    count("SELECT count(*) FROM journal_entry e JOIN journal_removed_stack r ON r.entry = e.id"
+                    count("SELECT count(*) FROM journal_entry e JOIN inventory_removal r ON r.entry = e.id"
                             + " WHERE e.subject = '" + PERSON + "' AND e.action = 'REMOVE_STACK'"
                             + " AND r.item = 'minecraft:oak_log' AND r.amount = 12"));
 
-            final HttpResponse<String> again = remove("smp", "ENDER_CHEST", 3, "minecraft:oak_log", 12);
-            assertEquals(409, again.statusCode(), again.body());
-            assertTrue(again.body().contains("STACK_CHANGED"), again.body());
-            final HttpResponse<String> other = remove("smp", "INVENTORY", 36, "minecraft:iron_helmet", 2);
-            assertEquals(409, other.statusCode(), "the slot holds another amount");
-            final HttpResponse<String> limbo = remove("limbo", "INVENTORY", 36, "minecraft:iron_helmet", 1);
-            assertEquals(409, limbo.statusCode(), "limbo holds its state and takes no request");
+            assertRefillSurvivesRetry(target, removed.body());
+        } finally {
+            forget();
+        }
+    }
+
+    private void assertRefillSurvivesRetry(final JsonObject target, final String receipt) throws Exception {
+        final var modes = ModeStateStore.using(WebFixture.postgres.dataSource());
+        final PlayerId player = PlayerId.of(UUID.fromString(PLAYER));
+        modes.edit(
+                "smp",
+                player,
+                Mode.SURVIVAL,
+                ModeStateStore.Container.ENDER_CHEST,
+                List.of(new ModeStateStore.SlotChange(
+                        3,
+                        null,
+                        new ModeStateStore.Stack(
+                                ModeStateStore.Container.ENDER_CHEST, 3, "minecraft:oak_log", 12, new byte[] {0}))));
+        assertEquals(receipt, remove(target).body(), "a lost reply followed by a refill replays the receipt");
+        assertEquals(
+                1,
+                count("SELECT count(*) FROM game_mode_state_item WHERE player_uuid = '" + PLAYER
+                        + "' AND server = 'smp' AND container = 'ENDER_CHEST'"));
+        target.addProperty("operation", UUID.randomUUID().toString());
+        assertEquals(409, remove(target).statusCode(), "a different operation cannot use the old snapshot");
+        assertEquals(1, count("SELECT count(*) FROM journal_entry WHERE subject = '" + PERSON + "'"));
+    }
+
+    @Test
+    void twoOperationsOnOneSlotAtOnceRemoveItOnce() throws Exception {
+        sql("INSERT INTO discord_user (discord_id) VALUES ('" + PERSON + "')");
+        try {
+            link();
+            state("smp", "SURVIVAL", "STORED");
+            final JsonObject shown = object(get(inventories()));
+            final JsonObject row = shown.getAsJsonArray("states").get(0).getAsJsonObject();
+            final List<CompletableFuture<HttpResponse<String>>> racing =
+                    List.of(target(shown, row, 36), target(shown, row, 36)).stream()
+                            .map(target -> CompletableFuture.supplyAsync(
+                                    () -> postCall(inventories() + "/remove", target.toString())))
+                            .toList();
             assertEquals(
-                    1,
-                    count("SELECT count(*) FROM journal_entry WHERE subject = '" + PERSON + "'"),
-                    "a refused removal is not journaled");
+                    List.of(200, 409),
+                    racing.stream()
+                            .map(CompletableFuture::join)
+                            .map(HttpResponse::statusCode)
+                            .sorted()
+                            .toList());
+            assertEquals(1, count("SELECT count(*) FROM inventory_removal WHERE person = '" + PERSON + "'"));
+            assertEquals(1, count("SELECT count(*) FROM journal_entry WHERE subject = '" + PERSON + "'"));
+            assertEquals(1, count("SELECT count(*) FROM game_mode_state_item WHERE player_uuid = '" + PLAYER + "'"));
         } finally {
             forget();
         }
     }
 
     @Test
-    void theServerThatHoldsTheStateIsAskedAndItsRefusalIsShown() throws Exception {
+    void refusesAStoredConfirmationAfterPresenceOrRelinkChanges() throws Exception {
         sql("INSERT INTO discord_user (discord_id) VALUES ('" + PERSON + "')");
         try {
             link();
-            state("smp", "SURVIVAL", "HELD");
+            state("smp", "SURVIVAL", "AWAY");
+            final JsonObject before = object(get(inventories()));
+            final JsonObject row = before.getAsJsonArray("states").get(0).getAsJsonObject();
+            JsonObject target = target(before, row, 36);
             sql("INSERT INTO online_player (mc_uuid, mc_name, subject, updated) VALUES ('" + PLAYER
                     + "', 'Bea', 'smp', now())");
-            final Inbox<SmpRequest> smp = Inbox.over(WebFixture.postgres.dataSource(), SmpRequest.TABLE);
+            assertEquals(409, remove(target).statusCode(), "a live player cannot mutate a stored mirror");
+            sql("DELETE FROM online_player WHERE mc_uuid = '" + PLAYER + "'");
+            sql("UPDATE game_mode_state SET status = 'HELD' WHERE player_uuid = '" + PLAYER + "'");
+            final HttpResponse<String> taken = remove(target);
+            assertEquals(409, taken.statusCode());
+            assertTrue(taken.body().contains("leaves"), "a holder taking the observed state refuses as held");
+            sql("DELETE FROM game_mode_state WHERE player_uuid = '" + PLAYER + "'");
+            state("smp", "SURVIVAL", "AWAY");
+            final JsonObject again = object(get(inventories()));
+            target = target(again, again.getAsJsonArray("states").get(0).getAsJsonObject(), 36);
+            state("limbo", "SURVIVAL", "HELD");
+            assertEquals(409, remove(target).statusCode(), "a held state blocks removal during uncertain presence");
+            sql("DELETE FROM game_mode_state WHERE player_uuid = '" + PLAYER + "' AND server = 'limbo'");
+            sql("DELETE FROM account_link WHERE discord_id = '" + PERSON + "'");
+            link();
+            assertEquals(409, remove(target).statusCode(), "relinking to the same UUID changes the binding");
+            assertEquals(0, count("SELECT count(*) FROM smp_remove_stack WHERE player = '" + PLAYER + "'"));
+            assertEquals(2, count("SELECT count(*) FROM game_mode_state_item WHERE player_uuid = '" + PLAYER + "'"));
+            assertEquals(0, count("SELECT count(*) FROM inventory_removal WHERE person = '" + PERSON + "'"));
+        } finally {
+            sql("DELETE FROM online_player WHERE mc_uuid = '" + PLAYER + "'");
+            forget();
+        }
+    }
 
-            final HttpResponse<String> read = get(inventories());
-            assertEquals(200, read.statusCode(), read.body());
-            assertEquals(
-                    0,
-                    count("SELECT count(*) FROM smp_inbox WHERE id IN"
-                            + " (SELECT request FROM smp_store_mode_state WHERE player = '" + PLAYER + "')"),
-                    "GET /inventories must not write to smp_inbox");
-            assertEquals(
-                    "smp",
-                    GSON.fromJson(read.body(), JsonObject.class).get("online").getAsString());
-
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void refreshReportsTheCurrentHeldSnapshotAfterTheServerCommitsIt(final boolean first) throws Exception {
+        sql("INSERT INTO discord_user (discord_id) VALUES ('" + PERSON + "')");
+        try {
+            link();
+            if (!first) {
+                state("smp", "CREATIVE", "HELD");
+            }
+            sql("INSERT INTO online_player (mc_uuid, mc_name, subject, updated) VALUES ('" + PLAYER
+                    + "', 'Bea', 'smp', now())");
+            final JsonObject before = object(get(inventories()));
+            final JsonObject selection = new JsonObject();
+            selection.add("binding", before.get("binding"));
+            selection.addProperty("server", "smp");
+            if (!first) {
+                selection.addProperty("mode", "CREATIVE");
+            }
+            final var server = WebFixture.postgres.dataSourceAs(DatabaseRole.SMP);
+            final Inbox<SmpRequest> smp = Inbox.over(server, SmpRequest.TABLE);
             final CompletableFuture<HttpResponse<String>> refreshed =
-                    CompletableFuture.supplyAsync(() -> postCall(inventories() + "/refresh"));
-            assertTrue(answer(smp, SmpRequest.StoreModeState.class, Outcome.done(null)));
-            assertEquals(200, refreshed.get().statusCode(), refreshed.get().body());
-            assertEquals(
-                    "smp",
-                    GSON.fromJson(refreshed.get().body(), JsonObject.class)
-                            .get("online")
-                            .getAsString());
-
-            final CompletableFuture<HttpResponse<String>> removed = CompletableFuture.supplyAsync(() -> {
-                try {
-                    return remove("smp", "INVENTORY", 36, "minecraft:iron_helmet", 1);
-                } catch (final Exception failed) {
-                    throw new IllegalStateException(failed);
-                }
-            });
-            assertTrue(answer(smp, SmpRequest.RemoveStack.class, Outcome.refused(ServerRefusal.STACK_CHANGED.with())));
-            assertEquals(409, removed.get().statusCode(), removed.get().body());
-            assertTrue(
-                    removed.get().body().contains("STACK_CHANGED"),
-                    removed.get().body());
-            assertEquals(
-                    1,
-                    count("SELECT count(*) FROM game_mode_state_item WHERE player_uuid = '" + PLAYER + "'"
-                            + " AND server = 'smp' AND slot = 36"),
-                    "Steward wrote into a state the server holds");
+                    CompletableFuture.supplyAsync(() -> postCall(inventories() + "/refresh", selection.toString()));
+            final var modes = ModeStateStore.using(server);
+            final AtomicReference<ModeStateStore.Captured> held = new AtomicReference<>();
+            assertTrue(answer(smp, SmpRequest.StoreModeState.class, () -> {
+                held.set(modes.capture(
+                                "smp",
+                                PlayerId.of(UUID.fromString(PLAYER)),
+                                Mode.CREATIVE,
+                                new ModeStateStore.State(3, 0, List.of()))
+                        .orElseThrow());
+                return Outcome.done(new SmpRequest.StoreModeState.Answer(held.get()));
+            }));
+            final ModeStateStore.Captured captured = held.get();
+            final HttpResponse<String> response = refreshed.get();
+            assertEquals(200, response.statusCode(), response.body());
+            final JsonObject after =
+                    object(response).getAsJsonArray("states").get(0).getAsJsonObject();
+            assertEquals(captured.revision().toString(), after.get("revision").getAsString());
+            assertEquals(captured.saved().toString(), after.get("saved").getAsString());
+            assertEquals(0, after.getAsJsonArray("stacks").size());
         } finally {
             sql("DELETE FROM online_player WHERE mc_uuid = '" + PLAYER + "'");
             forget();
@@ -188,12 +269,18 @@ class InventoriesApiTest extends WebTestSupport {
     /** Claims requests the way the server does and settles the first of {@code kind} with {@code outcome}. */
     private static boolean answer(final Inbox<SmpRequest> smp, final Class<?> kind, final Outcome outcome)
             throws Exception {
+        return answer(smp, kind, () -> outcome);
+    }
+
+    /** Settles the next request of the given kind with an outcome made only once it is claimed. */
+    private static boolean answer(final Inbox<SmpRequest> smp, final Class<?> kind, final Supplier<Outcome> outcome)
+            throws Exception {
         for (int tries = 0; tries < 100; tries++) {
             final Optional<Request<SmpRequest>> claimed = smp.claim();
             if (claimed.isEmpty()) {
                 Thread.sleep(20);
             } else if (kind.isInstance(claimed.get().payload())) {
-                smp.settle(claimed.get().id(), outcome);
+                smp.settle(claimed.get().id(), outcome.get());
                 return true;
             } else {
                 // A request another test left pending; no server answers it.
@@ -203,9 +290,9 @@ class InventoriesApiTest extends WebTestSupport {
         return false;
     }
 
-    private static HttpResponse<String> postCall(final String path) {
+    private static HttpResponse<String> postCall(final String path, final String body) {
         try {
-            return post(path, "");
+            return post(path, body);
         } catch (final Exception failed) {
             throw new IllegalStateException(failed);
         }
@@ -215,13 +302,30 @@ class InventoriesApiTest extends WebTestSupport {
         return "/api/people/" + PERSON + "/inventories";
     }
 
-    private static HttpResponse<String> remove(
-            final String server, final String container, final int slot, final String item, final int amount)
-            throws Exception {
-        return post(
-                inventories() + "/remove",
-                "{\"server\": \"" + server + "\", \"mode\": \"SURVIVAL\", \"container\": \"" + container
-                        + "\", \"slot\": " + slot + ", \"item\": \"" + item + "\", \"amount\": " + amount + "}");
+    private static HttpResponse<String> remove(final JsonObject target) throws Exception {
+        return post(inventories() + "/remove", target.toString());
+    }
+
+    private static JsonObject object(final HttpResponse<String> answer) {
+        return GSON.fromJson(answer.body(), JsonObject.class);
+    }
+
+    private static JsonObject target(final JsonObject shown, final JsonObject state, final int slot) {
+        final JsonObject stack = state.getAsJsonArray("stacks").asList().stream()
+                .map(item -> item.getAsJsonObject())
+                .filter(item -> item.get("slot").getAsInt() == slot)
+                .findFirst()
+                .orElseThrow();
+        final JsonObject target = new JsonObject();
+        target.addProperty("operation", UUID.randomUUID().toString());
+        target.add("binding", shown.get("binding"));
+        for (final String key : List.of("revision", "server", "mode")) {
+            target.add(key, state.get(key));
+        }
+        for (final String key : List.of("container", "slot", "fingerprint")) {
+            target.add(key, stack.get(key));
+        }
+        return target;
     }
 
     private static void link() throws Exception {
@@ -242,6 +346,7 @@ class InventoriesApiTest extends WebTestSupport {
         sql("DELETE FROM game_mode_state WHERE player_uuid = '" + PLAYER + "'");
         sql("DELETE FROM smp_inbox WHERE id IN (SELECT request FROM smp_store_mode_state WHERE player = '" + PLAYER
                 + "' UNION SELECT request FROM smp_remove_stack WHERE player = '" + PLAYER + "')");
+        sql("DELETE FROM inventory_removal WHERE person = '" + PERSON + "'");
         sql("DELETE FROM journal_entry WHERE subject = '" + PERSON + "'");
         sql("DELETE FROM account_link WHERE discord_id = '" + PERSON + "'");
         sql("DELETE FROM discord_user WHERE discord_id = '" + PERSON + "'");

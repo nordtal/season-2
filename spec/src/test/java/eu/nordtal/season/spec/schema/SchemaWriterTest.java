@@ -58,8 +58,22 @@ class SchemaWriterTest {
     }
 
     @Test
-    void helpAndExplainTogetherIsRejected() {
-        assertThrows(IllegalArgumentException.class, () -> SchemaWriter.build(TwoTiers.class));
+    void helpBesideNoExplanationNeededIsRejected() {
+        assertThrows(IllegalArgumentException.class, () -> SchemaWriter.build(HelpNeedingNoExplanation.class));
+    }
+
+    @Test
+    void explainBesideNoExplanationNeededIsRejected() {
+        assertThrows(IllegalArgumentException.class, () -> SchemaWriter.build(ExplainNeedingNoExplanation.class));
+    }
+
+    @Test
+    void helpAndExplainAreCarriedApartOnOneSetting() {
+        final SchemaNode option = SchemaWriter.build(TwoTiers.class).children().get("option");
+        assertAll(
+                () -> assertEquals("short", option.explanation()),
+                () -> assertEquals("details", option.help()),
+                () -> assertFalse(option.noExplanationNeeded()));
     }
 
     @Test
@@ -74,6 +88,24 @@ class SchemaWriterTest {
                 () -> assertEquals("Optional details.", option.help()),
                 () -> assertEquals("", option.explanation()),
                 () -> assertFalse(option.noExplanationNeeded()));
+    }
+
+    @ConfigSpec
+    public interface HelpNeedingNoExplanation {
+        @Help("details")
+        @NoExplanationNeeded
+        default String option() {
+            return "";
+        }
+    }
+
+    @ConfigSpec
+    public interface ExplainNeedingNoExplanation {
+        @Explain("short")
+        @NoExplanationNeeded
+        default String option() {
+            return "";
+        }
     }
 
     @ConfigSpec

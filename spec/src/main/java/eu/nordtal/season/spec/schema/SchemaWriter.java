@@ -16,8 +16,6 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -63,10 +61,11 @@ public final class SchemaWriter {
     }
 
     /**
-     * Reads the one explanation tier of the getter.
-     * That is {@code @Explain}, {@code @Help} or {@code @NoExplanationNeeded}, and an absent one leaves its text empty.
+     * Reads the explanation tiers of the getter.
+     * {@code @Explain} and {@code @Help} may stand together, and {@code @NoExplanationNeeded} stands alone. An absent
+     * tier leaves its text empty.
      *
-     * @param property the property with one of the three annotations
+     * @param property the property with its explanation annotations
      * @return the explanation and help texts and whether their absence is deliberate
      */
     private static ExplanationInfo explanationOf(final SpecProperty property) {
@@ -74,12 +73,9 @@ public final class SchemaWriter {
         final Explain explain = getter.getAnnotation(Explain.class);
         final Help help = getter.getAnnotation(Help.class);
         final NoExplanationNeeded noExplanationNeeded = getter.getAnnotation(NoExplanationNeeded.class);
-        final long tiers = Stream.of(explain, help, noExplanationNeeded)
-                .filter(Objects::nonNull)
-                .count();
-        if (tiers > 1) {
-            throw new IllegalArgumentException("Property '" + property.key() + "' carries more than one of @Explain,"
-                    + " @Help and @NoExplanationNeeded. Decide which one this setting means.");
+        if (noExplanationNeeded != null && (explain != null || help != null)) {
+            throw new IllegalArgumentException("Property '" + property.key() + "' carries @NoExplanationNeeded beside"
+                    + " @Explain or @Help. Decide which one this setting means.");
         }
         if ((explain != null && explain.value().isBlank())
                 || (help != null && help.value().isBlank())) {

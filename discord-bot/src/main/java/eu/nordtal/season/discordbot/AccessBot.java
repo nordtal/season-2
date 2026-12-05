@@ -60,6 +60,7 @@ import eu.nordtal.season.discordbot.roles.GuildRoles;
 import eu.nordtal.season.discordbot.status.StatusChannels;
 import eu.nordtal.season.discordrendering.DiscordRenderer;
 import eu.nordtal.season.discordrendering.DocumentRenderer;
+import eu.nordtal.season.discordrendering.FrozenMessage;
 import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.Palette;
 import eu.nordtal.season.messages.spec.Display;
@@ -262,7 +263,11 @@ public class AccessBot implements AutoCloseable {
                                 .postAlert(alert, wiring.adminRole().id(), updateFeed::failedCard),
                         payment -> wiring.bookings().tell(booked.told(payment)),
                         previewed -> wiring.roles().dmAndWait(previewed.person(), previewed(core, previewed)),
-                        previewed -> wiring.roles().dmAndWait(previewed.person(), previewed(core, previewed)))),
+                        previewed -> wiring.roles().dmAndWait(previewed.person(), previewed(core, previewed)),
+                        previewed -> wiring.roles()
+                                .dmAndWait(
+                                        previewed.person(),
+                                        FrozenMessage.open(previewed.payload(), core.documents()::upload)))),
                 wiring.adminRole(),
                 core.messages(),
                 core.documents(),

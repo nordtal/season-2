@@ -155,6 +155,16 @@ public final class CommandApi {
                 player -> new HungerGamesRequest.PreviewDocument(player, preview));
     }
 
+    /** Writes the request that sends the admin a rendered announcement test and returns its name. */
+    public String preview(final Context ctx, final Announcements.AnnouncementTest test) {
+        final DiscordAuth.Account who = accounts.apply(ctx);
+        return "bot:"
+                + ask(
+                        who,
+                        data.bot(),
+                        new BotRequest.PreviewPayload(DiscordId.of(who.id()), test.language(), test.payload()));
+    }
+
     /**
      * Writes the request for an admin's preview shown at {@code shown} and returns its name.
      * The target is a direct message of the bot or the linked player on their game server. The request has no

@@ -463,14 +463,13 @@ public final class DocumentsApi {
 
     /** Draws the announcement in each approved channel language from a single renderer snapshot. */
     public eu.nordtal.season.database.announce.AnnouncementBook.DeliveryDraft freezeAnnouncement(
-            final eu.nordtal.season.database.announce.AnnouncementBook.Announcement announcement) {
+            final Document document, final List<String> targetLanguages) {
         final DocumentView base = findDocument("discord", "announcement")
                 .orElseThrow(() -> new NotFoundResponse("The announcement template is unavailable."));
         final Renderer drawing = renderer(languages());
         final Map<String, String> payloads = new LinkedHashMap<>();
-        for (final var target : announcement.targets()) {
-            final DocumentDrawing rendered =
-                    draw(base.declaration(), announcement.document(), target.language(), drawing);
+        for (final String language : targetLanguages) {
+            final DocumentDrawing rendered = draw(base.declaration(), document, language, drawing);
             final List<DocumentCheck.Problem> errors = rendered.problems().stream()
                     .filter(DocumentCheck.Problem::error)
                     .toList();
@@ -481,12 +480,10 @@ public final class DocumentsApi {
                                 base.declaration().id(), errors.getFirst().text()),
                         errors);
             }
-            payloads.put(
-                    target.language(),
-                    Objects.requireNonNull(rendered.discord()).toString());
+            payloads.put(language, Objects.requireNonNull(rendered.discord()).toString());
         }
         return new eu.nordtal.season.database.announce.AnnouncementBook.DeliveryDraft(
-                deliverySource(base, announcement.document(), drawing), payloads);
+                deliverySource(base, document, drawing), payloads);
     }
 
     /** Returns the current revision of the template and every rendering dependency used by this announcement. */

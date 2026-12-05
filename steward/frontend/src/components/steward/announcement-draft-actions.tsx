@@ -123,30 +123,28 @@ export function DraftActions({
         </Hint>
       </div>
 
-      {!scheduled ? (
-        <>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="max-sm:px-2"
-            disabled={!changed || busy}
-            onClick={onDiscard}
-          >
-            {t("steward.document-editor.discard")}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="max-sm:px-2"
-            disabled={!changed || busy || saveBlocked}
-            onClick={onSave}
-          >
-            {t("steward.document-editor.save")}
-          </Button>
-        </>
-      ) : null}
+      <>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="max-sm:px-2"
+          disabled={!changed || busy}
+          onClick={onDiscard}
+        >
+          {t("steward.document-editor.discard")}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="max-sm:px-2"
+          disabled={!changed || busy || saveBlocked}
+          onClick={onSave}
+        >
+          {t("steward.document-editor.save")}
+        </Button>
+      </>
       {scheduled && onCancelSchedule ? (
         <Button
           type="button"

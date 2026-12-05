@@ -24,7 +24,8 @@ public sealed interface BotRequest {
                     PostAnnouncement.class,
                     EditAnnouncement.class,
                     PreviewMessage.class,
-                    PreviewDocument.class)
+                    PreviewDocument.class,
+                    PreviewPayload.class)
             .withOutcome();
 
     /** Adds days of access to a person, applies the role and tells them. */
@@ -248,6 +249,20 @@ public sealed interface BotRequest {
         /** Returns the tried text. */
         public MessagePreview preview() {
             return new MessagePreview(key, language, text, shown, service, examples);
+        }
+    }
+
+    /**
+     * Sends an admin a Discord message payload Steward already rendered, as a direct message. Refused if undelivered.
+     *
+     * @param payload the message as {@code FrozenMessage} opens it, so the bot draws nothing of its own
+     */
+    record PreviewPayload(DiscordId person, String language, String payload) implements BotRequest {
+
+        public PreviewPayload {
+            Objects.requireNonNull(person, "person");
+            Objects.requireNonNull(language, "language");
+            Objects.requireNonNull(payload, "payload");
         }
     }
 

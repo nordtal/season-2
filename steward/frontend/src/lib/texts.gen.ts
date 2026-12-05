@@ -753,7 +753,6 @@ export type TextArgs = {
     time: Arg["text"]
   }
   "steward.announcements.scheduled-locked": Record<string, never>
-  "steward.announcements.scheduled-source-part": Record<string, never>
   "steward.announcements.search": Record<string, never>
   "steward.announcements.send": Record<string, never>
   "steward.announcements.send-short": Record<string, never>
@@ -786,6 +785,9 @@ export type TextArgs = {
   "steward.answer.agent-unconfigured": Record<string, never>
   "steward.answer.already-admin": Record<string, never>
   "steward.answer.announcement-language": {
+    language: Arg["text"]
+  }
+  "steward.answer.announcement-not-approved": {
     language: Arg["text"]
   }
   "steward.answer.announcement-not-editable": Record<string, never>

@@ -26,6 +26,7 @@ public final class BotInbox implements Inbox.Handler<BotRequest> {
     private final Consumer<BotRequest.PaymentBooked> paid;
     private final Predicate<BotRequest.PreviewMessage> preview;
     private final Predicate<BotRequest.PreviewDocument> document;
+    private final Predicate<BotRequest.PreviewPayload> payload;
 
     /**
      * @param adminAnnouncement posts an admin's announcement into its channels and answers per language
@@ -34,6 +35,7 @@ public final class BotInbox implements Inbox.Handler<BotRequest> {
      * @param paid sends the payer a message about the booked payment
      * @param preview sends an admin the previewed text as a direct message and returns whether Discord delivered it
      * @param document sends an admin the previewed document the same way
+     * @param payload sends an admin a payload Steward rendered the same way
      */
     public BotInbox(
             final AccessChanges effects,
@@ -42,7 +44,8 @@ public final class BotInbox implements Inbox.Handler<BotRequest> {
             final Predicate<BotRequest.PostAlert> alert,
             final Consumer<BotRequest.PaymentBooked> paid,
             final Predicate<BotRequest.PreviewMessage> preview,
-            final Predicate<BotRequest.PreviewDocument> document) {
+            final Predicate<BotRequest.PreviewDocument> document,
+            final Predicate<BotRequest.PreviewPayload> payload) {
         this.effects = Objects.requireNonNull(effects, "effects");
         this.adminAnnouncement = Objects.requireNonNull(adminAnnouncement, "adminAnnouncement");
         this.editAnnouncement = Objects.requireNonNull(editAnnouncement, "editAnnouncement");
@@ -50,6 +53,7 @@ public final class BotInbox implements Inbox.Handler<BotRequest> {
         this.paid = Objects.requireNonNull(paid, "paid");
         this.preview = Objects.requireNonNull(preview, "preview");
         this.document = Objects.requireNonNull(document, "document");
+        this.payload = Objects.requireNonNull(payload, "payload");
     }
 
     @Override
@@ -78,6 +82,8 @@ public final class BotInbox implements Inbox.Handler<BotRequest> {
                 preview.test(previewed) ? Outcome.done(null) : Outcome.refused(ServerRefusal.NOT_DELIVERED.with());
             case BotRequest.PreviewDocument previewed ->
                 document.test(previewed) ? Outcome.done(null) : Outcome.refused(ServerRefusal.NOT_DELIVERED.with());
+            case BotRequest.PreviewPayload previewed ->
+                payload.test(previewed) ? Outcome.done(null) : Outcome.refused(ServerRefusal.NOT_DELIVERED.with());
         };
     }
 }

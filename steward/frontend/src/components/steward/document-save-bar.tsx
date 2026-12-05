@@ -53,11 +53,14 @@ export function DocumentSendButton({
   draft,
   language,
   send,
+  request,
 }: {
   view: DocumentView
   draft: Document
   language: Language
   send: ReturnType<typeof useGameAction>
+  /** Where the test goes instead of the draft preview route, such as an announcement's own test. */
+  request?: { path: string; body: unknown }
 }) {
   const validation = useDocumentValidation(view.declaration, draft, language)
   const refused = validation.problems?.some((problem) => problem.error)
@@ -75,7 +78,7 @@ export function DocumentSendButton({
         disabled={validation.checking || validation.failed || refused || send.isPending}
         onClick={() =>
           send.mutate(
-            {
+            request ?? {
               path: "/api/document-preview",
               body: { declaration: view.declaration, document: draft, language },
             },

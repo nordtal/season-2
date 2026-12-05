@@ -120,16 +120,13 @@ public interface AnnouncementsPage {
     @Name("Unschedule")
     MessageRef unschedule();
 
-    @Name("Scheduled draft edit note")
+    @Name("Scheduled channels note")
     MessageRef scheduledLocked();
-
-    @Name("Scheduled source part")
-    MessageRef scheduledSourcePart();
 
     @Name("Frozen delivery")
     MessageRef deliveryFrozen();
 
-    @Name("Changed delivery source")
+    @Name("Saved draft differs from the approval")
     MessageRef deliverySourceChanged();
 
     @Name("Edit sent")

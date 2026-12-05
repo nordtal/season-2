@@ -395,8 +395,8 @@ describe("CommandPalette - finding a setting", () => {
   it("selecting a hit of the network's settings navigates to the proxy's settings, where they are", async () => {
     oneGroup(locationOf("network/players"))
 
-    await search("max players")
-    fireEvent.click(await screen.findByText("Max players"))
+    await search("maximum players")
+    fireEvent.click(await screen.findByText("Maximum players"))
 
     expect(navigateSpy).toHaveBeenCalledWith({
       to: "/network",
@@ -408,7 +408,7 @@ describe("CommandPalette - finding a setting", () => {
     oneGroup(locationOf("network/npc-dialogue"))
 
     await search("typing speed")
-    fireEvent.click(await screen.findByText("Typing speed (characters per second)"))
+    fireEvent.click(await screen.findByText("Typing speed"))
 
     expect(navigateSpy).toHaveBeenCalledWith({
       to: "/npcs",
@@ -431,7 +431,7 @@ describe("CommandPalette - finding a setting", () => {
   it("routes each setting to its one home: alerts to Journal, backups to Backups, games to their service", async () => {
     oneGroup(locationOf("steward/alerts"))
     await search("disk usage")
-    fireEvent.click(await screen.findByText("Disk usage"))
+    fireEvent.click(await screen.findByText("Disk usage alert threshold"))
     expect(navigateSpy).toHaveBeenLastCalledWith({
       to: "/journal",
       search: { tab: "alerts", field: "steward/alerts:disk-percent" },
@@ -439,8 +439,8 @@ describe("CommandPalette - finding a setting", () => {
 
     cleanup()
     oneGroup(locationOf("network/backup"))
-    await search("disk budget")
-    fireEvent.click(await screen.findByText("Disk budget"))
+    await search("share of disk")
+    fireEvent.click(await screen.findByText("Backup share of disk"))
     expect(navigateSpy).toHaveBeenLastCalledWith({
       to: "/operations",
       search: { tab: "storage", field: "network/backup:budget-percent" },
@@ -463,7 +463,7 @@ describe("CommandPalette - finding a setting", () => {
 
     expect(screen.queryByText("Nothing found.")).toBeNull()
     expect(screen.queryByRole("option", { name: "Journal" })).not.toBeNull()
-    const diskHit = await screen.findByText("Disk usage")
+    const diskHit = await screen.findByText("Disk usage alert threshold")
     fireEvent.click(diskHit)
 
     expect(navigateSpy).toHaveBeenCalledWith({
@@ -487,7 +487,7 @@ describe("CommandPalette - finding a setting", () => {
   it("lists only changed or pinned settings after a filter token", async () => {
     oneGroup(locationOf("steward/alerts", { "disk-percent": 70 }))
     await search("is:changed")
-    expect(await screen.findByText("Disk usage")).toBeTruthy()
+    expect(await screen.findByText("Disk usage alert threshold")).toBeTruthy()
     expect(screen.queryByText("Memory usage")).toBeNull()
     expect(screen.queryByRole("option", { name: "Journal" })).toBeNull()
   })

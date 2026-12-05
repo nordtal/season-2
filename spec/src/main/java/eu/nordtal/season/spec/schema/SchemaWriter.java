@@ -4,6 +4,7 @@ import eu.nordtal.season.spec.SpecProperty;
 import eu.nordtal.season.spec.Specs;
 import eu.nordtal.season.spec.annotation.AllowedValues;
 import eu.nordtal.season.spec.annotation.Explain;
+import eu.nordtal.season.spec.annotation.Help;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
 import eu.nordtal.season.spec.annotation.Secret;
@@ -15,6 +16,8 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -33,7 +36,8 @@ public final class SchemaWriter {
      * @return the root node, always of kind {@link SettingKind#MAP}
      */
     public static SchemaNode build(final Class<?> specType) {
-        return new SchemaNode(SettingKind.MAP, "", headerOf(specType), false, false, null, null, childrenOf(specType));
+        return new SchemaNode(
+                SettingKind.MAP, "", headerOf(specType), "", false, false, null, null, childrenOf(specType));
     }
 
     /**
@@ -59,30 +63,40 @@ public final class SchemaWriter {
     }
 
     /**
-     * Reads the explanation from the getter: the {@code @Explain} text, else an empty text.
+     * Reads the one explanation tier of the getter.
+     * That is {@code @Explain}, {@code @Help} or {@code @NoExplanationNeeded}, and an absent one leaves its text empty.
      *
-     * @param property the property with {@code @Explain} or {@code @NoExplanationNeeded}
-     * @return the explanation text and whether its absence is deliberate
+     * @param property the property with one of the three annotations
+     * @return the explanation and help texts and whether their absence is deliberate
      */
     private static ExplanationInfo explanationOf(final SpecProperty property) {
         final Method getter = property.getter();
         final Explain explain = getter.getAnnotation(Explain.class);
+        final Help help = getter.getAnnotation(Help.class);
         final NoExplanationNeeded noExplanationNeeded = getter.getAnnotation(NoExplanationNeeded.class);
-        if (explain != null && noExplanationNeeded != null) {
-            throw new IllegalArgumentException("Property '" + property.key() + "' carries both @Explain and"
-                    + " @NoExplanationNeeded - decide which one this setting means.");
+        final long tiers = Stream.of(explain, help, noExplanationNeeded)
+                .filter(Objects::nonNull)
+                .count();
+        if (tiers > 1) {
+            throw new IllegalArgumentException("Property '" + property.key() + "' carries more than one of @Explain,"
+                    + " @Help and @NoExplanationNeeded. Decide which one this setting means.");
         }
-        final String explanation = explain != null ? explain.value() : "";
-        return new ExplanationInfo(explanation, noExplanationNeeded != null);
+        if ((explain != null && explain.value().isBlank())
+                || (help != null && help.value().isBlank())) {
+            throw new IllegalArgumentException("Property '" + property.key() + "' carries an empty explanation.");
+        }
+        return new ExplanationInfo(
+                explain != null ? explain.value() : "", help != null ? help.value() : "", noExplanationNeeded != null);
     }
 
     /** The result of {@link #explanationOf}. */
-    private record ExplanationInfo(String explanation, boolean skipExplanation) {}
+    private record ExplanationInfo(String explanation, String help, boolean skipExplanation) {}
 
     private static SchemaNode nodeFor(final SpecProperty property) {
         final Method getter = property.getter();
         final ExplanationInfo explanationInfo = explanationOf(property);
         final String explanation = explanationInfo.explanation();
+        final String help = explanationInfo.help();
         final boolean skipExplanation = explanationInfo.skipExplanation();
         final boolean secret = getter.isAnnotationPresent(Secret.class);
         final String label = labelOf(property);
@@ -90,7 +104,7 @@ public final class SchemaWriter {
 
         if (Specs.isConfigSpec(type)) {
             return new SchemaNode(
-                    SettingKind.MAP, label, explanation, skipExplanation, secret, null, null, childrenOf(type));
+                    SettingKind.MAP, label, explanation, help, skipExplanation, secret, null, null, childrenOf(type));
         }
         if (isCollection(type)) {
             final Class<?> elementType = collectionElementType(getter);
@@ -99,6 +113,7 @@ public final class SchemaWriter {
                         SettingKind.LIST,
                         label,
                         explanation,
+                        help,
                         skipExplanation,
                         secret,
                         null,
@@ -109,6 +124,7 @@ public final class SchemaWriter {
                     SettingKind.LIST,
                     label,
                     explanation,
+                    help,
                     skipExplanation,
                     secret,
                     scalarTypeOf(elementType),
@@ -119,6 +135,7 @@ public final class SchemaWriter {
                 SettingKind.SCALAR,
                 label,
                 explanation,
+                help,
                 skipExplanation,
                 secret,
                 scalarTypeOf(type),

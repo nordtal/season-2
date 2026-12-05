@@ -6,6 +6,7 @@ import eu.nordtal.season.settings.rule.Longest;
 import eu.nordtal.season.settings.rule.Positive;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
 import eu.nordtal.season.spec.annotation.Explain;
+import eu.nordtal.season.spec.annotation.Help;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
@@ -44,7 +45,7 @@ public interface AccessSpec {
     PaymentSpec payment();
 
     @Order(6)
-    @Name("Reminder before expiry")
+    @Name("Access expiry reminder")
     @Key("expiry-reminder-lead-days")
     @Positive
     @NoExplanationNeeded
@@ -64,8 +65,8 @@ public interface AccessSpec {
     @Order(8)
     @Name("Link code attempts per hour")
     @Key("link-code-attempts-per-hour")
+    @Explain("A higher limit makes link codes easier to guess.")
     @Positive
-    @Explain("Raising it weakens the link code against guessing.")
     default int linkCodeAttemptsPerHour() {
         return 5;
     }
@@ -100,9 +101,9 @@ public interface AccessSpec {
         }
 
         @Order(7)
-        @Name("Category")
+        @Name("Language category")
         @Key("category")
-        @Explain("Other languages cannot see this category or its channels.")
+        @Explain("Members assigned to another language cannot see this category or its channels.")
         @Refers(value = Refers.To.DISCORD_CATEGORY, optional = true)
         default String category() {
             return "";
@@ -119,7 +120,7 @@ public interface AccessSpec {
 
         /** The join message (access and account link) in this language goes here. */
         @Order(3)
-        @Name("Join channel")
+        @Name("Join and link channel")
         @Key("link-channel")
         @NoExplanationNeeded
         @Refers(Refers.To.DISCORD_TEXT_CHANNEL)
@@ -132,7 +133,7 @@ public interface AccessSpec {
          * It is separate from the join channel, because access is not required to play.
          */
         @Order(4)
-        @Name("Hunger Games channel")
+        @Name("Hunger Games registration channel")
         @Key("hunger-games-channel")
         @NoExplanationNeeded
         @Refers(Refers.To.DISCORD_TEXT_CHANNEL)
@@ -144,7 +145,7 @@ public interface AccessSpec {
         @Order(5)
         @Name("Status channel")
         @Key("status-channel")
-        @NoExplanationNeeded
+        @Help("The bot renames this channel to show network status.")
         @Refers(value = Refers.To.DISCORD_CHANNEL, optional = true)
         default String statusChannel() {
             return "";
@@ -152,7 +153,7 @@ public interface AccessSpec {
 
         /** Empty means the default: the flag of Germany for German, a globe for every other language. */
         @Order(9)
-        @Name("Discord emoji")
+        @Name("Language picker emoji")
         @Key("emoji")
         @Explain("Shown before the language's name in the language select.")
         default String emoji() {
@@ -161,7 +162,7 @@ public interface AccessSpec {
 
         /** Default channel for Steward announcements and the News button in the rules embed. */
         @Order(6)
-        @Name("News channel")
+        @Name("Announcements channel")
         @Key("announcement-channel")
         @NoExplanationNeeded
         @Refers(value = Refers.To.DISCORD_TEXT_CHANNEL, optional = true)
@@ -218,7 +219,7 @@ public interface AccessSpec {
          * That is unmatchable or expired payments, failed DMs, role errors, and every link or unlink.
          */
         @Order(1)
-        @Name("Admin channel")
+        @Name("Admin notifications channel")
         @Key("admin")
         @NoExplanationNeeded
         @Refers(Refers.To.DISCORD_TEXT_CHANNEL)
@@ -232,7 +233,7 @@ public interface AccessSpec {
 
         /** A late payment then needs manual handling in the admin channel. */
         @Order(2)
-        @Name("Request lifetime")
+        @Name("Payment request lifetime")
         @Key("request-ttl-hours")
         @Positive
         @NoExplanationNeeded

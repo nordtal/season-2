@@ -14,7 +14,7 @@ public interface PlayersSpec {
 
     /** Only the proxy enforces it. */
     @Order(1)
-    @Name("Max players")
+    @Name("Maximum players")
     @Key("max-players")
     @Positive
     @NoExplanationNeeded
@@ -25,7 +25,7 @@ public interface PlayersSpec {
     @Order(2)
     @Name("Commands available to players")
     @Key("command-allowlist")
-    @Explain("An entry such as hg also allows its subcommands. An entry such as hg ready allows only that branch.")
+    @Explain("An empty list blocks commands for players without admin permissions.")
     default List<String> commandAllowlist() {
         // Only commands of this network. Every vanilla command, including /help, is absent.
         return List.of("hg ready", "msg", "whisper", "r", "discord", "rules");

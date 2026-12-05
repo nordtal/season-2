@@ -117,6 +117,39 @@ public interface SettingsKit {
     @Name("Field actions")
     MessageRef fieldActions(@Arg("setting") @Example("Top speed") String setting);
 
+    @Name("Field help")
+    MessageRef helpFor(@Arg("setting") @Example("Top speed") String setting);
+
+    @Name("Review conflict")
+    MessageRef reviewConflict();
+
+    @Name("Conflict title")
+    MessageRef conflictTitle();
+
+    @Name("Conflict note")
+    MessageRef conflictNote();
+
+    @Name("Conflict blocks save")
+    MessageRef conflictBlocks();
+
+    @Name("Latest saved value")
+    MessageRef conflictLatest();
+
+    @Name("Draft value")
+    MessageRef conflictDraft();
+
+    @Name("Empty value")
+    MessageRef conflictEmpty();
+
+    @Name("Use latest saved")
+    MessageRef useLatest();
+
+    @Name("Apply my draft")
+    MessageRef applyDraft();
+
+    @Name("Draft applied")
+    MessageRef draftApplied();
+
     @Name("Duplicate list entry")
     MessageRef duplicateEntry();
 

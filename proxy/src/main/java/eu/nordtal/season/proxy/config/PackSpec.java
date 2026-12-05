@@ -3,6 +3,7 @@ package eu.nordtal.season.proxy.config;
 import eu.nordtal.season.settings.rule.Positive;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
 import eu.nordtal.season.spec.annotation.Explain;
+import eu.nordtal.season.spec.annotation.Help;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
@@ -14,7 +15,7 @@ public interface PackSpec {
 
     /** Whether the proxy offers the pack. */
     @Order(1)
-    @Name("Enabled")
+    @Name("Offer the resource pack")
     @Key("enabled")
     @NoExplanationNeeded
     default boolean enabled() {
@@ -22,19 +23,19 @@ public interface PackSpec {
     }
 
     @Order(2)
-    @Name("Force")
+    @Name("Prompt again after a decline")
     @Key("force")
-    @Explain("Off, a player who declined a pack before is disconnected unasked.")
+    @Explain("With this off, players who declined the pack are disconnected without another prompt.")
     default boolean force() {
         return true;
     }
 
     /** The seconds until the proxy disconnects a player who has not answered the offer. */
     @Order(3)
-    @Name("Apply timeout")
+    @Name("Resource pack response timeout")
     @Key("apply-timeout-seconds")
+    @Help("The proxy disconnects a waiting player if the resource pack has not finished loading by this deadline.")
     @Positive
-    @NoExplanationNeeded
     default int applyTimeoutSeconds() {
         return 180;
     }

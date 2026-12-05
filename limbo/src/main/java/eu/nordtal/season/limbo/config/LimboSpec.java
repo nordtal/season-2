@@ -26,7 +26,7 @@ public interface LimboSpec {
 
     /** The Y coordinate of the spawn. */
     @Order(2)
-    @Name("Spawn Y")
+    @Name("Spawn Y coordinate")
     @Key("spawn-y")
     @Between(least = -60, most = 300)
     @NoExplanationNeeded
@@ -36,19 +36,19 @@ public interface LimboSpec {
 
     /** The seconds between two sends of the title. */
     @Order(3)
-    @Name("Title refresh")
+    @Name("Title refresh interval")
     @Key("title-refresh-seconds")
+    @Explain("If this interval is too long, the screen goes black between title refreshes.")
     @Positive
-    @Explain("Too long and the screen goes black between refreshes, which looks like a crash.")
     default int titleRefreshSeconds() {
         return 4;
     }
 
     /** Gives every player the blindness effect. */
     @Order(4)
-    @Name("Blindness")
+    @Name("Apply blindness")
     @Key("blindness")
-    @Explain("Off only while developing, never in production.")
+    @Explain("Keep this on in production. Turning it off is for development.")
     default boolean blindness() {
         return true;
     }

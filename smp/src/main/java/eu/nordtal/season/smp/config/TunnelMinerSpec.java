@@ -2,7 +2,7 @@ package eu.nordtal.season.smp.config;
 
 import eu.nordtal.season.settings.rule.Between;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
-import eu.nordtal.season.spec.annotation.Explain;
+import eu.nordtal.season.spec.annotation.Help;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.Order;
@@ -15,11 +15,10 @@ public interface TunnelMinerSpec {
     double MAX_TIME_FACTOR = 1.0;
 
     @Order(1)
-    @Name("Mining time factor")
+    @Name("Mining time multiplier")
     @Key("time-factor")
+    @Help("Multiplies the total time to break the blocks in the next tunnel step. Lower values mine faster.")
     @Between(least = MIN_TIME_FACTOR, most = MAX_TIME_FACTOR)
-    @Explain(
-            "Multiplies the combined single-block break time of the next tunnel step (0.01 to 1.0). Lower values mine faster.")
     default double timeFactor() {
         return 0.08;
     }

@@ -4,6 +4,7 @@ import eu.nordtal.season.settings.rule.Between;
 import eu.nordtal.season.settings.rule.Positive;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
 import eu.nordtal.season.spec.annotation.Explain;
+import eu.nordtal.season.spec.annotation.Help;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
@@ -50,7 +51,7 @@ public interface BackupSpec {
 
     /** Never a series' newest verified one. */
     @Order(5)
-    @Name("Disk budget")
+    @Name("Backup share of disk")
     @Key("budget-percent")
     @Between(least = 1, most = 100)
     @Explain("Above this limit, the oldest archive in the largest backup series is deleted.")
@@ -60,20 +61,20 @@ public interface BackupSpec {
 
     /** The refusal comes before anything stops, and the failed run alerts. */
     @Order(6)
-    @Name("Free space kept")
+    @Name("Minimum free space after backup")
     @Key("keep-free-percent")
+    @Explain("A backup is refused if it would leave less free space than this.")
     @Between(least = 0, most = 100)
-    @Explain("A backup that would leave less free than this is refused.")
     default int keepFreePercent() {
         return 10;
     }
 
     /** A FAILED result alerts the admins. */
     @Order(7)
-    @Name("Patience")
+    @Name("Volume archive timeout")
     @Key("patience-minutes")
+    @NoExplanationNeeded
     @Positive
-    @Explain("Stops archiving a volume after this wait.")
     default int patienceMinutes() {
         return 30;
     }
@@ -111,9 +112,9 @@ public interface BackupSpec {
 
         /** Inside the window only the disk budget deletes. */
         @Order(4)
-        @Name("Collapse after")
+        @Name("Group backups by day after")
         @Key("collapse-after-days")
-        @NoExplanationNeeded
+        @Help("After this many days, only the last backup of each day is eligible to stay.")
         default int collapseAfterDays() {
             return 3;
         }

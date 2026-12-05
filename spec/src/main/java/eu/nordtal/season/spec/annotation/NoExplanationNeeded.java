@@ -8,7 +8,7 @@ import java.lang.annotation.Target;
 /**
  * Marks a setting that needs no explanation. The interface then shows none, not an empty one.
  *
- * The schema refuses it beside {@link Explain @Explain}. Written for nordtal.eu, not part of Spec.
+ * The schema refuses it beside another tier. Written for nordtal.eu, not part of Spec.
  */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)

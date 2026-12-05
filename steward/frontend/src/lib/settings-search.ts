@@ -14,6 +14,8 @@ export type SearchableSetting = {
   path: string
   label: string
   explanation: string
+  /** The field's optional guidance, searched like its explanation. */
+  help?: string
   valueText: string
   environmentOverridden?: boolean
   envVariable?: string
@@ -43,6 +45,7 @@ export function entryHaystack(entry: SearchableSetting): string {
   const parts = [entry.label, entry.path, ...entry.trail]
   if (entry.topicTitle) parts.push(entry.topicTitle)
   if (entry.explanation) parts.push(entry.explanation)
+  if (entry.help) parts.push(entry.help)
   if (entry.envVariable) parts.push(entry.envVariable)
   if (entry.valueText) parts.push(entry.valueText)
   return parts.join("\n").toLowerCase()
@@ -92,6 +95,7 @@ export function indexSettings(
         path,
         label: node.label,
         explanation: node.explanation,
+        help: node.help || undefined,
         valueText: flattenValue(held),
         environmentOverridden,
         envVariable: envInfo?.variable || undefined,

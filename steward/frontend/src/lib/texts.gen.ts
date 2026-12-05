@@ -3022,6 +3022,7 @@ export type TextArgs = {
   "steward.settings-kit.alerts-thresholds": Record<string, never>
   "steward.settings-kit.appearance-colours": Record<string, never>
   "steward.settings-kit.appearance-sounds": Record<string, never>
+  "steward.settings-kit.apply-draft": Record<string, never>
   "steward.settings-kit.backup-retention": Record<string, never>
   "steward.settings-kit.backup-schedule": Record<string, never>
   "steward.settings-kit.backup-schedule-no-day": Record<string, never>
@@ -3046,6 +3047,12 @@ export type TextArgs = {
     world: Arg["text"]
   }
   "steward.settings-kit.bunq-polling": Record<string, never>
+  "steward.settings-kit.conflict-blocks": Record<string, never>
+  "steward.settings-kit.conflict-draft": Record<string, never>
+  "steward.settings-kit.conflict-empty": Record<string, never>
+  "steward.settings-kit.conflict-latest": Record<string, never>
+  "steward.settings-kit.conflict-note": Record<string, never>
+  "steward.settings-kit.conflict-title": Record<string, never>
   "steward.settings-kit.default-on-save": Record<string, never>
   "steward.settings-kit.discard-edit": {
     setting: Arg["text"]
@@ -3068,6 +3075,7 @@ export type TextArgs = {
   "steward.settings-kit.discord-onboarding-channels": Record<string, never>
   "steward.settings-kit.discord-roles": Record<string, never>
   "steward.settings-kit.discord-timers": Record<string, never>
+  "steward.settings-kit.draft-applied": Record<string, never>
   "steward.settings-kit.duels-areas": Record<string, never>
   "steward.settings-kit.duels-arena-numbered": {
     index: Arg["number"]
@@ -3105,6 +3113,9 @@ export type TextArgs = {
   "steward.settings-kit.gameplay-rails": Record<string, never>
   "steward.settings-kit.gameplay-set-station": Record<string, never>
   "steward.settings-kit.gameplay-tunnel-miner": Record<string, never>
+  "steward.settings-kit.help-for": {
+    setting: Arg["text"]
+  }
   "steward.settings-kit.hg-distances": Record<string, never>
   "steward.settings-kit.hg-loot-point": Record<string, never>
   "steward.settings-kit.hg-no-loot": Record<string, never>
@@ -3167,6 +3178,7 @@ export type TextArgs = {
   "steward.settings-kit.restart-band": {
     service: Arg["text"]
   }
+  "steward.settings-kit.review-conflict": Record<string, never>
   "steward.settings-kit.row-actions": Record<string, never>
   "steward.settings-kit.saved-override": Record<string, never>
   "steward.settings-kit.saved-value": {
@@ -3243,6 +3255,7 @@ export type TextArgs = {
   "steward.settings-kit.unit-ticks": Record<string, never>
   "steward.settings-kit.unit-weeks": Record<string, never>
   "steward.settings-kit.unsaved-change": Record<string, never>
+  "steward.settings-kit.use-latest": Record<string, never>
   "steward.settings-kit.wheel-new-prize": Record<string, never>
   "steward.settings-kit.wheel-no-blocks": Record<string, never>
   "steward.settings-kit.wheel-no-prizes": Record<string, never>

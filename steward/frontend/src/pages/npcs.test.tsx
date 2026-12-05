@@ -106,7 +106,7 @@ describe("NpcsPage", () => {
     act(() => router.history.push("/?tab=defaults&field=network%2Fnpc-dialogue%3Atyping-speed"))
 
     expect(await screen.findByRole("dialog", { name: "Dialogue defaults" })).toBeTruthy()
-    const field = await screen.findByLabelText("Typing speed (characters per second)")
+    const field = await screen.findByLabelText("Typing speed")
     await waitFor(() => expect(document.activeElement).toBe(field))
   })
 

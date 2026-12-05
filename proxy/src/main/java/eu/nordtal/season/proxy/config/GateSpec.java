@@ -27,17 +27,18 @@ public interface GateSpec {
      * The cache only allows a player whose period is running.
      */
     @Order(3)
-    @Name("Fallback cache window")
+    @Name("Offline access cache duration")
     @Key("fallback-cache-window-minutes")
+    @Explain(
+            "If the access database is unavailable, an account can join only while its last successful access check is still within this window.")
     @Positive
-    @NoExplanationNeeded
     default int fallbackCacheWindowMinutes() {
         return 15;
     }
 
     /** The minutes before the end of the period at which the player gets a warning. */
     @Order(5)
-    @Name("Warning before expiry")
+    @Name("Access expiry warning")
     @Key("expiry-warning-lead-minutes")
     @Positive
     @NoExplanationNeeded

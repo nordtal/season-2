@@ -249,9 +249,9 @@ describe("SettingsWorkspace", () => {
   it("saves an off-topic draft at its original revision and shows the failing topic and field", async () => {
     const id = "network/language-and-time"
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    queryClient.setQueryData(keys.config(id), doc("network", "language-and-time", { revision: "new" }))
+    queryClient.setQueryData(keys.config(id), doc("network", "language-and-time", { revision: "original" }))
     setDraftValue(id, "languages", [], "original")
-    setDraftValue(id, "time-zone", "UTC", "new")
+    setDraftValue(id, "time-zone", "UTC", "original")
     const fetch = vi.fn<typeof globalThis.fetch>(() =>
       Promise.resolve(
         json(
@@ -493,7 +493,7 @@ describe("SettingsWorkspace", () => {
     const id = "network/language-and-time"
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     queryClient.setQueryData(keys.config(id), doc("network", "language-and-time", { values: { languages: ["en"] } }))
-    setDraftValue(id, "languages", ["en", "en"], "original")
+    setDraftValue(id, "languages", ["en", "en"], "rev-1")
     const onJump = vi.fn<(topicId: string, field?: string) => void>()
 
     render(

@@ -358,6 +358,7 @@ function Shell<G extends GroupId>({
       id={id}
       label={shownLabel}
       hint={hint}
+      help={node.help || undefined}
       explanation={node.explanation || undefined}
       note={note}
       unit={unit}

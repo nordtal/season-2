@@ -17,7 +17,7 @@ import java.util.Map;
 public interface PricesSpec {
 
     @Order(1)
-    @Name("Tiers")
+    @Name("Access tiers")
     @Key("tiers")
     @Unique("days")
     @Explain("Changing 'days' on an entry retires that tier.")

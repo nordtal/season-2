@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import eu.nordtal.season.spec.TestSpecs;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
 import eu.nordtal.season.spec.annotation.Explain;
+import eu.nordtal.season.spec.annotation.Help;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
 import java.util.List;
@@ -51,6 +52,50 @@ class SchemaWriterTest {
         // Not named `setting()`: the vendored Spec would reject a `set*` method before @Explain is checked.
         @Explain("short")
         @NoExplanationNeeded
+        default String option() {
+            return "";
+        }
+    }
+
+    @Test
+    void helpAndExplainTogetherIsRejected() {
+        assertThrows(IllegalArgumentException.class, () -> SchemaWriter.build(TwoTiers.class));
+    }
+
+    @Test
+    void emptyHelpIsRejected() {
+        assertThrows(IllegalArgumentException.class, () -> SchemaWriter.build(EmptyHelp.class));
+    }
+
+    @Test
+    void helpIsCarriedApartFromTheExplanation() {
+        final SchemaNode option = SchemaWriter.build(Helped.class).children().get("option");
+        assertAll(
+                () -> assertEquals("Optional details.", option.help()),
+                () -> assertEquals("", option.explanation()),
+                () -> assertFalse(option.noExplanationNeeded()));
+    }
+
+    @ConfigSpec
+    public interface TwoTiers {
+        @Explain("short")
+        @Help("details")
+        default String option() {
+            return "";
+        }
+    }
+
+    @ConfigSpec
+    public interface EmptyHelp {
+        @Help(" ")
+        default String option() {
+            return "";
+        }
+    }
+
+    @ConfigSpec
+    public interface Helped {
+        @Help("Optional details.")
         default String option() {
             return "";
         }

@@ -39,15 +39,15 @@ public interface CustomBorderSpec {
         }
 
         @Order(2)
-        @Name("Enabled")
+        @Name("Enforce custom border")
         @Key("enabled")
-        @Explain("Shows the wall and pushes players back at it. Off leaves only the vanilla border.")
+        @Explain("When on, players stay inside the custom border. When off, only the Minecraft world border applies.")
         default boolean enabled() {
             return false;
         }
 
         @Order(3)
-        @Name("Areas")
+        @Name("Border areas")
         @Key("polygons")
         @Explain("Players stay inside these areas. Where two areas touch, the wall between them is left out.")
         default List<Polygon> polygons() {

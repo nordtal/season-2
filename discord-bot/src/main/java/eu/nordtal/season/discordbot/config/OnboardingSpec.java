@@ -6,6 +6,7 @@ import eu.nordtal.season.settings.rule.Required;
 import eu.nordtal.season.settings.rule.Unique;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
 import eu.nordtal.season.spec.annotation.Explain;
+import eu.nordtal.season.spec.annotation.Help;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
@@ -19,9 +20,9 @@ public interface OnboardingSpec {
 
     /** The channel where a member without a country chooses one. Only the lock role sees it. */
     @Order(1)
-    @Name("Choose channel")
+    @Name("Region selection channel")
     @Key("channel")
-    @Explain("Only members without a region see it. Its message is in English.")
+    @Help("Only members without a region see this channel. The bot posts the selection message in English.")
     @Refers(value = Refers.To.DISCORD_TEXT_CHANNEL, optional = true)
     default String channel() {
         return "";
@@ -29,25 +30,26 @@ public interface OnboardingSpec {
 
     /** The channel where a member opens their country and language settings. */
     @Order(2)
-    @Name("Change channel")
+    @Name("Region and language settings channel")
     @Key("change-language-channel")
-    @Explain("Locked members do not see it. The bot posts its message here in English.")
+    @Help(
+            "Members with the onboarding restriction cannot see this channel. The bot posts the settings message in English.")
     @Refers(value = Refers.To.DISCORD_TEXT_CHANNEL, optional = true)
     default String changeChannel() {
         return "";
     }
 
     @Order(3)
-    @Name("Lock")
+    @Name("Restrict members until they choose a region")
     @Key("lock")
-    @Explain("On, a member without a region sees only the choose channel.")
+    @Explain("While restricted, members who have yet to choose a region see only the region selection channel.")
     default boolean lock() {
         return false;
     }
 
     /** The bot finds the role by its exact name, creates it when missing and follows a rename. */
     @Order(4)
-    @Name("Lock role")
+    @Name("Onboarding restriction role")
     @Key("lock-role")
     @NoExplanationNeeded
     @Refers(Refers.To.DISCORD_ROLE)

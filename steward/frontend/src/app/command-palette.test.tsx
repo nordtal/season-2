@@ -390,13 +390,12 @@ describe("CommandPalette - finding a setting", () => {
 
     await search("border centre")
 
-    const trails = await screen.findAllByRole("list")
-    const places = trails.map((trail) =>
+    const places = (await screen.findAllByRole("list")).map((trail) =>
       within(trail)
         .getAllByRole("listitem")
         .map((place) => place.textContent.trim()),
     )
-    expect(places.filter((trail) => trail.join("/") === "SMP/Border/Border centre")).toHaveLength(2)
+    expect(places.filter((trail) => trail.join(",") === "SMP,Border,Border centre")).toHaveLength(2)
     expect(document.body.textContent).not.toContain("›")
   })
 

@@ -89,7 +89,7 @@ describe("the settings sidebar", () => {
     draw(<Settings service="smp" />)
 
     const worlds = await screen.findByRole("button", { name: "Worlds and distances 3 saved overrides" })
-    expect(worlds.textContent).toContain("3")
+    expect(worlds.textContent).toContain("3 saved overrides")
     expect(screen.getByRole("button", { name: "Wheel" }).textContent?.trim()).toBe("Wheel")
   })
 

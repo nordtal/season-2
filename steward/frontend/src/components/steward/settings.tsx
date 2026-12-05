@@ -378,22 +378,23 @@ function FileRow({
       disabled={!item.readable}
       aria-current={selected ? "page" : undefined}
       className={cn(
-        "flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm pointer-coarse:min-h-control transition-colors disabled:cursor-not-allowed disabled:text-destructive disabled:hover:bg-transparent",
+        "flex min-h-9 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm pointer-coarse:min-h-control transition-colors disabled:cursor-not-allowed disabled:text-destructive disabled:hover:bg-transparent",
         selected
           ? "bg-control text-foreground ring-1 ring-border"
           : "text-foreground/85 hover:bg-popover hover:text-foreground",
       )}
     >
       {icon}
-      <span className="min-w-0 flex-1 truncate">{item.label}</span>
-      {/* The space keeps the label and the spoken count apart, and a flex row draws none. */}
-      {changed > 0 ? " " : null}
-      {changed > 0 ? (
-        <span className="text-xs text-muted-foreground tnum">
-          <span aria-hidden>{changed}</span>
-          <span className="sr-only">{t("steward.settings.changed-count", { count: changed })}</span>
-        </span>
-      ) : null}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate">{item.label}</span>
+        {/* The space keeps the label and the spoken count apart, and a flex column draws none. */}
+        {changed > 0 ? " " : null}
+        {changed > 0 ? (
+          <span className="truncate text-caption text-muted-foreground tnum">
+            {t("steward.settings.changed-count", { count: changed })}
+          </span>
+        ) : null}
+      </span>
       {envPinned > 0 ? (
         <Hint tip={t("steward.settings.env-pinned-count", { count: envPinned })}>
           <Badge variant="outline" className="shrink-0 font-normal text-muted-foreground">

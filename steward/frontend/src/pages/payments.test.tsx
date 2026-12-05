@@ -26,7 +26,7 @@ describe("PaymentsPage - settle as a row action", () => {
     donationCents: 0,
     status: "OPEN",
     created: "2026-09-01T00:00:00Z",
-    expires: "2026-09-20T00:00:00Z",
+    expires: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
   }
   it("shows the amount booked in the Paid amount KPI", async () => {
     const paid = { ...OPEN_PAYMENT, status: "PAID", amountCents: 2200, matchedCents: 2100 }
@@ -80,7 +80,7 @@ describe("PaymentsPage - settle as a row action", () => {
     expect(fetched.mock.calls.some(([url]) => url.startsWith("/api/commands/"))).toBe(false)
   })
 
-  it("cancels the confirmed overdue request and refreshes the table", async () => {
+  it("cancels the confirmed open request and refreshes the table", async () => {
     let payment = OPEN_PAYMENT
     const base = backend({ payments: () => [payment] })
     const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) => {
@@ -139,7 +139,19 @@ describe("PaymentsPage - settle as a row action", () => {
     expect(await screen.findByText("Showing the first page.")).toBeTruthy()
     expect(await rowFor("AB12CD")).toBeTruthy()
     expect(router.history.location.search).toBe("?q=AB12CD&status=OPEN&sort=amount")
-    expect(fetch.mock.calls.some(([url]) => url.includes("q=AB12CD&status=OPEN&sort=amount&dir=asc"))).toBe(true)
+    expect(
+      fetch.mock.calls.some(([url]) => {
+        const params = new URL(url, "http://localhost").searchParams
+        return (
+          params.get("q") === "AB12CD" &&
+          params.get("status") === "OPEN" &&
+          params.get("view") === "active" &&
+          params.get("sort") === "amount" &&
+          params.get("dir") === "asc" &&
+          !params.has("after")
+        )
+      }),
+    ).toBe(true)
   })
 
   it("labels the donation as included in the total amount in the settle dialog", async () => {

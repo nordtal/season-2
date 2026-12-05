@@ -23,6 +23,7 @@ public record PaymentSummary(
         @Nullable TabRefusal tabRefusal,
         @Nullable Instant tabFailed,
         @Nullable Instant tabCancelled,
+        boolean cancellationPending,
         @Nullable Integer matchedCents,
         @Nullable PaymentMatch matchedBy,
         @Nullable String discordUsername,

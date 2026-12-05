@@ -489,6 +489,9 @@ class MigrationsAreImmutableTest {
         FROZEN.put(
                 "V170__a_rollback_names_the_failed_update.sql",
                 "3e25eceece67002cba77eb470c6bbe141300c65c098caf8ed0e6e05cdbd711e6");
+        FROZEN.put(
+                "V171__payment_replacements_keep_buyer_and_bank_identity.sql",
+                "223a3ff217a94cac3dc943e15f82081bc8024cc178491898cc78ddb73c903736");
     }
 
     @Test

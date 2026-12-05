@@ -21,14 +21,16 @@ class PaymentWaitTest {
     @Test
     void aRequestWithoutATabYetKeepsWaiting() {
         assertEquals(
-                PaymentWait.WAITING, PaymentWait.of(request(PaymentRequestStatus.OPEN, null, null), Duration.ZERO));
+                PaymentWait.WAITING,
+                PaymentWait.of(request(PaymentRequestStatus.OPEN, null, null), Duration.ZERO, NOW));
     }
 
     @Test
     void aShareUrlEndsTheWaitWithTheLink() {
         assertEquals(
                 PaymentWait.LINK,
-                PaymentWait.of(request(PaymentRequestStatus.OPEN, "https://bunq.me/x", null), Duration.ofSeconds(3)));
+                PaymentWait.of(
+                        request(PaymentRequestStatus.OPEN, "https://bunq.me/x", null), Duration.ofSeconds(3), NOW));
     }
 
     @Test
@@ -36,40 +38,60 @@ class PaymentWaitTest {
         assertEquals(
                 PaymentWait.REFUSED,
                 PaymentWait.of(
-                        request(PaymentRequestStatus.OPEN, null, TabRefusal.BAD_REQUEST), Duration.ofSeconds(3)));
+                        request(PaymentRequestStatus.OPEN, null, TabRefusal.BAD_REQUEST), Duration.ofSeconds(3), NOW));
     }
 
     @Test
-    void aRequestThatIsNoLongerOpenIsGoneWhateverElseItHolds() {
+    void anUnpaidClosedRequestIsGoneWhateverElseItHolds() {
         for (final PaymentRequestStatus status : PaymentRequestStatus.values()) {
-            if (status == PaymentRequestStatus.OPEN) {
+            if (status == PaymentRequestStatus.OPEN || status == PaymentRequestStatus.PAID) {
                 continue;
             }
             assertEquals(
                     PaymentWait.GONE,
-                    PaymentWait.of(request(status, "https://bunq.me/x", TabRefusal.BAD_REQUEST), Duration.ofHours(1)),
+                    PaymentWait.of(
+                            request(status, "https://bunq.me/x", TabRefusal.BAD_REQUEST), Duration.ofHours(1), NOW),
                     status.name());
         }
+    }
+
+    @Test
+    void aPaidRequestReturnsTheReceiptEvenWithAnOldLink() {
+        assertEquals(
+                PaymentWait.PAID,
+                PaymentWait.of(
+                        request(PaymentRequestStatus.PAID, "https://bunq.me/x", null), Duration.ofHours(2), NOW));
+    }
+
+    @Test
+    void anExpiredRequestDoesNotPublishItsOldLinkBeforeTheSweep() {
+        assertEquals(
+                PaymentWait.GONE,
+                PaymentWait.of(
+                        request(PaymentRequestStatus.OPEN, "https://bunq.me/x", null),
+                        Duration.ZERO,
+                        NOW.plus(Duration.ofHours(1))));
     }
 
     @Test
     void theLinkOutranksAGiveUpThatIsDueAtTheSameTime() {
         assertEquals(
                 PaymentWait.LINK,
-                PaymentWait.of(request(PaymentRequestStatus.OPEN, "https://bunq.me/x", null), Duration.ofMinutes(11)));
+                PaymentWait.of(
+                        request(PaymentRequestStatus.OPEN, "https://bunq.me/x", null), Duration.ofMinutes(11), NOW));
         assertEquals(
                 PaymentWait.REFUSED,
                 PaymentWait.of(
-                        request(PaymentRequestStatus.OPEN, null, TabRefusal.BAD_REQUEST), Duration.ofMinutes(11)));
+                        request(PaymentRequestStatus.OPEN, null, TabRefusal.BAD_REQUEST), Duration.ofMinutes(11), NOW));
     }
 
     @Test
     void theWaitGivesUpOnlyAfterTenFullMinutes() {
         final PaymentRequest open = request(PaymentRequestStatus.OPEN, null, null);
 
-        assertEquals(PaymentWait.WAITING, PaymentWait.of(open, Duration.ofMinutes(10)));
+        assertEquals(PaymentWait.WAITING, PaymentWait.of(open, Duration.ofMinutes(10), NOW));
         assertEquals(
-                PaymentWait.GIVE_UP, PaymentWait.of(open, Duration.ofMinutes(10).plusMillis(1)));
+                PaymentWait.GIVE_UP, PaymentWait.of(open, Duration.ofMinutes(10).plusMillis(1), NOW));
     }
 
     @Test

@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
+import eu.nordtal.season.database.DatabaseRole;
 import eu.nordtal.season.database.TestDatabase;
 import eu.nordtal.season.database.access.AccessDirectory;
 import eu.nordtal.season.database.access.AccessGrant;
@@ -22,6 +23,7 @@ import eu.nordtal.season.database.payment.PaymentRequest;
 import eu.nordtal.season.database.payment.PaymentRequestStatus;
 import eu.nordtal.season.database.payment.PaymentRequests;
 import eu.nordtal.season.database.payment.TabRefusal;
+import eu.nordtal.season.database.payment.Tier;
 import eu.nordtal.season.database.payment.Watermark;
 import eu.nordtal.season.settings.Database;
 import eu.nordtal.season.settings.TestPools;
@@ -30,6 +32,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.jdbi.v3.core.statement.UnableToExecuteStatementException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -95,6 +98,35 @@ class PaymentRequestIntegrationTest {
                         "payment_gateway",
                         "payment_request")),
                 tables.toString());
+    }
+
+    @Test
+    void onlyTheBuyerCanAcceptTheDisplayedRevisionAndRepeatItWithoutRenewing() {
+        final PaymentRequests bot = new PaymentRequests(postgres.dataSourceAs(DatabaseRole.DISCORD_BOT));
+        final DiscordId buyer = DiscordId.of(USER);
+        final DiscordId other = DiscordId.of(OTHER);
+        final UUID offer = UUID.randomUUID();
+        assertTrue(bot.offer(offer, buyer, new Tier(60, 500), 200).isPresent());
+        assertTrue(bot.openOf(buyer).isEmpty());
+
+        final int revision = bot.toggleOffer(offer, buyer, 0).orElseThrow().revision();
+        assertTrue(bot.accept(offer, other, revision, 24).isEmpty());
+        assertTrue(bot.accept(offer, buyer, 0, 24).isEmpty());
+        final PaymentRequest accepted = bot.accept(offer, buyer, revision, 48).orElseThrow();
+
+        assertEquals(700, accepted.amountCents());
+        assertEquals(Duration.ofHours(24), Duration.between(accepted.created(), accepted.expires()));
+        assertEquals(accepted, bot.accept(offer, buyer, revision, 1).orElseThrow());
+
+        final UUID next = UUID.randomUUID();
+        assertTrue(bot.offer(next, buyer, new Tier(60, 500), 200).isPresent());
+        final PaymentRequest replacement = bot.accept(next, buyer, 0, 2).orElseThrow();
+        assertEquals(Duration.ofHours(2), Duration.between(replacement.created(), replacement.expires()));
+        assertEquals(
+                PaymentRequestStatus.SUPERSEDED,
+                bot.accept(offer, buyer, revision, 24).orElseThrow().status());
+        assertEquals(replacement, bot.purchaseStatus(offer, buyer).orElseThrow());
+        assertTrue(bot.purchaseStatus(offer, other).isEmpty());
     }
 
     @Test

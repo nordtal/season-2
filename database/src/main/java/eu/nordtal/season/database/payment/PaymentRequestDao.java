@@ -1,6 +1,7 @@
 package eu.nordtal.season.database.payment;
 
 import eu.nordtal.season.common.id.DiscordId;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,6 +14,135 @@ import org.jspecify.annotations.Nullable;
 /** The SQL of {@code payment_request}. {@link PaymentRequests} is its API. Every uniqueness rule is an index. */
 @RegisterRowMapper(PaymentRequestMapper.class)
 interface PaymentRequestDao {
+
+    @SqlQuery("SELECT * FROM payment_request WHERE id = :id FOR UPDATE")
+    Optional<PaymentRequest> lock(@Bind("id") UUID id);
+
+    @SqlQuery("""
+            INSERT INTO payment_request
+                (id, reference, discord_id, days, amount_cents, donation_cents, created, expires, purchase_id, tab_requested)
+            VALUES (:id, :reference, :buyer, :days, :total, :donation, statement_timestamp(),
+                    statement_timestamp() + make_interval(hours => :ttlHours), :purchase, true)
+            RETURNING *
+            """)
+    PaymentRequest accept(
+            @Bind("id") UUID id,
+            @Bind("reference") String reference,
+            @Bind("buyer") DiscordId buyer,
+            @Bind("days") int days,
+            @Bind("total") int total,
+            @Bind("donation") int donation,
+            @Bind("ttlHours") int ttlHours,
+            @Bind("purchase") UUID purchase);
+
+    @SqlUpdate("UPDATE payment_request SET purchase_id = id WHERE id = :id AND purchase_id IS NULL")
+    void adoptPurchase(@Bind("id") UUID id);
+
+    @SqlQuery("SELECT coalesce(purchase_id, id) FROM payment_request WHERE id = :id")
+    UUID purchaseOf(@Bind("id") UUID id);
+
+    @SqlQuery("""
+            SELECT EXISTS (
+                SELECT 1 FROM payment_request WHERE purchase_id = :purchase AND id <> :id)
+            """)
+    boolean hasReplacement(@Bind("purchase") UUID purchase, @Bind("id") UUID id);
+
+    @SqlQuery("""
+            SELECT EXISTS (
+                SELECT 1 FROM payment_request
+                WHERE (purchase_id = :purchase OR id = :purchase AND purchase_id IS NULL) AND status = 'PAID')
+            """)
+    boolean purchasePaid(@Bind("purchase") UUID purchase);
+
+    @SqlUpdate("""
+            UPDATE payment_request SET status = 'SUPERSEDED', tab_cancel_requested = true
+            WHERE (purchase_id = :purchase OR id = :purchase AND purchase_id IS NULL) AND status = 'OPEN' AND id <> :winner
+            """)
+    void retirePurchase(@Bind("purchase") UUID purchase, @Bind("winner") UUID winner);
+
+    @SqlQuery("""
+            SELECT * FROM payment_request
+            WHERE discord_id = :buyer AND (purchase_id = :purchase OR id = :purchase)
+              AND (status = 'PAID' OR status = 'OPEN' AND expires > now())
+            ORDER BY settled DESC NULLS LAST, created DESC, id DESC
+            LIMIT 1
+            """)
+    Optional<PaymentRequest> purchaseStatus(@Bind("buyer") DiscordId buyer, @Bind("purchase") UUID purchase);
+
+    @SqlUpdate("""
+            UPDATE payment_request SET tab_cancel_requested = true
+            WHERE discord_id = :buyer AND tab_cancelled IS NULL
+              AND (bunq_tab_id IS NOT NULL OR tab_create_started)
+            """)
+    void cancelEarlierTabs(@Bind("buyer") DiscordId buyer);
+
+    @SqlQuery("""
+            SELECT p.* FROM payment_request p
+            WHERE (p.tab_cancelled IS NULL AND (
+                (p.status = 'OPEN' AND p.expires > now() AND p.tab_requested AND p.share_url IS NULL)
+                OR (p.tab_create_started AND p.bunq_tab_id IS NULL AND p.tab_lookup_after <= now())
+                OR (p.bunq_tab_id IS NOT NULL AND (p.tab_cancel_requested OR (p.status = 'OPEN' AND p.expires <= now())))))
+                OR EXISTS (SELECT 1 FROM payment_extra_tab t WHERE t.payment = p.id AND t.closed IS NULL)
+            ORDER BY p.created, p.id
+            """)
+    List<PaymentRequest> tabWork();
+
+    @SqlQuery("""
+            SELECT EXISTS (
+                SELECT 1 FROM payment_request p
+                WHERE p.discord_id = :buyer AND p.id <> :id AND (
+                    (p.tab_cancelled IS NULL AND (p.bunq_tab_id IS NOT NULL OR p.tab_create_started))
+                    OR EXISTS (SELECT 1 FROM payment_extra_tab t WHERE t.payment = p.id AND t.closed IS NULL)))
+            """)
+    boolean hasBlockers(@Bind("buyer") DiscordId buyer, @Bind("id") UUID id);
+
+    @SqlUpdate("""
+            UPDATE payment_request SET tab_lookup_after = now() + interval '1 minute'
+            WHERE id = :id AND bunq_tab_id IS NULL AND tab_create_started AND tab_lookup_after <= now()
+            """)
+    int claimLookup(@Bind("id") UUID id);
+
+    @SqlUpdate("""
+            INSERT INTO payment_extra_tab (payment, id) VALUES (:payment, :tab) ON CONFLICT (id) DO NOTHING
+            """)
+    void addExtraTab(@Bind("payment") UUID payment, @Bind("tab") long tab);
+
+    @SqlQuery("SELECT id FROM payment_extra_tab WHERE payment = :payment AND closed IS NULL ORDER BY id")
+    List<Long> pendingExtraTabs(@Bind("payment") UUID payment);
+
+    @SqlUpdate("UPDATE payment_extra_tab SET closed = now() WHERE payment = :payment AND id = :tab")
+    void recordExtraTabClosed(@Bind("payment") UUID payment, @Bind("tab") long tab);
+
+    @SqlQuery("SELECT tab_create_started FROM payment_request WHERE id = :id")
+    boolean started(@Bind("id") UUID id);
+
+    @SqlUpdate("""
+            UPDATE payment_request SET tab_create_started = true
+            WHERE id = :id AND status = 'OPEN' AND expires > now()
+              AND NOT tab_create_started AND bunq_tab_id IS NULL
+            """)
+    int startCreate(@Bind("id") UUID id);
+
+    @SqlUpdate("""
+            UPDATE payment_request SET bunq_tab_id = :tab
+            WHERE id = :id AND bunq_tab_id IS NULL
+            """)
+    int identify(@Bind("id") UUID id, @Bind("tab") long tab);
+
+    @SqlUpdate("""
+            UPDATE payment_request
+            SET expires = least(expires, :expiry)
+            WHERE id = :id
+            """)
+    void shorten(@Bind("id") UUID id, @Bind("expiry") Instant expiry);
+
+    @SqlUpdate("""
+            UPDATE payment_request
+            SET tab_create_started = tab_create_started AND :uncertain,
+                tab_requested = false
+            WHERE id = :id AND bunq_tab_id IS NULL
+            """)
+    void stopCreate(@Bind("id") UUID id, @Bind("uncertain") boolean uncertain);
 
     @SqlQuery("""
             INSERT INTO payment_request (reference, discord_id, days, amount_cents, donation_cents, expires)
@@ -61,18 +191,6 @@ interface PaymentRequestDao {
             """)
     Optional<PaymentRequest> findById(@Bind("id") UUID id);
 
-    @SqlQuery("""
-            SELECT id, reference, discord_id, days, amount_cents, donation_cents, status,
-                   bunq_tab_id, share_url, bunq_payment_id, created, expires, settled,
-                   tab_refusal, tab_failed, tab_cancelled,
-                   matched_cents, matched_by
-            FROM payment_request
-            WHERE discord_id = :discordId
-            ORDER BY created DESC
-            LIMIT :limit
-            """)
-    List<PaymentRequest> findByUser(@Bind("discordId") DiscordId discordId, @Bind("limit") int limit);
-
     /** Returns open requests that have a tab, oldest first, for the poll loop. */
     @SqlQuery("""
             SELECT id, reference, discord_id, days, amount_cents, donation_cents, status,
@@ -80,7 +198,7 @@ interface PaymentRequestDao {
                    tab_refusal, tab_failed, tab_cancelled,
                    matched_cents, matched_by
             FROM payment_request
-            WHERE status = 'OPEN' AND bunq_tab_id IS NOT NULL
+            WHERE bunq_tab_id IS NOT NULL AND (status = 'OPEN' OR purchase_id IS NOT NULL AND tab_cancelled IS NULL)
             ORDER BY created ASC
             """)
     List<PaymentRequest> openWithTab();
@@ -123,7 +241,7 @@ interface PaymentRequestDao {
     @SqlUpdate("""
             UPDATE payment_request
             SET days = :days, amount_cents = :amountCents, donation_cents = :donationCents
-            WHERE id = :id AND status = 'OPEN' AND bunq_tab_id IS NULL
+            WHERE id = :id AND status = 'OPEN' AND bunq_tab_id IS NULL AND NOT tab_create_started
             """)
     int reselect(
             @Bind("id") UUID id,
@@ -139,8 +257,9 @@ interface PaymentRequestDao {
     @SqlQuery("""
             WITH updated AS (
                 UPDATE payment_request
-                SET bunq_tab_id = :tabId, share_url = :shareUrl
-                WHERE id = :id AND status = 'OPEN'
+                SET bunq_tab_id = :tabId, share_url = :shareUrl, tab_refusal = NULL, tab_failed = NULL
+                WHERE id = :id AND status = 'OPEN' AND expires > now()
+                  AND tab_cancelled IS NULL AND (bunq_tab_id IS NULL OR bunq_tab_id = :tabId)
                 RETURNING id
             ),
                  notified AS (
@@ -157,22 +276,10 @@ interface PaymentRequestDao {
      */
     @SqlUpdate("""
             UPDATE payment_request
-            SET status = :status
+            SET status = :status, tab_cancel_requested = true
             WHERE id = :id AND status = 'OPEN'
             """)
     int close(@Bind("id") UUID id, @Bind("status") String status);
-
-    /** Locks one open request for the booking transaction. */
-    @SqlQuery("""
-            SELECT id, reference, discord_id, days, amount_cents, donation_cents, status,
-                   bunq_tab_id, share_url, bunq_payment_id, created, expires, settled,
-                   tab_refusal, tab_failed, tab_cancelled,
-                   matched_cents, matched_by
-            FROM payment_request
-            WHERE id = :id AND status = 'OPEN'
-            FOR UPDATE
-            """)
-    Optional<PaymentRequest> lockOpen(@Bind("id") UUID id);
 
     /**
      * Marks a locked request paid with the arrival and announces it. Returns 1 if it did.
@@ -181,9 +288,10 @@ interface PaymentRequestDao {
     @SqlQuery("""
             WITH booked AS (
                 UPDATE payment_request
-                SET status = 'PAID', settled = now(), bunq_payment_id = :bunqPaymentId,
+                SET status = 'PAID', tab_cancel_requested = tab_cancel_requested OR purchase_id IS NOT NULL,
+                    settled = now(), bunq_payment_id = :bunqPaymentId,
                     matched_cents = :receivedCents, matched_by = :matchedBy
-                WHERE id = :id AND status = 'OPEN'
+                WHERE id = :id AND status <> 'PAID'
                 RETURNING id
             ),
                  notified AS (
@@ -207,8 +315,8 @@ interface PaymentRequestDao {
      */
     @SqlUpdate("""
             UPDATE payment_request
-            SET tab_refusal = NULL, tab_failed = NULL
-            WHERE id = :id AND status = 'OPEN' AND bunq_tab_id IS NULL
+            SET tab_refusal = NULL, tab_failed = NULL, tab_requested = true
+            WHERE id = :id AND status = 'OPEN' AND bunq_tab_id IS NULL AND NOT tab_create_started
             """)
     int clearFailure(@Bind("id") UUID id);
 

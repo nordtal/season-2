@@ -223,6 +223,44 @@ function isOverdue(payment: Payment, now: number): boolean {
   return payment.status === "OPEN" && new Date(payment.expires).getTime() <= now
 }
 
+function current(payment: Payment, now: number): boolean {
+  return payment.status === "OPEN" && !isOverdue(payment, now)
+}
+
+export function PersonPayments({ payments = [], now }: { payments?: PaymentRow[]; now: number }) {
+  const active = payments.filter(
+    (payment) => payment.status !== "PAID" && (current(payment, now) || cancellationPending(payment)),
+  )
+  const paid = payments.filter((payment) => payment.status === "PAID")
+  const history = payments.filter(
+    (payment) => payment.status !== "PAID" && !current(payment, now) && !cancellationPending(payment),
+  )
+  return (
+    <div className="flex flex-col gap-6">
+      {active.length > 0 ? (
+        <Panel title={t("steward.payments.requests")}>
+          <PaymentsTable payments={active} now={now} person={false} />
+        </Panel>
+      ) : null}
+      {paid.length > 0 ? (
+        <Panel title={t("steward.payments.received")}>
+          <PaymentsTable payments={paid} now={now} person={false} />
+        </Panel>
+      ) : null}
+      {history.length > 0 ? (
+        <details className="flex flex-col gap-3">
+          <summary className="cursor-pointer text-sm font-medium">{t("steward.payments.history")}</summary>
+          <PaymentsTable payments={history} now={now} person={false} />
+        </details>
+      ) : null}
+    </div>
+  )
+}
+
+function cancellationPending(payment: PaymentRow): boolean {
+  return payment.cancellationPending === true
+}
+
 /** Payment requests as rows, with waiting ones while `payments` is undefined. */
 export function PaymentsTable({
   payments,
@@ -318,10 +356,18 @@ export function PaymentsTable({
       phone: { line: person ? 3 : 2, side: "start" },
       waiting: <Skeleton className="h-5 w-20 rounded-full" />,
       render: (payment) => {
-        if (isOverdue(payment, now)) {
-          return <StatusBadge tone="warn">{t("steward.payments.overdue")}</StatusBadge>
-        }
-        return <Status domain="payment" value={payment.status} />
+        const status = isOverdue(payment, now) ? (
+          <StatusBadge tone="warn">{t("steward.payments.overdue")}</StatusBadge>
+        ) : (
+          <Status domain="payment" value={payment.status} />
+        )
+        if (!cancellationPending(payment)) return status
+        return (
+          <div className="flex flex-wrap gap-2">
+            {status}
+            <StatusBadge tone="warn">{t("steward.payments.cancellation-pending")}</StatusBadge>
+          </div>
+        )
       },
     },
     {
@@ -340,12 +386,11 @@ export function PaymentsTable({
     },
     {
       head: "",
-      phone: (payment) =>
-        payment.shareUrl || payment.status === "OPEN" ? { line: person ? 5 : 4, side: "wide" } : null,
+      phone: (payment) => (payment.status === "OPEN" ? { line: person ? 5 : 4, side: "wide" } : null),
       className: "@rows:min-w-80",
       render: (payment) => (
         <div className="flex items-center justify-end gap-2">
-          {payment.shareUrl ? (
+          {current(payment, now) && payment.shareUrl ? (
             <Hint tip={t("steward.payments.tab")}>
               <Button asChild variant="ghost" size="icon-sm">
                 <a href={payment.shareUrl} target="_blank" rel="noreferrer" aria-label={t("steward.payments.tab")}>
@@ -399,13 +444,21 @@ export function PaymentsPage() {
           <PageTabList
             tabs={[
               { value: "requests", label: t("steward.payments.requests") },
+              { value: "paid", label: t("steward.payments.received") },
+              { value: "history", label: t("steward.payments.history") },
               { value: "settings", label: t("steward.payments.prices-and-bunq") },
             ]}
           />
         }
       />
       <TabsContent value="requests">
-        <PaymentRequests />
+        <PaymentRequests view="active" />
+      </TabsContent>
+      <TabsContent value="paid">
+        <PaymentRequests view="paid" />
+      </TabsContent>
+      <TabsContent value="history">
+        <PaymentRequests view="history" />
       </TabsContent>
       <TabsContent value="settings">
         <PaymentSettings title={t("steward.payments.prices-and-bunq")} focus={field} embedded hideHeader />
@@ -414,9 +467,9 @@ export function PaymentsPage() {
   )
 }
 
-type PaymentsTab = "requests" | "settings"
+type PaymentsTab = "requests" | "paid" | "history" | "settings"
 
-const PAYMENTS_TABS: readonly PaymentsTab[] = ["requests", "settings"]
+const PAYMENTS_TABS: readonly PaymentsTab[] = ["requests", "paid", "history", "settings"]
 
 const BUNQ_POLLING = { tab: "settings", field: fieldId("steward/steward", "bunq.poll-interval-seconds") } as const
 
@@ -434,11 +487,13 @@ const PAYMENT_FILTERS = ["status"] as const
 /** What `/payments` keeps in its URL: the open tab, the list search/filter/sort/page and the setting a link leads to. */
 export function paymentsSearch(
   search: Record<string, unknown>,
-): { tab?: "settings"; field?: string } & ListSearch<(typeof PAYMENT_FILTERS)[number]> {
-  return { ...listSearch(search, PAYMENT_FILTERS), ...homeSearch(search, "settings") }
+): { tab?: "paid" | "history" | "settings"; field?: string } & ListSearch<(typeof PAYMENT_FILTERS)[number]> {
+  const listing = listSearch(search, PAYMENT_FILTERS)
+  if (search.tab === "paid" || search.tab === "history") return { ...listing, tab: search.tab }
+  return { ...listing, ...homeSearch(search, "settings") }
 }
 
-function PaymentRequests() {
+function PaymentRequests({ view }: { view: "active" | "paid" | "history" }) {
   const list = useListState({ filters: PAYMENT_FILTERS, sort: BY_DEADLINE })
   const now = useNow()
   const { pageIndex, sort } = list
@@ -450,6 +505,7 @@ function PaymentRequests() {
     q: list.settled,
     status,
     overdue,
+    view,
     sort: sort.key,
     dir: sort.descending ? "desc" : "asc",
     after: list.after,
@@ -458,10 +514,15 @@ function PaymentRequests() {
 
   const { recovering, recovered } = useCursorRecovery(list, payments)
   const returning = useListReturn(!recovering && !payments.isFetching && !payments.isPlaceholderData)
-  const totals = payments.error ? undefined : payments.data?.totals
+  const totals = payments.data?.totals
+  const unavailable = payments.isError && !totals ? NO_VALUE : undefined
+  const visibleStatuses = view === "active" ? STATUS_CHIPS.slice(0, 1) : STATUS_CHIPS.slice(2)
+  const title = view === "paid" ? "received" : view === "history" ? "history" : "requests"
   const statusOptions = [
-    { value: "OVERDUE", label: t("steward.payments.only-overdue"), icon: TERM_ICON.warning },
-    ...STATUS_CHIPS.map((value) => ({
+    ...(view === "history"
+      ? [{ value: "OVERDUE", label: t("steward.payments.only-overdue"), icon: TERM_ICON.warning }]
+      : []),
+    ...visibleStatuses.map((value) => ({
       value,
       label: capitalize(t("steward.payments.state", { status: choice(value) })),
       icon: STATUS_ICON[value],
@@ -469,34 +530,36 @@ function PaymentRequests() {
   ]
 
   return (
-    <div id="requests" className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
-        <Stat
-          label={t("steward.payments.open")}
-          value={totals ? count(totals.openCount) : undefined}
-          hint={
-            !totals ? undefined : totals.overdueCount > 0 ? (
-              <StatusBadge tone="warn">
-                {t("steward.payments.past-deadline", { count: totals.overdueCount })}
-              </StatusBadge>
-            ) : (
-              t("steward.payments.past-deadline", { count: totals.overdueCount })
-            )
-          }
-        />
-        <Stat label={t("steward.payments.paid")} value={totals ? count(totals.paidCount) : undefined} />
-        <Stat
-          label={t("steward.payments.requested")}
-          value={totals ? euros(totals.paidCents) : undefined}
-          hint={
-            totals && totals.donationCents > 0
-              ? t("steward.payments.donation-total", { amount: euros(totals.donationCents) })
-              : undefined
-          }
-        />
-      </div>
+    <div id={view === "active" ? "requests" : "history"} className="flex flex-col gap-6">
+      <Panel title={t("steward.payments.all-requests")}>
+        <div className="grid grid-cols-2 gap-x-4 gap-y-5 lg:grid-cols-3">
+          <Stat
+            label={t("steward.payments.open")}
+            value={totals ? count(totals.openCount) : unavailable}
+            hint={
+              !totals ? undefined : totals.overdueCount > 0 ? (
+                <StatusBadge tone="warn">
+                  {t("steward.payments.past-deadline", { count: totals.overdueCount })}
+                </StatusBadge>
+              ) : (
+                t("steward.payments.past-deadline", { count: totals.overdueCount })
+              )
+            }
+          />
+          <Stat label={t("steward.payments.paid")} value={totals ? count(totals.paidCount) : unavailable} />
+          <Stat
+            label={t("steward.payments.requested")}
+            value={totals ? euros(totals.paidCents) : unavailable}
+            hint={
+              totals && totals.donationCents > 0
+                ? t("steward.payments.donation-total", { amount: euros(totals.donationCents) })
+                : undefined
+            }
+          />
+        </div>
+      </Panel>
 
-      <Panel title={t("steward.payments.requests")}>
+      <Panel title={t(`steward.payments.${title}`)}>
         <div ref={returning.root} tabIndex={-1} className="flex flex-col gap-3">
           <FilterBar>
             <SearchField
@@ -505,14 +568,16 @@ function PaymentRequests() {
               label={t("steward.payments.filter")}
               placeholder={t("steward.payments.search-hint")}
             />
-            <FilterMenu active={list.active} onClear={list.clearFilters}>
-              <FilterChoice
-                value={chip}
-                options={statusOptions}
-                onValueChange={(next) => list.setFilter("status", next)}
-                label={t("steward.payments.status")}
-              />
-            </FilterMenu>
+            {view !== "paid" ? (
+              <FilterMenu active={list.active} onClear={list.clearFilters}>
+                <FilterChoice
+                  value={chip}
+                  options={statusOptions}
+                  onValueChange={(next) => list.setFilter("status", next)}
+                  label={t("steward.payments.status")}
+                />
+              </FilterMenu>
+            ) : null}
           </FilterBar>
           <ListPosition recovered={recovered} />
           {recovering ? null : (

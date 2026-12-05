@@ -39,7 +39,25 @@ public final class Bank {
         }
     }
 
-    /** Signals that bunq or steward-bunq made no tab. {@link #refusal} holds the reason. */
+    public BankWire.TabIdentity startTab(final int amountCents, final String reference) {
+        try {
+            return Json.decode(
+                    client.post(BankWire.START_TAB, Json.encode(new BankWire.NewTab(amountCents, reference))),
+                    BankWire.TabIdentity.class);
+        } catch (final InternalClient.Failure refused) {
+            throw TabRefused.of(refused);
+        }
+    }
+
+    public BankWire.TabDetails tab(final long id) {
+        return Json.decode(client.get(BankWire.of(BankWire.TAB, id)), BankWire.TabDetails.class);
+    }
+
+    public BankWire.FoundTabs findTab(final String reference) {
+        return Json.decode(client.get(BankWire.FIND_TAB + "?reference=" + reference), BankWire.FoundTabs.class);
+    }
+
+    /** Reports a failure before a tab identity was returned. {@link #refusal} holds the reason. */
     public static final class TabRefused extends RuntimeException {
 
         private final TabRefusal refusal;

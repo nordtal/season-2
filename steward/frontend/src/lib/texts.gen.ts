@@ -2291,12 +2291,14 @@ export type TextArgs = {
     used: Arg["text"]
     total: Arg["text"]
   }
+  "steward.payments.all-requests": Record<string, never>
   "steward.payments.amount": Record<string, never>
   "steward.payments.cancel-ask": Record<string, never>
   "steward.payments.cancel-note": {
     reference: Arg["text"]
   }
   "steward.payments.cancel-request": Record<string, never>
+  "steward.payments.cancellation-pending": Record<string, never>
   "steward.payments.cancelled-request": {
     reference: Arg["text"]
   }
@@ -2313,6 +2315,7 @@ export type TextArgs = {
     amount: Arg["text"]
   }
   "steward.payments.filter": Record<string, never>
+  "steward.payments.history": Record<string, never>
   "steward.payments.keep-open": Record<string, never>
   "steward.payments.no-match": Record<string, never>
   "steward.payments.no-payment": {
@@ -2341,6 +2344,7 @@ export type TextArgs = {
     to: Arg["number"]
     total: Arg["number"]
   }
+  "steward.payments.received": Record<string, never>
   "steward.payments.received-amount": Record<string, never>
   "steward.payments.reference": Record<string, never>
   "steward.payments.requested": Record<string, never>

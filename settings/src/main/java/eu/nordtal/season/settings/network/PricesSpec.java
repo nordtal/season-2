@@ -20,7 +20,7 @@ public interface PricesSpec {
     @Name("Access tiers")
     @Key("tiers")
     @Unique("days")
-    @Explain("Changing 'days' on an entry retires that tier.")
+    @Explain("Saved changes apply to new offers. Existing requests keep their quoted price and duration.")
     default List<TierSpec> tiers() {
         return List.of(tier(30, 300), tier(60, 500), tier(90, 700));
     }

@@ -437,11 +437,15 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
     expect(screen.getByLabelText("End world")).toHaveProperty("value", "nordtal_the_end")
   })
 
-  it("edits Prices in decimal Euros, stores integer cents, and shows the tier-retirement warning", async () => {
+  it("edits Prices in decimal Euros, stores integer cents, and explains when edits take effect", async () => {
     const puts = backend()
     draw(<PaymentSettings title="Prices" />)
 
-    expect(await screen.findByText("Changing 'days' on an entry retires that tier.")).toBeTruthy()
+    expect(
+      await screen.findByText(
+        "Saved changes apply to new offers. Existing requests keep their quoted price and duration.",
+      ),
+    ).toBeTruthy()
     const table = screen.getByRole("table", { name: "Access tiers" })
     const tierPrices = within(table).getAllByRole("textbox", { name: "Price" })
     expect(tierPrices).toHaveLength(3)

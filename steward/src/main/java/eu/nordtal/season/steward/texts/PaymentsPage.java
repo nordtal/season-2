@@ -94,6 +94,18 @@ public interface PaymentsPage {
     @Name("Requests")
     MessageRef requests();
 
+    @Name("Received")
+    MessageRef received();
+
+    @Name("History")
+    MessageRef history();
+
+    @Name("All payment requests")
+    MessageRef allRequests();
+
+    @Name("Bank cancellation pending")
+    MessageRef cancellationPending();
+
     @Name("Status")
     MessageRef status();
 

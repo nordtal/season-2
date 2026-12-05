@@ -76,7 +76,7 @@ public interface OnboardingSpec {
     interface CountrySpec {
 
         @Order(1)
-        @Name("Key")
+        @Name("Region code")
         @Key("key")
         @Required
         @NoExplanationNeeded
@@ -85,7 +85,7 @@ public interface OnboardingSpec {
         }
 
         @Order(1)
-        @Name("Name")
+        @Name("Region name")
         @Key("name")
         @Required
         @NoExplanationNeeded
@@ -103,7 +103,7 @@ public interface OnboardingSpec {
         }
 
         @Order(3)
-        @Name("Language")
+        @Name("Player language")
         @Key("language")
         @Required
         @NoExplanationNeeded
@@ -121,7 +121,7 @@ public interface OnboardingSpec {
         }
 
         @Order(5)
-        @Name("Flag glyph")
+        @Name("In-game flag")
         @Key("glyph")
         @Required
         @NoExplanationNeeded

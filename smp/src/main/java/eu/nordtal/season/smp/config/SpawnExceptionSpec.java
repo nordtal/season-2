@@ -87,7 +87,7 @@ public interface SpawnExceptionSpec {
     }
 
     @Order(5)
-    @Name("Label")
+    @Name("Exception label")
     @Key("label")
     @Longest(64)
     @NoExplanationNeeded
@@ -96,7 +96,7 @@ public interface SpawnExceptionSpec {
     }
 
     @Order(6)
-    @Name("Kind")
+    @Name("Exception type")
     @Key("kind")
     @NoExplanationNeeded
     default Kind kind() {

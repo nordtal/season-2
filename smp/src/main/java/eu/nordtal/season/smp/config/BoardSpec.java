@@ -12,7 +12,7 @@ import eu.nordtal.season.spec.annotation.Order;
 public interface BoardSpec {
 
     @Order(1)
-    @Name("Kind")
+    @Name("Board type")
     @Key("kind")
     @NoExplanationNeeded
     default String kind() {

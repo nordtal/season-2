@@ -355,9 +355,9 @@ describe("CommandPalette - finding a setting", () => {
   it("still finds a non-secret setting in the same group by its label", async () => {
     oneGroup(locationOf("steward/steward"))
 
-    await search("poll interval")
+    await search("check interval")
 
-    expect(screen.queryByText(/poll interval/i)).not.toBeNull()
+    expect(screen.queryByText(/payment check interval/i)).not.toBeNull()
   })
 
   it("shows nothing before anything is typed - not hundreds of settings on open", async () => {

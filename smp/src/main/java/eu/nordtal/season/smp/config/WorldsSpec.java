@@ -4,6 +4,7 @@ import eu.nordtal.season.settings.rule.Required;
 import eu.nordtal.season.settings.rule.Unique;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
 import eu.nordtal.season.spec.annotation.Explain;
+import eu.nordtal.season.spec.annotation.Help;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
@@ -45,7 +46,8 @@ public interface WorldsSpec {
     @Order(5)
     @Name("Extra worlds")
     @Key("extra-worlds")
-    @Explain("At the next start, the server creates any missing world from Nordtal's seed. Players enter by command.")
+    @Explain("At the next start, the server creates any missing world here from Nordtal's seed.")
+    @Help("Players enter by command. Portals lead to the same destinations as Nordtal's.")
     @Unique
     default List<String> extraWorlds() {
         return List.of();

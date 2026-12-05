@@ -92,7 +92,7 @@ public interface AccessSpec {
 
         /** Empty means the language's own name, such as Deutsch. */
         @Order(2)
-        @Name("Role name")
+        @Name("Language role")
         @Key("role-name")
         @NoExplanationNeeded
         @Refers(value = Refers.To.DISCORD_ROLE_NAME, optional = true)

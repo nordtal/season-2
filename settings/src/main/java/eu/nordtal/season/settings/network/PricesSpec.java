@@ -5,6 +5,7 @@ import eu.nordtal.season.settings.rule.Unique;
 import eu.nordtal.season.spec.Specs;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
 import eu.nordtal.season.spec.annotation.Explain;
+import eu.nordtal.season.spec.annotation.Help;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
@@ -27,10 +28,11 @@ public interface PricesSpec {
 
     /** A donation grants the donor role. */
     @Order(2)
-    @Name("Donation")
+    @Name("Donation amount")
     @Key("donation-cents")
     @Positive
-    @NoExplanationNeeded
+    @Help("Checkout offers this amount as an optional donation. Payment settlement also uses it as the minimum surplus"
+            + " that qualifies as a donation when no donation was ordered.")
     default int donationCents() {
         return 500;
     }
@@ -39,7 +41,7 @@ public interface PricesSpec {
     interface TierSpec {
 
         @Order(1)
-        @Name("Duration (days)")
+        @Name("Access duration")
         @Key("days")
         @Positive
         @NoExplanationNeeded
@@ -48,7 +50,7 @@ public interface PricesSpec {
         }
 
         @Order(2)
-        @Name("Price")
+        @Name("Access price")
         @Key("price-cents")
         @Positive
         @NoExplanationNeeded

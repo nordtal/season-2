@@ -37,7 +37,7 @@ describe("the Discord onboarding topic", { timeout: 15_000 }, () => {
     })
     draw(<DiscordOnboardingSettings title="Discord onboarding" />)
 
-    fireEvent.keyDown(await screen.findByRole("combobox", { name: "Language" }), { key: "Enter" })
+    fireEvent.keyDown(await screen.findByRole("combobox", { name: "Player language" }), { key: "Enter" })
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["English", "Deutsch"])
     fireEvent.click(screen.getByRole("option", { name: "Deutsch" }))
     fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
@@ -53,7 +53,7 @@ describe("the Discord onboarding topic", { timeout: 15_000 }, () => {
     })
     draw(<DiscordOnboardingSettings title="Discord onboarding" />)
 
-    fireEvent.keyDown(await screen.findByRole("combobox", { name: "Flag glyph" }), { key: "Enter" })
+    fireEvent.keyDown(await screen.findByRole("combobox", { name: "In-game flag" }), { key: "Enter" })
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["flag-at", "flag-de"])
     fireEvent.click(screen.getByRole("option", { name: "flag-de" }))
     fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
@@ -71,12 +71,12 @@ describe("the Discord onboarding topic", { timeout: 15_000 }, () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Add region" }))
     await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(2))
-    expect(screen.getByRole("combobox", { name: "Language" }).textContent).toBe("English")
-    fireEvent.change(screen.getByLabelText("Key"), { target: { value: "de" } })
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Germany" } })
+    expect(screen.getByRole("combobox", { name: "Player language" }).textContent).toBe("English")
+    fireEvent.change(screen.getByLabelText("Region code"), { target: { value: "de" } })
+    fireEvent.change(screen.getByLabelText("Region name"), { target: { value: "Germany" } })
     fireEvent.change(screen.getByLabelText("Discord emoji"), { target: { value: ":flag_de:" } })
-    expect(within(savebar()).getByText("Flag glyph must not be empty.")).toBeTruthy()
-    fireEvent.keyDown(screen.getByRole("combobox", { name: "Flag glyph" }), { key: "Enter" })
+    expect(within(savebar()).getByText("In-game flag must not be empty.")).toBeTruthy()
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "In-game flag" }), { key: "Enter" })
     fireEvent.click(await screen.findByRole("option", { name: "flag-at" }))
     fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
 
@@ -107,7 +107,7 @@ describe("the Discord access topic", { timeout: 15_000 }, () => {
     expect(screen.queryByLabelText("Tag")).toBeNull()
     expect(screen.queryByRole("button", { name: "Remove English" })).toBeNull()
     fireEvent.click(german)
-    expect((await screen.findByLabelText<HTMLInputElement>("Role name")).value).toBe("de role")
+    expect((await screen.findByLabelText<HTMLInputElement>("Language role")).value).toBe("de role")
   })
 
   it("binds a network language that has no binding yet", async () => {
@@ -118,7 +118,7 @@ describe("the Discord access topic", { timeout: 15_000 }, () => {
 
     fireEvent.click(await screen.findByRole("radio", { name: /Deutsch.*Not set up/ }))
     fireEvent.click(await screen.findByRole("button", { name: "Bind Deutsch" }))
-    fireEvent.change(await screen.findByLabelText("Role name"), { target: { value: "de role" } })
+    fireEvent.change(await screen.findByLabelText("Language role"), { target: { value: "de role" } })
     fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
 
     await waitFor(() => expect(puts).toHaveLength(1))

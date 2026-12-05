@@ -324,7 +324,7 @@ describe("the Border topic", { timeout: 15_000 }, () => {
     draw(<BorderSettings title="Border" />)
 
     fireEvent.click(await screen.findByRole("button", { name: /Spawn/ }))
-    const name = screen.getByLabelText("Name")
+    const name = screen.getByLabelText("Area name")
     fireEvent.change(name, { target: { value: " " } })
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
@@ -350,7 +350,7 @@ describe("the Border topic", { timeout: 15_000 }, () => {
     draw(<BorderSettings title="Border" />)
 
     fireEvent.click(await screen.findByRole("button", { name: /Spawn/ }))
-    const name = screen.getByLabelText("Name")
+    const name = screen.getByLabelText("Area name")
     await waitFor(() => expect(document.activeElement).toBe(name))
   })
 
@@ -447,11 +447,11 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
       ),
     ).toBeTruthy()
     const table = screen.getByRole("table", { name: "Access tiers" })
-    const tierPrices = within(table).getAllByRole("textbox", { name: "Price" })
+    const tierPrices = within(table).getAllByRole("textbox", { name: "Access price" })
     expect(tierPrices).toHaveLength(3)
     expect(tierPrices[0]).toHaveProperty("value", "3.00")
 
-    const donation = screen.getByLabelText("Donation")
+    const donation = screen.getByLabelText("Donation amount")
     expect(donation).toHaveProperty("value", "5.00")
     fireEvent.change(donation, { target: { value: "7.50" } })
     fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
@@ -465,7 +465,7 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
     draw(<PaymentSettings title="Prices" />)
 
     const table = await screen.findByRole("table", { name: "Access tiers" })
-    const durations = () => within(table).getAllByRole("textbox", { name: "Duration (days)" }).map(asInput)
+    const durations = () => within(table).getAllByRole("textbox", { name: "Access duration" }).map(asInput)
     const remove = within(table).getByRole("button", { name: "Remove 90 days" })
     fireEvent.focus(remove)
     fireEvent.click(remove)
@@ -485,8 +485,8 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
     const table = await screen.findByRole("table", { name: "Access tiers" })
     expect(within(table).queryByRole("button", { name: /^move/i })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Add" }))
-    const durations = () => within(table).getAllByRole("textbox", { name: "Duration (days)" }).map(asInput)
-    const prices = () => within(table).getAllByRole("textbox", { name: "Price" }).map(asInput)
+    const durations = () => within(table).getAllByRole("textbox", { name: "Access duration" }).map(asInput)
+    const prices = () => within(table).getAllByRole("textbox", { name: "Access price" }).map(asInput)
     expect(durations().map((input) => input.value)).toEqual(["30", "60", "90", "120"])
 
     const edited = durations()[0]
@@ -521,7 +521,7 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
     backend()
     draw(<BackupPolicySettings title="Backup policy" />)
 
-    const at = await screen.findByLabelText("Time of day")
+    const at = await screen.findByLabelText("Scheduled backup time")
     fireEvent.change(at, { target: { value: "25:99" } })
     expect(at.getAttribute("aria-invalid")).toBe("true")
     expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
@@ -531,12 +531,12 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
     expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", false)
   })
 
-  it("renders distinct Hours and Colour labels on Prestige and flags invalid hex colours", async () => {
+  it("renders distinct Play time and Colour labels on Prestige and flags invalid hex colours", async () => {
     backend()
     draw(<PrestigeSettings title="Prestige" />)
 
     expect(await screen.findByText("Tier 1")).toBeTruthy()
-    expect(screen.getAllByLabelText("Hours")).toHaveLength(13)
+    expect(screen.getAllByLabelText("Play time")).toHaveLength(13)
     expect(screen.getAllByLabelText("Colour")).toHaveLength(13)
 
     const admin = screen.getByLabelText("Admin prestige colour")

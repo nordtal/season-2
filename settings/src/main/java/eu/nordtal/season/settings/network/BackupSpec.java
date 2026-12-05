@@ -4,6 +4,7 @@ import eu.nordtal.season.settings.rule.Between;
 import eu.nordtal.season.settings.rule.Positive;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
 import eu.nordtal.season.spec.annotation.Explain;
+import eu.nordtal.season.spec.annotation.Help;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
@@ -70,10 +71,10 @@ public interface BackupSpec {
 
     /** A FAILED result alerts the admins. */
     @Order(7)
-    @Name("Patience")
+    @Name("Archive time limit per volume")
     @Key("patience-minutes")
     @Positive
-    @Explain("Stops archiving a volume after this wait.")
+    @Help("Stops archiving a volume after this wait.")
     default int patienceMinutes() {
         return 30;
     }

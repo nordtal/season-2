@@ -6,7 +6,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Sets the sentence that Steward shows between the name of a setting and its input.
+ * Sets the essential consequence that Steward shows below the input of a setting.
  *
  * Written for nordtal.eu, not part of Spec.
  */

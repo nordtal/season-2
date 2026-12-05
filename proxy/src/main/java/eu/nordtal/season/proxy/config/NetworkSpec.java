@@ -2,6 +2,7 @@ package eu.nordtal.season.proxy.config;
 
 import eu.nordtal.season.spec.annotation.ConfigSpec;
 import eu.nordtal.season.spec.annotation.Explain;
+import eu.nordtal.season.spec.annotation.Help;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
@@ -33,7 +34,7 @@ public interface NetworkSpec {
     @Order(5)
     @Name("Live proxy address")
     @Key("live-address")
-    @Explain("As host:port, inside the network. The public address cannot tell: Caddy answers it for the standby.")
+    @Help("As host:port, inside the network. The public address cannot tell: Caddy answers it for the standby.")
     default String liveAddress() {
         return "proxy:25565";
     }

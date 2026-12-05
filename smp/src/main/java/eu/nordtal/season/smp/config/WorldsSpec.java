@@ -54,7 +54,7 @@ public interface WorldsSpec {
     }
 
     @Order(14)
-    @Name("Required datapacks")
+    @Name("Required data packs")
     @Key("required-datapacks")
     @Explain("Start-up fails if these data packs are not installed.")
     default List<String> requiredDatapacks() {

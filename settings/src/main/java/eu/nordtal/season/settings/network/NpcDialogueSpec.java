@@ -2,7 +2,7 @@ package eu.nordtal.season.settings.network;
 
 import eu.nordtal.season.settings.rule.Positive;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
-import eu.nordtal.season.spec.annotation.Explain;
+import eu.nordtal.season.spec.annotation.Help;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
@@ -25,7 +25,7 @@ public interface NpcDialogueSpec {
     @Name("Zoom")
     @Key("zoom")
     @Positive
-    @Explain("How far the view narrows while a dialogue runs: 1 keeps it as it is, 0.8 narrows it a little.")
+    @Help("How far the view narrows while a dialogue runs: 1 keeps it as it is, 0.8 narrows it a little.")
     default double zoom() {
         return 0.8;
     }
@@ -34,7 +34,7 @@ public interface NpcDialogueSpec {
     @Name("End distance")
     @Key("end-distance")
     @Positive
-    @Explain("A dialogue ends once the player walks this far beyond where they stood when it began.")
+    @Help("A dialogue ends once the player walks this far beyond where they stood when it began.")
     default double endDistance() {
         return 3.0;
     }
@@ -43,7 +43,7 @@ public interface NpcDialogueSpec {
     @Name("End angle")
     @Key("end-angle")
     @Positive
-    @Explain("A dialogue ends once the player turns this far away from the NPC.")
+    @Help("A dialogue ends once the player turns this far away from the NPC.")
     default double endAngle() {
         return 120.0;
     }
@@ -52,7 +52,7 @@ public interface NpcDialogueSpec {
     @Name("Typing tick pitch")
     @Key("tick-pitch")
     @Positive
-    @Explain("The pitch of the tick while an NPC types, times each NPC's own voice pitch: 1 keeps the voice as it is,"
+    @Help("The pitch of the tick while an NPC types, times each NPC's own voice pitch: 1 keeps the voice as it is,"
             + " 1.2 makes every NPC tick a little higher. From 0.5 to 2.")
     default double tickPitch() {
         return 1.0;

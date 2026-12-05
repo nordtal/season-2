@@ -12,6 +12,7 @@ import org.jspecify.annotations.Nullable;
  * @param kind the kind of value under this key
  * @param label the name derived from the key, such as {@code Base URL} for {@code base-url}, and {@code ""} on the root
  * @param explanation the {@code @Explain} text, else {@code ""}. On the root it is the header of the spec
+ * @param help the {@code @Help} text, else {@code ""}
  * @param noExplanationNeeded whether {@code @NoExplanationNeeded} is present, so that no explanation shows
  * @param secret whether {@code @Secret} is present
  * @param type the type of the value for a scalar, the type of the entries for a list, {@code null} for a map
@@ -22,6 +23,7 @@ public record SchemaNode(
         SettingKind kind,
         String label,
         String explanation,
+        String help,
         boolean noExplanationNeeded,
         boolean secret,
         @Nullable SettingType type,

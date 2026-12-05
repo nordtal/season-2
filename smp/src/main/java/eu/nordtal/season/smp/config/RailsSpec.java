@@ -6,7 +6,7 @@ import eu.nordtal.season.settings.rule.Entries;
 import eu.nordtal.season.settings.rule.NotNegative;
 import eu.nordtal.season.settings.rule.Positive;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
-import eu.nordtal.season.spec.annotation.Explain;
+import eu.nordtal.season.spec.annotation.Help;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
@@ -21,7 +21,7 @@ public interface RailsSpec {
     @Name("Acceleration")
     @Key("acceleration")
     @Positive
-    @Explain("How fast a minecart speeds up, and how fast it brakes for a stop ahead.")
+    @Help("How fast a minecart speeds up, and how fast it brakes for a stop ahead.")
     default double acceleration() {
         return 6.0;
     }
@@ -39,7 +39,7 @@ public interface RailsSpec {
     @Name("Station width")
     @Key("station-width")
     @NotNegative
-    @Explain("A station this close along the rails is left out of the ride menu: the rider is already there.")
+    @Help("A station this close along the rails is left out of the ride menu: the rider is already there.")
     default int stationWidth() {
         return 3;
     }
@@ -48,7 +48,7 @@ public interface RailsSpec {
     @Name("Switch before a junction")
     @Key("junction-switch")
     @Between(least = 2, most = 16)
-    @Explain("How far before a junction set the wrong way a minecart switches it.")
+    @Help("How far before a junction set the wrong way a minecart switches it.")
     default int junctionSwitch() {
         return 4;
     }
@@ -68,7 +68,7 @@ public interface RailsSpec {
     @Key("spawn-station")
     @Position(Position.Shape.BLOCK)
     @Entries(most = 1)
-    @Explain("The block of the spawn station, which the plugin places and keeps there. Leave it empty for none.")
+    @Help("The block of the spawn station, which the plugin places and keeps there. Leave it empty for none.")
     default List<StationBlockSpec> spawnStation() {
         return List.of();
     }

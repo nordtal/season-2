@@ -6,6 +6,7 @@ import eu.nordtal.season.settings.rule.Required;
 import eu.nordtal.season.settings.rule.Unique;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
 import eu.nordtal.season.spec.annotation.Explain;
+import eu.nordtal.season.spec.annotation.Help;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
@@ -21,7 +22,7 @@ public interface OnboardingSpec {
     @Order(1)
     @Name("Choose channel")
     @Key("channel")
-    @Explain("Only members without a region see it. Its message is in English.")
+    @Help("Only members without a region see it. Its message is in English.")
     @Refers(value = Refers.To.DISCORD_TEXT_CHANNEL, optional = true)
     default String channel() {
         return "";
@@ -31,7 +32,7 @@ public interface OnboardingSpec {
     @Order(2)
     @Name("Change channel")
     @Key("change-language-channel")
-    @Explain("Locked members do not see it. The bot posts its message here in English.")
+    @Help("Locked members do not see it. The bot posts its message here in English.")
     @Refers(value = Refers.To.DISCORD_TEXT_CHANNEL, optional = true)
     default String changeChannel() {
         return "";

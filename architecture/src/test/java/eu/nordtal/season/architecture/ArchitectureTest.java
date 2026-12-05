@@ -442,9 +442,9 @@ class ArchitectureTest {
                 .check(classes);
     }
 
-    /** Steward shows a sentence beside a listed setting, unless its spec says deliberately that none is needed. */
+    /** Every listed setting carries exactly one explanation tier: @Explain, @Help or @NoExplanationNeeded. */
     @Test
-    void everyListedSettingIsExplainedOrSaysItNeedsNoExplanation() {
+    void everyListedSettingIsExplainedHelpedOrSaysItNeedsNoExplanation() {
         methods()
                 .that()
                 .areDeclaredInClassesThat()
@@ -454,15 +454,21 @@ class ArchitectureTest {
                 .should()
                 .beAnnotatedWith(SPEC + "Explain")
                 .orShould()
+                .beAnnotatedWith(SPEC + "Help")
+                .orShould()
                 .beAnnotatedWith(SPEC + "NoExplanationNeeded")
                 .check(classes);
-        noMethods()
-                .that()
-                .areAnnotatedWith(SPEC + "Explain")
-                .should()
-                .beAnnotatedWith(SPEC + "NoExplanationNeeded")
-                .allowEmptyShould(true)
-                .check(classes);
+        for (final String[] pair : new String[][] {
+            {"Explain", "NoExplanationNeeded"}, {"Explain", "Help"}, {"Help", "NoExplanationNeeded"}
+        }) {
+            noMethods()
+                    .that()
+                    .areAnnotatedWith(SPEC + pair[0])
+                    .should()
+                    .beAnnotatedWith(SPEC + pair[1])
+                    .allowEmptyShould(true)
+                    .check(classes);
+        }
     }
 
     /** The proxy gates what players type by the network's allowlist and routes only its own. */

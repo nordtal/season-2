@@ -6,6 +6,7 @@ import eu.nordtal.season.settings.rule.Longest;
 import eu.nordtal.season.settings.rule.Positive;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
 import eu.nordtal.season.spec.annotation.Explain;
+import eu.nordtal.season.spec.annotation.Help;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
@@ -154,7 +155,7 @@ public interface AccessSpec {
         @Order(9)
         @Name("Discord emoji")
         @Key("emoji")
-        @Explain("Shown before the language's name in the language select.")
+        @Help("Shown before the language's name in the language select.")
         default String emoji() {
             return "";
         }

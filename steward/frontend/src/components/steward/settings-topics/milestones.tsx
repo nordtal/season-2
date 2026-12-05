@@ -361,6 +361,7 @@ function BorderRegionsPicker({
     <Field
       id={fieldId(milestones.id, path)}
       label={node.label}
+      help={node.help || undefined}
       explanation={node.explanation || undefined}
       changed={milestones.differs(path)}
       error={milestones.errorAt(path)}

@@ -1,8 +1,10 @@
-import { InfoIcon } from "@/components/ui/icons"
-import { cloneElement, isValidElement, useId, type ReactNode } from "react"
+import { InfoIcon, QuestionIcon } from "@/components/ui/icons"
+import { cloneElement, isValidElement, useId, useState, type ReactNode } from "react"
 
 import { Hint } from "@/components/steward/status"
 import { DraftDot } from "@/components/steward/draft-dot"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 
 export type FieldWidth = "xs" | "sm" | "md" | "lg" | "full"
@@ -30,6 +32,7 @@ export function Field({
   id,
   label,
   hint,
+  help,
   explanation,
   note,
   unit,
@@ -46,7 +49,9 @@ export function Field({
   label: ReactNode
   /** Short hint shown in a tooltip on the label's info icon. */
   hint?: ReactNode
-  /** Inline explanation shown between label and control only when a change can break something. */
+  /** Optional guidance behind a help button beside the label. */
+  help?: ReactNode
+  /** Essential consequence shown below the control, for a change that can break something. */
   explanation?: ReactNode
   /** Quiet note beside the field, such as when a change only applies after a restart. */
   note?: ReactNode
@@ -104,6 +109,7 @@ export function Field({
             </span>
           </Hint>
         ) : null}
+        {help ? <FieldHelp setting={typeof label === "string" ? label : ""}>{help}</FieldHelp> : null}
       </div>
       <div className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:items-center">
         <div className={cn("relative min-w-0", WIDTH_CLASS[width], width === "full" && "w-full")}>
@@ -140,5 +146,32 @@ export function Field({
         </p>
       ) : null}
     </div>
+  )
+}
+
+/**
+ * The help button beside a field's label. Hover and focus name it, a press opens the help until Escape or a press
+ * outside, which returns focus to the button.
+ */
+function FieldHelp({ setting, children }: { setting: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const name = t("steward.settings-kit.help-for", { setting })
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Hint tip={open ? undefined : name}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            aria-label={name}
+            className="inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:size-control"
+          >
+            <QuestionIcon className="size-3.5" aria-hidden />
+          </button>
+        </PopoverTrigger>
+      </Hint>
+      <PopoverContent align="start" className="text-caption text-popover-foreground">
+        {children}
+      </PopoverContent>
+    </Popover>
   )
 }

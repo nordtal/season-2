@@ -67,7 +67,8 @@ function SpawnStation({ rails }: { rails: SettingGroupState<"smp/rails"> }) {
     <Field
       id={id}
       label={node.label}
-      explanation={node.explanation}
+      help={node.help || undefined}
+      explanation={node.explanation || undefined}
       changed={rails.differs("spawn-station")}
       error={error ?? rails.errorAt("spawn-station")}
       className="sm:col-span-2 lg:col-span-3"

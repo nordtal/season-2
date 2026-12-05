@@ -14,6 +14,8 @@ export type SettingChoices = { values: string[]; strict: boolean; names?: string
 /** One node of a group's schema: a value, a list or a nested group, with its label and rules. */
 export type SettingNode = Labelled & {
   explanation: string
+  /** Optional guidance behind the field's help button. Absent from a schema written before help existed. */
+  help?: string
   secret: boolean
   type?: "STRING" | "INTEGER" | "DECIMAL" | "BOOLEAN" | null
   choices?: SettingChoices | null

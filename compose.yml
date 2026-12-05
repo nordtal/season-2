@@ -551,6 +551,7 @@ services:
       # The release this container was made as, which every compose command it runs is given, so the
       # agent's release is the stack's. Every other value those commands read comes from the env file.
       NORDTAL_RELEASE: ${NORDTAL_RELEASE:?the release every image of ours runs - steward-agent and deploy/nordtal.sh pass it}
+      NORDTAL_STEWARD_AGENT_SHARED_DOCKER: ${STEWARD_SHARED_DOCKER:-false}
       # A file name inside the directory mounted below, not a path.
       NORDTAL_STEWARD_AGENT_ENV_FILE: /app/env/${STEWARD_ENV_FILE_NAME:?set STEWARD_ENV_FILE_NAME in .env - the file name (not the path) of the environment file, derived from STEWARD_ENV_FILE by deploy/nordtal.sh}
 
@@ -638,6 +639,7 @@ services:
       JAVA_OPTS: *jvm-heap
       # Required; it refuses to serve without one.
       NORDTAL_STEWARD_BUNQ_TOKEN: ${STEWARD_BUNQ_TOKEN:?set STEWARD_BUNQ_TOKEN in .env - the secret steward and steward-bunq share, `openssl rand -hex 32`}
+      NORDTAL_STEWARD_BUNQ_ENVIRONMENT: ${STEWARD_BUNQ_ENVIRONMENT:-PRODUCTION}
       # A new value whenever deploy/nordtal.sh changes its own secrets below, so the next run recreates it.
       SECRETS_REVISION: ${SECRETS_REVISION_STEWARD_BUNQ:-}
     volumes:
@@ -678,7 +680,7 @@ services:
     # No depends_on: Caddy retries upstreams itself.
     ports:
       # Plain HTTP for the Cloudflare tunnel on this host, which holds the certificates.
-      - "${CADDY_BIND:-127.0.0.1}:80:80"
+      - "${CADDY_BIND:-127.0.0.1}:${CADDY_PORT:-80}:80"
       # The game port, so a restart can fail over to the standby.
       - "${PROXY_BIND:-0.0.0.0}:${PROXY_PORT:-25565}:25565"
       # Voice chat.
@@ -766,6 +768,19 @@ configs:
       	}
       }
 
+      # The resource packs steward-agent builds, each named by its SHA-1, so a file never changes and caches for good.
+      (resource_packs) {
+          @pack path_regexp ^/[0-9a-f]{40}\.zip$$
+          handle @pack {
+              root * /srv/pack
+              header Cache-Control "public, max-age=31536000, immutable"
+              file_server
+          }
+          handle {
+              respond 404
+          }
+      }
+
       # Every site is plain HTTP: Cloudflare terminates TLS and the tunnel forwards the Host header.
       http://${STEWARD_HOST} {
       	encode zstd gzip
@@ -777,6 +792,12 @@ configs:
       		Referrer-Policy no-referrer
       		Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-GnzYpFx83cmlxryecnwMPf97aSdL9d7002QB+mqc/tY=' 'unsafe-hashes' 'sha256-4TpZ3Tx5SLybDXPQaSHGuP1RU4D+pzck+02JLVY61BY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
       	}
+
+          @stewardPack expression `${STEWARD_SERVE_PACKS:-false} && path('/packs/*')`
+          handle @stewardPack {
+              uri strip_prefix /packs
+              import resource_packs
+          }
 
       	# Pings Caddy's own layer4 game port so the check stays up while Steward restarts.
       	handle /api/health/game {
@@ -797,17 +818,8 @@ configs:
       	}
       }
 
-      # The resource packs steward-agent builds, each named by its SHA-1, so a file never changes and caches for good.
       http://${PACK_HOST:-pack.nordtal.eu} {
-      	@pack path_regexp ^/[0-9a-f]{40}\.zip$$
-      	handle @pack {
-      		root * /srv/pack
-      		header Cache-Control "public, max-age=31536000, immutable"
-      		file_server
-      	}
-      	handle {
-      		respond 404
-      	}
+          import resource_packs
       }
 
       (invite) {

@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""Build and run the worker's isolated Steward test stack."""
+
+import argparse
+import fcntl
+import hashlib
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+
+SOURCE = Path(__file__).resolve().parents[1]
+ROOT = Path.home() / "teststack"
+CONFIG = ROOT / "config"
+ENV = CONFIG / "stack.env"
+PROJECT = "nordtal-test"
+DISCORD = {
+    "NORDTAL_BOT_TOKEN",
+    "NORDTAL_STEWARD_WEB_DISCORD_CLIENT_SECRET",
+    "STEWARD_DISCORD_CLIENT_ID",
+    "NORDTAL_ACCESS_GUILD_ID",
+    "STEWARD_ROOT_DISCORD_ID",
+}
+BUNQ = {"NORDTAL_STEWARD_BUNQ_API_KEY", "NORDTAL_STEWARD_BUNQ_ACCOUNT_ID"}
+DRIVE = {"NORDTAL_STEWARD_WEB_GOOGLE_DRIVE_CLIENT_ID", "NORDTAL_STEWARD_WEB_GOOGLE_DRIVE_CLIENT_SECRET"}
+PG = "sh", "-ec", 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"', "sh"
+
+
+def run(*args, capture=False, data=None, extra_env=None):
+    inherited = {"HOME", "PATH", "USER", "LOGNAME", "LANG", "JAVA_HOME", "TMPDIR", "GRADLE_USER_HOME"}
+    env = {key: value for key, value in os.environ.items() if key in inherited or key.startswith("LC_")}
+    env["DOCKER_CONTEXT"] = "default"
+    if extra_env:
+        env.update(extra_env)
+    return subprocess.run(args, cwd=SOURCE, env=env, input=data, text=True, check=True,
+                          stdout=subprocess.PIPE if capture else None, umask=0o022).stdout
+
+
+def compose(*args, **kwargs):
+    return run("docker", "--context", "default", "compose", "--project-name", PROJECT,
+               "--project-directory", SOURCE, "--file", SOURCE / "compose.yml", "--env-file", ENV, *args, **kwargs)
+
+
+def write(path, content, mode=0o600):
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as temp:
+        temp.write(content)
+        os.fchmod(temp.fileno(), mode)
+    Path(temp.name).replace(path)
+
+
+def network():
+    status = json.loads(run("tailscale", "status", "--json", capture=True))
+    node = status["Self"]
+    if status["BackendState"] != "Running" or not node["Online"]:
+        raise ValueError("Tailscale is offline")
+    address = next((ip for ip in node["TailscaleIPs"] if ":" not in ip), "")
+    host = node["DNSName"].rstrip(".")
+    if not address or ipaddress.ip_address(address) not in ipaddress.ip_network("100.64.0.0/10"):
+        raise ValueError("Tailscale has no tailnet IPv4 address")
+    if not re.fullmatch(r"[a-z0-9.-]+\.ts\.net", host):
+        raise ValueError("Tailscale has no HTTPS hostname")
+    return address, host
+
+
+def credentials(name, allowed):
+    path = ROOT / "integrations" / f"{name}.env"
+    if not path.exists():
+        return {}
+    if path.is_symlink() or not path.is_file() or path.stat().st_mode & 0o077:
+        raise ValueError(f"{path.name} must be a regular file with mode 600")
+    values = {}
+    for line in path.read_text().splitlines():
+        if not line or line.startswith("#"):
+            continue
+        key, _, value = line.partition("=")
+        if key not in allowed or key in values or not re.fullmatch(r"[A-Za-z0-9._~+/@=-]+", value):
+            raise ValueError(f"{path.name} contains an invalid assignment")
+        values[key] = value
+    if missing := allowed - values.keys():
+        raise ValueError(f"{path.name} is missing {', '.join(sorted(missing))}")
+    return values
+
+
+def configure():
+    address, host = network()
+    discord = credentials("discord", DISCORD)
+    bank = credentials("bunq", BUNQ)
+    drive = credentials("google-drive", DRIVE)
+    id_names = ("STEWARD_DISCORD_CLIENT_ID", "NORDTAL_ACCESS_GUILD_ID", "STEWARD_ROOT_DISCORD_ID")
+    discord_ids = {name: discord[name] for name in id_names} if discord else {}
+    if any(not re.fullmatch(r"[1-9][0-9]{14,20}", value) for value in discord_ids.values()):
+        raise ValueError("Discord IDs must be snowflakes")
+    if bank and (not bank["NORDTAL_STEWARD_BUNQ_API_KEY"].startswith("sandbox_")
+                 or not re.fullmatch(r"[1-9][0-9]{0,17}", bank["NORDTAL_STEWARD_BUNQ_ACCOUNT_ID"])):
+        raise ValueError("bunq.env requires a sandbox API key and a numeric monetary account ID")
+
+    base = CONFIG / "base.env"
+    if not base.exists():
+        temp = CONFIG / "init.env"
+        temp.unlink(missing_ok=True)
+        # The answers follow dev's LocalQuestions: the EULA, the Steward URL and five skipped Discord settings.
+        run("flock", "/tmp/nordtal-gradle.lock", "sh", "gradlew", "-q", ":dev:run", "--args=init",
+            data=f"y\nhttps://{host}:8443\n\n\n\n\n\n", extra_env={"NORDTAL_DEV_ENV_FILE": str(temp)})
+        temp.replace(base)
+    key_path = ROOT / "backup-key"
+    if not key_path.exists():
+        write(key_path, secrets.token_hex(32))
+    steward = {"NORDTAL_STEWARD_WEB_BACKUP_KEY": key_path.read_text(), **drive}
+    bot = {}
+    if discord:
+        bot["NORDTAL_BOT_TOKEN"] = discord["NORDTAL_BOT_TOKEN"]
+        steward["NORDTAL_STEWARD_WEB_DISCORD_CLIENT_SECRET"] = discord["NORDTAL_STEWARD_WEB_DISCORD_CLIENT_SECRET"]
+
+    values = {
+        "COMPOSE_PROJECT_NAME": PROJECT,
+        "COMPOSE_PROFILES": "db,mc,steward" + (",bot" if bot else ""),
+        "NORDTAL_IMAGES": "nordtal/test",
+        "NORDTAL_RELEASE": "dev",
+        "NORDTAL_DIR": ROOT / "data",
+        "NORDTAL_SECRETS_DIR": ROOT / "service-secrets",
+        "STEWARD_ENV_FILE": ENV,
+        "STEWARD_ENV_DIR": CONFIG,
+        "STEWARD_ENV_FILE_NAME": ENV.name,
+        "STEWARD_HOST": host,
+        "STEWARD_PUBLIC_URL": f"https://{host}:8443",
+        "STEWARD_WEBAUTHN_RP_ID": host,
+        "STEWARD_SERVE_PACKS": "true",
+        "STEWARD_SHARED_DOCKER": "true",
+        "STEWARD_PORT": 27880,
+        "STEWARD_BUNQ_ENVIRONMENT": "SANDBOX",
+        "CADDY_PORT": 27800,
+        "POSTGRES_PORT": 27432,
+        "PROXY_PORT": 27565,
+        "PROXY_STANDBY_PORT": 27566,
+        "PROXY_BIND": address,
+        "NETWORK_PUBLIC_ADDRESS": f"{address}:27565",
+        "PACK_BASE_URL": f"https://{host}:8443/packs",
+        "PACK_DIR": ROOT / "data/pack",
+        "MAP_TILES": ROOT / "data/map-tiles",
+        **discord_ids,
+    }
+    for server in ("proxy", "limbo", "proxy-standby", "limbo-standby", "smp", "hunger-games"):
+        values[f"{server.upper().replace('-', '_')}_PLUGINS"] = ROOT / "plugins" / server
+
+    configs = {"steward": steward, "steward-bunq": bank, "discord-bot": bot}
+    for service, entries in configs.items():
+        directory = ROOT / "service-secrets" / service
+        directory.mkdir(parents=True, exist_ok=True)
+        directory.chmod(0o755)
+        content = "".join(f"{key}={value}\n" for key, value in sorted(entries.items()))
+        target = directory / "secrets.env"
+        if not target.exists() or target.read_text() != content:
+            write(target, content, mode=0o644)
+        suffix = service.upper().replace("-", "_")
+        values[f"SECRETS_REVISION_{suffix}"] = hashlib.sha256(content.encode()).hexdigest()
+    lines = [line for line in base.read_text().splitlines() if line.partition("=")[0] not in values]
+    content = "\n".join(lines + [f"{key}={value}" for key, value in values.items()]) + "\n"
+    if not ENV.exists() or ENV.read_text() != content:
+        write(ENV, content)
+    return bool(bot), hashlib.sha256(content.encode()).hexdigest()
+
+
+def seed():
+    psql = ("exec", "-T", "postgres", *PG)
+    compose(*psql, data=(SOURCE / "deploy/test-stack-seed.sql").read_text())
+    archive = compose(*psql, "-At", "-c",
+                      "SELECT file FROM backup_archive WHERE volume = 'database' AND bytes = 0 AND pruned_by IS NULL",
+                      capture=True).strip()
+    if not archive:
+        return
+    if not re.fullmatch(r"nordtal-[0-9]{8}T[0-9]{6}Z\.dump", archive):
+        raise ValueError("Invalid fixture archive name")
+    size = int(compose("exec", "-T", "postgres", "sh", "-ec", """
+        file="/backups/$1"
+        pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f "$file.part"
+        pg_restore --list "$file.part" >/dev/null
+        mv "$file.part" "$file"
+        stat -c %s "$file"
+    """, "sh", archive, capture=True).strip())
+    compose(*psql, "-c", f"UPDATE backup_archive SET bytes = {size} WHERE file = '{archive}'")
+
+
+def start():
+    compose("up", "-d", "--wait", "postgres")
+    compose("up", "--exit-code-from", "migrate", "migrate")
+    seed()
+    compose("up", "-d", "--no-build")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["build", "start", "stop", "sync", "reset"])
+    parser.add_argument("project", nargs="?")
+    args = parser.parse_args()
+    if args.command == "reset" and args.project != PROJECT:
+        parser.error(f"reset deletes local state. Confirm with reset {PROJECT}")
+    os.umask(0o077)
+    ROOT.mkdir(exist_ok=True)
+    if ROOT.is_symlink() or ROOT.stat().st_mode & 0o077:
+        raise ValueError(f"{ROOT} must be a private directory")
+    CONFIG.mkdir(exist_ok=True)
+    (ROOT / "integrations").mkdir(exist_ok=True)
+    with (ROOT / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if args.command == "stop":
+            compose("--profile", "*", "stop")
+            return
+        bot, configuration = configure()
+        applied = ROOT / "applied"
+        if args.command == "build":
+            run("flock", "/tmp/nordtal-gradle.lock", "sh", "gradlew", "-q", ":dev:run", "--args=init",
+                extra_env={"NORDTAL_DEV_ENV_FILE": str(ENV)})
+            run("flock", "/tmp/nordtal-gradle.lock", "sh", "gradlew", "-q", ":dev:run", "--args=up",
+                extra_env={"NORDTAL_DEV_ENV_FILE": str(ENV)})
+            compose("build", "discord-bot")
+            seed()
+        elif args.command == "reset":
+            compose("--profile", "*", "down", "--volumes", "--remove-orphans")
+            start()
+        elif args.command == "start":
+            start()
+        elif not applied.exists() or applied.read_text() != configuration:
+            if not bot:
+                compose("--profile", "bot", "stop", "discord-bot")
+            services = ["steward", "steward-bunq"] + (["discord-bot"] if bot else [])
+            compose("up", "-d", "--no-deps", "--no-build", *services)
+        write(applied, configuration)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Test stack: {error}")

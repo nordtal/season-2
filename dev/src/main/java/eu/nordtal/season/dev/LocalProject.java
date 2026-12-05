@@ -22,7 +22,7 @@ final class LocalProject {
 
     LocalProject(final Path root, final Processes processes, final Terminal terminal) {
         this.root = root;
-        this.env = new EnvFile(root.resolve(ENV_FILE));
+        this.env = new EnvFile(root.resolve(System.getenv().getOrDefault("NORDTAL_DEV_ENV_FILE", ENV_FILE)));
         this.processes = processes;
         this.terminal = terminal;
     }
@@ -43,8 +43,7 @@ final class LocalProject {
 
     List<String> command(final String... arguments) {
         requireEnv();
-        return new Compose(root.resolve("compose.yml"), root.resolve(ENV_FILE), root, project())
-                .command(List.of(arguments));
+        return new Compose(root.resolve("compose.yml"), env.path(), root, project()).command(List.of(arguments));
     }
 
     /**

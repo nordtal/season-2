@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.AppenderBase;
+import com.bunq.sdk.context.ApiEnvironmentType;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -80,7 +81,7 @@ class StartLineTest {
     }
 
     private static BunqGateway bunq(final String apiKey, final String accountId) {
-        return new BunqGateway(apiKey, accountId, Path.of("unused-bunq-context.conf"));
+        return new BunqGateway(apiKey, accountId, Path.of("unused-bunq-context.conf"), ApiEnvironmentType.SANDBOX);
     }
 
     /** Runs {@code work} with an appender on the root logger and returns what it emitted. */

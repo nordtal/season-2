@@ -32,13 +32,19 @@ final class LocalStack implements ContainerOps {
     private final Containers containers;
     private final ComposeTopology topology;
     private final Compose compose;
+    private final boolean sharedDocker;
 
     LocalStack(
-            final Docker docker, final Containers containers, final ComposeTopology topology, final Compose compose) {
+            final Docker docker,
+            final Containers containers,
+            final ComposeTopology topology,
+            final Compose compose,
+            final boolean sharedDocker) {
         this.docker = docker;
         this.containers = containers;
         this.topology = topology;
         this.compose = compose;
+        this.sharedDocker = sharedDocker;
     }
 
     @Override
@@ -210,6 +216,9 @@ final class LocalStack implements ContainerOps {
 
     @Override
     public Pruned pruneImages() {
+        if (sharedDocker) {
+            return new Pruned(0, Map.of(), 0, 0, "Docker is shared with other stacks");
+        }
         try {
             final Docker.Pruned pruned = docker.prune();
             log.info("unused images and build cache pruned: count={} bytes={}", pruned.images(), pruned.freedBytes());

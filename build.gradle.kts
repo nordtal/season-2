@@ -147,7 +147,33 @@ val checkPrePr =
         }
     }
 
-tasks.named("check") { dependsOn(checkEntrypoint, checkJvmSecrets, checkSetup, checkRestore, checkFirewall, checkPipeSafety, checkPrePr) }
+// The worker's test stack refuses incomplete or duplicate integration files.
+val checkTestStack =
+    tasks.register<Exec>("checkTestStack") {
+        group = "verification"
+        description = "Runs deploy/test-stack-test.py against deploy/test-stack."
+        commandLine(
+            "python3",
+            layout.projectDirectory
+                .file("deploy/test-stack-test.py")
+                .asFile.absolutePath,
+        )
+        inputs.file(layout.projectDirectory.file("deploy/test-stack")).withPropertyName("script")
+        inputs.file(layout.projectDirectory.file("deploy/test-stack-test.py")).withPropertyName("test")
+        val marker = layout.buildDirectory.file("checkTestStack/passed")
+        outputs.file(marker).withPropertyName("marker")
+        doLast {
+            marker
+                .get()
+                .asFile
+                .apply { parentFile.mkdirs() }
+                .writeText("passed\n")
+        }
+    }
+
+tasks.named("check") {
+    dependsOn(checkEntrypoint, checkJvmSecrets, checkSetup, checkRestore, checkFirewall, checkPipeSafety, checkPrePr, checkTestStack)
+}
 
 // The tests of the build's own tasks, which an included build does not run on its own.
 tasks.named("check") { dependsOn(gradle.includedBuild("build-logic").task(":test")) }

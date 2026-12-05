@@ -1,5 +1,6 @@
 package eu.nordtal.season.stewardbunq;
 
+import com.bunq.sdk.context.ApiEnvironmentType;
 import com.bunq.sdk.exception.ApiException;
 import eu.nordtal.season.common.time.NetworkTime;
 import eu.nordtal.season.common.time.ProcessScheduler;
@@ -29,7 +30,8 @@ public final class StewardBunq {
         final BunqGateway bank = new BunqGateway(
                 server.setting("API_KEY", ""),
                 server.setting("ACCOUNT_ID", ""),
-                Path.of(server.setting("CONTEXT_PATH", DEFAULT_CONTEXT)));
+                Path.of(server.setting("CONTEXT_PATH", DEFAULT_CONTEXT)),
+                ApiEnvironmentType.valueOf(server.setting("ENVIRONMENT", "PRODUCTION")));
         bank.logStartupLine();
         final ProcessScheduler scheduler =
                 new ProcessScheduler(BankWire.SERVICE, failure -> log.error("task failed", failure));

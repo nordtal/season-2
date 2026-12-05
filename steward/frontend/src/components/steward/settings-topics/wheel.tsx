@@ -7,16 +7,18 @@ import { CaptureNoticeScope } from "@/components/steward/game-groups/in-game-cap
 import { chance } from "@/components/steward/game-groups/model"
 import { PackState } from "@/components/steward/game-groups/pack-state"
 import { TakeInButton } from "@/components/steward/game-groups/take-in"
-import { TakePosition } from "@/components/steward/game-groups/take-position"
-import { NumberBox, NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
-import { ListEditor } from "@/components/steward/settings-kit/list-editor"
+import { NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
+import {
+  BLOCK,
+  LocationAddButton,
+  LocationSummaryRow,
+  settingLocation,
+} from "@/components/steward/settings-kit/location"
 import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
-import { ReferencePicker } from "@/components/steward/reference-picker"
 import { Hint, Tip } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { fieldId } from "@/lib/setting-groups"
 import { nameOfId } from "@/lib/references"
 import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
@@ -48,94 +50,47 @@ function WheelBlocks({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
   const rows = wheel.get("wheel-blocks")
   const locked = wheel.environmentOverridden("wheel-blocks")
   const disabled = !wheel.writable || locked
-  const worldRef = wheel.node("wheel-blocks.world").refers ?? { to: "WORLD", optional: false }
-  const add = () =>
-    wheel.write("wheel-blocks", [...rows, wheel.node("wheel-blocks").defaults ?? { world: "", x: 0, y: 0, z: 0 }])
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={add}>
-          <PlusIcon aria-hidden />
-          {t("steward.settings.add")}
-        </Button>
-        <TakePosition
-          shape="block"
+    <div id={fieldId(wheel.id, "wheel-blocks")} tabIndex={-1} className="flex flex-col gap-2 outline-none">
+      {rows.length === 0 ? (
+        <p className="text-caption text-muted-foreground">{t("steward.settings-kit.wheel-no-blocks")}</p>
+      ) : (
+        rows.map((_, index) => {
+          const name = t("steward.settings-kit.wheel-block-numbered", { index: index + 1 })
+          return (
+            <LocationSummaryRow
+              key={index}
+              name={name}
+              labelled
+              shape={BLOCK}
+              disabled={disabled}
+              {...settingLocation(wheel, `wheel-blocks.${index}`, BLOCK)}
+              onRemove={() =>
+                wheel.write(
+                  "wheel-blocks",
+                  rows.filter((__, at) => at !== index),
+                )
+              }
+            />
+          )
+        })
+      )}
+      <div>
+        <LocationAddButton
+          label={t("steward.settings-kit.wheel-add-block")}
+          title={t("steward.settings-kit.wheel-add-block")}
+          shape={BLOCK}
           disabled={disabled}
-          onTaken={(taken) =>
-            wheel.write("wheel-blocks", [
-              ...rows,
-              { world: taken.world, x: Math.floor(taken.x), y: Math.floor(taken.y), z: Math.floor(taken.z) },
-            ])
+          onAdd={(block) =>
+            wheel.write("wheel-blocks", [...rows, { world: block.world, x: block.x, y: block.y, z: block.z }])
           }
         />
       </div>
-      <ListEditor
-        id={fieldId(wheel.id, "wheel-blocks")}
-        label={wheel.node("wheel-blocks").label}
-        rows={rows}
-        rowKey={(_, index) => String(index)}
-        rowName={(row) => `${row.world} ${row.x} ${row.y} ${row.z}`}
-        disabled={disabled}
-        empty={t("steward.settings-kit.wheel-no-blocks")}
-        columns={[
-          {
-            key: "world",
-            header: wheel.node("wheel-blocks.world").label,
-            track: "minmax(8rem,1fr)",
-            mobileFull: true,
-            render: (row, index) => {
-              const path = `wheel-blocks.${index}.world`
-              const id = fieldId(wheel.id, path)
-              return (
-                <ReferencePicker
-                  id={id}
-                  label={wheel.node("wheel-blocks.world").label}
-                  reference={worldRef}
-                  values={row.world === "" ? [] : [row.world]}
-                  multi={false}
-                  disabled={disabled}
-                  compact
-                  typed={
-                    <Input
-                      id={id}
-                      value={row.world}
-                      disabled={disabled}
-                      aria-invalid={wheel.errorAt(path) !== undefined}
-                      onChange={(event) => wheel.write(path, event.target.value)}
-                    />
-                  }
-                  onChange={(picked) => wheel.write(path, picked[0] ?? "")}
-                />
-              )
-            },
-          },
-          ...(["x", "y", "z"] as const).map((axis) => ({
-            key: axis,
-            header: wheel.node(`wheel-blocks.${axis}`).label,
-            track: "minmax(4rem,5.5rem)",
-            render: (row: (typeof rows)[number], index: number) => {
-              const path = `wheel-blocks.${index}.${axis}`
-              return (
-                <NumberBox
-                  id={fieldId(wheel.id, path)}
-                  value={row[axis]}
-                  whole
-                  disabled={disabled}
-                  aria-invalid={wheel.errorAt(path) !== undefined}
-                  onChange={(value) => wheel.write(path, value)}
-                  onProblem={(problem) => wheel.unread(path, problem)}
-                />
-              )
-            },
-          })),
-        ]}
-        onRemove={(index) =>
-          wheel.write(
-            "wheel-blocks",
-            rows.filter((_, at) => at !== index),
-          )
-        }
-      />
+      {wheel.errorAt("wheel-blocks") ? (
+        <p role="alert" className="text-caption text-destructive">
+          {wheel.errorAt("wheel-blocks")}
+        </p>
+      ) : null}
     </div>
   )
 }

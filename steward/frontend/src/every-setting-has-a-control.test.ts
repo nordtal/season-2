@@ -17,11 +17,22 @@ function escaped(text: string): string {
  * - a non-list path must appear verbatim in quotes (or split by a loop prefix like `path` + `.axis` / `tier` + `hours.${tier}`),
  * - a list-record path must name every enclosing list segment and its leaf key in a control or path reference.
  */
+/** The fields a location summary row edits, bound by `settingLocation(group, "base", shape)`. */
+const LOCATION_KEYS = new Set(["world", "x", "y", "z", "yaw", "pitch"])
+
+/** Whether `source` binds the location record at `base`, a quoted path or one of a list by its index. */
+function boundLocation(source: string, base: string, leaf: string): boolean {
+  if (!LOCATION_KEYS.has(leaf)) return false
+  return new RegExp(`settingLocation\\(\\s*\\w+,\\s*["'\`]${base}["'\`]`).test(source)
+}
+
 function names(source: string, field: string): boolean {
   if ((field === "view-distance" || field === "simulation-distance") && /<DistancesSection\b/.test(source)) {
     return true
   }
   if (!field.includes("*")) {
+    const dot = field.lastIndexOf(".")
+    if (dot > 0 && boundLocation(source, escaped(field.slice(0, dot)), field.slice(dot + 1))) return true
     return new RegExp(`["']${escaped(field)}["']`).test(source)
   }
   const segments = field.split(".*.")
@@ -59,6 +70,11 @@ function names(source: string, field: string): boolean {
     boundWrite.test(source) ||
     boundPlanCorner ||
     boundAddPicker ||
+    boundLocation(
+      source,
+      `${parents.map(escaped).join("\\.(?:\\d+|\\$\\{[^}]+\\})\\.")}\\.(?:\\d+|\\$\\{[^}]+\\})`,
+      leaf,
+    ) ||
     boundLoop
   return parents.every(hasParent) && hasLeaf
 }

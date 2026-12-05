@@ -217,6 +217,12 @@ public interface SettingsKit {
     @Name("Unit blocks per second squared")
     MessageRef unitBlocksPerSecondSquared();
 
+    @Name("Numbered wheel block")
+    MessageRef wheelBlockNumbered(@Arg("index") @Example("2") int index);
+
+    @Name("Add a wheel block")
+    MessageRef wheelAddBlock();
+
     @Name("Unit degrees")
     MessageRef unitDegrees();
 

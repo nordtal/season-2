@@ -535,3 +535,8 @@
     font-size: 0.75rem;
   }
 }
+
+/* One location summary row: label, world, X, Y, Z, facing and actions, so sibling rows line up. */
+@utility grid-cols-location {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) repeat(3, 5rem) 8.5rem 7.75rem;
+}

@@ -14,9 +14,8 @@ import {
   useCaptureReadiness,
 } from "@/components/steward/game-groups/in-game-capture"
 import { availableWorlds3d, shapesFrom3d, withShapes3d } from "@/components/steward/game-groups/model"
-import { TakePosition } from "@/components/steward/game-groups/take-position"
 import { AreaPlanEditor, starterCorners } from "@/components/steward/settings-kit/area-plan-editor"
-import { PositionField } from "@/components/steward/settings-kit/coordinates"
+import { BLOCK, LocationSummaryRow, SPOT_FACING, settingLocation } from "@/components/steward/settings-kit/location"
 import { NumberSetting, ReferenceSetting, SelectSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
 import {
@@ -154,16 +153,11 @@ export function SpawnSettings({ title, focus }: TopicViewProps) {
       <CaptureNoticeScope>
         <SpawnPlan spawn={spawn} configuredWorlds={worlds.values} />
         <FormSection title={spawn.node("nordtal-spawn").label} columns={1}>
-          <PositionField
-            group={spawn}
-            world="nordtal-spawn.world"
-            x="nordtal-spawn.x"
-            y="nordtal-spawn.y"
-            z="nordtal-spawn.z"
-            yaw="nordtal-spawn.yaw"
-            pitch="nordtal-spawn.pitch"
-            locked={spawn.environmentOverridden("nordtal-spawn")}
-            bordered={false}
+          <LocationSummaryRow
+            name={spawn.node("nordtal-spawn").label}
+            shape={SPOT_FACING}
+            disabled={!spawn.writable}
+            {...settingLocation(spawn, "nordtal-spawn", SPOT_FACING)}
           />
         </FormSection>
         <FormSection title={exceptions.node("entries").label} columns={1}>
@@ -521,10 +515,17 @@ function SpawnExceptions({ exceptions }: { exceptions: SettingGroupState<"smp/sp
             width="full"
             className="col-span-2"
           />
-          <ReferenceSetting group={exceptions} path={at("world")} width="full" className="col-span-2" />
-          <NumberSetting group={exceptions} path={at("x")} width="full" />
-          <NumberSetting group={exceptions} path={at("y")} width="full" />
-          <NumberSetting group={exceptions} path={at("z")} width="full" />
+          {selected === null ? null : (
+            <div className="col-span-2">
+              <LocationSummaryRow
+                flat
+                name={current?.label || t("steward.settings-kit.spawn-exception-fallback")}
+                shape={BLOCK}
+                disabled={disabled}
+                {...settingLocation(exceptions, `entries.${selected}`, BLOCK)}
+              />
+            </div>
+          )}
           <SelectSetting group={exceptions} path={at("kind")} width="full" />
           <SelectSetting group={exceptions} path={at("facing")} width="full" />
           <SelectSetting group={exceptions} path={at("default-state")} width="full" />
@@ -549,27 +550,6 @@ function SpawnExceptions({ exceptions }: { exceptions: SettingGroupState<"smp/sp
             />
           ) : null}
         </div>
-        <TakePosition
-          shape="block"
-          disabled={disabled || selected === null}
-          onTaken={(taken) => {
-            if (selected === null) return
-            exceptions.write(
-              "entries",
-              rows.map((entry, index) =>
-                index === selected
-                  ? {
-                      ...entry,
-                      world: taken.world,
-                      x: Math.floor(taken.x),
-                      y: Math.floor(taken.y),
-                      z: Math.floor(taken.z),
-                    }
-                  : entry,
-              ),
-            )
-          }}
-        />
       </ListInspector>
     </div>
   )

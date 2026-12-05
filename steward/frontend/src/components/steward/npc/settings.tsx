@@ -10,7 +10,6 @@ import { artworkAddress, measureKey, useCopySkin, useUploadArtwork, useUploadSki
 import { useGameData } from "@/lib/queries-settings"
 import { gameKey, nameOfId } from "@/lib/references"
 import { choice, t } from "@/lib/texts"
-import { cn } from "@/lib/utils"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { GameIcon } from "@/components/steward/game-icon"
 import {
@@ -19,7 +18,7 @@ import {
   useCaptureReadiness,
 } from "@/components/steward/game-groups/in-game-capture"
 import { TakeInButton } from "@/components/steward/game-groups/take-in"
-import { TakePosition } from "@/components/steward/game-groups/take-position"
+import { LocationSummaryRow, SPOT_YAW } from "@/components/steward/settings-kit/location"
 import { ReferencePicker, SettingsService } from "@/components/steward/reference-picker"
 import { FigureCard, PLATE_ICONS, PLATE_RGB, PlateSketch, PlateSymbol } from "@/components/steward/npc/preview"
 import { Heading, Room, useKept, type Measured } from "@/components/steward/npc/step-panel"
@@ -87,122 +86,32 @@ function hundredth(value: number): number {
   return Math.round(value * 100) / 100
 }
 
-const COORDINATES = ["x", "y", "z", "yaw"] as const
-
-function valuesOf(place: NpcPlace): Record<keyof NpcPlace, string> {
-  return { world: place.world, x: String(place.x), y: String(place.y), z: String(place.z), yaw: String(place.yaw) }
-}
-
-/** A typed number as the NPC stores it: a facing in tenths from -180 to 180, a coordinate in hundredths. */
-function stored(key: (typeof COORDINATES)[number], value: string): number | undefined {
-  const number = Number(value.replace(",", "."))
-  if (value.trim() === "" || !Number.isFinite(number)) return undefined
-  const rounded = key === "yaw" ? facing(number) : hundredth(number)
-  return Number.isFinite(rounded) ? rounded : undefined
-}
-
-/** Keeps typed coordinates in the editor even when the Character tab is closed. */
-export function useNpcPlaceInput(place: NpcPlace, edit: Edit) {
-  const [typed, setTyped] = useState(() => valuesOf(place))
-  const [from, setFrom] = useState(place)
-  if (from !== place) {
-    setFrom(place)
-    const next = { ...typed, world: place.world }
-    for (const key of COORDINATES) {
-      if (from[key] !== place[key] && stored(key, typed[key]) !== place[key]) next[key] = String(place[key])
-    }
-    setTyped(next)
-  }
-  const invalid = COORDINATES.filter((key) => stored(key, typed[key]) === undefined)
-  return {
-    typed,
-    invalid,
-    reset: (next = place) => setTyped(valuesOf(next)),
-    change: (key: keyof NpcPlace, value: string) => {
-      setTyped((before) => ({ ...before, [key]: value }))
-      const next = key === "world" ? value : stored(key, value)
-      if (next !== undefined) edit((draft) => ({ ...draft, place: { ...draft.place, [key]: next } }))
-    },
-  }
-}
-
-/** Inline World + X/Y/Z/Facing fields beside Take my position. */
-function Place({ npc, edit, input }: { npc: Npc; edit: Edit; input: ReturnType<typeof useNpcPlaceInput> }) {
-  const worldId = useId()
-  const xId = useId()
-  const yId = useId()
-  const zId = useId()
-  const yawId = useId()
-  const { typed, invalid, change, reset } = input
+/** The NPC's place as a summary row whose dialog edits the world, X, Y, Z and facing or takes the admin's position. */
+function Place({ npc, published, edit }: { npc: Npc; published: Npc | undefined; edit: Edit }) {
   const missingWorld = npc.place.world.trim() === ""
   return (
     <section className="flex flex-col gap-3">
       <Heading>{t("steward.npcs.place")}</Heading>
       <SettingsService value="smp">
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="min-w-44 flex-1">
-              <Field id={worldId} label={t("steward.npcs.world")}>
-                <ReferencePicker
-                  id={worldId}
-                  label={t("steward.npcs.world")}
-                  reference={{ to: "WORLD", optional: false }}
-                  values={typed.world ? [typed.world] : []}
-                  multi={false}
-                  disabled={false}
-                  className={cn(missingWorld && "border-destructive")}
-                  typed={
-                    <Input
-                      id={worldId}
-                      data-focus-field="npc-place"
-                      aria-invalid={missingWorld || undefined}
-                      value={typed.world}
-                      className={cn(missingWorld && "border-destructive")}
-                      onChange={(event) => change("world", event.target.value)}
-                    />
-                  }
-                  onChange={(values) => change("world", values[0] ?? "")}
-                />
-              </Field>
-            </div>
-            <TakePosition
-              shape="spot"
-              disabled={false}
-              onTaken={(taken) => {
-                const next: NpcPlace = {
-                  world: taken.world,
-                  x: hundredth(taken.x),
-                  y: hundredth(taken.y),
-                  z: hundredth(taken.z),
-                  yaw: facing(taken.yaw),
-                }
-                reset(next)
-                edit((draft) => ({ ...draft, place: next }))
-              }}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {(
-              [
-                { key: "x", id: xId, label: "X" },
-                { key: "y", id: yId, label: "Y" },
-                { key: "z", id: zId, label: "Z" },
-                { key: "yaw", id: yawId, label: t("steward.npcs.facing") },
-              ] as const
-            ).map((coord) => (
-              <Field key={coord.key} id={coord.id} label={coord.label}>
-                <Input
-                  id={coord.id}
-                  inputMode="decimal"
-                  value={typed[coord.key]}
-                  aria-invalid={invalid.includes(coord.key) || undefined}
-                  className="tnum"
-                  onChange={(event) => change(coord.key, event.target.value)}
-                />
-              </Field>
-            ))}
-          </div>
-        </div>
+        <LocationSummaryRow
+          name={t("steward.npcs.place")}
+          shape={SPOT_YAW}
+          value={npc.place}
+          saved={published?.place}
+          focusKey="npc-place"
+          error={missingWorld ? t("steward.location.world-required") : undefined}
+          onApply={(changes) => {
+            const next: NpcPlace = {
+              ...npc.place,
+              ...changes,
+              x: hundredth(changes.x ?? npc.place.x),
+              y: hundredth(changes.y ?? npc.place.y),
+              z: hundredth(changes.z ?? npc.place.z),
+              yaw: facing(changes.yaw ?? npc.place.yaw),
+            }
+            edit((draft) => ({ ...draft, place: next }))
+          }}
+        />
       </SettingsService>
     </section>
   )
@@ -685,7 +594,6 @@ export function NpcSettings({
   published,
   measured,
   edit,
-  placeInput,
   onDelete,
 }: {
   npc: Npc
@@ -693,7 +601,6 @@ export function NpcSettings({
   published: Npc | undefined
   measured: Measured
   edit: Edit
-  placeInput: ReturnType<typeof useNpcPlaceInput>
   onDelete: () => Promise<unknown>
 }) {
   const pose = useId()
@@ -729,7 +636,7 @@ export function NpcSettings({
           </div>
         </section>
         <Plate npc={npc} edit={edit} />
-        <Place npc={npc} edit={edit} input={placeInput} />
+        <Place npc={npc} published={published} edit={edit} />
       </div>
       <div className="flex min-w-0 flex-col gap-8">
         <Skin npc={npc} published={published} edit={edit} />

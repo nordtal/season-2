@@ -10,6 +10,7 @@ import type {
 } from "@/lib/api"
 import { message, t } from "@/lib/texts"
 import { sentenceOf } from "@/lib/words"
+import { type WorldRoles, worldIconFor } from "@/lib/world-roles"
 
 /**
  * What a setting's value names, read against the game catalogue or the guild. Nothing here refuses a value: the game checks it, and an unlisted id is shown as unknown and never replaced.
@@ -192,18 +193,11 @@ export function gameChoices(game: GameData | undefined, registry: string | null,
   return { choices, tags, tree: false, registry }
 }
 
-/** The block that stands for a world: netherrack for a Nether, end stone for an End, grass for any other. */
-export function worldIcon(world: string): string {
-  if (world.endsWith("_nether")) return `${MINECRAFT}netherrack`
-  if (world.endsWith("_the_end")) return `${MINECRAFT}end_stone`
-  return `${MINECRAFT}grass_block`
-}
-
 /**
  * Returns the worlds `service` reported at its last start. A world is named as the server names it, with no
- * namespace, and drawn by `worldIcon`; the list stays as it was while the server is down.
+ * namespace, and drawn by the block of its role among `roles`; the list stays as it was while the server is down.
  */
-export function worldChoices(game: GameData | undefined, service: string | undefined): Choices {
+export function worldChoices(game: GameData | undefined, service: string | undefined, roles: WorldRoles = {}): Choices {
   const worlds = service === undefined ? undefined : game?.worlds[service]
   if (!worlds?.length)
     return {
@@ -212,7 +206,11 @@ export function worldChoices(game: GameData | undefined, service: string | undef
       tree: false,
       unavailable: t("steward.settings.no-worlds", { service: service ?? "" }),
     }
-  return { choices: worlds.map((world) => ({ id: world, name: world, icon: worldIcon(world) })), tags: [], tree: false }
+  return {
+    choices: worlds.map((world) => ({ id: world, name: world, icon: worldIconFor(world, roles) })),
+    tags: [],
+    tree: false,
+  }
 }
 
 /** Discord channel types that accept messages via JDA `MessageChannel` (guild text and announcement channels). */

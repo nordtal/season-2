@@ -45,6 +45,7 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
   ["components/steward/npc/settings.tsx", { count: 1, reason: "fallback item identifier" }],
   ["components/steward/reference-picker.tsx", { count: 7, reason: "Minecraft resource identifiers" }],
   ["components/steward/settings-kit/fields.tsx", { count: 1, reason: "technical text settings" }],
+  ["components/steward/settings-kit/location.tsx", { count: 3, reason: "world identifiers and coordinates" }],
   ["components/steward/settings-topics/awards.tsx", { count: 1, reason: "canonical advancement identifier" }],
   [
     "components/steward/settings-topics/milestones.tsx",

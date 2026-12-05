@@ -1656,6 +1656,40 @@ export type TextArgs = {
   "steward.keys.waiting": Record<string, never>
   "steward.keys.with-discord": Record<string, never>
   "steward.keys.wrong-domain": Record<string, never>
+  "steward.location.apply": Record<string, never>
+  "steward.location.capture-dropped": Record<string, never>
+  "steward.location.capture-other-world": {
+    world: Arg["text"]
+    pinned: Arg["text"]
+  }
+  "steward.location.captured": Record<string, never>
+  "steward.location.edit": Record<string, never>
+  "steward.location.edit-named": {
+    name: Arg["text"]
+  }
+  "steward.location.number": Record<string, never>
+  "steward.location.pinned": Record<string, never>
+  "steward.location.pinned-remove": Record<string, never>
+  "steward.location.pitch": Record<string, never>
+  "steward.location.range": {
+    least: Arg["number"]
+    most: Arg["number"]
+  }
+  "steward.location.revert-field": {
+    field: Arg["text"]
+    value: Arg["text"]
+  }
+  "steward.location.revert-named": {
+    name: Arg["text"]
+  }
+  "steward.location.unset": Record<string, never>
+  "steward.location.whole": Record<string, never>
+  "steward.location.world": Record<string, never>
+  "steward.location.world-required": Record<string, never>
+  "steward.location.x": Record<string, never>
+  "steward.location.y": Record<string, never>
+  "steward.location.yaw": Record<string, never>
+  "steward.location.z": Record<string, never>
   "steward.message-editor.action": Record<string, never>
   "steward.message-editor.add-case": Record<string, never>
   "steward.message-editor.add-colour": Record<string, never>
@@ -1844,7 +1878,6 @@ export type TextArgs = {
   "steward.npcs.edit": Record<string, never>
   "steward.npcs.empty-slot": Record<string, never>
   "steward.npcs.end": Record<string, never>
-  "steward.npcs.facing": Record<string, never>
   "steward.npcs.fit": Record<string, never>
   "steward.npcs.graph": Record<string, never>
   "steward.npcs.is-live": Record<string, never>
@@ -2107,7 +2140,6 @@ export type TextArgs = {
     count: Arg["number"]
   }
   "steward.npcs.warnings-heading": Record<string, never>
-  "steward.npcs.world": Record<string, never>
   "steward.npcs.world-filter": Record<string, never>
   "steward.npcs.zoom-in": Record<string, never>
   "steward.npcs.zoom-out": Record<string, never>
@@ -3308,6 +3340,10 @@ export type TextArgs = {
   "steward.settings-kit.unit-weeks": Record<string, never>
   "steward.settings-kit.unsaved-change": Record<string, never>
   "steward.settings-kit.use-latest": Record<string, never>
+  "steward.settings-kit.wheel-add-block": Record<string, never>
+  "steward.settings-kit.wheel-block-numbered": {
+    index: Arg["number"]
+  }
   "steward.settings-kit.wheel-new-prize": Record<string, never>
   "steward.settings-kit.wheel-no-blocks": Record<string, never>
   "steward.settings-kit.wheel-no-prizes": Record<string, never>

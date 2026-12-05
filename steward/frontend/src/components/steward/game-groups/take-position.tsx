@@ -78,10 +78,13 @@ function withdraw(id: string) {
 export function TakePosition({
   shape,
   disabled,
+  onAsked,
   onTaken,
 }: {
   shape: PlaceShape
   disabled: boolean
+  /** Called as a take is sent, so a caller can tell an answer that arrives after later edits. */
+  onAsked?: () => void
   onTaken: (taken: TakenPosition, corner: 0 | 1) => void
 }) {
   const client = useQueryClient()
@@ -118,6 +121,7 @@ export function TakePosition({
 
   const ask = async (corner: 0 | 1) => {
     setAsking(true)
+    onAsked?.()
     try {
       const block = shape === "area" || shape === "block"
       const asked = await api<CommandAsked>("/api/smp/take-position", { method: "POST", body: { block } })

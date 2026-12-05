@@ -54,6 +54,8 @@ public interface StewardTexts {
 
         SettingsKit settingsKit();
 
+        LocationTexts location();
+
         MessageEditorTexts messageEditor();
 
         DocumentEditorTexts documentEditor();

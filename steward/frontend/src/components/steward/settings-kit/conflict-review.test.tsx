@@ -2,10 +2,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { ConflictReview, type ConflictItem } from "@/components/steward/settings-kit/conflict-review"
 import { NumberSetting } from "@/components/steward/settings-kit/fields"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { ConfigDocument, GameData } from "@/lib/api"
-import { clearDraft, draftValue, setDraftValue } from "@/lib/drafts"
+import { clearDraft, draftRevision, draftValue, setDraftValue } from "@/lib/drafts"
 import { words } from "@/lib/query-fixtures"
 import { useSettingGroup } from "@/lib/use-setting-group"
 
@@ -47,6 +48,23 @@ function EnvForm() {
     </SettingsWorkspace>
   )
 }
+
+const conflictAt = (path: string, draft: number): ConflictItem => ({
+  groupId: "smp/tunnel-miner",
+  revision: "rev-2",
+  path,
+  latest: 1,
+  draft,
+})
+const drawReview = (conflicts: ConflictItem[]) => (
+  <ConflictReview
+    conflicts={conflicts}
+    open
+    onOpenChange={() => {}}
+    triggerRef={{ current: null }}
+    fallbackFocusIds={[]}
+  />
+)
 
 describe("ConflictReview", () => {
   it("blocks a save on a stale draft until the conflict review applies the draft onto the latest revision", async () => {
@@ -141,5 +159,18 @@ describe("ConflictReview", () => {
     expect(screen.queryByRole("button", { name: "Review conflict" })).toBeNull()
     expect(screen.getByDisplayValue("0.25")).toBeTruthy()
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Gameplay" })))
+  })
+
+  it("asks again about a setting edited after its draft was applied", () => {
+    setDraftValue("smp/tunnel-miner", "time-factor", 0.5, "rev-1")
+    setDraftValue("smp/tunnel-miner", "range", 4, "rev-1")
+    const { rerender } = render(drawReview([conflictAt("time-factor", 0.5), conflictAt("range", 4)]))
+    fireEvent.click(screen.getAllByRole("button", { name: "Apply my draft" })[0])
+    expect(screen.getAllByRole("button", { name: "Apply my draft" })).toHaveLength(1)
+
+    rerender(drawReview([conflictAt("time-factor", 0.75), conflictAt("range", 4)]))
+    expect(screen.getAllByRole("button", { name: "Apply my draft" })).toHaveLength(2)
+    fireEvent.click(screen.getAllByRole("button", { name: "Apply my draft" })[1])
+    expect(draftRevision("smp/tunnel-miner")).toBe("rev-1")
   })
 })

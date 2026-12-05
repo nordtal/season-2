@@ -95,7 +95,7 @@ export function Field({
       )}
     >
       <div className="flex min-w-0 items-center gap-1.5">
-        <label htmlFor={fieldId} className="truncate text-label font-medium text-foreground">
+        <label htmlFor={fieldId} className="min-w-0 break-words text-label font-medium text-foreground">
           {label}
         </label>
         {changed ? <DraftDot label={changeLabel} /> : null}

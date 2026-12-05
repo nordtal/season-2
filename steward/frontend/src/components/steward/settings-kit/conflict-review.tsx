@@ -57,6 +57,11 @@ function keyOf(item: ConflictItem): string {
   return `${item.groupId}#${item.path}`
 }
 
+/** Names one decision: a later save by someone else or a newer edit of the draft asks again. */
+function decisionOf(item: ConflictItem): string {
+  return `${item.revision}@${keyOf(item)}=${JSON.stringify(item.draft)}`
+}
+
 function shown(value: Json | undefined): string {
   if (value === undefined || value === null || value === "") return t("steward.settings-kit.conflict-empty")
   if (typeof value === "string") return value
@@ -88,9 +93,8 @@ export function ConflictReview({
   fallbackFocusIds: string[]
 }) {
   const id = useId()
-  // Kept per revision, so a newer save by someone else asks again.
   const [applied, setApplied] = useState<ReadonlySet<string>>(new Set())
-  const decided = (item: ConflictItem) => applied.has(`${item.revision}@${keyOf(item)}`)
+  const decided = (item: ConflictItem) => applied.has(decisionOf(item))
   const contentRef = useRef<HTMLDivElement>(null)
 
   const focusNext = (after: ConflictItem, left: ConflictItem[]) => {
@@ -106,9 +110,7 @@ export function ConflictReview({
 
   /** Rebases the group once none of its drafted settings waits for a decision. */
   const settle = (groupId: GroupId, revision: string, items: ConflictItem[], nowApplied: ReadonlySet<string>) => {
-    const waiting = items.filter(
-      (item) => item.groupId === groupId && !nowApplied.has(`${item.revision}@${keyOf(item)}`),
-    )
+    const waiting = items.filter((item) => item.groupId === groupId && !nowApplied.has(decisionOf(item)))
     if (waiting.length === 0) rebaseDraft(groupId, revision)
   }
 
@@ -120,7 +122,7 @@ export function ConflictReview({
   }
 
   const applyDraft = (item: ConflictItem) => {
-    const nowApplied = new Set(applied).add(`${item.revision}@${keyOf(item)}`)
+    const nowApplied = new Set(applied).add(decisionOf(item))
     setApplied(nowApplied)
     settle(item.groupId, item.revision, conflicts, nowApplied)
     focusNext(item, conflicts)

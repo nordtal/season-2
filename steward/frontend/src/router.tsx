@@ -8,7 +8,7 @@ import { AnnouncementsPage, announcementsSearch } from "@/pages/announcements"
 import { backupsSearch } from "@/pages/backups"
 import { JournalPage, journalSearch } from "@/pages/journal"
 import { NpcDetailPage, NpcsPage, npcsSearch } from "@/pages/npcs"
-import { OperationsHub, RunDetailPage, operationsSearch } from "@/pages/operations-hub"
+import { OperationsHub, RunDetailPage, leaveLegacyTab, operationsSearch } from "@/pages/operations-hub"
 import { OverviewPage, overviewSearch } from "@/pages/overview"
 import { PaymentsPage, paymentsSearch } from "@/pages/payments"
 import { PersonPage, personSearch } from "@/pages/person"
@@ -83,6 +83,7 @@ const routes = [
     path: "/operations",
     component: OperationsHub,
     validateSearch: operationsSearch,
+    beforeLoad: leaveLegacyTab,
   }),
   createRoute({ getParentRoute: () => rootRoute, path: "/runs/$id", component: RunDetailPage }),
   createRoute({

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { useLocation, useParams, useSearch } from "@tanstack/react-router"
+import { redirect, useLocation, useParams, useSearch } from "@tanstack/react-router"
 
 import { PageHead } from "@/components/steward/page-head"
 import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
@@ -37,15 +37,21 @@ const KINDS = [
   "INSTALL",
 ] as const satisfies readonly UpdateKind[]
 
-/** The tab name an older link used for Updates, rewritten to the default tab on arrival. */
-const LEGACY_TABS = { available: "updates" } as const
-
 type OperationsSearch = {
-  tab?: (typeof TABS)[number] | keyof typeof LEGACY_TABS
+  /** `available` only until {@link leaveLegacyTab} sends it on. */
+  tab?: (typeof TABS)[number] | "available"
   kind?: (typeof KINDS)[number]
   google?: string
   field?: string
 } & ListSearch<(typeof ARCHIVE_FILTERS)[number]>
+
+/**
+ * Sends an older `?tab=available` link to the plain hub path, which opens Updates. It drops every other key and the
+ * hash, so a storage field, OAuth result or storage anchor beside it cannot pull the page to Schedule & Storage.
+ */
+export function leaveLegacyTab({ search }: { search: OperationsSearch }) {
+  if (search.tab === "available") throw redirect({ to: "/operations", search: {}, replace: true })
+}
 
 export function operationsSearch(search: Record<string, unknown>): OperationsSearch {
   return {
@@ -68,7 +74,6 @@ export function OperationsHub() {
   const storageRef = useRef<HTMLDivElement>(null)
   const [routeTab, setTab] = useRouteTab(TABS, {
     fallback: "updates",
-    aliases: LEGACY_TABS,
     keep: { runs: ["kind"], backups: ARCHIVE_FILTERS, storage: ["google"] },
     legacyHashes: {
       "backup-settings": { tab: "storage", keepHash: true },

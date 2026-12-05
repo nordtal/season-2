@@ -4,7 +4,7 @@ import { render } from "@testing-library/react"
 import { vi } from "vitest"
 
 import type { Person } from "@/lib/api"
-import { OperationsHub, RunDetailPage, operationsSearch } from "@/pages/operations-hub"
+import { OperationsHub, RunDetailPage, leaveLegacyTab, operationsSearch } from "@/pages/operations-hub"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { configSaved, runSummary } from "@/lib/query-fixtures"
 import { documentOf } from "@/lib/setting-fixtures"
@@ -179,6 +179,7 @@ export function draw(search = "?tab=backups") {
       path: "/operations",
       component: OperationsHub,
       validateSearch: operationsSearch,
+      beforeLoad: leaveLegacyTab,
     }),
     createRoute({ getParentRoute: () => root, path: "/runs/$id", component: nothing }),
   ])

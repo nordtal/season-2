@@ -162,14 +162,16 @@ function Summary() {
       : t("steward.operations.unavailable")
   const storageDetail = capacity
     ? t("steward.backups.storage-of", { used: bytes(Math.max(0, diskTotal - diskUsable)), total: bytes(diskTotal) })
-    : backups.data !== undefined
-      ? t("steward.backups.archives-summary", {
-          count: archives.length,
-          size: bytes(archives.reduce((total, item) => total + item.bytes, 0)),
-        })
-      : backups.isError
-        ? t("steward.backups.storage-unreadable")
-        : undefined
+    : !summary.isPending
+      ? t("steward.backups.storage-unreadable")
+      : backups.data !== undefined
+        ? t("steward.backups.archives-summary", {
+            count: archives.length,
+            size: bytes(archives.reduce((total, item) => total + item.bytes, 0)),
+          })
+        : backups.isError
+          ? t("steward.backups.storage-unreadable")
+          : undefined
 
   const next = schedule.data?.nextBackupAt
   const nextValue = schedule.isError

@@ -24,6 +24,15 @@ describe("BackupsPage - the framed summary", () => {
     await waitFor(() => expect(within(next).getByText("Could not load the schedule.")).toBeTruthy())
   })
 
+  it("gives the reason storage is unavailable ahead of the archive totals", async () => {
+    vi.stubGlobal("fetch", backend({ summary: 500 }))
+    draw()
+
+    const storage = asElement((await screen.findByText("Storage available")).closest("[data-stat-card]"))
+    await waitFor(() => expect(within(storage).getByText("Could not load the storage figures.")).toBeTruthy())
+    expect(within(storage).getByText("Unavailable")).toBeTruthy()
+  })
+
   it("says None when both readings came back without a finished backup", async () => {
     vi.stubGlobal("fetch", backend({ summary: { totalBytes: 0, archiveCount: 0, offsite: "none" }, backups: [] }))
     draw()

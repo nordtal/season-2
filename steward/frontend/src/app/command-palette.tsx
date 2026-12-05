@@ -36,6 +36,7 @@ import {
   parseSettingsQuery,
   rankHits,
   rankValue,
+  recordPath,
   searchValue,
   SETTINGS_FILTERS,
 } from "@/lib/settings-search"
@@ -514,7 +515,7 @@ export function CommandPalette() {
                     keywords={[entryHaystack(hit.entry)]}
                     onSelect={() => {
                       setOpen(false)
-                      openSettingHome(navigate, settingHome(hit.location, hit.entry.path))
+                      openSettingHome(navigate, settingHome(hit.location, recordPath(hit.entry.path)))
                     }}
                     className="min-h-control items-start gap-2.5 py-1.5"
                   >

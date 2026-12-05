@@ -3,6 +3,7 @@ import { PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { useMemo, useState } from "react"
 
 import { FormSection } from "@/components/steward/form-section"
+import { useSelectedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
 import { NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
@@ -23,6 +24,10 @@ export function DiscordAccessSettings({ title, focus }: TopicViewProps) {
   const spoken = networkLang.values.languages
   const tags = useMemo(() => [...new Set([...spoken, ...rows.map((entry) => entry.tag)])], [spoken, rows])
   const [chosen, choose] = useState<string | null>(null)
+  useSelectedRecordAtFocus(access.id, "languages", (position) => {
+    const tag = rows[position]?.tag
+    if (tag !== undefined) choose(tag)
+  })
   const current = chosen !== null && tags.includes(chosen) ? chosen : tags[0]
   const index = rows.findIndex((entry) => entry.tag === current)
   const disabled = !access.writable || access.environmentOverridden("languages")

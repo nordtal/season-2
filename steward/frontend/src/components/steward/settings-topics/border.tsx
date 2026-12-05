@@ -10,6 +10,7 @@ import {
   type LiveDraft,
 } from "@/components/steward/game-groups/border-editor"
 import { AddPicker } from "@/components/steward/game-groups/parts"
+import { useSelectedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
 import { AreaPlanEditor, starterCorners } from "@/components/steward/settings-kit/area-plan-editor"
 import { NumberSetting, SwitchSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import {
@@ -69,6 +70,10 @@ function Border({
   const [chosen, choose] = useState<string | null>(null)
   const [selection, select] = useState<PlanSelection>(null)
   const [liveDraft, setLiveDraft] = useState<LiveDraft | null>(null)
+  useSelectedRecordAtFocus(walls.id, "worlds", (index) => {
+    const named = worlds[index]?.world
+    if (named !== undefined) choose(named)
+  })
   const at = Math.max(
     worlds.findIndex((world) => world.world === (chosen ?? worlds[0]?.world)),
     0,

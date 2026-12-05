@@ -5,6 +5,7 @@ import { locationOf } from "@/lib/setting-fixtures"
 import {
   parseSettingsQuery,
   placesOf,
+  recordPath,
   indexSettings,
   rankValue,
   searchValue,
@@ -87,6 +88,13 @@ describe("entryHaystack / matchesQuery", () => {
   })
 })
 
+describe("recordPath", () => {
+  it("names the first record of each list above a field", () => {
+    expect(recordPath("milestones.*.objectives.*.key")).toBe("milestones.0.objectives.0.key")
+    expect(recordPath("border-centre.x")).toBe("border-centre.x")
+  })
+})
+
 describe("placesOf", () => {
   it("leaves out a place that only repeats the one before it", () => {
     expect(placesOf(["Hunger Games", "Hunger Games", "Lobby"])).toEqual(["Hunger Games", "Lobby"])
@@ -123,6 +131,34 @@ describe("searchAcross", () => {
       ["border-centre.x", ["Border centre"]],
       ["border-centre.z", ["Border centre"]],
     ])
+  })
+
+  it("finds the fields of a list's records by their label, under the list that holds them", () => {
+    const hits = searchAcross([locationOf("smp/wheel")], "draw weight")
+    expect(hits.map((hit) => [hit.entry.path, hit.entry.label, hit.entry.trail])).toEqual([
+      ["wheel-prizes.*.weight", "Draw weight", ["Wheel prizes"]],
+    ])
+  })
+
+  it("finds a record field by a value one of its records holds and by the help of the field", () => {
+    const held = locationOf("smp/wheel", {
+      "wheel-prizes": [{ item: "minecraft:diamond", amount: 1, weight: 7, data: "", structure: "" }],
+    })
+    expect(searchAcross([held], "minecraft:diamond").map((hit) => hit.entry.path)).toContain("wheel-prizes.*.item")
+    expect(searchAcross([held], "larger share").map((hit) => hit.entry.path)).toEqual(["wheel-prizes.*.weight"])
+  })
+
+  it("names the lists above a field of a record nested in a record", () => {
+    const hits = searchAcross([locationOf("smp/milestones")], "objectives.*.key")
+    expect(hits.map((hit) => [hit.entry.path, hit.entry.trail])).toEqual([
+      ["milestones.*.objectives.*.key", ["Milestones", "Objectives"]],
+    ])
+  })
+
+  it("leaves a record field out of the changed and environment filters, as its list is the one that changed", () => {
+    const held = locationOf("smp/wheel", { "wheel-prizes": [] }, ["wheel-prizes"])
+    expect(indexSettings([held], { changedOnly: true }).map((hit) => hit.entry.path)).toEqual([])
+    expect(indexSettings([held], { envOnly: true }).map((hit) => hit.entry.path)).toEqual(["wheel-prizes"])
   })
 
   it("skips a group the static index does not know", () => {

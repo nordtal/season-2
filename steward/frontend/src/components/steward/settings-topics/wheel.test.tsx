@@ -35,6 +35,17 @@ describe("the Wheel topic", { timeout: 15_000 }, () => {
     expect(screen.getByText("99.9%")).toBeTruthy()
   })
 
+  it("selects the prize a jump to one of its fields names and focuses that field", async () => {
+    backend({
+      held: { "smp/wheel": { "wheel-prizes": [prize("minecraft:diamond", 3), prize("minecraft:emerald", 5)] } },
+    })
+    draw(<WheelSettings title="Wheel" focus="smp/wheel:wheel-prizes.1.weight" />)
+
+    const second = await screen.findByRole("option", { name: /Emerald/ })
+    await waitFor(() => expect(second.getAttribute("aria-selected")).toBe("true"))
+    await waitFor(() => expect(document.activeElement?.id).toBe("smp/wheel:wheel-prizes.1.weight"))
+  })
+
   it("imports a prize from the game with its in-game name and saves its data", async () => {
     const data = await itemData(
       stack("minecraft:emerald", { "minecraft:custom_name": compound({ text: text("Lucky Coin") }) }),

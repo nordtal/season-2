@@ -408,6 +408,19 @@ describe("CommandPalette - finding a setting", () => {
     })
   })
 
+  it("selecting the hit of a record's field opens the first record's field", async () => {
+    oneGroup(locationOf("smp/wheel"))
+
+    await search("draw weight")
+    fireEvent.click(await screen.findByText("Draw weight"))
+
+    expect(navigateSpy).toHaveBeenCalledWith({
+      to: "/services/$name",
+      params: { name: "smp" },
+      search: { tab: "settings", file: "topic:wheel", field: "smp/wheel:wheel-prizes.0.weight" },
+    })
+  })
+
   it("selecting an NPC setting hit opens dialogue defaults at that field", async () => {
     oneGroup(locationOf("network/npc-dialogue"))
 

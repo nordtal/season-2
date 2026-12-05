@@ -127,6 +127,10 @@ public interface DatabaseMessages {
         @Shown(Display.STEWARD)
         MessageRef stackChanged();
 
+        @Name("Live removal unavailable")
+        @Shown(Display.STEWARD)
+        MessageRef liveRemovalUnavailable();
+
         @Name("Not editable")
         @Shown(Display.STEWARD)
         MessageRef notEditable();

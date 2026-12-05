@@ -12,6 +12,7 @@ export function PageHead({
   back,
   actions,
   tabs,
+  details,
   className,
   ref,
 }: {
@@ -21,6 +22,7 @@ export function PageHead({
   back?: ReactNode
   actions?: ReactNode
   tabs?: ReactNode
+  details?: ReactNode
   className?: string
   ref?: Ref<HTMLElement>
 }) {
@@ -77,6 +79,7 @@ export function PageHead({
         </div>
         {actions ? <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
+      {details}
       {tabs ? (
         <div className="relative -mb-px min-w-0">
           <div ref={tabsRef} onScroll={updateFade} className="flex min-w-0 items-center overflow-x-auto">

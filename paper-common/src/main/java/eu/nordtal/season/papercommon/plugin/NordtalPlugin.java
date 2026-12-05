@@ -29,6 +29,7 @@ import eu.nordtal.season.database.inbox.ServerRefusal;
 import eu.nordtal.season.database.inbox.SettingsChange;
 import eu.nordtal.season.database.message.MessageOverrideStore;
 import eu.nordtal.season.database.mode.ModeStateStore;
+import eu.nordtal.season.database.mode.ModeStateStore.Captured;
 import eu.nordtal.season.database.mode.ModeStateStore.Container;
 import eu.nordtal.season.database.mode.ModeStateStore.Mode;
 import eu.nordtal.season.database.notify.SignalHub;
@@ -487,22 +488,12 @@ public abstract class NordtalPlugin extends JavaPlugin {
     }
 
     /** Stores a copy of the state a player here holds, so Steward shows it as it is. */
-    protected final Answer storeModeState(final PlayerId player) {
-        modeStates.storeHeld(player);
-        return Answer.done(Sent.of(Replies.STATE_STORED));
-    }
-
-    /** Removes the stack Steward showed, if the slot of the state a player here holds still has it. */
-    protected final Answer removeStack(
-            final PlayerId player,
-            final Mode mode,
-            final Container container,
-            final int slot,
-            final String item,
-            final int amount) {
-        return modeStates.remove(player, mode, container, slot, item, amount)
-                ? Answer.done(Sent.of(Replies.STACK_REMOVED))
-                : Answer.refused(ServerRefusal.STACK_CHANGED.with());
+    protected final Answer storeModeState(
+            final PlayerId player, final @Nullable Mode expected, final Function<Captured, ?> answer) {
+        return modeStates
+                .storeHeld(player, expected)
+                .<Answer>map(receipt -> new Answer.Done(Sent.of(Replies.STATE_STORED), answer.apply(receipt)))
+                .orElseGet(() -> Answer.refused(ServerRefusal.NOT_HERE.with()));
     }
 
     /** Opens an editor of a player's Survival inventory or ender chest for an admin on this server. */
@@ -571,7 +562,7 @@ public abstract class NordtalPlugin extends JavaPlugin {
     /** Returns the outcome of an answer in an inbox: its status and a refusal. A failure's words go to the log. */
     private Outcome outcome(final Answer answer) {
         return switch (answer) {
-            case Answer.Done done -> Outcome.done(null);
+            case Answer.Done done -> Outcome.done(done.receipt());
             case Answer.Open open -> Outcome.open();
             case Answer.Refused refused -> Outcome.refused(refused.refusal());
             case Answer.Failed failed -> {

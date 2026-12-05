@@ -93,7 +93,7 @@ final class JdbiAccessDirectory implements AccessDirectory {
     @Override
     public Locale language(final DiscordId discordId) {
         Objects.requireNonNull(discordId, "discordId");
-        return Locales.parse(dao.languageOf(discordId).orElse(null));
+        return Locales.personal(dao.languageOf(discordId).orElse(null)).language();
     }
 
     @Override
@@ -239,7 +239,11 @@ final class JdbiAccessDirectory implements AccessDirectory {
 
     @Override
     public int revokeAccess(final DiscordId discordId) {
-        return dao.revokeAccess(Objects.requireNonNull(discordId, "discordId"));
+        Objects.requireNonNull(discordId, "discordId");
+        return jdbi.inTransaction(handle -> {
+            final AccessDao writes = handle.attach(AccessDao.class);
+            return writes.lockGrantOwner(discordId).isPresent() ? writes.revokeAccess(discordId) : 0;
+        });
     }
 
     private static final String UNIQUE_VIOLATION_SQLSTATE = "23505";

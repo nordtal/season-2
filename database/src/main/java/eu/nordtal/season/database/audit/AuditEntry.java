@@ -23,4 +23,5 @@ public record AuditEntry(
         Actor actor,
         @Nullable DiscordId subject,
         @Nullable UUID mcUuid,
-        MessageRef line) {}
+        MessageRef line,
+        @Nullable UUID inventoryRemoval) {}

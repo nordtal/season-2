@@ -93,7 +93,7 @@ public enum Topic {
                         Channel.ALERT,
                         Channel.NPC,
                         Channel.IDENTITY);
-            case PEOPLE -> Set.of(Channel.ADMIN, Channel.PAYMENT, Channel.IDENTITY, Channel.BOT);
+            case PEOPLE -> Set.of(Channel.ADMIN, Channel.PAYMENT, Channel.IDENTITY, Channel.BOT, Channel.SEASON);
             case SEASON, SERVICES -> Set.of(Channel.SEASON, Channel.UPDATE);
             case GAMES -> Set.of(Channel.SMP, Channel.HUNGER_GAMES, Channel.SERVER);
             case SETTINGS -> Set.of(Channel.SETTINGS, Channel.SETTING_META);

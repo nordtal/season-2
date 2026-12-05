@@ -2,6 +2,7 @@ package eu.nordtal.season.steward.access;
 
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
+import eu.nordtal.season.database.access.Grants;
 import eu.nordtal.season.database.inbox.BotRequest;
 import eu.nordtal.season.database.inbox.Request;
 import eu.nordtal.season.database.inbox.Schedule;
@@ -44,6 +45,16 @@ public final class AccessApi {
     public AccessApi(final Data data, final Function<Context, DiscordAuth.Account> accounts) {
         this.data = data;
         this.accounts = accounts;
+    }
+
+    /** Reads the window a grant would append. */
+    public void grantPreview(final Context ctx) {
+        final DiscordId person = discordId(ctx.pathParam("id"));
+        final int days = ctx.queryParamAsClass("days", Integer.class).get();
+        if (days < 1 || days > MOST_DAYS) {
+            throw new RequestRefused(400, ANSWER.grantDays(MOST_DAYS));
+        }
+        ctx.json(Grants.preview(data.dataSource(), person, days));
     }
 
     /** {@code POST /api/access/grant} with {@code {discordId, days}}. */

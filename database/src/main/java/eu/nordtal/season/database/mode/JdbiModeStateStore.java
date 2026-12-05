@@ -2,6 +2,7 @@ package eu.nordtal.season.database.mode;
 
 import eu.nordtal.season.common.id.PlayerId;
 import eu.nordtal.season.database.Jdbis;
+import eu.nordtal.season.database.online.OnlineRoster;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -9,10 +10,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.UUID;
 import javax.sql.DataSource;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
 import org.jdbi.v3.core.statement.PreparedBatch;
+import org.jdbi.v3.core.transaction.TransactionIsolationLevel;
+import org.jspecify.annotations.Nullable;
 
 /** Implements {@link ModeStateStore} with JDBI. */
 final class JdbiModeStateStore implements ModeStateStore {
@@ -29,6 +33,7 @@ final class JdbiModeStateStore implements ModeStateStore {
     public Optional<State> swap(
             final String server, final PlayerId player, final Mode left, final State leaving, final Mode entered) {
         return jdbi.inTransaction(handle -> {
+            lockPlayer(handle, player);
             store(handle, server, player, left, leaving, Status.STORED);
             final Optional<State> back = read(handle, server, player, entered, true);
             // The empty state of a mode never left is the server's too, so Steward shows it as held.
@@ -47,6 +52,7 @@ final class JdbiModeStateStore implements ModeStateStore {
     @Override
     public void leave(final String server, final PlayerId player, final Mode held, final State state) {
         jdbi.useTransaction(handle -> {
+            lockPlayer(handle, player);
             handle.createUpdate("""
                             UPDATE game_mode_state SET status = 'STORED'
                             WHERE server = :server AND player_uuid = :player AND mode <> :mode
@@ -61,22 +67,43 @@ final class JdbiModeStateStore implements ModeStateStore {
 
     @Override
     public Optional<Held> arrive(final String server, final PlayerId player) {
-        return jdbi.inTransaction(handle -> handle.createQuery("""
+        return jdbi.inTransaction(handle -> {
+            lockPlayer(handle, player);
+            return handle.createQuery("""
                         UPDATE game_mode_state SET status = 'HELD'
                         WHERE server = :server AND player_uuid = :player AND status = 'AWAY'
                         RETURNING mode""")
-                .bind("server", server)
-                .bind("player", player)
-                .mapTo(String.class)
-                .findOne()
-                .map(Mode::valueOf)
-                .map(mode ->
-                        new Held(mode, read(handle, server, player, mode, false).orElseThrow())));
+                    .bind("server", server)
+                    .bind("player", player)
+                    .mapTo(String.class)
+                    .findOne()
+                    .map(Mode::valueOf)
+                    .map(mode -> new Held(
+                            mode, read(handle, server, player, mode, false).orElseThrow()));
+        });
+    }
+
+    @Override
+    public Optional<Captured> capture(final String server, final PlayerId player, final Mode held, final State state) {
+        return copy(server, player, held, state, true);
     }
 
     @Override
     public boolean copy(final String server, final PlayerId player, final Mode held, final State state) {
+        return copy(server, player, held, state, false).isPresent();
+    }
+
+    private Optional<Captured> copy(
+            final String server, final PlayerId player, final Mode held, final State state, final boolean refresh) {
         return jdbi.inTransaction(handle -> {
+            lockPlayer(handle, player);
+            if (refresh
+                    && presence(handle, player)
+                            .map(Presence::server)
+                            .filter(server::equals)
+                            .isEmpty()) {
+                return Optional.empty();
+            }
             final boolean holds = handle.createQuery("""
                             SELECT status FROM game_mode_state
                             WHERE server = :server AND player_uuid = :player AND mode = :mode AND status = 'HELD'
@@ -87,18 +114,61 @@ final class JdbiModeStateStore implements ModeStateStore {
                     .mapTo(String.class)
                     .findOne()
                     .isPresent();
-            if (holds) {
-                store(handle, server, player, held, state, Status.HELD);
+            if (!holds && !(refresh && firstCapture(handle, server, player))) {
+                return Optional.empty();
             }
-            return holds;
+            store(handle, server, player, held, state, Status.HELD);
+            return handle.createQuery("""
+                            SELECT inventory_revision, saved FROM game_mode_state
+                            WHERE server = :server AND player_uuid = :player AND mode = :mode
+                            """)
+                    .bind("server", server)
+                    .bind("player", player)
+                    .bind("mode", held.name())
+                    .map((row, context) -> new Captured(
+                            held,
+                            row.getObject("inventory_revision", UUID.class),
+                            row.getTimestamp("saved").toInstant()))
+                    .findOne();
         });
+    }
+
+    record Presence(@Nullable String server) {}
+
+    static Optional<Presence> presence(final Handle handle, final PlayerId player) {
+        return handle.createQuery("""
+                        SELECT subject FROM online_player
+                        WHERE mc_uuid = :player AND updated >= statement_timestamp() - make_interval(secs => :fresh)
+                        """)
+                .bind("player", player)
+                .bind("fresh", OnlineRoster.STALE_AFTER.toSeconds())
+                .map((row, context) -> new Presence(row.getString("subject")))
+                .findOne();
+    }
+
+    /** A player who has never had a snapshot here can still be inspected via the observed holder. */
+    private static boolean firstCapture(final Handle handle, final String server, final PlayerId player) {
+        return handle.createQuery("""
+                        SELECT NOT EXISTS (
+                            SELECT 1 FROM game_mode_state
+                            WHERE player_uuid = :player AND (server = :server OR status = 'HELD')
+                        )
+                        """)
+                .bind("player", player)
+                .bind("server", server)
+                .mapTo(Boolean.class)
+                .one();
     }
 
     @Override
     public List<Stored> states(final PlayerId player) {
-        return jdbi.inTransaction(handle -> handle
+        return jdbi.inTransaction(TransactionIsolationLevel.REPEATABLE_READ, handle -> states(handle, player));
+    }
+
+    static List<Stored> states(final Handle handle, final PlayerId player) {
+        return handle
                 .createQuery("""
-                        SELECT server, mode, status, saved FROM game_mode_state
+                        SELECT server, mode, status, saved, inventory_revision FROM game_mode_state
                         WHERE player_uuid = :player ORDER BY server, mode""")
                 .bind("player", player)
                 .map((row, context) -> new Stored(
@@ -106,7 +176,8 @@ final class JdbiModeStateStore implements ModeStateStore {
                         Mode.valueOf(row.getString("mode")),
                         Status.valueOf(row.getString("status")),
                         EMPTY,
-                        row.getTimestamp("saved").toInstant()))
+                        row.getTimestamp("saved").toInstant(),
+                        row.getObject("inventory_revision", UUID.class)))
                 .list()
                 .stream()
                 .map(row -> new Stored(
@@ -114,45 +185,9 @@ final class JdbiModeStateStore implements ModeStateStore {
                         row.mode(),
                         row.status(),
                         read(handle, row.server(), player, row.mode(), false).orElseThrow(),
-                        row.saved()))
-                .toList());
-    }
-
-    @Override
-    public Removal remove(
-            final String server,
-            final PlayerId player,
-            final Mode mode,
-            final Container container,
-            final int slot,
-            final String item,
-            final int amount) {
-        return jdbi.inTransaction(handle -> {
-            final Optional<Status> status = lock(handle, server, player, mode);
-            if (status.isEmpty()) {
-                return Removal.CHANGED;
-            }
-            if (status.get() == Status.HELD) {
-                return Removal.HELD;
-            }
-            final int removed = handle.createUpdate("""
-                            DELETE FROM game_mode_state_item
-                            WHERE server = :server AND player_uuid = :player AND mode = :mode
-                              AND container = :container AND slot = :slot AND item = :item AND amount = :amount""")
-                    .bind("server", server)
-                    .bind("player", player)
-                    .bind("mode", mode.name())
-                    .bind("container", container.name())
-                    .bind("slot", slot)
-                    .bind("item", item)
-                    .bind("amount", amount)
-                    .execute();
-            if (removed == 0) {
-                return Removal.CHANGED;
-            }
-            touch(handle, server, player, mode);
-            return Removal.REMOVED;
-        });
+                        row.saved(),
+                        row.revision()))
+                .toList();
     }
 
     @Override
@@ -163,6 +198,7 @@ final class JdbiModeStateStore implements ModeStateStore {
             final Container container,
             final List<SlotChange> changes) {
         return jdbi.inTransaction(handle -> {
+            lockPlayer(handle, player);
             final Set<Integer> refused = new TreeSet<>();
             final Optional<Status> status = lock(handle, server, player, mode);
             if (status.isEmpty() || status.get() == Status.HELD) {
@@ -247,7 +283,14 @@ final class JdbiModeStateStore implements ModeStateStore {
                 .map(Status::valueOf);
     }
 
-    private static void touch(final Handle handle, final String server, final PlayerId player, final Mode mode) {
+    static void lockPlayer(final Handle handle, final PlayerId player) {
+        handle.createQuery("SELECT lock_inventory_player(:player) IS NULL")
+                .bind("player", player)
+                .mapTo(Boolean.class)
+                .one();
+    }
+
+    static void touch(final Handle handle, final String server, final PlayerId player, final Mode mode) {
         handle.createUpdate("""
                         UPDATE game_mode_state SET saved = now()
                         WHERE server = :server AND player_uuid = :player AND mode = :mode""")

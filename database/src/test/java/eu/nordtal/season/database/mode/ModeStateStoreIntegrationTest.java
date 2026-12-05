@@ -12,7 +12,6 @@ import eu.nordtal.season.database.TestDatabase;
 import eu.nordtal.season.database.mode.ModeStateStore.Container;
 import eu.nordtal.season.database.mode.ModeStateStore.Held;
 import eu.nordtal.season.database.mode.ModeStateStore.Mode;
-import eu.nordtal.season.database.mode.ModeStateStore.Removal;
 import eu.nordtal.season.database.mode.ModeStateStore.SlotChange;
 import eu.nordtal.season.database.mode.ModeStateStore.Stack;
 import eu.nordtal.season.database.mode.ModeStateStore.State;
@@ -144,38 +143,6 @@ class ModeStateStoreIntegrationTest {
         assertEquals(
                 List.of("minecraft:tnt"),
                 copied.state().stacks().stream().map(Stack::item).toList());
-    }
-
-    @Test
-    void stewardRemovesAStackShownOnlyFromAStateNoServerHolds() {
-        final TestDatabase database = TestDatabase.fresh();
-        final ModeStateStore smp = ModeStateStore.using(database.dataSourceAs(DatabaseRole.SMP));
-        final ModeStateStore steward = ModeStateStore.using(database.dataSourceAs(DatabaseRole.STEWARD));
-        smp.swap("smp", PLAYER, Mode.SURVIVAL, SURVIVAL, Mode.CREATIVE);
-
-        assertEquals(
-                Removal.CHANGED,
-                steward.remove("smp", PLAYER, Mode.SURVIVAL, Container.INVENTORY, 0, "minecraft:oak_log", 11));
-        assertEquals(
-                Removal.HELD,
-                steward.remove("smp", PLAYER, Mode.CREATIVE, Container.INVENTORY, 0, "minecraft:oak_log", 12));
-        assertEquals(
-                Removal.CHANGED,
-                steward.remove("lobby", PLAYER, Mode.SURVIVAL, Container.INVENTORY, 0, "minecraft:oak_log", 12));
-        assertEquals(
-                Removal.REMOVED,
-                steward.remove("smp", PLAYER, Mode.SURVIVAL, Container.INVENTORY, 0, "minecraft:oak_log", 12));
-
-        final State back = smp.swap("smp", PLAYER, Mode.CREATIVE, new State(0, 0f, List.of()), Mode.SURVIVAL)
-                .orElseThrow();
-        assertEquals(
-                List.of("minecraft:diamond", "minecraft:shield"),
-                back.stacks().stream().map(Stack::item).toList());
-        smp.leave("smp", PLAYER, Mode.SURVIVAL, back);
-        assertEquals(
-                Removal.REMOVED,
-                steward.remove("smp", PLAYER, Mode.SURVIVAL, Container.ENDER_CHEST, 26, "minecraft:diamond", 64),
-                "a state away is the database's");
     }
 
     @Test

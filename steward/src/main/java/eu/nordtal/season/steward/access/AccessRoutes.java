@@ -26,6 +26,7 @@ public final class AccessRoutes {
         cfg.routes.get("/api/journal", roster::journal, Gate.KEY_HELD);
 
         // Each route writes one request into the bot's inbox, and the bot carries it out; see AccessApi.
+        cfg.routes.get("/api/people/{id}/grant-preview", access::grantPreview, Gate.KEY_HELD);
         cfg.routes.post("/api/access/grant", access::grant, Gate.KEY_FRESH, Unjournaled.IN_THE_CHANGE);
         cfg.routes.post("/api/access/revoke", access::revoke, Gate.KEY_FRESH, Unjournaled.IN_THE_CHANGE);
         cfg.routes.post("/api/access/unlink", access::unlink, Gate.KEY_FRESH, Unjournaled.IN_THE_CHANGE);

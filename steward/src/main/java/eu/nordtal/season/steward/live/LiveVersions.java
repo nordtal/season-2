@@ -1,7 +1,9 @@
 package eu.nordtal.season.steward.live;
 
+import java.time.Instant;
 import javax.sql.DataSource;
 import org.jdbi.v3.core.Jdbi;
+import org.jspecify.annotations.Nullable;
 
 /** Lightweight version queries for {@link LiveFeed} topics, reading row counts and {@code xmin} watermarks. */
 public final class LiveVersions {
@@ -34,6 +36,16 @@ public final class LiveVersions {
                     || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM online_player)
                     || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM player_last_seen)
                 """);
+    }
+
+    /** Returns the next access start or expiry that can change the roster. */
+    public @Nullable Instant nextAccessBoundary() {
+        return jdbi.withHandle(
+                handle -> handle.createQuery("""
+                        SELECT min(boundary) FROM access_grant
+                        CROSS JOIN LATERAL (VALUES (valid_from), (valid_until)) dates(boundary)
+                        WHERE revoked IS NULL AND boundary > now()
+                        """).mapTo(Instant.class).findOne().orElse(null));
     }
 
     /** Returns a version token that changes when any NPC row changes. */

@@ -180,7 +180,8 @@ class RosterIntegrationTest {
         grant(id, "-1 hours", "+47 hours", false);
 
         final Person listed = directory
-                .peoplePage(new PeopleQuery(null, false, false, false, null, PeopleQuery.Sort.SEEN, true, null, 10))
+                .peoplePage(new PeopleQuery(
+                        null, PeopleQuery.AccessFilter.ALL, false, false, null, PeopleQuery.Sort.SEEN, true, null, 10))
                 .items()
                 .getFirst();
         final Person detail = directory.personOf(id).orElseThrow();
@@ -205,14 +206,30 @@ class RosterIntegrationTest {
         person(DiscordId.of(CAROL));
         grant(DiscordId.of(CAROL), "-2 days", "+5 days", true);
 
-        final var first = directory.peoplePage(
-                new PeopleQuery(null, false, false, false, null, PeopleQuery.Sort.ACCESS, false, null, 1));
+        final var first = directory.peoplePage(new PeopleQuery(
+                null, PeopleQuery.AccessFilter.ALL, false, false, null, PeopleQuery.Sort.ACCESS, false, null, 1));
         assertEquals(List.of(CAROL), ids(first.items()));
-        final var second = directory.peoplePage(
-                new PeopleQuery(null, false, false, false, null, PeopleQuery.Sort.ACCESS, false, first.next(), 1));
+        final var second = directory.peoplePage(new PeopleQuery(
+                null,
+                PeopleQuery.AccessFilter.ALL,
+                false,
+                false,
+                null,
+                PeopleQuery.Sort.ACCESS,
+                false,
+                first.next(),
+                1));
         assertEquals(List.of(ALICE), ids(second.items()));
-        final var third = directory.peoplePage(
-                new PeopleQuery(null, false, false, false, null, PeopleQuery.Sort.ACCESS, false, second.next(), 1));
+        final var third = directory.peoplePage(new PeopleQuery(
+                null,
+                PeopleQuery.AccessFilter.ALL,
+                false,
+                false,
+                null,
+                PeopleQuery.Sort.ACCESS,
+                false,
+                second.next(),
+                1));
         assertEquals(List.of(BOB), ids(third.items()));
         assertNull(third.next());
     }

@@ -79,7 +79,8 @@ describe("PersonPage - one person on an address of their own", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Ally" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Back to users" }).getAttribute("href")).toBe("/users")
     expect(await screen.findByText("AliceMC")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Copy Discord ID" }).textContent).toContain(ALLY)
+    expect(screen.getByRole("button", { name: "Copy Discord ID" })).toBeTruthy()
+    expect(screen.getByText("Chosen in Discord")).toBeTruthy()
     expect(screen.getByText("Language")).toBeTruthy()
     expect(screen.getByText("English")).toBeTruthy()
     expect(screen.getByText("Region")).toBeTruthy()
@@ -174,15 +175,27 @@ describe("PersonPage - one person on an address of their own", () => {
     expect(screen.getByText("99aabbcc…")).toBeTruthy()
   })
 
-  it("shows item metadata in a detail popover before removing a stack and supports on-demand refresh", async () => {
+  it("inspects item metadata without changing it and confirms a stored removal", async () => {
     const removed: unknown[] = []
-    const refreshed: string[] = []
+    const frostbite = {
+      container: "ENDER_CHEST",
+      slot: 3,
+      fingerprint: "test-fingerprint",
+      item: "minecraft:netherite_sword",
+      amount: 1,
+      displayName: "Frostbite",
+      enchantments: [{ id: "minecraft:sharpness", level: 5 }],
+      lore: ["Arena Champion"],
+      damage: 420,
+      maxDamage: 2031,
+      contentsCount: undefined,
+    }
     vi.stubGlobal(
       "fetch",
       backend({
         inventories: () => ({
           linked: true,
-          online: "smp",
+          binding: "test-binding",
           states: [
             {
               server: "smp",
@@ -192,25 +205,21 @@ describe("PersonPage - one person on an address of their own", () => {
               progress: 0.5,
               saved: "2026-10-20T09:00:00Z",
               editable: true,
-              stacks: [
-                {
-                  container: "ENDER_CHEST",
-                  slot: 3,
-                  item: "minecraft:netherite_sword",
-                  amount: 1,
-                  displayName: "Frostbite",
-                  enchantments: [{ id: "minecraft:sharpness", level: 5 }],
-                  lore: ["Arena Champion"],
-                  damage: 420,
-                  maxDamage: 2031,
-                  contentsCount: undefined,
-                },
-              ],
+              revision: "test-revision",
+              stacks: [frostbite],
             },
           ],
         }),
-        refreshInventories: (id) => refreshed.push(id),
-        removeStack: (_url, body) => removed.push(body),
+        removeStack: (_url, body) => {
+          removed.push(body)
+          return {
+            entry: "11111111-2222-4333-8444-555555555555",
+            server: "smp",
+            mode: "SURVIVAL",
+            stack: frostbite,
+            settled: "2026-10-25T00:00:00Z",
+          }
+        },
       }),
     )
     draw(<PersonPage />, `/users/${ALLY}`)
@@ -218,13 +227,10 @@ describe("PersonPage - one person on an address of their own", () => {
     await screen.findByRole("heading", { level: 1, name: "Ally" })
     openTab(/^inventories$/i)
 
-    expect(await screen.findByText("stored")).toBeTruthy()
-    expect(screen.getByText("Level 7")).toBeTruthy()
+    expect(await screen.findByText(/Last saved/)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Refresh from server" })).toBeNull()
 
-    fireEvent.click(screen.getByRole("button", { name: "Refresh from server" }))
-    await vi.waitFor(() => expect(refreshed).toEqual([ALLY]))
-
-    fireEvent.click(screen.getByRole("button", { name: "1 × Frostbite" }))
+    fireEvent.click(screen.getByRole("button", { name: "Frostbite, 1, Ender chest, slot 3" }))
     const popover = await screen.findByRole("dialog")
     expect(within(popover).getByText("Frostbite")).toBeTruthy()
     expect(within(popover).getByText("minecraft:netherite_sword")).toBeTruthy()
@@ -232,10 +238,11 @@ describe("PersonPage - one person on an address of their own", () => {
     expect(within(popover).getByText("Arena Champion")).toBeTruthy()
     expect(within(popover).getByText("Durability 1,611 / 2,031")).toBeTruthy()
 
+    expect(removed).toEqual([])
     fireEvent.click(within(popover).getByRole("button", { name: "Remove stack" }))
     const confirm = await screen.findByRole("alertdialog")
     expect(within(confirm).getByText("Remove 1 × Frostbite?")).toBeTruthy()
-    expect(within(confirm).getByText("This permanently deletes the stack from the SMP inventory.")).toBeTruthy()
+    expect(within(confirm).getByText(/The stack leaves the stored Survival state on SMP\./)).toBeTruthy()
     fireEvent.click(within(confirm).getByRole("button", { name: "Remove stack" }))
 
     await vi.waitFor(() =>
@@ -245,8 +252,10 @@ describe("PersonPage - one person on an address of their own", () => {
           mode: "SURVIVAL",
           container: "ENDER_CHEST",
           slot: 3,
-          item: "minecraft:netherite_sword",
-          amount: 1,
+          operation: expect.any(String),
+          binding: "test-binding",
+          revision: "test-revision",
+          fingerprint: "test-fingerprint",
         },
       ]),
     )
@@ -322,22 +331,16 @@ describe("PersonPage - one person on an address of their own", () => {
     )
     draw(<PersonPage />, `/users/${ALLY}?tab=inventories`)
 
-    expect(await screen.findByText("Level 12")).toBeTruthy()
-    expect(screen.getByText("held by SMP")).toBeTruthy()
+    expect(await screen.findByText(/Last saved/)).toBeTruthy()
+    expect(screen.getByText("SMP")).toBeTruthy()
     expect(screen.getByText("NS")).toBeTruthy()
 
-    const detailsToggle = screen.getByRole("button", { name: "Details" })
-    expect(detailsToggle.getAttribute("aria-expanded")).toBe("false")
-
-    expect(document.getElementById("person-stats-grid")?.hidden).toBe(true)
-    fireEvent.click(detailsToggle)
-    expect(document.getElementById("person-stats-grid")?.hidden).toBe(false)
-    fireEvent.click(detailsToggle)
+    expect(screen.getByText("Language")).toBeTruthy()
 
     const item = screen.getByRole("button", { name: /minecraft:netherite_sword/i })
     const filter = screen.getByRole("searchbox", { name: "Filter items" })
     fireEvent.change(filter, { target: { value: "DIAMOND" } })
-    expect(item.className).toContain("opacity-35")
+    expect(item.className).toContain("opacity-60")
     fireEvent.change(filter, { target: { value: "netherite sword" } })
     expect(item.className).toContain("border-primary")
 

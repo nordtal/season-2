@@ -59,7 +59,7 @@ describe("AccessPage - the whole row opens the person's page", () => {
 
     const cell = assertElement(badges(await rowFor("boss")).firstElementChild, "the person's cell")
     const parts = [...cell.children].map((part) => part.textContent)
-    expect(parts.at(-2)).toContain("Admin")
+    expect(within(cell).getByLabelText("Admin")).toBeTruthy()
     expect(parts.at(-1)).toBe("Last seenNever")
   })
 })

@@ -19,10 +19,34 @@ interface PersonDao {
                            AND grant_row.valid_until > now()) AS valid_until,
                        bool_or(grant_row.revoked IS NULL
                            AND grant_row.valid_from <= now()
-                           AND grant_row.valid_until > now()) AS access_active
+                           AND grant_row.valid_until > now()) AS access_active,
+                       min(grant_row.valid_from) FILTER (WHERE grant_row.revoked IS NULL
+                           AND grant_row.valid_from > now()) AS starts_at,
+                       max(least(grant_row.valid_until, grant_row.revoked)) FILTER (
+                           WHERE grant_row.revoked IS NOT NULL) AS revoked_at,
+                       max(grant_row.valid_until) FILTER (WHERE grant_row.revoked IS NULL
+                           AND grant_row.valid_until <= now()) AS expired_at
                 FROM access_grant grant_row
                 WHERE grant_row.discord_id = usr.discord_id
                 ) access ON true
+                CROSS JOIN LATERAL (
+                    SELECT CASE
+                        WHEN access.access_active THEN 4
+                        WHEN access.starts_at IS NOT NULL THEN 3
+                        WHEN access.revoked_at IS NOT NULL AND
+                            (access.expired_at IS NULL OR access.revoked_at >= access.expired_at) THEN 2
+                        WHEN access.expired_at IS NOT NULL THEN 1
+                        ELSE 0
+                    END AS rank
+                ) entitlement
+                CROSS JOIN LATERAL (
+                    SELECT CASE entitlement.rank
+                        WHEN 4 THEN access.valid_until
+                        WHEN 3 THEN access.starts_at
+                        WHEN 2 THEN access.revoked_at
+                        WHEN 1 THEN access.expired_at
+                    END AS at
+                ) entitlement_date
             """;
 
     /** The columns and joins of a {@link Person}, shared so the two queries cannot differ. */
@@ -39,6 +63,8 @@ interface PersonDao {
                    link.linked,
                    access.access_until,
                    access.valid_until,
+                   entitlement.rank AS access_rank,
+                   entitlement_date.at AS access_at,
                    coalesce(access.access_active, false) AS access_active,
                    usr.discord_username,
                    usr.discord_username_updated,

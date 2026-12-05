@@ -2,11 +2,12 @@ import { Hint } from "@/components/steward/status"
 import { CheckIcon, CopyIcon, QuestionIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Link, useRouter } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { toast } from "sonner"
 
 import { StewardMark } from "@/app/steward-mark"
 import { Button } from "@/components/ui/button"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
 import { t } from "@/lib/texts"
 
@@ -59,6 +60,7 @@ export type PersonIdentityProps = {
   className?: string
   system?: boolean
   face?: "discord" | "minecraft" | "both"
+  nameMarker?: ReactNode
   interactive?: boolean
 }
 
@@ -114,8 +116,13 @@ export function PersonIdentity(props: PersonIdentityProps) {
           ) : null}
         </span>
         <span className="flex min-w-0 flex-col leading-tight">
-          <span className={"truncate font-medium " + (name.text ? "text-foreground" : "text-muted-foreground italic")}>
-            {name.text ?? t("steward.identity.no-discord-name")}
+          <span className="flex min-w-0 items-center gap-1">
+            <span
+              className={"truncate font-medium " + (name.text ? "text-foreground" : "text-muted-foreground italic")}
+            >
+              {name.text ?? t("steward.identity.no-discord-name")}
+            </span>
+            {props.nameMarker}
           </span>
           {/* The account in the game is the second of the two, so it is quieter than the person's name. */}
           {props.mcUuid ? (
@@ -208,6 +215,43 @@ function PersonPageLink({ discordId }: { discordId: string }) {
       <TERM_ICON.person aria-hidden className="size-4" />
       {t("steward.identity.open-person")}
     </Link>
+  )
+}
+
+/** Copies the named identifier, or opens its selectable value if the clipboard is unavailable. */
+export function CopyIdentity({ label, value, copied }: { label: string; value: string; copied: string }) {
+  const button = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverAnchor asChild>
+        <Button
+          ref={button}
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="tap-target"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={async () => {
+            if (await copyToClipboard(value)) toast.success(copied)
+            else setOpen(true)
+          }}
+        >
+          <CopyIcon aria-hidden />
+          {label}
+        </Button>
+      </PopoverAnchor>
+      <PopoverContent
+        aria-label={label}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          button.current?.focus()
+        }}
+      >
+        <CopyableId label={label} value={value} />
+      </PopoverContent>
+    </Popover>
   )
 }
 

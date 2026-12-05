@@ -83,6 +83,8 @@ export function person(over: Partial<Person> = {}): Person {
     donor: false,
     admin: true,
     locale: "en",
+    localeChosen: false,
+    accessStatus: "NONE",
     updated: "2026-09-17T00:00:00Z",
     accessActive: true,
     online: false,

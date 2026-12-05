@@ -72,7 +72,8 @@ public final class AuditEntryMapper implements RowMapper<AuditEntry> {
                 Actor.of(Objects.requireNonNull(rs.getString("actor_kind"), "actor_kind"), rs.getString("actor_id")),
                 DiscordId.ofNullable(rs.getString("subject")),
                 rs.getObject("mc_uuid", UUID.class),
-                JournalDetail.line(action, detail(action, rs)));
+                JournalDetail.line(action, detail(action, rs)),
+                rs.getObject("inventory_removal", UUID.class));
     }
 
     // An alert throws: the journal's queries leave alerts out, which the alert book reads.

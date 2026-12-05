@@ -28,6 +28,7 @@ public record Person(
         boolean donor,
         boolean admin,
         String locale,
+        boolean localeChosen,
         @Nullable String country,
         @Nullable String timeZone,
         Instant updated,
@@ -36,6 +37,8 @@ public record Person(
         @Nullable Instant accessUntil,
         boolean accessActive,
         @Nullable Instant validUntil,
+        AccessStatus accessStatus,
+        @Nullable Instant accessAt,
         @Nullable String discordUsername,
         @Nullable Instant discordUsernameUpdated,
         @Nullable String discordDisplayName,
@@ -52,4 +55,34 @@ public record Person(
         int aura,
         int spins,
         boolean online,
-        @Nullable Instant lastSeen) {}
+        @Nullable Instant lastSeen) {
+    /** Current access and the latest effective end when there is no remaining grant. */
+    public enum AccessStatus {
+        NONE(0),
+        EXPIRED(1),
+        REVOKED(2),
+        SCHEDULED(3),
+        ACTIVE(4);
+
+        private final int rank;
+
+        AccessStatus(final int rank) {
+            this.rank = rank;
+        }
+
+        int rank() {
+            return rank;
+        }
+
+        static AccessStatus atRank(final int rank) {
+            return switch (rank) {
+                case 0 -> NONE;
+                case 1 -> EXPIRED;
+                case 2 -> REVOKED;
+                case 3 -> SCHEDULED;
+                case 4 -> ACTIVE;
+                default -> throw new IllegalArgumentException("unknown access rank: " + rank);
+            };
+        }
+    }
+}

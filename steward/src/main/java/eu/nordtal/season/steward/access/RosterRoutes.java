@@ -238,7 +238,7 @@ public final class RosterRoutes {
     }
 
     private PeopleQuery parsePeopleQuery(final Context ctx) {
-        boolean onlyWithAccess = false;
+        PeopleQuery.AccessFilter access = PeopleQuery.AccessFilter.ALL;
         boolean onlyAdmins = false;
         boolean onlySupporters = false;
         @Nullable Boolean linked = null;
@@ -249,7 +249,11 @@ public final class RosterRoutes {
                     continue;
                 }
                 switch (trimmed) {
-                    case "access" -> onlyWithAccess = true;
+                    case "access", "active" -> access = PeopleQuery.AccessFilter.ACTIVE;
+                    case "active-or-scheduled" -> access = PeopleQuery.AccessFilter.ACTIVE_OR_SCHEDULED;
+                    case "scheduled" -> access = PeopleQuery.AccessFilter.SCHEDULED;
+                    case "revoked-or-expired" -> access = PeopleQuery.AccessFilter.REVOKED_OR_EXPIRED;
+                    case "no-access" -> access = PeopleQuery.AccessFilter.NONE;
                     case "admin" -> onlyAdmins = true;
                     case "supporter" -> onlySupporters = true;
                     case "linked" -> linked = Boolean.TRUE;
@@ -269,7 +273,7 @@ public final class RosterRoutes {
         final int limit = QueryLimit.of(ctx, 20, 500);
         return new PeopleQuery(
                 ctx.queryParam("q"),
-                onlyWithAccess,
+                access,
                 onlyAdmins,
                 onlySupporters,
                 linked,

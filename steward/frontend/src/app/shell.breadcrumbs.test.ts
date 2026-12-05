@@ -52,6 +52,8 @@ describe("breadcrumbsFor", () => {
       donor: false,
       admin: false,
       locale: "en",
+      localeChosen: false,
+      accessStatus: "NONE",
       updated: "2026-09-01T00:00:00Z",
       accessActive: false,
       online: false,

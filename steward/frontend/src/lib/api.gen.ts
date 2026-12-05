@@ -183,18 +183,42 @@ export type CommandAsked = {
 
 export type PlayerInventories = {
   linked: boolean
+  binding?: string
   online?: string
+  present: boolean
   states: InventoryState[]
   operatorLinked: boolean
+  removals: RemovalReceipt[]
 }
 
 export type StackRemoval = {
+  operation: string
+  binding: string
+  revision: string
   server: string
   mode: StateMode
   container: StateContainer
   slot: number
-  item: string
-  amount: number
+  fingerprint: string
+}
+
+export type InventoryRefresh = {
+  binding: string
+  server: string
+  mode?: StateMode
+}
+
+export type Window = {
+  from: string
+  until: string
+}
+
+export type RemovalReceipt = {
+  entry: string
+  server: string
+  mode: StateMode
+  stack: InventoryStack
+  settled: string
 }
 
 export type InventoryOpening = {
@@ -377,6 +401,7 @@ export type Person = {
   donor: boolean
   admin: boolean
   locale: string
+  localeChosen: boolean
   country?: string
   timeZone?: string
   updated: string
@@ -385,6 +410,8 @@ export type Person = {
   accessUntil?: string
   accessActive: boolean
   validUntil?: string
+  accessStatus: AccessStatus
+  accessAt?: string
   discordUsername?: string
   discordUsernameUpdated?: string
   discordDisplayName?: string
@@ -469,6 +496,7 @@ export type JournalEntry = {
   subject?: string
   mcUuid?: string
   line: MessageRef
+  inventoryRemoval?: string
 }
 
 export type JournalPage = {
@@ -1106,12 +1134,28 @@ export type InventoryState = {
   progress: number
   saved: string
   editable: boolean
+  revision: string
   stacks: InventoryStack[]
 }
 
 export type StateMode = "SURVIVAL" | "CREATIVE"
 
 export type StateContainer = "INVENTORY" | "ENDER_CHEST"
+
+export type InventoryStack = {
+  container: StateContainer
+  slot: number
+  item: string
+  amount: number
+  displayName?: string
+  enchantments: Enchantment[]
+  lore: string[]
+  damage?: number
+  maxDamage?: number
+  contentsCount?: number
+  contents?: ContainedStack[]
+  fingerprint: string
+}
 
 export type InboxStatus = "PENDING" | "RUNNING" | "DONE" | "REFUSED" | "FAILED" | "EXPIRED" | "CANCELLED"
 
@@ -1215,6 +1259,8 @@ export type Document = {
 export type SettleOutcome = "BOOKED" | "NOT_OPEN" | "UNKNOWN"
 
 export type CancelOutcome = "CANCELLED" | "NOT_OPEN" | "UNKNOWN"
+
+export type AccessStatus = "NONE" | "EXPIRED" | "REVOKED" | "SCHEDULED" | "ACTIVE"
 
 export type AccessSource = "PURCHASE" | "ADMIN"
 
@@ -1842,17 +1888,15 @@ export type SmpObjective = {
 
 export type StateStatus = "STORED" | "AWAY" | "HELD"
 
-export type InventoryStack = {
-  container: StateContainer
-  slot: number
+export type Enchantment = {
+  id: string
+  level: number
+}
+
+export type ContainedStack = {
   item: string
   amount: number
   displayName?: string
-  enchantments: Enchantment[]
-  lore: string[]
-  damage?: number
-  maxDamage?: number
-  contentsCount?: number
   contents?: ContainedStack[]
 }
 
@@ -2112,18 +2156,6 @@ export type AlertTargetKind =
   | "overview"
 
 export type PruneRule = "RETENTION" | "OVER_BUDGET"
-
-export type Enchantment = {
-  id: string
-  level: number
-}
-
-export type ContainedStack = {
-  item: string
-  amount: number
-  displayName?: string
-  contents?: ContainedStack[]
-}
 
 export type PlateColour = "BLUE" | "RED" | "AMBER" | "GREEN" | "TEAL" | "VIOLET" | "ROSE" | "SLATE"
 

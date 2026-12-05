@@ -9,6 +9,7 @@ import { splitPlaytime, NO_VALUE } from "@/lib/format"
 import { choice, t } from "@/lib/texts"
 import {
   useGrantAccess,
+  useGrantPreview,
   useEnforcePack,
   useExemptFromPack,
   useGrantAdmin,
@@ -73,8 +74,10 @@ export function GrantDialog({
 }) {
   const grant = useGrantAccess()
   const [days, setDays] = useState("30")
-  const parsedDays = Number.parseInt(days, 10)
-  const usable = Number.isFinite(parsedDays) && parsedDays > 0 && parsedDays <= MOST_DAYS
+  const parsedDays = Number(days)
+  const usable = Number.isInteger(parsedDays) && parsedDays > 0 && parsedDays <= MOST_DAYS
+
+  const preview = useGrantPreview(person.discordId, usable ? parsedDays : null)
 
   return (
     <AskThenAct
@@ -86,7 +89,12 @@ export function GrantDialog({
       act={() => {
         return grant.mutateAsync({ discordId: person.discordId, days: parsedDays }).then((written) => {
           toast.success(personToast(t("steward.people.granted"), person.discordId), {
-            description: t("steward.people.valid-until", { until: written.until }),
+            description: written.until
+              ? t("steward.people.grant-window", {
+                  from: new Date(Date.parse(written.until) - parsedDays * 86400000).toISOString(),
+                  until: written.until,
+                })
+              : undefined,
           })
         })
       }}
@@ -105,6 +113,11 @@ export function GrantDialog({
             aria-invalid={Number.isFinite(parsedDays) && parsedDays > MOST_DAYS}
           />
         </div>
+        {preview.data ? (
+          <p aria-live="polite" className="text-sm text-muted-foreground">
+            {t("steward.people.grant-window", preview.data)}
+          </p>
+        ) : null}
         {Number.isFinite(parsedDays) && parsedDays > MOST_DAYS ? (
           <p className="text-sm text-destructive">{t("steward.people.most-days", { most: MOST_DAYS })}</p>
         ) : null}
@@ -380,50 +393,32 @@ export function RevokeDialog({
   )
 }
 
-/**
- * Shows `accessActive` (the login decision) and `accessUntil` (the latest period, revoked ones included), so revoked access does not look like none ever bought.
- */
-export function AccessBadge({ person, now, tip = true }: { person: Person; now: number; tip?: boolean }) {
-  const until = person.accessUntil ? new Date(person.accessUntil).getTime() : null
-
-  if (person.accessActive) {
-    return (
-      <StatusBadge
-        tone="ok"
-        tipContent={tip && person.validUntil && t("steward.people.exact-tip", { at: person.validUntil })}
-      >
-        {person.validUntil
-          ? t("steward.people.active-until", { until: person.validUntil })
-          : t("steward.people.active")}
-      </StatusBadge>
-    )
-  }
-  if (until === null) {
-    return <StatusBadge tone="idle">{t("steward.people.never")}</StatusBadge>
-  }
-  if (until > now) {
-    return (
-      <StatusBadge
-        tone="down"
-        tipContent={tip && t("steward.people.no-access-tip", { until: person.accessUntil ?? "" })}
-      >
-        {t("steward.people.no-access")}
-      </StatusBadge>
-    )
-  }
+/** Shows the server's entitlement summary in both Users and Person. */
+export function AccessBadge({ person }: { person: Person }) {
+  const when = person.accessAt
+  const label = when
+    ? {
+        ACTIVE: t("steward.people.active-until", { until: when }),
+        SCHEDULED: t("steward.people.access-starts", { at: when }),
+        REVOKED: t("steward.people.access-revoked", { at: when }),
+        EXPIRED: t("steward.people.expired", { at: when }),
+        NONE: t("steward.people.no-access"),
+      }[person.accessStatus]
+    : t("steward.people.no-access")
   return (
-    <StatusBadge tone="idle" tipContent={tip && t("steward.people.exact-tip", { at: person.accessUntil ?? "" })}>
-      {t("steward.people.expired", { at: person.accessUntil ?? "" })}
+    <StatusBadge tone="idle" tipContent={when && t("steward.people.exact-tip", { at: when })}>
+      {label}
     </StatusBadge>
   )
 }
 
 /** Warns about the one state with no face to draw: paid, but no Minecraft account linked. */
 export function LinkBadge({ person }: { person: Person }) {
+  const needsLink = person.accessActive || person.accessStatus === "SCHEDULED"
   return (
     <StatusBadge
-      tone={person.accessActive ? "warn" : "idle"}
-      tipContent={t("steward.people.not-linked-tip", { paid: person.accessActive })}
+      tone={needsLink ? "warn" : "idle"}
+      tipContent={t("steward.people.not-linked-tip", { paid: needsLink })}
     >
       {t("steward.people.not-linked")}
     </StatusBadge>
@@ -437,19 +432,21 @@ export function RoleBadges({
   person,
   people = [],
   granterName,
+  includeAdmin = true,
   packExemptByName,
   className,
 }: {
   person: Person
   people?: readonly Person[]
   granterName?: string
+  includeAdmin?: boolean
   packExemptByName?: string
   className?: string
 }) {
   return (
     <div className={"flex flex-wrap items-center gap-x-2.5 gap-y-1 " + (className ?? "")}>
       {person.donor ? <StatusBadge tone="idle">{t("steward.people.supporter")}</StatusBadge> : null}
-      {person.admin ? (
+      {person.admin && includeAdmin ? (
         <StatusBadge tone="idle" tipContent={grantedByText(person, people, granterName)}>
           {t("steward.people.admin")}
         </StatusBadge>
@@ -615,7 +612,7 @@ function rowActions(
     })
   }
 
-  if (person.accessActive) {
+  if (person.accessActive || person.accessStatus === "SCHEDULED") {
     actions.push({
       key: "revoke",
       label: t("steward.people.revoke"),

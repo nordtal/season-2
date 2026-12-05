@@ -168,16 +168,11 @@ public final class HungerGamesPlugin extends NordtalPlugin {
             case HungerGamesRequest.PreviewMessage preview -> preview(preview.player(), preview.preview());
             case HungerGamesRequest.PreviewDocument preview -> preview(preview.player(), preview.preview());
             case HungerGamesRequest.CheckSettings check -> checkSettings(check.change());
-            case HungerGamesRequest.StoreModeState store -> storeModeState(store.player());
+            case HungerGamesRequest.StoreModeState store ->
+                storeModeState(store.player(), store.mode(), HungerGamesRequest.StoreModeState.Answer::new);
             case HungerGamesRequest.OpenInventory open -> openEditor(open.admin(), open.player(), open.container());
-            case HungerGamesRequest.RemoveStack remove ->
-                removeStack(
-                        remove.player(),
-                        remove.mode(),
-                        remove.container(),
-                        remove.slot(),
-                        remove.item(),
-                        remove.amount());
+            case HungerGamesRequest.RemoveStack ignored ->
+                Answer.refused(ServerRefusal.LIVE_REMOVAL_UNAVAILABLE.with());
         });
     }
 

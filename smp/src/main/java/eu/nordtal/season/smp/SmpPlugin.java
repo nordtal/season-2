@@ -375,7 +375,8 @@ public final class SmpPlugin extends NordtalPlugin {
             case SmpRequest.PreviewDocument preview -> preview(preview.player(), preview.preview());
             case SmpRequest.PreviewNpc preview -> previewNpc(preview);
             case SmpRequest.CheckSettings check -> checkSettings(check.change());
-            case SmpRequest.StoreModeState store -> storeModeState(store.player());
+            case SmpRequest.StoreModeState store ->
+                storeModeState(store.player(), store.mode(), SmpRequest.StoreModeState.Answer::new);
             case SmpRequest.OpenInventory open -> openEditor(open.admin(), open.player(), open.container());
             case SmpRequest.TakeInItem take -> takeIn.open(request.id(), take.player(), take.purpose());
             case SmpRequest.TakePosition take -> positions.take(request.id(), take.player(), take.block());
@@ -384,14 +385,7 @@ public final class SmpPlugin extends NordtalPlugin {
             case SmpRequest.AreaDraft step -> editor.step(request.id(), step);
             case SmpRequest.EditSpawnExceptions edit -> exceptionCapture.open(edit);
             case SmpRequest.SpawnExceptionDraft step -> exceptionCapture.step(request.id(), step);
-            case SmpRequest.RemoveStack remove ->
-                removeStack(
-                        remove.player(),
-                        remove.mode(),
-                        remove.container(),
-                        remove.slot(),
-                        remove.item(),
-                        remove.amount());
+            case SmpRequest.RemoveStack ignored -> Answer.refused(ServerRefusal.LIVE_REMOVAL_UNAVAILABLE.with());
         });
     }
 

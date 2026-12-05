@@ -14,7 +14,7 @@ import {
   volumeLabel,
   type BackupGroup,
 } from "@/lib/backup-name"
-import { bytes, dateTime, relative, NO_VALUE } from "@/lib/format"
+import { bytes, dateTime, relative } from "@/lib/format"
 import { useAlerts, useBackups, useBackupSummary, useConfig, useSchedule } from "@/lib/queries"
 import { serviceTitle } from "@/lib/words"
 import { useRunLock } from "@/lib/run-lock"
@@ -376,7 +376,7 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
                         end: true,
                         phone: { line: 2, side: "start", labelled: true },
                         className: "text-muted-foreground tnum",
-                        render: (item) => (item.tookMillis !== undefined ? span(item.tookMillis / 1000) : NO_VALUE),
+                        render: (item) => (item.tookMillis !== undefined ? span(item.tookMillis / 1000) : null),
                       },
                       {
                         head: t("steward.backups.size"),

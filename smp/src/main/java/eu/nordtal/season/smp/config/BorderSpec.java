@@ -19,7 +19,8 @@ public interface BorderSpec {
     @Order(5)
     @Name("Starting Overworld border diameter")
     @Key("start-border-diameter")
-    @Help("This is the vanilla diameter when the custom border is off. When the custom border is active, the fixed outer limit applies.")
+    @Help(
+            "This is the vanilla diameter when the custom border is off. When the custom border is active, the fixed outer limit applies.")
     @Positive
     default int startBorderDiameter() {
         return 20;

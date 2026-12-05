@@ -36,7 +36,8 @@ public final class SchemaWriter {
      * @return the root node, always of kind {@link SettingKind#MAP}
      */
     public static SchemaNode build(final Class<?> specType) {
-        return new SchemaNode(SettingKind.MAP, "", headerOf(specType), "", false, false, null, null, childrenOf(specType));
+        return new SchemaNode(
+                SettingKind.MAP, "", headerOf(specType), "", false, false, null, null, childrenOf(specType));
     }
 
     /**
@@ -80,7 +81,8 @@ public final class SchemaWriter {
             throw new IllegalArgumentException("Property '" + property.key() + "' carries more than one of @Explain,"
                     + " @Help and @NoExplanationNeeded. Decide which one this setting means.");
         }
-        if ((explain != null && explain.value().isBlank()) || (help != null && help.value().isBlank())) {
+        if ((explain != null && explain.value().isBlank())
+                || (help != null && help.value().isBlank())) {
             throw new IllegalArgumentException("Property '" + property.key() + "' carries an empty explanation.");
         }
         return new ExplanationInfo(

@@ -458,9 +458,9 @@ class ArchitectureTest {
                 .orShould()
                 .beAnnotatedWith(SPEC + "NoExplanationNeeded")
                 .check(classes);
-        for (final String[] pair : new String[][] {
-            {"Explain", "NoExplanationNeeded"}, {"Explain", "Help"}, {"Help", "NoExplanationNeeded"}
-        }) {
+        for (final String[] pair :
+                new String[][] {{"Explain", "NoExplanationNeeded"}, {"Explain", "Help"}, {"Help", "NoExplanationNeeded"}
+                }) {
             noMethods()
                     .that()
                     .areAnnotatedWith(SPEC + pair[0])

@@ -32,7 +32,8 @@ public interface OnboardingSpec {
     @Order(2)
     @Name("Region and language settings channel")
     @Key("change-language-channel")
-    @Help("Members with the onboarding restriction cannot see this channel. The bot posts the settings message in English.")
+    @Help(
+            "Members with the onboarding restriction cannot see this channel. The bot posts the settings message in English.")
     @Refers(value = Refers.To.DISCORD_TEXT_CHANNEL, optional = true)
     default String changeChannel() {
         return "";

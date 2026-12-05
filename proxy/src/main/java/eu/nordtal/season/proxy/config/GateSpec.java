@@ -29,7 +29,8 @@ public interface GateSpec {
     @Order(3)
     @Name("Offline access cache duration")
     @Key("fallback-cache-window-minutes")
-    @Explain("If the access database is unavailable, an account can join only while its last successful access check is still within this window.")
+    @Explain(
+            "If the access database is unavailable, an account can join only while its last successful access check is still within this window.")
     @Positive
     default int fallbackCacheWindowMinutes() {
         return 15;

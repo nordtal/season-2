@@ -156,6 +156,15 @@ public final class InventoryRemovals {
         if (!bound) {
             return new Result.Refused(Refusal.CHANGED);
         }
+        if (JdbiModeStateStore.presence(handle, player).isPresent()
+                || handle.createQuery("""
+                        SELECT EXISTS (SELECT 1 FROM game_mode_state WHERE player_uuid = :player AND status = 'HELD')
+                        """)
+                        .bind("player", player)
+                        .mapTo(Boolean.class)
+                        .one()) {
+            return new Result.Refused(Refusal.HELD);
+        }
         final Optional<UUID> revision = handle.createQuery("""
                         SELECT inventory_revision FROM game_mode_state
                         WHERE server = :server AND player_uuid = :player AND mode = :mode FOR UPDATE
@@ -167,15 +176,6 @@ public final class InventoryRemovals {
                 .findOne();
         if (revision.isEmpty() || !revision.get().equals(target.revision())) {
             return new Result.Refused(Refusal.CHANGED);
-        }
-        if (JdbiModeStateStore.presence(handle, player).isPresent()
-                || handle.createQuery("""
-                        SELECT EXISTS (SELECT 1 FROM game_mode_state WHERE player_uuid = :player AND status = 'HELD')
-                        """)
-                        .bind("player", player)
-                        .mapTo(Boolean.class)
-                        .one()) {
-            return new Result.Refused(Refusal.HELD);
         }
         return deleteStack(handle, player, target)
                 .<Result>map(stack -> new Result.Confirmed(confirm(handle, person, actor, target, player, stack)))

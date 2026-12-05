@@ -18,6 +18,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -105,6 +107,34 @@ class InventoriesApiTest extends WebTestSupport {
     }
 
     @Test
+    void twoOperationsOnOneSlotAtOnceRemoveItOnce() throws Exception {
+        sql("INSERT INTO discord_user (discord_id) VALUES ('" + PERSON + "')");
+        try {
+            link();
+            state("smp", "SURVIVAL", "STORED");
+            final JsonObject shown = object(get(inventories()));
+            final JsonObject row = shown.getAsJsonArray("states").get(0).getAsJsonObject();
+            final List<CompletableFuture<HttpResponse<String>>> racing =
+                    List.of(target(shown, row, 36), target(shown, row, 36)).stream()
+                            .map(target -> CompletableFuture.supplyAsync(
+                                    () -> postCall(inventories() + "/remove", target.toString())))
+                            .toList();
+            assertEquals(
+                    List.of(200, 409),
+                    racing.stream()
+                            .map(CompletableFuture::join)
+                            .map(HttpResponse::statusCode)
+                            .sorted()
+                            .toList());
+            assertEquals(1, count("SELECT count(*) FROM inventory_removal WHERE person = '" + PERSON + "'"));
+            assertEquals(1, count("SELECT count(*) FROM journal_entry WHERE subject = '" + PERSON + "'"));
+            assertEquals(1, count("SELECT count(*) FROM game_mode_state_item WHERE player_uuid = '" + PLAYER + "'"));
+        } finally {
+            forget();
+        }
+    }
+
+    @Test
     void refusesAStoredConfirmationAfterPresenceOrRelinkChanges() throws Exception {
         sql("INSERT INTO discord_user (discord_id) VALUES ('" + PERSON + "')");
         try {
@@ -112,11 +142,19 @@ class InventoriesApiTest extends WebTestSupport {
             state("smp", "SURVIVAL", "AWAY");
             final JsonObject before = object(get(inventories()));
             final JsonObject row = before.getAsJsonArray("states").get(0).getAsJsonObject();
-            final JsonObject target = target(before, row, 36);
+            JsonObject target = target(before, row, 36);
             sql("INSERT INTO online_player (mc_uuid, mc_name, subject, updated) VALUES ('" + PLAYER
                     + "', 'Bea', 'smp', now())");
             assertEquals(409, remove(target).statusCode(), "a live player cannot mutate a stored mirror");
             sql("DELETE FROM online_player WHERE mc_uuid = '" + PLAYER + "'");
+            sql("UPDATE game_mode_state SET status = 'HELD' WHERE player_uuid = '" + PLAYER + "'");
+            final HttpResponse<String> taken = remove(target);
+            assertEquals(409, taken.statusCode());
+            assertTrue(taken.body().contains("leaves"), "a holder taking the observed state refuses as held");
+            sql("DELETE FROM game_mode_state WHERE player_uuid = '" + PLAYER + "'");
+            state("smp", "SURVIVAL", "AWAY");
+            final JsonObject again = object(get(inventories()));
+            target = target(again, again.getAsJsonArray("states").get(0).getAsJsonObject(), 36);
             state("limbo", "SURVIVAL", "HELD");
             assertEquals(409, remove(target).statusCode(), "a held state blocks removal during uncertain presence");
             sql("DELETE FROM game_mode_state WHERE player_uuid = '" + PLAYER + "' AND server = 'limbo'");
@@ -155,16 +193,17 @@ class InventoriesApiTest extends WebTestSupport {
             final CompletableFuture<HttpResponse<String>> refreshed =
                     CompletableFuture.supplyAsync(() -> postCall(inventories() + "/refresh", selection.toString()));
             final var modes = ModeStateStore.using(server);
-            final var captured = modes.capture(
-                            "smp",
-                            PlayerId.of(UUID.fromString(PLAYER)),
-                            Mode.CREATIVE,
-                            new ModeStateStore.State(3, 0, List.of()))
-                    .orElseThrow();
-            assertTrue(answer(
-                    smp,
-                    SmpRequest.StoreModeState.class,
-                    Outcome.done(new SmpRequest.StoreModeState.Answer(captured))));
+            final AtomicReference<ModeStateStore.Captured> held = new AtomicReference<>();
+            assertTrue(answer(smp, SmpRequest.StoreModeState.class, () -> {
+                held.set(modes.capture(
+                                "smp",
+                                PlayerId.of(UUID.fromString(PLAYER)),
+                                Mode.CREATIVE,
+                                new ModeStateStore.State(3, 0, List.of()))
+                        .orElseThrow());
+                return Outcome.done(new SmpRequest.StoreModeState.Answer(held.get()));
+            }));
+            final ModeStateStore.Captured captured = held.get();
             final HttpResponse<String> response = refreshed.get();
             assertEquals(200, response.statusCode(), response.body());
             final JsonObject after =
@@ -230,12 +269,18 @@ class InventoriesApiTest extends WebTestSupport {
     /** Claims requests the way the server does and settles the first of {@code kind} with {@code outcome}. */
     private static boolean answer(final Inbox<SmpRequest> smp, final Class<?> kind, final Outcome outcome)
             throws Exception {
+        return answer(smp, kind, () -> outcome);
+    }
+
+    /** Settles the next request of the given kind with an outcome made only once it is claimed. */
+    private static boolean answer(final Inbox<SmpRequest> smp, final Class<?> kind, final Supplier<Outcome> outcome)
+            throws Exception {
         for (int tries = 0; tries < 100; tries++) {
             final Optional<Request<SmpRequest>> claimed = smp.claim();
             if (claimed.isEmpty()) {
                 Thread.sleep(20);
             } else if (kind.isInstance(claimed.get().payload())) {
-                smp.settle(claimed.get().id(), outcome);
+                smp.settle(claimed.get().id(), outcome.get());
                 return true;
             } else {
                 // A request another test left pending; no server answers it.

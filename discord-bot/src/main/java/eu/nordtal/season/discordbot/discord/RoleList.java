@@ -1,5 +1,7 @@
 package eu.nordtal.season.discordbot.discord;
 
+import static eu.nordtal.season.discordbot.roles.GuildRoles.assignable;
+
 import eu.nordtal.season.database.guild.GuildRole;
 import eu.nordtal.season.database.guild.GuildRoles;
 import java.util.List;
@@ -8,6 +10,8 @@ import java.util.concurrent.Executor;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.events.guild.member.GuildMemberRoleAddEvent;
+import net.dv8tion.jda.api.events.guild.member.GuildMemberRoleRemoveEvent;
 import net.dv8tion.jda.api.events.role.GenericRoleEvent;
 import net.dv8tion.jda.api.events.session.SessionRecreateEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
@@ -44,6 +48,22 @@ public final class RoleList extends ListenerAdapter {
     }
 
     @Override
+    public void onGuildMemberRoleAdd(final GuildMemberRoleAddEvent event) {
+        publishIfSelf(event.getGuild(), event.getMember().getId());
+    }
+
+    @Override
+    public void onGuildMemberRoleRemove(final GuildMemberRoleRemoveEvent event) {
+        publishIfSelf(event.getGuild(), event.getMember().getId());
+    }
+
+    private void publishIfSelf(final Guild guild, final String memberId) {
+        if (guild.getId().equals(guildId) && guild.getSelfMember().getId().equals(memberId)) {
+            publish();
+        }
+    }
+
+    @Override
     public void onSessionRecreate(final SessionRecreateEvent event) {
         // A new session rebuilds the cache without events for earlier changes.
         publish();
@@ -57,7 +77,7 @@ public final class RoleList extends ListenerAdapter {
         }
         final List<GuildRole> roles = guild.getRoles().stream()
                 .filter(role -> !role.isPublicRole())
-                .map(role -> new GuildRole(role.getId(), role.getName(), role.getColorRaw()))
+                .map(role -> new GuildRole(role.getId(), role.getName(), role.getColorRaw(), assignable(role)))
                 .toList();
         try {
             store.publish(guildId, roles);

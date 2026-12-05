@@ -2,7 +2,6 @@ package eu.nordtal.season.steward.discord;
 
 import eu.nordtal.season.database.guild.GuildChannel;
 import eu.nordtal.season.database.guild.GuildChannels;
-import eu.nordtal.season.database.guild.GuildRole;
 import eu.nordtal.season.database.guild.GuildRoles;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.steward.auth.Gate;
@@ -10,6 +9,7 @@ import eu.nordtal.season.steward.config.WebSpec;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.config.JavalinConfig;
 import io.javalin.http.Context;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -70,20 +70,21 @@ public final class DiscordApi {
     RoleList guildRoles() {
         final String guildId = config.guildId();
         if (guildId.isBlank()) {
-            return new RoleList(false, SAID.noGuildId(), List.of());
+            return new RoleList(false, SAID.noGuildId(), guildId, null, List.of());
         }
         if (roles == null) {
-            return new RoleList(false, SAID.rolesNotPublished(), List.of());
+            return new RoleList(false, SAID.rolesNotPublished(), guildId, null, List.of());
         }
-        final Optional<List<GuildRole>> published = roles.roles(guildId);
-        return published
+        return roles.catalogue(guildId)
                 .map(list -> new RoleList(
                         true,
                         null,
-                        list.stream()
-                                .map(role -> new RolePick(role.id(), role.name(), role.color()))
+                        guildId,
+                        list.published(),
+                        list.roles().stream()
+                                .map(role -> new RolePick(role.id(), role.name(), role.color(), role.assignable()))
                                 .toList()))
-                .orElseGet(() -> new RoleList(false, SAID.rolesNotPublished(), List.of()));
+                .orElseGet(() -> new RoleList(false, SAID.rolesNotPublished(), guildId, null, List.of()));
     }
 
     /**
@@ -105,14 +106,19 @@ public final class DiscordApi {
      *
      * @param reason the reason for a missing list, absent while there is a list
      */
-    public record RoleList(boolean available, @Nullable MessageRef reason, List<RolePick> entries) {}
+    public record RoleList(
+            boolean available,
+            @Nullable MessageRef reason,
+            String guildId,
+            @Nullable Instant published,
+            List<RolePick> entries) {}
 
     /**
      * One role of the picker, in guild order.
      *
      * @param color the role's RGB colour integer, or {@code 0} when default
      */
-    public record RolePick(String id, String name, int color) {}
+    public record RolePick(String id, String name, int color, boolean assignable) {}
 
     public void register(final JavalinConfig cfg) {
         // With Discord unreachable the routes answer available: false and a typed id, not a failure.

@@ -390,7 +390,7 @@ public class AccessBot implements AutoCloseable {
                 stewardUrl);
         final GuildRoles guildRoles = GuildRoles.stored(database.jdbi(), admin::alert);
         final Executor onboardingLane = scheduler.serial();
-        final Onboarding onboarding = onboarding(jda, guildId, accessConfig, core, guildRoles, admin, onboardingLane);
+        final Onboarding onboarding = onboarding(jda, guildId, core, guildRoles, admin, onboardingLane);
         final AccessRoles roles = new AccessRoles(
                 jda,
                 guildId,
@@ -441,7 +441,6 @@ public class AccessBot implements AutoCloseable {
     private Onboarding onboarding(
             final JDA jda,
             final String guildId,
-            final AccessSpec accessConfig,
             final CoreServices core,
             final GuildRoles guildRoles,
             final AdminLog admin,
@@ -450,7 +449,7 @@ public class AccessBot implements AutoCloseable {
                 jda,
                 guildId,
                 core.languages()::get,
-                fixedRoles(accessConfig),
+                () -> fixedRoles(core.access().get()),
                 core.onboarding(),
                 guildRoles,
                 access,
@@ -463,12 +462,12 @@ public class AccessBot implements AutoCloseable {
 
     private static List<GuildRoles.Wanted> fixedRoles(final AccessSpec config) {
         return List.of(
-                new GuildRoles.Wanted(
-                        GuildRoles.ACCESS, config.roleNames().access().strip()),
-                new GuildRoles.Wanted(
-                        GuildRoles.DONOR, config.roleNames().donor().strip()),
-                new GuildRoles.Wanted(
-                        GuildRoles.ADMIN, config.roleNames().admin().strip()));
+                GuildRoles.Wanted.configured(
+                        GuildRoles.ACCESS, config.roleNames().access()),
+                GuildRoles.Wanted.configured(
+                        GuildRoles.DONOR, config.roleNames().donor()),
+                GuildRoles.Wanted.configured(
+                        GuildRoles.ADMIN, config.roleNames().admin()));
     }
 
     private DiscordWiring finishWiring(
@@ -493,6 +492,8 @@ public class AccessBot implements AutoCloseable {
                 guildId,
                 eu.nordtal.season.database.guild.GuildRoles.using(database.dataSource()),
                 scheduler.serial());
+        // Resolve configured roles before gateway handlers can act on them.
+        onboarding.resolveRoles();
         jda.addEventListener(
                 channels,
                 roleList,
@@ -540,8 +541,6 @@ public class AccessBot implements AutoCloseable {
             final DiscordRenderer messages,
             final StoredDocuments documents,
             final DiscordWiring wiring) {
-        // First, because every reconcile below reads a role that this call finds or creates.
-        wiring.onboarding().resolveRoles();
         publishManaged(jda, languages, tiers, messages, documents);
         wiring.guildState().reconcile();
         wiring.channels().publish();
@@ -610,7 +609,7 @@ public class AccessBot implements AutoCloseable {
         }
         MessageOverrideStore.using(database.dataSource()).follow(messages.raw(), hub);
         documents.follow(messages.raw(), hub, documentsChanged);
-        settings.listen(hub, () -> reloadSettings(core, season, roles, onboarding, status));
+        settings.listen(hub, () -> reloadSettings(core, season, roles, onboarding, adminRole, status));
         hub.start();
         return hub;
     }
@@ -621,10 +620,16 @@ public class AccessBot implements AutoCloseable {
             final Setting<SeasonSpec> season,
             final AccessRoles roles,
             final Onboarding onboarding,
+            final AdminRole adminRole,
             final StatusChannels status) {
         final boolean changed = reloadCore(
                 core.languageAndTime(), core.network(), core.access(), core.languages(), core.prices(), core.tiers());
-        onboarding.settingsChanged();
+        onboarding.settingsChanged(() -> {
+            if (changed) {
+                roles.reconcile();
+                adminRole.reconcile();
+            }
+        });
         try {
             if (season.reload()) {
                 setPresence(jda, season.get());
@@ -635,7 +640,6 @@ public class AccessBot implements AutoCloseable {
         if (changed) {
             scheduler.execute(() -> {
                 publishManaged(jda, core.languages().get(), core.tiers().get(), core.messages(), core.documents());
-                roles.reconcile();
             });
             statusLane.execute(status::tick);
         }

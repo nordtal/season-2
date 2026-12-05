@@ -13,6 +13,7 @@ import java.util.Optional;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Role;
+import net.dv8tion.jda.api.entities.SelfMember;
 import net.dv8tion.jda.api.events.role.RoleCreateEvent;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -31,7 +32,7 @@ class RoleListTest {
         }
 
         @Override
-        public Optional<List<GuildRole>> roles(final String guildId) {
+        public Optional<Catalogue> catalogue(final String guildId) {
             throw new UnsupportedOperationException("the bot never reads the list back");
         }
     };
@@ -44,12 +45,18 @@ class RoleListTest {
                 List.of(
                         role(guild, "1", "Admin", 0xE74C3C, false),
                         role(guild, "2", "Access", 0x2ECC71, false),
-                        role(guild, "3", "@everyone", 0, true)));
+                        role(guild, "3", "@everyone", 0, true),
+                        role(guild, "4", "Integration", 0, false),
+                        role(guild, "5", "Above the bot", 0, false)));
 
         list(guild).publish();
 
         assertEquals(
-                List.of(List.of(new GuildRole("1", "Admin", 0xE74C3C), new GuildRole("2", "Access", 0x2ECC71))),
+                List.of(List.of(
+                        new GuildRole("1", "Admin", 0xE74C3C, true),
+                        new GuildRole("2", "Access", 0x2ECC71, true),
+                        new GuildRole("4", "Integration", 0, false),
+                        new GuildRole("5", "Above the bot", 0, false))),
                 published);
     }
 
@@ -83,7 +90,7 @@ class RoleListTest {
             }
 
             @Override
-            public Optional<List<GuildRole>> roles(final String guildId) {
+            public Optional<Catalogue> catalogue(final String guildId) {
                 return Optional.empty();
             }
         };
@@ -107,6 +114,7 @@ class RoleListTest {
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getId" -> id;
                     case "getRoles" -> rolesOf.get((Guild) proxy);
+                    case "getSelfMember" -> bot();
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
     }
@@ -121,7 +129,19 @@ class RoleListTest {
                     case "getName" -> name;
                     case "getColorRaw" -> color;
                     case "isPublicRole" -> publicRole;
+                    case "isManaged" -> name.equals("Integration");
                     case "getGuild" -> guild;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    private static SelfMember bot() {
+        return (SelfMember) Proxy.newProxyInstance(
+                SelfMember.class.getClassLoader(),
+                new Class<?>[] {SelfMember.class},
+                (_, method, args) -> switch (method.getName()) {
+                    case "hasPermission" -> true;
+                    case "canInteract" -> !((Role) args[0]).getName().equals("Above the bot");
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
     }

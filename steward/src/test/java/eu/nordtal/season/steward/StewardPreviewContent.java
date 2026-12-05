@@ -483,11 +483,11 @@ final class StewardPreviewContent {
                 .publish(
                         StandInDiscord.GUILD,
                         List.of(
-                                new GuildRole("200000000000000001", "Admin", 0xE74C3C),
-                                new GuildRole("200000000000000002", "Donor", 0xF1C40F),
-                                new GuildRole("200000000000000003", "Access", 0x2ECC71),
-                                new GuildRole("200000000000000004", "Onboarding", 0x95A5A6),
-                                new GuildRole("200000000000000005", "English", 0x3498DB),
-                                new GuildRole("200000000000000006", "Deutsch", 0x9B59B6)));
+                                new GuildRole("200000000000000001", "Admin", 0xE74C3C, true),
+                                new GuildRole("200000000000000002", "Donor", 0xF1C40F, true),
+                                new GuildRole("200000000000000003", "Access", 0x2ECC71, true),
+                                new GuildRole("200000000000000004", "Onboarding", 0x95A5A6, true),
+                                new GuildRole("200000000000000005", "English", 0x3498DB, true),
+                                new GuildRole("200000000000000006", "Deutsch", 0x9B59B6, true)));
     }
 }

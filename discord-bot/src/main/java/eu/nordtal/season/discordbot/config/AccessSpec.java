@@ -95,7 +95,7 @@ public interface AccessSpec {
         @Name("Role name")
         @Key("role-name")
         @NoExplanationNeeded
-        @Refers(value = Refers.To.DISCORD_ROLE, optional = true)
+        @Refers(value = Refers.To.DISCORD_ROLE_NAME, optional = true)
         default String roleName() {
             return "";
         }

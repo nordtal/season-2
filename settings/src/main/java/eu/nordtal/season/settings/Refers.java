@@ -40,6 +40,7 @@ public @interface Refers {
         DISCORD_TEXT_CHANNEL,
         DISCORD_CATEGORY,
         DISCORD_ROLE,
+        DISCORD_ROLE_NAME,
         DISCORD_USER,
         /** A world the setting's own server had loaded when it last started, by name. */
         WORLD

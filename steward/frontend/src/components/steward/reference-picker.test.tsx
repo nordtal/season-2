@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import type { ConfigReference, GameData, GuildList, Person } from "@/lib/api"
+import type { ConfigReference, GameData, GuildList, GuildRoleList, Person } from "@/lib/api"
 import { queryResult, words } from "@/lib/query-fixtures"
 import { ReferencePicker, SettingsService } from "@/components/steward/reference-picker"
 
@@ -33,11 +33,15 @@ const CHANNELS: GuildList = {
   entries: [{ id: "11", name: "admin-log", type: 0 }],
 }
 
-const ROLES = {
+const ROLES: GuildRoleList = {
   available: true,
+  guildId: "100000000000000001",
+  published: "2026-12-05T00:00:00Z",
   entries: [
-    { id: "r1", name: "Admin", color: 0xe74c3c },
-    { id: "r2", name: "Access", color: 0x2ecc71 },
+    { id: "200000000000000011", name: "Admin", color: 0xe74c3c, assignable: true },
+    { id: "200000000000000012", name: "Access", color: 0x2ecc71, assignable: true },
+    { id: "200000000000000013", name: "Access", color: 0x2ecc71, assignable: true },
+    { id: "200000000000000014", name: "Managed", color: 0, assignable: false },
   ],
 }
 
@@ -79,6 +83,7 @@ afterEach(() => {
   cleanup()
   game = GAME
   channels = CHANNELS
+  roles = ROLES
   people = []
 })
 
@@ -273,26 +278,39 @@ describe("ReferencePicker", () => {
     expect(onChange).toHaveBeenLastCalledWith(["214906139328839681"])
   })
 
-  it("picks a Discord role by name when published and falls back to typing when the bot is offline", async () => {
-    roles = ROLES
+  it("asks for a legacy role to be picked again and saves the chosen ID even when names match", async () => {
     const onChange = draw({ to: "DISCORD_ROLE", optional: false }, ["Access"], false)
 
-    expect(screen.getByText("typed")).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Search Items" }))
+    expect(screen.getByText("Pick this role again to save its Discord ID.")).toBeTruthy()
+    expect(screen.queryByText("typed")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Access" }))
     const search = await screen.findByRole("searchbox", { name: "Search Items" })
-    fireEvent.change(search, { target: { value: "adm" } })
+    expect(screen.queryByRole("option", { name: /Managed/ })).toBeNull()
+    fireEvent.change(search, { target: { value: "200000000000000013" } })
     fireEvent.keyDown(search, { key: "ArrowDown" })
-    const admin = screen.getByRole("option", { name: "Admin" })
-    expect(document.activeElement).toBe(admin)
-    // The browser activates the focused option on Enter.
-    fireEvent.click(admin)
-    expect(onChange).toHaveBeenLastCalledWith(["Admin"])
+    const access = screen.getByRole("option", { name: /Access.*200000000000000013/ })
+    expect(document.activeElement).toBe(access)
+    fireEvent.click(access)
+    expect(onChange).toHaveBeenLastCalledWith(["200000000000000013"])
+  })
+
+  it("keeps a missing role visible and keeps ID fields read-only when roles are unavailable", () => {
+    draw({ to: "DISCORD_ROLE", optional: false }, ["200000000000000999"], false)
+    expect(screen.getByRole("button", { name: "200000000000000999" })).toBeTruthy()
+    expect(screen.getByText("This role is missing from the server.")).toBeTruthy()
 
     cleanup()
-    roles = { available: false, entries: [] }
-    draw({ to: "DISCORD_ROLE", optional: false }, ["Access"], false)
+    roles = { available: false, guildId: ROLES.guildId, entries: [] }
+    draw({ to: "DISCORD_ROLE", optional: false }, ["200000000000000999"], false)
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "200000000000000999" }).disabled).toBe(true)
+  })
+
+  it("still lets a language role be typed or picked by name", async () => {
+    const onChange = draw({ to: "DISCORD_ROLE_NAME", optional: true }, [], false)
     expect(screen.getByText("typed")).toBeTruthy()
-    roles = ROLES
+    fireEvent.click(screen.getByRole("button", { name: "Search Items" }))
+    fireEvent.click(await screen.findByRole("option", { name: "Access" }))
+    expect(onChange).toHaveBeenLastCalledWith(["Access"])
   })
 
   it("shows a Close button on a phone sheet and closes on one Escape press", async () => {

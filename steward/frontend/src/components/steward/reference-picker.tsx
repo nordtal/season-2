@@ -3,7 +3,7 @@ import { TERM_ICON } from "@/components/steward/term-icons"
 import type { Icon } from "@/components/ui/icons"
 import { type ReactNode, createContext, use, useMemo, useRef, useState } from "react"
 
-import type { ConfigReference, GameIcons } from "@/lib/api"
+import type { ConfigReference, GameIcons, GuildRoleList } from "@/lib/api"
 import {
   type Choice,
   type Choices,
@@ -51,10 +51,10 @@ export const SettingsService = createContext<string | undefined>(undefined)
 export function useChoices(
   reference: ConfigReference,
   sibling: string | undefined,
-): { choices: Choices; icons?: GameIcons; pending: boolean } {
+): { choices: Choices; icons?: GameIcons; pending: boolean; catalogue?: GuildRoleList } {
   const kind = reference.to
   const isDiscordChannel = kind === "DISCORD_CHANNEL" || kind === "DISCORD_TEXT_CHANNEL" || kind === "DISCORD_CATEGORY"
-  const isDiscordRole = kind === "DISCORD_ROLE"
+  const isDiscordRole = kind === "DISCORD_ROLE" || kind === "DISCORD_ROLE_NAME"
   const game = useGameData(isGameReference(reference))
   const channels = useGuildChannels(isDiscordChannel)
   const roles = useGuildRoles(isDiscordRole)
@@ -62,7 +62,7 @@ export function useChoices(
   const service = use(SettingsService)
   const choices = useMemo(() => {
     if (isDiscordChannel) return guildChoices(channels.data, kind)
-    if (isDiscordRole) return guildRoleChoices(roles.data)
+    if (isDiscordRole) return guildRoleChoices(roles.data, kind === "DISCORD_ROLE_NAME")
     if (kind === "DISCORD_USER") return peopleChoices(people.data)
     if (kind === "WORLD") return worldChoices(game.data, service)
     return gameChoices(game.data, registryOf(reference, game.data, sibling), reference.except)
@@ -79,7 +79,7 @@ export function useChoices(
     people.data,
   ])
   const asked = isDiscordChannel ? channels : isDiscordRole ? roles : kind === "DISCORD_USER" ? people : game
-  return { choices, icons: game.data?.icons, pending: asked.isPending }
+  return { choices, icons: game.data?.icons, pending: asked.isPending, catalogue: roles.data }
 }
 
 export function Mark({
@@ -292,14 +292,15 @@ export function ReferencePicker({
   compact?: boolean
   onChange: (values: string[]) => void
 }) {
-  const { choices, icons, pending } = useChoices(reference, sibling)
+  const { choices, icons, pending, catalogue } = useChoices(reference, sibling)
   const [open, setOpen] = useState(false)
   const isRole = reference.to === "DISCORD_ROLE"
+  const isRoleName = reference.to === "DISCORD_ROLE_NAME"
 
-  if (pending && isRole) return typed
+  if (pending && isRoleName) return typed
   if (pending) return <Skeleton className={multi ? "h-8 w-24" : "h-9 w-full"} />
 
-  if (choices.unavailable !== undefined && choices.choices.length === 0) {
+  if (!isRole && choices.unavailable !== undefined && choices.choices.length === 0) {
     if (compact) {
       return (
         <div className="flex min-w-0 items-center gap-1.5">
@@ -332,7 +333,8 @@ export function ReferencePicker({
     )
   }
 
-  const known = (value: string) => choiceFor(choices.choices, value)
+  const known = (value: string) =>
+    isRole ? choices.choices.find((choice) => choice.id === value.trim()) : choiceFor(choices.choices, value)
   const pick = (choice: Choice) => {
     if (!multi) {
       onChange([choice.id])
@@ -389,7 +391,7 @@ export function ReferencePicker({
   if (multi) {
     return (
       <div className="flex flex-wrap items-center gap-1.5">
-        {isRole ? (
+        {isRoleName ? (
           <div className="w-full">{typed}</div>
         ) : (
           values.map((value, index) => (
@@ -405,7 +407,7 @@ export function ReferencePicker({
           ))
         )}
         <Button
-          id={isRole ? undefined : id}
+          id={isRoleName ? undefined : id}
           type="button"
           variant="outline"
           size="sm"
@@ -424,7 +426,7 @@ export function ReferencePicker({
   const value = values[0] ?? ""
   const choice = value === "" ? undefined : known(value)
   // The roster is capped at one page, and the bot can create roles by name.
-  if (reference.to === "DISCORD_USER" || isRole) {
+  if (reference.to === "DISCORD_USER" || isRoleName) {
     const pickLabel = t("steward.settings.search-in", { what: label })
     return (
       <div className="flex min-w-0 items-center gap-1.5">
@@ -448,12 +450,23 @@ export function ReferencePicker({
       </div>
     )
   }
+  const roleUnavailable =
+    !isRole || value === "" || choice
+      ? undefined
+      : !/^[0-9]{17,20}$/.test(value.trim())
+        ? t("steward.settings-kit.discord-role-pick-again")
+        : catalogue?.available
+          ? catalogue.entries.some((entry) => entry.id === value.trim())
+            ? t("steward.settings-kit.discord-role-unassignable")
+            : t("steward.settings-kit.discord-role-missing")
+          : undefined
+  const roleName = isRole ? (catalogue?.entries.find((entry) => entry.id === value.trim())?.name ?? value) : value
   const trigger = (
     <Button
       id={id}
       type="button"
       variant="outline"
-      disabled={disabled}
+      disabled={disabled || (isRole && choices.choices.length === 0)}
       className={cn("h-auto min-h-9 w-full min-w-0 justify-start gap-2 py-1 font-normal", className)}
       onClick={() => setOpen(true)}
     >
@@ -464,7 +477,7 @@ export function ReferencePicker({
           <>
             <Mark choice={choice} icons={icons} registry={choices.registry} />
             <span className="truncate">{choice.name}</span>
-            {compact || isSnowflakeRef || choice.id === choice.name ? null : (
+            {compact || isSnowflakeRef || isRole || choice.id === choice.name ? null : (
               <span className="ml-auto truncate font-mono text-xs text-muted-foreground max-xl:hidden">
                 {choice.id}
               </span>
@@ -473,14 +486,16 @@ export function ReferencePicker({
         ) : (
           <span className="flex min-w-0 items-center gap-1.5 text-warning">
             <TERM_ICON.warning aria-hidden className="size-4 shrink-0" />
-            <span className="truncate font-mono text-xs">{value}</span>
+            <span className="truncate font-mono text-xs">{roleName}</span>
           </span>
         ))}
+      {isRole ? <CaretDownIcon aria-hidden className="ml-auto shrink-0 text-muted-foreground" /> : null}
     </Button>
   )
   return (
     <>
-      {isSnowflakeRef && choice ? <Hint tip={choice.id}>{trigger}</Hint> : trigger}
+      {(isSnowflakeRef || isRole) && choice ? <Hint tip={choice.id}>{trigger}</Hint> : trigger}
+      {roleUnavailable ? <p className="mt-1 text-caption text-warning">{roleUnavailable}</p> : null}
       {sheet}
     </>
   )

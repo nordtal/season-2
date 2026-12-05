@@ -1,5 +1,6 @@
 package eu.nordtal.season.database.guild;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import javax.sql.DataSource;
@@ -15,6 +16,9 @@ public interface GuildRoles {
     /** Replaces the list of {@code guildId} with {@code roles}, in the guild's order. */
     void publish(String guildId, List<GuildRole> roles);
 
-    /** Returns the list that the bot published last for {@code guildId}, or nothing if it never did. */
-    Optional<List<GuildRole>> roles(String guildId);
+    /** The roles and observation time from the same publication. */
+    record Catalogue(Instant published, List<GuildRole> roles) {}
+
+    /** Returns the latest publication for {@code guildId}, or nothing if the bot never published it. */
+    Optional<Catalogue> catalogue(String guildId);
 }

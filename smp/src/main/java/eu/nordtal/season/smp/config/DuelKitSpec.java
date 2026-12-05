@@ -17,7 +17,7 @@ public interface DuelKitSpec {
 
     /** The aura history stores the kit by its English name, in a column of 64 characters. */
     @Order(1)
-    @Name("Name (English)")
+    @Name("English name")
     @Key("name")
     @Required
     @Longest(64)
@@ -27,7 +27,7 @@ public interface DuelKitSpec {
     }
 
     @Order(2)
-    @Name("Name (German)")
+    @Name("German name")
     @Key("name-de")
     @Longest(64)
     @Explain("Leave it empty to show the English name to German players too.")

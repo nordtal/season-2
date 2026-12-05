@@ -72,13 +72,13 @@ describe("the Milestones topic", { timeout: 15_000 }, () => {
     backend({ held: { "smp/milestones": track } })
     draw(<MilestonesSettings title="Milestones" />)
 
-    const ids = await screen.findAllByLabelText("ID")
+    const ids = await screen.findAllByLabelText(/^(Milestone|Objective) ID$/)
     expect(ids.map((field) => field.hasAttribute("disabled"))).toEqual([true, true])
 
     const [addMilestone] = screen.getAllByRole("button", { name: "Add" })
     fireEvent.click(addMilestone ?? document.body)
-    await waitFor(() => expect(screen.getAllByLabelText("ID")).toHaveLength(1))
-    expect(screen.getByLabelText("ID")).toHaveProperty("disabled", false)
+    await waitFor(() => expect(screen.getAllByLabelText("Milestone ID")).toHaveLength(1))
+    expect(screen.getByLabelText("Milestone ID")).toHaveProperty("disabled", false)
   })
 
   it("keeps a new ID editable while the admin types through a stored one, and fixes it once they leave", async () => {
@@ -88,7 +88,7 @@ describe("the Milestones topic", { timeout: 15_000 }, () => {
     const [addMilestone] = await screen.findAllByRole("button", { name: "Add" })
     fireEvent.click(addMilestone ?? document.body)
     const id = await waitFor(() => {
-      const field = screen.getByLabelText("ID")
+      const field = screen.getByLabelText("Milestone ID")
       if (field.hasAttribute("disabled")) throw new Error("the new milestone's ID is fixed")
       return field
     })

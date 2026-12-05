@@ -69,7 +69,7 @@ public interface RailsSpec {
     @Key("spawn-station")
     @Position(Position.Shape.BLOCK)
     @Entries(most = 1)
-    @Explain("The block of the spawn station, which the plugin places and keeps there. Leave it empty for none.")
+    @Explain("The server places and maintains a station at this block. Leave it empty for none.")
     default List<StationBlockSpec> spawnStation() {
         return List.of();
     }

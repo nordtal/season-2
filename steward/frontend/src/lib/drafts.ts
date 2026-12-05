@@ -167,6 +167,16 @@ export function draftRevision(file: string): string | undefined {
   return revisions.get(file)
 }
 
+/**
+ * Gives a draft that holds no revision, such as one restored from storage written before revisions were kept, the
+ * revision read first. A save by someone else after it then conflicts instead of being sent on the fresh revision.
+ */
+export function adoptDraftRevision(file: string, revision: string) {
+  if (!drafts.has(file) || revisions.has(file)) return
+  revisions.set(file, revision)
+  writeStorage()
+}
+
 /** Moves `file`'s draft onto `revision`, once its author decided every entry against that revision. */
 export function rebaseDraft(file: string, revision: string) {
   if (!drafts.has(file) || revisions.get(file) === revision) return

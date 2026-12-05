@@ -18,7 +18,7 @@ import java.util.List;
 public interface BackupSpec {
 
     @Order(1)
-    @Name("Time of day")
+    @Name("Scheduled backup time")
     @Key("at")
     @Explain("Empty means no nightly backup.")
     default String at() {
@@ -26,7 +26,7 @@ public interface BackupSpec {
     }
 
     @Order(2)
-    @Name("Days")
+    @Name("Backup days")
     @Key("days")
     @Explain("Empty means no nightly backup.")
     default List<String> days() {
@@ -85,7 +85,7 @@ public interface BackupSpec {
 
         /** Several runs on one day count as that day. */
         @Order(1)
-        @Name("Daily")
+        @Name("Daily history")
         @Key("daily")
         @NoExplanationNeeded
         default int daily() {
@@ -94,7 +94,7 @@ public interface BackupSpec {
 
         /** Counted from this week, so the first weeks overlap the daily window. */
         @Order(2)
-        @Name("Weekly")
+        @Name("Weekly history")
         @Key("weekly")
         @Explain("0 ends the history where the daily window ends.")
         default int weekly() {
@@ -103,7 +103,7 @@ public interface BackupSpec {
 
         /** Six months of history take six archives per volume. */
         @Order(3)
-        @Name("Monthly")
+        @Name("Monthly history")
         @Key("monthly")
         @Explain("0 turns the monthly step off.")
         default int monthly() {

@@ -15,6 +15,7 @@ import {
 } from "@/components/steward/game-groups/in-game-capture"
 import { availableWorlds3d, shapesFrom3d, withShapes3d } from "@/components/steward/game-groups/model"
 import { TakePosition } from "@/components/steward/game-groups/take-position"
+import { useSelectedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
 import { AreaPlanEditor, starterCorners } from "@/components/steward/settings-kit/area-plan-editor"
 import { PositionField } from "@/components/steward/settings-kit/coordinates"
 import { NumberSetting, ReferenceSetting, SelectSetting, TextSetting } from "@/components/steward/settings-kit/fields"
@@ -334,6 +335,7 @@ function SpawnExceptions({ exceptions }: { exceptions: SettingGroupState<"smp/sp
   const client = useQueryClient()
   const rows = exceptions.get("entries")
   const [chosen, choose] = useState<number | null>(null)
+  useSelectedRecordAtFocus(exceptions.id, "entries", choose)
   const selected = chosen !== null && chosen < rows.length ? chosen : rows.length > 0 ? 0 : null
   const locked = exceptions.environmentOverridden("entries")
   const disabled = !exceptions.writable || locked

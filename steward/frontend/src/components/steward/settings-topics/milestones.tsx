@@ -13,6 +13,7 @@ import {
   TextSetting,
   type RecordPath,
 } from "@/components/steward/settings-kit/fields"
+import { useSelectedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
 import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
@@ -122,6 +123,7 @@ function MilestonesList({
 }) {
   const rows = milestones.get("milestones")
   const [chosen, choose] = useState<number | null>(null)
+  useSelectedRecordAtFocus(milestones.id, "milestones", choose)
   const [pendingRemoval, setPendingRemoval] = useState<number | null>(null)
   const selected = chosen !== null && chosen < rows.length ? chosen : rows.length > 0 ? 0 : null
   const disabled = !milestones.writable || milestones.environmentOverridden("milestones")

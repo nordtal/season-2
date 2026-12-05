@@ -44,7 +44,7 @@ public interface StewardSpec {
     interface BunqSpec {
 
         @Order(3)
-        @Name("Poll interval")
+        @Name("Payment check interval")
         @Key("poll-interval-seconds")
         @Positive
         @NoExplanationNeeded
@@ -53,7 +53,7 @@ public interface StewardSpec {
         }
 
         @Order(4)
-        @Name("Recent payment count")
+        @Name("Payments read per check")
         @Key("recent-payment-count")
         @Positive
         @NoExplanationNeeded
@@ -66,7 +66,7 @@ public interface StewardSpec {
     interface UpdateSpec {
 
         @Order(1)
-        @Name("Time of day")
+        @Name("Scheduled update time")
         @Key("at")
         @NoExplanationNeeded
         default String at() {
@@ -74,7 +74,7 @@ public interface StewardSpec {
         }
 
         @Order(2)
-        @Name("Days")
+        @Name("Update days")
         @Key("days")
         @NoExplanationNeeded
         default List<String> days() {

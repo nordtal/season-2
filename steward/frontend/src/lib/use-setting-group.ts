@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query"
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 
 import {
   errorMessage,
@@ -10,7 +10,15 @@ import {
   type ConfigSaved,
 } from "@/lib/api"
 import { announceSave } from "@/lib/announce-save"
-import { clearDraft, clearSavedDraft, draftRevision, pruneDraftMatches, setDraftValue, useDraft } from "@/lib/drafts"
+import {
+  adoptDraftRevision,
+  clearDraft,
+  clearSavedDraft,
+  draftRevision,
+  pruneDraftMatches,
+  setDraftValue,
+  useDraft,
+} from "@/lib/drafts"
 import { useConfig, useSaveConfig } from "@/lib/queries"
 import { keys } from "@/lib/query-keys"
 import {
@@ -159,6 +167,10 @@ export function useSettingGroup<G extends GroupId>(
     }
     return merged
   }, [stored, draft, skipped, document?.environmentOverrides])
+  const hasDraft = Object.keys(rawDraft).length > 0
+  useEffect(() => {
+    if (hasDraft && document !== undefined) adoptDraftRevision(id, document.revision)
+  }, [id, hasDraft, document])
   const savingNow = mutation.isPending || batchSaving
   const activeError = mutation.error ?? batchError
   const currentDraft = JSON.stringify(draft)

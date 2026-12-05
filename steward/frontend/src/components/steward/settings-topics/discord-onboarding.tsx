@@ -5,6 +5,7 @@ import { useMemo, useState } from "react"
 import { FormSection } from "@/components/steward/form-section"
 import { QueryState } from "@/components/steward/query-state"
 import { GlyphTile } from "@/components/steward/message-editor/preview"
+import { useSelectedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
 import { ReferenceSetting, SelectSetting, SwitchSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
@@ -24,6 +25,7 @@ export function DiscordOnboardingSettings({ title, focus }: TopicViewProps) {
   const glyphsQuery = useGlyphs()
   const rows = onboarding.get("countries")
   const [chosen, choose] = useState<number | null>(null)
+  useSelectedRecordAtFocus(onboarding.id, "countries", choose)
   const selected = chosen !== null && chosen < rows.length ? chosen : rows.length > 0 ? 0 : null
   const disabled = !onboarding.writable || onboarding.environmentOverridden("countries")
   const at = (key: string): `${string}.${number}.${string}` => `countries.${selected ?? 0}.${key}`

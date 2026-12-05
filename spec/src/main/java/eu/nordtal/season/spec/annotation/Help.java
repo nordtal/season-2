@@ -8,7 +8,7 @@ import java.lang.annotation.Target;
 /**
  * Sets the optional guidance that Steward shows behind a help button beside the name of a setting.
  *
- * The schema refuses it beside another tier. Written for nordtal.eu, not part of Spec.
+ * The schema refuses it beside {@code @NoExplanationNeeded}. Written for nordtal.eu, not part of Spec.
  */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)

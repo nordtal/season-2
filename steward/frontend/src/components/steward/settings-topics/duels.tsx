@@ -8,6 +8,7 @@ import { CaptureNoticeScope } from "@/components/steward/game-groups/in-game-cap
 import { availableWorlds3d, shapesFrom3d, withShapes3d } from "@/components/steward/game-groups/model"
 import { AddPicker } from "@/components/steward/game-groups/parts"
 import { TakeInButton } from "@/components/steward/game-groups/take-in"
+import { useSelectedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
 import { AreaPlanEditor, starterCorners } from "@/components/steward/settings-kit/area-plan-editor"
 import { PositionField } from "@/components/steward/settings-kit/coordinates"
 import { NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
@@ -426,6 +427,7 @@ function isUntouchedKit(kit: KitRow | undefined, made: KitRow): boolean {
 function DuelKits({ duels }: { duels: SettingGroupState<"smp/duels"> }) {
   const rows = duels.get("duel-kits")
   const [chosen, choose] = useState<number | null>(null)
+  useSelectedRecordAtFocus(duels.id, "duel-kits", choose)
   const [added, setAdded] = useState<{ index: number; values: KitRow } | null>(null)
   const selected = chosen !== null && chosen < rows.length ? chosen : rows.length > 0 ? 0 : null
   const disabled = !duels.writable || duels.environmentOverridden("duel-kits")

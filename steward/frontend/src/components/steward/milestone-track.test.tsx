@@ -225,7 +225,7 @@ describe("SmpActions", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /^Foothold/ }))
     const popover = await screen.findByRole("dialog")
-    expect(within(popover).getByText("Border regions")).toBeTruthy()
+    expect(within(popover).getByText("Border areas unlocked")).toBeTruthy()
     expect(within(popover).getByText("foothold")).toBeTruthy()
     expect(within(popover).getByText("harbour")).toBeTruthy()
     expect(within(popover).getByText("BORDER")).toBeTruthy()

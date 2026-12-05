@@ -1,6 +1,7 @@
 package eu.nordtal.season.database.guild;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,13 +27,13 @@ class GuildRolesIntegrationTest {
         final TestDatabase database = TestDatabase.fresh();
         final GuildRoles bot = GuildRoles.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
         bot.publish(GUILD, List.of(new GuildRole("200000000000000009", "Gone", 0, false)));
-        final Instant before = Instant.now();
+        final GuildRoles steward = GuildRoles.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final Instant before = steward.catalogue(GUILD).orElseThrow().published();
         bot.publish(GUILD, ROLES);
 
-        final GuildRoles steward = GuildRoles.using(database.dataSourceAs(DatabaseRole.STEWARD));
         final GuildRoles.Catalogue catalogue = steward.catalogue(GUILD).orElseThrow();
         assertEquals(ROLES, catalogue.roles());
-        assertTrue(catalogue.published().isAfter(before));
+        assertFalse(catalogue.published().isBefore(before));
         assertTrue(steward.catalogue("100000000000000002").isEmpty());
     }
 

@@ -51,6 +51,23 @@ describe("BackupsPage - the backup settings panel", () => {
     scrollIntoView.mockRestore()
   })
 
+  it("opens Updates from the older tab=available link even with a storage anchor", async () => {
+    vi.stubGlobal("fetch", backend({}))
+    const { history } = draw("?tab=available#backup-settings")
+
+    await waitFor(() => expect(history.location.search).toBe(""))
+    expect(screen.getByRole("tab", { name: "Updates" }).getAttribute("aria-selected")).toBe("true")
+    expect(screen.queryByRole("region", { name: "Backup schedule" })).toBeNull()
+  })
+
+  it("opens Schedule & Storage for a settings field link that names no tab", async () => {
+    vi.stubGlobal("fetch", backend({}))
+    draw("?field=keep-days")
+
+    expect(await screen.findByRole("region", { name: "Backup schedule" })).toBeTruthy()
+    expect(screen.getByRole("tab", { name: "Schedule & Storage" }).getAttribute("aria-selected")).toBe("true")
+  })
+
   it("scrolls to #backup-settings again once storage settings finish loading asynchronously", async () => {
     let releaseConfig!: () => void
     const configGate = new Promise<void>((resolve) => {

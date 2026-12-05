@@ -181,15 +181,21 @@ function alertKey(alert: Alert): string {
   return `${alert.type}:${alert.subject}:${alert.title.key}`
 }
 
+/** Returns a router destination for a page path, the older `/backups` and `/updates` pages as their hub tabs. */
+function hubLink(path: string): { to: string; search?: Record<string, string> } {
+  if (path === "/backups") return { to: "/operations", search: { tab: "backups" } }
+  if (path === "/updates") return { to: "/operations" }
+  const [to, query] = path.split("?", 2)
+  if (query === undefined) return { to }
+  return { to, search: Object.fromEntries(new URLSearchParams(query)) }
+}
+
 /** Resolves the route and action label for an open alert, mapping legacy `/backups` and `/updates` paths to Operations. */
 function alertTargetLink(alert: Alert): { to: string; search?: Record<string, string>; label: string } {
   const rawPath = alert.path || "/"
-  const resolved =
-    rawPath === "/backups"
-      ? { to: "/operations", search: { tab: "backups" } }
-      : rawPath === "/updates"
-        ? { to: "/operations" }
-        : { to: rawPath }
+  // A failed run's alert names the hub tab as its target but links its own run, which says more.
+  if (rawPath.startsWith("/runs/")) return { to: rawPath, label: t("steward.overview.open-run") }
+  const resolved = hubLink(rawPath)
   const target = alert.target
   if (target) {
     switch (target.kind) {

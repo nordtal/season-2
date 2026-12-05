@@ -649,4 +649,37 @@ describe("JournalPage - one search field", () => {
     const link = screen.getByRole("link", { name: "Open Backups" })
     expect(link.getAttribute("href")).toBe("/operations?tab=backups")
   })
+
+  it("opens the failed run itself from a run-failure alert, ahead of its Backups target", async () => {
+    const fetched = backend({})
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      url === "/api/alerts"
+        ? new Response(
+            JSON.stringify({
+              checkedAt: "2026-09-18T09:30:00Z",
+              level: "down",
+              alerts: [
+                {
+                  type: "run",
+                  level: "down",
+                  subject: "42",
+                  title: { key: "alert.no-offsite", args: {} },
+                  detail: [],
+                  measured: [],
+                  path: "/runs/42",
+                  target: { kind: "backups", id: "42" },
+                  actor: { kind: "STEWARD", name: "Steward" },
+                },
+              ],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          )
+        : fetched(url, init),
+    )
+    draw(<JournalPage />)
+
+    const link = await screen.findByRole("link", { name: "Open run" })
+    expect(link.getAttribute("href")).toBe("/runs/42")
+    expect(screen.queryByRole("link", { name: "Open Backups" })).toBeNull()
+  })
 })

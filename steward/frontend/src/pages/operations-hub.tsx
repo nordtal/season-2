@@ -37,8 +37,11 @@ const KINDS = [
   "INSTALL",
 ] as const satisfies readonly UpdateKind[]
 
+/** The tab name an older link used for Updates, rewritten to the default tab on arrival. */
+const LEGACY_TABS = { available: "updates" } as const
+
 type OperationsSearch = {
-  tab?: (typeof TABS)[number]
+  tab?: (typeof TABS)[number] | keyof typeof LEGACY_TABS
   kind?: (typeof KINDS)[number]
   google?: string
   field?: string
@@ -47,7 +50,7 @@ type OperationsSearch = {
 export function operationsSearch(search: Record<string, unknown>): OperationsSearch {
   return {
     ...listSearch(search, ARCHIVE_FILTERS),
-    tab: TABS.find((tab) => tab === search.tab),
+    tab: search.tab === "available" ? "available" : TABS.find((tab) => tab === search.tab),
     kind: KINDS.find((kind) => kind === search.kind),
     google: typeof search.google === "string" ? search.google : undefined,
     field: typeof search.field === "string" && search.field !== "" ? search.field : undefined,
@@ -65,13 +68,15 @@ export function OperationsHub() {
   const storageRef = useRef<HTMLDivElement>(null)
   const [routeTab, setTab] = useRouteTab(TABS, {
     fallback: "updates",
+    aliases: LEGACY_TABS,
     keep: { runs: ["kind"], backups: ARCHIVE_FILTERS, storage: ["google"] },
     legacyHashes: {
       "backup-settings": { tab: "storage", keepHash: true },
       "update-schedule": { tab: "storage", keepHash: true },
     },
   })
-  const tab = google && searchTab === undefined ? "storage" : routeTab
+  // A settings field or an OAuth result without a tab can only belong to Schedule & Storage.
+  const tab = (google || field) && searchTab === undefined ? "storage" : routeTab
 
   useEffect(() => {
     if (tab !== "storage" || field !== undefined || !STORAGE_ANCHORS.has(hash)) return undefined

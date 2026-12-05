@@ -4,7 +4,7 @@ import type { ConfigLocation } from "@/lib/api"
 import { locationOf } from "@/lib/setting-fixtures"
 import {
   parseSettingsQuery,
-  breadcrumb,
+  placesOf,
   indexSettings,
   rankValue,
   searchValue,
@@ -87,10 +87,10 @@ describe("entryHaystack / matchesQuery", () => {
   })
 })
 
-describe("breadcrumb", () => {
+describe("placesOf", () => {
   it("leaves out a place that only repeats the one before it", () => {
-    expect(breadcrumb(["Hunger Games", "Hunger Games", "Lobby"])).toBe("Hunger Games › Lobby")
-    expect(breadcrumb(["SMP", undefined, "Border"])).toBe("SMP › Border")
+    expect(placesOf(["Hunger Games", "Hunger Games", "Lobby"])).toEqual(["Hunger Games", "Lobby"])
+    expect(placesOf(["SMP", undefined, "Border"])).toEqual(["SMP", "Border"])
   })
 })
 

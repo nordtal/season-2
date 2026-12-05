@@ -2,6 +2,7 @@ import * as React from "react"
 import { useNavigate } from "@tanstack/react-router"
 
 import { CommandGroup, CommandItem, CommandSeparator } from "@/components/ui/command"
+import { PlaceTrail } from "@/components/steward/place-trail"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { argsOf } from "@/components/steward/document-fields"
 import { useDrawLine } from "@/components/steward/message-editor/examples"
@@ -100,7 +101,7 @@ export function TranslationHits({ search, open, onDone }: { search: string; open
                     {hit.language.toUpperCase()}
                   </Badge>
                 </span>
-                <span className="truncate text-xs text-muted-foreground">{(paths.get(leaf) ?? []).join(" › ")}</span>
+                <PlaceTrail places={paths.get(leaf) ?? []} />
                 {text ? <span className="truncate text-xs text-muted-foreground/80">{text}</span> : null}
               </span>
             </CommandItem>

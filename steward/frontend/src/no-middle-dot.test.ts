@@ -6,8 +6,11 @@ import { assert, describe, expect, it } from "vitest"
 
 const source = path.resolve(path.dirname(fileURLToPath(import.meta.url)))
 
-/** No middle dot separates anything in the interface. */
-const MIDDLE_DOT = /·/
+/**
+ * No character separates the places of a row in the interface: not a middle dot, a bullet or a chevron, and not a
+ * vertical bar between two texts. A bar in a type union of string literals stays allowed.
+ */
+const SEPARATOR = /[·•›]|\.join\(\s*["'`] \| ["'`]\s*\)|\{\s*["'`] \| ["'`]\s*\}/
 
 /**
  * Files that may use a middle dot, each with its reason. The map is empty and stays for the next exemption.
@@ -20,7 +23,7 @@ function sourceFiles(directory: string): string[] {
     const full = path.join(directory, entry.name)
     if (entry.isDirectory()) {
       found.push(...sourceFiles(full))
-    } else if (entry.name.endsWith(".tsx") && !entry.name.includes(".test.")) {
+    } else if (/\.tsx?$/.test(entry.name) && !entry.name.includes(".test.") && !entry.name.includes(".gen.")) {
       found.push(full)
     }
   }
@@ -34,7 +37,7 @@ function offenders(): string[] {
     if (EXEMPT.has(relative)) continue
     const text = readFileSync(file, "utf8")
     text.split("\n").forEach((line, index) => {
-      if (MIDDLE_DOT.test(line)) {
+      if (SEPARATOR.test(line)) {
         found.push(`${relative}:${index + 1}  ${line.trim().slice(0, 90)}`)
       }
     })
@@ -42,16 +45,26 @@ function offenders(): string[] {
   return found
 }
 
-describe("no middle dot as a separator", () => {
-  it("has none in the pages and components this sweep covers", () => {
+describe("no separator character between texts", () => {
+  it("has none in the sources this sweep covers", () => {
     assert.deepEqual(
       offenders(),
       [],
-      "A middle dot showed up as a separator again. No separator character in the UI at all -" +
+      "A separator character showed up again. No separator character in the UI at all -" +
         " drop the second value, or give it its own place, but never another character in the" +
         " same spot.\n\n" +
         offenders().join("\n"),
     )
+  })
+
+  /** A pattern that matched nothing would make the rule above pass. */
+  it("finds a middle dot, a bullet, a chevron and a spaced bar, but not a type union or a key join", () => {
+    for (const line of ["a · b", "a • b", 'places.join(" › ")', "parts.join(' | ')", '<span>{" | "}</span>']) {
+      expect(SEPARATOR.test(line)).toBe(true)
+    }
+    for (const line of ['type Kind = "a" | "b"', 'parts.join("|")', "const x = a || b"]) {
+      expect(SEPARATOR.test(line)).toBe(false)
+    }
   })
 
   /** A broken path would make the rule above pass by finding nothing. */
@@ -73,8 +86,8 @@ describe("no middle dot as a separator", () => {
         stale.push(`${relative} (${reason}) no longer exists`)
         continue
       }
-      if (!MIDDLE_DOT.test(text)) {
-        stale.push(`${relative} (${reason}) has no middle dot left - drop the exemption`)
+      if (!SEPARATOR.test(text)) {
+        stale.push(`${relative} (${reason}) has no separator left - drop the exemption`)
       }
     }
     expect(stale).toEqual([])

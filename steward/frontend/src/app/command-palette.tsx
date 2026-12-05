@@ -1,4 +1,5 @@
 import { ClockCounterClockwiseIcon, GearIcon, GearSixIcon } from "@/components/ui/icons"
+import { PlaceTrail } from "@/components/steward/place-trail"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import * as React from "react"
 import { useNavigate } from "@tanstack/react-router"
@@ -30,7 +31,6 @@ import { useConfigs, usePluginFilesOf, useRuns, useServices, useTranslationSearc
 import { Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { topicOfField } from "@/lib/settings-registry"
 import {
-  breadcrumb,
   entryHaystack,
   indexSettings,
   parseSettingsQuery,
@@ -521,9 +521,7 @@ export function CommandPalette() {
                     <TERM_ICON.settings aria-hidden className="mt-0.5 text-muted-foreground" />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate">{hit.entry.label}</span>
-                      <span className="truncate text-xs text-muted-foreground">
-                        {breadcrumb([serviceTitle(service), group, ...hit.entry.trail])}
-                      </span>
+                      <PlaceTrail places={[serviceTitle(service), group, ...hit.entry.trail]} />
                     </span>
                     <HitDetail
                       text={hit.entry.environmentOverridden ? t("steward.settings.env-override") : hit.entry.valueText}

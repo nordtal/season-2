@@ -145,12 +145,11 @@ function trailOf(schema: SettingNode, path: string): string[] {
   return trail
 }
 
-/** Joins the places above a setting with `›`, leaving out a place that only repeats the one before it. */
-export function breadcrumb(parts: ReadonlyArray<string | undefined>): string {
+/** Returns the places above a setting, leaving out a place that only repeats the one before it. */
+export function placesOf(parts: ReadonlyArray<string | undefined>): string[] {
   return parts
     .filter((part): part is string => Boolean(part))
     .filter((part, index, all) => index === 0 || part !== all[index - 1])
-    .join(" › ")
 }
 
 /**

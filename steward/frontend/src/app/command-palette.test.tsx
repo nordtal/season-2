@@ -390,7 +390,10 @@ describe("CommandPalette - finding a setting", () => {
 
     await search("border centre")
 
-    expect(await screen.findAllByText("SMP › Border › Border centre")).toHaveLength(2)
+    const trails = await screen.findAllByRole("list")
+    const places = trails.map((trail) => within(trail).getAllByRole("listitem").map((place) => place.textContent.trim()))
+    expect(places.filter((trail) => trail.join("/") === "SMP/Border/Border centre")).toHaveLength(2)
+    expect(document.body.textContent).not.toContain("›")
   })
 
   it("selecting a hit of the network's settings navigates to the proxy's settings, where they are", async () => {
@@ -610,7 +613,11 @@ describe("CommandPalette - finding a translation", () => {
     expect(vi.mocked(useTranslationSearch)).toHaveBeenLastCalledWith("decyas", true)
     const group = screen.getByRole("group", { name: "Translations" })
     expect(group.textContent).toContain("Announce")
-    expect(group.textContent).toContain("In game › Graves › Decay")
+    expect(within(group).getAllByRole("listitem").map((place) => place.textContent.trim())).toEqual([
+      "In game",
+      "Graves",
+      "Decay",
+    ])
     expect(group.textContent).toContain("EN")
     expect(group.textContent).toContain("Your grave decays in 5 minutes.")
     expect(group.textContent).not.toContain("plural")

@@ -493,7 +493,7 @@ class MigrationsAreImmutableTest {
                 "V171__payment_replacements_keep_buyer_and_bank_identity.sql",
                 "223a3ff217a94cac3dc943e15f82081bc8024cc178491898cc78ddb73c903736");
         FROZEN.put(
-                "V171__steward_keeps_confirmed_inventory_removals.sql",
+                "V172__steward_keeps_confirmed_inventory_removals.sql",
                 "7c7f298793329dec46dd1d9d21c3d9cd52120e4091a575f64839bcbb2420cb50");
     }
 

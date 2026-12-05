@@ -46,8 +46,8 @@ public record RunSummary(int saved, int services, int artefacts, List<StepNote> 
         final Set<String> services = new HashSet<>();
         for (final RunStep.Row step : steps) {
             final boolean done = step.outcome() == RunStep.Outcome.DONE;
-            if (step.step() == RunStep.Kind.SAVE_VOLUME || step.step() == RunStep.Kind.DUMP_DATABASE) {
-                saved += step.saved().isEmpty() ? (done ? 1 : 0) : step.saved().size();
+            if (done && (step.step() == RunStep.Kind.SAVE_VOLUME || step.step() == RunStep.Kind.DUMP_DATABASE)) {
+                saved += Math.max(1, step.saved().size());
             }
             if (step.step() != RunStep.Kind.INSTALL || !done) {
                 continue;

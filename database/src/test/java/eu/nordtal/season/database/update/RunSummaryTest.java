@@ -93,6 +93,17 @@ class RunSummaryTest {
     }
 
     @Test
+    void aSaveStepThatDidNotFinishCountsNoArchive() {
+        final RunStep.Archive archive = new RunStep.Archive("smp", "smp.tar", 1, 1, true, null);
+        final RunSummary summary = RunSummary.of(
+                UpdateStatus.FAILED,
+                List.of(
+                        saved(Kind.SAVE_VOLUME, Outcome.FAILED, List.of(archive)),
+                        saved(Kind.DUMP_DATABASE, null, List.of(archive))));
+        assertEquals(0, summary.saved());
+    }
+
+    @Test
     void anOpenRunNamesNothing() {
         final RunSummary summary = RunSummary.of(
                 UpdateStatus.RUNNING, List.of(step(Kind.VERIFY, "smp", Outcome.FAILED, Reason.NOT_HEALTHY)));

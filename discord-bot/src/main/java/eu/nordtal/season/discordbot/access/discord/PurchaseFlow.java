@@ -4,6 +4,7 @@ import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.database.JournalDetail;
 import eu.nordtal.season.database.alert.Alert;
 import eu.nordtal.season.database.audit.JournalAction;
+import eu.nordtal.season.database.payment.PaymentOffer;
 import eu.nordtal.season.database.payment.PaymentRequest;
 import eu.nordtal.season.database.payment.PaymentRequests;
 import eu.nordtal.season.database.payment.TabRefusal;
@@ -21,6 +22,7 @@ import eu.nordtal.season.messages.document.Sent;
 import eu.nordtal.season.messages.document.Slot;
 import eu.nordtal.season.messages.value.Example;
 import eu.nordtal.season.messages.value.Money;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -82,6 +84,10 @@ public final class PurchaseFlow extends ListenerAdapter {
                     Slot.button("withdraw").optional())
             .titled("Purchase summary");
 
+    static final DocumentSpec<DocumentSpec.None> PENDING = DocumentSpec.message(
+                    StoredDocuments.NAMESPACE, "purchase-pending", "Purchase", Slot.button("status"))
+            .titled("Payment link being created");
+
     static final DocumentSpec<Link> LINK = DocumentSpec.message(
                     StoredDocuments.NAMESPACE, "purchase-link", "Purchase", Link.class, Slot.link("pay"))
             .titled("Payment link");
@@ -142,26 +148,44 @@ public final class PurchaseFlow extends ListenerAdapter {
     @Override
     public void onButtonInteraction(final ButtonInteractionEvent event) {
         final String id = event.getComponentId();
-        if (!id.startsWith("access:")) {
+        if (!Ids.BUY.equals(id)
+                && !Ids.CHANGE.equals(id)
+                && !Ids.CONFIRM.equals(id)
+                && !Ids.DONATION.equals(id)
+                && !id.startsWith(Ids.CONFIRM + ":")
+                && !id.startsWith(Ids.DONATION + ":")
+                && !id.startsWith(Ids.PURCHASE_STATUS + ":")) {
             return;
         }
         final Locale locale = roles.localeOf(DiscordId.of(event.getUser().getId()));
 
-        switch (id) {
-            case Ids.BUY, Ids.CHANGE, Ids.DONATION, Ids.CONFIRM -> {
-                if (!refusedWhileClosed(event, locale)) {
-                    purchase(event, id, locale);
-                }
-            }
-            default -> log.debug("unknown component ignored: component={}", id);
+        if (refusedWhileClosed(event, locale)) {
+            return;
         }
-    }
-
-    private void purchase(final ButtonInteractionEvent event, final String id, final Locale locale) {
-        switch (id) {
-            case Ids.DONATION -> toggleDonation(event, locale);
-            case Ids.CONFIRM -> confirm(event, locale);
-            default -> chooseDays(event, locale);
+        if (Ids.BUY.equals(id) || Ids.CHANGE.equals(id)) {
+            chooseDays(event, locale);
+            return;
+        }
+        final String[] parts = id.split(":", -1);
+        if (parts.length != 4) {
+            reply(event, locale, Replies.PURCHASE_GONE);
+            return;
+        }
+        final UUID offer;
+        final int revision;
+        try {
+            offer = UUID.fromString(parts[2]);
+            revision = Integer.parseInt(parts[3]);
+        } catch (final IllegalArgumentException malformed) {
+            reply(event, locale, Replies.PURCHASE_GONE);
+            return;
+        }
+        if (id.startsWith(Ids.CONFIRM + ":")) {
+            confirm(event, locale, offer, revision);
+        } else if (id.startsWith(Ids.PURCHASE_STATUS + ":")) {
+            showStatus(event, locale, offer);
+        } else if (id.startsWith(Ids.DONATION + ":")) {
+            toggleDonation(event, locale, offer, revision);
         }
     }
 
@@ -213,16 +237,12 @@ public final class PurchaseFlow extends ListenerAdapter {
             return;
         }
 
-        final boolean donation = requests.openOf(DiscordId.of(event.getUser().getId()))
-                .map(PaymentRequest::donationRequested)
-                .orElse(false);
-
+        final DiscordId buyer = DiscordId.of(event.getUser().getId());
+        final UUID action = UUID.nameUUIDFromBytes(event.getId().getBytes(StandardCharsets.UTF_8));
         replies.deferEdit(event);
         executor.execute(() -> {
             try {
-                final PaymentRequest request =
-                        purchases.select(DiscordId.of(event.getUser().getId()), tier.get(), donation);
-                showSummary(event, locale, request);
+                showOffer(event, locale, purchases.offer(action, buyer, tier.get()));
             } catch (final RuntimeException exception) {
                 fail(event, locale, "selecting " + days + " days", exception);
             }
@@ -251,73 +271,81 @@ public final class PurchaseFlow extends ListenerAdapter {
                 locale);
     }
 
-    private void toggleDonation(final ButtonInteractionEvent event, final Locale locale) {
-        final Optional<PaymentRequest> open =
-                requests.openOf(DiscordId.of(event.getUser().getId()));
-        if (open.isEmpty() || open.get().tab().isPresent()) {
-            reply(event, locale, Replies.PURCHASE_GONE);
-            return;
-        }
-
-        final PaymentRequest request = open.get();
-        final Optional<Tier> tier = tiers.get().byDays(request.days());
-        if (tier.isEmpty()) {
-            reply(event, locale, Replies.PURCHASE_TIER_GONE);
-            return;
-        }
-
+    private void toggleDonation(
+            final ButtonInteractionEvent event, final Locale locale, final UUID offer, final int revision) {
+        final DiscordId buyer = DiscordId.of(event.getUser().getId());
         replies.deferEdit(event);
         executor.execute(() -> {
             try {
-                showSummary(
-                        event,
-                        locale,
-                        purchases.select(
-                                DiscordId.of(event.getUser().getId()), tier.get(), !request.donationRequested()));
+                showOffer(event, locale, requests.toggleOffer(offer, buyer, revision));
             } catch (final RuntimeException exception) {
                 fail(event, locale, "toggling the donation", exception);
             }
         });
     }
 
-    private void confirm(final ButtonInteractionEvent event, final Locale locale) {
-        final Optional<PaymentRequest> open =
-                requests.openOf(DiscordId.of(event.getUser().getId()));
-        if (open.isEmpty()) {
-            reply(event, locale, Replies.PURCHASE_GONE);
-            return;
-        }
-
-        final PaymentRequest request = open.get();
+    private void confirm(
+            final ButtonInteractionEvent event, final Locale locale, final UUID offer, final int revision) {
+        final DiscordId buyer = DiscordId.of(event.getUser().getId());
         replies.keep(event.getMessageId());
         replies.deferEdit(event);
         executor.execute(() -> {
             try {
-                purchases.confirm(request);
-
-                synchronized (drawing) {
-                    final PaymentRequest fresh = requests.byId(request.id()).orElse(request);
-                    if (settled(event.getHook(), locale, fresh, Duration.ZERO)) {
-                        replies.release(event.getMessageId());
-                        return;
-                    }
-                    final Waiting before = waiting.put(
-                            request.id(), new Waiting(event.getHook(), event.getMessageId(), locale, clock.instant()));
-                    if (before != null && !before.message().equals(event.getMessageId())) {
-                        replies.release(before.message());
-                    }
-                    event.getHook()
-                            .editOriginal(documents
-                                    .reply(locale, Replies.PURCHASE_PENDING)
-                                    .edit())
-                            .queue();
-                }
+                final Optional<PaymentRequest> accepted = purchases.confirm(offer, buyer, revision);
+                track(event, locale, accepted.flatMap(request -> requests.purchaseStatus(request.id(), buyer)));
             } catch (final RuntimeException exception) {
-                forget(request.id());
+                forget(offer);
                 replies.release(event.getMessageId());
                 fail(event, locale, "asking for the payment link", exception);
             }
         });
+    }
+
+    private void showStatus(final ButtonInteractionEvent event, final Locale locale, final UUID request) {
+        final DiscordId buyer = DiscordId.of(event.getUser().getId());
+        replies.keep(event.getMessageId());
+        replies.deferEdit(event);
+        executor.execute(() -> {
+            try {
+                track(event, locale, requests.purchaseStatus(request, buyer));
+            } catch (final RuntimeException exception) {
+                forget(request);
+                replies.release(event.getMessageId());
+                fail(event, locale, "reading the payment status", exception);
+            }
+        });
+    }
+
+    private void track(final ButtonInteractionEvent event, final Locale locale, final Optional<PaymentRequest> active) {
+        if (active.isEmpty()) {
+            edit(event.getHook(), documents.reply(locale, Replies.PURCHASE_GONE));
+            replies.release(event.getMessageId());
+            return;
+        }
+        final PaymentRequest request = active.get();
+        synchronized (drawing) {
+            final PaymentRequest fresh = requests.byId(request.id()).orElse(request);
+            if (settled(event.getHook(), locale, fresh, Duration.ZERO)) {
+                replies.release(event.getMessageId());
+                return;
+            }
+            final Waiting before = waiting.putIfAbsent(
+                    request.id(), new Waiting(event.getHook(), event.getMessageId(), locale, clock.instant()));
+            if (before != null && !before.message().equals(event.getMessageId())) {
+                waiting.put(request.id(), new Waiting(event.getHook(), event.getMessageId(), locale, before.since()));
+                replies.release(before.message());
+            }
+            edit(
+                    event.getHook(),
+                    documents.render(
+                            PENDING,
+                            new DocumentSpec.None(),
+                            Map.of(
+                                    "status",
+                                    new DocumentRenderer.FilledButton(
+                                            Ids.PURCHASE_STATUS + ":" + request.id() + ":0", ButtonStyle.SECONDARY)),
+                            locale));
+        }
     }
 
     private void forget(final UUID request) {
@@ -344,7 +372,10 @@ public final class PurchaseFlow extends ListenerAdapter {
                 }
                 final Waiting waiter = entry.getValue();
                 final Duration waited = Duration.between(waiter.since(), clock.instant());
-                if (settled(waiter.hook(), waiter.locale(), row.get(), waited)) {
+                final PaymentRequest visible = requests.purchaseStatus(
+                                row.get().id(), row.get().discordId())
+                        .orElse(row.get());
+                if (settled(waiter.hook(), waiter.locale(), visible, waited)) {
                     replies.release(waiter.message());
                     entries.remove();
                 }
@@ -354,9 +385,14 @@ public final class PurchaseFlow extends ListenerAdapter {
 
     private boolean settled(
             final InteractionHook hook, final Locale locale, final PaymentRequest request, final Duration waited) {
-        final PaymentWait wait = PaymentWait.of(request, waited);
+        final PaymentWait wait = PaymentWait.of(request, waited, clock.instant());
         switch (wait) {
             case GONE -> edit(hook, documents.reply(locale, Replies.PURCHASE_GONE));
+            case PAID ->
+                edit(
+                        hook,
+                        documents.reply(
+                                locale, new Sent<>(Replies.PURCHASE_PAID, new Replies.Reference(request.reference()))));
             case LINK -> edit(hook, link(documents, request, locale));
             case REFUSED -> {
                 final TabRefusal refusal = Objects.requireNonNull(request.tabRefusal());
@@ -397,31 +433,33 @@ public final class PurchaseFlow extends ListenerAdapter {
         hook.editOriginal(drawn.edit()).queue(ok -> {}, failure -> log.warn("purchase message not edited", failure));
     }
 
-    private void showSummary(final IDeferrableCallback event, final Locale locale, final PaymentRequest request) {
-        event.getHook()
-                .editOriginal(summary(documents, tiers.get(), request, locale).edit())
-                .queue();
+    private void showOffer(final IDeferrableCallback event, final Locale locale, final Optional<PaymentOffer> offer) {
+        edit(
+                event.getHook(),
+                offer.map(shown -> summary(documents, shown, locale))
+                        .orElseGet(() -> documents.reply(locale, Replies.PURCHASE_GONE)));
     }
 
     static DocumentRenderer.Drawn summary(
-            final DocumentRenderer documents, final Tiers tiers, final PaymentRequest request, final Locale locale) {
+            final DocumentRenderer documents, final PaymentOffer offer, final Locale locale) {
+        final String action = ":" + offer.id() + ":" + offer.revision();
         return documents.render(
                 SUMMARY,
                 new Summary(
-                        request.days(),
-                        Money.euroCents(request.amountCents() - request.donationCents()),
-                        Money.euroCents(request.donationCents()),
-                        Money.euroCents(request.amountCents()),
-                        request.donationRequested(),
-                        Money.euroCents(tiers.donationCents())),
+                        offer.days(),
+                        Money.euroCents(offer.priceCents()),
+                        Money.euroCents(offer.donation()),
+                        Money.euroCents(offer.total()),
+                        offer.donating(),
+                        Money.euroCents(offer.donationCents())),
                 Map.of(
                         "confirm",
-                        new DocumentRenderer.FilledButton(Ids.CONFIRM, ButtonStyle.SUCCESS),
+                        new DocumentRenderer.FilledButton(Ids.CONFIRM + action, ButtonStyle.SUCCESS),
                         "change",
                         new DocumentRenderer.FilledButton(Ids.CHANGE, ButtonStyle.SECONDARY),
-                        request.donationRequested() ? "withdraw" : "donate",
-                        new DocumentRenderer.FilledButton(Ids.DONATION, ButtonStyle.SECONDARY),
-                        request.donationRequested() ? "donate" : "withdraw",
+                        offer.donating() ? "withdraw" : "donate",
+                        new DocumentRenderer.FilledButton(Ids.DONATION + action, ButtonStyle.SECONDARY),
+                        offer.donating() ? "donate" : "withdraw",
                         new DocumentRenderer.FilledNothing()),
                 locale);
     }

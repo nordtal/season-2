@@ -3,6 +3,7 @@ package eu.nordtal.season.discordbot.access.discord;
 import eu.nordtal.season.database.payment.PaymentRequest;
 import eu.nordtal.season.database.payment.PaymentRequestStatus;
 import java.time.Duration;
+import java.time.Instant;
 
 /**
  * The state of a buyer's wait for a payment link.
@@ -10,6 +11,8 @@ import java.time.Duration;
  */
 enum PaymentWait {
     GONE,
+
+    PAID,
 
     LINK,
 
@@ -24,8 +27,11 @@ enum PaymentWait {
     static final Duration LIMIT = Duration.ofMinutes(10);
 
     /** @param waited how long the message has been waiting, zero right after the confirm */
-    static PaymentWait of(final PaymentRequest request, final Duration waited) {
-        if (request.status() != PaymentRequestStatus.OPEN) {
+    static PaymentWait of(final PaymentRequest request, final Duration waited, final Instant now) {
+        if (request.status() == PaymentRequestStatus.PAID) {
+            return PAID;
+        }
+        if (request.status() != PaymentRequestStatus.OPEN || !request.expires().isAfter(now)) {
             return GONE;
         }
         if (request.shareUrl() != null) {

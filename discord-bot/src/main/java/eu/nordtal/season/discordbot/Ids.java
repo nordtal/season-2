@@ -15,6 +15,8 @@ public final class Ids {
 
     public static final String CHANGE = "access:change";
 
+    public static final String PURCHASE_STATUS = "access:status";
+
     public static final String DONATION = "access:donation";
 
     public static final String LINK = "access:link";

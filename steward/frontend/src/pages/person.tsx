@@ -33,7 +33,7 @@ import {
 import { AuraDialog, SpinsDialog } from "@/pages/person-smp"
 import { JournalStream } from "@/pages/journal"
 import { PersonInventories } from "@/pages/person-inventories"
-import { PaymentsTable } from "@/pages/payments"
+import { PersonPayments } from "@/pages/payments"
 
 /**
  * One person: who they are, what they may do, and everything Steward knows them by.
@@ -163,7 +163,7 @@ function PersonView({ detail }: { detail: PersonDetail }) {
           empty={{ title: t("steward.people.no-payment") }}
           isEmpty={(list) => list.length === 0}
         >
-          {(list) => <PaymentsTable payments={list} now={now} person={false} />}
+          {(list) => <PersonPayments payments={list} now={now} />}
         </QueryState>
       </TabsContent>
 

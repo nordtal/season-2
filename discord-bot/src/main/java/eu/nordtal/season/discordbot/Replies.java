@@ -42,10 +42,10 @@ public final class Replies {
     /** @param channel the join channel, empty where the language has none */
     public record Ended(@Example("#join") String channel) {}
 
-    public static final DocumentSpec<DocumentSpec.None> PURCHASE_PENDING =
-            reply("purchase-pending", "Purchase").titled("Payment link being created");
     public static final DocumentSpec<Refused> PURCHASE_REFUSED =
             reply("purchase-refused", "Purchase", Refused.class).titled("Payment link refused");
+    public static final DocumentSpec<Reference> PURCHASE_PAID =
+            reply("purchase-paid", "Purchase", Reference.class).titled("Payment received");
     public static final DocumentSpec<Reference> PURCHASE_SLOW =
             reply("purchase-slow", "Purchase", Reference.class).titled("Payment link late");
     public static final DocumentSpec<DocumentSpec.None> PURCHASE_GONE =

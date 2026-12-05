@@ -1,13 +1,30 @@
 {
   "parts": [
     {
-      "type": "TEXT",
-      "lines": [
+      "type": "CONTAINER",
+      "parts": [
         {
-          "text": {
-            "en": "Creating the payment link …",
-            "de": "Der Zahlungslink wird erstellt …"
-          }
+          "type": "TEXT",
+          "lines": [
+            {
+              "text": {
+                "en": "Creating the payment link …",
+                "de": "Der Zahlungslink wird erstellt …"
+              }
+            }
+          ]
+        },
+        {
+          "type": "ROW",
+          "items": [
+            {
+              "slot": "status",
+              "label": {
+                "en": "Check payment status",
+                "de": "Zahlungsstatus prüfen"
+              }
+            }
+          ]
         }
       ]
     }

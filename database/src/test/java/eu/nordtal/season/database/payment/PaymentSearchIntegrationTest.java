@@ -78,6 +78,32 @@ class PaymentSearchIntegrationTest {
     }
 
     @Test
+    void activeAndHistoryUseTheSameTotalsAndLeaveExactReferenceLookupAvailable() {
+        seedRow("NT-A1B2C3", "200000000000000001", "CANCELLED", Instant.now().minusSeconds(10));
+        final PaymentsQuery.Sort sort = PaymentsQuery.Sort.CREATED;
+        final PaymentsSlice active =
+                requests.page(new PaymentsQuery(null, null, false, sort, true, null, 10, PaymentsQuery.View.ACTIVE));
+        final PaymentsSlice history =
+                requests.page(new PaymentsQuery(null, null, false, sort, true, null, 10, PaymentsQuery.View.HISTORY));
+        final PaymentsSlice exact = requests.page(
+                new PaymentsQuery("nt-a1b2c3", null, false, sort, true, null, 10, PaymentsQuery.View.ACTIVE));
+
+        final PaymentsSlice paid =
+                requests.page(new PaymentsQuery(null, null, false, sort, true, null, 10, PaymentsQuery.View.PAID));
+        assertEquals(Set.of("NT-OPEN01"), references(active));
+        assertEquals(Set.of("NT-PAID01"), references(paid));
+        assertEquals(Set.of("NT-A1B2C3", "NT-LATE01"), references(history));
+        assertEquals(Set.of("NT-A1B2C3"), references(exact));
+        assertEquals(active.totals(), history.totals());
+    }
+
+    private static Set<String> references(final PaymentsSlice slice) {
+        final Set<String> references = new HashSet<>();
+        slice.items().forEach(row -> references.add(row.reference()));
+        return references;
+    }
+
+    @Test
     void amountSortUsesTheRequestIdToBreakTiesAcrossPages() {
         final PaymentsQuery.Sort sort = PaymentsQuery.Sort.AMOUNT;
         final PaymentsSlice all = requests.page(new PaymentsQuery(null, null, false, sort, true, null, 3));
@@ -113,7 +139,7 @@ class PaymentSearchIntegrationTest {
             return PaymentSearch.page(handle, query);
         });
 
-        assertEquals(2, first.totals().openCount());
+        assertEquals(1, first.totals().openCount());
         assertEquals(1, first.totals().overdueCount());
         assertEquals(2, first.total());
         assertEquals(1, first.items().size());

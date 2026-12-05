@@ -11,7 +11,31 @@ public record PaymentsQuery(
         Sort sort,
         boolean descending,
         @Nullable String after,
-        int limit) {
+        int limit,
+        View view) {
+
+    /** Which part of the payment request history the operator is viewing. */
+    public enum View {
+        ALL,
+        ACTIVE,
+        PAID,
+        HISTORY;
+
+        public static View parse(final @Nullable String value) {
+            return value == null || value.isBlank() ? ALL : valueOf(value.trim().toUpperCase(Locale.ROOT));
+        }
+    }
+
+    public PaymentsQuery(
+            final @Nullable String search,
+            final @Nullable PaymentRequestStatus status,
+            final boolean onlyOverdue,
+            final Sort sort,
+            final boolean descending,
+            final @Nullable String after,
+            final int limit) {
+        this(search, status, onlyOverdue, sort, descending, after, limit, View.ALL);
+    }
 
     /** The order of payment requests in the operator table. */
     public enum Sort {

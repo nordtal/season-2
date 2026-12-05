@@ -19,6 +19,7 @@ import {
   type InventoryOpening,
   type JournalPage,
   type Payment,
+  type PaymentSummary,
   type PaymentsSlice,
   type PeopleView,
   type PersonDetail,
@@ -56,6 +57,7 @@ export type PaymentsPageParams = {
   q?: string
   status?: string
   overdue?: boolean
+  view?: "active" | "paid" | "history"
   sort?: string
   dir?: "asc" | "desc"
   after?: string
@@ -119,6 +121,7 @@ export function usePaymentsPage(params: PaymentsPageParams, enabled = true) {
       const query = new URLSearchParams()
       if (params.q && params.q.trim() !== "") query.set("q", params.q.trim())
       if (params.status) query.set("status", params.status)
+      if (params.view) query.set("view", params.view)
       if (params.overdue) query.set("overdue", "true")
       if (params.sort) query.set("sort", params.sort)
       if (params.dir) query.set("dir", params.dir)
@@ -151,7 +154,7 @@ export function useOpenPayments(enabled = true) {
 export function usePersonPayments(discordId: string) {
   return useQuery({
     queryKey: keys.personPayments(discordId),
-    queryFn: () => api<Payment[]>(`/api/people/${encodeURIComponent(discordId)}/payments`),
+    queryFn: () => api<PaymentSummary[]>(`/api/people/${encodeURIComponent(discordId)}/payments`),
     ...live("PEOPLE"),
   })
 }

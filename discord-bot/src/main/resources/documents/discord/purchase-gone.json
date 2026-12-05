@@ -11,12 +11,6 @@
                 "en": "This purchase has ended.",
                 "de": "Dieser Kauf ist beendet."
               }
-            },
-            {
-              "text": {
-                "en": "Start a new one with “Buy {@terms.access}”.",
-                "de": "Starte einen neuen mit „{@terms.access} kaufen“."
-              }
             }
           ]
         }

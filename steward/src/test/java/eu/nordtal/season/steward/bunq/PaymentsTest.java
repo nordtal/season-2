@@ -2,6 +2,8 @@ package eu.nordtal.season.steward.bunq;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -38,8 +40,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
@@ -67,6 +71,14 @@ class PaymentsTest {
     /** The recent payments that the stand-in returns. */
     private static final List<BankWire.Payment> RECENT = new CopyOnWriteArrayList<>();
 
+    private static final Map<String, Long> CREATED = new ConcurrentHashMap<>();
+    private static final Map<Long, AtomicInteger> CANCEL_ATTEMPTS = new ConcurrentHashMap<>();
+    private static final List<Long> CLOSED = new CopyOnWriteArrayList<>();
+    private static final AtomicBoolean ACCEPT_TABS = new AtomicBoolean();
+    private static final AtomicBoolean LOSE_CREATE = new AtomicBoolean();
+    private static final AtomicBoolean LOSE_SHARE = new AtomicBoolean();
+    private static final AtomicBoolean LOSE_CANCEL = new AtomicBoolean();
+
     private static final AtomicInteger CREATES = new AtomicInteger();
 
     private static Javalin bunq;
@@ -86,13 +98,44 @@ class PaymentsTest {
                             BankWire.TAB_PAYMENTS,
                             ctx -> ctx.json(TAB_PAYMENTS.getOrDefault(Long.parseLong(ctx.pathParam("id")), List.of())));
                     config.routes.get(BankWire.RECENT, ctx -> ctx.json(RECENT));
-                    config.routes.post(BankWire.TABS, ctx -> {
-                        CREATES.incrementAndGet();
-                        ctx.status(502).json(new BankWire.Refused(429, "Too many requests."));
+                    config.routes.post(BankWire.START_TAB, ctx -> {
+                        final int count = CREATES.incrementAndGet();
+                        if (!ACCEPT_TABS.get()) {
+                            ctx.status(502).json(new BankWire.Refused(429, "Too many requests."));
+                            return;
+                        }
+                        final BankWire.NewTab tab = ctx.bodyAsClass(BankWire.NewTab.class);
+                        final long id = 5000L + count;
+                        CREATED.put(tab.description(), id);
+                        if (LOSE_CREATE.getAndSet(false)) {
+                            ctx.status(502).json(new BankWire.Refused(null, "Missing create response."));
+                        } else {
+                            ctx.json(new BankWire.TabIdentity(id));
+                        }
                     });
-                    config.routes.post(
-                            BankWire.CANCEL,
-                            ctx -> ctx.json(new BankWire.Cancelled("4343".equals(ctx.pathParam("id")))));
+                    config.routes.get(BankWire.FIND_TAB, ctx -> {
+                        final Long known = CREATED.get(ctx.queryParam("reference"));
+                        ctx.json(new BankWire.FoundTabs(known == null ? List.of() : List.of(known)));
+                    });
+                    config.routes.get(BankWire.TAB, ctx -> {
+                        if (LOSE_SHARE.getAndSet(false)) {
+                            ctx.status(502).json(new BankWire.Refused(null, "Missing share URL."));
+                        } else {
+                            ctx.json(new BankWire.TabDetails(
+                                    "https://bunq.me/" + ctx.pathParam("id"), null, true, false));
+                        }
+                    });
+                    config.routes.post(BankWire.CANCEL, ctx -> {
+                        final long id = Long.parseLong(ctx.pathParam("id"));
+                        CANCEL_ATTEMPTS
+                                .computeIfAbsent(id, key -> new AtomicInteger())
+                                .incrementAndGet();
+                        final boolean accepted = id != 4242L;
+                        if (accepted && !CLOSED.contains(id)) {
+                            CLOSED.add(id);
+                        }
+                        ctx.json(new BankWire.Cancelled(accepted && !LOSE_CANCEL.getAndSet(false)));
+                    });
                 });
         bank = new Bank(
                 new InternalClient(BankWire.SERVICE, "http://127.0.0.1:" + bunq.port(), TOKEN, Duration.ofSeconds(5)));
@@ -114,9 +157,20 @@ class PaymentsTest {
         TAB_PAYMENTS.clear();
         RECENT.clear();
         CREATES.set(0);
+        CREATED.clear();
+        CANCEL_ATTEMPTS.clear();
+        CLOSED.clear();
+        ACCEPT_TABS.set(false);
+        LOSE_CREATE.set(false);
+        LOSE_SHARE.set(false);
+        LOSE_CANCEL.set(false);
         owner().useHandle(handle -> handle.execute("TRUNCATE access_grant, payment_request, journal_entry, bot_inbox,"
                 + " bank_inbox, journal_entry, discord_user CASCADE"));
         requests = new PaymentRequests(owner);
+        restartPayments();
+    }
+
+    private void restartPayments() {
         payments = new Payments(
                 bank,
                 new PaymentRequests(steward),
@@ -231,6 +285,111 @@ class PaymentsTest {
 
         assertEquals(3, CREATES.get());
         assertTrue(!now.get().isBefore(Instant.EPOCH.plusSeconds(3)), "the third tab did not wait: " + now.get());
+    }
+
+    @Test
+    void replacementRecoversCreationAndClosesThePreviousTabBeforePublishing() {
+        ACCEPT_TABS.set(true);
+        LOSE_CREATE.set(true);
+        final PaymentRequest old = accepted(PAYER, new Tier(60, 500));
+        payments.pass();
+        assertNull(requests.byId(old.id()).orElseThrow().bunqTabId());
+
+        final PaymentRequest replacement = accepted(PAYER, new Tier(60, 500));
+        assertNotEquals(old.reference(), replacement.reference());
+        LOSE_CANCEL.set(true);
+        restartPayments();
+        payments.pass();
+        final long oldTab = CREATED.get(old.reference());
+        assertEquals(oldTab, requests.byId(old.id()).orElseThrow().bunqTabId());
+        assertNull(requests.byId(old.id()).orElseThrow().shareUrl());
+        assertNull(requests.byId(replacement.id()).orElseThrow().shareUrl());
+        assertEquals(1, CREATES.get());
+
+        restartPayments();
+        payments.pass();
+        assertTrue(CLOSED.contains(oldTab));
+        assertTrue(CANCEL_ATTEMPTS.get(oldTab).get() >= 2);
+        assertEquals(2, CREATES.get());
+        assertNotNull(requests.byId(replacement.id()).orElseThrow().shareUrl());
+    }
+
+    @Test
+    void aSettledTabClosesOnReplacementAndKeepsItsGrant() {
+        ACCEPT_TABS.set(true);
+        final PaymentRequest old = requests.open(PAYER, 60, 500, 0, 24);
+        requests.attachTab(old.id(), 4343L, "https://bunq.me/x");
+        TAB_PAYMENTS.put(4343L, List.of(new BankWire.Payment(19L, 500, "2026-10-01T10:00:00Z", old.reference())));
+        payments.pass();
+        payments.pass();
+        assertFalse(CLOSED.contains(4343L));
+        assertEquals(
+                PaymentRequestStatus.PAID, requests.byId(old.id()).orElseThrow().status());
+
+        final PaymentRequest next = accepted(PAYER, new Tier(60, 500));
+        payments.pass();
+        assertTrue(CLOSED.contains(4343L));
+        assertEquals(
+                PaymentRequestStatus.PAID, requests.byId(old.id()).orElseThrow().status());
+        assertEquals(1, count("SELECT count(*) FROM access_grant"));
+        assertNotNull(requests.byId(next.id()).orElseThrow().shareUrl());
+    }
+
+    @Test
+    void theBuyerCannotGetANewLinkUntilEveryRecoveredTabCloses() {
+        ACCEPT_TABS.set(true);
+        final PaymentRequest old = requests.open(PAYER, 60, 500, 0, 24);
+        requests.identifyTabs(old.id(), List.of(4343L, 4344L));
+        final PaymentRequest next = accepted(PAYER, new Tier(90, 700));
+
+        payments.pass();
+
+        assertTrue(CLOSED.containsAll(List.of(4343L, 4344L)));
+        assertNotNull(requests.byId(next.id()).orElseThrow().shareUrl());
+    }
+
+    @Test
+    void aShareLookupFailureKeepsTheTabIdAcrossRestart() {
+        ACCEPT_TABS.set(true);
+        LOSE_SHARE.set(true);
+        final PaymentRequest request = accepted(PAYER, new Tier(60, 500));
+
+        payments.pass();
+        assertNotNull(requests.byId(request.id()).orElseThrow().bunqTabId());
+        assertNull(requests.byId(request.id()).orElseThrow().shareUrl());
+
+        restartPayments();
+        payments.pass();
+        assertEquals(1, CREATES.get());
+        assertNotNull(requests.byId(request.id()).orElseThrow().shareUrl());
+    }
+
+    @Test
+    void twoArrivalsForReplacementsLeaveOneGrantAndOneInvestigation() {
+        ACCEPT_TABS.set(true);
+        final PaymentRequest old = accepted(PAYER, new Tier(60, 500));
+        payments.pass();
+        final PaymentRequest replacement = accepted(PAYER, new Tier(90, 700));
+        payments.pass();
+        final BankWire.Payment first = new BankWire.Payment(11L, 500, "2026-10-01T10:00:00Z", old.reference());
+        final BankWire.Payment second = new BankWire.Payment(12L, 700, "2026-10-01T10:01:00Z", replacement.reference());
+        RECENT.addAll(List.of(first, second, first));
+        payments.pass();
+
+        assertEquals(
+                PaymentRequestStatus.PAID, requests.byId(old.id()).orElseThrow().status());
+        assertEquals(
+                PaymentRequestStatus.SUPERSEDED,
+                requests.byId(replacement.id()).orElseThrow().status());
+        assertEquals(1, count("SELECT count(*) FROM access_grant"));
+        assertEquals(1, count("SELECT count(*) FROM journal_entry WHERE action = 'PAYMENT_NEEDS_LOOK'"));
+    }
+
+    private PaymentRequest accepted(final DiscordId buyer, final Tier tier) {
+        final UUID action = UUID.randomUUID();
+        final int revision =
+                requests.offer(action, buyer, tier, 500).orElseThrow().revision();
+        return requests.accept(action, buyer, revision, 24).orElseThrow();
     }
 
     @Test

@@ -1,5 +1,6 @@
 package eu.nordtal.season.internalapi;
 
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -16,6 +17,12 @@ public final class BankWire {
     public static final String ACCOUNT = "/api/account";
 
     public static final String TABS = "/api/tabs";
+
+    public static final String START_TAB = TABS + "/start";
+
+    public static final String TAB = TABS + "/{id}";
+
+    public static final String FIND_TAB = TABS + "/find";
 
     public static final String CANCEL = TABS + "/{id}/cancel";
 
@@ -39,7 +46,17 @@ public final class BankWire {
     /** An open tab: its id and the address the payer is sent to. */
     public record Tab(long id, String shareUrl) {}
 
-    /** Whether the bank closed the tab. An already closed or paid tab answers {@code false}. */
+    /** The identity returned by bunq before any share URL lookup. */
+    public record TabIdentity(long id) {}
+
+    /** A possible tab recovered by its exact request reference. */
+    public record FoundTabs(List<Long> ids) {}
+
+    /** The provider's readback of a tab. */
+    public record TabDetails(
+            @Nullable String shareUrl, @Nullable String expiry, boolean payable, boolean closed) {}
+
+    /** Whether bunq accepted cancellation or confirmed the tab was already closed. */
     public record Cancelled(boolean accepted) {}
 
     /**

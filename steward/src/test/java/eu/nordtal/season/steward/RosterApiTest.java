@@ -82,18 +82,21 @@ class RosterApiTest extends WebTestSupport {
     void paymentTotalsAndFiltersWorkEndToEnd() throws Exception {
         final String u1 = "700000000000000111";
         final String u2 = "700000000000000112";
+        final String u3 = "700000000000000113";
         sql("INSERT INTO discord_user (discord_id, discord_username, discord_display_name) VALUES" + " ('" + u1
-                + "', 'alpha_p', 'AlphaPay'), ('" + u2 + "', 'beta_p', 'BetaPay')");
+                + "', 'alpha_p', 'AlphaPay'), ('" + u2 + "', 'beta_p', 'BetaPay'), ('" + u3
+                + "', 'current_p', 'CurrentPay')");
         final PaymentRequests payments = new PaymentRequests(WebFixture.postgres.dataSource());
-        final long donationsBefore = GSON.fromJson(get("/api/payments").body(), JsonObject.class)
-                .getAsJsonObject("totals")
-                .get("donationCents")
-                .getAsLong();
+        final JsonObject before =
+                GSON.fromJson(get("/api/payments").body(), JsonObject.class).getAsJsonObject("totals");
         final PaymentRequest paid = payments.open(DiscordId.of(u1), 30, 500, 200, 24);
         sql("UPDATE payment_request SET status = 'PAID', settled = now(), matched_cents = 700,"
                 + " matched_by = 'MANUAL' WHERE id = '" + paid.id() + "'");
         final PaymentRequest overdue = payments.open(DiscordId.of(u2), 30, 500, 0, 24);
         sql("UPDATE payment_request SET expires = now() - interval '2 hours' WHERE id = '" + overdue.id() + "'");
+        assertEquals(
+                PaymentRequestStatus.OPEN,
+                payments.open(DiscordId.of(u3), 30, 500, 0, 24).status());
         try {
             final HttpResponse<String> payRes = get("/api/payments?q=AlphaPay&limit=10");
             assertEquals(200, payRes.statusCode(), payRes.body());
@@ -107,20 +110,20 @@ class RosterApiTest extends WebTestSupport {
                             .get("discordDisplayName")
                             .getAsString());
             final JsonObject totals = payBody.getAsJsonObject("totals");
-            assertTrue(totals.get("paidCount").getAsInt() >= 1
-                    && totals.get("openCount").getAsInt() >= 1);
-            assertTrue(totals.get("overdueCount").getAsInt() >= 1
-                    && totals.get("paidCents").getAsLong() >= 700);
-            assertEquals(donationsBefore, totals.get("donationCents").getAsLong());
-            assertEquals(400, get("/api/payments?after=not-a-cursor").statusCode());
             assertEquals(
-                    400,
-                    get("/api/payments?after=not-a-time_00000000-0000-0000-0000-000000000001")
-                            .statusCode());
+                    before.get("paidCount").getAsInt() + 1,
+                    totals.get("paidCount").getAsInt());
             assertEquals(
-                    400,
-                    get("/api/payments?after=2026-01-01T00:00:00Z_not-a-uuid").statusCode());
-            assertEquals(400, get("/api/payments?status=BOGUS").statusCode());
+                    before.get("openCount").getAsInt() + 1,
+                    totals.get("openCount").getAsInt());
+            assertEquals(
+                    before.get("overdueCount").getAsInt() + 1,
+                    totals.get("overdueCount").getAsInt());
+            assertEquals(
+                    before.get("paidCents").getAsLong() + 700,
+                    totals.get("paidCents").getAsLong());
+            assertEquals(before.get("donationCents"), totals.get("donationCents"));
+            assertInvalidPaymentQueries();
             final JsonObject overdueBody =
                     GSON.fromJson(get("/api/payments?overdue=true").body(), JsonObject.class);
             assertTrue(overdueBody.getAsJsonArray("items").asList().stream()
@@ -129,8 +132,8 @@ class RosterApiTest extends WebTestSupport {
                             .getAsString()
                             .equals(overdue.reference())));
         } finally {
-            sql("DELETE FROM payment_request WHERE discord_id IN ('" + u1 + "', '" + u2 + "')");
-            sql("DELETE FROM discord_user WHERE discord_id IN ('" + u1 + "', '" + u2 + "')");
+            sql("DELETE FROM payment_request WHERE discord_id IN ('" + u1 + "', '" + u2 + "', '" + u3 + "')");
+            sql("DELETE FROM discord_user WHERE discord_id IN ('" + u1 + "', '" + u2 + "', '" + u3 + "')");
         }
     }
 
@@ -140,6 +143,17 @@ class RosterApiTest extends WebTestSupport {
                 .getAsJsonObject()
                 .get("discordId")
                 .getAsString();
+    }
+
+    private void assertInvalidPaymentQueries() throws Exception {
+        assertEquals(400, get("/api/payments?after=not-a-cursor").statusCode());
+        assertEquals(
+                400,
+                get("/api/payments?after=not-a-time_00000000-0000-0000-0000-000000000001")
+                        .statusCode());
+        assertEquals(
+                400, get("/api/payments?after=2026-01-01T00:00:00Z_not-a-uuid").statusCode());
+        assertEquals(400, get("/api/payments?status=BOGUS").statusCode());
     }
 
     @Test

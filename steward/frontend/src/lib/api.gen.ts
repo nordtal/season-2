@@ -1250,6 +1250,7 @@ export type PaymentSummary = {
   tabRefusal?: TabRefusal
   tabFailed?: string
   tabCancelled?: string
+  cancellationPending: boolean
   matchedCents?: number
   matchedBy?: PaymentMatch
   discordUsername?: string

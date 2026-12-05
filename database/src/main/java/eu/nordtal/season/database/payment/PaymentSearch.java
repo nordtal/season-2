@@ -17,8 +17,18 @@ import org.jspecify.annotations.Nullable;
 /** Runs full-table payment totals and filtered cursor-paginated payment queries joined with person names. */
 final class PaymentSearch {
 
+    private static final String CANCELLATION_PENDING = """
+            (pr.tab_cancelled IS NULL AND (pr.bunq_tab_id IS NOT NULL OR pr.tab_create_started)
+             AND (pr.tab_cancel_requested OR pr.status = 'OPEN' AND pr.expires <= now())
+             OR EXISTS (SELECT 1 FROM payment_extra_tab t WHERE t.payment = pr.id AND t.closed IS NULL))
+            """;
+
+    private static final String ACTIVE = """
+            (pr.status <> 'PAID' AND (pr.status = 'OPEN' AND pr.expires > now() OR %s))
+            """.formatted(CANCELLATION_PENDING);
+
     private static final String TOTALS_SQL = """
-            SELECT count(*) FILTER (WHERE status = 'OPEN') AS open_count,
+            SELECT count(*) FILTER (WHERE status = 'OPEN' AND expires > now()) AS open_count,
                    count(*) FILTER (WHERE status = 'OPEN' AND expires <= now()) AS overdue_count,
                    count(*) FILTER (WHERE status = 'PAID') AS paid_count,
                    coalesce(sum(matched_cents) FILTER (WHERE status = 'PAID'), 0) AS paid_cents,
@@ -40,7 +50,8 @@ final class PaymentSearch {
                    pr.donation_cents,
                    pr.status,
                    pr.bunq_tab_id,
-                   pr.share_url,
+                   CASE WHEN pr.status = 'OPEN' AND pr.expires > now() AND pr.tab_cancelled IS NULL
+                        THEN pr.share_url END AS share_url,
                    pr.bunq_payment_id,
                    pr.created,
                    pr.expires,
@@ -48,6 +59,7 @@ final class PaymentSearch {
                    pr.tab_refusal,
                    pr.tab_failed,
                    pr.tab_cancelled,
+                   %s AS cancellation_pending,
                    pr.matched_cents,
                    pr.matched_by,
                    usr.discord_username,
@@ -58,9 +70,21 @@ final class PaymentSearch {
             FROM payment_request pr
                      LEFT JOIN discord_user usr ON usr.discord_id = pr.discord_id
                      LEFT JOIN account_link link ON link.discord_id = pr.discord_id
-            """;
+            """.formatted(CANCELLATION_PENDING);
 
     private PaymentSearch() {}
+
+    static List<PaymentSummary> recentOf(final Handle handle, final DiscordId buyer, final int limit) {
+        return handle.createQuery(SELECT_SQL + """
+                        WHERE pr.discord_id = :buyer
+                        ORDER BY pr.created DESC, pr.id DESC
+                        LIMIT :limit
+                        """)
+                .bind("buyer", buyer)
+                .bind("limit", limit)
+                .map((row, context) -> mapRow(row))
+                .list();
+    }
 
     static PaymentsSlice page(final Handle handle, final PaymentsQuery query) {
         // A booking between statements must not change this response's snapshot or its expiry cutoff.
@@ -132,11 +156,24 @@ final class PaymentSearch {
             final String escaped =
                     query.search().trim().replace("!", "!!").replace("%", "!%").replace("_", "!_");
             statement.bind("pattern", "%" + escaped + "%");
+            if (activeScope(query)) {
+                statement.bind("exactReference", query.search().trim());
+            }
         }
     }
 
     private static List<String> filterClauses(final PaymentsQuery query) {
         final List<String> clauses = new ArrayList<>();
+        if (query.view() == PaymentsQuery.View.HISTORY) {
+            clauses.add("pr.status <> 'PAID' AND NOT " + ACTIVE);
+        } else if (query.view() == PaymentsQuery.View.PAID) {
+            clauses.add("pr.status = 'PAID'");
+        } else if (activeScope(query)) {
+            clauses.add(
+                    query.search() == null || query.search().isBlank()
+                            ? ACTIVE
+                            : "(" + ACTIVE + " OR upper(pr.reference) = upper(:exactReference))");
+        }
         if (query.status() != null) {
             clauses.add("pr.status = :status");
         }
@@ -153,6 +190,12 @@ final class PaymentSearch {
                     """);
         }
         return clauses;
+    }
+
+    private static boolean activeScope(final PaymentsQuery query) {
+        return query.view() == PaymentsQuery.View.ACTIVE
+                && (query.status() == null || query.status() == PaymentRequestStatus.OPEN)
+                && !query.onlyOverdue();
     }
 
     private static PaymentSummary mapRow(final ResultSet rs) throws SQLException {
@@ -175,6 +218,7 @@ final class PaymentSearch {
                 refusal == null ? null : TabRefusal.valueOf(refusal),
                 nullableInstant(rs, "tab_failed"),
                 nullableInstant(rs, "tab_cancelled"),
+                rs.getBoolean("cancellation_pending"),
                 rs.getObject("matched_cents", Integer.class),
                 matchedBy == null ? null : PaymentMatch.valueOf(matchedBy),
                 rs.getString("discord_username"),

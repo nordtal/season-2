@@ -3,6 +3,7 @@ package eu.nordtal.season.stewardbunq;
 import com.bunq.sdk.context.ApiContext;
 import com.bunq.sdk.context.ApiEnvironmentType;
 import com.bunq.sdk.context.BunqContext;
+import com.bunq.sdk.http.BunqResponse;
 import com.bunq.sdk.model.generated.endpoint.BunqMeTabApiObject;
 import com.bunq.sdk.model.generated.endpoint.BunqMeTabEntryApiObject;
 import com.bunq.sdk.model.generated.endpoint.BunqMeTabResultInquiryApiObject;
@@ -19,9 +20,11 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -105,15 +108,55 @@ public final class BunqGateway {
 
     /** Creates a bunq.me tab. The payer can edit {@code amountCents}, so no caller trusts it. */
     public BankWire.Tab createTab(final int amountCents, final String description) {
+        final long id = startTab(amountCents, description).id();
+        final String shareUrl = Objects.requireNonNull(tab(id).shareUrl(), "bunq tab has no share URL");
+        return new BankWire.Tab(id, shareUrl);
+    }
+
+    /** Creates the tab and returns its identity before trying to read it. */
+    public BankWire.TabIdentity startTab(final int amountCents, final String description) {
         requireConfigured();
         loadContext();
-        final Long tabId = BunqMeTabApiObject.create(
+        final Long id = BunqMeTabApiObject.create(
                         new BunqMeTabEntryApiObject(new AmountObject(decimal(amountCents), CURRENCY), description),
                         accountId)
                 .getValue();
+        return new BankWire.TabIdentity(id);
+    }
 
+    /** Reads whether bunq still accepts payments for this tab. */
+    public BankWire.TabDetails tab(final long tabId) {
+        requireConfigured();
+        loadContext();
         final BunqMeTabApiObject tab = BunqMeTabApiObject.get(tabId, accountId).getValue();
-        return new BankWire.Tab(tabId, tab.getBunqmeTabShareUrl());
+        final String status = tab.getStatus();
+        final Instant expiry = time(tab.getTimeExpiry());
+        return new BankWire.TabDetails(
+                tab.getBunqmeTabShareUrl(),
+                expiry == null ? null : expiry.toString(),
+                "WAITING_FOR_PAYMENT".equals(status),
+                STATUS_CANCELLED.equals(status) || "EXPIRED".equals(status));
+    }
+
+    /** Looks up a possible creation by its exact reference, without issuing another create. */
+    public BankWire.FoundTabs findTab(final String reference) {
+        requireConfigured();
+        loadContext();
+        Map<String, String> page = Map.of("count", "200");
+        final Set<Long> found = new LinkedHashSet<>();
+        while (!page.isEmpty()) {
+            final BunqResponse<List<BunqMeTabApiObject>> response = BunqMeTabApiObject.list(accountId, page);
+            for (final BunqMeTabApiObject tab : response.getValue()) {
+                final BunqMeTabEntryApiObject entry = tab.getBunqmeTabEntry();
+                if (entry == null || !reference.equals(entry.getDescription())) {
+                    continue;
+                }
+                found.add(Objects.requireNonNull(tab.getId(), "matching bunq tab has no ID"));
+            }
+            final var pagination = response.getPagination();
+            page = pagination != null && pagination.hasNextPageAssured() ? pagination.getUrlParamsNextPage() : Map.of();
+        }
+        return new BankWire.FoundTabs(List.copyOf(found));
     }
 
     /** Cancels a tab and returns whether bunq accepted that. */
@@ -124,8 +167,8 @@ public final class BunqGateway {
             BunqMeTabApiObject.update(tabId, accountId, STATUS_CANCELLED);
             return new BankWire.Cancelled(true);
         } catch (final RuntimeException exception) {
-            log.warn("bunq tab not cancelled: tab={} cause={}", tabId, exception.toString());
-            return new BankWire.Cancelled(false);
+            log.warn("bunq tab cancellation needs readback: tab={} cause={}", tabId, exception.toString());
+            return new BankWire.Cancelled(tab(tabId).closed());
         }
     }
 
@@ -182,14 +225,17 @@ public final class BunqGateway {
     }
 
     private static @Nullable Instant createdAt(final PaymentApiObject payment) {
-        final String created = payment.getCreated();
-        if (created == null || created.isBlank()) {
+        return time(payment.getCreated());
+    }
+
+    private static @Nullable Instant time(final @Nullable String value) {
+        if (value == null || value.isBlank()) {
             return null;
         }
         try {
-            return LocalDateTime.parse(created.trim(), TIMESTAMP).toInstant(ZoneOffset.UTC);
+            return LocalDateTime.parse(value.trim(), TIMESTAMP).toInstant(ZoneOffset.UTC);
         } catch (final DateTimeParseException exception) {
-            log.warn("payment creation time unreadable: payment={} created=\"{}\"", payment.getId(), created);
+            log.warn("bunq time unreadable: value=\"{}\"", value);
             return null;
         }
     }

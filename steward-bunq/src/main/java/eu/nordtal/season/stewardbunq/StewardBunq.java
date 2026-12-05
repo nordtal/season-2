@@ -39,12 +39,20 @@ public final class StewardBunq {
     static void routes(final JavalinConfig config, final BunqGateway bank) {
         config.routes.get(BankWire.ACCOUNT, ctx -> ctx.json(bank.account()));
         config.routes.post(BankWire.TABS, ctx -> {
-            final BankWire.NewTab asked = InternalServer.body(ctx, BankWire.NewTab.class);
-            if (asked == null || asked.amountCents() <= 0 || asked.description() == null) {
-                throw new BadRequestResponse("a tab needs a positive amountCents and a description");
-            }
+            final BankWire.NewTab asked = newTab(ctx);
             answer(ctx, () -> bank.createTab(asked.amountCents(), asked.description()));
         });
+        config.routes.post(BankWire.START_TAB, ctx -> {
+            final BankWire.NewTab asked = newTab(ctx);
+            answer(ctx, () -> bank.startTab(asked.amountCents(), asked.description()));
+        });
+        config.routes.get(BankWire.FIND_TAB, ctx -> {
+            final String reference = ctx.queryParamAsClass("reference", String.class)
+                    .check(value -> value.matches("NT-[0-9A-F]{6}"), "invalid payment reference")
+                    .get();
+            answer(ctx, () -> bank.findTab(reference));
+        });
+        config.routes.get(BankWire.TAB, ctx -> answer(ctx, () -> bank.tab(id(ctx))));
         config.routes.post(BankWire.CANCEL, ctx -> answer(ctx, () -> bank.cancelTab(id(ctx))));
         config.routes.get(BankWire.TAB_PAYMENTS, ctx -> answer(ctx, () -> bank.paymentsFor(id(ctx))));
         config.routes.get(BankWire.RECENT, ctx -> {
@@ -53,6 +61,14 @@ public final class StewardBunq {
                     .getOrDefault(50);
             answer(ctx, () -> bank.recentPayments(count));
         });
+    }
+
+    private static BankWire.NewTab newTab(final Context ctx) {
+        final BankWire.NewTab asked = InternalServer.body(ctx, BankWire.NewTab.class);
+        if (asked == null || asked.amountCents() <= 0 || asked.description() == null) {
+            throw new BadRequestResponse("a tab needs a positive amountCents and a description");
+        }
+        return asked;
     }
 
     private static void answer(final Context ctx, final Supplier<Object> question) {

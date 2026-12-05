@@ -1,0 +1,20 @@
+{
+  "parts": [
+    {
+      "type": "CONTAINER",
+      "parts": [
+        {
+          "type": "TEXT",
+          "lines": [
+            {
+              "text": {
+                "en": "Payment **{reference}** received.",
+                "de": "Zahlung **{reference}** erhalten."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

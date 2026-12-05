@@ -302,7 +302,8 @@ public final class RosterRoutes {
                 sort,
                 direction == null || !"asc".equalsIgnoreCase(direction.trim()),
                 ctx.queryParam("after"),
-                limit);
+                limit,
+                PaymentsQuery.View.parse(ctx.queryParam("view")));
     }
 
     private @Nullable String resolveDisplayName(final @Nullable String discordId) {

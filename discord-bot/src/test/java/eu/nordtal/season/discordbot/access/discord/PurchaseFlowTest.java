@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
+import eu.nordtal.season.database.payment.PaymentOffer;
 import eu.nordtal.season.database.payment.PaymentRequest;
 import eu.nordtal.season.database.payment.PaymentRequestStatus;
 import eu.nordtal.season.database.payment.Tier;
@@ -44,6 +45,8 @@ class PurchaseFlowTest {
 
     private static final Tiers TIERS = Tiers.of(List.of(new Tier(30, 500), new Tier(90, 1250)), 300);
 
+    private static final UUID OFFER = UUID.fromString("33333333-3333-3333-3333-333333333333");
+
     private static final Instant NOW = Instant.parse("2026-10-18T12:00:00Z");
 
     private static final PrivateReplies REPLIES = new PrivateReplies(Clock.systemUTC());
@@ -73,14 +76,15 @@ class PurchaseFlowTest {
 
     @Test
     void theSummaryWithoutADonationIsThePurchaseAloneAndOffersADonationAtItsPrice() {
-        final DocumentRenderer.Drawn drawn = PurchaseFlow.summary(RENDERER, TIERS, request(0, null), Locale.ENGLISH);
+        final DocumentRenderer.Drawn drawn =
+                PurchaseFlow.summary(RENDERER, new PaymentOffer(OFFER, 30, 500, 300, false, 0), Locale.ENGLISH);
         final List<Button> buttons = buttons(drawn);
 
         assertAll(
                 () -> assertEquals(1, drawn.components().size()),
                 () -> assertEquals("## Your purchase\n**30 days of access** for €5.00", drawn.text()),
                 () -> assertEquals(
-                        List.of(Ids.CONFIRM, Ids.CHANGE, Ids.DONATION),
+                        List.of(Ids.CONFIRM + ":" + OFFER + ":0", Ids.CHANGE, Ids.DONATION + ":" + OFFER + ":0"),
                         buttons.stream().map(Button::getCustomId).toList()),
                 () -> assertEquals(
                         List.of(ButtonStyle.SUCCESS, ButtonStyle.SECONDARY, ButtonStyle.SECONDARY),
@@ -90,7 +94,8 @@ class PurchaseFlowTest {
 
     @Test
     void theSummaryWithADonationNamesItWithTheTotalAndOffersToRemoveIt() {
-        final DocumentRenderer.Drawn drawn = PurchaseFlow.summary(RENDERER, TIERS, request(300, null), Locale.ENGLISH);
+        final DocumentRenderer.Drawn drawn =
+                PurchaseFlow.summary(RENDERER, new PaymentOffer(OFFER, 30, 500, 300, true, 1), Locale.ENGLISH);
 
         assertAll(
                 () -> assertEquals("""

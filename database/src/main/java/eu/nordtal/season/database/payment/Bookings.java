@@ -104,11 +104,20 @@ public final class Bookings {
         Objects.requireNonNull(by, "by");
         return jdbi.inTransaction(handle -> {
             final PaymentRequestDao dao = handle.attach(PaymentRequestDao.class);
-            final Optional<PaymentRequest> locked = dao.lockOpen(request);
-            if (locked.isEmpty()) {
+            final Optional<PaymentRequest> found = dao.findById(request);
+            if (found.isEmpty()) {
                 return new Booking.NotOpen();
             }
-            final PaymentRequest open = locked.get();
+            PaymentRequests.lockBuyer(handle, found.get().discordId());
+            final PaymentRequest open = dao.lock(request).orElseThrow();
+            final UUID purchase = dao.purchaseOf(request);
+            final boolean replacedArrival = arrival.bunqPaymentId() != null
+                    && open.status() == PaymentRequestStatus.SUPERSEDED
+                    && open.tab().isPresent()
+                    && dao.hasReplacement(purchase, request);
+            if ((open.status() != PaymentRequestStatus.OPEN && !replacedArrival) || dao.purchasePaid(purchase)) {
+                return new Booking.NotOpen();
+            }
             final Optional<Tiers.Settlement> settled = rule.apply(Tiers.Order.of(open));
             if (settled.isEmpty()) {
                 return new Booking.BelowMinimum(open);
@@ -123,6 +132,7 @@ public final class Bookings {
                     arrival.bunqPaymentId(),
                     arrival.receivedCents(),
                     arrival.matchedBy().name());
+            dao.retirePurchase(purchase, request);
             final AccessGrant grant =
                     Grants.append(handle, open.discordId(), settlement.days(), AccessSource.PURCHASE, open.id());
             if (settlement.donation()) {

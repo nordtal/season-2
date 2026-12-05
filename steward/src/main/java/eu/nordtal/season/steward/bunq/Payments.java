@@ -23,6 +23,7 @@ import eu.nordtal.season.messages.value.Money;
 import eu.nordtal.season.steward.RequestLimit;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.IntSupplier;
@@ -95,6 +96,7 @@ public final class Payments {
     public void pass() {
         step("the expiry sweep", this::expireOverdue);
         step("answering the bank's inbox", () -> inbox.drain(this::answer));
+        step("reconciling bank tabs", this::reconcileTabs);
         step("matching payments against their tabs", this::matchByTab);
         step("matching payments against their reference", this::matchByReference);
     }
@@ -120,57 +122,115 @@ public final class Payments {
         final Optional<PaymentRequest> found = requests.byId(asked.payload().payment());
         return switch (asked.payload()) {
             case BankRequest.OpenTab open ->
-                found.map(this::createTab).orElseGet(() -> Outcome.done(new BankRequest.OpenTab.Answer(null)));
+                found.map(this::reconcileTab).orElseGet(() -> Outcome.done(new BankRequest.OpenTab.Answer(null)));
             case BankRequest.CancelTab cancel ->
                 found.map(this::cancelTab).orElseGet(() -> Outcome.done(new BankRequest.CancelTab.Answer(null)));
         };
     }
 
-    private Outcome createTab(final PaymentRequest request) {
-        if (request.status() != PaymentRequestStatus.OPEN || request.tab().isPresent()) {
+    private void reconcileTabs() {
+        for (final PaymentRequest request : requests.tabWork()) {
+            step("reconciling " + request.reference(), () -> reconcileTab(request));
+        }
+    }
+
+    private Outcome reconcileTab(final PaymentRequest request) {
+        final boolean current = request.status() == PaymentRequestStatus.OPEN
+                && request.expires().isAfter(waiting.now());
+        closeExtraTabs(request);
+        if (request.tab().isPresent()) {
+            return current ? publishTab(request, request.tab().orElseThrow()) : cancelTab(request);
+        }
+        if (requests.createStarted(request.id())) {
+            if (requests.claimTabLookup(request.id())) {
+                final List<Long> found = bunq.findTab(request.reference()).ids();
+                if (!found.isEmpty()) {
+                    requests.identifyTabs(request.id(), found);
+                    return requests.byId(request.id()).map(this::reconcileTab).orElseGet(() -> Outcome.failed(null));
+                }
+            }
+            return Outcome.open();
+        }
+        if (!current) {
             return Outcome.done(new BankRequest.OpenTab.Answer(null));
         }
+        if (requests.hasBlockingTabs(request)) {
+            return Outcome.open();
+        }
+        return createTab(request);
+    }
+
+    private Outcome createTab(final PaymentRequest request) {
         if (!payerStarts.acquire(request.discordId())) {
-            if (requests.failTab(request.id(), TabRefusal.TOO_MANY_REQUESTS)) {
-                log.warn("payment tab rate limited: reference={}", request.reference());
-            }
+            requests.failTab(request.id(), TabRefusal.TOO_MANY_REQUESTS);
+            requests.stopCreate(request.id(), false);
             return Outcome.failed(null);
         }
-        // A burst across payers waits for room, so no payer is refused for another's purchase.
         while (!bankStarts.acquire(Boolean.TRUE)) {
             if (!waiting.sleep(BANK_PACE)) {
-                return Outcome.failed(null);
+                return Outcome.open();
             }
         }
-        final BankWire.Tab tab;
+        if (!requests.startCreate(request)) {
+            return Outcome.open();
+        }
+        final long id;
         try {
-            tab = bunq.createTab(request.amountCents(), request.reference());
+            id = bunq.startTab(request.amountCents(), request.reference()).id();
         } catch (final Bank.TabRefused refused) {
-            // The payer sees a text for the refusal code. The words of bunq stay in this log.
             log.warn(
                     "bunq tab refused: reference={} refusal={} cause={}",
                     request.reference(),
                     refused.refusal(),
                     refused.getMessage());
-            // The refusal code is the request's own, so the row keeps nothing.
-            requests.failTab(request.id(), refused.refusal());
+            final boolean uncertain = switch (refused.refusal()) {
+                case UNREACHABLE, BUNQ_ERROR, UNKNOWN -> true;
+                default -> false;
+            };
+            requests.stopCreate(request.id(), uncertain);
+            if (!uncertain) {
+                requests.failTab(request.id(), refused.refusal());
+            }
             return Outcome.failed(null);
         }
 
-        if (requests.attachTab(request.id(), tab.id(), tab.shareUrl())) {
-            log.info("bunq tab created: tab={} reference={}", tab.id(), request.reference());
-            return Outcome.done(new BankRequest.OpenTab.Answer(tab.id()));
-        }
+        requests.identifyTabs(request.id(), List.of(id));
+        return requests.byId(request.id()).map(this::reconcileTab).orElseGet(() -> Outcome.failed(null));
+    }
 
-        // The request closed after it was read, so the new tab is cancelled.
-        if (!bunq.cancelTab(tab.id())) {
-            return Outcome.failed(null);
+    private Outcome publishTab(final PaymentRequest request, final long id) {
+        if (request.shareUrl() != null) {
+            return Outcome.done(new BankRequest.OpenTab.Answer(id));
         }
-        log.warn(
-                "payment request closed during tab creation, tab cancelled: reference={} tab={}",
-                request.reference(),
-                tab.id());
-        return Outcome.done(new BankRequest.OpenTab.Answer(tab.id()));
+        final BankWire.TabDetails tab = bunq.tab(id);
+        final String expiry = tab.expiry();
+        if (expiry != null) {
+            requests.shorten(request.id(), Instant.parse(expiry));
+        }
+        if (tab.closed()) {
+            requests.closeAndRequestCancel(request.id(), PaymentRequestStatus.EXPIRED, Actor.STEWARD);
+            matchTab(request, id);
+            requests.recordCancelled(request.id());
+            return Outcome.done(new BankRequest.OpenTab.Answer(id));
+        }
+        final String shareUrl = tab.shareUrl();
+        if (!tab.payable() || shareUrl == null || shareUrl.isBlank()) {
+            return Outcome.open();
+        }
+        if (!requests.attachTab(request.id(), id, shareUrl)) {
+            return requests.byId(request.id()).map(this::cancelTab).orElseGet(() -> Outcome.failed(null));
+        }
+        log.info("bunq tab created: tab={} reference={}", id, request.reference());
+        return Outcome.done(new BankRequest.OpenTab.Answer(id));
+    }
+
+    private void closeExtraTabs(final PaymentRequest request) {
+        for (final long tab : requests.pendingExtraTabs(request.id())) {
+            if (bunq.cancelTab(tab)) {
+                matchTab(request, tab);
+                requests.recordExtraTabClosed(request.id(), tab);
+            }
+        }
     }
 
     private Outcome cancelTab(final PaymentRequest request) {
@@ -181,6 +241,7 @@ public final class Payments {
         if (!bunq.cancelTab(tabId)) {
             return Outcome.failed(null);
         }
+        matchTab(request, tabId);
         if (requests.recordCancelled(request.id())) {
             log.info("bunq tab cancelled: tab={} reference={}", tabId, request.reference());
         }
@@ -190,11 +251,14 @@ public final class Payments {
     private void matchByTab() {
         for (final PaymentRequest request : requests.openWithTab()) {
             final long tabId = request.tab().orElseThrow();
-            for (final BankWire.Payment payment : bunq.paymentsFor(tabId)) {
-                if (eligible(payment)) {
-                    attribute(request, payment.id(), payment.cents(), PaymentMatch.TAB);
-                    break;
-                }
+            step("matching " + request.reference(), () -> matchTab(request, tabId));
+        }
+    }
+
+    private void matchTab(final PaymentRequest request, final long tabId) {
+        for (final BankWire.Payment payment : bunq.paymentsFor(tabId)) {
+            if (eligible(payment)) {
+                attribute(request, payment.id(), payment.cents(), PaymentMatch.TAB);
             }
         }
     }
@@ -226,10 +290,6 @@ public final class Payments {
                         null));
                 continue;
             }
-            if (request.get().status() != PaymentRequestStatus.OPEN) {
-                needsALook(flagged(PaymentFlagged.Problem.NOT_OPEN, request.get(), paymentId, cents));
-                continue;
-            }
             attribute(request.get(), paymentId, cents, PaymentMatch.REFERENCE);
         }
     }
@@ -244,13 +304,11 @@ public final class Payments {
                     order -> tiers.get().resolve(cents, order),
                     Actor.STEWARD);
         } catch (final UnableToExecuteStatementException clash) {
-            log.error(
-                    "payment already claimed, not booked: payment={} reference={}",
-                    paymentId,
-                    request.reference(),
-                    clash);
-            needsALook(flagged(PaymentFlagged.Problem.CLAIMED, request, paymentId, cents));
-            return;
+            if (requests.alreadyBooked(paymentId)) {
+                return;
+            }
+            log.error("payment could not be booked: payment={} reference={}", paymentId, request.reference(), clash);
+            throw clash;
         }
         switch (booking) {
             case Bookings.Booking.Booked booked ->
@@ -261,8 +319,12 @@ public final class Payments {
                         request.reference(),
                         how,
                         booked.told().days());
-            // The request closed after it was read.
-            case Bookings.Booking.NotOpen closed -> {}
+            case Bookings.Booking.NotOpen closed -> {
+                if (!requests.alreadyBooked(paymentId)) {
+                    final PaymentRequest fresh = requests.byId(request.id()).orElse(request);
+                    needsALook(flagged(PaymentFlagged.Problem.NOT_OPEN, fresh, paymentId, cents));
+                }
+            }
             case Bookings.Booking.BelowMinimum below ->
                 needsALook(flagged(PaymentFlagged.Problem.BELOW_TIER, request, paymentId, cents));
         }

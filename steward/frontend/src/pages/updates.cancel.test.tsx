@@ -34,6 +34,7 @@ function run(over: Partial<Run> = {}): Run {
     actorKind: "HOST",
     actorId: "",
     steps: [],
+    summary: { saved: 0, services: 0, artefacts: 0, notes: [] },
     scope: [],
     requested: new Date().toISOString(),
     // A countdown that Steward has not picked up yet.

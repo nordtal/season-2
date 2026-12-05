@@ -25,6 +25,9 @@ public interface UpdatesPage {
     @Name("A source silent")
     MessageRef sourceSilent();
 
+    @Name("Update status unreadable")
+    MessageRef statusUnreadable();
+
     @Name("Checked")
     MessageRef checked();
 

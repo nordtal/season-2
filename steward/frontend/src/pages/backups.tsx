@@ -14,7 +14,7 @@ import {
   volumeLabel,
   type BackupGroup,
 } from "@/lib/backup-name"
-import { bytes, dateTime, relative, NO_VALUE } from "@/lib/format"
+import { bytes, dateTime, relative } from "@/lib/format"
 import { useAlerts, useBackups, useBackupSummary, useConfig, useSchedule } from "@/lib/queries"
 import { serviceTitle } from "@/lib/words"
 import { useRunLock } from "@/lib/run-lock"
@@ -23,13 +23,13 @@ import { choice, span, t } from "@/lib/texts"
 import { RestoreDialog } from "@/components/steward/restore-dialog"
 import { Panel } from "@/components/steward/panel"
 import { RowActions } from "@/components/steward/row-actions"
-import { Stat } from "@/components/steward/stat"
+import { SummaryCard, UsageBar } from "@/components/steward/stat"
 import { When } from "@/components/steward/when"
 import { AlertCue, AlertsUnavailableBadge, StatusBadge } from "@/components/steward/status"
 import { Empty, QueryState, SkeletonText } from "@/components/steward/query-state"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { AskButton, savedCount } from "@/pages/operations"
+import { AskButton } from "@/pages/operations"
 import { DataTable } from "@/components/steward/data-table"
 import { BackupDestinationsPanel } from "@/pages/backup-destinations"
 import { BackupPolicySettings } from "@/components/steward/settings-topics/backup-policy"
@@ -112,7 +112,8 @@ export function BackupStorage({ focus }: { focus?: string }) {
 }
 
 /**
- * Three numbers, about two to a row on a phone: latest backup run, real local storage capacity, and next scheduled run.
+ * Three framed figures: the latest backup, the free space where archives are kept, and the next scheduled backup. A
+ * figure that could not be read says so, apart from one that has nothing to show.
  */
 function Summary() {
   const backups = useBackups()
@@ -125,67 +126,97 @@ function Summary() {
   const newest = latestBackup(backups.data)
   const localAlerts = alertsForBackups(currentAlerts(alerts), "local")
   const latestAt = summary.data?.latestAt ?? newest?.modified
-  const latestReady = summary.data !== undefined || backups.data !== undefined
-  const latestDetail = summary.data?.latestAt
-    ? t("steward.backups.archives-summary", {
-        count: summary.data.archiveCount,
-        size: bytes(summary.data.totalBytes),
-      })
-    : newest
-      ? newest.human
-      : latestReady
-        ? t("steward.backups.none-finished")
-        : NO_VALUE
-  const latestOffsite = summary.data?.latestAt
-    ? t("steward.backups.offsite-state", { offsite: summary.data.offsite })
-    : undefined
+  const failed = summary.isError || backups.isError
+  const none = !latestAt && !failed && summary.data !== undefined && backups.data !== undefined
+  const latestValue = latestAt ? (
+    <When at={latestAt} />
+  ) : failed ? (
+    t("steward.operations.unavailable")
+  ) : none ? (
+    t("steward.backups.none")
+  ) : undefined
+  const latestDetail = summary.data?.latestAt ? (
+    <span className="flex flex-col">
+      <span>
+        {t("steward.backups.archives-summary", {
+          count: summary.data.archiveCount,
+          size: bytes(summary.data.totalBytes),
+        })}
+      </span>
+      <span>{t("steward.backups.offsite-state", { offsite: summary.data.offsite })}</span>
+    </span>
+  ) : newest ? (
+    newest.human
+  ) : failed ? (
+    t("steward.backups.status-unreadable")
+  ) : undefined
 
   const diskUsable = summary.data?.diskUsableBytes
   const diskTotal = summary.data?.diskTotalBytes
-  const allArchives = backups.data ?? []
-  const allArchivesBytes = allArchives.reduce((total, item) => total + item.bytes, 0)
-  const storageValue =
-    diskUsable !== undefined && diskTotal !== undefined
-      ? t("steward.backups.storage-free", { free: bytes(diskUsable) })
-      : summary.data !== undefined
-        ? t("steward.backups.storage-unavailable")
-        : NO_VALUE
-  const storageHint =
-    diskUsable !== undefined && diskTotal !== undefined
-      ? t("steward.backups.storage-of", {
-          used: bytes(Math.max(0, diskTotal - diskUsable)),
-          total: bytes(diskTotal),
-        })
+  const capacity = diskUsable !== undefined && diskTotal !== undefined && diskTotal > 0
+  const archives = backups.data ?? []
+  const storageValue = capacity
+    ? t("steward.backups.storage-free", { free: bytes(diskUsable) })
+    : summary.isPending
+      ? undefined
+      : t("steward.operations.unavailable")
+  const storageDetail = capacity
+    ? t("steward.backups.storage-of", { used: bytes(Math.max(0, diskTotal - diskUsable)), total: bytes(diskTotal) })
+    : !summary.isPending
+      ? t("steward.backups.storage-unreadable")
       : backups.data !== undefined
-        ? t("steward.backups.archives-summary", { count: allArchives.length, size: bytes(allArchivesBytes) })
-        : undefined
+        ? t("steward.backups.archives-summary", {
+            count: archives.length,
+            size: bytes(archives.reduce((total, item) => total + item.bytes, 0)),
+          })
+        : backups.isError
+          ? t("steward.backups.storage-unreadable")
+          : undefined
+
+  const next = schedule.data?.nextBackupAt
+  const nextValue = schedule.isError
+    ? t("steward.operations.unavailable")
+    : schedule.data === undefined
+      ? undefined
+      : next
+        ? relative(next)
+        : t("steward.updates.not-scheduled")
+  const nextDetail = schedule.isError
+    ? t("steward.operations.schedule-unreadable")
+    : schedule.data === undefined
+      ? undefined
+      : next
+        ? `${at ?? schedule.data.backupAt} ${schedule.data.zone}`
+        : t("steward.backups.no-clock")
 
   return (
-    <div className="grid grid-cols-2 gap-x-4 gap-y-5 lg:grid-cols-3">
-      <Stat
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+      <SummaryCard
         label={t("steward.backups.latest")}
-        value={latestAt ? <When at={latestAt} /> : latestReady ? t("steward.backups.none") : NO_VALUE}
-        tone={latestReady && !latestAt ? "down" : undefined}
-        hint={
-          <span className="flex flex-col gap-1">
-            <span>{latestDetail}</span>
-            {latestOffsite ? <span>{latestOffsite}</span> : null}
-            {localAlerts.length > 0 ? <AlertCue alerts={localAlerts} /> : null}
-          </span>
+        value={latestValue}
+        tone={none ? "down" : undefined}
+        detail={latestDetail}
+        curve={
+          localAlerts.length > 0 ? (
+            <AlertCue alerts={localAlerts} />
+          ) : none ? (
+            <StatusBadge tone="down">{t("steward.backups.none-finished")}</StatusBadge>
+          ) : null
         }
       />
-      <Stat label={t("steward.backups.storage")} value={storageValue} hint={storageHint} />
-      <Stat
-        label={t("steward.backups.next")}
-        value={schedule.data?.nextBackupAt ? relative(schedule.data.nextBackupAt) : NO_VALUE}
-        hint={
-          schedule.data?.nextBackupAt
-            ? `${at ?? schedule.data.backupAt} ${schedule.data.zone}`
-            : schedule.isPending
-              ? NO_VALUE
-              : t("steward.backups.no-clock")
+      <SummaryCard
+        label={t("steward.backups.storage")}
+        value={storageValue}
+        detail={storageDetail}
+        curve={
+          capacity ? (
+            <div className="flex w-full items-center">
+              <UsageBar used={Math.max(0, diskTotal - diskUsable)} total={diskTotal} />
+            </div>
+          ) : null
         }
       />
+      <SummaryCard label={t("steward.backups.next")} value={nextValue} detail={nextDetail} curve={null} />
     </div>
   )
 }
@@ -347,7 +378,7 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
                         end: true,
                         phone: { line: 2, side: "start", labelled: true },
                         className: "text-muted-foreground tnum",
-                        render: (item) => (item.tookMillis !== undefined ? span(item.tookMillis / 1000) : NO_VALUE),
+                        render: (item) => (item.tookMillis !== undefined ? span(item.tookMillis / 1000) : null),
                       },
                       {
                         head: t("steward.backups.size"),
@@ -468,7 +499,7 @@ export function RunArchives({ run }: { run?: Run }) {
       ) : run && backups.data && files.length === 0 ? (
         <Empty
           title={t(
-            savedCount(run) > 0
+            run.summary.saved > 0
               ? "steward.backups.not-catalogued"
               : run.status === "PENDING" || run.status === "RUNNING"
                 ? "steward.backups.no-archive-yet"

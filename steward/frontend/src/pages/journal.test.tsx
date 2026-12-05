@@ -5,6 +5,7 @@ import type { Actor, Alert, JournalItem } from "@/lib/api"
 import { JournalPage, edges, lasted } from "@/pages/journal"
 import { IDENTIFIER_PATTERN } from "@/components/steward/identity"
 import { backend, draw, journalPage } from "@/pages/access.fixtures"
+import { runSummary } from "@/lib/query-fixtures"
 
 afterEach(() => {
   cleanup()
@@ -100,7 +101,9 @@ describe("JournalPage - profiles, never user ids", () => {
     )
     draw(<JournalPage />)
 
-    await screen.findByText("Typed “list” into the console of SMP.")
+    const service = await screen.findByRole("link", { name: "SMP" })
+    expect(service.getAttribute("href")).toBe("/services/smp")
+    expect(service.closest("span.wrap-anywhere")?.textContent).toBe("Typed “list” into the console of SMP.")
     expect((await screen.findAllByText("Host"))[0].closest("[data-entity='unknown']")).toBeNull()
   })
 
@@ -135,7 +138,8 @@ describe("JournalPage - profiles, never user ids", () => {
     draw(<JournalPage />)
 
     expect(await screen.findByText("Removed the admin role, and from bob below.")).toBeTruthy()
-    expect(screen.getByText("Saved round of Hunger Games.")).toBeTruthy()
+    const service = screen.getByRole("link", { name: "Hunger Games" })
+    expect(service.closest("span.wrap-anywhere")?.textContent).toBe("Saved round of Hunger Games.")
   })
 
   it("draws Steward itself when no admin was behind the line", async () => {
@@ -204,6 +208,28 @@ it("links the services named by an older-images alert without repeating the list
   expect(within(row).getByRole("link", { name: "SMP" }).getAttribute("href")).toBe("/services/smp")
   expect(row.textContent).not.toContain("older than the registry")
   expect(row.firstElementChild?.querySelector("time")?.getAttribute("datetime")).toBe("2026-09-18T09:00:00Z")
+})
+
+it("links the service of a service alert and keeps its diagnostic line", async () => {
+  const alert: Alert = {
+    ...ALERT,
+    level: "down",
+    detail: [
+      {
+        key: "alert.docker-state",
+        args: { service: { kind: "text", value: "smp" }, state: { kind: "text", value: "exited" } },
+      },
+    ],
+  }
+  vi.stubGlobal(
+    "fetch",
+    backend({ stream: () => [{ key: "down", occurred: "2026-09-18T09:00:00Z", actor: alert.actor, alert }] }),
+  )
+  draw(<JournalPage />)
+
+  const row = (await screen.findByText("SMP is not running")).closest("li")!
+  expect(within(row).getByRole("link", { name: "SMP" }).getAttribute("href")).toBe("/services/smp")
+  expect(within(row).getByText("SMP: Docker reports the state exited.")).toBeTruthy()
 })
 
 const STEWARD: Actor = { kind: "STEWARD" }
@@ -296,7 +322,7 @@ describe("JournalPage - an alert's detail", () => {
 })
 
 describe("JournalPage - a run is one row that links to its page", () => {
-  it("draws the run's kind, status, services and why it failed", async () => {
+  it("draws the run's kind, status, services, its finished work and why it failed", async () => {
     vi.stubGlobal(
       "fetch",
       backend({
@@ -309,8 +335,11 @@ describe("JournalPage - a run is one row that links to its page", () => {
               id: 42,
               kind: "UPDATE",
               status: "FAILED",
-              services: ["smp"],
-              why: [{ key: "alert.words", args: { text: { kind: "text", value: "pull failed" } } }],
+              services: ["smp", "proxy"],
+              summary: runSummary({
+                services: 1,
+                notes: [{ step: "VERIFY", outcome: "FAILED", reason: "NOT_HEALTHY", services: ["proxy"] }],
+              }),
             },
           },
         ],
@@ -320,8 +349,36 @@ describe("JournalPage - a run is one row that links to its page", () => {
 
     const link = await screen.findByRole("link", { name: "Update" })
     expect(link.getAttribute("href")).toBe("/runs/42")
-    expect(screen.getByText("pull failed")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Proxy" }).getAttribute("href")).toBe("/services/proxy")
+    expect(screen.getByText("1 service")).toBeTruthy()
+    expect(screen.getByText("Wait until healthy on Proxy: No healthy report came in time.")).toBeTruthy()
     expect(screen.getAllByText("failed").length).toBeGreaterThan(0)
+  })
+
+  it("says what a finished update did and leaves routine player telemetry to the run page", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        stream: () => [
+          {
+            key: "r0000000000000000043",
+            occurred: "2026-09-18T09:00:00Z",
+            actor: STEWARD,
+            run: {
+              id: 43,
+              kind: "UPDATE",
+              status: "DONE",
+              services: ["smp"],
+              summary: runSummary({ services: 2, artefacts: 4 }),
+            },
+          },
+        ],
+      }),
+    )
+    draw(<JournalPage />)
+
+    expect(await screen.findByText("2 services, 4 artefacts")).toBeTruthy()
+    expect(screen.queryByText(/player count/)).toBeNull()
   })
 })
 
@@ -335,7 +392,7 @@ describe("JournalPage - a backup run", () => {
             key: "r0000000000000000249",
             occurred: "2026-10-23T03:00:00Z",
             actor: STEWARD,
-            run: { id: 249, kind: "BACKUP", status: "DONE", services: [], why: [] },
+            run: { id: 249, kind: "BACKUP", status: "DONE", services: [], summary: runSummary({ saved: 3 }) },
           },
         ],
       }),
@@ -591,5 +648,38 @@ describe("JournalPage - one search field", () => {
     expect(await screen.findByText("No offsite copy yet")).toBeTruthy()
     const link = screen.getByRole("link", { name: "Open Backups" })
     expect(link.getAttribute("href")).toBe("/operations?tab=backups")
+  })
+
+  it("opens the failed run itself from a run-failure alert, ahead of its Backups target", async () => {
+    const fetched = backend({})
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      url === "/api/alerts"
+        ? new Response(
+            JSON.stringify({
+              checkedAt: "2026-09-18T09:30:00Z",
+              level: "down",
+              alerts: [
+                {
+                  type: "run",
+                  level: "down",
+                  subject: "42",
+                  title: { key: "alert.no-offsite", args: {} },
+                  detail: [],
+                  measured: [],
+                  path: "/runs/42",
+                  target: { kind: "backups", id: "42" },
+                  actor: { kind: "STEWARD", name: "Steward" },
+                },
+              ],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          )
+        : fetched(url, init),
+    )
+    draw(<JournalPage />)
+
+    const link = await screen.findByRole("link", { name: "Open run" })
+    expect(link.getAttribute("href")).toBe("/runs/42")
+    expect(screen.queryByRole("link", { name: "Open Backups" })).toBeNull()
   })
 })

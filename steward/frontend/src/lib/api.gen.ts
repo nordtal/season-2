@@ -101,6 +101,7 @@ export type Run = {
   finished?: string
   stage?: RunStage
   steps: RunStep[]
+  summary: RunSummary
   restoreArchive?: string
   actor?: ActorRef
 }
@@ -1031,6 +1032,13 @@ export type RunStep = {
   pruned: RunArchive[]
 }
 
+export type RunSummary = {
+  saved: number
+  services: number
+  artefacts: number
+  notes: StepNote[]
+}
+
 export type ActorRef = {
   kind: ActorKind
   person?: string
@@ -1807,6 +1815,13 @@ export type RunArchive = {
   rule?: PruneRule
 }
 
+export type StepNote = {
+  step: StepKind
+  outcome: StepOutcome
+  reason?: StepReason
+  services: string[]
+}
+
 export type ChangeImage = "PULLED" | "KEPT"
 
 export type PackBuildState = "BUILDING" | "ACTIVE" | "SUPERSEDED" | "FAILED"
@@ -1918,8 +1933,9 @@ export type JournalRun = {
   id: number
   kind: UpdateKind
   status: UpdateStatus
+  stage?: RunStage
   services: string[]
-  why: MessageRef[]
+  summary: RunSummary
 }
 
 export type TermKind =

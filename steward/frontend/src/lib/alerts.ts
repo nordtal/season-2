@@ -1,6 +1,6 @@
 import { pathMatches, resolveHref, type NavGroup } from "@/app/navigation"
-import { errorMessage, type Alert, type AlertLevel, type Alerts, type Service } from "@/lib/api"
-import { message, type MessageRef } from "@/lib/texts"
+import { errorMessage, type Alert, type AlertLevel, type Alerts, type Gauge, type Service } from "@/lib/api"
+import { message, type MessageRef, type Typed } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 
 export type OpenAlertLevel = Exclude<AlertLevel, "ok">
@@ -32,27 +32,44 @@ export function deduplicateAlerts(items: readonly Alert[]): Alert[] {
   return unique
 }
 
-/** Renders an alert message ref with display titles instead of raw container IDs. */
-export function formatAlertMessage(ref: MessageRef): string {
-  const args = ref.args
-  if (!args) return message(ref)
-  const serviceArg = args.service
-  const servicesArg = args.services
-  if (serviceArg?.kind !== "text" && servicesArg?.kind !== "text") return message(ref)
-  const nextArgs = { ...args }
-  if (serviceArg?.kind === "text") {
-    nextArgs.service = { kind: "text", value: serviceTitle(serviceArg.value) }
-  }
-  if (servicesArg?.kind === "text") {
-    nextArgs.services = {
-      kind: "text",
-      value: servicesArg.value
-        .split(",")
-        .map((part) => serviceTitle(part.trim()))
-        .join(", "),
+/** Returns `args` with its `service` and `services` values, a single key, a comma list or a list, named by display title. */
+export function withServiceTitles(args: Record<string, Typed>): Record<string, Typed> {
+  const next = { ...args }
+  for (const name of ["service", "services"]) {
+    const arg = args[name]
+    if (arg?.kind === "text") {
+      next[name] = {
+        kind: "text",
+        value: arg.value
+          .split(",")
+          .map((part) => serviceTitle(part.trim()))
+          .join(", "),
+      }
+    } else if (arg?.kind === "list") {
+      next[name] = {
+        kind: "list",
+        value: arg.value.map((item) =>
+          item.kind === "text" ? { kind: "text", value: serviceTitle(item.value) } : item,
+        ),
+      }
     }
   }
-  return message({ ...ref, args: nextArgs })
+  return next
+}
+
+/** Renders an alert message ref with display titles instead of raw container IDs. */
+export function formatAlertMessage(ref: MessageRef): string {
+  return ref.args ? message({ ...ref, args: withServiceTitles(ref.args) }) : message(ref)
+}
+
+/** The gauges an alert measures on one service, whose subject is that service's key. */
+const SERVICE_GAUGES = new Set<Gauge>(["OLDER_IMAGE", "CONTAINER_STATE", "HEALTH", "EXIT_CODE", "RESTARTS"])
+
+/** Returns the services an alert measured, once each in the order it measured them. */
+export function alertServices(alert: Alert): string[] {
+  return [
+    ...new Set(alert.measured.filter((measure) => SERVICE_GAUGES.has(measure.gauge)).map((measure) => measure.subject)),
+  ]
 }
 
 /** Returns the worst open level across a list of alerts, or undefined when none are open. */

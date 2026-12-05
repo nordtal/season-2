@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { useLocation, useParams, useSearch } from "@tanstack/react-router"
+import { redirect, useLocation, useParams, useSearch } from "@tanstack/react-router"
 
 import { PageHead } from "@/components/steward/page-head"
 import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
@@ -20,7 +20,7 @@ import {
 import { RunPage } from "@/pages/operations"
 import { AvailableOperations, AvailableOperationsActions, AvailableOperationsState } from "@/pages/updates"
 
-const TABS = ["available", "runs", "backups", "storage"] as const
+const TABS = ["updates", "backups", "runs", "storage"] as const
 const KINDS = [
   "UPDATE",
   "RESTART",
@@ -38,16 +38,25 @@ const KINDS = [
 ] as const satisfies readonly UpdateKind[]
 
 type OperationsSearch = {
-  tab?: (typeof TABS)[number]
+  /** `available` only until {@link leaveLegacyTab} sends it on. */
+  tab?: (typeof TABS)[number] | "available"
   kind?: (typeof KINDS)[number]
   google?: string
   field?: string
 } & ListSearch<(typeof ARCHIVE_FILTERS)[number]>
 
+/**
+ * Sends an older `?tab=available` link to the plain hub path, which opens Updates. It drops every other key and the
+ * hash, so a storage field, OAuth result or storage anchor beside it cannot pull the page to Schedule & Storage.
+ */
+export function leaveLegacyTab({ search }: { search: OperationsSearch }) {
+  if (search.tab === "available") throw redirect({ to: "/operations", search: {}, replace: true })
+}
+
 export function operationsSearch(search: Record<string, unknown>): OperationsSearch {
   return {
     ...listSearch(search, ARCHIVE_FILTERS),
-    tab: TABS.find((tab) => tab === search.tab),
+    tab: search.tab === "available" ? "available" : TABS.find((tab) => tab === search.tab),
     kind: KINDS.find((kind) => kind === search.kind),
     google: typeof search.google === "string" ? search.google : undefined,
     field: typeof search.field === "string" && search.field !== "" ? search.field : undefined,
@@ -64,14 +73,15 @@ export function OperationsHub() {
   const [restoreTarget, setRestoreTarget] = useState("")
   const storageRef = useRef<HTMLDivElement>(null)
   const [routeTab, setTab] = useRouteTab(TABS, {
-    fallback: "available",
+    fallback: "updates",
     keep: { runs: ["kind"], backups: ARCHIVE_FILTERS, storage: ["google"] },
     legacyHashes: {
       "backup-settings": { tab: "storage", keepHash: true },
       "update-schedule": { tab: "storage", keepHash: true },
     },
   })
-  const tab = google && searchTab === undefined ? "storage" : routeTab
+  // A settings field or an OAuth result without a tab can only belong to Schedule & Storage.
+  const tab = (google || field) && searchTab === undefined ? "storage" : routeTab
 
   useEffect(() => {
     if (tab !== "storage" || field !== undefined || !STORAGE_ANCHORS.has(hash)) return undefined
@@ -133,10 +143,10 @@ export function OperationsHub() {
     }
   }, [tab, hash, field])
 
-  const headState = tab === "available" ? <AvailableOperationsState /> : <OperationsAlertsState />
+  const headState = tab === "updates" ? <AvailableOperationsState /> : <OperationsAlertsState />
 
   const headActions =
-    tab === "available" ? (
+    tab === "updates" ? (
       <AvailableOperationsActions />
     ) : tab === "backups" ? (
       <BackupArchivesActions
@@ -159,15 +169,15 @@ export function OperationsHub() {
         tabs={
           <PageTabList
             tabs={[
-              { value: "available", label: t("steward.operations.available") },
-              { value: "runs", label: t("steward.backups.runs") },
+              { value: "updates", label: t("steward.shell.page", { page: "updates" }) },
               { value: "backups", label: t("steward.backups.title") },
+              { value: "runs", label: t("steward.backups.runs") },
               { value: "storage", label: t("steward.backups.schedule-storage") },
             ]}
           />
         }
       />
-      <TabsContent value="available">
+      <TabsContent value="updates">
         <AvailableOperations />
       </TabsContent>
       <TabsContent value="runs" className="flex flex-col gap-4">

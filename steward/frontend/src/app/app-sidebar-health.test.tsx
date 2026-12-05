@@ -171,7 +171,7 @@ describe("NavList - health dots and open alert cues", () => {
     })
     draw(fetchImpl)
 
-    const backupsDot = await waitFor(() => within(row("Operations")).getByRole("img"))
+    const backupsDot = await waitFor(() => within(row("Updates & Backups")).getByRole("img"))
     expect(backupsDot.getAttribute("data-alert-dot")).toBe("warn")
     expect(backupsDot.className).toContain("bg-warning")
     expect(backupsDot.getAttribute("aria-label")).toBe("No offsite copy yet")
@@ -310,7 +310,7 @@ describe("NavList - health dots and open alert cues", () => {
 
     await waitFor(() => expect(fetchImpl.mock.calls.some(([url]) => url === "/api/alerts")).toBe(true))
     await waitFor(() => expect(within(row("SMP")).queryByLabelText(/not read/i)).toBeNull())
-    expect(within(row("Operations")).queryByRole("img")).toBeNull()
+    expect(within(row("Updates & Backups")).queryByRole("img")).toBeNull()
     expect(document.querySelector("[data-alert-dot]")).toBeNull()
     const unavailable = await screen.findByText("Alerts unavailable")
     expect(tipOf(unavailable)).toContain("docker socket refused")
@@ -359,7 +359,7 @@ describe("NavList - health dots and open alert cues", () => {
       </QueryClientProvider>,
     )
 
-    const backupsLink = await waitFor(() => row("Operations"))
+    const backupsLink = await waitFor(() => row("Updates & Backups"))
     backupsLink.focus()
     expect(document.activeElement).toBe(backupsLink)
 
@@ -379,12 +379,12 @@ describe("NavList - health dots and open alert cues", () => {
       ],
     }
     await queryClient.invalidateQueries({ queryKey: ["alerts"] })
-    await waitFor(() => expect(within(row("Operations")).getByRole("img")).toBeTruthy())
+    await waitFor(() => expect(within(row("Updates & Backups")).getByRole("img")).toBeTruthy())
     expect(document.activeElement).toBe(backupsLink)
 
     alertsBody = { checkedAt: new Date().toISOString(), level: "ok", alerts: [] }
     await queryClient.invalidateQueries({ queryKey: ["alerts"] })
-    await waitFor(() => expect(within(row("Operations")).queryByRole("img")).toBeNull())
+    await waitFor(() => expect(within(row("Updates & Backups")).queryByRole("img")).toBeNull())
     expect(document.activeElement).toBe(backupsLink)
   })
 })

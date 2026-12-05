@@ -13,11 +13,14 @@ import java.util.List;
 @Name("Operations page")
 public interface OperationsPage {
 
-    @Name("Operations")
+    @Name("Updates & Backups")
     MessageRef title();
 
-    @Name("Available")
-    MessageRef available();
+    @Name("A figure that could not be read")
+    MessageRef unavailable();
+
+    @Name("Schedule unreadable")
+    MessageRef scheduleUnreadable();
 
     @Name("A stage on the trail")
     MessageRef step(@Arg("stage") RunStage stage);
@@ -31,14 +34,37 @@ public interface OperationsPage {
     @Name("Saved")
     MessageRef saved(@Arg("count") @Example("3") int count);
 
-    @Name("Moved")
-    MessageRef moved(@Arg("services") @Example("2") int services, @Arg("artefacts") @Example("4") int artefacts);
+    @Name("Safety archives saved")
+    MessageRef savedSafety(@Arg("count") @Example("1") int count);
 
-    @Name("Failed")
-    MessageRef failed(@Arg("count") @Example("1") int count);
+    @Name("Services changed")
+    MessageRef changedServices(@Arg("count") @Example("2") int count);
+
+    @Name("Artefacts changed")
+    MessageRef changedArtefacts(@Arg("count") @Example("4") int count);
 
     @Name("No change")
     MessageRef noChange();
+
+    @Name("No archives saved")
+    MessageRef noArchives();
+
+    @Name("Steps that ended alike")
+    MessageRef note(
+            @Arg("step") @Example("Remove unused images") String step,
+            @Arg("why") @Example("The tool failed.") String why);
+
+    @Name("Steps that ended alike on services")
+    MessageRef noteOn(
+            @Arg("step") @Example("Wait until healthy") String step,
+            @Arg("services") @Example("smp,proxy") List<String> services,
+            @Arg("why") @Example("No healthy report came in time.") String why);
+
+    @Name("Further services")
+    MessageRef moreServices(@Arg("count") @Example("2") int count);
+
+    @Name("Further notes")
+    MessageRef moreNotes(@Arg("count") @Example("1") int count);
 
     @Name("Ask for a run")
     MessageRef ask(@Arg("kind") UpdateKind kind);

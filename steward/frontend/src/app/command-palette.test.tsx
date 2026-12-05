@@ -127,6 +127,7 @@ function run(over: Partial<Run> = {}): Run {
     actorKind: "HOST",
     actorId: "",
     steps: [],
+    summary: { saved: 0, services: 0, artefacts: 0, notes: [] },
     requested: "2026-09-16T04:45:00Z",
     scheduledFor: "2026-09-16T04:45:00Z",
     countdownEnd: "2026-09-16T04:45:00Z",
@@ -274,7 +275,7 @@ describe("CommandPalette - Ctrl+K", () => {
 describe("CommandPalette - finding a run", () => {
   it("still finds a page by its title", async () => {
     await search("operations")
-    expect(screen.queryByText("Operations")).not.toBeNull()
+    expect(screen.queryByText("Updates & Backups")).not.toBeNull()
   })
 
   it("finds and navigates to the Account page", async () => {

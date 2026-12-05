@@ -398,6 +398,7 @@ const openRun = (over: Partial<Run> = {}): Run => ({
   actorKind: "HOST",
   actorId: "",
   steps: [],
+  summary: { saved: 0, services: 0, artefacts: 0, notes: [] },
   scope: ["smp"],
   requested: "2026-09-24T20:00:00Z",
   scheduledFor: new Date(Date.now() + 60_000).toISOString(),

@@ -68,6 +68,7 @@ function run(over: Partial<Run> = {}): Run {
     moving: [],
     started: at(-2 * MINUTE),
     steps: [],
+    summary: { saved: 0, services: 0, artefacts: 0, notes: [] },
     ...over,
   }
 }

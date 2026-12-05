@@ -1796,7 +1796,7 @@
     "steward.operations.freed": [[{"v":"size"}," freed"]],
     "steward.operations.images-removed": [[{"c":"count","plural":true,"cases":{"one":[{"pound":"count"}," image"],"other":[{"pound":"count"}," images"]}}," removed"]],
     "steward.operations.local-builds": [["Local builds: ",{"v":"builds"},". Updating them replaces changes that are not in a release."]],
-    "steward.operations.more-notes": [[{"c":"count","plural":true,"cases":{"one":[{"pound":"count"}," more in the run log"],"other":[{"pound":"count"}," more in the run log"]}}]],
+    "steward.operations.more-notes": [[{"v":"count","k":"number"}," more in the run log"]],
     "steward.operations.more-services": [[{"v":"count","k":"number"}," more"]],
     "steward.operations.no-archives": [["No archives saved"]],
     "steward.operations.no-change": [["No change"]],

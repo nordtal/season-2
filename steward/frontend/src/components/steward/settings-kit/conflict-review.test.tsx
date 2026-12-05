@@ -140,5 +140,6 @@ describe("ConflictReview", () => {
     await waitFor(() => expect(draftValue("smp/tunnel-miner", "time-factor")).toBeUndefined())
     expect(screen.queryByRole("button", { name: "Review conflict" })).toBeNull()
     expect(screen.getByDisplayValue("0.25")).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Gameplay" })))
   })
 })

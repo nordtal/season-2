@@ -77,15 +77,15 @@ export function ConflictReview({
   open,
   onOpenChange,
   triggerRef,
-  fallbackFocusId,
+  fallbackFocusIds,
 }: {
   conflicts: ConflictItem[]
   open: boolean
   onOpenChange: (open: boolean) => void
   /** The SaveBar's Review conflict button, which gets focus back while it still shows. */
   triggerRef: React.RefObject<HTMLButtonElement | null>
-  /** The scope heading that gets focus when the last conflict is resolved. */
-  fallbackFocusId: string
+  /** The elements that get focus, the first one able to take it, once the last conflict is resolved. */
+  fallbackFocusIds: string[]
 }) {
   const id = useId()
   // Kept per revision, so a newer save by someone else asks again.
@@ -135,7 +135,12 @@ export function ConflictReview({
           event.preventDefault()
           const trigger = triggerRef.current
           if (trigger?.isConnected) trigger.focus()
-          else document.getElementById(fallbackFocusId)?.focus()
+          else
+            for (const targetId of fallbackFocusIds) {
+              const target = document.getElementById(targetId)
+              target?.focus()
+              if (target !== null && document.activeElement === target) break
+            }
         }}
       >
         <ResponsiveDialogHeader>

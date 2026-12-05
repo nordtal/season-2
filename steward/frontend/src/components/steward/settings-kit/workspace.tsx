@@ -122,6 +122,7 @@ export function SettingsWorkspace({
   children: ReactNode
 }) {
   const headingId = useId()
+  const sectionId = useId()
   const queryClient = useQueryClient()
   const allDrafts = useAllDrafts()
   const serviceTopics = use(ServiceTopicsContext)
@@ -385,11 +386,13 @@ export function SettingsWorkspace({
 
   return (
     <section
+      id={sectionId}
+      tabIndex={-1}
       data-slot="settings-workspace"
       aria-labelledby={hideHeader ? undefined : headingId}
       aria-label={hideHeader ? title : undefined}
       className={cn(
-        "flex min-w-0 flex-col overflow-clip bg-background",
+        "flex min-w-0 flex-col overflow-clip bg-background outline-none",
         embedded && !hideHeader && "rounded-lg border border-border",
         fill && !embedded && "lg:h-settings-workspace lg:min-h-96",
       )}
@@ -470,7 +473,7 @@ export function SettingsWorkspace({
         open={reviewing && conflicted}
         onOpenChange={setReviewing}
         triggerRef={reviewTrigger}
-        fallbackFocusId={headingId}
+        fallbackFocusIds={[headingId, sectionId]}
       />
     </section>
   )

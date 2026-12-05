@@ -63,7 +63,8 @@ async function sections(page: Page): Promise<Record<string, string[]>> {
     for (const section of nav.querySelectorAll("section")) {
       const heading = section.querySelector("h2")?.textContent?.trim() ?? ""
       out[heading] = [...section.querySelectorAll("button")].map(
-        (button) => (button.querySelector("span") ?? button).textContent?.trim() ?? "",
+        (button) =>
+          (button.querySelector("span.truncate") ?? button.querySelector("span") ?? button).textContent?.trim() ?? "",
       )
     }
     return out
